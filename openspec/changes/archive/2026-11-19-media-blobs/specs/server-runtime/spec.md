@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Configuration
-The Pi server SHALL read its settings from one TOML file given on the command
+The server SHALL read its settings from one TOML file given on the command
 line: server id, admin username, listen address, database path and key
 directory, plus an optional public address (the relay's `host:port`, written
 into invite payloads, defaulting to the listen address) and an optional
@@ -30,7 +30,7 @@ missing, invalid or unknown.
 ## ADDED Requirements
 
 ### Requirement: Blob storage degrades gracefully
-The Pi server SHALL store image blobs only through the configured `[blob_store]`
+The server SHALL store image blobs only through the configured `[blob_store]`
 backend, never in the SQLite database or on the main storage. When no backend is
 configured, or the configured backend is unavailable (its path not mounted or
 not writable, or a remote store unreachable), the server SHALL still start and

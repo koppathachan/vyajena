@@ -1,6 +1,6 @@
-//! The real Pi in-process for end-to-end tests (client-core design D8): a
+//! The real server in-process for end-to-end tests (client-core design D8): a
 //! temporary database and keys and a manual clock, behind a test relay whose
-//! address the invites name. The Pi binds a port of its own choosing at every
+//! address the invites name. The server binds a port of its own choosing at every
 //! start (no free port picked and released first, which a parallel test could
 //! take), and the relay is pointed at it.
 
@@ -12,14 +12,14 @@ use std::time::{Duration, SystemTime};
 
 use prost::Message as _;
 use server::push::{PushProvider, WakeOutcome};
-use server::runtime::{Bootstrap, Clock as _, Config, ManualClock, Pi, State};
+use server::runtime::{Bootstrap, Clock as _, Config, ManualClock, Server, State};
 use tokio::sync::oneshot;
 
 use super::relay::Relay;
 use super::{Check, start_time};
 
 /// The server id of test servers.
-pub const SERVER_ID: &str = "pi";
+pub const SERVER_ID: &str = "chat";
 
 /// How long a helper here waits for something it expects (the same as the
 /// device helpers' `WAIT`).
@@ -73,7 +73,7 @@ impl PushProvider for Pushes {
 }
 
 /// A running test server.
-pub struct TestPi {
+pub struct TestServer {
     /// Every wake ping it sent.
     pub pushes: Pushes,
     /// Moves the server's time.
@@ -90,7 +90,7 @@ pub struct TestPi {
     dir: tempfile::TempDir,
 }
 
-/// The Pi's config: any free local port, invites naming the relay.
+/// The server's config: any free local port, invites naming the relay.
 fn config(dir: &std::path::Path, relay: SocketAddr) -> Config {
     let text = format!(
         r#"
@@ -98,7 +98,7 @@ server_id = "{SERVER_ID}"
 admin_username = "{ADMIN}"
 listen_address = "127.0.0.1:0"
 public_address = "{relay}"
-database_path = "pi.sqlite"
+database_path = "server.sqlite"
 key_dir = "keys"
 
 [blob_store]
@@ -109,41 +109,41 @@ path = "blobs"
     Config::from_toml(&text, dir).check("test config")
 }
 
-async fn serve(pi: Pi) -> oneshot::Sender<()> {
+async fn serve(server: Server) -> oneshot::Sender<()> {
     let (stop, stopped) = oneshot::channel::<()>();
-    tokio::spawn(pi.serve(async {
+    tokio::spawn(server.serve(async {
         let _ = stopped.await;
     }));
     stop
 }
 
-impl TestPi {
-    /// Starts a fresh server whose admin is `akhil@pi`.
+impl TestServer {
+    /// Starts a fresh server whose admin is `akhil@chat`.
     pub async fn start() -> Self {
         super::init_logging();
         let dir = tempfile::tempdir().check("temp dir");
         // The drive the blobs are on, mounted.
         std::fs::create_dir(dir.path().join("blobs")).check("blob directory");
         let clock = ManualClock::new(start_time());
-        // The relay's own port is known before the Pi starts (its invites
-        // name it); it learns the Pi's port once the Pi is listening.
+        // The relay's own port is known before the server starts (its invites
+        // name it); it learns the server's port once the server is listening.
         let relay = Relay::start(([127, 0, 0, 1], 0).into()).await;
         let pushes = Pushes::default();
-        let pi = Pi::start_with_push(
+        let server = Server::start_with_push(
             config(dir.path(), relay.addr),
             Arc::new(clock.clone()),
             Arc::new(pushes.clone()),
         )
         .await
         .check("server start");
-        let addr = pi.local_addr();
+        let addr = server.local_addr();
         relay.retarget(addr);
-        let bootstrap = match pi.bootstrap() {
+        let bootstrap = match server.bootstrap() {
             Bootstrap::Created(invite) => invite.payload.encode_to_vec(),
             other => panic!("expected a bootstrap invite, got {other:?}"),
         };
-        let state = pi.state().clone();
-        let stop = serve(pi).await;
+        let state = server.state().clone();
+        let stop = serve(server).await;
         Self {
             pushes,
             clock,
@@ -170,17 +170,17 @@ impl TestPi {
     /// pointed at).
     pub async fn restart(&mut self) {
         self.stop().await;
-        let pi = Pi::start_with_push(
+        let server = Server::start_with_push(
             config(self.dir.path(), self.relay.addr),
             Arc::new(self.clock.clone()),
             Arc::new(self.pushes.clone()),
         )
         .await
         .check("server restart");
-        self.addr = pi.local_addr();
+        self.addr = server.local_addr();
         self.relay.retarget(self.addr);
-        self.state = pi.state().clone();
-        self.stop = Some(serve(pi).await);
+        self.state = server.state().clone();
+        self.stop = Some(serve(server).await);
     }
 
     /// Restarts the server with new TLS and external sender keys, as an
@@ -203,12 +203,12 @@ impl TestPi {
         server::blobs::sweep(&self.state).await.check("blob sweep");
     }
 
-    /// The directory the Pi keeps blobs in.
+    /// The directory the server keeps blobs in.
     pub fn blob_dir(&self) -> std::path::PathBuf {
         self.dir.path().join("blobs")
     }
 
-    /// The names of the blobs the Pi holds, each as its hex blob id.
+    /// The names of the blobs the server holds, each as its hex blob id.
     pub fn blobs(&self) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(self.blob_dir())
             .check("blob directory")
@@ -243,26 +243,26 @@ impl TestPi {
         self.state.hub.is_connected(device)
     }
 
-    /// Waits until the Pi has registered `device`'s stream. The core reports
-    /// Connected once the stream's response headers arrive; the Pi registers
+    /// Waits until the server has registered `device`'s stream. The core reports
+    /// Connected once the stream's response headers arrive; the server registers
     /// it only after reading its `Hello`, a moment later.
     pub async fn wait_connected(&self, device: &[u8; 16]) {
         self.wait_connection(device, true).await;
     }
 
-    /// Waits until the Pi no longer has a stream for `device` (it
+    /// Waits until the server no longer has a stream for `device` (it
     /// unregisters a stream after the device has seen it end).
     pub async fn wait_disconnected(&self, device: &[u8; 16]) {
         self.wait_connection(device, false).await;
     }
 
-    /// Waits until the Pi has closed the stream of `device` (stopped by the
+    /// Waits until the server has closed the stream of `device` (stopped by the
     /// test) and recorded its last-seen time, which it writes right after
     /// unregistering the stream: a later clock jump is then not taken for
     /// time online.
     pub async fn wait_offline_recorded(&self, device: &[u8; 16]) {
         self.wait_disconnected(device).await;
-        // The Pi reads its clock for the presence row after unregistering,
+        // The server reads its clock for the presence row after unregistering,
         // and the clock does not move while this waits.
         let now = self
             .now()
@@ -287,13 +287,13 @@ impl TestPi {
             }
             assert!(
                 tokio::time::Instant::now() < deadline,
-                "the Pi did not record the device's last-seen time"
+                "the server did not record the device's last-seen time"
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     }
 
-    /// The last-resort KeyPackage the Pi holds for `device`.
+    /// The last-resort KeyPackage the server holds for `device`.
     pub async fn last_resort(&self, device: &[u8; 16]) -> Vec<u8> {
         let id = *device;
         self.query(move |db| {
@@ -326,7 +326,7 @@ impl TestPi {
         while self.is_connected(device) != connected {
             assert!(
                 tokio::time::Instant::now() < deadline,
-                "timed out waiting for the Pi to see the stream {}",
+                "timed out waiting for the server to see the stream {}",
                 if connected { "open" } else { "closed" }
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -334,7 +334,7 @@ impl TestPi {
     }
 }
 
-impl Drop for TestPi {
+impl Drop for TestServer {
     fn drop(&mut self) {
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());

@@ -1,10 +1,10 @@
-# pi-runtime Specification
+# server-runtime Specification
 
 ## Purpose
-TBD - created by archiving change pi-server-core. Update Purpose after archive.
+TBD - created by archiving change server-core. Update Purpose after archive.
 ## Requirements
 ### Requirement: Configuration
-The Pi server SHALL read its settings from one TOML file given on the command
+The server SHALL read its settings from one TOML file given on the command
 line: server id, admin username, listen address, database path and key
 directory, plus an optional public address (the relay's `host:port`, written
 into invite payloads, defaulting to the listen address) and an optional
@@ -36,7 +36,7 @@ pair and its MLS external sender key pair, write each private key with file mode
 0600, and print the TLS key pin (SHA-256 of the SubjectPublicKeyInfo) to its log.
 On later starts it SHALL reuse the stored keys, so the pin never changes.
 
-#### Scenario: Fresh Pi
+#### Scenario: Fresh server
 - **WHEN** the server starts with an empty key directory
 - **THEN** it creates both key files with mode 0600 and logs the TLS pin
 
@@ -51,7 +51,7 @@ start. It SHALL send `Accepted` only after the transaction holding the envelope
 and its queue and log entries has committed.
 
 #### Scenario: Power cut after Accepted
-- **WHEN** the Pi loses power right after Alice's phone receives `Accepted`
+- **WHEN** the server loses power right after Alice's phone receives `Accepted`
 - **THEN** after restart the envelope is still queued for every recipient
 
 ### Requirement: Push provider interface
@@ -68,7 +68,7 @@ recipient device id and platform, never content, sender or group.
 ### Requirement: Running locally
 The server SHALL run on a developer machine without root, listening on a
 configurable unprivileged port, with the same TLS pinning, authentication and
-storage as on the Pi.
+storage as on the server.
 
 #### Scenario: Developer run
 - **WHEN** the owner starts the server with the example local config
@@ -86,7 +86,7 @@ and exits with status 0.
   answer and resends it after the restart; the server exits with status 0
 
 ### Requirement: Blob storage degrades gracefully
-The Pi server SHALL store image blobs only through the configured `[blob_store]`
+The server SHALL store image blobs only through the configured `[blob_store]`
 backend, never in the SQLite database or on the main storage. When no backend is
 configured, or the configured backend is unavailable (its path not mounted or
 not writable, or a remote store unreachable), the server SHALL still start and

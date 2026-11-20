@@ -14,11 +14,11 @@ identity key.
 - **THEN** Bob's devices fail authentication and are no longer group members
 
 #### Scenario: Admin resets a user
-- **WHEN** the admin removes Bob and then creates an invite for `bob@pi`
-- **THEN** the Pi issues the invite, and Bob's new phone registers as `bob@pi`
+- **WHEN** the admin removes Bob and then creates an invite for `bob@chat`
+- **THEN** the server issues the invite, and Bob's new phone registers as `bob@chat`
   with a new identity key
 
 #### Scenario: Old invite dies with the removal
-- **WHEN** an unused invite for `bob@pi` exists and the admin removes Bob
+- **WHEN** an unused invite for `bob@chat` exists and the admin removes Bob
 - **THEN** registering with that old invite fails, and only an invite created
   after the removal works

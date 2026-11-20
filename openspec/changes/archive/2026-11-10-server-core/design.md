@@ -17,15 +17,15 @@ binary.
 
 **Goals:**
 
-- A server that meets every Pi-enforced requirement in the main specs, plus the
-  new `pi-runtime` capability.
+- A server that meets every server-enforced requirement in the main specs, plus the
+  new `server-runtime` capability.
 - A local run the owner can start and connect to, and integration tests that
   exercise each server-enforced requirement over real gRPC.
 - Shared rules in `protocol/` so the core reuses them later instead of copying.
 
 **Non-Goals:**
 
-- Real FCM/APNs (Flutter change), the relay and Pi deployment (deployment
+- Real FCM/APNs (Flutter change), the relay and server deployment (deployment
   change), any client beyond test clients (core and terminal client changes).
 - Client-only requirements: `message-content`, identity pinning in
   `key-directory`, and the client side of the commit-authority check.
@@ -56,8 +56,8 @@ layer (handlers, db, models). Rejected: it cuts every feature into pieces.
 **As built (tasks 1.3, 3.x).** The crate is a library plus a thin binary, so the
 integration tests in `server/tests/` can drive it through its public API.
 `src/main.rs` only parses `--config`, sets up tracing and runs
-`runtime::Pi::start` then `Pi::serve`. One folder joins the D1 list:
-`src/runtime/` for the `pi-runtime` capability (config, first-start keys, TLS
+`runtime::server::start` then `server::serve`. One folder joins the D1 list:
+`src/runtime/` for the `server-runtime` capability (config, first-start keys, TLS
 listener, clock, bootstrap invite), and `runtime::routes()` is where each service
 gets its `add_service`. The workspace also gains `pbgen/` (D2).
 
@@ -99,7 +99,7 @@ never runs it.
   target user).
 
 Each side decodes protobuf and reads OpenMLS itself, then calls these functions.
-So `protocol/` stays free of generated code and OpenMLS, and the Pi and core
+So `protocol/` stays free of generated code and OpenMLS, and the server and core
 cannot drift apart on these rules. **Alternative:** put the logic in the server
 and copy it into the core later. Rejected: two copies of a security rule.
 
@@ -133,7 +133,7 @@ SQLite per request. Rejected: harder to prove the strict epoch rule.
 rusqlite with bundled SQLite, WAL mode, `synchronous = FULL`, migrations embedded
 in the binary. All database work runs on one blocking thread fed by a channel, which
 also gives D4's single writer. **Alternative:** sqlx. Rejected for now: async
-SQLite gains little on a Pi, and compile-time query checks need a database or
+SQLite gains little on a server, and compile-time query checks need a database or
 committed query metadata.
 
 **As built (task 3.3).** `store::Store` is a cloneable handle to the thread;
@@ -144,15 +144,15 @@ database file is created with mode 0600 before SQLite opens it (SQLite gives the
 own transaction and counted in `PRAGMA user_version`; a newer database than the
 binary knows is refused. Migration 1 holds only `meta`, `users` and `invites`;
 later tasks add files. Times are stored as Unix milliseconds. At first start the
-server id is recorded in `meta`, and a later start with another `server_id` is
+Server id is recorded in `meta`, and a later start with another `server_id` is
 refused, since every stored user id contains it.
 
 ### D6. TLS and keys
 
-rustls with a self-signed certificate around the Pi's key; clients check only
+rustls with a self-signed certificate around the server's key; clients check only
 the SPKI pin. The external sender key for inactivity Removes is a separate Ed25519
 key. Both are created on first start under the key directory with mode 0600
-(`pi-runtime: First start`).
+(`server-runtime: First start`).
 
 **As built (task 3.2).** The TLS key is ECDSA P-256 (the most widely supported
 TLS 1.3 server key), stored as `tls_key.pem` (PKCS#8); the self-signed
@@ -196,19 +196,19 @@ Small technical choices the specs leave open; none changes a requirement.
 
 - **Config.** Fields: `server_id`, `admin_username`, `listen_address`,
   `public_address` (optional, the `host:port` put into invite payloads, default
-  `listen_address`; the Pi cannot know the relay's address otherwise, so the
-  `pi-runtime: Configuration` text now names it), `database_path`, `key_dir`.
+  `listen_address`; the server cannot know the relay's address otherwise, so the
+  `server-runtime: Configuration` text now names it), `database_path`, `key_dir`.
   Unknown fields are refused by name (typos would otherwise be silent). Relative
   paths are resolved from the config file's folder. `server_id` and
   `admin_username` must be non-empty and free of `@`, whitespace and control
   characters; no further username policy is set here. The example is
-  `server/local.toml`, with data in the git-ignored `server/.pi-local/`.
+  `server/local.toml`, with data in the git-ignored `server/.server-local/`.
 - **Bootstrap invite.** Created when the database has no users and no
   unused, unexpired bootstrap invite; printed only when created
   (`device-identity: Bootstrap admin` says once). A restart before the admin
   signs up logs that an invite is pending, without its code. If it expires
   unused (7 days), the next start creates and prints a new one. To see a lost
-  code on a dev machine, delete `server/.pi-local/` and start again.
+  code on a dev machine, delete `server/.server-local/` and start again.
 - **Invite codes and payload text.** A code is 16 random bytes in base64url
   without padding (22 characters). The printed payload is the encoded
   `InvitePayload` in base64url without padding; the log line also shows the user
@@ -221,7 +221,7 @@ Technical choices the specs leave open; none changes a requirement.
 
 - **Auth layer.** Token checks need the database, and tonic interceptors are
   synchronous, so the "interceptor" of task 4.2 is a tower layer
-  (`auth::AuthLayer`) that `Pi::serve` puts in front of every service. It
+  (`auth::AuthLayer`) that `server::serve` puts in front of every service. It
   lets only `Devices.GetServerInfo`, `Register`, `GetChallenge` and
   `Authenticate` through without `authorization: Bearer <token>` and puts the
   `auth::Caller` (device id, user, admin flag) into the request extensions.
@@ -253,9 +253,9 @@ Technical choices the specs leave open; none changes a requirement.
   resort. A fetch hands out the oldest one-time KeyPackage, else the last
   resort, and leaves out a device that has none at all (a freshly linked device
   that has not uploaded yet), with or without `device_ids`.
-- **External sender entry.** The Pi's credential in `ServerInfo.external_sender`
+- **External sender entry.** The server's credential in `ServerInfo.external_sender`
   is an MLS basic credential whose identity is the server id (UTF-8). The group
-  may list it at any position of `external_senders`; the Pi records the index
+  may list it at any position of `external_senders`; the server records the index
   for its external Removes (task 8.1).
 - **Admin in the group context.** `group-membership: Group creation` says the
   group context names the admin's user id but no encoding was fixed. It is a
@@ -265,7 +265,7 @@ Technical choices the specs leave open; none changes a requirement.
   the configured admin. Consequence for the core (rust-core-messaging): RFC 9420
   requires every member to support every group context extension, so each
   KeyPackage and leaf must list 0xF0A1 in `capabilities.extensions`, or OpenMLS
-  refuses the Add. Since task 6.5 the Pi refuses such KeyPackages at upload
+  refuses the Add. Since task 6.5 the server refuses such KeyPackages at upload
   (`INVALID_ARGUMENT`, whole upload).
 - **Public state storage.** OpenMLS `PublicGroup` writes into its in-memory
   `MemoryStorage`; `membership::GroupState::save` copies that key-value map into
@@ -282,14 +282,14 @@ Technical choices the specs leave open; none changes a requirement.
   `STALE_EPOCH` with the current epoch; a bad signature, a sender leaf that is
   not the authenticated device's, a sender that is not a member, or a commit
   breaking `protocol::group_membership::check_commit_authority`:
-  `POLICY_VIOLATION`. Beyond the rule, so the Pi never sequences what honest
+  `POLICY_VIOLATION`. Beyond the rule, so the server never sequences what honest
   members must reject: every added leaf must carry the certificate of a
   registered, non-revoked device that verifies against its user's stored
   identity key and names the leaf's key; the committer's new path leaf and any
   Update must keep their device's registered certificate and key. A
   `SelfRemove` counts as a Remove of the proposer's own device.
   `GroupState::check_proposal` does the same parsing and sender checks for a
-  member's `PROPOSAL` and keeps it in the Pi's proposal store, so a later
+  member's `PROPOSAL` and keeps it in the server's proposal store, so a later
   commit can include it by reference. Membership tags stay unchecked (the
   spike's caveat).
 
@@ -315,15 +315,15 @@ Technical choices the specs leave open; none changes a requirement.
   (`welcome = 1` for the devices a commit adds, which get the Welcome in place
   of the commit); `cursors.acked_seq` is its delivery cursor. An envelope row
   goes once no delivery references it. `sequence` holds the last `server_seq`
-  (one sequence, as the Pi holds one group). `dedup` keeps SHA-256 of the
+  (one sequence, as the server holds one group). `dedup` keeps SHA-256 of the
   ciphertext and of the encoded Welcome bundle per (sender device, `msg_id`).
   New tables avoid the `mls_` prefix, which is the membership state alone
-  (`group-membership: Membership state on the Pi`).
+  (`group-membership: Membership state on the server`).
 - **Recipients.** "Active members": devices in the tree that are neither
   revoked nor inactive. Every kind goes to the active members except the
   sending device; a `COMMIT` goes to the members of the epoch it was sent in
   (removed devices included, so they learn of it) plus a `WELCOME` to each
-  added device. The Pi's own proposals go to every active member.
+  added device. The server's own proposals go to every active member.
 - **Check order** (in `messaging::write`): `msg_id` of 16 bytes and a known
   client kind (`MALFORMED`; a client `WELCOME` included), size
   (`TOO_LARGE`), a bundle on anything but `COMMIT` (`MALFORMED`), dedup
@@ -354,18 +354,18 @@ Technical choices the specs leave open; none changes a requirement.
 - **Sweep.** `messaging::sweep` runs every 60 s of real time and on demand
   (the tests call it after moving the clock): refresh presence of connected
   devices, mark inactive the member devices not seen for 7 days, reissue
-  missing Pi Removes, expire application entries accepted 7 days ago or more,
+  missing server Removes, expire application entries accepted 7 days ago or more,
   prune dedup records older than 7 days, drop unreferenced envelopes.
 - **Inactivity.** "Connected" means an open stream after `Hello`. Presence is
   refreshed when a stream opens and closes, at each sweep while it is open,
   and when a commit adds the device; a member that never connected counts
   from its registration. A revoked device still in the tree is treated the
-  same, so the Pi proposes its removal too. Marking a device inactive deletes
+  same, so the server proposes its removal too. Marking a device inactive deletes
   all its deliveries and records `missed_since`: the `accepted_at` of the
   oldest application entry deleted, or the time of marking if there was none.
-  The Pi's external Remove is a `PROPOSAL` envelope with a random `msg_id`, no
+  The server's external Remove is a `PROPOSAL` envelope with a random `msg_id`, no
   sender, the current epoch, sequenced in the same transaction. After every
-  accepted commit, and at a sweep, the Pi issues a new one for each inactive
+  accepted commit, and at a sweep, the server issues a new one for each inactive
   device still in the tree that has none for the current epoch. A commit
   adding the device back clears the inactive record.
 - **Notices.** At connect, in this order before the catch-up: `RemovedNotice`
@@ -384,7 +384,7 @@ Technical choices the specs leave open; none changes a requirement.
   (injectable clock) is kept in memory; a ping inside the window is dropped,
   not deferred, since the app fetches everything when it connects. The
   provider gets only the device id and its token; `LoggingProvider` logs the
-  device id and platform. `Pi::start_with_push` takes another provider (the
+  device id and platform. `server::start_with_push` takes another provider (the
   tests record pings with it).
 
 ```mermaid
@@ -411,11 +411,11 @@ sequenceDiagram
 
 - [The community buf plugins may lag tonic 0.14] → task 1.1 checks first; the
   fallback is a small generator binary.
-- [One writer thread caps throughput] → fine for one group on a Pi; revisit only
+- [One writer thread caps throughput] → fine for one group on a server; revisit only
   if measurements say so.
 - [Integration tests with real OpenMLS are slow to build] → shared test helpers
   build clients once per test binary.
-- [Membership-tag gap from the spike] → unchanged; the Pi checks signatures and
+- [Membership-tag gap from the spike] → unchanged; the server checks signatures and
   policy, members check tags.
 
 ## Migration Plan
@@ -430,67 +430,67 @@ None.
 
 Every requirement in the main specs `wire-transport`, `device-identity`,
 `key-directory`, `message-delivery`, `group-membership`, `message-content`, plus
-this change's `pi-runtime` and its two modified requirements. **Pi** = the Pi
-enforces it (or its Pi side), with tests tagged `// spec: <capability>/<slug>`
+this change's `server-runtime` and its two modified requirements. **server** = the server
+enforces it (or its server side), with tests tagged `// spec: <capability>/<slug>`
 in the files named (`s/` = `server/tests/`, `p/` = `protocol/tests/`).
 **Client** = only the client enforces it; the core change tests it. Count: 44
-Pi, 5 client-only, 1 CI-only. Every Pi requirement has a test.
+Server, 5 client-only, 1 CI-only. Every server requirement has a test.
 
 | Requirement | Who | Tests |
 |---|---|---|
 | wire-transport/protobuf-contract-is-the-source-of-truth | CI | `buf lint` + `buf breaking` in `.github/workflows/ci.yml`; committed `pb.rs` from `cargo run -p pbgen` |
-| wire-transport/grpc-over-http-2-and-pinned-tls-on-tcp-443 | Pi (TLS 1.3, h2, pinned key); pin check is the client's | s/pinned_tls.rs |
-| wire-transport/session-authentication | Pi | s/session_authentication.rs, s/messaging_stream.rs, p/wire_transport.rs |
-| wire-transport/single-persistent-messaging-stream | Pi | s/messaging_stream.rs |
-| wire-transport/heartbeats | Pi (90 s close); 25 s sending is the client's | s/messaging_stream.rs |
-| wire-transport/size-limits | Pi; "Client-side check" is the client's | s/messaging_stream.rs, s/server_info.rs, p/wire_transport.rs |
-| wire-transport/protocol-version-negotiation | Pi | s/messaging_stream.rs, s/server_info.rs |
-| device-identity/federation-ready-identifiers | Pi | s/signup.rs, p/device_identity.rs |
-| device-identity/user-identity-key-and-device-certificates | Pi (incl. opaque certificate bytes); key store is the client's | s/signup.rs, p/device_identity.rs |
-| device-identity/invites | Pi | s/invites.rs |
-| device-identity/admin-owned-usernames | Pi | s/signup.rs |
-| device-identity/signup-with-an-invite | Pi | s/signup.rs |
-| device-identity/bootstrap-admin | Pi | s/bootstrap_admin.rs, s/signup.rs, s/running_locally.rs |
-| device-identity/admin-awareness | Pi | s/devices.rs |
-| device-identity/device-linking | Pi; QR scan is the client's | s/devices.rs |
-| device-identity/device-revocation | Pi | s/devices.rs, s/messaging_stream.rs |
-| device-identity/push-token-registration | Pi | s/devices.rs |
-| key-directory/keypackage-upload (modified: 0xF0A1) | Pi | s/key_packages.rs |
-| key-directory/keypackage-fetch | Pi | s/key_packages.rs |
-| key-directory/replenishment-signal | Pi (notice); uploading more is the client's | s/inactivity.rs |
+| wire-transport/grpc-over-http-2-and-pinned-tls-on-tcp-443 | server (TLS 1.3, h2, pinned key); pin check is the client's | s/pinned_tls.rs |
+| wire-transport/session-authentication | server | s/session_authentication.rs, s/messaging_stream.rs, p/wire_transport.rs |
+| wire-transport/single-persistent-messaging-stream | server | s/messaging_stream.rs |
+| wire-transport/heartbeats | server (90 s close); 25 s sending is the client's | s/messaging_stream.rs |
+| wire-transport/size-limits | server; "Client-side check" is the client's | s/messaging_stream.rs, s/server_info.rs, p/wire_transport.rs |
+| wire-transport/protocol-version-negotiation | server | s/messaging_stream.rs, s/server_info.rs |
+| device-identity/federation-ready-identifiers | server | s/signup.rs, p/device_identity.rs |
+| device-identity/user-identity-key-and-device-certificates | server (incl. opaque certificate bytes); key store is the client's | s/signup.rs, p/device_identity.rs |
+| device-identity/invites | server | s/invites.rs |
+| device-identity/admin-owned-usernames | server | s/signup.rs |
+| device-identity/signup-with-an-invite | server | s/signup.rs |
+| device-identity/bootstrap-admin | server | s/bootstrap_admin.rs, s/signup.rs, s/running_locally.rs |
+| device-identity/admin-awareness | server | s/devices.rs |
+| device-identity/device-linking | server; QR scan is the client's | s/devices.rs |
+| device-identity/device-revocation | server | s/devices.rs, s/messaging_stream.rs |
+| device-identity/push-token-registration | server | s/devices.rs |
+| key-directory/keypackage-upload (modified: 0xF0A1) | server | s/key_packages.rs |
+| key-directory/keypackage-fetch | server | s/key_packages.rs |
+| key-directory/replenishment-signal | server (notice); uploading more is the client's | s/inactivity.rs |
 | key-directory/clients-verify-the-identity-chain | Client | identity pinning, core change |
-| message-delivery/envelope | Pi | s/message_delivery.rs |
-| message-delivery/framing-matches-the-envelope | Pi | s/message_delivery.rs |
-| message-delivery/welcome-travels-with-its-commit | Pi | s/message_delivery.rs, s/messaging_stream.rs (Welcome counts toward the commit cap) |
-| message-delivery/accepted-means-durable | Pi; "sending" display is the client's | s/message_delivery.rs |
-| message-delivery/idempotent-sends | Pi | s/message_delivery.rs |
-| message-delivery/strict-epoch-rule | Pi; re-encrypt and resend is the client's | s/message_delivery.rs |
-| message-delivery/per-device-queues | Pi | s/message_delivery.rs |
-| message-delivery/commit-log | Pi | s/message_delivery.rs |
-| message-delivery/ordered-delivery-and-catch-up | Pi | s/message_delivery.rs |
-| message-delivery/acknowledgement | Pi; acking after durable processing is the client's | s/message_delivery.rs |
-| message-delivery/expiry-and-gap-notice | Pi | s/message_delivery.rs |
-| message-delivery/content-free-wake-pings | Pi | s/wake_pings.rs |
-| group-membership/device-level-membership | Client, mirrored by the Pi (D10) | s/group_membership.rs |
-| group-membership/group-creation | Pi | s/group_membership.rs, p/group_membership.rs |
-| group-membership/commit-authority | Pi; the client's own check is the core's | s/group_membership.rs, p/group_membership.rs |
-| group-membership/pi-validates-handshakes-without-group-secrets | Pi | s/group_membership.rs |
-| group-membership/removing-a-user (modified: re-invite, old invites revoked) | Pi | s/group_membership.rs, s/message_delivery.rs |
-| group-membership/inactive-devices-are-kept-out | Pi; admins committing pending Removes is the client's | s/inactivity.rs, s/message_delivery.rs |
-| group-membership/automatic-re-add | Pi (notices, one winner, no old messages); the re-add itself is the client's | s/inactivity.rs |
-| group-membership/membership-state-on-the-pi | Pi | s/group_membership.rs |
+| message-delivery/envelope | server | s/message_delivery.rs |
+| message-delivery/framing-matches-the-envelope | server | s/message_delivery.rs |
+| message-delivery/welcome-travels-with-its-commit | server | s/message_delivery.rs, s/messaging_stream.rs (Welcome counts toward the commit cap) |
+| message-delivery/accepted-means-durable | server; "sending" display is the client's | s/message_delivery.rs |
+| message-delivery/idempotent-sends | server | s/message_delivery.rs |
+| message-delivery/strict-epoch-rule | server; re-encrypt and resend is the client's | s/message_delivery.rs |
+| message-delivery/per-device-queues | server | s/message_delivery.rs |
+| message-delivery/commit-log | server | s/message_delivery.rs |
+| message-delivery/ordered-delivery-and-catch-up | server | s/message_delivery.rs |
+| message-delivery/acknowledgement | server; acking after durable processing is the client's | s/message_delivery.rs |
+| message-delivery/expiry-and-gap-notice | server | s/message_delivery.rs |
+| message-delivery/content-free-wake-pings | server | s/wake_pings.rs |
+| group-membership/device-level-membership | Client, mirrored by the server (D10) | s/group_membership.rs |
+| group-membership/group-creation | server | s/group_membership.rs, p/group_membership.rs |
+| group-membership/commit-authority | server; the client's own check is the core's | s/group_membership.rs, p/group_membership.rs |
+| group-membership/server-validates-handshakes-without-group-secrets | server | s/group_membership.rs |
+| group-membership/removing-a-user (modified: re-invite, old invites revoked) | server | s/group_membership.rs, s/message_delivery.rs |
+| group-membership/inactive-devices-are-kept-out | server; admins committing pending Removes is the client's | s/inactivity.rs, s/message_delivery.rs |
+| group-membership/automatic-re-add | server (notices, one winner, no old messages); the re-add itself is the client's | s/inactivity.rs |
+| group-membership/membership-state-on-the-server | server | s/group_membership.rs |
 | message-content/inner-content-format | Client | core change (incl. the dropped "unknown body decodes as unset" test) |
 | message-content/text-only | Client | core change |
 | message-content/group-settings-travel-encrypted | Client | core change |
 | message-content/user-owned-profiles | Client | core change |
-| pi-runtime/configuration | Pi | s/configuration.rs |
-| pi-runtime/first-start | Pi | s/first_start.rs, s/running_locally.rs |
-| pi-runtime/durable-storage | Pi | s/durable_storage.rs, s/message_delivery.rs |
-| pi-runtime/push-provider-interface | Pi | s/push_provider.rs |
-| pi-runtime/running-locally | Pi | s/running_locally.rs, s/clock.rs |
+| server-runtime/configuration | server | s/configuration.rs |
+| server-runtime/first-start | server | s/first_start.rs, s/running_locally.rs |
+| server-runtime/durable-storage | server | s/durable_storage.rs, s/message_delivery.rs |
+| server-runtime/push-provider-interface | server | s/push_provider.rs |
+| server-runtime/running-locally | server | s/running_locally.rs, s/clock.rs |
 
-The two tests dropped with `vyajena-proto` that belong to the Pi are back:
+The two tests dropped with `vyajena-proto` that belong to the server are back:
 `signed_certificate_round_trips_as_opaque_bytes` (s/signup.rs, now through
 `Register`, `GetSelf` and `FetchKeyPackages` with a certificate holding a field
-the Pi does not know) and `welcome_counts_toward_the_commit_cap`
+the server does not know) and `welcome_counts_toward_the_commit_cap`
 (s/messaging_stream.rs).

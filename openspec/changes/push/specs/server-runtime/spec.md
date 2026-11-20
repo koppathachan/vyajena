@@ -33,10 +33,10 @@ device id and platform, never content, sender or group.
 service account key `fcm-service-account.json` and the APNs key
 `AuthKey_<key id>.p8`), `apns_team_id`, `apns_topic` and an optional `proxy`
 (`http://host:port`, the egress proxy every push request goes through). The
-server SHALL refuse to start, naming the problem, if that file has a missing,
+Server SHALL refuse to start, naming the problem, if that file has a missing,
 invalid or unknown setting, if `credentials_dir` or a key file in it is
 readable by group or others, if a key does not parse, or if it holds more than
-one `AuthKey_*.p8`. The Pi enforces this.
+one `AuthKey_*.p8`. The server enforces this.
 
 #### Scenario: Key readable by others
 - **WHEN** the owner starts the server with `--push` and
@@ -53,20 +53,20 @@ given, else doubling from 1 second) and retry at most 3 times, then drop the
 ping; while it waits it SHALL send nothing else to that platform. An expired
 access token or JWT SHALL be replaced once and the ping retried. Push logs
 SHALL name only the device id, the platform and the outcome, never the token,
-a message id, or the response body. The Pi enforces this.
+a message id, or the response body. The server enforces this.
 
 #### Scenario: Uninstalled app
 - **WHEN** FCM answers a ping for Bob's phone with 404 `UNREGISTERED`
-- **THEN** the Pi clears Bob's phone's token and sends it no more pings
+- **THEN** the server clears Bob's phone's token and sends it no more pings
 
 #### Scenario: New token raced the error
 - **WHEN** Bob's phone registers a new token while FCM is answering
   `UNREGISTERED` for its old one
-- **THEN** the Pi keeps the new token
+- **THEN** the server keeps the new token
 
 #### Scenario: FCM overloaded
 - **WHEN** FCM answers 503 twice and then 200
-- **THEN** the Pi sends the same ping three times, waiting 1 s and then 2 s,
+- **THEN** the server sends the same ping three times, waiting 1 s and then 2 s,
   and logs one sent ping
 
 ### Requirement: Egress proxy
@@ -79,10 +79,10 @@ loopback, private, link-local or unspecified address. It sees only TLS bytes.
 The proxy enforces this.
 
 #### Scenario: Compromised server dials out
-- **WHEN** a process on the Pi asks the proxy for `CONNECT attacker.example:443`
+- **WHEN** a process on the server asks the proxy for `CONNECT attacker.example:443`
 - **THEN** the proxy answers 403 and opens no connection
 
 #### Scenario: Rebinding to the LAN
 - **WHEN** a request for `CONNECT fcm.googleapis.com:443` resolves to
-  `192.168.1.1`
+  `<router>`
 - **THEN** the proxy answers 403 and opens no connection

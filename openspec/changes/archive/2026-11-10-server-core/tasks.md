@@ -9,7 +9,7 @@
 - [x] 2.1 `device_identity`: certificate signature check and device id derivation, with tests in `protocol/tests/`
 - [x] 2.2 `group_membership`: the commit-authority rule on plain types (D3), with tests covering every allowed and rejected case in `group-membership: Commit authority`
 
-## 3. Runtime and storage (pi-runtime)
+## 3. Runtime and storage (server-runtime)
 
 - [x] 3.1 TOML config with field-level errors (Configuration)
 - [x] 3.2 First start: TLS and external sender keys with mode 0600, pin logged, keys reused on restart (First start)
@@ -31,7 +31,7 @@
 
 - [x] 6.1 `CreateInvite`, `ListInvites`, `RevokeInvite`, `RemoveUser`
 - [x] 6.2 `CreateGroup` building the OpenMLS `PublicGroup` from GroupInfo and ratchet tree; persist public state
-- [x] 6.3 Commit checks: signature, committer is the authenticated device, commit authority via `protocol` (Pi validates handshakes without group secrets)
+- [x] 6.3 Commit checks: signature, committer is the authenticated device, commit authority via `protocol` (server validates handshakes without group secrets)
 - [x] 6.4 Let a removed user's username be invited again (group-membership: Removing a user, as modified here); test the admin reset end to end
 - [x] 6.5 Reject KeyPackages whose capabilities lack extension type `0xF0A1` with `INVALID_ARGUMENT` (key-directory: KeyPackage upload, as modified here)
 - [x] 6.6 `RemoveUser` revokes every unused invite for that username (group-membership: Removing a user, as modified here)
@@ -55,10 +55,10 @@
 ## 10. Integration tests and local run
 
 - [x] 10.1 Test harness: in-process server on a random port, temp database and keys, pinned TLS client, OpenMLS test clients, controllable clock
-- [x] 10.2 One or more tagged tests for every server-enforced requirement in `wire-transport`, `device-identity`, `key-directory`, `message-delivery`, `group-membership` and `pi-runtime`, including the two tests dropped with `vyajena-proto`
+- [x] 10.2 One or more tagged tests for every server-enforced requirement in `wire-transport`, `device-identity`, `key-directory`, `message-delivery`, `group-membership` and `server-runtime`, including the two tests dropped with `vyajena-proto`
 - [x] 10.3 README section "Run the server locally": start it, read the pin and bootstrap invite, run the tests
 
 ## 11. Docs and validation
 
 - [x] 11.1 Check off decision #7 in `docs/architecture-decisions.md` with the build order; update `CLAUDE.md` layout and commands
-- [x] 11.2 `cargo clippy --workspace --all-targets -- -D warnings` and `buf lint` clean; `openspec validate pi-server-core --strict` passes
+- [x] 11.2 `cargo clippy --workspace --all-targets -- -D warnings` and `buf lint` clean; `openspec validate server-core --strict` passes

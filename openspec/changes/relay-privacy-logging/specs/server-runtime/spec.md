@@ -1,32 +1,32 @@
 ## ADDED Requirements
 
 ### Requirement: Private logs
-The Pi SHALL NOT write a raw device id, a message body or ciphertext, a session
+The server SHALL NOT write a raw device id, a message body or ciphertext, a session
 token or an invite code to its logs or metrics; a device id SHALL appear only as
 a short stable hash (`redact`), so lines can be correlated without revealing the
-id. The Pi enforces this at every `tracing` call site.
+id. The server enforces this at every `tracing` call site.
 
 #### Scenario: A device id is logged as a hash
-- **WHEN** Bob's device opens its `Messaging.Connect` stream and the Pi logs it
+- **WHEN** Bob's device opens its `Messaging.Connect` stream and the server logs it
 - **THEN** the line shows `device=<12-hex-hash>` and nowhere the raw device id
 
 #### Scenario: No secret or content in the logs
-- **WHEN** the Pi handles a `Messaging.Connect` carrying a session token, a
+- **WHEN** the server handles a `Messaging.Connect` carrying a session token, a
   message with a body, and (for the admin) an invite code
 - **THEN** none of the token, the body/ciphertext or the invite code appears in
   any log line or metric event
 
 ### Requirement: Connection metrics
-The Pi SHALL emit, for each opened `Messaging.Connect` stream, a structured
+The server SHALL emit, for each opened `Messaging.Connect` stream, a structured
 event carrying `open_ms` (the time in the Connect task from it starting to the
 stream registering), `reopens` (how many times that device's stream has opened
 this run) and `active_streams` (the count of live streams), with the device id
-redacted. The event is a `tracing` event in the journal; the Pi exposes no
+redacted. The event is a `tracing` event in the journal; the server exposes no
 network endpoint for metrics.
 
 #### Scenario: Metrics are emitted on stream open
 - **WHEN** Alice's device opens its `Messaging.Connect` stream
-- **THEN** the Pi emits an event with `open_ms`, `reopens` and `active_streams`,
+- **THEN** the server emits an event with `open_ms`, `reopens` and `active_streams`,
   and `device` as the redacted hash, and no raw device id
 
 #### Scenario: The active-stream gauge follows real streams
