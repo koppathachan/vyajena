@@ -640,6 +640,39 @@ impl TestDevice {
         wire(&proposal)
     }
 
+    /// Builds ONE commit that Adds `key_package` (TLS-serialized) and consumes the
+    /// group's stored proposals — e.g. the server's external Remove of a stuck
+    /// leaf received via [`TestDevice::receive_proposal`] — so a same-device re-add
+    /// (Remove old leaf + Add fresh leaf) lands in one commit, exactly as a peer
+    /// re-adds in a DM. Returns the commit and its Welcome; pending until confirmed.
+    pub fn commit_add_consuming_proposals(&mut self, key_package: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        let crypto = self.provider.crypto();
+        let key_package = openmls::prelude::KeyPackageIn::tls_deserialize_exact(key_package)
+            .check("KeyPackage parse")
+            .validate(crypto, openmls::prelude::ProtocolVersion::Mls10)
+            .check("KeyPackage validate");
+        let provider = &self.provider;
+        let signer = &self.signer;
+        let group = match &mut self.group {
+            Some(group) => group,
+            None => panic!("device has no group"),
+        };
+        let bundle = group
+            .commit_builder()
+            .propose_adds([key_package])
+            .consume_proposal_store(true)
+            .load_psks(provider.storage())
+            .check("load PSKs")
+            .build(provider.rand(), provider.crypto(), signer, |_| true)
+            .check("build commit")
+            .stage_commit(provider)
+            .check("stage commit");
+        let welcome = bundle
+            .to_welcome_msg()
+            .expect("a Welcome for the added member");
+        (wire(bundle.commit()), wire(&welcome))
+    }
+
     /// Processes and stores another member's proposal.
     pub fn receive_proposal(&mut self, proposal: &[u8]) {
         let message = MlsMessageIn::tls_deserialize_exact(proposal)

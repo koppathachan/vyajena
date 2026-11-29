@@ -372,8 +372,19 @@ pub(crate) fn submit(
         Kind::Commit => {
             // The members of the epoch the commit was sent in get the commit;
             // the devices it adds get its Welcome instead (message-delivery:
-            // Commit log; Welcome travels with its commit).
+            // Commit log; Welcome travels with its commit). A device the commit both
+            // keeps as a member and re-adds (its old leaf Removed and a fresh leaf
+            // Added in one commit) is in both sets; it gets only the Welcome, never
+            // also the commit, or the duplicate (device_id, server_seq) delivery
+            // fails the write (change `fix-readd-delivery-fanout`).
+            let added: Vec<DeviceId> = accepted_commit
+                .as_ref()
+                .map(|accepted| accepted.added.iter().map(|m| m.device_id).collect())
+                .unwrap_or_default();
             for recipient in &recipients {
+                if added.contains(recipient) {
+                    continue;
+                }
                 log::insert_delivery(conn, recipient, server_seq, false)?;
                 notify.push(*recipient);
             }

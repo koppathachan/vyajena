@@ -191,3 +191,80 @@ async fn hears_rejoin_in_lobby(stream: &mut Stream) {
         }
     }
 }
+
+// spec: message-delivery/commit-log
+#[tokio::test]
+async fn a_same_device_re_add_queues_one_delivery_not_two() {
+    // A single commit that Removes and re-Adds the SAME still-active member (a
+    // welcome-recovery re-add of a device the server still counts as a DM member):
+    // the device is BOTH a recipient of the commit AND an added device. The server
+    // must queue it exactly ONE delivery — its Welcome — never a duplicate
+    // (device_id, server_seq), which the `deliveries` primary key rejects, failing
+    // the whole write and tearing down the committer's stream (admin-flap
+    // investigation 2026-11-29; change `dm-welcome-recovery`).
+    let mut w = v2_world().await;
+    open_dm(&mut w).await;
+    let welcome_seq = add_bob_without_joining(&mut w).await;
+
+    // Bob's phone asks to be re-added; the server issues its external Remove of the
+    // stuck leaf and tells the laptop (the peer) to re-add.
+    let outcome = ask_in(&w.conn, &w.phone, DM_ID, welcome_seq).await;
+    assert_eq!(outcome, pb::ReaddOutcome::Asked);
+
+    // The laptop receives the server's Remove proposal (and the rejoin notice) and
+    // stores the proposal, so its next commit carries it.
+    let mut got_rejoin = false;
+    let mut got_proposal = false;
+    while !got_rejoin || !got_proposal {
+        match w.laptop_stream.next().await {
+            Out::RejoinNotice(notice) => {
+                assert_eq!(notice.group_id, DM_ID);
+                got_rejoin = true;
+            }
+            Out::Envelope(e) if e.kind == Kind::Proposal as i32 => {
+                assert_eq!(e.group_id, DM_ID);
+                assert_eq!(e.sender, None);
+                w.laptop.receive_proposal(&e.ciphertext);
+                w.laptop_stream.ack_in(DM_ID, e.server_seq).await;
+                got_proposal = true;
+            }
+            other => panic!("expected a DM proposal and a rejoin notice, got {other:?}"),
+        }
+    }
+
+    // Laptop builds ONE commit: the server's Remove (consumed) + a fresh Add of the
+    // same still-active device (a DM-capable KeyPackage the phone holds).
+    let fresh = w.phone.dm_key_package();
+    let epoch = w.laptop.epoch();
+    let (commit, welcome) = w.laptop.commit_add_consuming_proposals(&fresh);
+    let seq = w
+        .laptop_stream
+        .accepted(commit_envelope_in(
+            DM_ID,
+            epoch,
+            commit,
+            Some((welcome, &[&w.phone])),
+        ))
+        .await;
+    w.laptop.confirm();
+
+    // The phone gets its Welcome for the re-add — exactly one entry for the commit,
+    // not a duplicate. (It also receives the server's external Remove proposal, which
+    // a stuck device cannot use; drain it first.)
+    let got = loop {
+        let e = w.phone_stream.envelope().await;
+        if e.kind == Kind::Welcome as i32 {
+            break e;
+        }
+        assert_eq!(
+            e.kind,
+            Kind::Proposal as i32,
+            "only the Remove proposal precedes the Welcome"
+        );
+        w.phone_stream.ack_in(DM_ID, e.server_seq).await;
+    };
+    assert_eq!(got.group_id, DM_ID);
+    assert_eq!(got.server_seq, seq);
+    w.phone_stream.ack_in(DM_ID, got.server_seq).await;
+    w.phone_stream.assert_quiet().await;
+}
