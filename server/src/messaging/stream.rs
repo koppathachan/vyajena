@@ -351,8 +351,13 @@ pub(crate) fn can_readd(
     device: &DeviceId,
     user: &str,
     admin: &str,
+    is_dm: bool,
 ) -> bool {
-    helper != device && (helper_user == user || helper_user == admin)
+    // In a DM either member may re-add the other's stuck device (DM commit
+    // authority: a member Adds either user's devices and commits a server Remove;
+    // change `dm-welcome-recovery`). In the lobby and named groups it is the user's
+    // own device or an admin.
+    helper != device && (is_dm || helper_user == user || helper_user == admin)
 }
 
 fn connect_info(
@@ -392,7 +397,14 @@ fn connect_info(
             }
             let me = device_ref(&device_id, &caller.username, server_id);
             for (helper, helper_user) in inactivity::active_members(conn, &group_id)? {
-                if can_readd(&helper, &helper_user, &device_id, &caller.username, admin) {
+                if can_readd(
+                    &helper,
+                    &helper_user,
+                    &device_id,
+                    &caller.username,
+                    admin,
+                    false,
+                ) {
                     rejoin.push((helper, rejoin_notice(&group_id, me.clone())));
                 }
             }
@@ -411,7 +423,7 @@ fn connect_info(
             // This device can re-add devices that came back while nobody
             // able to re-add them was online.
             for (waiting, user) in inactivity::waiting(conn)? {
-                if can_readd(&device_id, &caller.username, &waiting, &user, admin) {
+                if can_readd(&device_id, &caller.username, &waiting, &user, admin, false) {
                     frames.push(rejoin_notice(
                         &group_id,
                         device_ref(&waiting, &user, server_id),

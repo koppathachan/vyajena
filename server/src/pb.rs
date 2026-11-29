@@ -2788,6 +2788,14 @@ pub struct RequestReaddRequest {
     /// A fresh last-resort KeyPackage.
     #[prost(bytes = "vec", tag = "4")]
     pub last_resort_key_package: ::prost::alloc::vec::Vec<u8>,
+    /// The group the device is stuck out of: a DM or a named group it is a member
+    /// of on the server but holds no usable local group for. Empty means the
+    /// system lobby (an older core sends none), so the server reads an empty
+    /// `group_id` as the lobby. The server checks membership, the queued-Welcome
+    /// guard and the pending Remove against this group, and sends the `RejoinNotice`
+    /// to the devices that may re-add into it.
+    #[prost(bytes = "vec", tag = "5")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct RequestReaddResponse {

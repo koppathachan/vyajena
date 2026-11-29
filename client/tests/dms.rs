@@ -7,7 +7,7 @@ mod support;
 
 use client::{
     Chat, ChatId, ChatKind, ClientError, Event, Message, MessageBody, MessageId, PushPlatform,
-    PushToken, SendStatus,
+    PushToken, ReaddOutcome, SendStatus,
 };
 use support::Check;
 use support::device::{self, Device, member, user};
@@ -338,6 +338,56 @@ async fn bobs_new_tablet_joins_the_dm_with_no_one_tapping() {
     // devices).
     let history = tablet.client.history_in(tablets_chat, 10).check("history");
     assert_eq!(history.len(), 1);
+}
+
+/// Deletes the device's OpenMLS private keys (keeping the storage-key check), so
+/// it can no longer use a Welcome — what a phone whose KeyPackage keys were lost
+/// hits (welcome-recovery design D1).
+fn lose_key_package_keys(dir: &std::path::Path) {
+    let db = rusqlite::Connection::open(dir.join(client::DATABASE_FILE)).check("open database");
+    let deleted = db
+        .execute(
+            "DELETE FROM mls_storage WHERE slot != CAST('key-check' AS BLOB)",
+            [],
+        )
+        .check("delete MLS rows");
+    assert!(deleted > 0, "the device had KeyPackage keys to lose");
+}
+
+fn asked(outcome: ReaddOutcome) -> impl Fn(&Event) -> bool {
+    move |e| matches!(e, Event::ReaddRequested { outcome: o } if *o == outcome)
+}
+
+// spec: group-membership/re-add-into-a-dm-or-named-group
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stuck_dm_member_is_re_added_by_the_peer() {
+    let server = TestServer::start().await;
+    let (_admin, mut alice, mut bob) = group(&server).await;
+    // Bob's phone loses its KeyPackage private keys: it can use neither the DM
+    // Welcome Alice sends nor its lobby state, so it re-joins both.
+    bob.client.stop();
+    lose_key_package_keys(bob.data_dir());
+    let chat = alice.client.open_dm(&user("bob")).await.check("open DM");
+
+    bob.client.start().await.check("start bob");
+    // It refuses the Welcome(s) it cannot use and asks to be added again, naming
+    // the group each time.
+    bob.wait_event("a Welcome is refused", |e| {
+        matches!(e, Event::CommitRefused { .. })
+    })
+    .await;
+    bob.wait_event("the refusal ask", asked(ReaddOutcome::Asked))
+        .await;
+
+    // Alice — the peer, not an admin — re-adds Bob's phone into the DM with no one
+    // tapping, and they chat there.
+    let bobs_dm = wait_dm_ready(&bob, "alice").await;
+    let id = alice
+        .client
+        .send_message_in(chat, "hi in the dm", &[], None)
+        .check("send");
+    wait_accepted(&mut alice, id).await;
+    assert_eq!(wait_text(&mut bob, "hi in the dm").await.chat, bobs_dm);
 }
 
 // spec: direct-messages/inactivity-across-groups

@@ -771,6 +771,7 @@ impl Client {
                 refused_seq: 0,
                 reason: "re-sync".into(),
                 wedged: true,
+                group_id: Vec::new(),
             }));
         }
     }

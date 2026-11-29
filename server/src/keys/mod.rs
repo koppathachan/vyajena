@@ -300,9 +300,28 @@ impl Keys for KeysService {
                     Ok(flags) => flags,
                     Err(status) => return Ok(Err(status)),
                 };
-                let outcome = if !readd::is_member(&tx, &caller.device_id)? {
+                // The group the device says it is stuck out of: a DM or named group
+                // it names, or the lobby when the `group_id` is empty (an older
+                // core, or a lobby-stuck device) — change `dm-welcome-recovery`.
+                let lobby = request.group_id.is_empty();
+                let target: Option<(Vec<u8>, bool)> = if lobby {
+                    messaging::group_row(&tx)?.map(|(gid, _)| (gid, false))
+                } else {
+                    group::GroupState::load(&tx, &request.group_id)?
+                        .map(|state| (request.group_id.clone(), state.kind().is_dm()))
+                };
+                let member = match &target {
+                    Some((gid, _)) => readd::is_member(&tx, &caller.device_id, gid)?,
+                    None => false,
+                };
+                // The lobby's "already waiting" is the global inactive flag; a
+                // DM/named group's is the re-add's own Welcome being queued (a
+                // pending pi_removes row would latch after the re-add), bounded by
+                // the daily limit.
+                let already = lobby && inactivity::is_inactive(&tx, &caller.device_id)?;
+                let outcome = if !member {
                     pb::ReaddOutcome::NotAMember
-                } else if inactivity::is_inactive(&tx, &caller.device_id)? {
+                } else if already {
                     pb::ReaddOutcome::AlreadyWaiting
                 } else if readd::welcome_queued(&tx, &caller.device_id, refused_seq)? {
                     pb::ReaddOutcome::WelcomeQueued
@@ -311,8 +330,7 @@ impl Keys for KeysService {
                 } else {
                     pb::ReaddOutcome::Asked
                 };
-                let Some((group_id, _)) =
-                    messaging::group_row(&tx)?.filter(|_| outcome == pb::ReaddOutcome::Asked)
+                let Some((group_id, is_dm)) = target.filter(|_| outcome == pb::ReaddOutcome::Asked)
                 else {
                     return Ok(Ok((outcome, Vec::new(), Vec::new())));
                 };
@@ -334,8 +352,16 @@ impl Keys for KeysService {
                     now,
                     limits,
                 };
-                let notify = messaging::mark_inactive(&tx, &ctx, &caller.device_id)?;
-                inactivity::mark_returned(&tx, &caller.device_id, now)?;
+                // The lobby marks the device inactive across all its groups (its
+                // DMs follow); a DM/named re-add proposes the Remove in that group
+                // only, leaving the device active in the lobby.
+                let notify = if lobby {
+                    let n = messaging::mark_inactive(&tx, &ctx, &caller.device_id)?;
+                    inactivity::mark_returned(&tx, &caller.device_id, now)?;
+                    n
+                } else {
+                    messaging::propose_remove_in(&tx, &ctx, &group_id, &caller.device_id)?
+                };
                 let me = messaging::device_ref(&caller.device_id, &caller.username, &server_id);
                 let rejoin = inactivity::active_members(&tx, &group_id)?
                     .into_iter()
@@ -346,6 +372,7 @@ impl Keys for KeysService {
                             &caller.device_id,
                             &caller.username,
                             &admin,
+                            is_dm,
                         )
                     })
                     .map(|(helper, _)| (helper, messaging::rejoin_notice(&group_id, me.clone())))

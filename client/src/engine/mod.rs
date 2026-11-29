@@ -430,7 +430,23 @@ impl Engine {
                 refused_seq: 0,
                 reason: "no group at start".into(),
                 wedged: false,
+                group_id: Vec::new(),
             });
+        }
+        // Re-add into a DM or named group this device is a member of on the server
+        // but holds no usable local group for — an unusable or lost Welcome (change
+        // `dm-welcome-recovery`). A DM the core still holds (only waiting for the
+        // peer) stays in `engine.dms`, so it is not asked for; the server tells a
+        // real stuck device from one still waiting for its first add.
+        for dm in engine.shared.store.dms()? {
+            if dm.closed_at.is_none() && !engine.dms.contains_key(&dm.group_id) {
+                engine.push_job(Job::RequestReadd {
+                    refused_seq: 0,
+                    reason: "no local group for a conversation at start".into(),
+                    wedged: false,
+                    group_id: dm.group_id,
+                });
+            }
         }
         Ok(engine)
     }
@@ -1071,6 +1087,7 @@ impl Engine {
                 refused_seq: 0,
                 reason: "behind epoch".into(),
                 wedged: true,
+                group_id: Vec::new(),
             });
         }
         if self.out_of_sync.insert(group_id) {
@@ -1248,6 +1265,20 @@ impl Engine {
             return;
         };
         if device_id == self.account.device_id {
+            return;
+        }
+        // A DM or named group re-add: route it to the DM-add path, which stages the
+        // server's pending Remove of the stuck leaf together with the Add + Welcome.
+        // In a DM either member may re-add (the server only sends this notice to a
+        // device that may); so there is no own-user/admin gate here, unlike the
+        // lobby (change `dm-welcome-recovery`).
+        if self.dms.contains_key(&notice.group_id) {
+            tracing::info!(user = %user, "DM rejoin notice; re-adding the device");
+            self.push_job(Job::AddToDm {
+                group_id: notice.group_id,
+                user,
+                device: device_id,
+            });
             return;
         }
         if user != self.user() && !self.account.is_admin {
@@ -2003,6 +2034,7 @@ impl Engine {
             refused_seq: seq,
             reason,
             wedged: false,
+            group_id: group_id.to_vec(),
         });
         Ok(())
     }

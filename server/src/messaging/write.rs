@@ -388,9 +388,14 @@ pub(crate) fn submit(
                 for added in &accepted.added {
                     log::insert_delivery(conn, &added.device_id, server_seq, true)?;
                     // Back in the main group means active again; its DMs
-                    // follow (direct-messages: Inactivity across groups).
+                    // follow (direct-messages: Inactivity across groups). A re-add
+                    // into a DM or named group leaves no pending server Remove for
+                    // the device, so clear it or `dm_needing` re-announces it for
+                    // good (change `dm-welcome-recovery`).
                     if *state.kind() == GroupKind::System {
                         inactivity::clear(conn, &added.device_id, ctx.now)?;
+                    } else {
+                        inactivity::clear_proposed(conn, &added.device_id, &group_id)?;
                     }
                     notify.push(added.device_id);
                 }
@@ -536,6 +541,24 @@ fn propose_remove(
         server_seq,
         "issued an external Remove proposal"
     );
+    Ok(notify)
+}
+
+/// group-membership: Re-add into a DM or named group (change
+/// `dm-welcome-recovery`). Issues the server's external Remove of `device_id`'s
+/// leaf in `group_id` only — a DM or named group it is stuck out of — without
+/// marking the device globally inactive, since it is active elsewhere (the lobby).
+/// Returns the members that got the proposal.
+pub(crate) fn propose_remove_in(
+    conn: &Transaction<'_>,
+    ctx: &Context<'_>,
+    group_id: &[u8],
+    device_id: &DeviceId,
+) -> Result<Vec<DeviceId>, StoreError> {
+    let mut state = GroupState::load(conn, group_id)?
+        .ok_or_else(|| StoreError::Inconsistent("re-add into a missing group".into()))?;
+    let notify = propose_remove(conn, ctx, &mut state, device_id)?;
+    state.save(conn)?;
     Ok(notify)
 }
 
