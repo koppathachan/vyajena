@@ -36,6 +36,7 @@ async fn ask(
                 reason: REASON.into(),
                 key_packages: key_packages.clone(),
                 last_resort_key_package: last_resort.clone(),
+                group_id: Vec::new(),
             },
         ))
         .await
@@ -60,6 +61,7 @@ async fn raw_ask(
                 reason,
                 key_packages,
                 last_resort_key_package: device.key_package(),
+                group_id: Vec::new(),
             },
         ))
         .await

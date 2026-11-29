@@ -139,6 +139,13 @@ message RequestReaddRequest {
   repeated bytes key_packages = 3;
   // A fresh last-resort KeyPackage.
   bytes last_resort_key_package = 4;
+  // The group the device is stuck out of: a DM or a named group it is a member
+  // of on the server but holds no usable local group for. Empty means the
+  // system lobby (an older core sends none), so the server reads an empty
+  // `group_id` as the lobby. The server checks membership, the queued-Welcome
+  // guard and the pending Remove against this group, and sends the `RejoinNotice`
+  // to the devices that may re-add into it.
+  bytes group_id = 5;
 }
 
 message RequestReaddResponse {

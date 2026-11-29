@@ -19,14 +19,17 @@ fn i64_of(n: u64) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
 
-/// Whether `device` is a non-revoked device with a leaf in the main group's
-/// tree.
-pub fn is_member(conn: &Connection, device: &DeviceId) -> Result<bool, StoreError> {
+/// Whether `device` is a non-revoked device with a leaf in `group_id`'s tree
+/// (the lobby, a DM or a named group — change `dm-welcome-recovery`).
+pub fn is_member(
+    conn: &Connection,
+    device: &DeviceId,
+    group_id: &[u8],
+) -> Result<bool, StoreError> {
     Ok(conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM mls_members m JOIN devices d ON d.device_id = m.device_id
-                        JOIN mls_groups g ON g.group_id = m.group_id
-                        WHERE m.device_id = ?1 AND d.revoked_at IS NULL AND g.kind = 'system')",
-        params![device.as_slice()],
+                        WHERE m.device_id = ?1 AND d.revoked_at IS NULL AND m.group_id = ?2)",
+        params![device.as_slice(), group_id],
         |row| row.get(0),
     )?)
 }
