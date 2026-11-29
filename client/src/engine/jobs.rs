@@ -71,6 +71,9 @@ pub(crate) enum Job {
         refused_seq: u64,
         reason: String,
         wedged: bool,
+        /// The DM or named group the device is stuck out of; empty for the lobby
+        /// (change `dm-welcome-recovery`).
+        group_id: Vec<u8>,
     },
     /// direct-messages: Opening a DM with `peer`.
     OpenDm { peer: UserId, reply: Option<Reply> },
@@ -572,8 +575,12 @@ impl Engine {
                 refused_seq,
                 reason,
                 wedged,
+                group_id,
             } => {
-                if let Err(error) = self.request_readd(refused_seq, &reason, wedged).await {
+                if let Err(error) = self
+                    .request_readd(refused_seq, &reason, wedged, &group_id)
+                    .await
+                {
                     tracing::warn!(%error, "asking to be added again failed");
                     if matches!(
                         error,
@@ -583,6 +590,7 @@ impl Engine {
                             refused_seq,
                             reason,
                             wedged,
+                            group_id,
                         });
                     }
                 }
@@ -1573,12 +1581,22 @@ impl Engine {
         refused_seq: u64,
         reason: &str,
         wedged: bool,
+        group_id: &[u8],
     ) -> Result<(), ClientError> {
-        if refused_seq == 0 && !wedged && self.store().group()?.is_some() {
-            // Joined since the ask was queued. A wedged device holds a *stale*
-            // group, so it asks even though it has group state
-            // (group-membership: Orphaned device self-recovery).
-            return Ok(());
+        // Joined since the ask was queued: for the lobby it now holds the main
+        // group; for a DM or named group it now holds that group locally (change
+        // `dm-welcome-recovery`). A wedged device holds a *stale* group, so it asks
+        // even though it has group state (group-membership: Orphaned device
+        // self-recovery).
+        if refused_seq == 0 && !wedged {
+            let joined = if group_id.is_empty() {
+                self.store().group()?.is_some()
+            } else {
+                self.dms.contains_key(group_id)
+            };
+            if joined {
+                return Ok(());
+            }
         }
         let session = self.session().map_err(ClientError::from)?;
         let credential = self.credential();
@@ -1600,6 +1618,7 @@ impl Engine {
                 reason: protocol::group_membership::readd_reason(reason).to_owned(),
                 key_packages: upload.one_time.clone(),
                 last_resort_key_package: upload.last_resort.clone(),
+                group_id: group_id.to_vec(),
             })?)
             .await;
         let response = match response {

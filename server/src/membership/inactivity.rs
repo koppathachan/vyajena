@@ -132,6 +132,21 @@ pub fn remove_pending(
     )?)
 }
 
+/// Clears the server's pending Remove of `device_id`'s leaf in `group_id`: it is a
+/// current member of that group again (change `dm-welcome-recovery`), so a re-add
+/// leaves no pending Remove and `joins::dm_needing` must stop re-announcing it.
+pub fn clear_proposed(
+    conn: &Connection,
+    device_id: &DeviceId,
+    group_id: &[u8],
+) -> Result<(), StoreError> {
+    conn.execute(
+        "DELETE FROM pi_removes WHERE device_id = ?1 AND group_id = ?2",
+        params![device_id.as_slice(), group_id],
+    )?;
+    Ok(())
+}
+
 /// Records that inactive `device_id` reconnected at `now` (the first time
 /// counts).
 pub fn mark_returned(
