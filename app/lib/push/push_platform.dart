@@ -25,6 +25,36 @@ class NotificationTap {
   int get hashCode => chatId.hashCode;
 }
 
+/// How a data wake ended (Android, change `android-wake-fallback`): whether the
+/// core caught up (or had nothing to do) and whether notifications were posted.
+/// The phone keeps its fixed "New message" notification unless the wake caught
+/// up, and removes it when the wake caught up and posted nothing.
+class WakeOutcome {
+  const WakeOutcome({required this.caughtUp, required this.shown});
+
+  /// The wake could not finish: the fixed notification stays.
+  static const failed = WakeOutcome(caughtUp: false, shown: false);
+
+  final bool caughtUp;
+  final bool shown;
+
+  Map<String, bool> toMap() => {'caughtUp': caughtUp, 'shown': shown};
+
+  @override
+  bool operator ==(Object other) =>
+      other is WakeOutcome && other.caughtUp == caughtUp && other.shown == shown;
+
+  @override
+  int get hashCode => Object.hash(caughtUp, shown);
+
+  @override
+  String toString() => 'WakeOutcome(caughtUp: $caughtUp, shown: $shown)';
+}
+
+/// The app's answer to a data wake: catch up within [limit] (the default when
+/// null), post the notifications, and say how it went.
+typedef WakeHandler = Future<WakeOutcome> Function(Duration? limit);
+
 /// What the app needs from the phone's push service.
 abstract class PushPlatformApi {
   /// FCM on Android, APNs on iOS.
@@ -71,11 +101,20 @@ abstract class PushPlatformApi {
 
   /// The app's answer to a data wake the phone delivered (Android): catch up
   /// and post the notifications. Null while nothing handles it.
-  set wakeHandler(Future<void> Function()? handler);
+  set wakeHandler(WakeHandler? handler);
 
-  /// Tells the phone the wake was handled, so it may stop the work it started
-  /// for it (Android).
-  Future<void> wakeDone();
+  /// The phone asks a running wake to stop at once (Android: the app is being
+  /// opened, or the wake ran out of time), so its core is stopped cleanly
+  /// before another one opens the same database. Null while nothing handles it.
+  set wakeAbortHandler(void Function()? handler);
+
+  /// How long a headless wake may take to catch up, as the phone allows it
+  /// (Android); null for the default.
+  Future<Duration?> wakeLimit();
+
+  /// Tells the phone how the wake ended, so it may stop the work it started
+  /// for it and keep or remove its fixed notification (Android).
+  Future<void> wakeDone(WakeOutcome outcome);
 }
 
 /// The real one, over `vyajena/push`.
@@ -88,12 +127,22 @@ class MethodChannelPush implements PushPlatformApi {
         final id = call.arguments;
         _taps.add(NotificationTap(chatId: id is int ? id : null));
       } else if (call.method == 'wake') {
-        await _wake?.call();
+        final ms = call.arguments;
+        final handler = _wake;
+        if (handler == null) return WakeOutcome.failed.toMap();
+        final outcome = await handler(
+          ms is int ? Duration(milliseconds: ms) : null,
+        );
+        return outcome.toMap();
+      } else if (call.method == 'abortWake') {
+        _abort?.call();
       }
+      return null;
     });
   }
 
-  Future<void> Function()? _wake;
+  WakeHandler? _wake;
+  void Function()? _abort;
   final _taps = StreamController<NotificationTap>.broadcast();
 
   static const _channel = MethodChannel('vyajena/push');
@@ -158,8 +207,22 @@ class MethodChannelPush implements PushPlatformApi {
   }
 
   @override
-  set wakeHandler(Future<void> Function()? handler) => _wake = handler;
+  set wakeHandler(WakeHandler? handler) => _wake = handler;
 
   @override
-  Future<void> wakeDone() => _channel.invokeMethod<void>('wakeDone');
+  set wakeAbortHandler(void Function()? handler) => _abort = handler;
+
+  @override
+  Future<Duration?> wakeLimit() async {
+    try {
+      final ms = await _channel.invokeMethod<int>('wakeLimit');
+      return ms == null ? null : Duration(milliseconds: ms);
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> wakeDone(WakeOutcome outcome) =>
+      _channel.invokeMethod<void>('wakeDone', outcome.toMap());
 }

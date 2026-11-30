@@ -10,9 +10,9 @@ import io.flutter.plugin.common.MethodChannel
  * FCM's callbacks (app-ui: Push notifications; smarter-notifications). The
  * server's ping is a high-priority data message that carries nothing but a
  * wake flag: [onMessageReceived] runs the app's side of it ([WakeRunner]), which
- * catches up on the device and posts a metadata-only local notification. If the
- * wake cannot run (the app was force-stopped, or the phone kills it), nothing is
- * shown and the next app open catches up. A rotated token goes to Dart while the
+ * shows "New message" at once, catches up on the device and replaces it with a
+ * metadata-only local notification (change `android-wake-fallback`). If the app
+ * was force-stopped, Android delivers nothing and the next app open catches up. A rotated token goes to Dart while the
  * app runs; otherwise the next start reads it.
  */
 class VyajenaMessagingService : FirebaseMessagingService() {
@@ -25,7 +25,7 @@ class VyajenaMessagingService : FirebaseMessagingService() {
     // FCM calls this on a worker thread and gives the app a few seconds.
     override fun onMessageReceived(message: RemoteMessage) {
         if (message.data["wake"] != "1") return
-        WakeRunner.run(applicationContext)
+        WakeRunner.onWake(applicationContext)
     }
 }
 
