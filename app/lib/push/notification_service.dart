@@ -50,6 +50,7 @@ class NotificationService {
     this.quiet = kWakeQuiet,
     this.limit = kWakeLimit,
     this.backgroundDelay = kBackgroundNotifyDelay,
+    this.storeReadable,
   });
 
   final CoreService core;
@@ -70,6 +71,10 @@ class NotificationService {
 
   /// How long after a message in the background the app posts.
   final Duration backgroundDelay;
+
+  /// Whether the core's database may be read now (iOS: protected data is
+  /// available, the phone is unlocked). Null: only while the core runs.
+  final Future<bool> Function()? storeReadable;
 
   StreamSubscription<NotificationTap>? _taps;
   AppLifecycleListener? _lifecycle;
@@ -105,6 +110,7 @@ class NotificationService {
     api.wakeAbortHandler = abortWake;
     _taps = api.taps.listen(_tapped);
     _arrivals = core.events.listen(_onEvent);
+    core.addBeforeStop(_flushArrivals);
     // The saved words (and the badge) are brought up to date as the app goes
     // to the background, which is also when a changed detail level matters.
     _lifecycle = AppLifecycleListener(
@@ -125,6 +131,7 @@ class NotificationService {
   }
 
   Future<void> dispose() async {
+    core.removeBeforeStop(_flushArrivals);
     stopWatching();
     await _arrivals?.cancel();
     api.wakeHandler = null;
@@ -229,18 +236,40 @@ class NotificationService {
     }
   }
 
+  /// The core is about to stop: announce what is waiting now, while it still
+  /// runs, rather than after the phone may have suspended the app.
+  Future<void> _flushArrivals() async {
+    if (_arrivalTimer?.isActive != true) return;
+    _arrivalTimer?.cancel();
+    await _arrived(_watch);
+  }
+
   void _schedule() {
     final watch = _watch;
     _arrivalTimer?.cancel();
     _arrivalTimer = Timer(backgroundDelay, () => unawaited(_arrived(watch)));
   }
 
+  /// Whether the summary may be read: on iOS while the core runs or protected
+  /// data is available, as a locked iPhone's database must not be read
+  /// (`ios-stop-core-when-locked`); always on Android.
+  Future<bool> _readable() async {
+    if (api.platform != PushPlatform.apns || core.running) return true;
+    final check = storeReadable;
+    if (check == null) return false;
+    try {
+      return await check();
+    } on Object {
+      return false;
+    }
+  }
+
   /// Posts the notifications if a chat a message arrived in may notify (in the
-  /// summary: unread, not muted, not closed). On iOS only while the core runs: a
-  /// locked iPhone's database must not be read (`ios-stop-core-when-locked`).
+  /// summary: unread, not muted, not closed).
   Future<void> _arrived(int watch) async {
     if (watch != _watch || isForeground()) return;
-    if (api.platform == PushPlatform.apns && !core.running) return;
+    if (!await _readable()) return;
+    if (watch != _watch) return;
     final chats = Set.of(_arrivedChats);
     _arrivedChats.clear();
     final NotificationSummaryView summary;

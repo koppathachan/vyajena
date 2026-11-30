@@ -138,24 +138,51 @@ void main() {
   });
 
   // spec: app-ui/notify-for-messages-that-arrive-in-the-background
-  test(
-    'iOS announces while the core runs and never reads a stopped core',
-    () async {
-      var (core, push, service) = await backgrounded(
-        platform: PushPlatform.apns,
-      );
-      arrive(core, 1);
-      await settle();
-      expect(push.shown, hasLength(1));
-      await service.dispose();
+  test('iOS announces while the core runs, or after it stopped while the '
+      'phone is unlocked, and never reads a locked phone\'s store', () async {
+    var (core, push, service) = await backgrounded(platform: PushPlatform.apns);
+    arrive(core, 1);
+    await settle();
+    expect(push.shown, hasLength(1));
+    await service.dispose();
 
-      (core, push, service) = await backgrounded(platform: PushPlatform.apns);
+    for (final unlocked in [true, false]) {
+      core = FakeCoreService(storedUser: bob)..summaryValue = lobby(0);
+      await core.open();
+      push = FakePush(platform: PushPlatform.apns);
+      service = NotificationService(
+        core: core,
+        api: push,
+        isForeground: () => false,
+        backgroundDelay: delay,
+        storeReadable: () async => unlocked,
+      )..start();
+      await service.watchBackground();
       await core.stop();
       core.calls.clear();
       arrive(core, 1);
       await settle();
-      expect(push.shown, isEmpty);
-      expect(core.calls, isNot(contains('notificationSummary')));
+      expect(push.shown, hasLength(unlocked ? 1 : 0));
+      if (!unlocked) {
+        expect(core.calls, isNot(contains('notificationSummary')));
+      }
+      await service.dispose();
+    }
+  });
+
+  // spec: app-ui/notify-for-messages-that-arrive-in-the-background
+  test(
+    'a message waiting to be announced is posted before the core stops',
+    () async {
+      final (core, push, service) = await backgrounded(
+        platform: PushPlatform.apns,
+      );
+      arrive(core, 1);
+      // The event is handled; the core stops before the delay ends (iOS then
+      // suspends the app).
+      await Future<void>.delayed(Duration.zero);
+      await core.stop();
+      expect(push.shown, hasLength(1));
       await service.dispose();
     },
   );

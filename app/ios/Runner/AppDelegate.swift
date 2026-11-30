@@ -183,13 +183,20 @@ enum BackgroundTask {
     return started
   }
 
-  // The app is in front and connected: a notification would only repeat the screen.
+  // The app is in front and connected: a server alert would only repeat the
+  // screen. The app's own local notification is posted only once it has left
+  // the screen, but iOS may still count it as in front while it leaves, so that
+  // one is shown (change `notify-after-background`).
   override func userNotificationCenter(
     _ center: UNUserNotificationCenter,
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
-    completionHandler([])
+    if notification.request.identifier == Push.localIdentifier {
+      completionHandler([.banner, .list, .sound, .badge])
+    } else {
+      completionHandler([])
+    }
   }
 
   // A tap on a notification: open the conversation it is for.
@@ -282,6 +289,8 @@ enum Push {
   /// the one line the app saves for the extension (see NotificationService).
   static let group = "group.com.purplechaamba.vyajena"
   static let snapshotKey = "wakeSnapshot"
+  /// The id of the app's own local notification; a newer one replaces it.
+  static let localIdentifier = "vyajena.local"
   /// The tap that launched the app, until Dart asks; after that taps go straight
   /// to Dart.
   private static var pendingTap: [String: Any]?
@@ -406,7 +415,7 @@ enum Push {
       content.userInfo["chatId"] = chat
       content.threadIdentifier = "chat-\(chat)"
     }
-    let request = UNNotificationRequest(identifier: "vyajena.local", content: content, trigger: nil)
+    let request = UNNotificationRequest(identifier: localIdentifier, content: content, trigger: nil)
     UNUserNotificationCenter.current().add(request)
   }
 

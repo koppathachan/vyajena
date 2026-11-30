@@ -15,4 +15,5 @@
   nothing.
 - [x] 3.2 `flutter analyze`, `flutter test`, both OpenSpec versions validate.
 - [x] 3.3 Emulator: background, message within the stop window → notification.
-- [ ] 3.4 iOS build compiles (CI dry run); real-iPhone check by the owner.
+- [x] 3.4a iOS Simulator check (design D6).
+- [ ] 3.4 Real-iPhone check by the owner (TestFlight).
