@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app icon's yellow (app/store/icon/draw.swift): the accent of the
+         app's notifications (change `android-wake-fallback`). -->
+    <color name="notification_accent">#E6D84D</color>
+</resources>

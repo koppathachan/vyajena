@@ -26,7 +26,14 @@ class FakePush implements PushPlatformApi {
   /// The tap that launched the app, if a test sets one.
   NotificationTap? launchTap;
   bool wakeFinished = false;
-  Future<void> Function()? _wake;
+
+  /// What the last wake reported to the phone.
+  WakeOutcome? lastOutcome;
+  WakeHandler? _wake;
+  void Function()? _abort;
+
+  /// The phone asks the running wake to stop.
+  void abortWake() => _abort?.call();
   final _changes = StreamController<String>.broadcast();
   final _taps = StreamController<NotificationTap>.broadcast();
 
@@ -38,8 +45,10 @@ class FakePush implements PushPlatformApi {
   /// The user taps a notification while the app runs.
   void tap(int? chatId) => _taps.add(NotificationTap(chatId: chatId));
 
-  /// The phone delivers a data wake; completes when the app has handled it.
-  Future<void> wake() async => await _wake?.call();
+  /// The phone delivers a data wake; completes with the app's outcome once it
+  /// has handled it.
+  Future<WakeOutcome?> wake([Duration? limit]) async =>
+      lastOutcome = await _wake?.call(limit);
 
   @override
   PushPlatform get platform => PushPlatform.fcm;
@@ -85,8 +94,17 @@ class FakePush implements PushPlatformApi {
   }
 
   @override
-  set wakeHandler(Future<void> Function()? handler) => _wake = handler;
+  set wakeHandler(WakeHandler? handler) => _wake = handler;
 
   @override
-  Future<void> wakeDone() async => wakeFinished = true;
+  set wakeAbortHandler(void Function()? handler) => _abort = handler;
+
+  @override
+  Future<Duration?> wakeLimit() async => null;
+
+  @override
+  Future<void> wakeDone(WakeOutcome outcome) async {
+    wakeFinished = true;
+    lastOutcome = outcome;
+  }
 }

@@ -95,6 +95,142 @@ void main() {
     expect(shown.combined, '2 new DMs, 1 new in Work');
   });
 
+  // spec: app-ui/android-shows-a-wake-at-once
+  test('a wake that caught up and posted tells the phone so', () async {
+    final (_, push, service) = await woken(
+      summary: summary([group(100, 'Work', 1)]),
+    );
+    expect(
+      await push.wake(),
+      const WakeOutcome(caughtUp: true, shown: true),
+    );
+    await service.dispose();
+  });
+
+  // spec: app-ui/android-shows-a-wake-at-once
+  test('a wake that caught up with nothing to show lets the phone remove its '
+      '"New message"; one in front does too', () async {
+    var (_, push, service) = await woken(summary: summary([]));
+    expect(
+      await push.wake(),
+      const WakeOutcome(caughtUp: true, shown: false),
+    );
+    await service.dispose();
+
+    (_, push, service) = await woken(
+      summary: summary([group(100, 'Work', 3)]),
+      foreground: true,
+    );
+    expect(
+      await push.wake(),
+      const WakeOutcome(caughtUp: true, shown: false),
+    );
+    await service.dispose();
+  });
+
+  // spec: app-ui/android-shows-a-wake-at-once
+  test('a wake that cannot reach the server within the phone\'s limit keeps '
+      '"New message" and posts no stale summary over it', () async {
+    final (core, push, service) = await woken(
+      summary: summary([group(100, 'Work', 5)]),
+    );
+    // The connection never comes up.
+    core.onStart = () {};
+    final started = DateTime.now();
+    expect(
+      await push.wake(const Duration(milliseconds: 100)),
+      const WakeOutcome(caughtUp: false, shown: false),
+    );
+    expect(
+      DateTime.now().difference(started),
+      lessThan(const Duration(seconds: 2)),
+      reason: 'the phone\'s limit, not the default, ends the wait',
+    );
+    expect(push.shown, isEmpty);
+    expect(core.calls, containsAllInOrder(['start', 'stop']));
+    await service.dispose();
+  });
+
+  // spec: app-ui/android-shows-a-wake-at-once
+  test('a wake whose core cannot open keeps "New message"', () async {
+    final core = FakeCoreService(
+      storedUser: bob,
+      openFails: StateError('database is locked'),
+    );
+    final push = FakePush();
+    final service = NotificationService(
+      core: core,
+      api: push,
+      isForeground: () => false,
+      quiet: const Duration(milliseconds: 20),
+      limit: const Duration(seconds: 2),
+    )..start();
+    expect(await push.wake(), WakeOutcome.failed);
+    expect(push.shown, isEmpty);
+    await service.dispose();
+  });
+
+  // spec: app-ui/android-shows-a-wake-at-once
+  test('the phone aborts a waiting wake: it stops at once, posts nothing and '
+      'stops the core', () async {
+    final (core, push, service) = await woken(
+      summary: summary([group(100, 'Work', 1)]),
+    );
+    core.onStart = () {};
+    final started = DateTime.now();
+    final outcome = push.wake(const Duration(seconds: 30));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    push.abortWake();
+    expect(await outcome, WakeOutcome.failed);
+    expect(
+      DateTime.now().difference(started),
+      lessThan(const Duration(seconds: 2)),
+    );
+    expect(push.shown, isEmpty);
+    expect(core.calls, containsAllInOrder(['start', 'stop']));
+    await service.dispose();
+  });
+
+  // spec: app-ui/android-catches-up-outside-the-push-callback
+  test('two wakes at once run one after the other', () async {
+    final (core, push, service) = await woken(
+      summary: summary([group(100, 'Work', 1)]),
+    );
+    final both = await Future.wait([push.wake(), push.wake()]);
+    expect(both, everyElement(const WakeOutcome(caughtUp: true, shown: true)));
+    expect(
+      core.calls.where((c) => c == 'start' || c == 'stop').toList(),
+      ['start', 'stop', 'start', 'stop'],
+    );
+    await service.dispose();
+  });
+
+  // spec: app-ui/android-shows-a-wake-at-once
+  test('a wake does not stop the core when the user opened the app '
+      'meanwhile', () async {
+    var front = false;
+    final core = FakeCoreService(storedUser: bob)
+      ..summaryValue = summary([group(100, 'Work', 1)]);
+    await core.open();
+    await core.stop();
+    core.calls.clear();
+    core.onStart = () {
+      front = true;
+      connect(core);
+    };
+    final push = FakePush();
+    final service = NotificationService(
+      core: core,
+      api: push,
+      isForeground: () => front,
+      quiet: const Duration(milliseconds: 20),
+      limit: const Duration(seconds: 2),
+    )..start();
+    await push.wake();
+    expect(core.calls, isNot(contains('stop')));
+    await service.dispose();
+  });
+
   // spec: app-ui/type-aware-notification-wording
   // spec: local-notifications/admin-event-notifications-are-fixed-content-free-phrases
   test('an admin-event is a fixed phrase naming the group', () {

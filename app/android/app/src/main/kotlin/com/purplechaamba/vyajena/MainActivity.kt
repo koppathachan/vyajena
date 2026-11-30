@@ -28,6 +28,18 @@ class MainActivity : FlutterActivity() {
         captureShare(intent)
     }
 
+    // Whether a wake should show the fixed "New message" (change
+    // `android-wake-fallback`): not while the user has the app in front.
+    override fun onResume() {
+        super.onResume()
+        WakeRunner.inFront = true
+    }
+
+    override fun onPause() {
+        WakeRunner.inFront = false
+        super.onPause()
+    }
+
     /**
      * A tapped notification (app-ui: A notification opens its conversation):
      * remembered for Dart to read at launch, or sent to Dart if it is running.
@@ -63,7 +75,9 @@ class MainActivity : FlutterActivity() {
         platformChannel = platform
         platform.setMethodCallHandler { call, result ->
             when (call.method) {
-                "dataDir" -> result.success(coreDataDir().path)
+                // A headless wake ends (its core stopped) before the app opens
+                // the same database (change `android-wake-fallback`).
+                "dataDir" -> WakeRunner.whenIdle { result.success(coreDataDir().path) }
                 "share" -> {
                     val text = call.argument<String>("text")
                     if (text == null) {

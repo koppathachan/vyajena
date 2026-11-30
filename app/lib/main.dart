@@ -8,6 +8,7 @@ import 'app/app.dart';
 import 'app/background_task.dart';
 import 'core/rust_core_service.dart';
 import 'push/push_platform.dart';
+import 'push/wake_entry.dart' as wake;
 import 'src/rust/frb_generated.dart';
 
 Future<void> main() async {
@@ -27,3 +28,11 @@ Future<void> main() async {
   );
   await core.open();
 }
+
+/// The headless engine's entry point for an Android data wake while the app is
+/// not running (`WakeRunner`). It lives in the main library because a release
+/// (AOT) build only keeps entry points of libraries the app imports; one in an
+/// unimported file is missing and the wake fails silently (change
+/// `android-wake-fallback`).
+@pragma('vm:entry-point')
+Future<void> notificationWake() => wake.notificationWake();
