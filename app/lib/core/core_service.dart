@@ -53,6 +53,7 @@ abstract class CoreService {
   final StreamController<CoreEvent> _events =
       StreamController<CoreEvent>.broadcast();
   final List<Future<void> Function()> _beforeStart = [];
+  final List<Future<void> Function()> _beforeStop = [];
   Object? _openError;
   bool _running = false;
 
@@ -140,6 +141,14 @@ abstract class CoreService {
   /// chat model reads the history there before the first event.
   void addBeforeStart(Future<void> Function() hook) => _beforeStart.add(hook);
 
+  /// Runs [hook] each time the engine is about to stop, while it still runs
+  /// (change `notify-after-background`: announce what just arrived first).
+  void addBeforeStop(Future<void> Function() hook) => _beforeStop.add(hook);
+
+  /// Undoes [addBeforeStop].
+  void removeBeforeStop(Future<void> Function() hook) =>
+      _beforeStop.remove(hook);
+
   /// Undoes [addBeforeStart].
   void removeBeforeStart(Future<void> Function() hook) =>
       _beforeStart.remove(hook);
@@ -147,6 +156,13 @@ abstract class CoreService {
   /// Stops the engine and closes the connection.
   Future<void> stop() async {
     if (!_running) return;
+    for (final hook in List.of(_beforeStop)) {
+      try {
+        await hook();
+      } on Object {
+        // A hook never keeps the engine from stopping.
+      }
+    }
     _running = false;
     await stopCore();
     _connection.value = ConnectionStatus.disconnected;

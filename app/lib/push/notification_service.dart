@@ -30,6 +30,15 @@ const kWakeQuiet = Duration(milliseconds: 1200);
 /// `android-wake-fallback`).
 const kWakeLimit = Duration(seconds: 8);
 
+/// How long after the last message received in the background the app posts
+/// its notification, so a burst posts once (change `notify-after-background`).
+const kBackgroundNotifyDelay = Duration(milliseconds: 400);
+
+/// Messages received this long before the app left the foreground count as
+/// received in the background if still unread then: the user may have left
+/// before seeing them (change `notify-after-background`).
+const kRecentArrivals = Duration(seconds: 2);
+
 /// Builds and posts the app's local notifications, and opens the conversation
 /// a tapped one is for.
 class NotificationService {
@@ -40,6 +49,8 @@ class NotificationService {
     this.isForeground = _lifecycleResumed,
     this.quiet = kWakeQuiet,
     this.limit = kWakeLimit,
+    this.backgroundDelay = kBackgroundNotifyDelay,
+    this.storeReadable,
   });
 
   final CoreService core;
@@ -58,6 +69,13 @@ class NotificationService {
   /// The most a wake may take.
   final Duration limit;
 
+  /// How long after a message in the background the app posts.
+  final Duration backgroundDelay;
+
+  /// Whether the core's database may be read now (iOS: protected data is
+  /// available, the phone is unlocked). Null: only while the core runs.
+  final Future<bool> Function()? storeReadable;
+
   StreamSubscription<NotificationTap>? _taps;
   AppLifecycleListener? _lifecycle;
   Future<void> _queue = Future.value();
@@ -72,6 +90,17 @@ class NotificationService {
   /// Set by [abortWake] until the running wake ends.
   bool _aborted = false;
 
+  /// The background watch (change `notify-after-background`): the chats of the
+  /// messages received in the background (or just before leaving) not yet
+  /// announced, recent arrivals while in front, the event subscription, its
+  /// debounce, and a counter that makes a stale debounce do nothing.
+  final Set<int> _arrivedChats = {};
+  final List<(DateTime, int)> _recent = [];
+  StreamSubscription<CoreEvent>? _arrivals;
+  Timer? _arrivalTimer;
+  bool _inBackground = false;
+  int _watch = 0;
+
   static bool _lifecycleResumed() =>
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
@@ -80,16 +109,31 @@ class NotificationService {
     api.wakeHandler = handleWake;
     api.wakeAbortHandler = abortWake;
     _taps = api.taps.listen(_tapped);
+    _arrivals = core.events.listen(_onEvent);
+    core.addBeforeStop(_flushArrivals);
     // The saved words (and the badge) are brought up to date as the app goes
     // to the background, which is also when a changed detail level matters.
     _lifecycle = AppLifecycleListener(
-      onPause: () => unawaited(_seen().then((_) => refreshSnapshot())),
-      onResume: () => unawaited(_seen()),
+      // The app is leaving the screen: Android reports `paused` only seconds
+      // later, and a message arriving in between must still be announced
+      // (change `notify-after-background`).
+      onInactive: () => unawaited(watchBackground()),
+      onPause: () {
+        unawaited(watchBackground());
+        unawaited(_seen().then((_) => refreshSnapshot()));
+      },
+      onResume: () {
+        stopWatching();
+        unawaited(_seen());
+      },
     );
     unawaited(_launchTap());
   }
 
   Future<void> dispose() async {
+    core.removeBeforeStop(_flushArrivals);
+    stopWatching();
+    await _arrivals?.cancel();
     api.wakeHandler = null;
     api.wakeAbortHandler = null;
     _lifecycle?.dispose();
@@ -150,6 +194,100 @@ class NotificationService {
     });
     _queue = step;
     return step;
+  }
+
+  /// The app left the foreground (inactive or paused; once until resumed): until
+  /// it comes back, announce messages it
+  /// receives, and those that arrived just before it left and are still unread.
+  /// The server sends no push for a message the still-connected app receives
+  /// (change `notify-after-background`).
+  Future<void> watchBackground() async {
+    if (_inBackground) return;
+    stopWatching();
+    _inBackground = true;
+    final since = DateTime.now().subtract(kRecentArrivals);
+    for (final (at, chat) in _recent) {
+      if (at.isAfter(since)) _arrivedChats.add(chat);
+    }
+    _recent.clear();
+    if (_arrivedChats.isNotEmpty) _schedule();
+  }
+
+  /// Back in front (or disposed): nothing more to announce.
+  void stopWatching() {
+    _watch++;
+    _inBackground = false;
+    _arrivalTimer?.cancel();
+    _arrivalTimer = null;
+    _arrivedChats.clear();
+  }
+
+  void _onEvent(CoreEvent event) {
+    if (event is! CoreEvent_Message || event.message.ownUser) return;
+    final chat = event.message.chatId;
+    if (_inBackground) {
+      _arrivedChats.add(chat);
+      _schedule();
+    } else {
+      final now = DateTime.now();
+      _recent
+        ..removeWhere((r) => now.difference(r.$1) > kRecentArrivals)
+        ..add((now, chat));
+    }
+  }
+
+  /// The core is about to stop: announce what is waiting now, while it still
+  /// runs, rather than after the phone may have suspended the app.
+  Future<void> _flushArrivals() async {
+    if (_arrivalTimer?.isActive != true) return;
+    _arrivalTimer?.cancel();
+    await _arrived(_watch);
+  }
+
+  void _schedule() {
+    final watch = _watch;
+    _arrivalTimer?.cancel();
+    _arrivalTimer = Timer(backgroundDelay, () => unawaited(_arrived(watch)));
+  }
+
+  /// Whether the summary may be read: on iOS while the core runs or protected
+  /// data is available, as a locked iPhone's database must not be read
+  /// (`ios-stop-core-when-locked`); always on Android.
+  Future<bool> _readable() async {
+    if (api.platform != PushPlatform.apns || core.running) return true;
+    final check = storeReadable;
+    if (check == null) return false;
+    try {
+      return await check();
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Posts the notifications if a chat a message arrived in may notify (in the
+  /// summary: unread, not muted, not closed).
+  Future<void> _arrived(int watch) async {
+    if (watch != _watch || isForeground()) return;
+    if (!await _readable()) return;
+    if (watch != _watch) return;
+    final chats = Set.of(_arrivedChats);
+    _arrivedChats.clear();
+    final NotificationSummaryView summary;
+    try {
+      summary = await core.notificationSummary();
+    } on Object {
+      return;
+    }
+    if (watch != _watch || isForeground()) return;
+    if (!summary.conversations.any((c) => chats.contains(c.chatId))) return;
+    final rendered = renderNotifications(summary);
+    if (rendered.isEmpty) return;
+    try {
+      await api.showNotifications(rendered);
+    } on Object {
+      // Nothing to post with: the next open shows the unread chats.
+    }
+    unawaited(refreshSnapshot());
   }
 
   /// A data wake arrived (Android): catch up within [wakeLimit] (or [limit]),

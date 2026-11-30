@@ -7,7 +7,11 @@ import 'package:vyajena/push/notification_text.dart';
 import 'package:vyajena/push/push_platform.dart';
 
 class FakePush implements PushPlatformApi {
-  FakePush({this.allow = true, this.current = 'tok-1'});
+  FakePush({
+    this.allow = true,
+    this.current = 'tok-1',
+    this.platform = PushPlatform.fcm,
+  });
 
   bool allow;
   String? current;
@@ -51,7 +55,7 @@ class FakePush implements PushPlatformApi {
       lastOutcome = await _wake?.call(limit);
 
   @override
-  PushPlatform get platform => PushPlatform.fcm;
+  final PushPlatform platform;
 
   @override
   Future<bool> ensurePermission() async {
