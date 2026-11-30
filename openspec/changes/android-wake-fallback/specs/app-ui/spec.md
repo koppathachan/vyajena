@@ -1,9 +1,9 @@
 ## ADDED Requirements
 
 ### Requirement: Android shows a wake at once
-On Android, when a content-free wake arrives while the app is not in front and
-notifications are allowed, the app SHALL post the fixed notification "New message"
-before it catches up, so a wake is never silent. After the catch-up it SHALL
+The app SHALL, on Android, post the fixed notification "New message" before it
+catches up when a content-free wake arrives while the app is not in front and
+notifications are allowed, so a wake is never silent. After the catch-up it SHALL
 replace it with the metadata-only notifications without alerting again, remove it
 when there is nothing to show, and leave it when the catch-up failed. It carries no
 sender, message text or conversation. The client enforces this.
@@ -27,8 +27,8 @@ sender, message text or conversation. The client enforces this.
 - **THEN** no notification is posted
 
 ### Requirement: Android catches up outside the push callback
-On Android 12 and later the app SHALL run a wake's catch-up in an expedited job with
-network, capped at 30 seconds, not inside the push callback; a wake that arrives
+The app SHALL, on Android 12 and later, run a wake's catch-up in an expedited job
+with network, capped at 30 seconds, not inside the push callback; a wake that arrives
 while that job runs SHALL make it catch up once more. Where the job cannot run, the
 catch-up SHALL run in the push callback as before. The client enforces this.
 
@@ -38,7 +38,7 @@ catch-up SHALL run in the push callback as before. The client enforces this.
   in the notification
 
 ### Requirement: Android notifications carry the brand
-On Android every notification the app posts SHALL use the brand colour `#E6D84D`
+Every notification the app posts on Android SHALL use the brand colour `#E6D84D`
 as its accent and the app's launcher icon as its large icon; the status-bar small
 icon SHALL stay the single-colour "വ്യ" glyph the platform requires. The client
 enforces this.
