@@ -16,12 +16,13 @@ platforms are affected.
 
 ## What Changes
 
-- **Notify for messages that arrive while the app is in the background.** When
-  the app leaves the foreground it notes the per-conversation unread counts.
-  While it is in the background, a received message makes it re-read the
-  core's metadata-only summary shortly after; if any conversation that may
-  notify (not muted, not closed) has more unread than noted, it posts the same
-  local notifications a wake would, and notes the new counts.
+- **Notify for messages that arrive while the app is in the background.** From
+  the moment the app leaves the screen (`inactive`; Android reports `paused`
+  seconds later) until it is back, a message received from someone else, or one
+  received in the 2 s before leaving, makes the app read the core's
+  metadata-only summary shortly after; if that message's conversation is in it
+  (unread, not muted, not closed), it posts the same local notifications a wake
+  would.
 - **iOS posts local notifications.** iOS so far relied only on the server's APNs
   alert, so `showNotifications` did nothing there. It now posts one local
   notification with the combined line, the badge and the conversation to open,

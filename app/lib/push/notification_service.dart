@@ -34,6 +34,11 @@ const kWakeLimit = Duration(seconds: 8);
 /// its notification, so a burst posts once (change `notify-after-background`).
 const kBackgroundNotifyDelay = Duration(milliseconds: 400);
 
+/// Messages received this long before the app left the foreground count as
+/// received in the background if still unread then: the user may have left
+/// before seeing them (change `notify-after-background`).
+const kRecentArrivals = Duration(seconds: 2);
+
 /// Builds and posts the app's local notifications, and opens the conversation
 /// a tapped one is for.
 class NotificationService {
@@ -80,12 +85,15 @@ class NotificationService {
   /// Set by [abortWake] until the running wake ends.
   bool _aborted = false;
 
-  /// The background watch (change `notify-after-background`): the unread count
-  /// per conversation when last noted, the message events it follows, its
-  /// debounce, and a counter that makes a stale watch do nothing.
-  Map<int, int>? _noted;
+  /// The background watch (change `notify-after-background`): the chats of the
+  /// messages received in the background (or just before leaving) not yet
+  /// announced, recent arrivals while in front, the event subscription, its
+  /// debounce, and a counter that makes a stale debounce do nothing.
+  final Set<int> _arrivedChats = {};
+  final List<(DateTime, int)> _recent = [];
   StreamSubscription<CoreEvent>? _arrivals;
   Timer? _arrivalTimer;
+  bool _inBackground = false;
   int _watch = 0;
 
   static bool _lifecycleResumed() =>
@@ -96,9 +104,14 @@ class NotificationService {
     api.wakeHandler = handleWake;
     api.wakeAbortHandler = abortWake;
     _taps = api.taps.listen(_tapped);
+    _arrivals = core.events.listen(_onEvent);
     // The saved words (and the badge) are brought up to date as the app goes
     // to the background, which is also when a changed detail level matters.
     _lifecycle = AppLifecycleListener(
+      // The app is leaving the screen: Android reports `paused` only seconds
+      // later, and a message arriving in between must still be announced
+      // (change `notify-after-background`).
+      onInactive: () => unawaited(watchBackground()),
       onPause: () {
         unawaited(watchBackground());
         unawaited(_seen().then((_) => refreshSnapshot()));
@@ -113,6 +126,7 @@ class NotificationService {
 
   Future<void> dispose() async {
     stopWatching();
+    await _arrivals?.cancel();
     api.wakeHandler = null;
     api.wakeAbortHandler = null;
     _lifecycle?.dispose();
@@ -175,49 +189,60 @@ class NotificationService {
     return step;
   }
 
-  /// The app left the foreground: note the unread counts and, until it comes
-  /// back, announce messages that raise them. The server sends no push for a
-  /// message the still-connected app receives (change `notify-after-background`).
+  /// The app left the foreground (inactive or paused; once until resumed): until
+  /// it comes back, announce messages it
+  /// receives, and those that arrived just before it left and are still unread.
+  /// The server sends no push for a message the still-connected app receives
+  /// (change `notify-after-background`).
   Future<void> watchBackground() async {
+    if (_inBackground) return;
     stopWatching();
-    final watch = _watch;
-    _arrivals = core.events.listen((event) {
-      if (event is! CoreEvent_Message) return;
-      _arrivalTimer?.cancel();
-      _arrivalTimer = Timer(backgroundDelay, () => unawaited(_arrived(watch)));
-    });
-    final counts = await _counts();
-    if (watch == _watch) _noted ??= counts;
+    _inBackground = true;
+    final since = DateTime.now().subtract(kRecentArrivals);
+    for (final (at, chat) in _recent) {
+      if (at.isAfter(since)) _arrivedChats.add(chat);
+    }
+    _recent.clear();
+    if (_arrivedChats.isNotEmpty) _schedule();
   }
 
   /// Back in front (or disposed): nothing more to announce.
   void stopWatching() {
     _watch++;
+    _inBackground = false;
     _arrivalTimer?.cancel();
     _arrivalTimer = null;
-    unawaited(_arrivals?.cancel());
-    _arrivals = null;
-    _noted = null;
+    _arrivedChats.clear();
   }
 
-  /// Per conversation, the unread messages that may notify; null if the summary
-  /// cannot be read now. On iOS only while the core runs: a locked iPhone's
-  /// database must not be read (change `ios-stop-core-when-locked`).
-  Future<Map<int, int>?> _counts([NotificationSummaryView? known]) async {
-    if (known == null && api.platform == PushPlatform.apns && !core.running) {
-      return null;
-    }
-    try {
-      final summary = known ?? await core.notificationSummary();
-      return {for (final c in summary.conversations) c.chatId: c.unread};
-    } on Object {
-      return null;
+  void _onEvent(CoreEvent event) {
+    if (event is! CoreEvent_Message || event.message.ownUser) return;
+    final chat = event.message.chatId;
+    if (_inBackground) {
+      _arrivedChats.add(chat);
+      _schedule();
+    } else {
+      final now = DateTime.now();
+      _recent
+        ..removeWhere((r) => now.difference(r.$1) > kRecentArrivals)
+        ..add((now, chat));
     }
   }
 
+  void _schedule() {
+    final watch = _watch;
+    _arrivalTimer?.cancel();
+    _arrivalTimer = Timer(backgroundDelay, () => unawaited(_arrived(watch)));
+  }
+
+  /// Posts the notifications if a chat a message arrived in may notify (in the
+  /// summary: unread, not muted, not closed). On iOS only while the core runs: a
+  /// locked iPhone's database must not be read (`ios-stop-core-when-locked`).
   Future<void> _arrived(int watch) async {
     if (watch != _watch || isForeground()) return;
     if (api.platform == PushPlatform.apns && !core.running) return;
+    final chats = Set.of(_arrivedChats);
+    _arrivedChats.clear();
     final NotificationSummaryView summary;
     try {
       summary = await core.notificationSummary();
@@ -225,13 +250,7 @@ class NotificationService {
       return;
     }
     if (watch != _watch || isForeground()) return;
-    final now = (await _counts(summary))!;
-    final before = _noted;
-    _noted = now;
-    // No noted counts to compare with: announce nothing rather than every
-    // unread chat; later messages compare with these counts.
-    if (before == null) return;
-    if (!now.entries.any((e) => e.value > (before[e.key] ?? 0))) return;
+    if (!summary.conversations.any((c) => chats.contains(c.chatId))) return;
     final rendered = renderNotifications(summary);
     if (rendered.isEmpty) return;
     try {

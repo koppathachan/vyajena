@@ -11,14 +11,16 @@
 
 ## Decisions
 
-### D1. Compare unread counts, not events
+### D1. Message events, checked against the summary
 
-A `CoreEvent.message` alone does not say whether the message notifies: it may be
-the user's own from another device, in a muted or closed conversation, or
-already read. The summary already applies those rules (`conversations`: may
-notify, with unread counts). So the app notes the counts on pause and, after a
-message event, posts only if some conversation's count grew. The notification
-shows the whole summary, as a wake does.
+A first version noted unread counts on pause and posted when one grew. On the
+emulator it missed messages that arrived right after leaving: Android reports
+`paused` 2-5 s after the user leaves, so the noted counts already held the
+message. The app now follows `CoreEvent.message` events from others: one that
+arrives after the app left the screen, or in the 2 s before (`kRecentArrivals`,
+the user may have left before seeing it), marks its conversation; the app then
+posts only if that conversation is in the summary (unread, not muted, not
+closed). The notification shows the whole summary, as a wake does.
 
 ### D2. Debounce
 
@@ -27,9 +29,8 @@ burst of catch-up messages posts once.
 
 ### D3. Where it lives
 
-`NotificationService`, which already follows pause and resume and owns posting.
-Resume ends the watch. A message arriving between pause and the first summary
-read is counted in the baseline and not announced (milliseconds).
+`NotificationService`, which already follows the lifecycle and owns posting.
+The watch starts on `inactive` (and `paused`, once) and ends on resume.
 
 ### D4. iOS
 
@@ -40,3 +41,16 @@ The summary is read only while the core runs: after the phone locks, the core's
 `NSFileProtectionComplete` database must not be read (SIGBUS,
 `ios-stop-core-when-locked`). A message arriving in the last moments before the
 core stops on iOS may still go unannounced; Android reads after stop as well.
+
+### D5. Emulator check (2026-11-30)
+
+API 34 Play emulator, profile build, throwaway server with the real FCM key:
+
+| Case | Result |
+|---|---|
+| Leave the app, message 0.2-0.7 s later (stream still open) | count-based version: 1 of 3; event-based from `inactive`: 5 of 5, "N new in the lobby" ~2 s after |
+| App in front | nothing posted |
+| Process killed (push path, android-wake-fallback) | unchanged: "New message", then the detail |
+| Background, stream closed, notifications still showing | "New message", then the updated count |
+
+iOS: compiles (simulator build); not run on an iPhone.

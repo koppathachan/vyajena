@@ -37,7 +37,7 @@ Future<(FakeCoreService, FakePush, NotificationService)> backgrounded({
     api: push,
     isForeground: () => false,
     backgroundDelay: delay,
-  );
+  )..start();
   await service.watchBackground();
   return (core, push, service);
 }
@@ -51,6 +51,7 @@ void arrive(FakeCoreService core, int unread) {
 Future<void> settle() => Future<void>.delayed(delay * 4);
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   // spec: app-ui/notify-for-messages-that-arrive-in-the-background
   test('a message just after leaving the app is announced', () async {
     final (core, push, service) = await backgrounded();
@@ -71,12 +72,44 @@ void main() {
   });
 
   // spec: app-ui/notify-for-messages-that-arrive-in-the-background
-  test('a message that raises no count (muted, own, already read) is not '
-      'announced', () async {
-    final (core, push, service) = await backgrounded(unread: 2);
-    arrive(core, 2);
+  test('a message in a chat that may not notify (muted, closed, or already '
+      'read) is not announced', () async {
+    final (core, push, service) = await backgrounded();
+    // Not in the summary: the core leaves muted and closed chats out.
+    core.summaryValue = lobby(0);
+    core.receive(alice, 'hi');
     await settle();
     expect(push.shown, isEmpty);
+    await service.dispose();
+  });
+
+  // spec: app-ui/notify-for-messages-that-arrive-in-the-background
+  test('a message that arrived just before leaving and is still unread is '
+      'announced', () async {
+    final core = FakeCoreService(storedUser: bob)..summaryValue = lobby(0);
+    await core.open();
+    final push = FakePush();
+    final service = NotificationService(
+      core: core,
+      api: push,
+      isForeground: () => false,
+      backgroundDelay: delay,
+    )..start();
+    arrive(core, 1);
+    await service.watchBackground();
+    await settle();
+    expect(push.shown.single.lines.map((l) => l.text), ['1 new in the lobby']);
+    await service.dispose();
+  });
+
+  // spec: app-ui/notify-for-messages-that-arrive-in-the-background
+  test('leaving twice (inactive, then paused) keeps what arrived in '
+      'between', () async {
+    final (core, push, service) = await backgrounded();
+    arrive(core, 1);
+    await service.watchBackground();
+    await settle();
+    expect(push.shown.single.lines.map((l) => l.text), ['1 new in the lobby']);
     await service.dispose();
   });
 

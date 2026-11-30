@@ -1,13 +1,12 @@
 ## ADDED Requirements
 
 ### Requirement: Notify for messages that arrive in the background
-The app SHALL post the metadata-only notifications when, while it is in the
-background, a received message raises the unread count of a conversation that
-may notify (not muted, not closed) above what it was when the app left the
-foreground. It SHALL do so on iOS and Android, with the same words as a wake,
-and SHALL NOT post for the user's own messages, muted or closed conversations, or
-when no count grew. On iOS it SHALL read the summary only while the core is
-running. The client enforces this.
+The app SHALL post the metadata-only notifications, as a wake would, when a
+message from another user arrives while the app is off the screen (or in the 2
+seconds before it left) in a conversation that is unread and may notify. It
+SHALL NOT post for own messages, muted or closed conversations, or while the app
+is in front. On iOS it SHALL read the summary only while the core runs. The
+client enforces this.
 
 #### Scenario: A message just after leaving the app
 - **WHEN** Bob leaves the app and, before its connection closes, Alice's message
