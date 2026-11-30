@@ -1,0 +1,129 @@
+// app-ui: Notify for messages that arrive in the background (change
+// `notify-after-background`). A message the still-connected app receives after
+// it left the foreground gets no push from the server, so the app announces it
+// itself when it raises an unread count. Over the fake core and a fake phone.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vyajena/core/core_service.dart';
+import 'package:vyajena/push/notification_service.dart';
+
+import '../support/app.dart';
+import '../support/fake_core_service.dart';
+import '../support/fake_push.dart';
+
+const delay = Duration(milliseconds: 30);
+
+NotificationSummaryView lobby(int unread) => NotificationSummaryView(
+  conversations: [
+    if (unread > 0)
+      ConversationNotification(
+        chatId: 0,
+        kind: NotificationConversationKind.lobby,
+        unread: unread,
+      ),
+  ],
+  adminEvents: const [],
+  totalUnread: unread,
+);
+
+Future<(FakeCoreService, FakePush, NotificationService)> backgrounded({
+  PushPlatform platform = PushPlatform.fcm,
+  int unread = 0,
+}) async {
+  final core = FakeCoreService(storedUser: bob)..summaryValue = lobby(unread);
+  await core.open();
+  final push = FakePush(platform: platform);
+  final service = NotificationService(
+    core: core,
+    api: push,
+    isForeground: () => false,
+    backgroundDelay: delay,
+  );
+  await service.watchBackground();
+  return (core, push, service);
+}
+
+/// Alice's message arrives and the lobby's unread count becomes [unread].
+void arrive(FakeCoreService core, int unread) {
+  core.summaryValue = lobby(unread);
+  core.receive(alice, 'hi');
+}
+
+Future<void> settle() => Future<void>.delayed(delay * 4);
+
+void main() {
+  // spec: app-ui/notify-for-messages-that-arrive-in-the-background
+  test('a message just after leaving the app is announced', () async {
+    final (core, push, service) = await backgrounded();
+    arrive(core, 1);
+    await settle();
+    expect(push.shown.single.lines.map((l) => l.text), ['1 new in the lobby']);
+    await service.dispose();
+  });
+
+  // spec: app-ui/notify-for-messages-that-arrive-in-the-background
+  test('a burst is announced once, with the new count', () async {
+    final (core, push, service) = await backgrounded(unread: 1);
+    arrive(core, 2);
+    arrive(core, 3);
+    await settle();
+    expect(push.shown.single.lines.map((l) => l.text), ['3 new in the lobby']);
+    await service.dispose();
+  });
+
+  // spec: app-ui/notify-for-messages-that-arrive-in-the-background
+  test('a message that raises no count (muted, own, already read) is not '
+      'announced', () async {
+    final (core, push, service) = await backgrounded(unread: 2);
+    arrive(core, 2);
+    await settle();
+    expect(push.shown, isEmpty);
+    await service.dispose();
+  });
+
+  // spec: app-ui/notify-for-messages-that-arrive-in-the-background
+  test('back in the app, nothing is announced', () async {
+    final (core, push, service) = await backgrounded();
+    service.stopWatching();
+    arrive(core, 1);
+    await settle();
+    expect(push.shown, isEmpty);
+    await service.dispose();
+  });
+
+  // spec: app-ui/notify-for-messages-that-arrive-in-the-background
+  test('each later message is announced again', () async {
+    final (core, push, service) = await backgrounded();
+    arrive(core, 1);
+    await settle();
+    arrive(core, 2);
+    await settle();
+    expect(push.shown.map((n) => n.lines.single.text), [
+      '1 new in the lobby',
+      '2 new in the lobby',
+    ]);
+    await service.dispose();
+  });
+
+  // spec: app-ui/notify-for-messages-that-arrive-in-the-background
+  test(
+    'iOS announces while the core runs and never reads a stopped core',
+    () async {
+      var (core, push, service) = await backgrounded(
+        platform: PushPlatform.apns,
+      );
+      arrive(core, 1);
+      await settle();
+      expect(push.shown, hasLength(1));
+      await service.dispose();
+
+      (core, push, service) = await backgrounded(platform: PushPlatform.apns);
+      await core.stop();
+      core.calls.clear();
+      arrive(core, 1);
+      await settle();
+      expect(push.shown, isEmpty);
+      expect(core.calls, isNot(contains('notificationSummary')));
+      await service.dispose();
+    },
+  );
+}

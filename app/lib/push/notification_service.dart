@@ -30,6 +30,10 @@ const kWakeQuiet = Duration(milliseconds: 1200);
 /// `android-wake-fallback`).
 const kWakeLimit = Duration(seconds: 8);
 
+/// How long after the last message received in the background the app posts
+/// its notification, so a burst posts once (change `notify-after-background`).
+const kBackgroundNotifyDelay = Duration(milliseconds: 400);
+
 /// Builds and posts the app's local notifications, and opens the conversation
 /// a tapped one is for.
 class NotificationService {
@@ -40,6 +44,7 @@ class NotificationService {
     this.isForeground = _lifecycleResumed,
     this.quiet = kWakeQuiet,
     this.limit = kWakeLimit,
+    this.backgroundDelay = kBackgroundNotifyDelay,
   });
 
   final CoreService core;
@@ -58,6 +63,9 @@ class NotificationService {
   /// The most a wake may take.
   final Duration limit;
 
+  /// How long after a message in the background the app posts.
+  final Duration backgroundDelay;
+
   StreamSubscription<NotificationTap>? _taps;
   AppLifecycleListener? _lifecycle;
   Future<void> _queue = Future.value();
@@ -72,6 +80,14 @@ class NotificationService {
   /// Set by [abortWake] until the running wake ends.
   bool _aborted = false;
 
+  /// The background watch (change `notify-after-background`): the unread count
+  /// per conversation when last noted, the message events it follows, its
+  /// debounce, and a counter that makes a stale watch do nothing.
+  Map<int, int>? _noted;
+  StreamSubscription<CoreEvent>? _arrivals;
+  Timer? _arrivalTimer;
+  int _watch = 0;
+
   static bool _lifecycleResumed() =>
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
@@ -83,13 +99,20 @@ class NotificationService {
     // The saved words (and the badge) are brought up to date as the app goes
     // to the background, which is also when a changed detail level matters.
     _lifecycle = AppLifecycleListener(
-      onPause: () => unawaited(_seen().then((_) => refreshSnapshot())),
-      onResume: () => unawaited(_seen()),
+      onPause: () {
+        unawaited(watchBackground());
+        unawaited(_seen().then((_) => refreshSnapshot()));
+      },
+      onResume: () {
+        stopWatching();
+        unawaited(_seen());
+      },
     );
     unawaited(_launchTap());
   }
 
   Future<void> dispose() async {
+    stopWatching();
     api.wakeHandler = null;
     api.wakeAbortHandler = null;
     _lifecycle?.dispose();
@@ -150,6 +173,73 @@ class NotificationService {
     });
     _queue = step;
     return step;
+  }
+
+  /// The app left the foreground: note the unread counts and, until it comes
+  /// back, announce messages that raise them. The server sends no push for a
+  /// message the still-connected app receives (change `notify-after-background`).
+  Future<void> watchBackground() async {
+    stopWatching();
+    final watch = _watch;
+    _arrivals = core.events.listen((event) {
+      if (event is! CoreEvent_Message) return;
+      _arrivalTimer?.cancel();
+      _arrivalTimer = Timer(backgroundDelay, () => unawaited(_arrived(watch)));
+    });
+    final counts = await _counts();
+    if (watch == _watch) _noted ??= counts;
+  }
+
+  /// Back in front (or disposed): nothing more to announce.
+  void stopWatching() {
+    _watch++;
+    _arrivalTimer?.cancel();
+    _arrivalTimer = null;
+    unawaited(_arrivals?.cancel());
+    _arrivals = null;
+    _noted = null;
+  }
+
+  /// Per conversation, the unread messages that may notify; null if the summary
+  /// cannot be read now. On iOS only while the core runs: a locked iPhone's
+  /// database must not be read (change `ios-stop-core-when-locked`).
+  Future<Map<int, int>?> _counts([NotificationSummaryView? known]) async {
+    if (known == null && api.platform == PushPlatform.apns && !core.running) {
+      return null;
+    }
+    try {
+      final summary = known ?? await core.notificationSummary();
+      return {for (final c in summary.conversations) c.chatId: c.unread};
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _arrived(int watch) async {
+    if (watch != _watch || isForeground()) return;
+    if (api.platform == PushPlatform.apns && !core.running) return;
+    final NotificationSummaryView summary;
+    try {
+      summary = await core.notificationSummary();
+    } on Object {
+      return;
+    }
+    if (watch != _watch || isForeground()) return;
+    final now = (await _counts(summary))!;
+    final before = _noted;
+    _noted = now;
+    // No noted counts to compare with: announce nothing rather than every
+    // unread chat; later messages compare with these counts.
+    if (before == null) return;
+    if (!now.entries.any((e) => e.value > (before[e.key] ?? 0))) return;
+    final rendered = renderNotifications(summary);
+    if (rendered.isEmpty) return;
+    try {
+      await api.showNotifications(rendered);
+    } on Object {
+      // Nothing to post with: the next open shows the unread chats.
+    }
+    unawaited(refreshSnapshot());
   }
 
   /// A data wake arrived (Android): catch up within [wakeLimit] (or [limit]),
