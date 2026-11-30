@@ -198,19 +198,26 @@ pub fn stale_members(
     Ok(stale)
 }
 
-/// Inactive devices still in `group_id`'s tree whose latest server Remove there
-/// is not for `epoch` (or that have none): the server reissues for them in each
-/// new epoch.
+/// Devices still in `group_id`'s tree that the server owes a Remove and whose
+/// latest server Remove there is not for `epoch` (or that have none): the server
+/// reissues for them in each new epoch. Owed one are the inactive devices and the
+/// revoked ones (group-membership: Revoked devices leave every group) — a revoked
+/// device never comes back, and after a re-invite re-key its leaf no longer
+/// verifies against its user's identity key, so every Welcome built on a tree that
+/// still holds it is refused.
 pub fn needing_proposal(
     conn: &Connection,
     group_id: &[u8],
     epoch: u64,
 ) -> Result<Vec<DeviceId>, StoreError> {
     let mut stmt = conn.prepare(
-        "SELECT i.device_id FROM inactive_devices i
-         JOIN mls_members m ON m.device_id = i.device_id AND m.group_id = ?1
-         LEFT JOIN pi_removes r ON r.device_id = i.device_id AND r.group_id = ?1
-         WHERE r.proposed_epoch IS NULL OR r.proposed_epoch != ?2
+        "SELECT m.device_id FROM mls_members m
+         JOIN devices d ON d.device_id = m.device_id
+         LEFT JOIN pi_removes r ON r.device_id = m.device_id AND r.group_id = ?1
+         WHERE m.group_id = ?1
+           AND (d.revoked_at IS NOT NULL
+                OR m.device_id IN (SELECT device_id FROM inactive_devices))
+           AND (r.proposed_epoch IS NULL OR r.proposed_epoch != ?2)
          ORDER BY m.leaf_index",
     )?;
     let rows = stmt.query_map(params![group_id, i64_of(epoch)], |row| {

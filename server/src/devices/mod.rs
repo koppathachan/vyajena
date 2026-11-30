@@ -115,7 +115,9 @@ impl Devices for DevicesService {
         let server_id = self.state.config.server_id.clone();
         let reusable_on = self.state.config.review.reusable_admin_invite;
         let now = self.state.clock.now();
-        let (username, revoked) = self
+        let keys = self.state.keys.clone();
+        let limits = self.state.config.limits;
+        let (username, revoked, notify) = self
             .state
             .store
             .call(move |conn| {
@@ -129,10 +131,28 @@ impl Devices for DevicesService {
                     reusable_on,
                     now,
                 );
-                if result.is_ok() {
-                    tx.commit()?;
+                let (username, revoked) = match result {
+                    Ok(done) => done,
+                    Err(status) => return Ok(Err(status)),
+                };
+                // group-membership: Revoked devices leave every group. The
+                // re-keyed user's old leaves no longer verify against the new
+                // identity key; the server's Remove of each goes out now, so
+                // it is committed before, or with, the Add of the new device.
+                let ctx = crate::messaging::Context {
+                    server_id: &server_id,
+                    keys: &keys,
+                    now,
+                    limits,
+                };
+                let mut notify = Vec::new();
+                for device_id in &revoked {
+                    notify.extend(crate::messaging::propose_removes_of_revoked(
+                        &tx, &ctx, device_id,
+                    )?);
                 }
-                Ok(result)
+                tx.commit()?;
+                Ok(Ok((username, revoked, notify)))
             })
             .await??;
         // device-identity: Re-inviting an existing user. A re-key revokes the
@@ -142,6 +162,7 @@ impl Devices for DevicesService {
         for device_id in &revoked {
             let _ = self.state.revocations.send(*device_id);
         }
+        crate::messaging::notify(&self.state, notify, crate::push::PingClass::Nudge);
         if reusable_on && username == self.state.config.admin_username {
             tracing::info!(
                 %username,
