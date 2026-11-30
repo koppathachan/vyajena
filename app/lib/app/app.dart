@@ -110,6 +110,7 @@ class _VyajenaAppState extends State<VyajenaApp> {
         core: widget.core,
         api: api,
         onOpen: _open,
+        storeReadable: widget.background?.protectedDataAvailable,
       )..start();
     }
     _shareIntake.start();

@@ -183,13 +183,20 @@ enum BackgroundTask {
     return started
   }
 
-  // The app is in front and connected: a notification would only repeat the screen.
+  // The app is in front and connected: a server alert would only repeat the
+  // screen. The app's own local notification is posted only once it has left
+  // the screen, but iOS may still count it as in front while it leaves, so that
+  // one is shown (change `notify-after-background`).
   override func userNotificationCenter(
     _ center: UNUserNotificationCenter,
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
-    completionHandler([])
+    if notification.request.identifier == Push.localIdentifier {
+      completionHandler([.banner, .list, .sound, .badge])
+    } else {
+      completionHandler([])
+    }
   }
 
   // A tap on a notification: open the conversation it is for.
@@ -282,6 +289,8 @@ enum Push {
   /// the one line the app saves for the extension (see NotificationService).
   static let group = "group.com.purplechaamba.vyajena"
   static let snapshotKey = "wakeSnapshot"
+  /// The id of the app's own local notification; a newer one replaces it.
+  static let localIdentifier = "vyajena.local"
   /// The tap that launched the app, until Dart asks; after that taps go straight
   /// to Dart.
   private static var pendingTap: [String: Any]?
@@ -317,8 +326,13 @@ enum Push {
       let tap = pendingTap
       pendingTap = nil
       result(tap)
-    // iOS shows the server's alert itself, and the extension rewrites it.
-    case "showNotifications", "wakeDone":
+    // A message the app received in the background, while still connected, so
+    // the server sent no alert (change `notify-after-background`).
+    case "showNotifications":
+      showLocal(call.arguments as? [String: Any])
+      result(nil)
+    // iOS shows the server's alert for a wake itself; the extension rewrites it.
+    case "wakeDone":
       result(nil)
     default:
       result(FlutterMethodNotImplemented)
@@ -385,6 +399,24 @@ enum Push {
         .map { $0.request.identifier }
       center.removeDeliveredNotifications(withIdentifiers: ids)
     }
+  }
+
+  /// Posts one local notification with the combined line (a type and a count; no
+  /// sender, no text), replacing the last one, and sets the badge. A tap opens
+  /// the one conversation it names, like an enriched server alert.
+  private static func showLocal(_ arguments: [String: Any]?) {
+    let combined = arguments?["combined"] as? String ?? ""
+    guard !combined.isEmpty else { return }
+    let content = UNMutableNotificationContent()
+    content.body = combined
+    content.sound = .default
+    if let badge = arguments?["badge"] as? Int { content.badge = NSNumber(value: badge) }
+    if let chat = arguments?["singleChatId"] as? Int {
+      content.userInfo["chatId"] = chat
+      content.threadIdentifier = "chat-\(chat)"
+    }
+    let request = UNNotificationRequest(identifier: localIdentifier, content: content, trigger: nil)
+    UNUserNotificationCenter.current().add(request)
   }
 
   /// Saves, for the Notification Service Extension, the one line it may show
