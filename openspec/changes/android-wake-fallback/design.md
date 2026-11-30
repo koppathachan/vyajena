@@ -87,3 +87,24 @@ more likely:
   core never open the same SQLite database together.
 - FCM's own display notifications (id 0 with a tag) are never taken for the
   pending one.
+
+### D6. Emulator check (2026-11-30)
+
+Profile build on an API 34 Play emulator, against a throwaway server with the
+real FCM key, host peer sending to the lobby:
+
+| Case | Result |
+|---|---|
+| App in background, stream closed | "New message" at once, detail 2 s later |
+| Process killed | first run: nothing but "New message" (entry point missing, D-why); after the fix: detail 3 s later, job done in 5 s |
+| Deep Doze, screen off, killed | detail 2 s later |
+| Server unreachable from the phone | "New message" kept for 40 s; a stale summary no longer replaces it; next wake catches up both |
+| App in front | nothing posted |
+| Two messages in a burst, killed | one ping (10 s floor), one job, "11 new in the lobby" |
+| Shade | accent `#E6D84D`, app icon as large icon |
+
+Not covered: Android 7-11 (in-callback path), a real phone, iOS (unchanged).
+
+Seen, not changed here: a message that reaches the app on its still-open stream
+in the seconds after it is backgrounded is delivered and acked without any
+notification (no wake push: the device was connected). A follow-up.

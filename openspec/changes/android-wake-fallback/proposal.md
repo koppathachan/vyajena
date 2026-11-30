@@ -20,6 +20,13 @@ started, caught up and posted a local notification, all inside
   notification to normal priority, which Doze delays. Every timed-out wake makes
   the next push slower.
 
+- **The headless wake never ran in a store build.** Its Dart entry point lived in
+  `push/wake_entry.dart`, which nothing imports, so a release (AOT) build left it
+  out: `Dart_LookupLibrary: library 'package:vyajena/push/wake_entry.dart' not
+  found` (found on the emulator, 2026-11-30). Every wake that arrived while the
+  app's process was gone (swiped away, reclaimed, after a reboot) posted nothing
+  since 0.8.0; only wakes reaching a still-running app worked.
+
 iOS does not have this gap: APNs shows the fixed "New message" alert itself and
 the Notification Service Extension only enriches it.
 
@@ -40,6 +47,9 @@ large icon, so the shade shows a grey/white "വ്യ" next to a yellow-on-navy
   makes it catch up once more. Android 7-11, or when the job cannot be scheduled,
   keep today's in-callback path (9 s cap); the fixed notification covers its
   timeouts.
+- **The headless entry point is in `main.dart`** (`@pragma('vm:entry-point')
+  notificationWake`), started by name from the main library, with a source test
+  that guards it.
 - **The wake reports its outcome.** Dart reports whether it caught up and whether it
   posted anything, so the native side knows whether to keep or remove the fixed
   notification.

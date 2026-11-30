@@ -13,7 +13,7 @@ import '../src/rust/frb_generated.dart';
 import 'notification_service.dart';
 import 'push_platform.dart';
 
-@pragma('vm:entry-point')
+/// Run by `main.dart`'s `notificationWake`, the entry point the phone starts.
 Future<void> notificationWake() async {
   WidgetsFlutterBinding.ensureInitialized();
   final api = MethodChannelPush();

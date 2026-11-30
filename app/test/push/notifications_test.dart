@@ -130,8 +130,10 @@ void main() {
 
   // spec: app-ui/android-shows-a-wake-at-once
   test('a wake that cannot reach the server within the phone\'s limit keeps '
-      '"New message"', () async {
-    final (core, push, service) = await woken(summary: summary([]));
+      '"New message" and posts no stale summary over it', () async {
+    final (core, push, service) = await woken(
+      summary: summary([group(100, 'Work', 5)]),
+    );
     // The connection never comes up.
     core.onStart = () {};
     final started = DateTime.now();
@@ -144,6 +146,7 @@ void main() {
       lessThan(const Duration(seconds: 2)),
       reason: 'the phone\'s limit, not the default, ends the wait',
     );
+    expect(push.shown, isEmpty);
     expect(core.calls, containsAllInOrder(['start', 'stop']));
     await service.dispose();
   });

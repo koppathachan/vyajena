@@ -205,12 +205,10 @@ object WakeRunner {
                     else -> result.notImplemented()
                 }
             }
+            // In the main library: an AOT build keeps only the entry points of
+            // libraries the app imports (main.dart's `notificationWake`).
             engine.dartExecutor.executeDartEntrypoint(
-                DartExecutor.DartEntrypoint(
-                    loader.findAppBundlePath(),
-                    "package:vyajena/push/wake_entry.dart",
-                    "notificationWake",
-                ),
+                DartExecutor.DartEntrypoint(loader.findAppBundlePath(), "notificationWake"),
             )
             engine
         } catch (error: Exception) {

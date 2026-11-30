@@ -187,12 +187,16 @@ class NotificationService {
     if (_aborted) return WakeOutcome.failed;
     if (!core.running) await core.start();
     try {
-      final caughtUp = await _caughtUp(wakeLimit ?? limit);
-      if (_aborted) return WakeOutcome.failed;
+      // Not caught up (no connection, or still busy at the limit): the summary
+      // would be stale and hide the new message, so the fixed notification
+      // stays instead.
+      if (!await _caughtUp(wakeLimit ?? limit) || _aborted) {
+        return WakeOutcome.failed;
+      }
       final summary = await core.notificationSummary();
       final rendered = renderNotifications(summary);
       if (rendered.isEmpty) {
-        return WakeOutcome(caughtUp: caughtUp, shown: false);
+        return const WakeOutcome(caughtUp: true, shown: false);
       }
       await api.showNotifications(rendered);
       if (summary.adminEvents.isNotEmpty) {
@@ -200,7 +204,7 @@ class NotificationService {
           summary.adminEvents.map((e) => e.id).reduce(_max),
         );
       }
-      return WakeOutcome(caughtUp: caughtUp, shown: true);
+      return const WakeOutcome(caughtUp: true, shown: true);
     } finally {
       // Back to what it was: a core the wake started is stopped again, unless
       // the user brought the app to the front meanwhile and is using it.

@@ -25,11 +25,17 @@
 - [x] 2b.2 Cap → `abortWake` → grace → destroy, before the next run; `whenIdle`
   gates `dataDir`; `WakeJob` lock and alternating ids; tagged id 0 ignored.
 
+## 2c. Headless entry point
+- [x] 2c.1 `notificationWake` in `main.dart` as `vm:entry-point`; `WakeRunner`
+  starts it by name; source test `test/push/wake_entry_test.dart`.
+- [x] 2c.2 A wake that did not catch up posts nothing over the fixed notification.
+
 ## 3. Tests and checks
 - [x] 3.1 Dart tests: outcome caught up and shown; caught up, nothing to show;
   timed out; in front (`// spec: app-ui/...`).
 - [x] 3.2 `flutter analyze`, `flutter test`, Android debug build compiles.
 - [x] 3.3 `openspec validate android-wake-fallback --strict`.
+- [x] 3.3b Emulator check (design D6).
 - [ ] 3.4 Owner check on a real Android phone (release build): with the app swiped
   away and the phone idle, a message shows "New message" at once, then the
   detail; the shade shows the brand colour and the app icon.
