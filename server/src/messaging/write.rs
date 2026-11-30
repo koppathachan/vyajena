@@ -415,6 +415,15 @@ pub(crate) fn submit(
                 // again (group-membership: Inactive devices are kept out).
                 notify.extend(reissue_removes(conn, ctx, &mut state)?);
                 state.save(conn)?;
+                // direct-messages: DM members kept complete. A device whose
+                // announcement waited for its user's revoked leaf to leave this
+                // DM is announced now that a commit removed leaves here.
+                if state.kind().is_dm()
+                    && !accepted.removed.is_empty()
+                    && let Some(row) = group::row(conn, &group_id)?
+                {
+                    notices.extend(joins::dm_notices(conn, &row, ctx.server_id)?);
+                }
                 if *state.kind() == GroupKind::System {
                     for added in &accepted.added {
                         notices.extend(joins::dm_notices_about(
@@ -573,8 +582,29 @@ pub(crate) fn propose_remove_in(
     Ok(notify)
 }
 
-/// Reissues the server's Remove for every inactive device still in the tree that
-/// has none for the current epoch. Persist `state` afterwards.
+/// group-membership: Revoked devices leave every group. Issues the server's
+/// external Remove of revoked `device_id`'s leaf in every open group it is still
+/// in, at once — without marking it inactive (it never returns) — so the
+/// remaining members commit it before, or together with, any Add of its user's
+/// new device. [`reissue_removes`] repeats it in each new epoch until a commit
+/// includes it. Returns the members that got a proposal.
+pub(crate) fn propose_removes_of_revoked(
+    conn: &Transaction<'_>,
+    ctx: &Context<'_>,
+    device_id: &DeviceId,
+) -> Result<Vec<DeviceId>, StoreError> {
+    let mut notify = Vec::new();
+    for row in group::groups_of(conn, device_id)? {
+        let mut state = GroupState::load(conn, &row.group_id)?
+            .ok_or_else(|| StoreError::Inconsistent("group row without state".into()))?;
+        notify.extend(propose_remove(conn, ctx, &mut state, device_id)?);
+        state.save(conn)?;
+    }
+    Ok(notify)
+}
+
+/// Reissues the server's Remove for every inactive or revoked device still in the
+/// tree that has none for the current epoch. Persist `state` afterwards.
 pub(crate) fn reissue_removes(
     conn: &Transaction<'_>,
     ctx: &Context<'_>,
