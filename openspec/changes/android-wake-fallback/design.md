@@ -38,9 +38,12 @@ library and, below API 31, a foreground service that needs a Play
 foreground-service declaration. Below API 31 the old in-callback path stays; with
 D1 its timeouts no longer lose the notification.
 
-- One job id (`WAKE_JOB_ID`). If the job is already scheduled or running, a new
-  wake sets `again`; the running job catches up once more before finishing.
-  Re-scheduling the same id would stop a running job, so it is never done.
+- One catch-up at a time, bookkept under one lock: a wake while a job runs sets
+  `again` (the job catches up once more before finishing); a wake while a job is
+  scheduled but not started relies on it; otherwise it schedules a new job. New
+  jobs alternate between two ids, so a schedule never replaces a job whose finish
+  the system has not processed yet. A second job starting in the same process
+  hands its wake to the running one.
 - Job cap 30 s (`JOB_LIMIT_MS`), Dart catch-up limit 25 s; the in-callback path
   keeps 9 s / 8 s. Native passes the limit to Dart (`wake` argument for the live
   engine, `wakeLimit` call for the headless one).
@@ -65,3 +68,22 @@ message Play services shows itself. Android always draws the status-bar small
 icon as a single colour; that is platform behaviour and stays the white glyph.
 iOS draws notifications with the app icon; a mismatch there is the system's icon
 cache after the icon change (#73), cleared by a restart.
+
+### D5. One core on the database at a time (review findings)
+
+An independent review of the first version found races that the longer job made
+more likely:
+
+- **A failed core open is not "caught up":** `handleWake` returns `failed` when
+  the core cannot open, so the fixed notification stays.
+- **Wakes are serialised in Dart** (`handleWake` chains on the previous one), and a
+  wake never stops a core the user brought to the front meanwhile.
+- **Out of time, stop cleanly:** at the cap the native side calls `abortWake`; Dart
+  stops waiting, posts nothing and stops the core it started; the engine is cut
+  off only after a 3 s grace, and destroyed before the next run starts.
+- **The app waits for a headless wake:** MainActivity answers Dart's `dataDir`
+  (asked right before the app opens its core) only once no headless wake holds the
+  database, asking a running one to stop first. So the app's core and a headless
+  core never open the same SQLite database together.
+- FCM's own display notifications (id 0 with a tag) are never taken for the
+  pending one.

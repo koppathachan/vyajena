@@ -129,11 +129,12 @@ object LocalNotifications {
         if (!manager.areNotificationsEnabled()) return
         ensureChannel(context)
         val ours = manager.activeNotifications.filter { it.packageName == context.packageName }
-        val quiet = ours.any { it.id == PENDING_ID }
+        // FCM's own notifications use id 0 with a tag; the pending one has none.
+        val quiet = ours.any { it.id == PENDING_ID && it.tag == null }
         val keep = lines.map { idOf(it.key) }.toSet() + SUMMARY_ID
         // What an earlier wake showed and this one no longer does, and the
         // pending notification this one replaces.
-        ours.filter { it.id !in keep }.forEach { manager.cancel(it.id) }
+        ours.filter { it.id !in keep }.forEach { manager.cancel(it.tag, it.id) }
         for (line in lines) {
             val id = idOf(line.key)
             manager.notify(

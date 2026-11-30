@@ -19,6 +19,12 @@
 - [x] 2.4 `MainActivity` tracks whether it is resumed; manifest
   `default_notification_color`; `values/colors.xml`.
 
+## 2b. Review hardening (design D5)
+- [x] 2b.1 Failed open → `WakeOutcome.failed`; wakes serialised; no stop of a core
+  brought to the front; `abortWake`.
+- [x] 2b.2 Cap → `abortWake` → grace → destroy, before the next run; `whenIdle`
+  gates `dataDir`; `WakeJob` lock and alternating ids; tagged id 0 ignored.
+
 ## 3. Tests and checks
 - [x] 3.1 Dart tests: outcome caught up and shown; caught up, nothing to show;
   timed out; in front (`// spec: app-ui/...`).

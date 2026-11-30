@@ -21,7 +21,10 @@ import java.util.concurrent.TimeUnit
  * 1. While the app is not in front, the fixed "New message" notification is
  *    posted at once, so a wake is never silent (as on iOS).
  * 2. The catch-up runs in [WakeJob], an expedited job (Android 12+), or else
- *    inside the FCM callback for the few seconds FCM allows.
+ *    inside the FCM callback for the few seconds FCM allows. Out of time, Dart
+ *    is asked to stop its core before the engine is destroyed; the app's own
+ *    engine waits for a headless one to end before opening the core
+ *    ([whenIdle]).
  * 3. The Rust core catches up in the app's engine if it is alive, or in a
  *    headless one running `notificationWake`; Dart posts the metadata-only
  *    notifications, which replace the fixed one, and reports how it went: caught
@@ -53,10 +56,32 @@ object WakeRunner {
         done.await(CALLBACK_CAP_MS + 1_000L, TimeUnit.MILLISECONDS)
     }
 
+    /** How long a wake that ran out of time gets to stop its core cleanly. */
+    private const val ABORT_GRACE_MS = 3_000L
+
+    /** The headless run in progress, if any (main thread only). */
+    private var headlessRun: Run? = null
+
+    /**
+     * On the main thread: runs [then] once no headless wake holds the core's
+     * database, asking a running one to stop first. The app's own engine calls
+     * this before it opens the core, so two cores never share the database.
+     */
+    fun whenIdle(then: () -> Unit) {
+        val run = headlessRun
+        if (run == null) {
+            then()
+        } else {
+            run.afterEnd(then)
+            run.abort()
+        }
+    }
+
     /**
      * On the main thread: one catch-up, in the app's engine or a headless one,
-     * that Dart may let run [dartLimitMs] and that is cut off after [capMs].
-     * [finished] runs once, on the main thread, when it ends either way.
+     * that Dart may let run [dartLimitMs]; at [capMs] it is asked to stop and,
+     * after a short grace, cut off. [finished] runs once, on the main thread,
+     * when it has ended either way and a headless engine is gone.
      */
     fun start(app: Context, dartLimitMs: Long, capMs: Long, finished: () -> Unit): Run {
         val run = Run(app, finished)
@@ -64,17 +89,20 @@ object WakeRunner {
         if (live != null) {
             // The app's engine is alive (open, or in the background): Dart
             // decides, and does nothing while the app is in front.
+            run.channel = live
             live.invokeMethod("wake", dartLimitMs, object : MethodChannel.Result {
                 override fun success(result: Any?) = run.end(result as? Map<*, *>)
                 override fun error(code: String, message: String?, details: Any?) = run.end(null)
                 override fun notImplemented() = run.end(null)
             })
         } else {
-            run.engine = startHeadless(app, dartLimitMs, run)
-            if (run.engine == null) {
+            val engine = startHeadless(app, dartLimitMs, run)
+            if (engine == null) {
                 run.end(null)
                 return run
             }
+            run.engine = engine
+            headlessRun = run
         }
         run.arm(capMs)
         return run
@@ -86,12 +114,31 @@ object WakeRunner {
         private val finished: () -> Unit,
     ) {
         private val main = Handler(Looper.getMainLooper())
-        private val cap = Runnable { end(null) }
+        private val cutOff = Runnable { end(null) }
+        private val cap = Runnable { abort() }
+        private val waiters = mutableListOf<() -> Unit>()
         internal var engine: FlutterEngine? = null
-        private var over = false
+        internal var channel: MethodChannel? = null
+        private var aborting = false
+
+        /** Whether the run has ended. */
+        var over = false
+            private set
 
         internal fun arm(capMs: Long) {
             if (!over) main.postDelayed(cap, capMs)
+        }
+
+        internal fun afterEnd(then: () -> Unit) {
+            if (over) then() else waiters.add(then)
+        }
+
+        /** Asks Dart to stop now; cut off if it does not answer in time. */
+        fun abort() {
+            if (over || aborting) return
+            aborting = true
+            channel?.invokeMethod("abortWake", null)
+            main.postDelayed(cutOff, ABORT_GRACE_MS)
         }
 
         /** Ends the run with Dart's [outcome] (null: it did not finish). */
@@ -99,13 +146,28 @@ object WakeRunner {
             if (over) return
             over = true
             main.removeCallbacks(cap)
+            main.removeCallbacks(cutOff)
             if (outcome?.get("caughtUp") == true && outcome["shown"] != true) {
                 LocalNotifications.clearPending(app)
             }
             val headless = engine
             engine = null
-            if (headless != null) main.post { headless.destroy() }
-            finished()
+            channel = null
+            if (headlessRun === this) headlessRun = null
+            val after = {
+                waiters.forEach { it() }
+                waiters.clear()
+                finished()
+            }
+            if (headless == null) {
+                after()
+            } else {
+                // The old engine is gone before anything else opens the core.
+                main.post {
+                    headless.destroy()
+                    after()
+                }
+            }
         }
 
         /** The system stopped the work: end it, keeping the fixed notification. */
@@ -127,7 +189,9 @@ object WakeRunner {
                     else -> result.notImplemented()
                 }
             }
-            MethodChannel(messenger, "vyajena/push").setMethodCallHandler { call, result ->
+            val push = MethodChannel(messenger, "vyajena/push")
+            run.channel = push
+            push.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "showNotifications" -> {
                         showNotifications(app, call.arguments as? Map<*, *>)

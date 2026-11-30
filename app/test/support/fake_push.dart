@@ -30,6 +30,10 @@ class FakePush implements PushPlatformApi {
   /// What the last wake reported to the phone.
   WakeOutcome? lastOutcome;
   WakeHandler? _wake;
+  void Function()? _abort;
+
+  /// The phone asks the running wake to stop.
+  void abortWake() => _abort?.call();
   final _changes = StreamController<String>.broadcast();
   final _taps = StreamController<NotificationTap>.broadcast();
 
@@ -91,6 +95,9 @@ class FakePush implements PushPlatformApi {
 
   @override
   set wakeHandler(WakeHandler? handler) => _wake = handler;
+
+  @override
+  set wakeAbortHandler(void Function()? handler) => _abort = handler;
 
   @override
   Future<Duration?> wakeLimit() async => null;

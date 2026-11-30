@@ -103,6 +103,11 @@ abstract class PushPlatformApi {
   /// and post the notifications. Null while nothing handles it.
   set wakeHandler(WakeHandler? handler);
 
+  /// The phone asks a running wake to stop at once (Android: the app is being
+  /// opened, or the wake ran out of time), so its core is stopped cleanly
+  /// before another one opens the same database. Null while nothing handles it.
+  set wakeAbortHandler(void Function()? handler);
+
   /// How long a headless wake may take to catch up, as the phone allows it
   /// (Android); null for the default.
   Future<Duration?> wakeLimit();
@@ -129,12 +134,15 @@ class MethodChannelPush implements PushPlatformApi {
           ms is int ? Duration(milliseconds: ms) : null,
         );
         return outcome.toMap();
+      } else if (call.method == 'abortWake') {
+        _abort?.call();
       }
       return null;
     });
   }
 
   WakeHandler? _wake;
+  void Function()? _abort;
   final _taps = StreamController<NotificationTap>.broadcast();
 
   static const _channel = MethodChannel('vyajena/push');
@@ -200,6 +208,9 @@ class MethodChannelPush implements PushPlatformApi {
 
   @override
   set wakeHandler(WakeHandler? handler) => _wake = handler;
+
+  @override
+  set wakeAbortHandler(void Function()? handler) => _abort = handler;
 
   @override
   Future<Duration?> wakeLimit() async {

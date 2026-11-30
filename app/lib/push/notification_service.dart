@@ -62,12 +62,23 @@ class NotificationService {
   AppLifecycleListener? _lifecycle;
   Future<void> _queue = Future.value();
 
+  /// Wakes run one after another: one's end never stops the core under the
+  /// next one.
+  Future<void> _wakes = Future.value();
+
+  /// Ends the running wake's wait for the catch-up, if one waits.
+  void Function()? _abortWait;
+
+  /// Set by [abortWake] until the running wake ends.
+  bool _aborted = false;
+
   static bool _lifecycleResumed() =>
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   /// Starts following taps and wakes.
   void start() {
     api.wakeHandler = handleWake;
+    api.wakeAbortHandler = abortWake;
     _taps = api.taps.listen(_tapped);
     // The saved words (and the badge) are brought up to date as the app goes
     // to the background, which is also when a changed detail level matters.
@@ -80,6 +91,7 @@ class NotificationService {
 
   Future<void> dispose() async {
     api.wakeHandler = null;
+    api.wakeAbortHandler = null;
     _lifecycle?.dispose();
     await _taps?.cancel();
   }
@@ -142,21 +154,41 @@ class NotificationService {
 
   /// A data wake arrived (Android): catch up within [wakeLimit] (or [limit]),
   /// then post the notifications. The core is started for the wake if it was
-  /// stopped, and stopped again after. Does nothing while the app is in front.
-  /// The outcome tells the phone whether to keep its fixed "New message"
-  /// notification (change `android-wake-fallback`).
-  Future<WakeOutcome> handleWake([Duration? wakeLimit]) async {
+  /// stopped, and stopped again after unless the app came to the front. Does
+  /// nothing while the app is in front. Wakes run one at a time. The outcome
+  /// tells the phone whether to keep its fixed "New message" notification
+  /// (change `android-wake-fallback`).
+  Future<WakeOutcome> handleWake([Duration? wakeLimit]) {
+    final run = _wakes.then((_) => _wake(wakeLimit));
+    _wakes = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
+  }
+
+  /// The phone asks the running wake to stop now: it stops waiting, posts
+  /// nothing and stops the core it started (the fixed notification stays).
+  void abortWake() {
+    _aborted = true;
+    _abortWait?.call();
+  }
+
+  Future<WakeOutcome> _wake(Duration? wakeLimit) async {
+    _aborted = false;
     if (isForeground()) {
       return const WakeOutcome(caughtUp: true, shown: false);
     }
     final wasRunning = core.running;
     if (core.state.value == CoreState.opening) await core.open();
+    // A core that cannot open (a locked database, a key store error) has not
+    // caught up: the fixed notification stays.
+    if (core.state.value == CoreState.failed) return WakeOutcome.failed;
     if (core.user.value == null) {
       return const WakeOutcome(caughtUp: true, shown: false);
     }
+    if (_aborted) return WakeOutcome.failed;
     if (!core.running) await core.start();
     try {
       final caughtUp = await _caughtUp(wakeLimit ?? limit);
+      if (_aborted) return WakeOutcome.failed;
       final summary = await core.notificationSummary();
       final rendered = renderNotifications(summary);
       if (rendered.isEmpty) {
@@ -170,8 +202,9 @@ class NotificationService {
       }
       return WakeOutcome(caughtUp: caughtUp, shown: true);
     } finally {
-      // Back to what it was: a core the wake started is stopped again.
-      if (!wasRunning) await core.stop();
+      // Back to what it was: a core the wake started is stopped again, unless
+      // the user brought the app to the front meanwhile and is using it.
+      if (!wasRunning && !isForeground()) await core.stop();
     }
   }
 
@@ -198,6 +231,8 @@ class NotificationService {
         calm = Timer(quiet, () => finish(true));
       }
     };
+    _abortWait = () => finish(false);
+    done.future.whenComplete(() => _abortWait = null);
     events = core.events.listen((_) => listener());
     core.connection.addListener(listener);
     timeout = Timer(within, () => finish(false));

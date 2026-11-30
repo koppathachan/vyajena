@@ -75,7 +75,9 @@ class MainActivity : FlutterActivity() {
         platformChannel = platform
         platform.setMethodCallHandler { call, result ->
             when (call.method) {
-                "dataDir" -> result.success(coreDataDir().path)
+                // A headless wake ends (its core stopped) before the app opens
+                // the same database (change `android-wake-fallback`).
+                "dataDir" -> WakeRunner.whenIdle { result.success(coreDataDir().path) }
                 "share" -> {
                     val text = call.argument<String>("text")
                     if (text == null) {
