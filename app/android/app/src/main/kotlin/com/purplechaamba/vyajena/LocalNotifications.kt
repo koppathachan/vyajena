@@ -5,8 +5,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 
 /**
  * The local notifications built from the core's metadata-only summary
@@ -15,11 +18,25 @@ import androidx.core.app.NotificationCompat
  * iOS and Android show the same thing: this only posts them, one per
  * conversation inside one Android group, plus the group's summary line. Nothing
  * here knows a sender or a message body.
+ *
+ * A wake first shows the fixed [PENDING_TEXT] on its own ([showPending]), as iOS
+ * shows the server's alert; [show] replaces it, or [clearPending] removes it when
+ * there is nothing to say (change `android-wake-fallback`).
  */
 object LocalNotifications {
     const val CHANNEL = "messages"
     private const val GROUP = "vyajena-messages"
+    private const val PENDING_ID = 0
     private const val SUMMARY_ID = 1
+
+    /** The fixed text of a wake not yet caught up: the same as the iOS alert. */
+    const val PENDING_TEXT = "New message"
+
+    /** The app icon's yellow (`app/store/icon/draw.swift`), the accent. */
+    private const val BRAND = 0xFFE6D84D.toInt()
+
+    @Volatile
+    private var largeIcon: Bitmap? = null
     const val EXTRA_TAPPED = "vyajena.notificationTapped"
     const val EXTRA_CHAT = "vyajena.notificationChat"
 
@@ -53,40 +70,84 @@ object LocalNotifications {
         )
     }
 
-    private fun base(context: Context, text: String, tap: PendingIntent) =
+    /** The launcher icon as a bitmap (the adaptive icon, masked by the system). */
+    private fun appIcon(context: Context): Bitmap? {
+        largeIcon?.let { return it }
+        val drawable = ContextCompat.getDrawable(context, R.mipmap.ic_launcher) ?: return null
+        val size = context.resources.getDimensionPixelSize(
+            android.R.dimen.notification_large_icon_width,
+        )
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(Canvas(bitmap))
+        largeIcon = bitmap
+        return bitmap
+    }
+
+    /** What every notification of the app shares: the glyph, the brand, the tap. */
+    private fun styled(context: Context, text: String, tap: PendingIntent) =
         NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(BRAND)
+            .setLargeIcon(appIcon(context))
             .setContentText(text)
             .setContentIntent(tap)
             .setAutoCancel(true)
-            .setGroup(GROUP)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+
+    private fun base(context: Context, text: String, tap: PendingIntent) =
+        styled(context, text, tap).setGroup(GROUP)
+
+    /**
+     * Shows [PENDING_TEXT] at once for a wake while the app is not in front; it
+     * alerts. Does nothing without notification permission.
+     */
+    fun showPending(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (!manager.areNotificationsEnabled()) return
+        ensureChannel(context)
+        manager.notify(
+            PENDING_ID,
+            styled(context, PENDING_TEXT, opening(context, null, PENDING_ID)).build(),
+        )
+    }
+
+    /** Removes the [PENDING_TEXT] notification: the wake had nothing to say. */
+    fun clearPending(context: Context) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(PENDING_ID)
+    }
 
     /**
      * Shows [lines] as the app's notifications, replacing what was shown, with
      * [combined] as the group's summary line and [singleChat] as what a tap on
-     * the summary opens. Does nothing without notification permission.
+     * the summary opens. Replaces the [PENDING_TEXT] notification, silently if it
+     * was showing (it already alerted for this wake). Does nothing without
+     * notification permission.
      */
     fun show(context: Context, lines: List<Line>, combined: String, singleChat: Int?) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (!manager.areNotificationsEnabled()) return
         ensureChannel(context)
+        val ours = manager.activeNotifications.filter { it.packageName == context.packageName }
+        val quiet = ours.any { it.id == PENDING_ID }
         val keep = lines.map { idOf(it.key) }.toSet() + SUMMARY_ID
-        // What an earlier wake showed and this one no longer does.
-        manager.activeNotifications
-            .filter { it.packageName == context.packageName && it.id !in keep }
-            .forEach { manager.cancel(it.id) }
+        // What an earlier wake showed and this one no longer does, and the
+        // pending notification this one replaces.
+        ours.filter { it.id !in keep }.forEach { manager.cancel(it.id) }
         for (line in lines) {
             val id = idOf(line.key)
             manager.notify(
                 id,
-                base(context, line.text, opening(context, line.chatId, id)).build(),
+                base(context, line.text, opening(context, line.chatId, id))
+                    .setSilent(quiet)
+                    .build(),
             )
         }
         manager.notify(
             SUMMARY_ID,
             base(context, combined, opening(context, singleChat, SUMMARY_ID))
                 .setGroupSummary(true)
+                .setSilent(quiet)
                 .build(),
         )
     }

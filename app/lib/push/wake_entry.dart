@@ -1,6 +1,7 @@
 // The Dart entry point of an Android data wake when the app is not running
-// (change `smarter-notifications`). The phone starts a headless Flutter engine
-// here for the few seconds FCM allows: the core opens, connects and catches up,
+// (changes `smarter-notifications`, `android-wake-fallback`). The phone starts a
+// headless Flutter engine here, in its expedited job or for the few seconds FCM
+// allows, and says how long it may take: the core opens, connects and catches up,
 // the notifications are built from its summary and posted, and the phone is told
 // it may stop (app-ui: Type-aware notification wording; local-notifications:
 // The device builds the notification locally). No screen is shown and nothing
@@ -16,6 +17,7 @@ import 'push_platform.dart';
 Future<void> notificationWake() async {
   WidgetsFlutterBinding.ensureInitialized();
   final api = MethodChannelPush();
+  var outcome = WakeOutcome.failed;
   try {
     await RustLib.init();
     final core = RustCoreService();
@@ -25,11 +27,12 @@ Future<void> notificationWake() async {
       api: api,
       isForeground: () => false,
     );
-    await service.handleWake();
+    outcome = await service.handleWake(await api.wakeLimit());
     await core.dispose();
   } on Object {
-    // A wake that cannot finish shows nothing; the next app open catches up.
+    // A wake that cannot finish keeps the phone's fixed "New message"
+    // notification; the next app open catches up.
   } finally {
-    await api.wakeDone();
+    await api.wakeDone(outcome);
   }
 }

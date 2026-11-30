@@ -28,6 +28,18 @@ class MainActivity : FlutterActivity() {
         captureShare(intent)
     }
 
+    // Whether a wake should show the fixed "New message" (change
+    // `android-wake-fallback`): not while the user has the app in front.
+    override fun onResume() {
+        super.onResume()
+        WakeRunner.inFront = true
+    }
+
+    override fun onPause() {
+        WakeRunner.inFront = false
+        super.onPause()
+    }
+
     /**
      * A tapped notification (app-ui: A notification opens its conversation):
      * remembered for Dart to read at launch, or sent to Dart if it is running.

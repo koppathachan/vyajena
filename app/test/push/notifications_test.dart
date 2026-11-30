@@ -96,6 +96,59 @@ void main() {
   });
 
   // spec: app-ui/type-aware-notification-wording
+  // spec: app-ui/android-shows-a-wake-at-once
+  test('a wake that caught up and posted tells the phone so', () async {
+    final (_, push, service) = await woken(
+      summary: summary([group(100, 'Work', 1)]),
+    );
+    expect(
+      await push.wake(),
+      const WakeOutcome(caughtUp: true, shown: true),
+    );
+    await service.dispose();
+  });
+
+  // spec: app-ui/android-shows-a-wake-at-once
+  test('a wake that caught up with nothing to show lets the phone remove its '
+      '"New message"; one in front does too', () async {
+    var (_, push, service) = await woken(summary: summary([]));
+    expect(
+      await push.wake(),
+      const WakeOutcome(caughtUp: true, shown: false),
+    );
+    await service.dispose();
+
+    (_, push, service) = await woken(
+      summary: summary([group(100, 'Work', 3)]),
+      foreground: true,
+    );
+    expect(
+      await push.wake(),
+      const WakeOutcome(caughtUp: true, shown: false),
+    );
+    await service.dispose();
+  });
+
+  // spec: app-ui/android-shows-a-wake-at-once
+  test('a wake that cannot reach the server within the phone\'s limit keeps '
+      '"New message"', () async {
+    final (core, push, service) = await woken(summary: summary([]));
+    // The connection never comes up.
+    core.onStart = () {};
+    final started = DateTime.now();
+    expect(
+      await push.wake(const Duration(milliseconds: 100)),
+      const WakeOutcome(caughtUp: false, shown: false),
+    );
+    expect(
+      DateTime.now().difference(started),
+      lessThan(const Duration(seconds: 2)),
+      reason: 'the phone\'s limit, not the default, ends the wait',
+    );
+    expect(core.calls, containsAllInOrder(['start', 'stop']));
+    await service.dispose();
+  });
+
   // spec: local-notifications/admin-event-notifications-are-fixed-content-free-phrases
   test('an admin-event is a fixed phrase naming the group', () {
     AdminEventNotification event(

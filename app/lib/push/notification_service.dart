@@ -24,7 +24,10 @@ import 'push_platform.dart';
 /// How long the connection stays quiet before a wake counts as caught up.
 const kWakeQuiet = Duration(milliseconds: 1200);
 
-/// The most a wake may take: the phone gives a pushed app only a few seconds.
+/// The most a wake may take when the phone gives no limit: a catch-up inside
+/// the push callback has only a few seconds (Android 7-11, or when no job could
+/// be scheduled). The phone's expedited job passes a longer one (change
+/// `android-wake-fallback`).
 const kWakeLimit = Duration(seconds: 8);
 
 /// Builds and posts the app's local notifications, and opens the conversation
@@ -137,27 +140,35 @@ class NotificationService {
     return step;
   }
 
-  /// A data wake arrived (Android): catch up, then post the notifications. The
-  /// core is started for the wake if it was stopped, and stopped again after.
-  /// Does nothing while the app is in front.
-  Future<void> handleWake() async {
-    if (isForeground()) return;
+  /// A data wake arrived (Android): catch up within [wakeLimit] (or [limit]),
+  /// then post the notifications. The core is started for the wake if it was
+  /// stopped, and stopped again after. Does nothing while the app is in front.
+  /// The outcome tells the phone whether to keep its fixed "New message"
+  /// notification (change `android-wake-fallback`).
+  Future<WakeOutcome> handleWake([Duration? wakeLimit]) async {
+    if (isForeground()) {
+      return const WakeOutcome(caughtUp: true, shown: false);
+    }
     final wasRunning = core.running;
     if (core.state.value == CoreState.opening) await core.open();
-    if (core.user.value == null) return;
+    if (core.user.value == null) {
+      return const WakeOutcome(caughtUp: true, shown: false);
+    }
     if (!core.running) await core.start();
     try {
-      await _caughtUp();
+      final caughtUp = await _caughtUp(wakeLimit ?? limit);
       final summary = await core.notificationSummary();
       final rendered = renderNotifications(summary);
-      if (!rendered.isEmpty) {
-        await api.showNotifications(rendered);
-        if (summary.adminEvents.isNotEmpty) {
-          await core.clearAdminEvents(
-            summary.adminEvents.map((e) => e.id).reduce(_max),
-          );
-        }
+      if (rendered.isEmpty) {
+        return WakeOutcome(caughtUp: caughtUp, shown: false);
       }
+      await api.showNotifications(rendered);
+      if (summary.adminEvents.isNotEmpty) {
+        await core.clearAdminEvents(
+          summary.adminEvents.map((e) => e.id).reduce(_max),
+        );
+      }
+      return WakeOutcome(caughtUp: caughtUp, shown: true);
     } finally {
       // Back to what it was: a core the wake started is stopped again.
       if (!wasRunning) await core.stop();
@@ -165,31 +176,31 @@ class NotificationService {
   }
 
   /// Waits until the core is connected and its events have been quiet for
-  /// [kWakeQuiet], or [kWakeLimit] has passed.
-  Future<void> _caughtUp() {
-    final done = Completer<void>();
+  /// [quiet] (true), or [within] has passed (false).
+  Future<bool> _caughtUp(Duration within) {
+    final done = Completer<bool>();
     Timer? calm;
     StreamSubscription<CoreEvent>? events;
     Timer? timeout;
     late final VoidCallback listener;
-    void finish() {
+    void finish(bool quietly) {
       if (done.isCompleted) return;
       calm?.cancel();
       timeout?.cancel();
       events?.cancel();
       core.connection.removeListener(listener);
-      done.complete();
+      done.complete(quietly);
     }
 
     listener = () {
       calm?.cancel();
       if (core.connection.value == ConnectionStatus.connected) {
-        calm = Timer(quiet, finish);
+        calm = Timer(quiet, () => finish(true));
       }
     };
     events = core.events.listen((_) => listener());
     core.connection.addListener(listener);
-    timeout = Timer(limit, finish);
+    timeout = Timer(within, () => finish(false));
     listener();
     return done.future;
   }
