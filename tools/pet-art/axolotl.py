@@ -175,8 +175,8 @@ def draw(
     cv.stamp(art, 7, 11 + hy)
     cv.stamp(art, 17, 11 + hy, mirror=eyes in ("happy", "closed", "squeeze", "blink"))
     if brows == "worried":
-        cv.stamp("OO..\n..OO", 7, 8 + hy)
-        cv.stamp("OO..\n..OO", 17, 8 + hy, mirror=True)
+        cv.stamp("..OO\nOO..", 7, 8 + hy)
+        cv.stamp("..OO\nOO..", 17, 8 + hy, mirror=True)
     elif brows == "tired":
         cv.stamp("OOOO", 7, 10 + hy)
         cv.stamp("OOOO", 17, 10 + hy)

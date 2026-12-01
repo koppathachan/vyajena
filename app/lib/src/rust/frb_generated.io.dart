@@ -155,6 +155,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<InviteInfo> dco_decode_list_invite_info(dynamic raw);
 
   @protected
+  List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
+
+  @protected
   List<MemberDevice> dco_decode_list_member_device(dynamic raw);
 
   @protected
@@ -162,6 +165,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -218,6 +224,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  PetAnimation dco_decode_pet_animation(dynamic raw);
+
+  @protected
+  PetSpecies dco_decode_pet_species(dynamic raw);
+
+  @protected
+  PetSprite dco_decode_pet_sprite(dynamic raw);
 
   @protected
   PresenceStatus dco_decode_presence_status(dynamic raw);
@@ -407,6 +422,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<InviteInfo> sse_decode_list_invite_info(SseDeserializer deserializer);
 
   @protected
+  List<Uint8List> sse_decode_list_list_prim_u_8_strict(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<MemberDevice> sse_decode_list_member_device(
     SseDeserializer deserializer,
   );
@@ -416,6 +436,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
@@ -482,6 +505,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  PetAnimation sse_decode_pet_animation(SseDeserializer deserializer);
+
+  @protected
+  PetSpecies sse_decode_pet_species(SseDeserializer deserializer);
+
+  @protected
+  PetSprite sse_decode_pet_sprite(SseDeserializer deserializer);
 
   @protected
   PresenceStatus sse_decode_presence_status(SseDeserializer deserializer);
@@ -712,6 +744,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_list_prim_u_8_strict(
+    List<Uint8List> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_member_device(
     List<MemberDevice> self,
     SseSerializer serializer,
@@ -726,6 +764,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_i_64_strict(
     Int64List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
     SseSerializer serializer,
   );
 
@@ -812,6 +856,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Uint8List? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_pet_animation(PetAnimation self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pet_species(PetSpecies self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pet_sprite(PetSprite self, SseSerializer serializer);
 
   @protected
   void sse_encode_presence_status(

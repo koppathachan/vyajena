@@ -45,6 +45,8 @@ void main() {
           )
           .first,
     );
+    await tester.ensureVisible(segment);
+    await settle(tester);
     await tester.tap(find.byKey(const Key('app-theme-calm')));
     await settle(tester);
     expect(
