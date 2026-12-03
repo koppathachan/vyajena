@@ -21,32 +21,71 @@ Future<void> scrollToPet(WidgetTester tester) async {
 }
 
 void main() {
-  // spec: activity-pet/pet-card
-  testWidgets('the Profile tab shows the raccoon idling, drawn by the core', (
+  // spec: app-ui/pet-card-shows-the-live-state
+  testWidgets('Alice sees her pet\'s name and mood, with no picker', (
     tester,
   ) async {
-    final core = FakeCoreService(storedUser: alice);
+    final core = FakeCoreService(storedUser: alice)
+      ..pet = const PetView(
+        status: PetStatus.alive,
+        species: PetSpecies.axolotl,
+        name: 'Noodle',
+        animation: PetAnimation.idle,
+        fullness: 0.5,
+      );
     await openHome(tester, core);
     await openProfileTab(tester);
     await scrollToPet(tester);
     expect(find.byKey(const Key('pet-card')), findsOneWidget);
+    expect(find.text('Noodle'), findsOneWidget);
     expect(find.byKey(const Key('pet-sprite')), findsOneWidget);
-    expect(core.petSprites.last, (PetSpecies.raccoon, PetAnimation.idle));
+    expect(core.petSprites.last, (PetSpecies.axolotl, PetAnimation.idle));
+    expect(find.byKey(const Key('pet-species')), findsNothing);
+    expect(find.byKey(const Key('pet-animation-sleeping')), findsNothing);
   });
 
-  // spec: activity-pet/pet-card
-  testWidgets('Alice picks the axolotl asleep: the core draws that sprite', (
-    tester,
-  ) async {
-    final core = FakeCoreService(storedUser: alice);
+  // spec: app-ui/pet-card-shows-the-live-state
+  testWidgets('the card paints the animation the core derives', (tester) async {
+    final core = FakeCoreService(storedUser: alice)
+      ..pet = const PetView(
+        status: PetStatus.alive,
+        species: PetSpecies.canary,
+        name: 'Tweety',
+        animation: PetAnimation.hungry,
+        fullness: 0.1,
+      );
     await openHome(tester, core);
     await openProfileTab(tester);
     await scrollToPet(tester);
-    await tester.ensureVisible(find.byKey(const Key('pet-species-axolotl')));
-    await tap(tester, find.byKey(const Key('pet-species-axolotl')));
-    await tester.ensureVisible(find.byKey(const Key('pet-animation-sleeping')));
-    await tap(tester, find.byKey(const Key('pet-animation-sleeping')));
-    expect(core.petSprites.last, (PetSpecies.axolotl, PetAnimation.sleeping));
+    expect(core.petSprites.last, (PetSpecies.canary, PetAnimation.hungry));
+    expect(find.textContaining('Hungry'), findsOneWidget);
+  });
+
+  // spec: app-ui/pet-card-shows-the-live-state
+  testWidgets('a dead pet shows its death and a way to choose again', (
+    tester,
+  ) async {
+    final core = FakeCoreService(storedUser: alice)
+      ..pet = const PetView(
+        status: PetStatus.dead,
+        species: PetSpecies.axolotl,
+        name: 'Noodle',
+        fullness: 0,
+        deathCause: PetDeathCause.hunger,
+      );
+    await openHome(tester, core);
+    // The death screen offers "Later"; the card then shows the death.
+    await tap(tester, find.byKey(const Key('pick-pet-later')));
+    await openProfileTab(tester);
+    await scrollToPet(tester);
+    expect(find.text('Noodle died of hunger.'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('pet-pick-again')));
+    expect(find.byKey(const Key('pick-pet-screen')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('pick-pet-name')), 'Pip');
+    await tap(tester, find.byKey(const Key('pick-species-raccoon')));
+    await tap(tester, find.byKey(const Key('pick-pet-confirm')));
+    expect(core.pickedPets, [(PetSpecies.raccoon, 'Pip')]);
+    expect(find.byKey(const Key('pick-pet-screen')), findsNothing);
   });
 
   // spec: activity-pet/pet-card

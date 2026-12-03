@@ -114,6 +114,12 @@ enum CoreErrorKind {
   /// No stored chat message has that id (client-runtime: Reply lookup).
   noSuchMessage,
 
+  /// A pet's name is empty, too long or has a control character.
+  invalidPetName,
+
+  /// The pet is alive, so it cannot be picked again.
+  petAlive,
+
   /// The server rejected the commit.
   rejected,
 

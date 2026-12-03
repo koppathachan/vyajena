@@ -81,6 +81,11 @@
             android:name=".WakeJob"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false"/>
+        <!-- The opt-in pet nudge's alarm (change `activity-pet-health`). Only the
+             app's own alarm reaches it. -->
+        <receiver
+            android:name=".PetNudge$PetNudgeReceiver"
+            android:exported="false"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

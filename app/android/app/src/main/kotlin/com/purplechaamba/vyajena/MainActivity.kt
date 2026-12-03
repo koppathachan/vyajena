@@ -119,6 +119,21 @@ class MainActivity : FlutterActivity() {
                     WakeRunner.showNotifications(this, call.arguments as? Map<*, *>)
                     result.success(null)
                 }
+                "showPetNudge" -> {
+                    (call.arguments as? String)?.let { LocalNotifications.showPetNudge(this, it) }
+                    result.success(null)
+                }
+                "schedulePetNudge" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val at = (args?.get("atMs") as? Number)?.toLong()
+                    val text = args?.get("text") as? String
+                    if (at != null && text != null) PetNudge.schedule(this, at, text)
+                    result.success(null)
+                }
+                "cancelPetNudge" -> {
+                    PetNudge.cancel(this)
+                    result.success(null)
+                }
                 // Android shows its notifications itself: nothing saved for an extension.
                 "saveSnapshot" -> result.success(null)
                 "takeLaunchTap" -> {

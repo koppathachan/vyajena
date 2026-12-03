@@ -266,6 +266,22 @@ abstract class Core implements RustOpaqueInterface {
   /// sees reports), or `None` for an ordinary message.
   Future<ReportView?> parseReport({required String text});
 
+  /// When the pet starts reading hungry from inactivity, in Unix
+  /// milliseconds, for the app to schedule a nudge; unset before the first
+  /// connect.
+  Future<PlatformInt64?> petHungryAtMs();
+
+  /// Whether pet nudges are on (off until the user turns them on).
+  Future<bool> petNotifications();
+
+  /// The user's pet as the core derives it from activity (change
+  /// `activity-pet-health`); `app_active` is whether the app is in the
+  /// foreground. The app polls this to paint the Pet card.
+  Future<PetView> petState({required bool appActive});
+
+  /// Picks the user's pet, once, until it dies: its species and a name.
+  Future<void> pickPet({required PetSpecies species, required String name});
+
   /// The manual presence flag this device last learned for `user`, or `Unknown`
   /// when it has learned none — the app then shows no dot (manual-presence:
   /// Presence indicator on avatars).
@@ -476,6 +492,9 @@ abstract class Core implements RustOpaqueInterface {
     required PlatformInt64 chatId,
     required bool muted,
   });
+
+  /// Turns pet nudges on or off.
+  Future<void> setPetNotifications({required bool on_});
 
   /// manual-presence: Setting your status. Sets this user's own manual flag —
   /// `true` for Online, `false` for Offline — recording it on this device and

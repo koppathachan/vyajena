@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import '../app/errors.dart';
 import '../app/shell_app_bar.dart';
 import '../core/core_service.dart';
+import '../pet/pet_gate.dart';
+import '../push/push_platform.dart';
 import '../shell/home_shell.dart';
 import 'chat_model.dart';
 import 'time_text.dart';
@@ -63,7 +65,15 @@ enum _LobbySetup {
 
 /// Create the group, wait to be added, or chat.
 class GroupGate extends StatefulWidget {
-  const GroupGate({super.key, required this.core, required this.chat});
+  const GroupGate({
+    super.key,
+    required this.core,
+    required this.chat,
+    this.push,
+  });
+
+  /// The phone's notifications, for the opt-in pet nudges.
+  final PushPlatformApi? push;
 
   final CoreService core;
 
@@ -160,7 +170,11 @@ class _GroupGateState extends State<GroupGate> {
     // The app shell (Chats, Contacts, Profile) is always the home once this device is in the group
     // (app-ui: Chat list); the group's chat opens on top of it.
     if (inGroup) {
-      return HomeShell(core: widget.core, chat: widget.chat, admin: admin);
+      return PetGate(
+        core: widget.core,
+        push: widget.push,
+        child: HomeShell(core: widget.core, chat: widget.chat, admin: admin),
+      );
     }
     if (admin && _setup == _LobbySetup.failed) {
       return Scaffold(
