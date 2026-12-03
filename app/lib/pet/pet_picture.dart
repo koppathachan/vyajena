@@ -1,6 +1,6 @@
 // activity-pet: the pet as a picture (change `activity-pet-health`, design D12):
-// the Profile tab's icon and the big picture at the top of the Profile screen,
-// both in place of the user's avatar. The sprite is in the state the core
+// the Profile tab's icon and the big picture in the Pet card at the top of the
+// Profile screen, both in place of the user's avatar. The sprite is in the state the core
 // derives; a dead pet is faded; with no pet yet the [fallback] (the avatar)
 // shows.
 import 'package:flutter/material.dart';

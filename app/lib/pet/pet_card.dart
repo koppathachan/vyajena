@@ -1,19 +1,25 @@
-// activity-pet: Pet card (change `activity-pet-health`). The pet's name and
-// mood on the Profile tab, under its big picture (the core derives its state
-// from activity and the app only paints it); there is no species or animation
-// picker. A dead pet shows its death and a way to choose again. Nudges are off
-// until the user turns them on.
+// activity-pet: Pet card (change `activity-pet-health`, design D12). The first
+// thing on the Profile tab, where the avatar used to be: the pet as a big
+// picture (the core derives its state from activity and the app only paints
+// it), its name and mood; there is no species or animation picker. A dead pet
+// shows its death and a way to choose again; with no pet the [avatar] shows.
+// Nudges are off until the user turns them on.
 import 'package:flutter/material.dart';
 
 import '../core/core_service.dart';
+import '../app/arcade/motion.dart';
 import 'pet_model.dart';
+import 'pet_picture.dart';
 import 'pick_pet_screen.dart';
 
 /// The Profile tab's pet card.
 class PetCard extends StatefulWidget {
-  const PetCard({super.key, required this.core});
+  const PetCard({super.key, required this.core, required this.avatar});
 
   final CoreService core;
+
+  /// What the picture shows until there is a pet.
+  final Widget avatar;
 
   @override
   State<PetCard> createState() => _PetCardState();
@@ -44,7 +50,20 @@ class _PetCardState extends State<PetCard> {
     final text = Theme.of(context).textTheme;
     final view = model.view;
     final species = view?.species;
-    final children = <Widget>[];
+    final children = <Widget>[
+      Center(
+        child: ArcadeFloat(
+          distance: 4,
+          child: PetPicture(
+            core: widget.core,
+            spriteKey: const Key('pet-sprite'),
+            size: 160,
+            fallback: widget.avatar,
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+    ];
     if (view == null || view.status == PetStatus.none || species == null) {
       children.addAll([
         Text(

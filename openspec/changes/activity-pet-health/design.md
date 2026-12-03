@@ -183,10 +183,12 @@ local-notification plumbing (no new plugin, no server push).
 
 The owner asked, after the first demo, that the bottom bar's Profile icon be the
 pet, not the avatar, and that nothing be labelled "activity pet" or "pet
-notifications". So the tab and the big picture at the top of the Profile screen (where the
-'B' avatar was, with the sprite moved out of the card, which keeps the name, mood
-and toggle) paint the animated sprite (faded when dead), over the presence dot; with no pet it falls back to the
-avatar. The card loses its heading and the toggle reads "Nudges". The
+notifications". So the tab icon paints the animated sprite (faded when dead), over the presence dot;
+with no pet it falls back to the avatar. The owner then asked that the whole Pet card,
+not only the picture, sit at the top of the Profile screen where the 'B' avatar was:
+the card is the big animated pet (the avatar when there is no pet) with its name, mood,
+the toggle, and the dead and no-pet states, and the username, display name and about
+fields follow beneath it. The card loses its heading and the toggle reads "Nudges". The
 `app-shell` change's "Bottom navigation" requirement (avatar icon) is superseded
 here by `app-ui/the-pet-is-the-profile-tab-s-icon`; drop its avatar wording when
 `app-shell` is archived.

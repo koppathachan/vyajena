@@ -7,19 +7,6 @@ import 'package:vyajena/pet/pet_sprite_view.dart';
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
 
-Future<void> scrollToPet(WidgetTester tester) async {
-  await tester.scrollUntilVisible(
-    find.byKey(const Key('pet-card')),
-    200,
-    scrollable: find
-        .descendant(
-          of: find.byKey(const Key('profile-list')),
-          matching: find.byType(Scrollable),
-        )
-        .first,
-  );
-}
-
 void main() {
   // spec: app-ui/pet-card-shows-the-live-state
   testWidgets('Alice sees her pet\'s name and mood, with no picker', (
@@ -35,12 +22,12 @@ void main() {
       );
     await openHome(tester, core);
     await openProfileTab(tester);
-    // The big picture at the top is the pet; the card beneath names it.
+    // The card is the top of the screen: sprite, name and mood inside it.
+    expect(find.byKey(const Key('pet-card')), findsOneWidget);
     expect(find.byKey(const Key('pet-sprite')), findsOneWidget);
     expect(core.petSprites.last, (PetSpecies.axolotl, PetAnimation.idle));
-    await scrollToPet(tester);
-    expect(find.byKey(const Key('pet-card')), findsOneWidget);
     expect(find.text('Noodle'), findsOneWidget);
+    expect(find.text('Doing fine'), findsOneWidget);
     expect(find.byKey(const Key('pet-species')), findsNothing);
     expect(find.byKey(const Key('pet-animation-sleeping')), findsNothing);
     // No heading and no "pet" wording on the toggle (design D12).
@@ -50,31 +37,57 @@ void main() {
   });
 
   // spec: app-ui/pet-card-shows-the-live-state
-  testWidgets(
-    'the big picture at the top of Profile is the pet, not the avatar',
-    (tester) async {
-      final core = FakeCoreService(storedUser: alice)
-        ..pet = const PetView(
-          status: PetStatus.alive,
-          species: PetSpecies.axolotl,
-          name: 'Noodle',
-          animation: PetAnimation.idle,
-          fullness: 0.5,
-        );
-      await openHome(tester, core);
-      await openProfileTab(tester);
-      expect(find.byKey(const Key('pet-sprite')), findsOneWidget);
-      expect(find.byKey(const Key('profile-header-avatar')), findsNothing);
-      // The card beneath carries the name and mood, not a second sprite.
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('pet-card')),
-          matching: find.byKey(const Key('pet-sprite')),
-        ),
-        findsNothing,
+  testWidgets('the whole Pet card is the top of Profile, above the fields', (
+    tester,
+  ) async {
+    final core = FakeCoreService(storedUser: alice)
+      ..pet = const PetView(
+        status: PetStatus.alive,
+        species: PetSpecies.axolotl,
+        name: 'Noodle',
+        animation: PetAnimation.idle,
+        fullness: 0.5,
       );
-    },
-  );
+    await openHome(tester, core);
+    await openProfileTab(tester);
+    expect(find.byKey(const Key('profile-header-avatar')), findsNothing);
+    final card = find.byKey(const Key('pet-card'));
+    // The sprite, name and mood are inside the card.
+    for (final key in ['pet-sprite', 'pet-name', 'pet-mood']) {
+      expect(
+        find.descendant(of: card, matching: find.byKey(Key(key))),
+        findsOneWidget,
+        reason: key,
+      );
+    }
+    // The card sits above the username field.
+    expect(
+      tester.getTopLeft(card).dy,
+      lessThan(tester.getTopLeft(find.byKey(const Key('username'))).dy),
+    );
+  });
+
+  // spec: app-ui/pet-card-shows-the-live-state
+  testWidgets('with no pet the card shows the avatar and a way to choose', (
+    tester,
+  ) async {
+    final core = FakeCoreService(storedUser: alice)
+      ..pet = const PetView(status: PetStatus.none, fullness: 0);
+    await openHome(tester, core);
+    // The one-time pick screen covers the shell; the Profile tab underneath
+    // already holds the card with the avatar in the picture's place.
+    expect(find.byKey(const Key('pick-pet-screen')), findsOneWidget);
+    final card = find.byKey(const Key('pet-card'), skipOffstage: false);
+    Finder inCard(String key) => find.descendant(
+      of: card,
+      matching: find.byKey(Key(key), skipOffstage: false),
+      skipOffstage: false,
+    );
+    expect(inCard('profile-header-avatar'), findsOneWidget);
+    expect(inCard('pet-sprite'), findsNothing);
+    expect(inCard('pet-empty'), findsOneWidget);
+    expect(inCard('pet-pick'), findsOneWidget);
+  });
 
   // spec: app-ui/pet-card-shows-the-live-state
   testWidgets('the card paints the animation the core derives', (tester) async {
@@ -88,7 +101,6 @@ void main() {
       );
     await openHome(tester, core);
     await openProfileTab(tester);
-    await scrollToPet(tester);
     expect(core.petSprites.last, (PetSpecies.canary, PetAnimation.hungry));
     expect(find.textContaining('Hungry'), findsOneWidget);
   });
@@ -109,7 +121,6 @@ void main() {
     // The death screen offers "Later"; the card then shows the death.
     await tap(tester, find.byKey(const Key('pick-pet-later')));
     await openProfileTab(tester);
-    await scrollToPet(tester);
     expect(find.text('Noodle died of hunger.'), findsOneWidget);
     await tap(tester, find.byKey(const Key('pet-pick-again')));
     expect(find.byKey(const Key('pick-pet-screen')), findsOneWidget);

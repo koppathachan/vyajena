@@ -65,7 +65,9 @@
 
 - [x] 5.5 Owner request after the first demo (design D12): the pet is the Profile
   tab's icon (avatar until there is a pet), the Pet card loses its heading, and the
-  toggle reads "Nudges" (spec: `app-ui/the-pet-is-the-profile-tab-s-icon`).
+  toggle reads "Nudges" (spec: `app-ui/the-pet-is-the-profile-tab-s-icon`). Follow-up
+  (D12): the whole Pet card, with its big sprite, sits at the top of the Profile screen
+  above the fields (spec: `app-ui/pet-card-shows-the-live-state`).
 
 ## 6. Done
 
