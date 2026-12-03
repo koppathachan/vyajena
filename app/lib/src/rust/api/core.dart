@@ -32,6 +32,17 @@ bool thumbhashIsTransparent({required List<int> thumbhash}) => RustLib
     .api
     .crateApiCoreThumbhashIsTransparent(thumbhash: thumbhash);
 
+/// The activity pet's sprite for `species` showing `animation` (change
+/// `activity-pet-sprites`): the core owns the art and its timing; the app
+/// only paints the pixels.
+PetSprite petSprite({
+  required PetSpecies species,
+  required PetAnimation animation,
+}) => RustLib.instance.api.crateApiCorePetSprite(
+  species: species,
+  animation: animation,
+);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>>
 abstract class Core implements RustOpaqueInterface {
   /// The admin accepted `user`'s changed identity key (app-ui: Notices in

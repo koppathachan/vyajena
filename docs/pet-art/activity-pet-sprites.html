@@ -1,0 +1,357 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Activity Pet Sprites</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one arcade cabinet column; stage + state rail on top, palette and full sheet below. Single dark look, matching the app's arcade theme. */
+:root {
+  color-scheme: dark;
+  --navy: #0F0F23;
+  --card: #1B1B3A;
+  --line: #3A3A66;
+  --text: #F2F0FF;
+  --muted: #B4B4D6;
+  --yellow: #D9B84A;
+  --red: #E5484D;
+  --butter: #F6EBCB;
+  --font-display: "Silkscreen", "Courier New", monospace;
+  --font-body: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--navy);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.wrap {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  gap: 28px;
+}
+header { display: grid; gap: 6px; }
+h1 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(26px, 5vw, 40px);
+  line-height: 1.05;
+  color: var(--yellow);
+  text-shadow: 4px 4px 0 var(--red);
+  margin: 0;
+  text-wrap: balance;
+}
+.sub { color: var(--muted); margin: 0; max-width: 65ch; }
+h2 {
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--yellow);
+  margin: 0 0 12px;
+}
+.box { background: var(--card); border: 1px solid var(--line); box-shadow: 6px 6px 0 #000; padding: 16px; min-width: 0; }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--text); }
+.seg button {
+  font: 600 12px/1 var(--font-body);
+  background: transparent; color: var(--text);
+  border: 0; padding: 9px 12px; cursor: pointer;
+}
+.seg button + button { border-left: 1px solid var(--text); }
+.seg button[aria-pressed="true"] { background: var(--yellow); color: var(--navy); }
+button:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+.seg-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+
+.main { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 760px) { .main { grid-template-columns: minmax(0, 1fr); } }
+
+.stage { display: grid; gap: 12px; justify-items: center; }
+.stage canvas { width: min(320px, 100%); height: auto; aspect-ratio: 1; image-rendering: pixelated; border: 1px solid var(--line); }
+.stage-meta { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.stage-meta b { color: var(--text); font-weight: 600; }
+.frames { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.frames canvas { width: 64px; height: 64px; image-rendering: pixelated; border: 1px solid var(--line); cursor: pointer; }
+.frames canvas.on { border-color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow); }
+
+.states { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.state {
+  display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: center;
+  background: transparent; color: var(--text); border: 1px solid var(--line);
+  padding: 8px; cursor: pointer; text-align: left; font: inherit;
+}
+.state canvas { width: 56px; height: 56px; image-rendering: pixelated; }
+.state .n { font-family: var(--font-display); font-size: 13px; display: block; }
+.state .d { color: var(--muted); font-size: 11px; display: block; }
+.state[aria-pressed="true"] { border-color: var(--yellow); background: #26264d; }
+
+.pal { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.sw { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 12px; }
+.sw i { width: 28px; height: 28px; border: 1px solid #000; display: block; }
+.sw i.t { background: repeating-conic-gradient(#3a3a66 0 25%, #24244a 0 50%) 0 0 / 10px 10px; }
+.sw span { display: block; min-width: 0; overflow-wrap: anywhere; }
+.sw .h { color: var(--muted); font-variant-numeric: tabular-nums; }
+code { font-family: var(--font-body); background: #0b0b1c; border: 1px solid var(--line); padding: 0 4px; }
+
+.sheet-wrap { overflow-x: auto; }
+.sheet { display: grid; grid-template-columns: 96px repeat(4, 96px); gap: 8px; align-items: center; min-width: max-content; }
+.sheet .lab { font-family: var(--font-display); font-size: 12px; }
+.sheet .lab small { display: block; font-family: var(--font-body); color: var(--muted); font-size: 11px; }
+.sheet canvas { width: 96px; height: 96px; image-rendering: pixelated; border: 1px solid var(--line); }
+
+.notes { display: grid; gap: 6px; margin: 0; padding-left: 18px; color: var(--muted); max-width: 75ch; }
+.notes b { color: var(--text); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .seg button, .state { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Activity Pet Sprites</h1>
+    <p class="sub">vyajena's 8-bit pet: 2 species × 7 states, 32 frames of 32×32 indexed pixels. Every pixel here is drawn from the same byte data <code>client-core</code> will ship.</p>
+  </header>
+
+  <div class="toolbar" role="group" aria-label="View options">
+    <span class="seg-label">Species</span>
+    <div class="seg" id="species"></div>
+    <span class="seg-label">Ground</span>
+    <div class="seg" id="ground">
+      <button type="button" data-g="navy" aria-pressed="true">Dark app</button>
+      <button type="button" data-g="butter" aria-pressed="false">Light app</button>
+      <button type="button" data-g="checker" aria-pressed="false">Alpha</button>
+    </div>
+    <span class="seg-label">Grid</span>
+    <div class="seg" id="grid">
+      <button type="button" data-v="0" aria-pressed="true">Off</button>
+      <button type="button" data-v="1" aria-pressed="false">On</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <section class="box stage" aria-label="Animation stage">
+      <canvas id="stage" width="320" height="320" aria-label="Animated pet"></canvas>
+      <div class="stage-meta">
+        <span>state <b id="m-state"></b></span>
+        <span>frame <b id="m-frame"></b></span>
+        <span><b id="m-fps"></b> fps</span>
+      </div>
+      <div class="frames" id="frames" aria-label="Frames of this state"></div>
+      <div class="seg" id="play">
+        <button type="button" data-p="1" aria-pressed="true">Play</button>
+        <button type="button" data-p="0" aria-pressed="false">Pause</button>
+      </div>
+    </section>
+    <section class="box" aria-label="States">
+      <h2>States</h2>
+      <div class="states" id="states"></div>
+    </section>
+  </div>
+
+  <section class="box">
+    <h2>Palette</h2>
+    <div class="pal" id="pal"></div>
+  </section>
+
+  <section class="box">
+    <h2>Full sheet</h2>
+    <div class="sheet-wrap"><div class="sheet" id="sheet"></div></div>
+  </section>
+
+  <section class="box">
+    <h2>Format</h2>
+    <ul class="notes">
+      <li><b>Source:</b> <code>client/assets/pet/&lt;species&gt;.txt</code>, one glyph per pixel, palette in the header.</li>
+      <li><b>Bytes:</b> <code>&lt;species&gt;.bin</code>, 1,024 bytes per frame in sheet order; index 0 is transparent.</li>
+      <li><b>Shared slots:</b> index 1 is always outline, 11/12 always effects, so overlays and tests work for both species.</li>
+      <li><b>Baseline:</b> feet sit on row 30 in every frame; row 31 stays empty.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+const DATA = {"raccoon":{"name":"Raccoon","size":32,"palette":[{"index":0,"glyph":".","hex":"transparent","role":"transparent"},{"index":1,"glyph":"O","hex":"#17112E","role":"outline"},{"index":2,"glyph":"D","hex":"#4A3F8F","role":"shadow"},{"index":3,"glyph":"P","hex":"#7A70C2","role":"primary"},{"index":4,"glyph":"L","hex":"#ABA4EA","role":"highlight"},{"index":5,"glyph":"S","hex":"#FBEEDA","role":"secondary"},{"index":6,"glyph":"B","hex":"#F6DFA4","role":"belly"},{"index":7,"glyph":"K","hex":"#342C66","role":"feature"},{"index":8,"glyph":"A","hex":"#F2798C","role":"accent"},{"index":9,"glyph":"W","hex":"#FFFFFF","role":"white"},{"index":10,"glyph":"M","hex":"#C8324F","role":"mouth"},{"index":11,"glyph":"C","hex":"#6FD3F5","role":"fx-cool"},{"index":12,"glyph":"Y","hex":"#FFC247","role":"fx-warm"}],"glyphColor":{".":null,"O":"#17112E","D":"#4A3F8F","P":"#7A70C2","L":"#ABA4EA","S":"#FBEEDA","B":"#F6DFA4","K":"#342C66","A":"#F2798C","W":"#FFFFFF","M":"#C8324F","C":"#6FD3F5","Y":"#FFC247"},"frames":{"idle":["....OO................OO...........OLPOO............OOPLO..........OLAAPO..........OPAALO..........OPAAAPO.OOOOOO.OPAAAPO..........OPAAOOOOLPDDPPOOOOAAPO..........OPOOLLLLPPDDPPPPPPOOPO..........OOLLPPPPPPDDPPPPPPPPOO..........OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSSSSSSPPPPSSSSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKKOOKKKKKKKKOOKKKDO..........OPKKOWWOKKKKKKOWWOKKDO..........OPKKOWOOKKSSKKOWOOKKDOOOOO.....OPPPKKOOKKSOOSKKOOKKPDDOKKO......ODPSSSSSSSSSSSSSSSSPDOOKKKO....OPOSSSSSSSOSSOSSSSSSSODOKKKO.......OOSSSSSSOOSSSSSSOO..OKKKO.........OOOOSSSSSSOOOO....OKKKO...........OOOOOOOOOO......OKKKO........OOOLLPPBBPPPPOOO...OLLLDO.......ODOPPBBBBBBPPOPO..OLLLLDO......ODDOPBBBBBBBBPOPDOOKKKLDO........ODOPBBBBBBBBPODOOLLKKKKO........OOOBBBBBBBBBBOOOPLLKKKKO.........ODPBBBBBBBBPDOPPLLLKKKO..........ODBBBBBBBBDOPPPLDDDOO...........OOOOOBBOOOOODDDDOOO.............ODDDOOOODDDOOOOO.................OOO....OOO.............................................","....................................OO................OO...........OLPOO............OOPLO..........OLAAPO..........OPAALO..........OPAAAPO.OOOOOO.OPAAAPO..........OPAAOOOOLPDDPPOOOOAAPO..........OPOOLLLLPPDDPPPPPPOOPO..........OOLLPPPPPPDDPPPPPPPPOO..........OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSSSSSSPPPPSSSSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKKOOKKKKKKKKOOKKKDO..........OPKKOWWOKKKKKKOWWOKKDO..........OPKKOWOOKKSSKKOWOOKKDO.OOOO....OPPPKKOOKKSOOSKKOOKKPDDOOKKO.....ODPSSSSSSSSSSSSSSSSPDO.OKKO....OPOSSSSSSSOSSOSSSSSSSODOOKKKO......OOSSSSSSOOSSSSSSOO..OKKKKO........OOOOSSSSSSOOOO....OKKKKO.......OOOLLOOOOOOPPOOO...OLKKKO.......ODOPPBBBBBBPPOPO..OLLLLDO......ODDOPBBBBBBBBPOPDOOKLLLLDO.......ODOPBBBBBBBBPODOOLKKKLDO........OOOBBBBBBBBBBOOOPLLKKKKO.........ODPBBBBBBBBPDOPPLLKKKKO..........ODBBBBBBBBDOPPPLLLKKO...........OOOOOBBOOOOODDDDDDOO............ODDDOOOODDDOOOOOOO...............OOO....OOO.............................................","....OO................OO...........OLPOO............OOPLO..........OLAAPO..........OPAALO..........OPAAAPO.OOOOOO.OPAAAPO..........OPAAOOOOLPDDPPOOOOAAPO..........OPOOLLLLPPDDPPPPPPOOPO..........OOLLPPPPPPDDPPPPPPPPOO..........OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSSSSSSPPPPSSSSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKKOOKKKKKKKKOOKKKDO..........OPKKOWWOKKKKKKOWWOKKDO..........OPKKOWOOKKSSKKOWOOKKDO.........OPPPKKOOKKSOOSKKOOKKPDDOOOOO.....ODPSSSSSSSSSSSSSSSSPDO.OKKO....OPOSSSSSSSOSSOSSSSSSSODOOKKO.......OOSSSSSSOOSSSSSSOO...OKKKO........OOOOSSSSSSOOOO....OKKKKO..........OOOOOOOOOO......OKKKKO.......OOOLLPPBBPPPPOOO...OLKKKO.......ODOPPBBBBBBPPOPO..OLLLLDO......ODDOPBBBBBBBBPOPDOOKLLLLDO.......ODOPBBBBBBBBPODOOLKKKLDO........OOOBBBBBBBBBBOOOPLLKKKKO.........ODPBBBBBBBBPDOPPLLKKKKO..........ODBBBBBBBBDOPPPLLLKKO...........OOOOOBBOOOOODDDDDDOO............ODDDOOOODDDOOOOOOO...............OOO....OOO.............................................","....OO................OO...........OLPOO............OOPLO..........OLAAPO..........OPAALO..........OPAAAPO.OOOOOO.OPAAAPO..........OPAAOOOOLPDDPPOOOOAAPO..........OPOOLLLLPPDDPPPPPPOOPO..........OOLLPPPPPPDDPPPPPPPPOO..........OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSSSSSSPPPPSSSSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKKKKKKKKKKKKKKKKKDO..........OPKKKKKKKKKKKKKKKKKKDO..........OPKKOOOOKKSSKKOOOOKKDOOOOO.....OPPPKKKKKKSOOSKKKKKKPDDOKKO......ODPSSSSSSSSSSSSSSSSPDOOKKKO....OPOSSSSSSSOSSOSSSSSSSODOKKKO.......OOSSSSSSOOSSSSSSOO..OKKKO.........OOOOSSSSSSOOOO....OKKKO...........OOOOOOOOOO......OKKKO........OOOLLPPBBPPPPOOO...OLLLDO.......ODOPPBBBBBBPPOPO..OLLLLDO......ODDOPBBBBBBBBPOPDOOKKKLDO........ODOPBBBBBBBBPODOOLLKKKKO........OOOBBBBBBBBBBOOOPLLKKKKO.........ODPBBBBBBBBPDOPPLLLKKKO..........ODBBBBBBBBDOPPPLDDDOO...........OOOOOBBOOOOODDDDOOO.............ODDDOOOODDDOOOOO.................OOO....OOO............................................."],"happy":["....OO................OO...........OLPOO............OOPLO..........OLAAPO..........OPAALO..Y.Y.....OPAAAPO.OOOOOO.OPAAAPO...Y......OPAAOOOOLPDDPPOOOOAAPO..Y.Y.....OPOOLLLLPPDDPPPPPPOOPO..........OOLLPPPPPPDDPPPPPPPPOO..........OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSSSSSSPPPPSSSSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKKKKKKKKKKKKKKKKKDO..........OPKKKWWKKKKKKKKWWKKKDO..........OPKKWKKWKKSSKKWKKWKKDOOOOO.....OPPPKKKKKKSOOSKKKKKKPDDOKKO......ODPSSSSSSSSSSSSSSSSPDOOKKKO....OPOAASSSSSOOOOSSSSSAAODOKKKO.......OOSSSSSOMMOSSSSSOO..OKKKO.........OOOOSSOOSSOOOO....OKKKO...........OOOOOOOOOO......OKKKO........OOOLLPPBBPPPPOOO...OLLLDO.......ODOPPBBBBBBPPOPO..OLLLLDO......ODDOPBBBBBBBBPOPDOOKKKLDO........ODOPBBBBBBBBPODOOLLKKKKO........OOOBBBBBBBBBBOOOPLLKKKKO.........ODPBBBBBBBBPDOPPLLLKKKO..........ODBBBBBBBBDOPPPLDDDOO...........OOOOOBBOOOOODDDDOOO.............ODDDOOOODDDOOOOO.................OOO....OOO.............................................","...OLPOO............OOPLO..........OLAAPO..........OPAALO...Y......OPAAAPO.OOOOOO.OPAAAPO...Y......OPAAOOOOLPDDPPOOOOAAPO.YY.YY....OPOOLLLLPPDDPPPPPPOOPO...Y......OOLLPPPPPPDDPPPPPPPPOO...Y......OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSSSSSSPPPPSSSSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKKKKKKKKKKKKKKKKKDO..........OPKKKWWKKKKKKKKWWKKKDO..........OPKKWKKWKKSSKKWKKWKKDO.........OPPPKKKKKKSOOSKKKKKKPDDO.........ODPSSSSSSSSSSSSSSSSPDO.OOOO....OPOAASSSSSOOOOSSSSSAAODOOKKO.......OOSSSSSOMMOSSSSSOO...OKKO.........OOOOSSOOSSOOOO.....OKKKO............OOOOOO........OKKKKO..........OOLLLPPPOO......OKKKKO.......OOOLLPPBBPPPPOOO...OLKKKO.......ODOPPBBBBBBPPOPO..OLLLLDO......ODDOPBBBBBBBBPOPDOOKLLLLDO.......ODOPBBBBBBBBPODOOLKKKLDO........OOOBBBBBBBBBBOOOPLLKKKKO.........ODPBBBBBBBBPDOPPLLKKKKO..........ODBBBBBBBBDOPPPLLLKKO...........OOOOOBBOOOOODDDDDDOO............ODDDOOOODDDOOOOOOO...............OOO....OOO............................................."],"hungry":["...................................................................OOOO..............OOOO..........OLPPOO..OOOOOO..OOPPLO...........OAAOOOOLPDDPPOOOOAAO............OOOLLLLPPDDPPPPPPOOO............OLLPPPPPPDDPPPPPPPPO...........OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSOOSSSPDDPSSSOOSPDO..........OPPSSSOOSPPPPSOOSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKOWWOKKKKKKOWWOKKDO..........OPKKOWOOKKKKKKOWOOKKDO..........OPKKKOOKKKSSKKKOOKKKDOOOOO.....OPPPKKKKKKSOOSKKKKKKPDDOKKO......ODPSSSSSSSSSSSSSSSSPDOOKKKO....OPOSSSSSSSSOOSSSSSSSSODOKKKO.......OOSSSSSOSSOSSSSSOO..OKKKO.........OOOOSSSSSSOOOO....OKKKO............OOOOOOOO.......OKKKO.........OOOLLPPPPPPOOO....OLLLDO.......OPDOPPBBBBPPOPDO..OLLLLDO.......OPDOPBBBBBBPOPDO.OKKKLDO........ODDOPBBBBBBPODDOOLLKKKKO.........OOOBBBBBBBBOOOPPLLKKKKO..........ODBBBBBBBBDOPPPLLLKKKO..........OODBBBBBBDOOPPPLDDDOO...........OOOOOBBOOOOODDDDOOO.............ODDDOOOODDDOOOOO.................OOO....OOO.............................................","..........................OOOOO..........................OWWWWWO...OOOO..............OOOOWYAYAWO...OLPPOO..OOOOOO..OOPPLOWOOOOWO....OAAOOOOLPDDPPOOOOAAOOWWOOWWO....OOOLLLLPPDDPPPPPPOOO.OWWWWO.....OLLPPPPPPDDPPPPPPPPO..OOOO.....OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSOOSSSPDDPSSSOOSPDO..........OPPSSSOOSPPPPSOOSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKOWWOKKKKKKOWWOKKDO..........OPKKOWOOKKKKKKOWOOKKDO..........OPKKKOOKKKSSKKKOOKKKDOOOOO.....OPPPKKKKKKSOOSKKKKKKPDDOKKO......ODPSSSSSSSSSSSSSSSSPDOOKKKO....OPOSSSSSSSSOOSSSSSSSSODOKKKO.......OOSSSSSOSSOSSSSSOO..OKKKO.........OOOOSSSSSSOOOO....OKKKO............OOOOOOOO.......OKKKO.........OOOLLPPPPPPOOO....OLLLDO.......OPDOPPBBBBPPOPDO..OLLLLDO.......OPDOPBBBBBBPOPDO.OKKKLDO........ODDOPBBBBBBPODDOOLLKKKKO.........OOOBBBBBBBBOOOPPLLKKKKO..........ODBBBBBBBBDOPPPLLLKKKO..........OODBBBBBBDOOPPPLDDDOO...........OOOOOBBOOOOODDDDOOO.............ODDDOOOODDDOOOOO.................OOO....OOO............................................."],"weak":["...................................................................................................................................OOOO..............OOOO..C.......OLPPOO..OOOOOO..OOPPLO.CCC.......OAAOOOOLPDDPPOOOOAAO..CWC.......OOOLLLLPPDDPPPPPPOOO...C........OLLPPPPPPDDPPPPPPPPO...........OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSOOOOSPPPPSOOOOSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKKKKKKKKKKKKKKKKKDO..........OPKKOOOOKKKKKKOOOOKKDO..........OPKKOWOOKKSSKKOWOOKKDO.........OPPPKKOOKKSOOSKKOOKKPDDO.........ODPSSSSSSSSSSSSSSSSPDO.........OPOSSSSSSSOOOOSSSSSSSODO...........OOSSSSSSSSSSSSSSOO................OOOOSSSSSSOOOO..................OPOLOOOOOOPODO.......OOOO.......OPDOPBBBBPOPDO......OKKKO.......ODDOBBBBBBODDO...OOOKKKKO.......OOOPBBBBBBPOOOOOOKLLLKKKO........ODPBBBBBBPDOPPLLKKLLKKO..........ODBBBBBBDOPPPLLKKLLLKO.........OOOOOBBOOOOODPLLKKKDDO..........ODDDOOOODDDOODDDKKKOO............OOO....OOO..OOOOOO.....................................","...................................................................................................................................OOOO..............OOOO..........OLPPOO..OOOOOO..OOPPLO...........OAAOOOOLPDDPPOOOOAAO...C........OOOLLLLPPDDPPPPPPOOO..CCC.......OLLPPPPPPDDPPPPPPPPO..CWC......OLPPPPPPPPDDPPPPPPPPDO..C.......OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSOOOOSPPPPSOOOOSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKKKKKKKKKKKKKKKKKDO..........OPKKOOOOKKKKKKOOOOKKDO..........OPKKOWOOKKSSKKOWOOKKDO.........OPPPKKOOKKSOOSKKOOKKPDDO.........ODPSSSSSSSSSSSSSSSSPDO.........OPOSSSSSSSOOOOSSSSSSSODO...........OOSSSSSSSSSSSSSSOO................OOOOSSSSSSOOOO..................OPOLOOOOOOPODO.......OOOO.......OPDOPBBBBPOPDO......OKKKO.......ODDOBBBBBBODDO...OOOKKKKO.......OOOPBBBBBBPOOOOOOKLLLKKKO........ODPBBBBBBPDOPPLLKKLLKKO..........ODBBBBBBDOPPPLLKKLLLKO.........OOOOOBBOOOOODPLLKKKDDO..........ODDDOOOODDDOODDDKKKOO............OOO....OOO..OOOOOO....................................."],"critical":["...................................................................................................................................................................................................OOOO..............OOOO..........OLPPOO..OOOOOO..OOPPLO...........OAAOOOOLPDDPPOOOOAAO............OOOLLLLPPDDPPPPPPOOO............OLLPPPPPPDDPPPPPPPPO...........OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSSSSSSPPPPSSSSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO.......C..OPKKWWKKKKKKKKKKWWKKDO..C.....C.OPKKKKWWKKKKKKWWKKKKDOOCOO...C..OPKKWWKKKKSSKKKKWWKKDOOKCO....COPPPKKKKKKSOOSKKKKKKPDDOCKKO.....ODPSSSSSSSSSSSSSSSSPDOOKKKO....OPOSSSSSSSOSOSSSSSSSSODOKKKO.......OOSSSSOSOSOSSSSSOO.OLLLDO.........OOOOSSSSSSOOOO..OKKLLDO.........ODDOOOOOOOODDOOOLLKKLDO.........OOOPBBBBBBPOOOPPLLKKKKO..........ODPBBBBBBPDOPPPLLLKKO............ODBBBBBBDODDDDDDDDOO...........OOOOOBBOOOOOOOOOOOO.............ODDDOOOODDDO.....................OOO....OOO.............................................","....................................................................................................................................................................................................OOOO..............OOOO..........OLPPOO..OOOOOO..OOPPLO...........OAAOOOOLPDDPPOOOOAAO............OOOLLLLPPDDPPPPPPOOO............OLLPPPPPPDDPPPPPPPPO...........OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSSSSSSPPPPSSSSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKWWKKKKKKKKKKWWKKDO..........OPKKKKWWKKKKKKWWKKKKDOOOOO....C.OPKKWWKKKKSSKKKKWWKKDOOCKO...C.OPPPKKKKKKSOOSKKKKKKPDDOKCKO...C.ODPSSSSSSSSSSSSSSSSPDOOCKKO..C.OPOSSSSSSSOSOSSSSSSSSODOKCKO.......OOSSSSOSOSOSSSSSOO.OLLLDO.........OOOOSSSSSSOOOO..OKKLLDO.........ODDOOOOOOOODDOOOLLKKLDO.........OOOPBBBBBBPOOOPPLLKKKKO..........ODPBBBBBBPDOPPPLLLKKO............ODBBBBBBDODDDDDDDDOO...........OOOOOBBOOOOOOOOOOOO.............ODDDOOOODDDO.....................OOO....OOO............................................"],"overfed":["....OO................OO...........OLPOO............OOPLO..........OLAAPO..........OPAALO..........OPAAAPO.OOOOOO.OPAAAPO..........OPAAOOOOLPDDPPOOOOAAPO..........OPOOLLLLPPDDPPPPPPOOPO..........OOLLPPPPPPDDPPPPPPPPOO..........OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSSSSSSPPPPSSSSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKKKKKKKKKKKKKKKKKDO..........OPKKKWWKKKKKKKKWWKKKDO..........OPKKWKKWKKSSKKWKKWKKDOOOOO.....OPPPKKKKKKSOOSKKKKKKPDDOKKO......ODPSSSSSSSSSSSSSSSSPDOOKKKO....OPOAASSSSSOSSOSSSSSAAODOKKKO.......OOSSSSSSOOSSSSSSOO..OKKKO.........OOOOSSSSSSOOOO....OKKKO........OOLLLOOOOOOPPPOO...OKKKO.....OOOLLPPBBBBBBBBPPPPOOOOLLLDO....OPDOPBBBBBBBBBBBBPOPDOLLLLDO....OPDOBBBBBBBBBBBBBBODDOKKLDO.....ODOPBBBBBBBBBBBBBBPODOKKKKO......OOPBBBBBBBBBBBBBBPOOLKKKKO.......ODBBBBBBDDBBBBBBDOLLLKKKO........ODBBBBBBBBBBBBDOPLDDDOO..........OOOOOOBBOOOOOODDDOOO.............ODDDOOOODDDOOOOO.................OOO....OOO.............................................","....................................OO................OO...........OLPOO............OOPLO..........OLAAPO..........OPAALO..........OPAAAPO.OOOOOO.OPAAAPO..C.......OPAAOOOOLPDDPPOOOOAAPO.CCC......OPOOLLLLPPDDPPPPPPOOPO.CWC......OOLLPPPPPPDDPPPPPPPPOO..C.......OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSSSSSSPPPPSSSSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKKKKKKKKKKKKKKKKKDO..........OPKKOOOOKKKKKKOOOOKKDOOOOO......OPKKOWOOKKSSKKOWOOKKDOOKKO.....OPPPKKOOKKSOOSKKOOKKPDDOKKKO.....ODPSSSSSSSSSSSSSSSSPDOOKKKO....OPOAASSSSSOOOOSSSSSAAODOKKKO.......OOSSSSSOMMOSSSSSOO..OKKKO........OOOOOSOAAOSOOOOO...OKKKO.....OOOLLPPBOOOOOOBPPPPOOOOLLLDO....OPDOPBBBBBBBBBBBBPOPDOLLLLDO....OPDOBBBBBBBBBBBBBBODDOKKLDO.....ODOPBBBBBBBBBBBBBBPODOKKKKO......OOPBBBBBBBBBBBBBBPOOLKKKKO.......ODBBBBBBDDBBBBBBDOLLLKKKO........ODBBBBBBBBBBBBDOPLDDDOO..........OOOOOOBBOOOOOODDDOOO.............ODDDOOOODDDOOOOO.................OOO....OOO............................................."],"sleeping":["...................................................................................................................................................................................................................................................................OOOO..............OOOO..........OLPPOO..OOOOOO..OOPPLO..YYY......OAAOOOOLPDDPPOOOOAAO....Y.......OOOLLLLPPDDPPPPPPOOO...YYY......OLLPPPPPPDDPPPPPPPPO...........OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSSSSSSPPPPSSSSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKKKKKKKKKKKKKKKKKDO..........OPKKWKKWKKKKKKWKKWKKDO..........OPKKKWWKKKSSKKKWWKKKDO.........OPPPKKKKKKSOOSKKKKKKPDDO.........ODPSSSSSSSSSSSSSSSSPDO.........OPOSSSSSSSSOOSSSSSSSOOOO...........OOSSSSSSSSOOOOOOOPPDO...........OOOOOOOOOOLLLKKKLLPDO...........OKKKKKKKKLLLLKKKLLPDO...........OKKKKKKKKLLLLKKKLLLDO...........OOOKKKKKKDLLLKKKDDDO...............OOOOOOODDDKKKOOO.................OOO...OOOOOO...........................................",".........................................................................................................................................................YYYY..............................Y..............................Y..............................YYYY......OOOO..............OOOO..........OLPPOO..OOOOOO..OOPPLO...........OAAOOOOLPDDPPOOOOAAO............OOOLLLLPPDDPPPPPPOOO............OLLPPPPPPDDPPPPPPPPO...........OLPPPPPPPPDDPPPPPPPPDO..........OPPPPPPPPPDDPPPPPPPPDO..........OPPSSSSSSPDDPSSSSSSPDO..........OPPSSSSSSPPPPSSSSSSPDO..........OPPKKKKKKPPPPKKKKKKPDO..........OPKKKKKKKKKKKKKKKKKKDO..........OPKKWKKWKKKKKKWKKWKKDO..........OPKKKWWKKKSSKKKWWKKKDO.........OPPPKKKKKKSOOSKKKKKKPDDO.........ODPSSSSSSSSSSSSSSSSPDO.........OPOSSSSSSSSOOSSSSSSSOOOO...........OOSSSSSSSSOOOOOOOPPDO...........OOOOOOOOOOLLLKKKLLPDO...........OKKKKKKKKLLLLKKKLLPDO...........OKKKKKKKKLLLLKKKLLLDO...........OOOKKKKKKDLLLKKKDDDO...............OOOOOOODDDKKKOOO.................OOO...OOOOOO..........................................."]}},"axolotl":{"name":"Axolotl","size":32,"palette":[{"index":0,"glyph":".","hex":"transparent","role":"transparent"},{"index":1,"glyph":"O","hex":"#2B1235","role":"outline"},{"index":2,"glyph":"D","hex":"#E07D98","role":"shadow"},{"index":3,"glyph":"P","hex":"#F8AFC0","role":"primary"},{"index":4,"glyph":"L","hex":"#FFDCE5","role":"highlight"},{"index":5,"glyph":"S","hex":"#FAC9AE","role":"secondary"},{"index":6,"glyph":"B","hex":"#FFEEDB","role":"belly"},{"index":7,"glyph":"K","hex":"#D02A6E","role":"feature"},{"index":8,"glyph":"A","hex":"#FF6597","role":"accent"},{"index":9,"glyph":"W","hex":"#FFFFFF","role":"white"},{"index":10,"glyph":"M","hex":"#A3204D","role":"mouth"},{"index":11,"glyph":"C","hex":"#6FD3F5","role":"fx-cool"},{"index":12,"glyph":"Y","hex":"#FFC247","role":"fx-warm"}],"glyphColor":{".":null,"O":"#2B1235","D":"#E07D98","P":"#F8AFC0","L":"#FFDCE5","S":"#FAC9AE","B":"#FFEEDB","K":"#D02A6E","A":"#FF6597","W":"#FFFFFF","M":"#A3204D","C":"#6FD3F5","Y":"#FFC247"},"frames":{"idle":[".................................OOO....................OOO......OKAOO................OOAKO......OAKAAO..............OAAKAO......OAOKKO....OOOOOO....OKKOAO.......O.OKKOOOOLPPPPPOOOOKKO.O......O..OOOOOLLLPPPPPPPPPOOOOO..O....OOOO.OLLPPPPPPPPPPPPPDO.OOOO....OKAAOOPPPPPPPPPPPPPPPPOOAAKKOO..OAKKOLPPPPPPPPPPPPPPPPDOKKAAO...OOOOOPPPPPPPPPPPPPPPPPDOOOOOO.....O.OPPPOOPPPPPPPPOOPPDO.O.......OAOOPPOWWOPPPPPPOWWOPDOOAO.....OAKKOPPOWOOPPPPPPOWOOPDOKKAO....OKKAODPPOOPPPPPPPPOOPPDOAKKKO...OAOOOAAPPPOPPPPPPOPPPAAOOOAOO....O...ODDPSSOOOOOOSSPDDO...O...........OOSSSSSSSSSSSSOO..................OOOSSSSSSOOO.......OO..............OOOOOO.........OAAO............OLLLPPPO.......OAAO............OLPPBBPPPO.....OAADO..........OOOPBBBBBBPOOO..OAADO..........OPDOPBBBBBBPOPDOOAAPDO..........ODDOBBBBBBBBODDOAAPDO............OOOBBBBBBBBOOOAAPPDO.............ODBBBBBBBBDOAAPPDO...............ODBBBBBBDOPPPDDO...............OOOOOBBOOOOODDOO................ODDDOOOODDDOOO...................OOO....OOO.............................................",".................................................................................................................................O.O....................O.O.....OKOAOO.....OOOOOO.....OOAOKOO...OAKKKAOOOOOLPPPPPOOOOOAKKKAO....OOAAAOOOLLLPPPPPPPPPOOOAAAOO......OOOOLLPPPPPPPPPPPPPDOOOO......OOOOOOPPPPPPPPPPPPPPPPOOOOOOO...OAKKOLPPPPPPPPPPPPPPPPDOKKAAO...OKAAOPPPPPPPPPPPPPPPPPDOAAKKOO..OOOOOPPPOOPPPPPPPPOOPPDOOOOO....O.OOOPPOWWOPPPPPPOWWOPDOOO.O....OOAKOPPOWOOPPPPPPOWOOPDOKAOO....OAKKODPPOOPPPPPPPPOOPPDOKKAO....OKAAOAAPPPOPPPPPPOPPPAAOAAKO....OOOO.ODDPSSOOOOOOSSPDDO.OOOO..........OOSSSSSSSSSSSSOO..................OOOSSSSSSOOO........O.............OOOOOOOO.........OAO...........OLPPBBPPPO.......OAAO.........OOOPBBBBBBPOOO....OAAO.........OPDOPBBBBBBPOPDO.OOAADO.........ODDOBBBBBBBBODDOOAAADO...........OOOBBBBBBBBOOOAAAADO.............ODBBBBBBBBDOAAAPDO...............ODBBBBBBDOPPPDDO...............OOOOOBBOOOOODDOO................ODDDOOOODDDOOO...................OOO....OOO.............................................",".................................OOO....................OOO......OKAOO................OOAKO......OAKAAO..............OAAKAO......OAOKKO....OOOOOO....OKKOAO.......O.OKKOOOOLPPPPPOOOOKKO.O......O..OOOOOLLLPPPPPPPPPOOOOO..O....OOOO.OLLPPPPPPPPPPPPPDO.OOOO....OKAAOOPPPPPPPPPPPPPPPPOOAAKKOO..OAKKOLPPPPPPPPPPPPPPPPDOKKAAO...OOOOOPPPPPPPPPPPPPPPPPDOOOOOO.....O.OPPPOOPPPPPPPPOOPPDO.O.......OAOOPPOWWOPPPPPPOWWOPDOOAO.....OAKKOPPOWOOPPPPPPOWOOPDOKKAO....OKKAODPPOOPPPPPPPPOOPPDOAKKKO...OAOOOAAPPPOPPPPPPOPPPAAOOOAOO....O...ODDPSSOOOOOOSSPDDO...O...........OOSSSSSSSSSSSSOO..................OOOSSSSSSOOO.......................OOOOOO...........O.............OLLLPPPO.........OAO...........OLPPBBPPPO.......OAAO.........OOOPBBBBBBPOOO....OAAO.........OPDOPBBBBBBPOPDO.OOAADO.........ODDOBBBBBBBBODDOOAAADO...........OOOBBBBBBBBOOOAAAADO.............ODBBBBBBBBDOAAAPDO...............ODBBBBBBDOPPPDDO...............OOOOOBBOOOOODDOO................ODDDOOOODDDOOO...................OOO....OOO.............................................",".................................OOO....................OOO......OKAOO................OOAKO......OAKAAO..............OAAKAO......OAOKKO....OOOOOO....OKKOAO.......O.OKKOOOOLPPPPPOOOOKKO.O......O..OOOOOLLLPPPPPPPPPOOOOO..O....OOOO.OLLPPPPPPPPPPPPPDO.OOOO....OKAAOOPPPPPPPPPPPPPPPPOOAAKKOO..OAKKOLPPPPPPPPPPPPPPPPDOKKAAO...OOOOOPPPPPPPPPPPPPPPPPDOOOOOO.....O.OPPPPPPPPPPPPPPPPPDO.O.......OAOOPPPPPPPPPPPPPPPPPDOOAO.....OAKKOPPOOOOPPPPPPOOOOPDOKKAO....OKKAODPPPPPPPPPPPPPPPPDOAKKKO...OAOOOAAPPPOPPPPPPOPPPAAOOOAOO....O...ODDPSSOOOOOOSSPDDO...O...........OOSSSSSSSSSSSSOO..................OOOSSSSSSOOO.......OO..............OOOOOO.........OAAO............OLLLPPPO.......OAAO............OLPPBBPPPO.....OAADO..........OOOPBBBBBBPOOO..OAADO..........OPDOPBBBBBBPOPDOOAAPDO..........ODDOBBBBBBBBODDOAAPDO............OOOBBBBBBBBOOOAAPPDO.............ODBBBBBBBBDOAAPPDO...............ODBBBBBBDOPPPDDO...............OOOOOBBOOOOODDOO................ODDDOOOODDDOOO...................OOO....OOO............................................."],"happy":["...OOO................OOO.........OAKAO..............OAKAO..Y.Y...OAAKO..............OKAAO...Y.....OAKAO............OAKAO...Y.Y.....OKO....OOOOOO....OKO........OO..OAKOOOOLPPPPPOOOOKAO..OO....OAOOOOOOLLLPPPPPPPPPOOOOOOAKO...OKKAOOLLPPPPPPPPPPPPPDOOAKKO....OAAKKOPPPPPPPPPPPPPPPPOKKAAOO....OOOOLPPPPPPPPPPPPPPPPDOOOO.....OO.OOPPPPPPPPPPPPPPPPPDOO.OO....OAOAOPPPPPPPPPPPPPPPPPDOAOAO....OKKKOPPPOOPPPPPPPPOOPPDOKKKKO...OAAAOPPOPPOPPPPPPOPPOPDOAAAAO...OOOOODPPPPPPPPPPPPPPPPDOOOOO.........AAPPPOPPPPPPOPPPAA..............ODDPSSOOOOOOSSPDDO...............OOSSSSOMMOSSSSOO..................OOOSSOOSSOOO.......OO..............OOOOOO.........OAAO............OLLLPPPO.......OAAO............OLPPBBPPPO.....OAADO..........OOOPBBBBBBPOOO..OAADO..........OPDOPBBBBBBPOPDOOAAPDO..........ODDOBBBBBBBBODDOAAPDO............OOOBBBBBBBBOOOAAPPDO.............ODBBBBBBBBDOAAPPDO...............ODBBBBBBDOPPPDDO...............OOOOOBBOOOOODDOO................ODDDOOOODDDOOO...................OOO....OOO.............................................","..OOOOO..............OOOOO...Y....OAAKO..............OKAAO...Y.....OAKAO............OAKAO..YY.YY....OKO....OOOOOO....OKO.....Y..OO..OAKOOOOLPPPPPOOOOKAO..OO.Y..OAOOOOOOLLLPPPPPPPPPOOOOOOAKO...OKKAOOLLPPPPPPPPPPPPPDOOAKKO....OAAKKOPPPPPPPPPPPPPPPPOKKAAOO....OOOOLPPPPPPPPPPPPPPPPDOOOO.....OO.OOPPPPPPPPPPPPPPPPPDOO.OO....OAOAOPPPPPPPPPPPPPPPPPDOAOAO....OKKKOPPPOOPPPPPPPPOOPPDOKKKKO...OAAAOPPOPPOPPPPPPOPPOPDOAAAAO...OOOOODPPPPPPPPPPPPPPPPDOOOOO.........AAPPPOPPPPPPOPPPAA..............ODDPSSOOOOOOSSPDDO...............OOSSSSOMMOSSSSOO..................OOOSSOOSSOOO.......................OOOOOO..........................OOOOOO...........O.............OLLLPPPO.........OAO...........OLPPBBPPPO.......OAAO.........OOOPBBBBBBPOOO....OAAO.........OPDOPBBBBBBPOPDO.OOAADO.........ODDOBBBBBBBBODDOOAAADO...........OOOBBBBBBBBOOOAAAADO.............ODBBBBBBBBDOAAAPDO...............ODBBBBBBDOPPPDDO...............OOOOOBBOOOOODDOO................ODDDOOOODDDOOO...................OOO....OOO............................................."],"hungry":["................................................................................................................................OOOOO......OOOOOO......OOOOO....OAAAAOOOOOOLPPPPPOOOOOOAAAAAO...OKKKKKOOLLLPPPPPPPPPOOKKKKKAO...OOAOAOLLPPPPPPPPPPPPPDOAOAOO......O.OOPOOPPPPPPPPPPOOPOO.O.......OAOOLPPPOOPPPPPPOOPPPDOOAO.O...OAKKOPPPPPPPPPPPPPPPPPDOKKAOO...OKAOOPPOWWOPPPPPPOWWOPDOOAKKO...OAO.OPPOWOOPPPPPPOWOOPDO.OAOO....OOOOPPPOOPPPPPPPPOOPPDOOOO......OAKODPPPPPPPPPPPPPPPPDOKAO.....OAKKAOPPPPPPPPPPPPPPPDOAKKAO.....OKAOODDPSSSOOOOSSSPDDOOAKO......OOO..OOSSSOSSSSOSSSOO..OOO.............OOOSSSSSSOOO.......OO..............OOOOOO.........OAAO............OOOLPOOO.......OAAO............OLLLPPPPDO.....OAADO..........OOOPPBBBBPPOOO..OAADO...........OPDOBBBBBBOPDOOOAAPDO...........OPDOBBBBBBODDOAAAPDO............ODOPBBBBBBPODOAAPDO..............OOPBBBBBBDOOAPPDO................ODBBBBBBDOPPDDO................OOOOOBBOOOOODOO.................ODDDOOOODDDOO....................OOO....OOO.............................................","..........................OOOOO..........................OWWWWWO.........................OYAYAWO.........................OOOOOOOOOOOO......OOOOOO......OOOWOOOWOOAAAAOOOOOOLPPPPPOOOOOOAAAOWWWO.OKKKKKOOLLLPPPPPPPPPOOKKKOKOOO..OOAOAOLLPPPPPPPPPPPPPDOAOAOO......O.OOPOOPPPPPPPPPPOOPOO.O.......OAOOLPPPOOPPPPPPOOPPPDOOAO.O...OAKKOPPPPPPPPPPPPPPPPPDOKKAOO...OKAOOPPOWWOPPPPPPOWWOPDOOAKKO...OAO.OPPOWOOPPPPPPOWOOPDO.OAOO....OOOOPPPOOPPPPPPPPOOPPDOOOO......OAKODPPPPPPPPPPPPPPPPDOKAO.....OAKKAOPPPPPPPPPPPPPPPDOAKKAO.....OKAOODDPSSSOOOOSSSPDDOOAKO......OOO..OOSSSOSSSSOSSSOO..OOO.............OOOSSSSSSOOO.......OO..............OOOOOO.........OAAO............OOOLPOOO.......OAAO............OLLLPPPPDO.....OAADO..........OOOPPBBBBPPOOO..OAADO...........OPDOBBBBBBOPDOOOAAPDO...........OPDOBBBBBBODDOAAAPDO............ODOPBBBBBBPODOAAPDO..............OOPBBBBBBDOOAPPDO................ODBBBBBBDOPPDDO................OOOOOBBOOOOODOO.................ODDDOOOODDDOO....................OOO....OOO............................................."],"weak":[".............................................................C..............................CCC.............................CWC..............................C..................................OOOOO......OOOOOO......OOOOO....OAAAAOOOOOOLPPPPPOOOOOOAAAAAO...OKKKKKOOLLLPPPPPPPPPOOKKKKKAO...OOAOAOLLPPPPPPPPPPPPPDOAOAOO......O.OOPPPPPPPPPPPPPPPPOO.O.......OAOOLPPPPPPPPPPPPPPPPDOOAO.O...OAKKOPPOOOOPPPPPPOOOOPDOKKAOO...OKAOOPPPPPPPPPPPPPPPPPDOOAKKO...OAO.OPPOOOOPPPPPPOOOOPDO.OAOO....OOOOPPOWOOPPPPPPOWOOPDOOOO......OAKODPPOOPPPPPPPPOOPPDOKAO.....OAKKAOPPPPPPPPPPPPPPPDOAKKAO.....OKAOODDPSSSOOOOSSSPDDOOAKO......OOO..OOSSSSSSSSSSSSOO..OOO.............OOOSSSSSSOOO......................OOOOOOOO......................OOOPPBBPPOOO....................ODOPBBBBPODO....................ODOBBBBBBODOOO..................ODOBBBBBBODOAAOOOOOOOO..........OODBBBBBBDOOAAAAAAAAAAO...........ODBBBBDOPPPPAAAAAAAAO.........OOOOOBBOOOOODDDDDDOOOO..........ODDDOOOODDDOOOOOOO...............OOO....OOO.............................................",".............................................................................................................................C..............................CCC.............................CWC.OOOOO......OOOOOO......OOOOO.C..OAAAAOOOOOOLPPPPPOOOOOOAAAAAO...OKKKKKOOLLLPPPPPPPPPOOKKKKKAO...OOAOAOLLPPPPPPPPPPPPPDOAOAOO......O.OOPPPPPPPPPPPPPPPPOO.O.......OAOOLPPPPPPPPPPPPPPPPDOOAO.O...OAKKOPPOOOOPPPPPPOOOOPDOKKAOO...OKAOOPPPPPPPPPPPPPPPPPDOOAKKO...OAO.OPPOOOOPPPPPPOOOOPDO.OAOO....OOOOPPOWOOPPPPPPOWOOPDOOOO......OAKODPPOOPPPPPPPPOOPPDOKAO.....OAKKAOPPPPPPPPPPPPPPPDOAKKAO.....OKAOODDPSSSOOOOSSSPDDOOAKO......OOO..OOSSSSSSSSSSSSOO..OOO.............OOOSSSSSSOOO......................OOOOOOOO......................OOOPPBBPPOOO....................ODOPBBBBPODO....................ODOBBBBBBODOOO..................ODOBBBBBBODOAAOOOOOOOO..........OODBBBBBBDOOAAAAAAAAAAO...........ODBBBBDOPPPPAAAAAAAAO.........OOOOOBBOOOOODDDDDDOOOO..........ODDDOOOODDDOOOOOOO...............OOO....OOO............................................."],"critical":["................................................................................................................................................................................................................................................................OOOOO......OOOOOO......OOOOO....OAAAAOOOOOOLPPPPPOOOOOOAAAAAO...OKKKKKOOLLLPPPPPPPPPOOKKKKKAO...OOAOAOLLPPPPPPPPPPPPPDOAOAOO......O.OOPPPPPPPPPPPPPPPPOO.O.......OAOOLPPPPPPPPPPPPPPPPDOOAO.O...OAKKOPPPPPPPPPPPPPPPPPDOKKAOO...OKAOOPPOOPPPPPPPPPPOOPDOOAKKO...OAO.OPPPPOOPPPPPPOOPPPDO.OAOO....OOOOPPOOPPPPPPPPPPOOPDOOOO......OAKODPPPPPPPPPPPPPPPPDOKAO.....OAKKAOPPPPPPPPPPPPPPPDOAKKAO....COKAOODDPSSOSOOSOSSPDDOOAKOC.....COO..OOSSOSOSSOSOSSOO..OOCO....C.......OOOSSSSSSOOO...OAAOC.....C......ODOOOOOOOODO..OAADC.............ODOBBBBBBODOOOAADO..............ODOBBBBBBODOAAAPDO..............OODBBBBBBDOOAAPDO.................ODBBBBDOPPPDDO................OOOOOBBOOOOODOO.................ODDDOOOODDDOO....................OOO....OOO.............................................",".................................................................................................................................................................................................................................................................OOOOO......OOOOOO......OOOOO....OAAAAOOOOOOLPPPPPOOOOOOAAAAAO...OKKKKKOOLLLPPPPPPPPPOOKKKKKAO...OOAOAOLLPPPPPPPPPPPPPDOAOAOO......O.OOPPPPPPPPPPPPPPPPOO.O.......OAOOLPPPPPPPPPPPPPPPPDOOAO.O...OAKKOPPPPPPPPPPPPPPPPPDOKKAOO...OKAOOPPOOPPPPPPPPPPOOPDOOAKKO...OAO.OPPPPOOPPPPPPOOPPPDO.OAOO....OOOOPPOOPPPPPPPPPPOOPDOOOO......OAKODPPPPPPPPPPPPPPPPDOKAO.....OAKKAOPPPPPPPPPPPPPPPDOAKKAO.....OKAOODDPSSOSOOSOSSPDDOOAKO......OOO..OOSSOSOSSOSOSSOO..OOOO.....C......OOOSSSSSSOOO...OAAC.....C.......ODOOOOOOOODO..OAADOC.....C......ODOBBBBBBODOOOAADOC.....C.......ODOBBBBBBODOAAAPDO.C............OODBBBBBBDOOAAPDO.................ODBBBBDOPPPDDO................OOOOOBBOOOOODOO.................ODDDOOOODDDOO....................OOO....OOO............................................"],"overfed":[".................................OOO....................OOO......OKAOO................OOAKO......OAKAAO..............OAAKAO......OAOKKO....OOOOOO....OKKOAO.......O.OKKOOOOLPPPPPOOOOKKO.O......O..OOOOOLLLPPPPPPPPPOOOOO..O....OOOO.OLLPPPPPPPPPPPPPDO.OOOO....OKAAOOPPPPPPPPPPPPPPPPOOAAKKOO..OAKKOLPPPPPPPPPPPPPPPPDOKKAAO...OOOOOPPPPPPPPPPPPPPPPPDOOOOOO.....O.OPPPPPPPPPPPPPPPPPDO.O.......OAOOPPPOOPPPPPPPPOOPPDOOAO.....OAKKOPPOPPOPPPPPPOPPOPDOKKAO....OKKAODPPPPPPPPPPPPPPPPDOAKKKO...OAOOOAAPPPOPPPPPPOPPPAAOOOAOO....O...ODDPSSOOOOOOSSPDDO...O...........OOSSSSSSSSSSSSOO..................OOOSSSSSSOOO.......OO...........OOOOOOOOOOOO......OAAO.........OLLLPPPPPPPPPO.....OAO.......OOOLPPBBBBBBBBPPPOOO..ODO.......ODOPBBBBBBBBBBBBPOPO.OADO......OPDOPBBBBBBBBBBBBPOPDOAADO......ODDOBBBBBBBBBBBBBBODDOAPDO.......OOPBBBBBBBBBBBBBBDOOAPDO.........ODBBBBBBDDBBBBBBDOAPPDO..........ODBBBBBBBBBBBBDOPPDDO............OOOOOOBBOOOOOODDDOO..............ODDDOOOODDDOOOOO.................OOO....OOO.............................................",".............................................................C..............................CCC.............................CWC..O.O....................O.O..C..OKOAOO.....OOOOOO.....OOAOKOO...OAKKKAOOOOOLPPPPPOOOOOAKKKAO....OOAAAOOOLLLPPPPPPPPPOOOAAAOO......OOOOLLPPPPPPPPPPPPPDOOOO......OOOOOOPPPPPPPPPPPPPPPPOOOOOOO...OAKKOLPPPPPPPPPPPPPPPPDOKKAAO...OKAAOPPPPPPPPPPPPPPPPPDOAAKKOO..OOOOOPPPPPPPPPPPPPPPPPDOOOOO....O.OOOPPOOOOPPPPPPOOOOPDOOO.O....OOAKOPPOWOOPPPPPPOWOOPDOKAOO....OAKKODPPOOPPPPPPPPOOPPDOKKAO....OKAAOAAPPPPPPPPPPPPPPAAOAAKO....OOOO.ODDPSSSOOOOSSSPDDO.OOOO..........OOSSSOMMMMOSSSOO.....OO...........OOOOAAAAOOOO......OAAO.........OLLLOOOOOOPPPO.....OAO.......OOOLPPBBBBBBBBPPPOOO..ODO.......ODOPBBBBBBBBBBBBPOPO.OADO......OPDOPBBBBBBBBBBBBPOPDOAADO......ODDOBBBBBBBBBBBBBBODDOAPDO.......OOPBBBBBBBBBBBBBBDOOAPDO.........ODBBBBBBDDBBBBBBDOAPPDO..........ODBBBBBBBBBBBBDOPPDDO............OOOOOOBBOOOOOODDDOO..............ODDDOOOODDDOOOOO.................OOO....OOO............................................."],"sleeping":["...........................................................................................................................................................................................................................YYY..............................Y....O.O....................O.OYYY..OKOAOO.....OOOOOO.....OOAOKOO...OAKKKAOOOOOLPPPPPOOOOOAKKKAO....OOAAAOOOLLLPPPPPPPPPOOOAAAOO......OOOOLLPPPPPPPPPPPPPDOOOO......OOOOOOPPPPPPPPPPPPPPPPOOOOOOO...OAKKOLPPPPPPPPPPPPPPPPDOKKAAO...OKAAOPPPPPPPPPPPPPPPPPDOAAKKOO..OOOOOPPPPPPPPPPPPPPPPPDOOOOO....O.OOOPPOPPOPPPPPPOPPOPDOOO.O....OOAKOPPPOOPPPPPPPPOOPPDOKAOO....OAKKODPPPPPPPPPPPPPPPPDOKKAO....OKAAOAAPPPPPPPPPPPPPPAAOAAKO....OOOO.ODDPSSSSOOSSSSPDDO.OOOO..........OOSSSSSSSSSSSSOO..OAAO..........OLOOOSSSSSSOOODO..OPDO..........OPPBBOOOOOOBBPDOOOAPDO..........OPBBBBBBBBBBBBDOAAADO...........ODBBBBBBBBBBBBDOAAPDO............ODBBBBBBBBBBDOPPPDO..............OOOOOBBOOOOODDDDO...............ODDDOOOODDDOOOOO.................OOO....OOO.............................................","..........................................................YYYY..............................Y..............................Y..............................YYYY...................................................................................................O.O....................O.O.....OKOAOO.....OOOOOO.....OOAOKOO...OAKKKAOOOOOLPPPPPOOOOOAKKKAO....OOAAAOOOLLLPPPPPPPPPOOOAAAOO......OOOOLLPPPPPPPPPPPPPDOOOO......OOOOOOPPPPPPPPPPPPPPPPOOOOOOO...OAKKOLPPPPPPPPPPPPPPPPDOKKAAO...OKAAOPPPPPPPPPPPPPPPPPDOAAKKOO..OOOOOPPPPPPPPPPPPPPPPPDOOOOO....O.OOOPPOPPOPPPPPPOPPOPDOOO.O....OOAKOPPPOOPPPPPPPPOOPPDOKAOO....OAKKODPPPPPPPPPPPPPPPPDOKKAO....OKAAOAAPPPPPPPPPPPPPPAAOAAKO....OOOO.ODDPSSSSOOSSSSPDDO.OOOO..........OOSSSSSSSSSSSSOO..OAAO..........OLOOOSSSSSSOOODO..OPDO..........OPPBBOOOOOOBBPDOOOAPDO..........OPBBBBBBBBBBBBDOAAADO...........ODBBBBBBBBBBBBDOAAPDO............ODBBBBBBBBBBDOPPPDO..............OOOOOBBOOOOODDDDO...............ODDDOOOODDDOOOOO.................OOO....OOO............................................."]}}};
+const STATES = [
+  ["idle", "Balanced use", 3],
+  ["happy", "Fit and cheerful", 4],
+  ["hungry", "Inactive a while", 2],
+  ["weak", "Kick getting close", 1.5],
+  ["critical", "Kick imminent", 8],
+  ["overfed", "Overuse, sluggish", 1.5],
+  ["sleeping", "Night / away", 1],
+];
+const GROUNDS = { navy: "#0F0F23", butter: "#F6EBCB" };
+const view = { species: Object.keys(DATA)[0], state: "idle", ground: "navy", grid: false, playing: true, frame: 0 };
+
+function rgb(hex) { return hex; }
+function drawFrame(ctx, species, glyphs, scale, opts = {}) {
+  const sp = DATA[species];
+  const size = sp.size;
+  const ground = opts.ground ?? view.ground;
+  if (ground === "checker") {
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      ctx.fillStyle = (x + y) % 2 ? "#2a2a52" : "#1d1d3d";
+      ctx.fillRect(x * scale, y * scale, scale, scale);
+    }
+  } else {
+    ctx.fillStyle = GROUNDS[ground];
+    ctx.fillRect(0, 0, size * scale, size * scale);
+  }
+  for (let i = 0; i < glyphs.length; i++) {
+    const c = sp.glyphColor[glyphs[i]];
+    if (!c) continue;
+    ctx.fillStyle = c;
+    ctx.fillRect((i % size) * scale, Math.floor(i / size) * scale, scale, scale);
+  }
+  if (opts.grid) {
+    ctx.strokeStyle = ground === "butter" ? "rgba(15,15,35,0.12)" : "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let k = 1; k < size; k++) {
+      ctx.moveTo(k * scale + 0.5, 0); ctx.lineTo(k * scale + 0.5, size * scale);
+      ctx.moveTo(0, k * scale + 0.5); ctx.lineTo(size * scale, k * scale + 0.5);
+    }
+    ctx.stroke();
+  }
+}
+function canvas(px, label) {
+  const c = document.createElement("canvas");
+  c.width = c.height = px;
+  if (label) c.setAttribute("aria-label", label);
+  return c;
+}
+function frames(species, state) { return DATA[species].frames[state]; }
+
+function buildSpecies() {
+  const seg = document.getElementById("species");
+  seg.innerHTML = "";
+  for (const s of Object.keys(DATA)) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = DATA[s].name;
+    b.setAttribute("aria-pressed", String(s === view.species));
+    b.onclick = () => { view.species = s; view.frame = 0; render(); };
+    seg.appendChild(b);
+  }
+}
+function buildStates() {
+  const box = document.getElementById("states");
+  box.innerHTML = "";
+  for (const [key, desc] of STATES) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "state";
+    b.dataset.state = key;
+    b.setAttribute("aria-pressed", String(key === view.state));
+    const c = canvas(64, key);
+    const t = document.createElement("span");
+    t.innerHTML = `<span class="n">${key}</span><span class="d">${desc} · ${frames(view.species, key).length}f</span>`;
+    b.append(c, t);
+    b.onclick = () => { view.state = key; view.frame = 0; render(); };
+    box.appendChild(b);
+  }
+}
+function buildFrames() {
+  const box = document.getElementById("frames");
+  box.innerHTML = "";
+  frames(view.species, view.state).forEach((f, i) => {
+    const c = canvas(64, `${view.state} frame ${i}`);
+    c.tabIndex = 0;
+    c.onclick = () => { setPlaying(false); view.frame = i; paintStage(); };
+    c.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); c.onclick(); } };
+    drawFrame(c.getContext("2d"), view.species, f, 2);
+    box.appendChild(c);
+  });
+}
+function buildPalette() {
+  const box = document.getElementById("pal");
+  box.innerHTML = "";
+  for (const p of DATA[view.species].palette) {
+    const d = document.createElement("div");
+    d.className = "sw";
+    const sw = p.hex === "transparent" ? `<i class="t"></i>` : `<i style="background:${p.hex}"></i>`;
+    d.innerHTML = `${sw}<span><b>${p.index} · ${p.glyph}</b> ${p.role}<span class="h">${p.hex}</span></span>`;
+    box.appendChild(d);
+  }
+}
+function buildSheet() {
+  const box = document.getElementById("sheet");
+  box.innerHTML = "";
+  for (const [key, desc] of STATES) {
+    const lab = document.createElement("div");
+    lab.className = "lab";
+    lab.innerHTML = `${key}<small>${frames(view.species, key).length} frames</small>`;
+    box.appendChild(lab);
+    const fs = frames(view.species, key);
+    for (let i = 0; i < 4; i++) {
+      if (i < fs.length) {
+        const c = canvas(96, `${key} frame ${i}`);
+        drawFrame(c.getContext("2d"), view.species, fs[i], 3);
+        box.appendChild(c);
+      } else {
+        box.appendChild(document.createElement("div"));
+      }
+    }
+  }
+}
+function paintStage() {
+  const fs = frames(view.species, view.state);
+  view.frame %= fs.length;
+  drawFrame(document.getElementById("stage").getContext("2d"), view.species, fs[view.frame], 10, { grid: view.grid });
+  document.getElementById("m-state").textContent = view.state;
+  document.getElementById("m-frame").textContent = `${view.frame + 1}/${fs.length}`;
+  document.getElementById("m-fps").textContent = STATES.find(s => s[0] === view.state)[2];
+  document.querySelectorAll("#frames canvas").forEach((c, i) => c.classList.toggle("on", i === view.frame));
+}
+function paintStateThumbs(tick) {
+  document.querySelectorAll("#states .state").forEach(b => {
+    const key = b.dataset.state;
+    const fps = STATES.find(s => s[0] === key)[2];
+    const fs = frames(view.species, key);
+    const idx = view.playing ? Math.floor(tick * fps / 1000) % fs.length : 0;
+    drawFrame(b.querySelector("canvas").getContext("2d"), view.species, fs[idx], 2);
+  });
+}
+function setPlaying(on) {
+  view.playing = on;
+  document.querySelectorAll("#play button").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.p === "1") === on)));
+}
+function render() {
+  buildSpecies(); buildStates(); buildFrames(); buildPalette(); buildSheet();
+  paintStage(); paintStateThumbs(0);
+}
+
+document.querySelectorAll("#ground button").forEach(b => b.onclick = () => {
+  view.ground = b.dataset.g;
+  document.querySelectorAll("#ground button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  render();
+});
+document.querySelectorAll("#grid button").forEach(b => b.onclick = () => {
+  view.grid = b.dataset.v === "1";
+  document.querySelectorAll("#grid button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  paintStage();
+});
+document.querySelectorAll("#play button").forEach(b => b.onclick = () => setPlaying(b.dataset.p === "1"));
+
+const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (reduce) setPlaying(false);
+render();
+let last = 0, acc = 0;
+function loop(t) {
+  const fps = STATES.find(s => s[0] === view.state)[2];
+  if (view.playing) {
+    acc += t - last;
+    if (acc >= 1000 / fps) { acc = 0; view.frame++; paintStage(); }
+    paintStateThumbs(t);
+  }
+  last = t;
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+
+</body></html>

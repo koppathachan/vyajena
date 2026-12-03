@@ -461,3 +461,37 @@ pub(crate) fn error(error: ClientError) -> CoreError {
     };
     CoreError::new(kind, error.to_string())
 }
+
+pub(crate) fn pet_species(species: crate::api::types::PetSpecies) -> client::pet::PetSpecies {
+    use crate::api::types::PetSpecies as B;
+    use client::pet::PetSpecies as C;
+    match species {
+        B::Raccoon => C::Raccoon,
+        B::Axolotl => C::Axolotl,
+    }
+}
+
+pub(crate) fn pet_animation(
+    animation: crate::api::types::PetAnimation,
+) -> client::pet::PetAnimation {
+    use crate::api::types::PetAnimation as B;
+    use client::pet::PetAnimation as C;
+    match animation {
+        B::Idle => C::Idle,
+        B::Happy => C::Happy,
+        B::Hungry => C::Hungry,
+        B::Weak => C::Weak,
+        B::Critical => C::Critical,
+        B::Overfed => C::Overfed,
+        B::Sleeping => C::Sleeping,
+    }
+}
+
+pub(crate) fn pet_sprite(sprite: client::pet::PetSprite) -> crate::api::types::PetSprite {
+    crate::api::types::PetSprite {
+        size: sprite.size,
+        palette: sprite.palette,
+        frames: sprite.frames,
+        frame_ms: sprite.frame_ms,
+    }
+}
