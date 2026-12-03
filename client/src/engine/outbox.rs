@@ -105,14 +105,15 @@ impl Engine {
 
     /// qa-fixes D2: a commit added devices, which never saw the profiles
     /// (they travel only when they change). Every device queues its own user's
-    /// `Profile` if one is set. They go out through the outbox like any own
+    /// `Profile` if one is set (name, about or pet: activity-pet, One pet on every
+    /// device). They go out through the outbox like any own
     /// message; receivers ignore an equal value. (The lobby has no settings
     /// to re-send: its name is fixed.)
     pub(super) fn resend_state(&self) -> Result<(), EngineError> {
         let now = self.now();
         let mut contents = Vec::new();
         if let Some(profile) = self.store().profile(&self.user().to_string())?
-            && (profile.display_name.is_some() || profile.about.is_some())
+            && (profile.display_name.is_some() || profile.about.is_some() || profile.pet.is_some())
         {
             match crate::messaging::encode_profile(&profile, now) {
                 Ok(content) => contents.push(content),
@@ -378,7 +379,7 @@ impl Engine {
                 let user = self.user();
                 let stored = self.store().profile(&user.to_string())?;
                 self.store().set_profile(&user.to_string(), &profile, now)?;
-                if stored.unwrap_or_default() != profile {
+                if !stored.unwrap_or_default().same_shown(&profile) {
                     self.emit(Event::ProfileChanged {
                         user,
                         display_name: profile.display_name,

@@ -624,7 +624,9 @@ impl Engine {
                 () = tokio::time::sleep_until(reconnect_at), if waiting_to_connect => {}
             }
         }
-        self.link = None;
+        if self.link.take().is_some() {
+            self.touch_connect();
+        }
         *self.shared.session.lock() = None;
         self.emit(Event::Connection(ConnectionState::Disconnected));
     }
@@ -653,6 +655,7 @@ impl Engine {
                 self.quiet_since = Instant::now();
                 self.last_rotation_check = None;
                 tracing::info!("connected");
+                self.touch_connect();
                 self.emit(Event::Connection(ConnectionState::Connected));
                 self.save_resume().await;
                 self.retry_uploads_now();
@@ -840,10 +843,20 @@ impl Engine {
         })
     }
 
+    /// activity-pet: the device's idle age counts from its last connect, the
+    /// same clock as the server's inactivity removal; bumped on connect and
+    /// when a link ends.
+    fn touch_connect(&self) {
+        if let Err(error) = self.store().touch_pet_connect(crate::pet::ms(self.now())) {
+            tracing::debug!(%error, "could not record the connect time");
+        }
+    }
+
     fn drop_link(&mut self, why: &str) {
         if self.link.take().is_none() {
             return;
         }
+        self.touch_connect();
         tracing::info!(why, "disconnected; reconnecting");
         *self.shared.session.lock() = None;
         // Held envelopes were not acked (acks are cumulative and stop before
@@ -1205,6 +1218,20 @@ impl Engine {
                 // inactivity: it is wedged behind the epoch. Remember so the
                 // wedge check can self-request re-add and surface out of sync.
                 self.removed_inactive.insert(row.group_id);
+                // activity-pet: The pet can die and be chosen again. The
+                // removal of the main group for inactivity kills the pet.
+                let now_ms = crate::pet::ms(self.now());
+                let missed_ms = notice.missed_since.as_ref().map_or(now_ms, |at| {
+                    crate::pet::ms(crate::identity::certificate::from_timestamp(at))
+                });
+                if let Err(error) = crate::pet::record_inactivity_death(
+                    self.store(),
+                    &self.user().to_string(),
+                    missed_ms,
+                    now_ms,
+                ) {
+                    tracing::warn!(%error, "could not record the pet's death");
+                }
                 if let Some(at) = notice.missed_since.as_ref() {
                     self.emit(Event::RemovedForInactivity {
                         missed_since: crate::identity::certificate::from_timestamp(at),
