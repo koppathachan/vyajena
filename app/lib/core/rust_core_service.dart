@@ -228,6 +228,10 @@ class RustCoreService extends CoreService {
       rust.thumbhashPreview(thumbhash: thumbhash);
 
   @override
+  PetSprite petSprite(PetSpecies species, PetAnimation animation) =>
+      rust.petSprite(species: species, animation: animation);
+
+  @override
   Future<bool> dmsAvailable() => _c.dmsAvailable();
 
   @override

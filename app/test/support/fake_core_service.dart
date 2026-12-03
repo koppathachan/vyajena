@@ -906,6 +906,26 @@ class FakeCoreService extends CoreService {
   @override
   Uint8List? thumbhashPreview(Uint8List thumbhash) => blurPng;
 
+  /// Every [petSprite] request, in order.
+  final List<(PetSpecies, PetAnimation)> petSprites = [];
+
+  /// A 2x2 sprite with the real frame counts: one outline pixel per frame,
+  /// in a different corner each, so the frames differ.
+  @override
+  PetSprite petSprite(PetSpecies species, PetAnimation animation) {
+    petSprites.add((species, animation));
+    final count = animation == PetAnimation.idle ? 4 : 2;
+    return PetSprite(
+      size: 2,
+      palette: Uint32List.fromList([0, 0xFF17112E]),
+      frames: [
+        for (var i = 0; i < count; i++)
+          Uint8List.fromList([for (var p = 0; p < 4; p++) p == i ? 1 : 0]),
+      ],
+      frameMs: 250,
+    );
+  }
+
   @override
   Future<List<int>> unseenMentions() => unseenMentionsIn(0);
 

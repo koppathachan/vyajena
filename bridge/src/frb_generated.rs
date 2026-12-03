@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -234871219;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -275575178;
 
 // Section: executor
 
@@ -4981,6 +4981,38 @@ fn wire__crate__api__text__parse_invite_impl(
         },
     )
 }
+fn wire__crate__api__core__pet_sprite_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pet_sprite",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_species = <crate::api::types::PetSpecies>::sse_decode(&mut deserializer);
+            let api_animation = <crate::api::types::PetAnimation>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Result::<_, ()>::Ok(crate::api::core::pet_sprite(api_species, api_animation))?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__types__profile_info_default_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -5705,6 +5737,18 @@ impl SseDecode for Vec<crate::api::types::InviteInfo> {
     }
 }
 
+impl SseDecode for Vec<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<Vec<u8>>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::types::MemberDevice> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -5736,6 +5780,18 @@ impl SseDecode for Vec<i64> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<i64>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<u32>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -5951,6 +6007,51 @@ impl SseDecode for Option<Vec<u8>> {
         } else {
             return None;
         }
+    }
+}
+
+impl SseDecode for crate::api::types::PetAnimation {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::types::PetAnimation::Idle,
+            1 => crate::api::types::PetAnimation::Happy,
+            2 => crate::api::types::PetAnimation::Hungry,
+            3 => crate::api::types::PetAnimation::Weak,
+            4 => crate::api::types::PetAnimation::Critical,
+            5 => crate::api::types::PetAnimation::Overfed,
+            6 => crate::api::types::PetAnimation::Sleeping,
+            _ => unreachable!("Invalid variant for PetAnimation: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::types::PetSpecies {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::types::PetSpecies::Raccoon,
+            1 => crate::api::types::PetSpecies::Axolotl,
+            _ => unreachable!("Invalid variant for PetSpecies: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::types::PetSprite {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_size = <u32>::sse_decode(deserializer);
+        let mut var_palette = <Vec<u32>>::sse_decode(deserializer);
+        let mut var_frames = <Vec<Vec<u8>>>::sse_decode(deserializer);
+        let mut var_frameMs = <u32>::sse_decode(deserializer);
+        return crate::api::types::PetSprite {
+            size: var_size,
+            palette: var_palette,
+            frames: var_frames,
+            frame_ms: var_frameMs,
+        };
     }
 }
 
@@ -6322,7 +6423,7 @@ fn pde_ffi_dispatcher_primary_impl(
             wire__crate__api__core__Core_unseen_mentions_in_impl(port, ptr, rust_vec_len, data_len)
         }
         89 => wire__crate__api__core__Core_user_id_impl(port, ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__types__profile_info_default_impl(port, ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__types__profile_info_default_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -6336,9 +6437,10 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         90 => wire__crate__api__text__parse_invite_impl(ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__core__text_fits_impl(ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__core__thumbhash_is_transparent_impl(ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__core__thumbhash_preview_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__core__pet_sprite_impl(ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__core__text_fits_impl(ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__core__thumbhash_is_transparent_impl(ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__core__thumbhash_preview_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -6979,6 +7081,70 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::NotificationSummaryVie
     for crate::api::types::NotificationSummaryView
 {
     fn into_into_dart(self) -> crate::api::types::NotificationSummaryView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::PetAnimation {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Idle => 0.into_dart(),
+            Self::Happy => 1.into_dart(),
+            Self::Hungry => 2.into_dart(),
+            Self::Weak => 3.into_dart(),
+            Self::Critical => 4.into_dart(),
+            Self::Overfed => 5.into_dart(),
+            Self::Sleeping => 6.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::PetAnimation
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::PetAnimation>
+    for crate::api::types::PetAnimation
+{
+    fn into_into_dart(self) -> crate::api::types::PetAnimation {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::PetSpecies {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Raccoon => 0.into_dart(),
+            Self::Axolotl => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::types::PetSpecies {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::PetSpecies>
+    for crate::api::types::PetSpecies
+{
+    fn into_into_dart(self) -> crate::api::types::PetSpecies {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::PetSprite {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.size.into_into_dart().into_dart(),
+            self.palette.into_into_dart().into_dart(),
+            self.frames.into_into_dart().into_dart(),
+            self.frame_ms.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::types::PetSprite {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::PetSprite>
+    for crate::api::types::PetSprite
+{
+    fn into_into_dart(self) -> crate::api::types::PetSprite {
         self
     }
 }
@@ -7748,6 +7914,16 @@ impl SseEncode for Vec<crate::api::types::InviteInfo> {
     }
 }
 
+impl SseEncode for Vec<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <Vec<u8>>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::types::MemberDevice> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7774,6 +7950,16 @@ impl SseEncode for Vec<i64> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <i64>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <u32>::sse_encode(item, serializer);
         }
     }
 }
@@ -7966,6 +8152,53 @@ impl SseEncode for Option<Vec<u8>> {
         if let Some(value) = self {
             <Vec<u8>>::sse_encode(value, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::api::types::PetAnimation {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::types::PetAnimation::Idle => 0,
+                crate::api::types::PetAnimation::Happy => 1,
+                crate::api::types::PetAnimation::Hungry => 2,
+                crate::api::types::PetAnimation::Weak => 3,
+                crate::api::types::PetAnimation::Critical => 4,
+                crate::api::types::PetAnimation::Overfed => 5,
+                crate::api::types::PetAnimation::Sleeping => 6,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::types::PetSpecies {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::types::PetSpecies::Raccoon => 0,
+                crate::api::types::PetSpecies::Axolotl => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::types::PetSprite {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.size, serializer);
+        <Vec<u32>>::sse_encode(self.palette, serializer);
+        <Vec<Vec<u8>>>::sse_encode(self.frames, serializer);
+        <u32>::sse_encode(self.frame_ms, serializer);
     }
 }
 

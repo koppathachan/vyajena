@@ -442,6 +442,10 @@ abstract class CoreService {
   /// not a ThumbHash. Decoded by the core.
   Uint8List? thumbhashPreview(Uint8List thumbhash);
 
+  /// The activity pet's sprite for [species] showing [animation]
+  /// (activity-pet: Pet card). Drawn by the core; the app only paints it.
+  PetSprite petSprite(PetSpecies species, PetAnimation animation);
+
   // --- Chats (direct-messages; app-ui: Chat list, change `dms`) ---
 
   /// Whether the server knows DMs: "Message" is offered only then.

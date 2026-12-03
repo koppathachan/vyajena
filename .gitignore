@@ -76,3 +76,4 @@ fcm-service-account.json
 .vyajena-release/
 vyajena-server-backups/
 *bootstrap-invite*.txt
+__pycache__/

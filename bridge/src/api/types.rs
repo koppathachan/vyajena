@@ -608,3 +608,46 @@ pub struct InvitePreview {
     /// The relay's `host:port`.
     pub relay_address: String,
 }
+
+/// A pet species (change `activity-pet-sprites`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PetSpecies {
+    /// Mischievous, curious, playful.
+    Raccoon,
+    /// Quirky, cheerful, unusual.
+    Axolotl,
+}
+
+/// What the pet is showing (change `activity-pet-sprites`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PetAnimation {
+    /// Balanced use.
+    Idle,
+    /// Fit and cheerful.
+    Happy,
+    /// Inactive for a while.
+    Hungry,
+    /// The inactivity removal is getting close.
+    Weak,
+    /// The inactivity removal is imminent.
+    Critical,
+    /// Overuse.
+    Overfed,
+    /// Asleep.
+    Sleeping,
+}
+
+/// One animation of one species as the core draws it: the app paints each
+/// pixel's palette colour and shows each frame for `frame_ms`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PetSprite {
+    /// Width and height of each frame, in pixels.
+    pub size: u32,
+    /// `0xAARRGGBB` per palette index; index 0 is transparent.
+    pub palette: Vec<u32>,
+    /// The frames in play order: `size * size` palette indices each,
+    /// row-major from the top-left pixel.
+    pub frames: Vec<Vec<u8>>,
+    /// How long each frame shows, in milliseconds.
+    pub frame_ms: u32,
+}

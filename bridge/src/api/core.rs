@@ -15,8 +15,8 @@ use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
     ChatMessage, ChatSummary, CoreEvent, InviteInfo, MemberDevice, MentionSpan,
-    NotificationSummaryView, PresenceStatus, ProfileInfo, PushPlatform, ReportView, StickerSource,
-    UserRef,
+    NotificationSummaryView, PetAnimation, PetSpecies, PetSprite, PresenceStatus, ProfileInfo,
+    PushPlatform, ReportView, StickerSource, UserRef,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -68,6 +68,17 @@ pub fn thumbhash_preview(thumbhash: Vec<u8>) -> Option<Vec<u8>> {
 #[flutter_rust_bridge::frb(sync)]
 pub fn thumbhash_is_transparent(thumbhash: Vec<u8>) -> bool {
     client::media::encode::thumbhash_is_transparent(&thumbhash)
+}
+
+/// The activity pet's sprite for `species` showing `animation` (change
+/// `activity-pet-sprites`): the core owns the art and its timing; the app
+/// only paints the pixels.
+#[flutter_rust_bridge::frb(sync)]
+pub fn pet_sprite(species: PetSpecies, animation: PetAnimation) -> PetSprite {
+    map::pet_sprite(client::pet::sprite(
+        map::pet_species(species),
+        map::pet_animation(animation),
+    ))
 }
 
 impl Core {
