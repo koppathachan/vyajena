@@ -1,5 +1,7 @@
-// app-shell: Contacts tab. The server's members, each with an avatar and name,
-// an `admin` badge and a "you" marker; tapping another member opens that member's
+// app-shell: Contacts tab. The server's members, each one compact line: an
+// avatar (a "YOU" tag at its top-left, an "ADMIN" tag at its bottom-right), the
+// name and — inline beside it, muted — the member's `about` (blank when none;
+// never the device count, which is on the member profile); tapping another member opens that member's
 // profile (app-shell: Member profile), from which Message opens or starts the DM,
 // and tapping yourself opens Profile — so a tap never does nothing (app-ui: Contact
 // tap). The admin's device also offers Invite, New group and the other admin
@@ -17,9 +19,11 @@ import '../app/errors.dart';
 import '../app/names.dart';
 import '../app/routes.dart';
 import '../app/shell_app_bar.dart';
+import '../app/theme.dart';
 import '../chat/group_screen.dart';
 import '../core/core_service.dart';
 import '../shell/avatars.dart';
+import '../shell/inline_title.dart';
 import 'member.dart';
 import 'member_profile_screen.dart';
 
@@ -181,8 +185,12 @@ class _ContactsTabState extends State<ContactsTab> {
             named.username == m.user.username &&
             named.serverId == m.user.serverId) ||
         (me && widget.admin);
+    final about = _names.about(m.user);
     return ListTile(
       key: ValueKey('contact-${m.user.username}'),
+      dense: true,
+      visualDensity: compactRowDensity,
+      minVerticalPadding: compactRowPadding,
       // manual-presence: Presence indicator on avatars.
       // Arcade motion: each contact's icon bobs on its own beat, askew.
       leading: ArcadeFloat(
@@ -191,50 +199,48 @@ class _ContactsTabState extends State<ContactsTab> {
         child: Askew(
           seed: sketchSeed(m.user.username),
           degrees: 3,
-          child: PresenceAvatar(
-            core: widget.core,
-            user: m.user,
-            name: _names.short(m.user),
-            seed: m.user.username,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              PresenceAvatar(
+                core: widget.core,
+                user: m.user,
+                name: name,
+                seed: m.user.username,
+                radius: compactAvatarRadius,
+                dotOnTop: true,
+              ),
+              if (me)
+                Positioned(
+                  left: -4,
+                  top: -4,
+                  child: _Tag(
+                    'YOU',
+                    key: ValueKey('you-${m.user.username}'),
+                    fill: scheme.primary,
+                    color: scheme.onPrimary,
+                  ),
+                ),
+              if (admin)
+                Positioned(
+                  right: -6,
+                  bottom: -4,
+                  child: _Tag(
+                    'ADMIN',
+                    key: ValueKey('admin-badge-${m.user.username}'),
+                    fill: adminTagColor,
+                    color: Colors.white,
+                  ),
+                ),
+            ],
           ),
         ),
       ),
-      title: Row(
-        children: [
-          Flexible(child: Text(name, overflow: TextOverflow.ellipsis)),
-          if (me) ...[
-            const SizedBox(width: 8),
-            Text(
-              'you',
-              key: ValueKey('you-${m.user.username}'),
-              style: Theme.of(
-                context,
-              ).textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ],
-          if (admin) ...[
-            const SizedBox(width: 8),
-            Container(
-              key: ValueKey('admin-badge-${m.user.username}'),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-              decoration: sketchBox(
-                rough: context.arcade.rough,
-                fill: scheme.primaryContainer,
-                border: scheme.outline,
-                width: 1.5,
-                seed: sketchSeed('admin-${m.user.username}'),
-              ),
-              child: Text(
-                'admin',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: scheme.onPrimaryContainer,
-                ),
-              ),
-            ),
-          ],
-        ],
+      // The `about` inline beside the name; blank when there is none.
+      title: InlineTitle(
+        name: name,
+        subtitle: about == null ? null : InlineAbout(about),
       ),
-      subtitle: Text(devicesText(m.devices.length)),
       onTap: () => _tapMember(m),
     );
   }
@@ -285,4 +291,40 @@ class _ContactsTabState extends State<ContactsTab> {
       },
     );
   }
+}
+
+/// The admin tag's green. A non-token accent on purpose (verified with the
+/// owner): it must read as "admin", apart from the YOU tag's accent colour.
+const adminTagColor = Color(0xFF2E9E5B);
+
+/// A small all-caps pixel tag on an avatar corner ("YOU", "ADMIN").
+class _Tag extends StatelessWidget {
+  const _Tag(this.label, {super.key, required this.fill, required this.color});
+
+  final String label;
+  final Color fill;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+    decoration: sketchBox(
+      rough: context.arcade.rough,
+      fill: fill,
+      border: Theme.of(context).colorScheme.outline,
+      width: 1.5,
+      seed: sketchSeed('tag-$label'),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(
+        fontFamily: context.arcade.pixelHeadings ? pixelFont : bodyFont,
+        fontFamilyFallback: bodyFontFallback,
+        shadows: const <Shadow>[],
+        fontSize: 7,
+        height: 1,
+        color: color,
+      ),
+    ),
+  );
 }
