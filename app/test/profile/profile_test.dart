@@ -6,11 +6,20 @@ import 'package:vyajena/core/core_service.dart';
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
 
+/// A tall screen: the Pet card at the top pushes the fields down, and the
+/// Profile list is lazy.
+void tall(WidgetTester tester) {
+  tester.view.physicalSize = const Size(800, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
 void main() {
   // spec: app-ui/profile-and-members
   testWidgets('Alice renames herself: the core sends a Profile', (
     tester,
   ) async {
+    tall(tester);
     final core = FakeCoreService(storedUser: alice);
     await openHome(tester, core);
     await openProfileTab(tester);
@@ -41,6 +50,7 @@ void main() {
   testWidgets('the username is shown read-only with the saved profile', (
     tester,
   ) async {
+    tall(tester);
     final core = FakeCoreService(storedUser: alice)
       ..profiles = {
         'alice@chat': const ProfileInfo(displayName: 'Ali', about: 'tea'),

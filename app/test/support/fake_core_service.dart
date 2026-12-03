@@ -906,6 +906,55 @@ class FakeCoreService extends CoreService {
   @override
   Uint8List? thumbhashPreview(Uint8List thumbhash) => blurPng;
 
+  /// The pet the fake core reports: a living raccoon by default, so the many
+  /// tests that are not about the pet never meet the pick-a-pet screen.
+  PetView pet = const PetView(
+    status: PetStatus.alive,
+    species: PetSpecies.raccoon,
+    name: 'Pip',
+    animation: PetAnimation.idle,
+    fullness: 0.5,
+  );
+
+  /// Whether the fake core reports pet nudges as on.
+  bool petNudgesOn = false;
+
+  /// When the fake core says the pet turns hungry (null: never connected).
+  DateTime? petHungry;
+
+  /// Every [pickPet] call, in order.
+  final List<(PetSpecies, String)> pickedPets = [];
+
+  /// The `appActive` flag of every [petState] call, in order.
+  final List<bool> petStateCalls = [];
+
+  @override
+  Future<PetView> petState(bool appActive) async {
+    petStateCalls.add(appActive);
+    return pet;
+  }
+
+  @override
+  Future<void> pickPet(PetSpecies species, String name) async {
+    pickedPets.add((species, name));
+    pet = PetView(
+      status: PetStatus.alive,
+      species: species,
+      name: name,
+      animation: PetAnimation.idle,
+      fullness: 0.5,
+    );
+  }
+
+  @override
+  Future<bool> petNotifications() async => petNudgesOn;
+
+  @override
+  Future<void> setPetNotifications(bool on) async => petNudgesOn = on;
+
+  @override
+  Future<DateTime?> petHungryAt() async => petHungry;
+
   /// Every [petSprite] request, in order.
   final List<(PetSpecies, PetAnimation)> petSprites = [];
 

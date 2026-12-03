@@ -1,4 +1,4 @@
-//! Activity pet sprites (change `activity-pet-sprites`): the two species'
+//! Activity pet sprites (change `activity-pet-sprites`): the species'
 //! indexed 32x32 frames and palettes, embedded from `client/assets/pet/`.
 //!
 //! The core owns the art and each animation's frame timing; a UI only paints
@@ -7,6 +7,12 @@
 //! `tools/pet-art/build.py` and checked by `tools/pet-art/check.py`.
 
 use std::sync::LazyLock;
+
+mod health;
+
+pub use health::{
+    Bucket, DeathCause, PetIdentity, PetState, Signals, clean_name, derive_animation, ms,
+};
 
 /// Width and height of every frame, in pixels.
 pub const SPRITE_SIZE: usize = 32;
@@ -27,20 +33,25 @@ pub enum PetSpecies {
     Raccoon,
     /// Quirky, cheerful, unusual.
     Axolotl,
+    /// Bright, chatty, a little anxious (change `activity-pet-health`).
+    Canary,
 }
 
 impl PetSpecies {
     /// Every species.
-    pub const ALL: [PetSpecies; 2] = [PetSpecies::Raccoon, PetSpecies::Axolotl];
+    pub const ALL: [PetSpecies; 3] = [PetSpecies::Raccoon, PetSpecies::Axolotl, PetSpecies::Canary];
 
     fn sheet(self) -> &'static Option<Sheet> {
         static RACCOON: LazyLock<Option<Sheet>> =
             LazyLock::new(|| Sheet::parse(include_str!("../../assets/pet/raccoon.txt")));
         static AXOLOTL: LazyLock<Option<Sheet>> =
             LazyLock::new(|| Sheet::parse(include_str!("../../assets/pet/axolotl.txt")));
+        static CANARY: LazyLock<Option<Sheet>> =
+            LazyLock::new(|| Sheet::parse(include_str!("../../assets/pet/canary.txt")));
         match self {
             PetSpecies::Raccoon => &RACCOON,
             PetSpecies::Axolotl => &AXOLOTL,
+            PetSpecies::Canary => &CANARY,
         }
     }
 }
@@ -199,4 +210,27 @@ impl Sheet {
             .all(|(_, pixels)| pixels.len() == FRAME_BYTES)
             .then_some(Sheet { palette, frames })
     }
+}
+
+/// Records the inactivity death of `user`'s pet (activity-pet: The pet can die
+/// and be chosen again): marks it dead of hunger unless it was born after the
+/// period `missed_since_ms` the removal covers, so a repeated notice cannot
+/// kill a pet picked since. The death is sent in a `Profile` once this device
+/// is back in the group.
+pub(crate) fn record_inactivity_death(
+    store: &crate::store::Store,
+    user: &str,
+    missed_since_ms: i64,
+    now_ms: i64,
+) -> Result<(), crate::store::StoreError> {
+    let mut row = store.profile(user)?.unwrap_or_default();
+    let Some(pet) = row.pet.as_ref() else {
+        return Ok(());
+    };
+    if !pet.is_alive() || pet.born_at_ms > missed_since_ms {
+        return Ok(());
+    }
+    row.pet = Some(pet.died_at(now_ms, DeathCause::Hunger));
+    store.set_profile(user, &row, crate::clock::from_unix_millis(now_ms))?;
+    store.set_pet_published(false, now_ms)
 }

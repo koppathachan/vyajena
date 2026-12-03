@@ -22,7 +22,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 ASSETS = os.path.join(ROOT, "client", "assets", "pet")
 DOCS = os.path.join(ROOT, "docs", "pet-art")
 
-SPECIES = ("raccoon", "axolotl")
+SPECIES = ("raccoon", "axolotl", "canary")
 ANIMATIONS = (
     ("idle", 4),
     ("happy", 2),

@@ -112,6 +112,20 @@ object LocalNotifications {
         )
     }
 
+    private const val PET_ID = 3
+
+    /**
+     * Shows one pet nudge ([text], no sender, no message content) at once, replacing
+     * the last one (change `activity-pet-health`). Does nothing without notification
+     * permission.
+     */
+    fun showPetNudge(context: Context, text: String) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (!manager.areNotificationsEnabled()) return
+        ensureChannel(context)
+        manager.notify(PET_ID, styled(context, text, opening(context, null, PET_ID)).build())
+    }
+
     /** Removes the [PENDING_TEXT] notification: the wake had nothing to say. */
     fun clearPending(context: Context) {
         context.getSystemService(NotificationManager::class.java)?.cancel(PENDING_ID)

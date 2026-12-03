@@ -1091,6 +1091,22 @@ pub struct Profile {
     /// A short "about" text.
     #[prost(string, optional, tag = "2")]
     pub about: ::core::option::Option<::prost::alloc::string::String>,
+    /// message-content: Pet identity travels in the profile (change
+    /// `activity-pet-health`). The user's one activity pet: species, name, birth
+    /// time, and, once dead, the death time and cause. All optional: an older
+    /// client ignores them, and a `Profile` without them leaves the stored pet
+    /// alone (merge, never replace; the newer birth time wins). The pet's live
+    /// activity state is never carried here.
+    #[prost(enumeration = "PetSpecies", optional, tag = "3")]
+    pub pet_species: ::core::option::Option<i32>,
+    #[prost(string, optional, tag = "4")]
+    pub pet_name: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "5")]
+    pub pet_born_at: ::core::option::Option<::prost_types::Timestamp>,
+    #[prost(message, optional, tag = "6")]
+    pub pet_died_at: ::core::option::Option<::prost_types::Timestamp>,
+    #[prost(enumeration = "PetDeathCause", optional, tag = "7")]
+    pub pet_death_cause: ::core::option::Option<i32>,
 }
 /// message-content: Reply quote describes the original's kind (change
 /// `voice-replies`). What the answered message was, so a receiver that does not
@@ -1132,6 +1148,71 @@ impl OriginalKind {
             "ORIGINAL_KIND_IMAGE" => Some(Self::Image),
             "ORIGINAL_KIND_AUDIO" => Some(Self::Audio),
             "ORIGINAL_KIND_VIDEO" => Some(Self::Video),
+            _ => None,
+        }
+    }
+}
+/// message-content: A pet species (change `activity-pet-health`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum PetSpecies {
+    Unspecified = 0,
+    Raccoon = 1,
+    Axolotl = 2,
+    Canary = 3,
+}
+impl PetSpecies {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "PET_SPECIES_UNSPECIFIED",
+            Self::Raccoon => "PET_SPECIES_RACCOON",
+            Self::Axolotl => "PET_SPECIES_AXOLOTL",
+            Self::Canary => "PET_SPECIES_CANARY",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "PET_SPECIES_UNSPECIFIED" => Some(Self::Unspecified),
+            "PET_SPECIES_RACCOON" => Some(Self::Raccoon),
+            "PET_SPECIES_AXOLOTL" => Some(Self::Axolotl),
+            "PET_SPECIES_CANARY" => Some(Self::Canary),
+            _ => None,
+        }
+    }
+}
+/// message-content: How a pet died (change `activity-pet-health`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum PetDeathCause {
+    Unspecified = 0,
+    /// Removed for inactivity (the server's 7-day removal).
+    Hunger = 1,
+    /// The leaky bucket stayed at its cap past the overfeed limit.
+    Overfeeding = 2,
+}
+impl PetDeathCause {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "PET_DEATH_CAUSE_UNSPECIFIED",
+            Self::Hunger => "PET_DEATH_CAUSE_HUNGER",
+            Self::Overfeeding => "PET_DEATH_CAUSE_OVERFEEDING",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "PET_DEATH_CAUSE_UNSPECIFIED" => Some(Self::Unspecified),
+            "PET_DEATH_CAUSE_HUNGER" => Some(Self::Hunger),
+            "PET_DEATH_CAUSE_OVERFEEDING" => Some(Self::Overfeeding),
             _ => None,
         }
     }

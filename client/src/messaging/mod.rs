@@ -197,6 +197,7 @@ pub fn decode(content: &[u8]) -> DecodedContent {
             name: settings.name,
         },
         Some(Body::Profile(profile)) => Decoded::Profile(ProfileRow {
+            pet: decode_pet(&profile),
             display_name: profile.display_name,
             about: profile.about,
         }),
@@ -591,16 +592,49 @@ pub fn encode_video(video: &VideoContent, sent_at: SystemTime) -> Result<Vec<u8>
     )
 }
 
+/// The pet identity a `Profile` carries, if it carries a whole one
+/// (message-content: Pet identity travels in the profile); unknown species
+/// or missing fields mean none, so an older or partial `Profile` merges to
+/// nothing.
+fn decode_pet(profile: &pb::Profile) -> Option<crate::pet::PetIdentity> {
+    let species = crate::pet::PetSpecies::from_wire(profile.pet_species?)?;
+    let name = profile.pet_name.clone()?;
+    let born_at_ms = crate::clock::unix_millis(from_timestamp(profile.pet_born_at.as_ref()?));
+    let died = profile.pet_died_at.as_ref().map(|at| {
+        (
+            crate::clock::unix_millis(from_timestamp(at)),
+            profile
+                .pet_death_cause
+                .and_then(crate::pet::DeathCause::from_wire)
+                .unwrap_or(crate::pet::DeathCause::Hunger),
+        )
+    });
+    Some(crate::pet::PetIdentity {
+        species,
+        name,
+        born_at_ms,
+        died,
+    })
+}
+
+fn encode_profile_body(profile: &ProfileRow) -> pb::Profile {
+    let ts = |ms: i64| timestamp(crate::clock::from_unix_millis(ms));
+    let pet = profile.pet.as_ref();
+    pb::Profile {
+        display_name: profile.display_name.clone(),
+        about: profile.about.clone(),
+        pet_species: pet.map(|p| p.species.to_wire()),
+        pet_name: pet.map(|p| p.name.clone()),
+        pet_born_at: pet.map(|p| ts(p.born_at_ms)),
+        pet_died_at: pet.and_then(|p| p.died).map(|(at, _)| ts(at)),
+        pet_death_cause: pet.and_then(|p| p.died).map(|(_, c)| c.to_wire()),
+    }
+}
+
 /// A `Profile` body for this device's own user (message-content: User-owned
 /// profiles).
 pub fn encode_profile(profile: &ProfileRow, sent_at: SystemTime) -> Result<Vec<u8>, ContentError> {
-    encode(
-        Body::Profile(pb::Profile {
-            display_name: profile.display_name.clone(),
-            about: profile.about.clone(),
-        }),
-        sent_at,
-    )
+    encode(Body::Profile(encode_profile_body(profile)), sent_at)
 }
 
 /// A `GroupSettings` body (message-content: Group settings travel
@@ -1065,7 +1099,7 @@ pub(crate) fn receive_application(
             // user only.
             let stored = store.profile(&sender_text)?;
             store.set_profile(&sender_text, &profile, now)?;
-            if stored.unwrap_or_default() == profile {
+            if stored.unwrap_or_default().same_shown(&profile) {
                 Received::Nothing
             } else {
                 Received::Profile {

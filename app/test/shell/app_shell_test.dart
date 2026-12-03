@@ -41,20 +41,63 @@ void main() {
     expect(find.text('Chats'), findsWidgets);
     expect(find.text('Contacts'), findsWidgets);
     expect(find.text('Profile'), findsWidgets);
+    // The third tab's icon is the user's pet (design D12), not a gear.
     expect(
       find.descendant(
         of: profileTab,
-        matching: find.byKey(const Key('profile-avatar')),
+        matching: find.byKey(const Key('tab-pet')),
       ),
       findsOneWidget,
     );
     expect(find.byIcon(Icons.settings), findsNothing);
     expect(find.byIcon(Icons.settings_outlined), findsNothing);
-    // The avatar is a square (Arcade look), the monogram box.
+  });
+
+  // spec: app-ui/the-pet-is-the-profile-tab-s-icon
+  testWidgets('the Profile tab is the pet in the state the core derives, '
+      'under the presence dot, and not the avatar', (tester) async {
+    final core = aliceWithEverything()
+      ..pet = const PetView(
+        status: PetStatus.alive,
+        species: PetSpecies.canary,
+        name: 'Tweety',
+        animation: PetAnimation.hungry,
+        fullness: 0.1,
+      );
+    await openHome(tester, core);
     expect(
-      find.descendant(of: profileTab, matching: find.byType(NameAvatar)),
+      find.descendant(
+        of: profileTab,
+        matching: find.byKey(const Key('tab-pet')),
+      ),
       findsOneWidget,
     );
+    expect(core.petSprites.last, (PetSpecies.canary, PetAnimation.hungry));
+    expect(
+      find.descendant(of: profileTab, matching: find.byType(NameAvatar)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: profileTab,
+        matching: find.byKey(const Key('profile-presence-dot')),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  // spec: app-ui/the-pet-is-the-profile-tab-s-icon
+  testWidgets('with no pet the Profile tab keeps the avatar', (tester) async {
+    final core = aliceWithEverything()
+      ..pet = const PetView(status: PetStatus.none, fullness: 0);
+    await openHome(tester, core);
+    // The pick screen covers the shell (kept alive underneath); the tab's own
+    // fallback avatar is the one keyed 'profile-avatar'.
+    expect(
+      find.byKey(const Key('profile-avatar'), skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('tab-pet'), skipOffstage: false), findsNothing);
   });
 
   // spec: presence/toggle-your-status-on-the-profile-screen
@@ -447,7 +490,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('displayName')), 'Alicia');
     expect(tester.testTextInput.isVisible, isTrue);
     // A tap on the tab's body (not on a field) drops the keyboard.
-    await tap(tester, find.byKey(const Key('profile-header-avatar')));
+    await tap(tester, find.byKey(const Key('pet-sprite')));
     expect(tester.testTextInput.isVisible, isFalse);
   });
 
