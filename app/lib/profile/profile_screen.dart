@@ -185,17 +185,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
           padding: const EdgeInsets.all(16),
           children: arcadeEntrances([
             if (widget.embedded && user != null) ...[
-              Center(
-                child: ArcadeFloat(
-                  distance: 4,
-                  child: NameAvatar(
-                    key: const Key('profile-header-avatar'),
-                    name: _name.text.trim().isEmpty
-                        ? user.username
-                        : _name.text,
-                    seed: user.username,
-                    radius: 44,
-                  ),
+              // The Pet card is the top of the screen, where the avatar was
+              // (activity-pet: Pet card shows the live state, design D12).
+              PetCard(
+                key: const Key('profile-pet'),
+                core: widget.core,
+                avatar: NameAvatar(
+                  key: const Key('profile-header-avatar'),
+                  name: _name.text.trim().isEmpty ? user.username : _name.text,
+                  seed: user.username,
+                  radius: 44,
                 ),
               ),
               const SizedBox(height: 16),
@@ -245,11 +244,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 error,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-            if (widget.embedded) ...[
-              const SizedBox(height: 24),
-              PetCard(key: const Key('profile-pet'), core: widget.core),
-              ..._serverAndSettings(context, user),
-            ],
+            if (widget.embedded) ...[..._serverAndSettings(context, user)],
           ]),
         ),
       ),

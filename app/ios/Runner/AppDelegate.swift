@@ -192,7 +192,9 @@ enum BackgroundTask {
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
-    if notification.request.identifier == Push.localIdentifier {
+    if notification.request.identifier == Push.localIdentifier
+      || notification.request.identifier == Push.petNowIdentifier
+    {
       completionHandler([.banner, .list, .sound, .badge])
     } else {
       completionHandler([])
@@ -331,6 +333,20 @@ enum Push {
     case "showNotifications":
       showLocal(call.arguments as? [String: Any])
       result(nil)
+    // The opt-in pet nudge (change `activity-pet-health`): a local notification,
+    // now or at the day the pet turns hungry from inactivity. No server push.
+    case "showPetNudge":
+      petNudge(call.arguments as? String, at: nil)
+      result(nil)
+    case "schedulePetNudge":
+      let arguments = call.arguments as? [String: Any]
+      let atMs = (arguments?["atMs"] as? NSNumber)?.doubleValue
+      petNudge(arguments?["text"] as? String, at: atMs)
+      result(nil)
+    case "cancelPetNudge":
+      UNUserNotificationCenter.current().removePendingNotificationRequests(
+        withIdentifiers: [petScheduledIdentifier])
+      result(nil)
     // iOS shows the server's alert for a wake itself; the extension rewrites it.
     case "wakeDone":
       result(nil)
@@ -399,6 +415,28 @@ enum Push {
         .map { $0.request.identifier }
       center.removeDeliveredNotifications(withIdentifiers: ids)
     }
+  }
+
+  static let petNowIdentifier = "pet-nudge"
+  static let petScheduledIdentifier = "pet-nudge-scheduled"
+
+  /// Posts one pet nudge now, or schedules the one for `atMs` (epoch
+  /// milliseconds), replacing the last scheduled one.
+  private static func petNudge(_ text: String?, at atMs: Double?) {
+    guard let text = text, !text.isEmpty else { return }
+    let content = UNMutableNotificationContent()
+    content.body = text
+    content.sound = .default
+    var trigger: UNNotificationTrigger?
+    var identifier = petNowIdentifier
+    if let atMs = atMs {
+      let seconds = atMs / 1000 - Date().timeIntervalSince1970
+      guard seconds > 1 else { return }
+      trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+      identifier = petScheduledIdentifier
+    }
+    UNUserNotificationCenter.current().add(
+      UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
   }
 
   /// Posts one local notification with the combined line (a type and a count; no

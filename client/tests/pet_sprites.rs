@@ -75,3 +75,13 @@ fn frame_at_cycles_by_the_animations_frame_time() {
             < sprite(PetSpecies::Axolotl, PetAnimation::Overfed).frame_ms
     );
 }
+
+// spec: activity-pet/canary-species
+#[test]
+fn the_canary_has_two_sleeping_frames_and_thirteen_colours() {
+    let s = sprite(PetSpecies::Canary, PetAnimation::Sleeping);
+    assert_eq!(s.frames.len(), 2);
+    assert!(s.frames.iter().all(|f| f.len() == 1024));
+    assert_eq!(s.palette.len(), 13);
+    assert!(PetSpecies::ALL.contains(&PetSpecies::Canary));
+}

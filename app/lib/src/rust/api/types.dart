@@ -9,7 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `to_core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `hash`, `hash`
 
 /// One pending admin-event.
 class AdminEventNotification {
@@ -791,6 +791,15 @@ enum PetAnimation {
   sleeping,
 }
 
+/// How a pet died (change `activity-pet-health`).
+enum PetDeathCause {
+  /// Removed for inactivity.
+  hunger,
+
+  /// Overfed past the limit.
+  overfeeding,
+}
+
 /// A pet species (change `activity-pet-sprites`).
 enum PetSpecies {
   /// Mischievous, curious, playful.
@@ -798,6 +807,9 @@ enum PetSpecies {
 
   /// Quirky, cheerful, unusual.
   axolotl,
+
+  /// Bright, chatty, a little anxious (change `activity-pet-health`).
+  canary,
 }
 
 /// One animation of one species as the core draws it: the app paints each
@@ -836,6 +848,69 @@ class PetSprite {
           palette == other.palette &&
           frames == other.frames &&
           frameMs == other.frameMs;
+}
+
+/// Whether the user has a pet (change `activity-pet-health`).
+enum PetStatus {
+  /// None yet: the app asks the user to pick one.
+  none,
+
+  /// A living pet.
+  alive,
+
+  /// A dead pet: the app asks the user to pick again.
+  dead,
+}
+
+/// The user's pet as the core derives it from activity; the app only shows it.
+class PetView {
+  /// Whether there is a pet and whether it lives.
+  final PetStatus status;
+
+  /// Its species, when `status` is not `None`.
+  final PetSpecies? species;
+
+  /// Its name, when `status` is not `None`.
+  final String? name;
+
+  /// What it shows, when alive.
+  final PetAnimation? animation;
+
+  /// The leaky bucket's fullness, 0..=1, when alive.
+  final double fullness;
+
+  /// How it died, when dead.
+  final PetDeathCause? deathCause;
+
+  const PetView({
+    required this.status,
+    this.species,
+    this.name,
+    this.animation,
+    required this.fullness,
+    this.deathCause,
+  });
+
+  @override
+  int get hashCode =>
+      status.hashCode ^
+      species.hashCode ^
+      name.hashCode ^
+      animation.hashCode ^
+      fullness.hashCode ^
+      deathCause.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PetView &&
+          runtimeType == other.runtimeType &&
+          status == other.status &&
+          species == other.species &&
+          name == other.name &&
+          animation == other.animation &&
+          fullness == other.fullness &&
+          deathCause == other.deathCause;
 }
 
 /// A user's manual presence flag as the app shows it (manual-presence, change

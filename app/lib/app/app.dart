@@ -190,7 +190,11 @@ class _VyajenaAppState extends State<VyajenaApp> {
                     ),
                     child: child!,
                   ),
-                  home: HomeScreen(core: widget.core, chat: _chat),
+                  home: HomeScreen(
+                    core: widget.core,
+                    chat: _chat,
+                    push: widget.push,
+                  ),
                   routes: appRoutes(widget.core),
                 ),
               ),
@@ -204,9 +208,17 @@ class _VyajenaAppState extends State<VyajenaApp> {
 
 /// The first screen: what the core's state allows.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.core, required this.chat});
+  const HomeScreen({
+    super.key,
+    required this.core,
+    required this.chat,
+    this.push,
+  });
 
   final CoreService core;
+
+  /// The phone's notifications, for the opt-in pet nudges.
+  final PushPlatformApi? push;
 
   /// The app-level chat model.
   final ChatModel chat;
@@ -233,7 +245,7 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
       CoreState.unregistered => OnboardingScreen(core: core),
-      CoreState.ready => GroupGate(core: core, chat: chat),
+      CoreState.ready => GroupGate(core: core, chat: chat, push: push),
     },
   );
 }

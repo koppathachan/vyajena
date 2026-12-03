@@ -38,6 +38,9 @@ void main() {
           )
           .first,
     );
+    // Visible in the list is not tappable above the bar: bring it fully in.
+    await tester.ensureVisible(segment);
+    await tester.pump();
     await tester.tap(find.text('Dark'));
     await settle(tester);
     expect(appMode(tester), ThemeMode.dark);

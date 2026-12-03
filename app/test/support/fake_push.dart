@@ -21,6 +21,25 @@ class FakePush implements PushPlatformApi {
   /// What the app posted as local notifications, newest last (Android).
   final List<RenderedNotifications> shown = [];
 
+  /// The pet nudges shown now, the one scheduled (time, text) and how often
+  /// the schedule was cancelled.
+  final List<String> petNudges = [];
+  (DateTime, String)? scheduledPetNudge;
+  int petNudgeCancels = 0;
+
+  @override
+  Future<void> showPetNudge(String text) async => petNudges.add(text);
+
+  @override
+  Future<void> schedulePetNudge(DateTime at, String text) async =>
+      scheduledPetNudge = (at, text);
+
+  @override
+  Future<void> cancelPetNudge() async {
+    scheduledPetNudge = null;
+    petNudgeCancels++;
+  }
+
   /// What the app saved for the iOS extension, newest last.
   final List<RenderedNotifications> snapshots = [];
 

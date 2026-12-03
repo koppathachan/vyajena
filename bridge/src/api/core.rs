@@ -15,8 +15,8 @@ use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
     ChatMessage, ChatSummary, CoreEvent, InviteInfo, MemberDevice, MentionSpan,
-    NotificationSummaryView, PetAnimation, PetSpecies, PetSprite, PresenceStatus, ProfileInfo,
-    PushPlatform, ReportView, StickerSource, UserRef,
+    NotificationSummaryView, PetAnimation, PetSpecies, PetSprite, PetView, PresenceStatus,
+    ProfileInfo, PushPlatform, ReportView, StickerSource, UserRef,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -607,6 +607,35 @@ impl Core {
                 .set_profile(display_name.as_deref(), about.as_deref()),
         )?
         .0)
+    }
+
+    /// The user's pet as the core derives it from activity (change
+    /// `activity-pet-health`); `app_active` is whether the app is in the
+    /// foreground. The app polls this to paint the Pet card.
+    pub fn pet_state(&self, app_active: bool) -> Result<PetView, CoreError> {
+        Ok(map::pet_view(forward(self.client.pet_state(app_active))?))
+    }
+
+    /// Picks the user's pet, once, until it dies: its species and a name.
+    pub fn pick_pet(&self, species: PetSpecies, name: String) -> Result<(), CoreError> {
+        forward(self.client.pick_pet(map::pet_species(species), &name))
+    }
+
+    /// Whether pet nudges are on (off until the user turns them on).
+    pub fn pet_notifications(&self) -> Result<bool, CoreError> {
+        forward(self.client.pet_notifications())
+    }
+
+    /// Turns pet nudges on or off.
+    pub fn set_pet_notifications(&self, on: bool) -> Result<(), CoreError> {
+        forward(self.client.set_pet_notifications(on))
+    }
+
+    /// When the pet starts reading hungry from inactivity, in Unix
+    /// milliseconds, for the app to schedule a nudge; unset before the first
+    /// connect.
+    pub fn pet_hungry_at_ms(&self) -> Result<Option<i64>, CoreError> {
+        Ok(forward(self.client.pet_hungry_at())?.map(client::clock::unix_millis))
     }
 
     /// The newest `limit` messages, oldest first.

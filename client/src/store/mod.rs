@@ -36,6 +36,7 @@ mod media;
 mod messages;
 mod migrations;
 mod notifications;
+mod pet;
 mod prefs;
 mod presence;
 

@@ -24,6 +24,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0013_presence.sql"),
     include_str!("migrations/0014_blocked_users.sql"),
     include_str!("migrations/0015_notifications.sql"),
+    include_str!("migrations/0016_pet.sql"),
 ];
 
 /// The schema version this library writes.

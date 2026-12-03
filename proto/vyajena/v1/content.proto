@@ -261,4 +261,32 @@ message Profile {
   optional string display_name = 1;
   // A short "about" text.
   optional string about = 2;
+  // message-content: Pet identity travels in the profile (change
+  // `activity-pet-health`). The user's one activity pet: species, name, birth
+  // time, and, once dead, the death time and cause. All optional: an older
+  // client ignores them, and a `Profile` without them leaves the stored pet
+  // alone (merge, never replace; the newer birth time wins). The pet's live
+  // activity state is never carried here.
+  optional PetSpecies pet_species = 3;
+  optional string pet_name = 4;
+  optional google.protobuf.Timestamp pet_born_at = 5;
+  optional google.protobuf.Timestamp pet_died_at = 6;
+  optional PetDeathCause pet_death_cause = 7;
+}
+
+// message-content: A pet species (change `activity-pet-health`).
+enum PetSpecies {
+  PET_SPECIES_UNSPECIFIED = 0;
+  PET_SPECIES_RACCOON = 1;
+  PET_SPECIES_AXOLOTL = 2;
+  PET_SPECIES_CANARY = 3;
+}
+
+// message-content: How a pet died (change `activity-pet-health`).
+enum PetDeathCause {
+  PET_DEATH_CAUSE_UNSPECIFIED = 0;
+  // Removed for inactivity (the server's 7-day removal).
+  PET_DEATH_CAUSE_HUNGER = 1;
+  // The leaky bucket stayed at its cap past the overfeed limit.
+  PET_DEATH_CAUSE_OVERFEEDING = 2;
 }

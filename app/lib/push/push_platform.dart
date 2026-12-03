@@ -88,6 +88,16 @@ abstract class PushPlatformApi {
   /// locally).
   Future<void> showNotifications(RenderedNotifications notifications);
 
+  /// Posts one local pet nudge now (change `activity-pet-health`; app-ui: Pet
+  /// nudges are opt-in): a few words, no server push.
+  Future<void> showPetNudge(String text);
+
+  /// Schedules the one pet nudge for [at], replacing any scheduled before.
+  Future<void> schedulePetNudge(DateTime at, String text);
+
+  /// Cancels the scheduled pet nudge, if any.
+  Future<void> cancelPetNudge();
+
   /// Saves what the Notification Service Extension shows when a wake arrives
   /// (iOS: the App Group; a no-op on Android), and sets the app-icon badge.
   /// Called with [RenderedNotifications.empty] when nothing is unread.
@@ -188,6 +198,21 @@ class MethodChannelPush implements PushPlatformApi {
   @override
   Future<void> showNotifications(RenderedNotifications notifications) =>
       _channel.invokeMethod<void>('showNotifications', _encode(notifications));
+
+  @override
+  Future<void> showPetNudge(String text) =>
+      _channel.invokeMethod<void>('showPetNudge', text);
+
+  @override
+  Future<void> schedulePetNudge(DateTime at, String text) =>
+      _channel.invokeMethod<void>('schedulePetNudge', {
+        'atMs': at.millisecondsSinceEpoch,
+        'text': text,
+      });
+
+  @override
+  Future<void> cancelPetNudge() =>
+      _channel.invokeMethod<void>('cancelPetNudge');
 
   @override
   Future<void> saveSnapshot(RenderedNotifications notifications) =>

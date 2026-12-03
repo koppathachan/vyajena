@@ -616,6 +616,8 @@ pub enum PetSpecies {
     Raccoon,
     /// Quirky, cheerful, unusual.
     Axolotl,
+    /// Bright, chatty, a little anxious (change `activity-pet-health`).
+    Canary,
 }
 
 /// What the pet is showing (change `activity-pet-sprites`).
@@ -635,6 +637,43 @@ pub enum PetAnimation {
     Overfed,
     /// Asleep.
     Sleeping,
+}
+
+/// How a pet died (change `activity-pet-health`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PetDeathCause {
+    /// Removed for inactivity.
+    Hunger,
+    /// Overfed past the limit.
+    Overfeeding,
+}
+
+/// Whether the user has a pet (change `activity-pet-health`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PetStatus {
+    /// None yet: the app asks the user to pick one.
+    None,
+    /// A living pet.
+    Alive,
+    /// A dead pet: the app asks the user to pick again.
+    Dead,
+}
+
+/// The user's pet as the core derives it from activity; the app only shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PetView {
+    /// Whether there is a pet and whether it lives.
+    pub status: PetStatus,
+    /// Its species, when `status` is not `None`.
+    pub species: Option<PetSpecies>,
+    /// Its name, when `status` is not `None`.
+    pub name: Option<String>,
+    /// What it shows, when alive.
+    pub animation: Option<PetAnimation>,
+    /// The leaky bucket's fullness, 0..=1, when alive.
+    pub fullness: f32,
+    /// How it died, when dead.
+    pub death_cause: Option<PetDeathCause>,
 }
 
 /// One animation of one species as the core draws it: the app paints each

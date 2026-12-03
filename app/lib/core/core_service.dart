@@ -446,6 +446,25 @@ abstract class CoreService {
   /// (activity-pet: Pet card). Drawn by the core; the app only paints it.
   PetSprite petSprite(PetSpecies species, PetAnimation animation);
 
+  /// The user's pet as the core derives it from activity; [appActive] is
+  /// whether the app is in front (activity-pet: Activity drives the pet's
+  /// state).
+  Future<PetView> petState(bool appActive);
+
+  /// Picks the user's pet, once, until it dies (activity-pet: Pick a pet once).
+  Future<void> pickPet(PetSpecies species, String name);
+
+  /// Whether pet nudges are on; off until the user turns them on (app-ui: Pet
+  /// nudges are opt-in).
+  Future<bool> petNotifications();
+
+  /// Turns pet nudges on or off.
+  Future<void> setPetNotifications(bool on);
+
+  /// When the pet will start reading hungry from inactivity, for scheduling a
+  /// local nudge; null before the first connect.
+  Future<DateTime?> petHungryAt();
+
   // --- Chats (direct-messages; app-ui: Chat list, change `dms`) ---
 
   /// Whether the server knows DMs: "Message" is offered only then.

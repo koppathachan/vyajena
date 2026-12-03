@@ -146,6 +146,16 @@ Finder statusOf(String text, String mark) => find.descendant(
   matching: find.text(mark),
 );
 
+/// Picks the canary and names it "Tweety" on the blocking pick-a-pet screen.
+Future<void> pickPet(WidgetTester tester) async {
+  await waitFor(tester, find.byKey(const Key('pick-pet-screen')));
+  await tap(tester, find.byKey(const Key('pick-species-canary')));
+  await tester.enterText(find.byKey(const Key('pick-pet-name')), 'Tweety');
+  await tester.pump(const Duration(milliseconds: 100));
+  await tap(tester, find.byKey(const Key('pick-pet-confirm')));
+  await waitFor(tester, find.byKey(const Key('bottom-nav')));
+}
+
 /// Starts the app as a fresh phone (no data from an earlier run), joins from
 /// [invite] and waits for the chat, added by the admin's device on its own.
 Future<RustCoreService> joinFresh(WidgetTester tester) async {
@@ -163,9 +173,11 @@ Future<RustCoreService> joinFresh(WidgetTester tester) async {
   await tap(tester, find.text('Check invite'));
   await waitFor(tester, find.text('bob@chat'));
   await tap(tester, find.text('Join'));
-  // Added by the admin's device on its own: the Chats tab shows the lobby.
-  await waitFor(tester, find.text('lobby'));
-  await tap(tester, find.text('lobby'));
+  // Added by the admin's device on its own: the app first asks for a pet
+  // (app-ui: Pick-a-pet screen), then the Chats tab shows the lobby.
+  await pickPet(tester);
+  await waitFor(tester, find.text('#lobby'));
+  await tap(tester, find.text('#lobby'));
   await waitFor(tester, find.byKey(const Key('composer')));
   return core;
 }
