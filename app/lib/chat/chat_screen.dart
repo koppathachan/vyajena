@@ -11,7 +11,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app/arcade/arcade_border.dart';
 import '../app/arcade/sketch.dart';
+import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
 import '../app/moderation.dart';
 import '../app/connection_indicator.dart';
@@ -26,6 +28,7 @@ import 'message_tile.dart';
 import 'notice_tile.dart';
 import 'picture_picker.dart';
 import 'report_tile.dart';
+import 'time_text.dart';
 import 'sticker_plugins.dart';
 import 'video_plugins.dart';
 import 'voice_playback.dart';
@@ -240,6 +243,9 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _joins(ChatItem a, ChatItem b, int? dividerBeforeId) {
     if (a is! MessageItem || b is! MessageItem) return false;
     if (b.message.id == dividerBeforeId) return false;
+    // A day separator ends a run too, so the earlier day's last message keeps
+    // its time.
+    if (_dayStarts.containsKey(b.message.id)) return false;
     if (_reportText(a.message) != null || _reportText(b.message) != null) {
       return false;
     }
@@ -253,13 +259,45 @@ class _ChatScreenState extends State<ChatScreen> {
       at == items.length - 1 ||
       !_joins(items[at], items[at + 1], dividerBeforeId);
 
-  Widget _withDivider(int id, int? dividerBeforeId, Widget tile) =>
-      id == dividerBeforeId
-      ? Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [const _NewMessagesDivider(), tile],
-        )
-      : tile;
+  /// The messages that open a calendar day, by id, with that day's label
+  /// (app-shell: Conversation day separators). Set on every build, before the
+  /// run checks read it.
+  Map<int, String> _dayStarts = const {};
+
+  /// The label of each day's first message: "Today", "Yesterday", a weekday or
+  /// the date, from the same rule as the chats list's times. A message with no
+  /// time has no say; notices carry none.
+  Map<int, String> _dayLabels(List<ChatItem> items) {
+    final starts = <int, String>{};
+    DateTime? previous;
+    for (final item in items) {
+      if (item is! MessageItem) continue;
+      final message = item.message;
+      final ms = (message.sentAtMs ?? message.acceptedAtMs)?.toInt();
+      if (ms == null) continue;
+      final when = DateTime.fromMillisecondsSinceEpoch(ms);
+      if (previous == null || !sameDay(previous, when)) {
+        starts[message.id] = dayLabel(context, ms);
+      }
+      previous = when;
+    }
+    return starts;
+  }
+
+  /// [tile] under what may sit above it: its day's separator, then the "New
+  /// messages" divider (app-ui: Unread divider).
+  Widget _withDivider(int id, int? dividerBeforeId, Widget tile) {
+    final day = _dayStarts[id];
+    if (day == null && id != dividerBeforeId) return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (day != null) _DaySeparator(day, key: ValueKey('day-separator-$id')),
+        if (id == dividerBeforeId) const _NewMessagesDivider(),
+        tile,
+      ],
+    );
+  }
 
   String _mentionLabel(MentionTarget target) => switch (target) {
     MentionTarget_User(:final user) => _model.names.short(user),
@@ -738,6 +776,7 @@ class _ChatScreenState extends State<ChatScreen> {
           sawMessage = true;
         }
       }
+      _dayStarts = _dayLabels(items);
       _queueCheck();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -959,6 +998,41 @@ class _ChatScreenState extends State<ChatScreen> {
       );
     },
   );
+}
+
+/// A centered day header between messages when the calendar day changes
+/// (app-shell: Conversation day separators).
+class _DaySeparator extends StatelessWidget {
+  const _DaySeparator(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: sketchBox(
+            rough: context.arcade.rough,
+            fill: scheme.surfaceContainerHighest,
+            border: scheme.outline,
+            width: 1.5,
+            seed: sketchSeed(label),
+          ),
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The "New messages" line above the first unread message (app-ui: Unread
