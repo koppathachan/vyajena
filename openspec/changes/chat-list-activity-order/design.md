@@ -20,9 +20,11 @@
 - Zero wire / server / core change.
 
 **Non-Goals**
-- The per-row subtitle **content** (DM `about`, rotation, lobby label, contacts
-  `about`) — owned by `about-chat-list`, blocked on an open owner decision.
-- Exact pixel density and avatar artwork (implementation-time tokens / assets).
+- The Contacts tab's inline `about` and YOU / ADMIN badges — a separate Contacts-tab
+  change (they modify a different requirement).
+- A group `about` (none exists in the contract).
+- Exact pixel density, rotation timings and avatar artwork (implementation-time
+  tokens / tuning / assets).
 
 ## Decisions
 
@@ -69,22 +71,37 @@ flowchart LR
   near −2 px). The spec requires a **compact density**; the final numeric value is a
   shared density token chosen at implementation from the demo.
 
-### D5. Subtitle content is out of scope here
+### D5. Single-line rows with an inline, rotating DM subtitle *(owner, 2026-12-03 — resolved)*
 
-- This change does **not** change what the subtitle says. The requirement keeps the
-  last-message preview wording and defers the subtitle-content rule to
-  `about-chat-list`. This avoids pre-empting the open owner decision below.
+The owner resolved the DM-subtitle conflict in favour of **rotation**, superseding
+`about-chat-list`'s static "about instead of preview". The row is a **single line**:
+the subtitle sits inline beside the name (muted, ellipsised), not on a second line.
+Per-row subtitle rule:
 
-## Open owner decision tracked elsewhere (DM-subtitle content)
+| Row type                         | Inline subtitle                                              |
+| -------------------------------- | ----------------------------------------------------------- |
+| Open DM, peer has `about`        | **rotates**: preview → `about` (italic) → preview, repeating |
+| Open DM, no `about`              | last-message preview only, no rotation                      |
+| Named group                      | last-message preview only, no rotation (no group `about`)   |
+| Lobby                            | a **fixed label** (demo: "Everyone in the group")           |
+| DM, closed                       | existing greyed / swipe-to-remove treatment                 |
 
-`about-chat-list` currently specs a DM row showing the peer's `about` **instead of**
-the last-message preview (a second subtitle line). The owner's latest demo instead
-shows a **single-line** row (name + muted about/preview **inline**, like Contacts)
-with the inline text **rotating** between the last message and the peer's `about` on
-staggered per-row timers (opens on the last message, drifts to `about`, back again).
-These are two different designs for one row. The owner must pick before that part is
-finalised; the chosen behaviour then folds into `about-chat-list`. It is **not**
-specced here.
+- **Rotation:** each DM-with-`about` row opens on the last-message preview, switches
+  to the `about` after a short on-screen delay, then back, repeating. Timing is
+  **staggered per row** so rows do not flip in unison. Demo values (tuning, not
+  normative): 2–6 s initial delay, 4–8 s interval, ~0.22 s opacity cross-fade.
+- **Supersession:** `about-chat-list` still carries the older "Contact about as the
+  DM subtitle" requirement (static `about`, second line). That is now superseded by
+  this rotation. This change does **not** edit `about-chat-list`'s files; the
+  reconciliation note below records that its DM-subtitle requirement should be
+  retired in favour of this one at archive (flagged to the tracker for the owner's
+  sibling change).
+
+### D6. Contacts tab is a separate change
+
+- The owner also wants the Contacts tab to show each member's `about` inline (blank
+  if none) and YOU / ADMIN badges. That modifies the **Contacts tab** requirement,
+  not **Chats list**, so it is a separate change and not specced here.
 
 ## Notes on sequencing
 
@@ -93,6 +110,9 @@ specced here.
   pending change (mirroring how `shell-nav-consistency` modifies pending `app-shell`
   requirements). `openspec validate --strict` passes on this form.
 - **Reconciliation at archive:** `app-shell`, `about-chat-list` and this change all
-  touch the one **Chats list** requirement. Whichever archives last folds order +
-  density + avatars (here) and the subtitle-content rule (`about-chat-list`) into the
-  single requirement so the spec reads one coherent row definition.
+  touch the one **Chats list** requirement. This change now defines the whole
+  Chats-list row (order, density, avatars **and** the inline subtitle), and its
+  rotation **supersedes** `about-chat-list`'s static "Contact about as the DM
+  subtitle". At archive, `about-chat-list`'s DM-subtitle requirement should be retired
+  in favour of this one so the spec reads a single coherent row definition. This is
+  flagged to the tracker (the owner's sibling change) rather than edited here.

@@ -6,14 +6,21 @@ sorted by each conversation's `lastMessageAtMs`, most recent first, with the `lo
 system group, admin-created named groups and DMs interleaved by time and the lobby
 **not pinned** — and SHALL keep closed DMs greyed below the active rows with the
 swipe-to-remove affordance defined in `delete-messages` (message-deletion: Remove a
-closed DM). The list SHALL use a compact row density. Each row SHALL show an avatar,
-the conversation's name, a subtitle, a timestamp, and an unread count with the
-mention badge. A named group's avatar SHALL be visibly distinct from a DM's
-single-letter monogram, the lobby's avatar SHALL be a distinct system tile, and the
-lobby's row SHALL stay visually distinct (an italic name and a tint) so it is
-findable without being pinned. The per-row subtitle **content** is governed by
-`about-chat-list`; this requirement does not fix it beyond the existing
-last-message preview. The app enforces this.
+closed DM). The list SHALL use a compact row density. Each row SHALL be a single line showing an
+avatar, the conversation's name, and — inline beside the name, muted and ellipsised —
+a subtitle, with a timestamp and an unread count with the mention badge. The inline
+subtitle SHALL follow the per-row rule: an open DM whose peer has set an `about`
+(`message-content`: User-owned profiles) SHALL **rotate** its subtitle periodically
+between the last-message preview and that `about` — opening on the last-message
+preview, switching to the `about` after a short on-screen delay, then back, repeating
+— with the rotation staggered per row (a per-row initial delay and interval) so rows
+do not all switch together, and the `about` shown italic with a short cross-fade; an
+open DM with no `about`, and every named group, SHALL show the last-message preview
+only, with no rotation; and the lobby SHALL show a fixed label rather than a preview.
+A named group's avatar SHALL be visibly distinct from a DM's single-letter monogram,
+the lobby's avatar SHALL be a distinct system tile, and the lobby's row SHALL stay
+visually distinct (an italic name and a tint) so it is findable without being pinned.
+The app enforces this.
 
 #### Scenario: Order by last activity, lobby not pinned
 - **WHEN** Alice has the lobby (last message an hour ago), a "Weekend" named group
@@ -37,3 +44,19 @@ last-message preview. The app enforces this.
 - **WHEN** Alice's DM with the removed Bob is closed
 - **THEN** it shows greyed below the active rows with a swipe-to-remove affordance,
   regardless of the activity sort of the active rows
+
+#### Scenario: DM subtitle rotates between the last message and the peer's about
+- **WHEN** Alice opens the Chats tab and her DM peer Bob has set his `about` to
+  "coffee and code" and last sent "see you at 5"
+- **THEN** Bob's row opens showing the inline preview "see you at 5", and after a short
+  on-screen delay it switches to "coffee and code" shown italic, then back to the
+  preview, repeating — and its timing is staggered from the other DM rows
+
+#### Scenario: DM with no about never rotates
+- **WHEN** Alice's DM peer Carol has set no `about`
+- **THEN** Carol's row shows only the last-message preview inline and never rotates
+
+#### Scenario: Group shows the preview, lobby shows a fixed label
+- **WHEN** Alice has a "Weekend" named group and the lobby in the list
+- **THEN** the "Weekend" row shows its last-message preview with no rotation, and the
+  lobby row shows a fixed label (e.g. "Everyone in the group") rather than a preview

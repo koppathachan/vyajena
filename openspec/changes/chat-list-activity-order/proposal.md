@@ -28,22 +28,29 @@ changes.
   unmistakably as group / lobby at the new density.
 - **Compact row density** (owner decision D8). The list uses a tighter, shared
   density token for its rows.
+- **Single-line rows with an inline subtitle.** Each row is one line: the subtitle
+  sits inline beside the name (muted, ellipsised), not on a second line.
+- **DM subtitle rotates (owner decision, 2026-12-03).** An open DM whose peer has set
+  an `about` rotates its inline subtitle between the last-message preview and the
+  `about` — opening on the preview, drifting to the `about`, and back, repeating —
+  staggered per row so they do not all switch together, with the `about` italic. A DM
+  with no `about`, and every named group, show the preview only (no rotation). The
+  lobby shows a **fixed label** (demo wording "Everyone in the group"). This
+  **supersedes** `about-chat-list`'s static "about instead of preview" rule.
 - **Closed DMs unchanged.** They still sit greyed below the active rows with the
   `delete-messages` swipe-to-remove affordance.
-- **Out of scope — the per-row subtitle _content_.** What each row's subtitle shows
-  (a DM peer's `about`, rotation to the last message, the lobby's fixed label,
-  contacts showing `about`) is owned by `about-chat-list` and is blocked on an open
-  owner decision (rotation vs. static about); see `design.md`. This change touches
-  **order, density and avatars only** and does not re-spec subtitle text.
+- **Out of scope:** the Contacts tab's inline `about` and the YOU / ADMIN badges
+  (a separate Contacts-tab change); a group `about` (none exists).
 
 ## Open decisions (owner)
 
-- None blocking this change. The decided items it resolves: **D1** (lobby not
-  pinned, sorts by activity), **D7** (distinct group/lobby avatars), **D8** (compact
-  density). The still-open **DM-subtitle-content** question (rotation vs. static
-  `about`) is deliberately **not** in this change — it belongs to `about-chat-list`.
-- Final numeric density value and the exact avatar artwork are design-token / asset
-  details settled at implementation, not normative spec.
+- None. The decided items this change resolves: **D1** (lobby not pinned, sorts by
+  activity), **D6** (DM-subtitle rotation — owner chose rotation over a static
+  `about`, 2026-12-03, superseding `about-chat-list`), **D2** (lobby fixed label),
+  **D7** (distinct group/lobby avatars), **D8** (compact density).
+- Final numeric density value, rotation timings (demo: 2–6 s initial delay, 4–8 s
+  interval, ~0.22 s cross-fade) and the exact avatar artwork and lobby-label wording
+  are design-token / tuning details settled at implementation, not normative spec.
 
 ## Proto files touched
 
@@ -56,18 +63,26 @@ changes.
 ### Modified Capabilities
 
 - `app-shell`: the Chats list is ordered by last activity with the lobby not
-  pinned, uses a compact row density, and gives named groups and the lobby avatars
-  distinct from a DM monogram. (Modifies the existing **Chats list** requirement;
-  `app-shell` is a pending change, so this is reconciled at archive — see
+  pinned, uses a compact row density with single-line rows, gives named groups and
+  the lobby avatars distinct from a DM monogram, and defines the per-row inline
+  subtitle (DM rotation of preview↔`about`, preview-only for no-`about` DMs and named
+  groups, a fixed label for the lobby). (Modifies the existing **Chats list**
+  requirement and **supersedes** `about-chat-list`'s DM-subtitle rule; `app-shell`
+  and `about-chat-list` are pending, so this is reconciled at archive — see
   `design.md`.)
 
 ## Impact
 
 - **App (`app/`):** `chat/chat_list_screen.dart` `_arranged()` sorts by
   `lastMessageAtMs` instead of the rank band; the row widget (`chat_preview.dart`)
-  uses the compact density and the distinct group/lobby avatars (`shell/avatars.dart`).
+  uses the compact single-line density, the distinct group/lobby avatars
+  (`shell/avatars.dart`), and a per-row rotator (a staggered timer that cross-fades
+  the inline subtitle between the preview and the peer `about` for DMs with an
+  `about`).
 - **Depends on / references:** `app-shell` (the unified Chats list — a **pending**
-  change, not yet archived) and `about-chat-list` (owns the row subtitle content,
-  also pending). Both must be reconciled into the single **Chats list** requirement
-  whenever they archive; this change is authoritative only for order, density and
-  avatars.
+  change, not yet archived) and `about-chat-list` (also pending; its static
+  "about instead of preview" DM-subtitle rule is **superseded** by the rotation
+  here). At archive these fold into the single **Chats list** requirement; this
+  change is authoritative for the Chats-list row (order, density, avatars and the
+  inline subtitle). The Contacts-tab inline `about` and YOU/ADMIN badges are a
+  separate change.
