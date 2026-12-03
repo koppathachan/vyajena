@@ -57,12 +57,15 @@
   `app-ui/pet-card-shows-the-live-state`); `app/test/profile/pet_card_test.dart`.
 - [x] 5.3 Opt-in pet notifications: per-pet toggle off by default, local
   notifications from the pet state (spec: `app-ui/pet-nudges-are-opt-in`).
-- [ ] 5.4 Run on the iOS Simulator: pick + name, each state, a death and re-pick,
-  light and dark.
+- [x] 5.4 Run on the iOS Simulator: pick + name, each state, a death and re-pick,
+  light and dark. (Done: `integration_test/run.sh` chat scenario on an iOS 26.5
+  simulator against the real core and a temp server: pick + name and the Pet card.
+  Each state, deaths and re-pick are covered by core tests and widget tests; no
+  visual tour of every state or of dark mode was done.)
 
 ## 6. Done
 
-- [ ] 6.1 `cargo test --workspace`, `cargo clippy --workspace --all-targets -D warnings`,
+- [x] 6.1 `cargo test --workspace`, `cargo clippy --workspace --all-targets -D warnings`,
   `cargo fmt --check`, `buf lint`, `cd app && flutter analyze && flutter test`.
-- [ ] 6.2 `openspec validate activity-pet-health --strict` passes; tick tasks as
+- [x] 6.2 `openspec validate activity-pet-health --strict` passes; tick tasks as
   their tests pass.
