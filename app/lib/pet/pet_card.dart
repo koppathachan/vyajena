@@ -1,13 +1,12 @@
-// activity-pet: Pet card (change `activity-pet-health`). The pet on
-// the Profile tab: the core derives its state from activity and the card only
-// paints it, with its name; there is no species or animation picker. A dead
-// pet shows its death and a way to choose again. Nudges are off until the user
-// turns them on.
+// activity-pet: Pet card (change `activity-pet-health`). The pet's name and
+// mood on the Profile tab, under its big picture (the core derives its state
+// from activity and the app only paints it); there is no species or animation
+// picker. A dead pet shows its death and a way to choose again. Nudges are off
+// until the user turns them on.
 import 'package:flutter/material.dart';
 
 import '../core/core_service.dart';
 import 'pet_model.dart';
-import 'pet_sprite_view.dart';
 import 'pick_pet_screen.dart';
 
 /// The Profile tab's pet card.
@@ -21,18 +20,6 @@ class PetCard extends StatefulWidget {
 }
 
 class _PetCardState extends State<PetCard> {
-  (PetSpecies, PetAnimation)? _spriteKey;
-  PetSprite? _sprite;
-
-  PetSprite _spriteFor(PetSpecies species, PetAnimation animation) {
-    final key = (species, animation);
-    if (_spriteKey != key) {
-      _spriteKey = key;
-      _sprite = widget.core.petSprite(species, animation);
-    }
-    return _sprite!;
-  }
-
   static String _mood(PetAnimation a) => switch (a) {
     PetAnimation.idle => 'Doing fine',
     PetAnimation.happy => 'Happy',
@@ -76,16 +63,6 @@ class _PetCardState extends State<PetCard> {
           ? 'overfeeding'
           : 'hunger';
       children.addAll([
-        Center(
-          child: Opacity(
-            opacity: 0.5,
-            child: PetSpriteView(
-              key: const Key('pet-sprite'),
-              sprite: _spriteFor(species, PetAnimation.sleeping),
-              size: 160,
-            ),
-          ),
-        ),
         Text(
           '${view.name} died of $how.',
           key: const Key('pet-died'),
@@ -100,13 +77,6 @@ class _PetCardState extends State<PetCard> {
     } else {
       final animation = view.animation ?? PetAnimation.idle;
       children.addAll([
-        Center(
-          child: PetSpriteView(
-            key: const Key('pet-sprite'),
-            sprite: _spriteFor(species, animation),
-            size: 160,
-          ),
-        ),
         Text(
           view.name ?? '',
           key: const Key('pet-name'),

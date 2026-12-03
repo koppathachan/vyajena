@@ -23,14 +23,16 @@ this.
   "Later"; until she picks, the Pet card shows the death and a way to pick again
 
 ### Requirement: Pet card shows the live state
-The Profile tab's Pet card SHALL paint the animation the core derives from the
-user's activity and SHALL NOT offer the manual species/animation picker. It SHALL
-show the pet's name, and when the pet is dead it SHALL show the death and a way to
-pick again. The app enforces this.
+The Profile tab SHALL show the user's pet as the big picture at the top of the
+screen, in place of the round avatar, painted in the animation the core derives
+from the user's activity, and the Pet card beneath it SHALL show the pet's name and
+mood. The screen SHALL NOT offer the manual species/animation picker. When the pet
+is dead it SHALL show the death and a way to pick again. The app enforces this.
 
 #### Scenario: Alice sees her pet's mood
 - **WHEN** Alice opens the Profile tab with a healthy, named pet
-- **THEN** the Pet card shows "Noodle" idling, with no species or animation picker
+- **THEN** the top of the screen shows the idling pet and the Pet card shows
+  "Noodle", with no species or animation picker
 
 #### Scenario: Dead pet offers a new one
 - **WHEN** Alice's pet has died

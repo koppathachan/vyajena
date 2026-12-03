@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/chat/chat_screen.dart';
 import 'package:vyajena/core/core_service.dart';
 import 'package:vyajena/members/contacts_tab.dart';
-import 'package:vyajena/pet/pet_tab_icon.dart';
 import 'package:vyajena/shell/avatars.dart';
 
 import '../chat/dms_test.dart' show aliceInGroup, dmWithBob;
@@ -92,23 +91,13 @@ void main() {
     final core = aliceWithEverything()
       ..pet = const PetView(status: PetStatus.none, fullness: 0);
     await openHome(tester, core);
-    // The pick screen covers the shell (kept alive underneath).
+    // The pick screen covers the shell (kept alive underneath); the tab's own
+    // fallback avatar is the one keyed 'profile-avatar'.
     expect(
-      find.descendant(
-        of: find.byType(PetTabIcon, skipOffstage: false),
-        matching: find.byType(NameAvatar, skipOffstage: false),
-        skipOffstage: false,
-      ),
+      find.byKey(const Key('profile-avatar'), skipOffstage: false),
       findsOneWidget,
     );
-    expect(
-      find.descendant(
-        of: find.byType(PetTabIcon, skipOffstage: false),
-        matching: find.byKey(const Key('tab-pet'), skipOffstage: false),
-        skipOffstage: false,
-      ),
-      findsNothing,
-    );
+    expect(find.byKey(const Key('tab-pet'), skipOffstage: false), findsNothing);
   });
 
   // spec: presence/toggle-your-status-on-the-profile-screen
@@ -501,7 +490,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('displayName')), 'Alicia');
     expect(tester.testTextInput.isVisible, isTrue);
     // A tap on the tab's body (not on a field) drops the keyboard.
-    await tap(tester, find.byKey(const Key('profile-header-avatar')));
+    await tap(tester, find.byKey(const Key('pet-sprite')));
     expect(tester.testTextInput.isVisible, isFalse);
   });
 

@@ -15,7 +15,7 @@ import '../chat/chat_list_screen.dart';
 import '../chat/chat_model.dart';
 import '../core/core_service.dart';
 import '../members/contacts_tab.dart';
-import '../pet/pet_tab_icon.dart';
+import '../pet/pet_picture.dart';
 import '../profile/profile_screen.dart';
 import 'avatars.dart';
 
@@ -96,8 +96,9 @@ class _HomeShellState extends State<HomeShell> {
             padding: const EdgeInsets.all(1),
             // The pet is the tab's icon once there is one (activity-pet:
             // The pet is the Profile tab's icon); the avatar until then.
-            child: PetTabIcon(
+            child: PetPicture(
               core: widget.core,
+              spriteKey: const Key('tab-pet'),
               fallback: NameAvatar(
                 key: const Key('profile-avatar'),
                 name: avatarName,

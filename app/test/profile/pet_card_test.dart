@@ -9,7 +9,7 @@ import '../support/fake_core_service.dart';
 
 Future<void> scrollToPet(WidgetTester tester) async {
   await tester.scrollUntilVisible(
-    find.byKey(const Key('pet-sprite')),
+    find.byKey(const Key('pet-card')),
     200,
     scrollable: find
         .descendant(
@@ -35,11 +35,12 @@ void main() {
       );
     await openHome(tester, core);
     await openProfileTab(tester);
+    // The big picture at the top is the pet; the card beneath names it.
+    expect(find.byKey(const Key('pet-sprite')), findsOneWidget);
+    expect(core.petSprites.last, (PetSpecies.axolotl, PetAnimation.idle));
     await scrollToPet(tester);
     expect(find.byKey(const Key('pet-card')), findsOneWidget);
     expect(find.text('Noodle'), findsOneWidget);
-    expect(find.byKey(const Key('pet-sprite')), findsOneWidget);
-    expect(core.petSprites.last, (PetSpecies.axolotl, PetAnimation.idle));
     expect(find.byKey(const Key('pet-species')), findsNothing);
     expect(find.byKey(const Key('pet-animation-sleeping')), findsNothing);
     // No heading and no "pet" wording on the toggle (design D12).
@@ -47,6 +48,33 @@ void main() {
     expect(find.text('Pet notifications'), findsNothing);
     expect(find.text('Nudges'), findsOneWidget);
   });
+
+  // spec: app-ui/pet-card-shows-the-live-state
+  testWidgets(
+    'the big picture at the top of Profile is the pet, not the avatar',
+    (tester) async {
+      final core = FakeCoreService(storedUser: alice)
+        ..pet = const PetView(
+          status: PetStatus.alive,
+          species: PetSpecies.axolotl,
+          name: 'Noodle',
+          animation: PetAnimation.idle,
+          fullness: 0.5,
+        );
+      await openHome(tester, core);
+      await openProfileTab(tester);
+      expect(find.byKey(const Key('pet-sprite')), findsOneWidget);
+      expect(find.byKey(const Key('profile-header-avatar')), findsNothing);
+      // The card beneath carries the name and mood, not a second sprite.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('pet-card')),
+          matching: find.byKey(const Key('pet-sprite')),
+        ),
+        findsNothing,
+      );
+    },
+  );
 
   // spec: app-ui/pet-card-shows-the-live-state
   testWidgets('the card paints the animation the core derives', (tester) async {
@@ -99,7 +127,6 @@ void main() {
     final core = FakeCoreService(storedUser: alice);
     await openHome(tester, core);
     await openProfileTab(tester);
-    await scrollToPet(tester);
     final painter = find.descendant(
       of: find.byKey(const Key('pet-sprite')),
       matching: find.byType(CustomPaint),

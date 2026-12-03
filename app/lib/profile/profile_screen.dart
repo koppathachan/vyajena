@@ -17,6 +17,7 @@ import '../app/routes.dart';
 import '../app/shell_app_bar.dart';
 import '../core/core_service.dart';
 import '../pet/pet_card.dart';
+import '../pet/pet_picture.dart';
 import '../shell/avatars.dart';
 import 'safety_screen.dart';
 
@@ -186,15 +187,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
           children: arcadeEntrances([
             if (widget.embedded && user != null) ...[
               Center(
+                // The big picture is the pet (activity-pet: The pet is the
+                // Profile tab's icon, design D12); the avatar until there is one.
                 child: ArcadeFloat(
                   distance: 4,
-                  child: NameAvatar(
-                    key: const Key('profile-header-avatar'),
-                    name: _name.text.trim().isEmpty
-                        ? user.username
-                        : _name.text,
-                    seed: user.username,
-                    radius: 44,
+                  child: PetPicture(
+                    core: widget.core,
+                    spriteKey: const Key('pet-sprite'),
+                    size: 160,
+                    fallback: NameAvatar(
+                      key: const Key('profile-header-avatar'),
+                      name: _name.text.trim().isEmpty
+                          ? user.username
+                          : _name.text,
+                      seed: user.username,
+                      radius: 44,
+                    ),
                   ),
                 ),
               ),
