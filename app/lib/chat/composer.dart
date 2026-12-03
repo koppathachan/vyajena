@@ -23,9 +23,9 @@
 // here encodes or uploads audio. The temporary file is deleted once the clip is
 // sent or thrown away.
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/sketch.dart';
@@ -95,6 +95,13 @@ const tooLongText = 'Too long to send. Make it shorter.';
 /// (`MAX_AUDIO_DURATION_MS`) less a second for what the recorder keeps
 /// beyond the timer.
 const voiceLimit = Duration(seconds: 119);
+
+/// audio-messages: Voice recording haptics. A felt signal, fired and forgotten:
+/// it never gates, delays or alters the capture, and a device without a haptic
+/// engine (or a failing channel) is simply silent.
+void _haptic(Future<void> Function() feel) {
+  unawaited(feel().catchError((Object _) {}));
+}
 
 /// A recording shorter than this is a stray tap, not a message.
 const voiceMinimum = Duration(seconds: 1);
@@ -485,6 +492,9 @@ class _ComposerState extends State<Composer> {
         if (mounted) setState(() => _error = microphoneDeniedText);
         return;
       }
+      // The firmer start buzz goes out just before capture opens (iOS mutes
+      // haptics while the microphone is live) and is not waited for.
+      _haptic(HapticFeedback.mediumImpact);
       await recorder.start();
     } catch (error) {
       if (mounted) setState(() => _error = errorText(error));
@@ -544,6 +554,11 @@ class _ComposerState extends State<Composer> {
       });
     } catch (error) {
       if (mounted) setState(() => _error = errorText(error));
+    } finally {
+      // A lighter tick on every way a recording ends: a release, a slide to
+      // cancel, and the auto-stop at [voiceLimit]. After the recorder has
+      // stopped, so it is felt and never delays the stop.
+      _haptic(HapticFeedback.lightImpact);
     }
   }
 
