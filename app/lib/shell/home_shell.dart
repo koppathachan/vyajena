@@ -1,6 +1,7 @@
 // app-shell: Bottom navigation. Three destinations over one IndexedStack, so
 // each tab keeps its state and scroll while another is shown: Chats, Contacts
-// and Profile, whose icon is the user's own round avatar (not a gear). A
+// and Profile, whose icon is the user's pet (their round avatar until they
+// have one; never a gear). A
 // conversation opens on top of the shell (the bar hides, like Telegram's), so
 // switching tabs never discards a half-typed message.
 import 'dart:async';
@@ -14,6 +15,7 @@ import '../chat/chat_list_screen.dart';
 import '../chat/chat_model.dart';
 import '../core/core_service.dart';
 import '../members/contacts_tab.dart';
+import '../pet/pet_tab_icon.dart';
 import '../profile/profile_screen.dart';
 import 'avatars.dart';
 
@@ -92,11 +94,16 @@ class _HomeShellState extends State<HomeShell> {
           ),
           child: Padding(
             padding: const EdgeInsets.all(1),
-            child: NameAvatar(
-              key: const Key('profile-avatar'),
-              name: avatarName,
-              seed: me?.username,
-              radius: 13,
+            // The pet is the tab's icon once there is one (activity-pet:
+            // The pet is the Profile tab's icon); the avatar until then.
+            child: PetTabIcon(
+              core: widget.core,
+              fallback: NameAvatar(
+                key: const Key('profile-avatar'),
+                name: avatarName,
+                seed: me?.username,
+                radius: 13,
+              ),
             ),
           ),
         ),

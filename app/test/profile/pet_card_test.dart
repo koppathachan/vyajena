@@ -42,6 +42,10 @@ void main() {
     expect(core.petSprites.last, (PetSpecies.axolotl, PetAnimation.idle));
     expect(find.byKey(const Key('pet-species')), findsNothing);
     expect(find.byKey(const Key('pet-animation-sleeping')), findsNothing);
+    // No heading and no "pet" wording on the toggle (design D12).
+    expect(find.text('Activity pet'), findsNothing);
+    expect(find.text('Pet notifications'), findsNothing);
+    expect(find.text('Nudges'), findsOneWidget);
   });
 
   // spec: app-ui/pet-card-shows-the-live-state

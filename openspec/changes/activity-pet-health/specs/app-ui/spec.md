@@ -36,16 +36,32 @@ pick again. The app enforces this.
 - **WHEN** Alice's pet has died
 - **THEN** the Pet card shows the death and a control that reopens the pick-a-pet screen
 
+### Requirement: The pet is the Profile tab's icon
+The bottom bar's Profile destination SHALL show the user's pet, animated in the
+state the core derives, in place of the round avatar, and SHALL keep the
+manual-presence dot on it. A dead pet SHALL show faded; a user with no
+pet (before the pick) SHALL see the avatar. The Pet card SHALL carry no "Activity
+pet" heading: the pet and its name speak for themselves. The app enforces this.
+
+#### Scenario: Alice's pet is her tab
+- **WHEN** Alice has a pet "Noodle" in the `Hungry` state
+- **THEN** the Profile tab shows the hungry sprite with her presence dot, and no
+  avatar monogram
+
+#### Scenario: No pet yet
+- **WHEN** Bob has no pet
+- **THEN** the Profile tab shows his avatar as before
+
 ### Requirement: Pet nudges are opt-in
-The app SHALL default pet notifications to off and SHALL fire them only after the
-user turns them on for the pet. When on, nudges SHALL be local notifications the
-device raises from the pet's own state, needing no new server push. The app
-enforces this.
+The app SHALL default pet nudges to off and SHALL fire them only after the user
+turns them on for the pet. The control SHALL be labelled "Nudges" (no "pet" or
+"activity" wording). When on, nudges SHALL be local notifications the device raises
+from the pet's own state, needing no new server push. The app enforces this.
 
 #### Scenario: Off by default
-- **WHEN** Alice has not touched the pet notification toggle
-- **THEN** the app raises no pet notifications
+- **WHEN** Alice has not touched the nudges toggle
+- **THEN** the app raises no pet nudges
 
 #### Scenario: Opted-in hunger nudge
-- **WHEN** Alice turns pet notifications on and her pet later becomes `Hungry`
+- **WHEN** Alice turns nudges on and her pet later becomes `Hungry`
 - **THEN** the app raises a local notification that her pet is getting hungry

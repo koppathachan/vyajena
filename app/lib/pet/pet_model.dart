@@ -165,6 +165,11 @@ class PetScope extends InheritedNotifier<PetModel> {
   const PetScope({super.key, required PetModel model, required super.child})
     : super(notifier: model);
 
+  /// The model, or null where no [PetScope] sits above (widget tests of a
+  /// single screen).
+  static PetModel? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PetScope>()?.notifier;
+
   static PetModel of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<PetScope>();
     assert(scope != null, 'no PetScope above this widget');

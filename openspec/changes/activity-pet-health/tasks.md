@@ -63,6 +63,10 @@
   Each state, deaths and re-pick are covered by core tests and widget tests; no
   visual tour of every state or of dark mode was done.)
 
+- [x] 5.5 Owner request after the first demo (design D12): the pet is the Profile
+  tab's icon (avatar until there is a pet), the Pet card loses its heading, and the
+  toggle reads "Nudges" (spec: `app-ui/the-pet-is-the-profile-tab-s-icon`).
+
 ## 6. Done
 
 - [x] 6.1 `cargo test --workspace`, `cargo clippy --workspace --all-targets -D warnings`,

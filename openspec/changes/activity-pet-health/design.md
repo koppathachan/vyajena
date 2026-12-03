@@ -179,6 +179,16 @@ local-notification plumbing (no new plugin, no server push).
   lets the user pick species/animation "until the pet's state is derived"; drop that
   sentence then (superseded by `app-ui/pet-card-shows-the-live-state`).
 
+### D12: The pet is the Profile tab icon (owner request, 2026-12-03)
+
+The owner asked, after the first demo, that the bottom bar's Profile icon be the
+pet, not the avatar, and that nothing be labelled "activity pet" or "pet
+notifications". So the tab paints the same animated sprite as the card (faded when dead), over the presence dot; with no pet it falls back to the
+avatar. The card loses its heading and the toggle reads "Nudges". The
+`app-shell` change's "Bottom navigation" requirement (avatar icon) is superseded
+here by `app-ui/the-pet-is-the-profile-tab-s-icon`; drop its avatar wording when
+`app-shell` is archived.
+
 ## Risks / Trade-offs
 
 - **Pet identity reaches other members on the wire before the UI shows it.** →

@@ -1,4 +1,4 @@
-// activity-pet: Pet card (change `activity-pet-health`). The activity pet on
+// activity-pet: Pet card (change `activity-pet-health`). The pet on
 // the Profile tab: the core derives its state from activity and the card only
 // paints it, with its name; there is no species or animation picker. A dead
 // pet shows its death and a way to choose again. Nudges are off until the user
@@ -57,10 +57,9 @@ class _PetCardState extends State<PetCard> {
     final text = Theme.of(context).textTheme;
     final view = model.view;
     final species = view?.species;
-    final children = <Widget>[Text('Activity pet', style: text.titleSmall)];
+    final children = <Widget>[];
     if (view == null || view.status == PetStatus.none || species == null) {
       children.addAll([
-        const SizedBox(height: 12),
         Text(
           view == null ? 'Looking for your pet…' : 'You have no pet yet.',
           key: const Key('pet-empty'),
@@ -77,7 +76,6 @@ class _PetCardState extends State<PetCard> {
           ? 'overfeeding'
           : 'hunger';
       children.addAll([
-        const SizedBox(height: 12),
         Center(
           child: Opacity(
             opacity: 0.5,
@@ -88,7 +86,6 @@ class _PetCardState extends State<PetCard> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
         Text(
           '${view.name} died of $how.',
           key: const Key('pet-died'),
@@ -103,7 +100,6 @@ class _PetCardState extends State<PetCard> {
     } else {
       final animation = view.animation ?? PetAnimation.idle;
       children.addAll([
-        const SizedBox(height: 12),
         Center(
           child: PetSpriteView(
             key: const Key('pet-sprite'),
@@ -111,7 +107,6 @@ class _PetCardState extends State<PetCard> {
             size: 160,
           ),
         ),
-        const SizedBox(height: 12),
         Text(
           view.name ?? '',
           key: const Key('pet-name'),
@@ -130,8 +125,8 @@ class _PetCardState extends State<PetCard> {
       SwitchListTile(
         key: const Key('pet-nudges'),
         contentPadding: EdgeInsets.zero,
-        title: const Text('Pet notifications'),
-        subtitle: const Text('A nudge when your pet needs you'),
+        title: const Text('Nudges'),
+        subtitle: const Text('Remind me when it needs me'),
         value: model.nudgesOn,
         onChanged: (on) => model.setNudges(on),
       ),
