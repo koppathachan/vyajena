@@ -23,3 +23,8 @@
 
 - [x] 4.1 Note the two-line shrinking title and the dropped subtitle where the
   conversation screen is documented.
+
+## 5. Owner demo feedback
+
+- [x] 5.1 `ShrinkingTitle` falls back to the body font so a name within the cap shows
+  whole; widget test (`// spec: app-shell/conversation-screen`).

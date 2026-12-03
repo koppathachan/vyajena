@@ -48,3 +48,8 @@
   unpinned lobby, compact single-line density, distinct avatars and the DM-subtitle
   rotation; record that it supersedes `about-chat-list`'s static-about rule (flag to
   the tracker to retire that requirement at archive).
+
+## 7. Owner demo feedback
+
+- [x] 7.1 `shell/inline_title.dart`: a name too long for its share wraps whole to two
+  lines with the subtitle after it; widget test (`// spec: app-shell/chats-list`).

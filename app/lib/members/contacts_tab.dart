@@ -5,7 +5,8 @@
 // profile (app-shell: Member profile), from which Message opens or starts the DM,
 // and tapping yourself opens Profile — so a tap never does nothing (app-ui: Contact
 // tap). The admin's device also offers Invite, New group and the other admin
-// actions; no other device shows any of them.
+// actions, at the top as a square of four square tiles; no other device shows
+// any of them.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -147,31 +148,96 @@ class _ContactsTabState extends State<ContactsTab> {
     }
   }
 
-  Widget _action(String key, IconData icon, String label, VoidCallback onTap) =>
-      ListTile(
-        key: Key(key),
-        leading: ArcadeFloat(
-          distance: 3,
-          phase: floatPhase(key),
-          child: Askew(
-            seed: sketchSeed(key),
-            degrees: 3,
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: sketchBox(
-                rough: context.arcade.rough,
-                fill: Theme.of(context).colorScheme.primary,
-                border: Theme.of(context).colorScheme.outline,
-                seed: sketchSeed(key),
+  /// One admin action: a square tile, its icon over its label.
+  Widget _action(String key, IconData icon, String label, VoidCallback onTap) {
+    final scheme = Theme.of(context).colorScheme;
+    final box = sketchBox(
+      rough: context.arcade.rough,
+      fill: scheme.primary,
+      border: scheme.outline,
+      shadow: 3,
+      seed: sketchSeed(key),
+    );
+    return AspectRatio(
+      aspectRatio: 1,
+      child: Askew(
+        seed: sketchSeed(key),
+        degrees: 2,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            key: Key(key),
+            onTap: onTap,
+            customBorder: box.shape,
+            child: Ink(
+              decoration: box,
+              padding: const EdgeInsets.all(6),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 28, color: scheme.onPrimary),
+                  const SizedBox(height: 6),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelMedium?.copyWith(color: scheme.onPrimary),
+                  ),
+                ],
               ),
-              child: Icon(icon, color: Theme.of(context).colorScheme.onPrimary),
             ),
           ),
         ),
-        title: Text(label),
-        onTap: onTap,
-      );
+      ),
+    );
+  }
+
+  /// The admin's actions at the top of the tab: a square of four square tiles,
+  /// two by two (an empty slot when the server offers no named groups).
+  Widget _adminSquare() {
+    final tiles = <Widget>[
+      _action(
+        'contacts-invite',
+        Icons.person_add_alt_1,
+        'Invite a user',
+        () => Navigator.of(context).pushNamed(Routes.invite),
+      ),
+      _action(
+        'contacts-invites',
+        Icons.mail_outline,
+        'Invites',
+        () => Navigator.of(context).pushNamed(Routes.invites),
+      ),
+      if (_groups)
+        _action('contacts-new-group', Icons.group_add, 'New group', _newGroup),
+      _action(
+        'contacts-remove-user',
+        Icons.person_remove_outlined,
+        'Remove a user',
+        () => Navigator.of(context).pushNamed(Routes.removeUser),
+      ),
+    ];
+    Widget slot(int i) =>
+        Expanded(child: i < tiles.length ? tiles[i] : const SizedBox.shrink());
+    Widget pair(int i) =>
+        Row(children: [slot(i), const SizedBox(width: 12), slot(i + 1)]);
+    return Center(
+      key: const Key('contacts-admin-square'),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: adminSquareSize),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [pair(0), const SizedBox(height: 12), pair(2)],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _member(MemberUser m) {
     final me = _isMe(m.user);
@@ -257,34 +323,7 @@ class _ContactsTabState extends State<ContactsTab> {
           children: arcadeEntrances([
             // TODO(replace-user): the admin's "Replace user" entry goes here
             // once that change ships; it is not offered before then.
-            if (widget.admin) ...[
-              _action(
-                'contacts-invite',
-                Icons.person_add_alt_1,
-                'Invite a user',
-                () => Navigator.of(context).pushNamed(Routes.invite),
-              ),
-              _action(
-                'contacts-invites',
-                Icons.mail_outline,
-                'Invites',
-                () => Navigator.of(context).pushNamed(Routes.invites),
-              ),
-              if (_groups)
-                _action(
-                  'contacts-new-group',
-                  Icons.group_add,
-                  'New group',
-                  _newGroup,
-                ),
-              _action(
-                'contacts-remove-user',
-                Icons.person_remove_outlined,
-                'Remove a user',
-                () => Navigator.of(context).pushNamed(Routes.removeUser),
-              ),
-              const SketchDivider(seed: 5),
-            ],
+            if (widget.admin) ...[_adminSquare(), const SketchDivider(seed: 5)],
             for (final m in members) _member(m),
           ]),
         ),
@@ -297,6 +336,13 @@ class _ContactsTabState extends State<ContactsTab> {
 /// owner): it must read as "admin", apart from the YOU tag's accent colour.
 const adminTagColor = Color(0xFF2E9E5B);
 
+/// The widest the admin's square of four action tiles grows.
+const adminSquareSize = 248.0;
+
+/// The avatar tags' type size: small enough to sit on a corner without
+/// covering the avatar.
+const avatarTagFontSize = 5.0;
+
 /// A small all-caps pixel tag on an avatar corner ("YOU", "ADMIN").
 class _Tag extends StatelessWidget {
   const _Tag(this.label, {super.key, required this.fill, required this.color});
@@ -307,12 +353,12 @@ class _Tag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1.5),
     decoration: sketchBox(
       rough: context.arcade.rough,
       fill: fill,
       border: Theme.of(context).colorScheme.outline,
-      width: 1.5,
+      width: 0.75,
       seed: sketchSeed('tag-$label'),
     ),
     child: Text(
@@ -321,8 +367,9 @@ class _Tag extends StatelessWidget {
         fontFamily: context.arcade.pixelHeadings ? pixelFont : bodyFont,
         fontFamilyFallback: bodyFontFallback,
         shadows: const <Shadow>[],
-        fontSize: 7,
+        fontSize: avatarTagFontSize,
         height: 1,
+        letterSpacing: 0.2,
         color: color,
       ),
     ),

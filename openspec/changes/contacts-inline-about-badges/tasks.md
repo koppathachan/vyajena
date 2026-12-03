@@ -26,3 +26,8 @@
 - [x] 4.1 Note the Contacts-row inline `about` and the YOU/ADMIN placement where the
   Contacts tab is documented; record the archive-fold with `app-shell` /
   `shell-nav-consistency` (tracker coordinates the "Contacts tab" collision).
+
+## 5. Owner demo feedback
+
+- [x] 5.1 Smaller YOU / ADMIN tags; admin actions as a 2×2 square of tiles; widget
+  test (`// spec: app-shell/contacts-tab`).

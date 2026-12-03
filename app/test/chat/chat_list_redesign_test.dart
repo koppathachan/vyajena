@@ -2,6 +2,7 @@
 // activity with the lobby not pinned, compact single-line rows, distinct group
 // and lobby avatars, and the DM subtitle rotation.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/chat/lobby_row.dart';
 import 'package:vyajena/chat/rotating_subtitle.dart';
@@ -74,13 +75,7 @@ void main() {
         dm(2, carol, at: _now - 100 * _hour, closed: true),
       ];
     await openHome(tester, core);
-    expect(titles(tester), [
-      'Bobby',
-      '#lobby',
-      'Weekend',
-      'Quiet',
-      'carol',
-    ]);
+    expect(titles(tester), ['Bobby', '#lobby', 'Weekend', 'Quiet', 'carol']);
   });
 
   // spec: app-shell/chats-list
@@ -122,7 +117,10 @@ void main() {
       find.descendant(of: weekend, matching: find.byIcon(Icons.groups)),
       findsOneWidget,
     );
-    expect(find.descendant(of: weekend, matching: find.text('W')), findsNothing);
+    expect(
+      find.descendant(of: weekend, matching: find.text('W')),
+      findsNothing,
+    );
     // The lobby: its own coral tile with a hash.
     final lobby = tester.widget<Container>(
       find.byKey(const Key('lobby-hash-tile')),
@@ -133,7 +131,10 @@ void main() {
       find.descendant(of: bobRow, matching: find.byType(GroupAvatar)),
       findsNothing,
     );
-    expect(find.descendant(of: bobRow, matching: find.text('B')), findsOneWidget);
+    expect(
+      find.descendant(of: bobRow, matching: find.text('B')),
+      findsOneWidget,
+    );
   });
 
   // spec: app-shell/chats-list
@@ -154,6 +155,36 @@ void main() {
       lessThan(52),
       reason: 'compact',
     );
+  });
+
+  // spec: app-shell/chats-list
+  testWidgets('a name too long for its share is shown whole on two lines, the '
+      'preview flowing on after it', (tester) async {
+    tester.view.physicalSize = const Size(600, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const name = 'Saturday morning hiking and breakfast crew';
+    final core = aliceInGroup()..groupChats = [group(100, name, at: _now)];
+    core.receive(bob, 'bring water', chatId: 100, emitEvent: false);
+    await openHome(tester, core);
+
+    final nameText = find.text(name);
+    expect(tester.widget<Text>(nameText).maxLines, 2);
+    expect(
+      tester.renderObject<RenderParagraph>(nameText).didExceedMaxLines,
+      isFalse,
+      reason: 'the whole name, not cut short',
+    );
+    final box = tester.getRect(nameText);
+    final lineHeight = tester
+        .renderObject<RenderParagraph>(nameText)
+        .getFullHeightForCaret(const TextPosition(offset: 0));
+    expect(box.height, greaterThan(lineHeight * 1.5), reason: 'two lines');
+    // The preview continues after the name's last line, not beside line one.
+    final preview = tester.getRect(
+      find.byKey(const ValueKey('chat-preview-100')),
+    );
+    expect(preview.center.dy, greaterThan(box.center.dy));
   });
 
   // spec: app-shell/chats-list
@@ -187,13 +218,13 @@ void main() {
     expect(about, findsNothing);
 
     // Then drifts to the about (italic) within the initial delay window...
-    final firstSwitch = await pumpUntil(tester, () => about.evaluate().isNotEmpty);
+    final firstSwitch = await pumpUntil(
+      tester,
+      () => about.evaluate().isNotEmpty,
+    );
     expect(about, findsOneWidget);
     expect(firstSwitch, lessThanOrEqualTo(rotateInitialDelay.max + rotateFade));
-    expect(
-      tester.widget<Text>(about).style?.fontStyle,
-      FontStyle.italic,
-    );
+    expect(tester.widget<Text>(about).style?.fontStyle, FontStyle.italic);
     await tester.pump(rotateFade * 2);
     expect(preview, findsNothing);
 

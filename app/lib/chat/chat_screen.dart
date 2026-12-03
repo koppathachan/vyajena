@@ -23,6 +23,7 @@ import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
 import '../app/moderation.dart';
 import '../app/connection_indicator.dart';
+import '../app/theme.dart';
 import '../shell/avatars.dart';
 import '../core/core_service.dart';
 import 'chat_model.dart';
@@ -86,6 +87,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scroll = ScrollController();
   final _list = GlobalKey();
   final Map<int, GlobalKey> _tiles = {};
+
   /// Deleted DM messages the user revealed, shown in place (message-deletion:
   /// Receiver may reveal in a DM).
   final Map<int, ChatMessage> _revealed = {};
@@ -835,55 +837,62 @@ class _ChatScreenState extends State<ChatScreen> {
                                     text: t,
                                   ),
                                   null => MessageTile(
-                                  key: ValueKey('message-${message.id}'),
-                                  message: message,
-                                  sender: _model.names.of(message.sender),
-                                  showSender: peer == null,
-                                  firstInRun: _startsRun(items, at, dividerBeforeId),
-                                  lastInRun: _endsRun(items, at, dividerBeforeId),
-                                  mentionLabel: _mentionLabel,
-                                  me: me,
-                                  replyTo: switch (message.reply) {
-                                    final ReplyQuote r => _model.names.of(r.to),
-                                    null => null,
-                                  },
-                                  core: widget.core,
-                                  onResendImage: () => _resendImage(message),
-                                  onResendAudio: () => _resendAudio(message),
-                                  onResendVideo: () => _resendVideo(message),
-                                  playback: _playback,
-                                  onReply: widget.core.removed.value
-                                      ? null
-                                      : () => _startReply(message),
-                                  onCopy: _copyText(message) != null
-                                      ? () => _copyMessage(message)
-                                      : null,
-                                  onForward: _forwardText(message) != null
-                                      ? () => _forwardMessage(message)
-                                      : null,
-                                  onDelete:
-                                      _canDelete(message, peer == null)
-                                      ? () => _deleteMessage(message)
-                                      : null,
-                                  onReport:
-                                      _canModerate(message)
-                                      ? () => _reportMessage(message)
-                                      : null,
-                                  onBlock:
-                                      _canModerate(message)
-                                      ? () => _blockUser(message.sender)
-                                      : null,
-                                  onReveal: message.body is ChatBody_Deleted
-                                      ? () => _reveal(message)
-                                      : null,
-                                  revealed: _revealed[message.id],
-                                  onQuoteTap: switch (message.reply) {
-                                    final ReplyQuote r => () => _openOriginal(
-                                      r,
+                                    key: ValueKey('message-${message.id}'),
+                                    message: message,
+                                    sender: _model.names.of(message.sender),
+                                    showSender: peer == null,
+                                    firstInRun: _startsRun(
+                                      items,
+                                      at,
+                                      dividerBeforeId,
                                     ),
-                                    null => null,
-                                  },
-                                ),
+                                    lastInRun: _endsRun(
+                                      items,
+                                      at,
+                                      dividerBeforeId,
+                                    ),
+                                    mentionLabel: _mentionLabel,
+                                    me: me,
+                                    replyTo: switch (message.reply) {
+                                      final ReplyQuote r => _model.names.of(
+                                        r.to,
+                                      ),
+                                      null => null,
+                                    },
+                                    core: widget.core,
+                                    onResendImage: () => _resendImage(message),
+                                    onResendAudio: () => _resendAudio(message),
+                                    onResendVideo: () => _resendVideo(message),
+                                    playback: _playback,
+                                    onReply: widget.core.removed.value
+                                        ? null
+                                        : () => _startReply(message),
+                                    onCopy: _copyText(message) != null
+                                        ? () => _copyMessage(message)
+                                        : null,
+                                    onForward: _forwardText(message) != null
+                                        ? () => _forwardMessage(message)
+                                        : null,
+                                    onDelete: _canDelete(message, peer == null)
+                                        ? () => _deleteMessage(message)
+                                        : null,
+                                    onReport: _canModerate(message)
+                                        ? () => _reportMessage(message)
+                                        : null,
+                                    onBlock: _canModerate(message)
+                                        ? () => _blockUser(message.sender)
+                                        : null,
+                                    onReveal: message.body is ChatBody_Deleted
+                                        ? () => _reveal(message)
+                                        : null,
+                                    revealed: _revealed[message.id],
+                                    onQuoteTap: switch (message.reply) {
+                                      final ReplyQuote r => () => _openOriginal(
+                                        r,
+                                      ),
+                                      null => null,
+                                    },
+                                  ),
                                 },
                               ),
                             ),
@@ -1123,7 +1132,9 @@ const titleFloorSize = 11.0;
 
 /// The conversation's title: [name] (capped at [titleMaxChars]) on at most two
 /// lines, in the app bar's own title style, shrunk one pixel at a time — but
-/// never below [titleFloorSize] — until it fits.
+/// never below [titleFloorSize] — until it fits. When the (wide) heading font
+/// cannot fit even at the floor, the narrower body font is tried the same way,
+/// so a name within the cap is shown whole; only past both does it ellipsise.
 class ShrinkingTitle extends StatelessWidget {
   const ShrinkingTitle(this.name, {super.key});
 
@@ -1140,10 +1151,12 @@ class ShrinkingTitle extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final start = base.fontSize ?? 20;
-        var size = start;
-        bool fits(double s) {
+        bool fits(TextStyle style, double s) {
           final painter = TextPainter(
-            text: TextSpan(text: capped, style: base.copyWith(fontSize: s)),
+            text: TextSpan(
+              text: capped,
+              style: style.copyWith(fontSize: s, height: 1.1),
+            ),
             textDirection: direction,
             textScaler: scaler,
             maxLines: 2,
@@ -1153,16 +1166,40 @@ class ShrinkingTitle extends StatelessWidget {
           return ok;
         }
 
-        while (size > titleFloorSize && !fits(size)) {
-          size -= 1;
+        // The largest size, from [start] down to the floor, at which [style]
+        // fits; null when it does not fit even at the floor.
+        double? fitting(TextStyle style) {
+          for (var s = start; s >= titleFloorSize; s -= 1) {
+            if (fits(style, s)) return s;
+          }
+          return null;
         }
-        size = size < titleFloorSize ? titleFloorSize : size;
+
+        // The narrow fallback keeps the heading's offset shadow, at half the
+        // offset so it does not smear the thinner letters.
+        final body = base.copyWith(
+          fontFamily: bodyFont,
+          fontFamilyFallback: bodyFontFallback,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0,
+          shadows: [
+            for (final s in base.shadows ?? const <Shadow>[])
+              Shadow(color: s.color, offset: s.offset / 2, blurRadius: 0),
+          ],
+        );
+        final heading = fitting(base);
+        final narrow = heading == null ? fitting(body) : null;
+        final style = switch ((heading, narrow)) {
+          (final double s, _) => base.copyWith(fontSize: s),
+          (_, final double s) => body.copyWith(fontSize: s),
+          _ => body.copyWith(fontSize: titleFloorSize),
+        };
         return Text(
           capped,
           key: const Key('conversation-title'),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: base.copyWith(fontSize: size, height: 1.1),
+          style: style.copyWith(height: 1.1),
         );
       },
     );

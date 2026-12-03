@@ -7,6 +7,7 @@ import 'package:vyajena/core/core_service.dart';
 import 'package:vyajena/shell/avatars.dart';
 
 import '../chat/dms_test.dart' show aliceInGroup;
+import '../chat/groups_test.dart' as g;
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
 
@@ -41,10 +42,7 @@ void main() {
       (tester.getCenter(name).dy - tester.getCenter(about).dy).abs(),
       lessThan(4),
     );
-    expect(
-      tester.getCenter(about).dx,
-      greaterThan(tester.getCenter(name).dx),
-    );
+    expect(tester.getCenter(about).dx, greaterThan(tester.getCenter(name).dx));
     final text = tester.widget<Text>(about);
     expect(text.maxLines, 1);
     expect(text.overflow, TextOverflow.ellipsis);
@@ -75,7 +73,10 @@ void main() {
     );
     final you = find.byKey(const ValueKey('you-alice'));
     final admin = find.byKey(const ValueKey('admin-badge-akhil'));
-    expect(find.descendant(of: you, matching: find.text('YOU')), findsOneWidget);
+    expect(
+      find.descendant(of: you, matching: find.text('YOU')),
+      findsOneWidget,
+    );
     expect(
       find.descendant(of: admin, matching: find.text('ADMIN')),
       findsOneWidget,
@@ -103,5 +104,55 @@ void main() {
     // Only the right rows carry a tag.
     expect(find.byKey(const ValueKey('you-bob')), findsNothing);
     expect(find.byKey(const ValueKey('admin-badge-bob')), findsNothing);
+
+    // Small: neither tag is as tall as half the avatar, nor wider than it.
+    for (final tag in [you, admin]) {
+      final size = tester.getSize(tag);
+      expect(size.height, lessThan(a.height / 2));
+      expect(size.width, lessThanOrEqualTo(a.width));
+    }
+  });
+
+  // spec: app-shell/contacts-tab
+  testWidgets('the admin\'s actions are a square of four square tiles, two by '
+      'two, above the members', (tester) async {
+    await openHome(tester, g.adminWithGroups());
+    await tap(tester, contactsTab);
+
+    const keys = [
+      'contacts-invite',
+      'contacts-invites',
+      'contacts-new-group',
+      'contacts-remove-user',
+    ];
+    // Each tile's untilted box (the tile itself is drawn a little askew).
+    Rect tile(String k) => tester.getRect(
+      find
+          .ancestor(of: find.byKey(Key(k)), matching: find.byType(AspectRatio))
+          .first,
+    );
+    final tiles = [for (final k in keys) tile(k)];
+    for (final t in tiles) {
+      expect(
+        t.width,
+        moreOrLessEquals(t.height, epsilon: 0.5),
+        reason: 'square',
+      );
+    }
+    // Two by two: Invite | Invites over New group | Remove a user.
+    expect(tiles[0].top, moreOrLessEquals(tiles[1].top, epsilon: 1));
+    expect(tiles[2].top, moreOrLessEquals(tiles[3].top, epsilon: 1));
+    expect(tiles[2].top, greaterThan(tiles[0].bottom));
+    expect(tiles[0].left, moreOrLessEquals(tiles[2].left, epsilon: 1));
+    expect(tiles[1].left, greaterThan(tiles[0].right));
+    final square = tiles.reduce((a, b) => a.expandToInclude(b));
+    expect(square.width, moreOrLessEquals(square.height, epsilon: 2));
+    // Above every member row.
+    expect(
+      square.bottom,
+      lessThan(tester.getRect(find.byKey(const ValueKey('contact-akhil'))).top),
+    );
+    expect(find.text('Invite a user'), findsOneWidget);
+    expect(find.text('Remove a user'), findsOneWidget);
   });
 }

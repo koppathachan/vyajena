@@ -2,7 +2,9 @@
 // bar title wraps to at most two lines, shrinks only to a readable floor, caps
 // and ellipsises an over-long name, and there is no members/presence subtitle.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vyajena/app/theme.dart';
 import 'package:vyajena/chat/chat_screen.dart';
 import 'package:vyajena/core/core_service.dart';
 
@@ -76,6 +78,60 @@ void main() {
     expect(name.startsWith(text.data!.substring(0, titleMaxChars - 1)), isTrue);
     expect(sizeOf(tester), greaterThanOrEqualTo(titleFloorSize));
     expect(find.byKey(const Key('conversation-subtitle')), findsNothing);
+  });
+
+  // spec: app-shell/conversation-screen
+  testWidgets('a name within the cap that the wide heading font cannot fit at '
+      'the floor switches to the body font and is shown whole', (tester) async {
+    const name = 'Saturday morning hiking and breakfast crew';
+    // A heading font wider per letter than the body (as the pixel font is):
+    // at the floor it needs three lines in this width; the body needs two.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 260,
+            child: DefaultTextStyle(
+              style: TextStyle(
+                fontFamily: pixelFont,
+                fontSize: 20,
+                letterSpacing: 4,
+              ),
+              child: ShrinkingTitle(name),
+            ),
+          ),
+        ),
+      ),
+    );
+    final text = tester.widget<Text>(title());
+    expect(text.data, name, reason: 'not cut short');
+    expect(text.style!.fontFamily, bodyFont);
+    expect(text.style!.fontSize, greaterThanOrEqualTo(titleFloorSize));
+    expect(
+      tester.renderObject<RenderParagraph>(title()).didExceedMaxLines,
+      isFalse,
+      reason: 'the whole name fits on two lines, no ellipsis',
+    );
+  });
+
+  // spec: app-shell/conversation-screen
+  testWidgets('a name that fits keeps the heading font', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 400,
+            child: DefaultTextStyle(
+              style: TextStyle(fontFamily: pixelFont, fontSize: 20),
+              child: ShrinkingTitle('Weekend'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final style = tester.widget<Text>(title()).style!;
+    expect(style.fontFamily, pixelFont);
+    expect(style.fontSize, 20);
   });
 
   // spec: app-shell/conversation-screen
