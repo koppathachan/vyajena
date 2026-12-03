@@ -6,6 +6,12 @@
 // once its bubble was on screen while the app is in the foreground, or
 // when the badge takes the user to it. Tapping a reply's quote scrolls to
 // the original when it is among the loaded messages.
+//
+// app-shell: Conversation screen; Conversation day separators (changes
+// `conversation-title-shrink`, `conversation-day-separators`). The app bar
+// shows the avatar and a title alone — two lines at most, shrinking to a
+// readable floor, a very long name capped — and no members/presence subtitle;
+// a centered day header sits between messages when the calendar day changes.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -703,19 +709,11 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  /// The app bar's second line: the peer's username in a DM, else how many
-  /// members the group has (app-shell: Conversation screen).
-  String _subtitle(UserRef? peer) {
-    if (peer != null) return peer.username;
-    final n = _model.memberUsers.length;
-    return n == 0 ? '' : (n == 1 ? '1 member' : '$n members');
-  }
-
-  /// Back (the route's own), the avatar, the title with its subtitle, the
-  /// connection indicator and the screen's [actions].
+  /// Back (the route's own), the avatar, the title, the connection indicator
+  /// and the screen's [actions]. No subtitle: the member and device details
+  /// live on the member profile (app-shell: Conversation screen).
   AppBar _appBar({
     required String title,
-    required String subtitle,
     required Widget avatar,
     required List<Widget> actions,
   }) => AppBar(
@@ -724,22 +722,7 @@ class _ChatScreenState extends State<ChatScreen> {
       children: [
         avatar,
         const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              if (subtitle.isNotEmpty)
-                Text(
-                  subtitle,
-                  key: const Key('conversation-subtitle'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-            ],
-          ),
-        ),
+        Expanded(child: ShrinkingTitle(title)),
       ],
     ),
     actions: [
@@ -786,7 +769,6 @@ class _ChatScreenState extends State<ChatScreen> {
       return Scaffold(
         appBar: _appBar(
           title: peer == null ? _model.title : peerName,
-          subtitle: _subtitle(peer),
           // manual-presence: Presence indicator on avatars. A DM header shows
           // the peer's presence dot; the lobby and named groups show none.
           avatar: PresenceAvatar(
@@ -1127,6 +1109,62 @@ class ChatMenu extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// The longest name the conversation title shows; a longer one is cut here and
+/// ends in an ellipsis (app-shell: Conversation screen).
+const titleMaxChars = 44;
+
+/// The smallest the conversation title shrinks to: below this it stops
+/// shrinking and ellipsises instead.
+const titleFloorSize = 11.0;
+
+/// The conversation's title: [name] (capped at [titleMaxChars]) on at most two
+/// lines, in the app bar's own title style, shrunk one pixel at a time — but
+/// never below [titleFloorSize] — until it fits.
+class ShrinkingTitle extends StatelessWidget {
+  const ShrinkingTitle(this.name, {super.key});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final capped = name.characters.length > titleMaxChars
+        ? '${name.characters.take(titleMaxChars - 1)}…'
+        : name;
+    final base = DefaultTextStyle.of(context).style;
+    final direction = Directionality.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final start = base.fontSize ?? 20;
+        var size = start;
+        bool fits(double s) {
+          final painter = TextPainter(
+            text: TextSpan(text: capped, style: base.copyWith(fontSize: s)),
+            textDirection: direction,
+            textScaler: scaler,
+            maxLines: 2,
+          )..layout(maxWidth: box.maxWidth);
+          final ok = !painter.didExceedMaxLines;
+          painter.dispose();
+          return ok;
+        }
+
+        while (size > titleFloorSize && !fits(size)) {
+          size -= 1;
+        }
+        size = size < titleFloorSize ? titleFloorSize : size;
+        return Text(
+          capped,
+          key: const Key('conversation-title'),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: base.copyWith(fontSize: size, height: 1.1),
+        );
+      },
     );
   }
 }

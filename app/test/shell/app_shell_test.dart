@@ -235,13 +235,15 @@ void main() {
     expect(find.text('in the group'), findsOneWidget);
     expect(find.text('akhil'), findsOneWidget);
     expect(find.byKey(const Key('conversation-avatar')), findsOneWidget);
-    expect(find.byKey(const Key('conversation-subtitle')), findsOneWidget);
+    // conversation-title-shrink: the title stands alone, no subtitle.
+    expect(find.byKey(const Key('conversation-subtitle')), findsNothing);
+    expect(find.text('Weekend'), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
     await tap(tester, find.byKey(const ValueKey('chat-1')));
     expect(find.text('in the dm'), findsOneWidget);
     expect(find.text('Bobby (bob)'), findsNothing);
-    expect(find.text('bob'), findsOneWidget); // the app bar subtitle only
+    expect(find.text('bob'), findsNothing); // no username subtitle
   });
 
   // spec: app-shell/conversation-screen
