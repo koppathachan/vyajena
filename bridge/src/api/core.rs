@@ -104,6 +104,7 @@ impl Core {
     /// clock). Not exposed to Dart.
     #[flutter_rust_bridge::frb(ignore)]
     pub async fn open_with(config: ClientConfig) -> Result<Core, CoreError> {
+        crate::logging::install();
         let mut client = forward(Client::open(config).await)?;
         let events = client.take_events();
         Ok(Core {

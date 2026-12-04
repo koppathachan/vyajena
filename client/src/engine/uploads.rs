@@ -34,13 +34,21 @@ use crate::store::{Store, StoredMessage};
 /// (client-runtime: Media the server will not store fails promptly).
 pub(super) const MAX_BLOB_UNAVAILABLE_RETRIES: u32 = 10;
 
+/// The most consecutive `RESOURCE_EXHAUSTED` answers from `UploadBlob` (the blob
+/// store is full, too many uploads from this device or at once) tolerated before
+/// an upload fails with the server's reason (client-runtime: Refused uploads fail
+/// promptly; change `fix-device-send-wedge`). A passing burst is ridden out; a
+/// full store is not left a 7-day hourglass.
+pub(super) const MAX_BLOB_EXHAUSTED_RETRIES: u32 = 10;
+
 /// Where one queued image's upload stands.
 pub(super) enum Upload {
     /// A task is uploading it. `unavailable` is the count of consecutive
-    /// `UNAVAILABLE` answers that led here, carried across retries.
+    /// `UNAVAILABLE` or `RESOURCE_EXHAUSTED` answers that led here, carried
+    /// across retries.
     Running { unavailable: u32 },
     /// It failed in a way that may pass: try again then. `unavailable` is the
-    /// running count of consecutive `UNAVAILABLE` answers.
+    /// running count of consecutive bounded refusals.
     RetryAt { at: Instant, unavailable: u32 },
 }
 
@@ -56,6 +64,9 @@ pub(crate) enum Outcome {
     /// away). Retry a bounded number of times, then fail; the string is the noun
     /// ("picture" / "voice message") for the failure reason.
     Unavailable(String),
+    /// The server answered `RESOURCE_EXHAUSTED`: retry a bounded number of
+    /// times, then fail with this reason.
+    Exhausted(String),
     /// It will never work: the message fails with this reason.
     Fail(String),
 }
@@ -80,11 +91,15 @@ impl Noun {
 
 /// Whether a status from `UploadBlob` is one a retry can fix.
 fn classify(status: &tonic::Status, noun: Noun) -> Outcome {
-    use tonic::Code::{AlreadyExists, InvalidArgument, NotFound, PermissionDenied, Unavailable};
+    use tonic::Code::{
+        AlreadyExists, DataLoss, FailedPrecondition, InvalidArgument, NotFound, OutOfRange,
+        PermissionDenied, ResourceExhausted, Unavailable, Unimplemented,
+    };
     match status.code() {
-        // Not a member of the group, a blob the server will not take: no retry
-        // changes that.
-        PermissionDenied | InvalidArgument | AlreadyExists | NotFound => Outcome::Fail(format!(
+        // Not a member of the group, a blob the server will not take, a server
+        // that cannot store it: no retry changes that.
+        PermissionDenied | InvalidArgument | AlreadyExists | NotFound | FailedPrecondition
+        | OutOfRange | Unimplemented | DataLoss => Outcome::Fail(format!(
             "the server refused the {} ({})",
             noun.text(),
             status.message()
@@ -93,6 +108,13 @@ fn classify(status: &tonic::Status, noun: Noun) -> Outcome {
         // drive is away. Retry a bounded number of times, then fail, so a server
         // that stores no media surfaces an error instead of hanging forever.
         Unavailable => Outcome::Unavailable(noun.text().to_owned()),
+        // The blob store is full, or too many uploads: may pass, so retry a
+        // bounded number of times, then fail with the server's words.
+        ResourceExhausted => Outcome::Exhausted(format!(
+            "the server refused the {} ({})",
+            noun.text(),
+            status.message()
+        )),
         // Unauthenticated (the session ran out), a timeout: wait and retry.
         code => Outcome::Retry(format!("{code}: {}", status.message())),
     }
@@ -233,6 +255,23 @@ impl Engine {
                         count,
                         "the server is UNAVAILABLE for this blob; will try again"
                     );
+                    self.uploads.insert(
+                        id,
+                        Upload::RetryAt {
+                            at: Instant::now() + UPLOAD_RETRY_DELAY,
+                            unavailable: count,
+                        },
+                    );
+                }
+            }
+            Outcome::Exhausted(reason) => {
+                let count = unavailable + 1;
+                if count >= MAX_BLOB_EXHAUSTED_RETRIES {
+                    tracing::warn!(id = id.0, %reason, "a blob upload gave up after RESOURCE_EXHAUSTED");
+                    self.uploads.remove(&id);
+                    self.fail(id, &reason)?;
+                } else {
+                    tracing::info!(id = id.0, count, %reason, "a blob upload was refused for now; will try again");
                     self.uploads.insert(
                         id,
                         Upload::RetryAt {

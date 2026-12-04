@@ -189,9 +189,20 @@ impl Engine {
                         held.insert(message.chat);
                         continue;
                     }
-                    match self.encrypt(&message, &group_id, epoch)? {
-                        Some(ciphertext) => (epoch, ciphertext),
-                        None => continue,
+                    // client-runtime: Send status. A group this device cannot
+                    // encrypt in holds only its own chat; the others go on.
+                    match self.encrypt(&message, &group_id, epoch) {
+                        Ok(Some(ciphertext)) => (epoch, ciphertext),
+                        Ok(None) => continue,
+                        Err(EngineError::Mls(error)) => {
+                            held.insert(message.chat);
+                            self.mark_wedged(
+                                &group_id,
+                                format!("cannot encrypt at epoch {epoch}: {error}"),
+                            );
+                            continue;
+                        }
+                        Err(other) => return Err(other),
                     }
                 }
             };
@@ -227,12 +238,21 @@ impl Engine {
             let Some(row) = self.store().group()? else {
                 return Ok(None);
             };
-            return Ok(row.stalled.is_none().then_some(row.group_id));
+            // A wedged group waits for its re-add (group-membership: Orphaned
+            // device self-recovery).
+            return Ok(
+                (row.stalled.is_none() && !self.wedged.contains_key(&row.group_id))
+                    .then_some(row.group_id),
+            );
         }
         let Some(dm) = self.store().dm_by_chat(chat)? else {
             return Ok(None);
         };
-        if !dm.joined || dm.closed_at.is_some() || dm.state.stalled.is_some() {
+        if !dm.joined
+            || dm.closed_at.is_some()
+            || dm.state.stalled.is_some()
+            || self.wedged.contains_key(&dm.group_id)
+        {
             return Ok(None);
         }
         if dm.named {
