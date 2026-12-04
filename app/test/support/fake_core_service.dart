@@ -401,7 +401,15 @@ class FakeCoreService extends CoreService {
   }
 
   @override
-  Future<void> revokeDevice(String device) async => calls.add('revokeDevice');
+  Future<void> revokeDevice(String device) async {
+    _call('revokeDevice', device);
+    // The revoked device leaves the group, so a later [members] no longer
+    // lists it (so a screen that reloads sees it gone).
+    memberDevices = [
+      for (final m in memberDevices)
+        if (m.device != device) m,
+    ];
+  }
 
   @override
   Future<void> setPushToken(PushPlatform platform, String token) async =>
