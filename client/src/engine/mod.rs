@@ -32,6 +32,7 @@
 //! it commits (client-runtime: Local message store). Commits and Welcomes are
 //! checked with [`crate::mls::verify`] first.
 
+mod guard;
 mod jobs;
 mod outbox;
 mod uploads;
@@ -69,6 +70,7 @@ use crate::pb::envelope::Kind;
 use crate::pb::server_frame::Frame as In;
 use crate::store::{AccountRow, OutgoingCommitRow, PinOutcome, Store, StoreError};
 
+pub(crate) use guard::EngineGuard;
 pub(crate) use jobs::Job;
 
 /// How often the engine looks at its timers. Deadlines are read from the
@@ -86,6 +88,20 @@ pub(crate) const JOB_QUIET: Duration = Duration::from_millis(100);
 /// How often a device retries adding a device it linked that has not
 /// uploaded KeyPackages yet.
 pub(crate) const PENDING_LINK_POLL: Duration = Duration::from_secs(1);
+
+/// group-membership: Orphaned device self-recovery. How long a device behind
+/// the epoch the server named in `STALE_EPOCH` stays idle, with no frame
+/// received, before the group counts as wedged (change `fix-device-send-wedge`).
+pub(crate) const WEDGE_GRACE: Duration = Duration::from_secs(5);
+
+/// client-runtime: No commit is skipped. How many times the core tries to apply
+/// the same envelope (or merge its own accepted commit) before it stalls the
+/// group and recovers it with a re-add.
+pub(crate) const MAX_COMMIT_APPLY_FAILURES: u32 = 3;
+
+/// Why a DM is stalled after the server removed this device for inactivity: the
+/// server's automatic re-add brings it back, so it is not a wedge.
+pub(crate) const STALLED_INACTIVE: &str = "removed for inactivity";
 
 /// The longest a TCP + TLS + HTTP/2 connect may take.
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -105,6 +121,9 @@ pub(crate) enum Command {
     /// The network is back: skip the current backoff wait if disconnected
     /// (client-runtime: Connection lifecycle, `reconnect_now`).
     ReconnectNow,
+    /// app-ui: Out-of-sync re-sync affordance. The user asked to re-sync: ask
+    /// again to be re-added to every wedged group.
+    Resync,
     /// manual-presence: Setting your status. The user set their own manual flag;
     /// persist it and send it to the server (now if connected, else on the next
     /// connect).
@@ -162,6 +181,9 @@ struct InFlight {
     /// `Accepted` arrived with this `server_seq`; merged once the held
     /// envelopes below it are read.
     accepted: Option<u64>,
+    /// How many times merging it after `Accepted` failed (client-runtime: No
+    /// commit is skipped).
+    merge_failures: u32,
 }
 
 /// Why the engine loop stopped processing a frame or job.
@@ -250,6 +272,14 @@ pub(crate) struct Engine {
     /// link, so a restart re-asks (group-membership: Orphaned device
     /// self-recovery, "Restart does not dead-end a stale group").
     wedged_readd_asked: std::collections::BTreeSet<Vec<u8>>,
+    /// Groups this device cannot follow until it is re-added, with why
+    /// (group-membership: Orphaned device self-recovery, every group kind): an
+    /// application message at another epoch, an encrypt failure, or behind the
+    /// server's epoch while idle. Cleared when it joins the group again.
+    wedged: BTreeMap<Vec<u8>, String>,
+    /// Failed attempts to process an envelope, by group and `server_seq`
+    /// (client-runtime: No commit is skipped).
+    apply_failures: BTreeMap<(Vec<u8>, u64), u32>,
 }
 
 fn random_msg_id() -> Result<[u8; 16], MlsError> {
@@ -376,6 +406,8 @@ impl Engine {
             out_of_sync: std::collections::BTreeSet::new(),
             out_of_sync_msgs: std::collections::BTreeSet::new(),
             wedged_readd_asked: std::collections::BTreeSet::new(),
+            wedged: BTreeMap::new(),
+            apply_failures: BTreeMap::new(),
         };
         if let Some(row) = engine.shared.store.outgoing_commit()? {
             let group_id = pb::Envelope::decode(row.envelope.as_slice())
@@ -397,6 +429,7 @@ impl Engine {
                             group_id,
                             sent: false,
                             accepted: None,
+                            merge_failures: 0,
                         });
                     }
                     // An unrecognised record must never be reinterpreted as a
@@ -604,6 +637,11 @@ impl Engine {
                         }
                     }
                     Some(Command::ReconnectNow) => self.reconnect_now(),
+                    Some(Command::Resync) => {
+                        if let Err(error) = self.resync() {
+                            self.on_error(error);
+                        }
+                    }
                     Some(Command::SetPresence(status)) => {
                         if let Err(error) = self.on_set_presence(status).await {
                             self.on_error(error);
@@ -624,7 +662,9 @@ impl Engine {
                 () = tokio::time::sleep_until(reconnect_at), if waiting_to_connect => {}
             }
         }
-        self.link = None;
+        if self.link.take().is_some() {
+            self.touch_connect();
+        }
         *self.shared.session.lock() = None;
         self.emit(Event::Connection(ConnectionState::Disconnected));
     }
@@ -653,6 +693,7 @@ impl Engine {
                 self.quiet_since = Instant::now();
                 self.last_rotation_check = None;
                 tracing::info!("connected");
+                self.touch_connect();
                 self.emit(Event::Connection(ConnectionState::Connected));
                 self.save_resume().await;
                 self.retry_uploads_now();
@@ -840,10 +881,20 @@ impl Engine {
         })
     }
 
+    /// activity-pet: the device's idle age counts from its last connect, the
+    /// same clock as the server's inactivity removal; bumped on connect and
+    /// when a link ends.
+    fn touch_connect(&self) {
+        if let Err(error) = self.store().touch_pet_connect(crate::pet::ms(self.now())) {
+            tracing::debug!(%error, "could not record the connect time");
+        }
+    }
+
     fn drop_link(&mut self, why: &str) {
         if self.link.take().is_none() {
             return;
         }
+        self.touch_connect();
         tracing::info!(why, "disconnected; reconnecting");
         *self.shared.session.lock() = None;
         // Held envelopes were not acked (acks are cumulative and stop before
@@ -1045,58 +1096,123 @@ impl Engine {
         Ok(())
     }
 
-    /// group-membership: Orphaned device self-recovery. When this device still
-    /// holds the main group but has caught up on its stream (idle, backlog
-    /// drained) and was told it is out of the group for inactivity, an own
-    /// message held behind the epoch will never send on its own: the
-    /// epoch-advancing commit will not reach a non-member. The core then
-    /// self-requests re-add (bounded by the per-device daily limit, even though
-    /// it still holds group state) and surfaces the chat as out of sync so a
-    /// held send is never a silent indefinite hourglass (app-ui: Out-of-sync
-    /// re-sync affordance).
+    /// group-membership: Orphaned device self-recovery, in every group kind
+    /// (change `fix-device-send-wedge`). Once caught up (idle: link up, no own
+    /// commit in flight, nothing held), each group this device cannot follow is
+    /// surfaced and recovered: its chat and the own messages held in it are
+    /// reported out of sync once, and the core asks to be re-added to that group
+    /// once per connection (bounded by the server's daily limit), even though it
+    /// still holds the group's state. Its other chats and jobs go on.
     fn check_wedged(&mut self) -> Result<(), EngineError> {
-        // Idle means the link is up, no own commit is in flight and no
-        // envelopes are held: the catch-up backlog has drained, so a device
-        // merely transiently behind has already applied the commit.
         if !self.idle() {
             return Ok(());
         }
-        let Some(row) = self.store().group()? else {
-            return Ok(());
-        };
-        let group_id = row.group_id;
-        if row.stalled.is_some() || !self.removed_inactive.contains(&group_id) {
-            return Ok(());
+        // Behind the epoch the server named, and nothing has arrived for a
+        // while: the commit that would move it on is not coming.
+        if self.quiet_since.elapsed() >= WEDGE_GRACE {
+            let behind: Vec<(Vec<u8>, u64, u64)> = self
+                .server_epochs
+                .iter()
+                .filter(|(group_id, _)| !self.wedged.contains_key(*group_id))
+                .filter_map(|(group_id, hint)| {
+                    let epoch = self.group_ref(group_id)?.epoch().as_u64();
+                    (epoch < *hint).then(|| (group_id.clone(), epoch, *hint))
+                })
+                .collect();
+            for (group_id, epoch, hint) in behind {
+                self.mark_wedged(
+                    &group_id,
+                    format!("behind the group: at epoch {epoch}, the server is at {hint}"),
+                );
+            }
         }
-        // Nothing is silently stuck unless an own message is held in the main
-        // chat (not one already in flight).
+        for (group_id, reason) in self.wedged_groups()? {
+            self.surface_wedged(&group_id, &reason)?;
+        }
+        Ok(())
+    }
+
+    /// Every group this device holds but cannot follow, with why: the sticky
+    /// wedges, groups stalled on a refused or unappliable commit (not on an
+    /// inactivity removal, which the server's automatic re-add handles), and the
+    /// lobby after an inactivity removal while an own message waits there.
+    fn wedged_groups(&self) -> Result<Vec<(Vec<u8>, String)>, EngineError> {
+        let mut groups: BTreeMap<Vec<u8>, String> = self.wedged.clone();
+        if let Some(row) = self.store().group()? {
+            match row.stalled {
+                Some(why) => {
+                    groups.entry(row.group_id).or_insert(why);
+                }
+                None if self.removed_inactive.contains(&row.group_id) => {
+                    let held = self.store().outgoing_in_flight()?.into_iter().any(|m| {
+                        m.chat == crate::store::MAIN_CHAT
+                            && !self.apps_in_flight.contains_key(&m.msg_id)
+                    });
+                    if held {
+                        groups
+                            .entry(row.group_id)
+                            .or_insert_with(|| "behind epoch".into());
+                    }
+                }
+                None => {}
+            }
+        }
+        for dm in self.store().dms()? {
+            if let Some(why) = dm.state.stalled
+                && dm.joined
+                && dm.closed_at.is_none()
+                && why != STALLED_INACTIVE
+            {
+                groups.entry(dm.group_id).or_insert(why);
+            }
+        }
+        Ok(groups.into_iter().collect())
+    }
+
+    /// Records that this device cannot follow `group_id` until re-added.
+    pub(super) fn mark_wedged(&mut self, group_id: &[u8], reason: String) {
+        if self.wedged.contains_key(group_id) {
+            return;
+        }
+        tracing::warn!(reason = %reason, "this device cannot follow a group; it will ask to be re-added");
+        self.wedged.insert(group_id.to_vec(), reason);
+    }
+
+    /// Reports wedged `group_id`'s chat and held messages out of sync (once
+    /// each) and asks to be re-added to it (once per connection).
+    fn surface_wedged(&mut self, group_id: &[u8], reason: &str) -> Result<(), EngineError> {
+        let is_main = self.store().is_main(group_id)?;
+        let chat = if is_main {
+            crate::store::MAIN_CHAT
+        } else {
+            self.store().chat_of(group_id)?
+        };
+        if self.wedged_readd_asked.insert(group_id.to_vec()) {
+            tracing::info!(reason, "wedged behind a group; asking to be re-added");
+            self.push_job(Job::RequestReadd {
+                refused_seq: 0,
+                reason: reason.to_owned(),
+                wedged: true,
+                group_id: if is_main {
+                    Vec::new()
+                } else {
+                    group_id.to_vec()
+                },
+            });
+        }
+        if self.out_of_sync.insert(group_id.to_vec()) {
+            self.emit(Event::OutOfSync {
+                chat: crate::events::ChatId(chat),
+            });
+        }
+        // Each held message once, including one typed after the banner showed.
         let held: Vec<MessageId> = self
             .store()
             .outgoing_in_flight()?
             .into_iter()
-            .filter(|m| m.chat == crate::store::MAIN_CHAT)
-            .filter(|m| !self.apps_in_flight.contains_key(&m.msg_id))
+            .filter(|m| m.chat == chat && !self.apps_in_flight.contains_key(&m.msg_id))
             .map(|m| m.id)
             .collect();
-        if held.is_empty() {
-            return Ok(());
-        }
-        if self.wedged_readd_asked.insert(group_id.clone()) {
-            tracing::info!("wedged behind the group epoch; asking to be re-added");
-            self.push_job(Job::RequestReadd {
-                refused_seq: 0,
-                reason: "behind epoch".into(),
-                wedged: true,
-                group_id: Vec::new(),
-            });
-        }
-        if self.out_of_sync.insert(group_id) {
-            self.emit(Event::OutOfSync {
-                chat: crate::events::ChatId(crate::store::MAIN_CHAT),
-            });
-        }
-        // Mark each held message out of sync once — including one typed after
-        // the banner first showed — without re-emitting every tick.
         for id in held {
             if self.out_of_sync_msgs.insert(id) {
                 self.emit(Event::SendStatus {
@@ -1106,6 +1222,41 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// app-ui: Out-of-sync re-sync affordance. Asks again to be re-added to
+    /// every wedged group; with none, to the lobby, as before.
+    fn resync(&mut self) -> Result<(), EngineError> {
+        let groups = self.wedged_groups()?;
+        if groups.is_empty() {
+            self.push_job(Job::RequestReadd {
+                refused_seq: 0,
+                reason: "re-sync".into(),
+                wedged: true,
+                group_id: Vec::new(),
+            });
+            return Ok(());
+        }
+        for (group_id, _) in groups {
+            self.wedged_readd_asked.remove(&group_id);
+        }
+        // The next idle tick asks for each of them.
+        Ok(())
+    }
+
+    /// This device joined `group_id` again from a Welcome: whatever wedged it
+    /// is over. Returns whether it was out of sync.
+    fn rejoined(&mut self, group_id: &[u8]) -> bool {
+        self.wedged.remove(group_id);
+        self.server_epochs.remove(group_id);
+        self.removed_inactive.remove(group_id);
+        self.wedged_readd_asked.remove(group_id);
+        self.apply_failures.retain(|(g, _), _| g != group_id);
+        let was = self.out_of_sync.remove(group_id);
+        if was {
+            self.out_of_sync_msgs.clear();
+        }
+        was
     }
 
     /// Connected, nothing in flight, nothing deferred.
@@ -1124,6 +1275,7 @@ impl Engine {
         // (group-membership: Orphaned device self-recovery).
         self.server_epochs.iter().all(|(group_id, hint)| {
             self.removed_inactive.contains(group_id)
+                || self.wedged.contains_key(group_id)
                 || self
                     .group_ref(group_id)
                     .is_none_or(|g| g.epoch().as_u64() >= *hint)
@@ -1189,7 +1341,7 @@ impl Engine {
                 if let Some(dm) = self.store().dm_by_group(&notice.group_id)? {
                     if dm.joined && dm.closed_at.is_none() {
                         self.store()
-                            .set_stalled_in(&dm.group_id, "removed for inactivity")?;
+                            .set_stalled_in(&dm.group_id, STALLED_INACTIVE)?;
                     }
                     return Ok(());
                 }
@@ -1205,6 +1357,20 @@ impl Engine {
                 // inactivity: it is wedged behind the epoch. Remember so the
                 // wedge check can self-request re-add and surface out of sync.
                 self.removed_inactive.insert(row.group_id);
+                // activity-pet: The pet can die and be chosen again. The
+                // removal of the main group for inactivity kills the pet.
+                let now_ms = crate::pet::ms(self.now());
+                let missed_ms = notice.missed_since.as_ref().map_or(now_ms, |at| {
+                    crate::pet::ms(crate::identity::certificate::from_timestamp(at))
+                });
+                if let Err(error) = crate::pet::record_inactivity_death(
+                    self.store(),
+                    &self.user().to_string(),
+                    missed_ms,
+                    now_ms,
+                ) {
+                    tracing::warn!(%error, "could not record the pet's death");
+                }
                 if let Some(at) = notice.missed_since.as_ref() {
                     self.emit(Event::RemovedForInactivity {
                         missed_since: crate::identity::certificate::from_timestamp(at),
@@ -1402,7 +1568,51 @@ impl Engine {
         self.ack(&notice.group_id, 0).await
     }
 
+    /// One envelope from the stream, in order. If it cannot be processed (a
+    /// store error, a failed merge), nothing after it is processed or acked: the
+    /// link drops and the server delivers it again. After
+    /// [`MAX_COMMIT_APPLY_FAILURES`] tries the group is stalled with the reason,
+    /// which surfaces it and starts its re-add (client-runtime: No commit is
+    /// skipped).
     async fn on_envelope(&mut self, envelope: pb::Envelope) -> Result<(), EngineError> {
+        let key = (envelope.group_id.clone(), envelope.server_seq);
+        let kind = Kind::try_from(envelope.kind).unwrap_or(Kind::Unspecified);
+        let error = match self.on_envelope_inner(envelope).await {
+            Ok(()) => {
+                self.apply_failures.remove(&key);
+                return Ok(());
+            }
+            Err(EngineError::LinkLost) => return Err(EngineError::LinkLost),
+            Err(error) => error,
+        };
+        let failures = self.apply_failures.entry(key.clone()).or_default();
+        *failures += 1;
+        let failures = *failures;
+        let (group_id, server_seq) = key;
+        tracing::warn!(
+            server_seq,
+            failures,
+            kind = kind.as_str_name(),
+            %error,
+            "an envelope could not be processed; it will be delivered again"
+        );
+        if failures < MAX_COMMIT_APPLY_FAILURES {
+            return Err(EngineError::LinkLost);
+        }
+        self.apply_failures.remove(&(group_id.clone(), server_seq));
+        let reason = format!("could not apply an update: {error}");
+        if kind == Kind::Welcome {
+            return self.refuse_welcome(&group_id, server_seq, reason).await;
+        }
+        let stub = pb::Envelope {
+            group_id,
+            server_seq,
+            ..Default::default()
+        };
+        self.stall(&stub, reason).await
+    }
+
+    async fn on_envelope_inner(&mut self, envelope: pb::Envelope) -> Result<(), EngineError> {
         let kind = Kind::try_from(envelope.kind).unwrap_or(Kind::Unspecified);
         let waiting = self.inflight.as_ref().is_some_and(|f| f.accepted.is_none());
         let held = !self.deferred.is_empty() && !self.draining;
@@ -1738,6 +1948,12 @@ impl Engine {
         let Some(group) = group_in(&mut self.group, &mut self.dms, &envelope.group_id) else {
             return self.ack(&envelope.group_id, seq).await;
         };
+        // group-membership: Orphaned device self-recovery. Delivery is in order
+        // and the server sequences a message only in the group's current epoch,
+        // so a message at another epoch means this device missed a commit (or
+        // forked): it cannot follow this group until re-added.
+        let local_epoch = group.epoch().as_u64();
+        let wrong_epoch = envelope.epoch != local_epoch;
         let admin = mls_group::admin_user_id(group.extensions());
         let result = store.transaction(|| -> Result<_, EngineError> {
             let received = crate::messaging::receive_application(
@@ -1758,6 +1974,15 @@ impl Engine {
                 return Err(error);
             }
         };
+        if wrong_epoch {
+            self.mark_wedged(
+                &envelope.group_id,
+                format!(
+                    "a message at epoch {} while this device is at {local_epoch}",
+                    envelope.epoch
+                ),
+            );
+        }
         self.emit_received(received);
         self.ack(&envelope.group_id, seq).await
     }
@@ -1888,10 +2113,8 @@ impl Engine {
                 // Re-synced: the wedge is cleared (group-membership: Orphaned
                 // device self-recovery). The held messages flush in the new
                 // epoch and go to accepted.
-                self.removed_inactive.remove(envelope.group_id.as_slice());
-                self.out_of_sync.remove(envelope.group_id.as_slice());
+                self.rejoined(&envelope.group_id);
                 self.out_of_sync_msgs.clear();
-                self.wedged_readd_asked.remove(envelope.group_id.as_slice());
             }
             Err(error) => {
                 self.reload_group()?;
@@ -1951,6 +2174,9 @@ impl Engine {
             "joined a DM"
         );
         self.dms.insert(group.group_id().as_slice().to_vec(), group);
+        if self.rejoined(&envelope.group_id) {
+            self.emit(Event::Rejoined);
+        }
         for (user, _) in repinned {
             self.identity_key_changed(user);
         }
@@ -1992,6 +2218,9 @@ impl Engine {
             "joined a named group"
         );
         self.dms.insert(group.group_id().as_slice().to_vec(), group);
+        if self.rejoined(&envelope.group_id) {
+            self.emit(Event::Rejoined);
+        }
         for (user, _) in repinned {
             self.identity_key_changed(user);
         }
@@ -2189,6 +2418,7 @@ impl Engine {
             group_id,
             sent: false,
             accepted: None,
+            merge_failures: 0,
         });
         self.resend_inflight().await
     }
@@ -2321,8 +2551,30 @@ impl Engine {
         let (review, automatic) = match merged {
             Ok(merged) => merged,
             Err(error) => {
+                // client-runtime: No commit is skipped. The server has this
+                // commit: dropping it would leave this device a commit behind
+                // with a pending commit that blocks every send in the group.
                 self.reload_group_in(&group_id)?;
-                inflight.job.fail(ClientError::from(error));
+                let mut inflight = inflight;
+                inflight.merge_failures += 1;
+                tracing::warn!(
+                    failures = inflight.merge_failures,
+                    %error,
+                    "could not merge the own accepted commit"
+                );
+                if inflight.merge_failures < MAX_COMMIT_APPLY_FAILURES {
+                    // Try again after a reconnect (`resend_inflight`).
+                    inflight.sent = false;
+                    self.inflight = Some(inflight);
+                    return Err(EngineError::LinkLost);
+                }
+                let reason = format!("could not apply an own update: {error}");
+                self.clear_pending_in(&group_id)?;
+                self.store().set_stalled_in(&group_id, &reason)?;
+                self.emit(Event::CommitRefused {
+                    reason: reason.clone(),
+                });
+                inflight.job.fail(ClientError::Stalled(reason));
                 return Ok(());
             }
         };

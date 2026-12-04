@@ -228,6 +228,29 @@ class RustCoreService extends CoreService {
       rust.thumbhashPreview(thumbhash: thumbhash);
 
   @override
+  PetSprite petSprite(PetSpecies species, PetAnimation animation) =>
+      rust.petSprite(species: species, animation: animation);
+
+  @override
+  Future<PetView> petState(bool appActive) => _c.petState(appActive: appActive);
+
+  @override
+  Future<void> pickPet(PetSpecies species, String name) =>
+      _c.pickPet(species: species, name: name);
+
+  @override
+  Future<bool> petNotifications() => _c.petNotifications();
+
+  @override
+  Future<void> setPetNotifications(bool on) => _c.setPetNotifications(on_: on);
+
+  @override
+  Future<DateTime?> petHungryAt() async {
+    final ms = await _c.petHungryAtMs();
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms.toInt());
+  }
+
+  @override
   Future<bool> dmsAvailable() => _c.dmsAvailable();
 
   @override

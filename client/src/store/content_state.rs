@@ -8,6 +8,7 @@ use rusqlite::{OptionalExtension, params};
 
 use super::{Store, StoreError};
 use crate::clock::unix_millis;
+use crate::pet::{DeathCause, PetIdentity, PetSpecies};
 
 /// A user's profile as their devices last set it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -16,6 +17,16 @@ pub struct ProfileRow {
     pub display_name: Option<String>,
     /// The "about" text, if set.
     pub about: Option<String>,
+    /// The user's pet identity, if they have picked one (change
+    /// `activity-pet-health`). Merged on apply, never replaced.
+    pub pet: Option<PetIdentity>,
+}
+
+impl ProfileRow {
+    /// Whether the displayed part (name and about) is the same as `other`'s.
+    pub fn same_shown(&self, other: &ProfileRow) -> bool {
+        self.display_name == other.display_name && self.about == other.about
+    }
 }
 
 impl Store {
@@ -27,18 +38,44 @@ impl Store {
         profile: &ProfileRow,
         now: SystemTime,
     ) -> Result<(), StoreError> {
+        // message-content: Pet identity merges, never replaces: the display
+        // fields replace wholesale, the pet only when the incoming one is newer.
+        let pet = PetIdentity::merge(
+            self.profile(user_id)?.and_then(|p| p.pet),
+            profile.pet.clone(),
+        );
+        let (species, name, born, died, cause) = match &pet {
+            Some(p) => (
+                Some(p.species.to_wire()),
+                Some(p.name.clone()),
+                Some(p.born_at_ms),
+                p.died.map(|(at, _)| at),
+                p.died.map(|(_, c)| c.to_wire()),
+            ),
+            None => (None, None, None, None, None),
+        };
         self.db.with(|conn| {
             conn.execute(
-                "INSERT INTO profiles (user_id, display_name, about, updated_at)
-                 VALUES (?1, ?2, ?3, ?4)
+                "INSERT INTO profiles (user_id, display_name, about, updated_at,
+                                       pet_species, pet_name, pet_born_at, pet_died_at,
+                                       pet_death_cause)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
                  ON CONFLICT (user_id) DO UPDATE
                  SET display_name = excluded.display_name, about = excluded.about,
-                     updated_at = excluded.updated_at",
+                     updated_at = excluded.updated_at,
+                     pet_species = excluded.pet_species, pet_name = excluded.pet_name,
+                     pet_born_at = excluded.pet_born_at, pet_died_at = excluded.pet_died_at,
+                     pet_death_cause = excluded.pet_death_cause",
                 params![
                     user_id,
                     profile.display_name,
                     profile.about,
-                    unix_millis(now)
+                    unix_millis(now),
+                    species,
+                    name,
+                    born,
+                    died,
+                    cause,
                 ],
             )
         })?;
@@ -83,12 +120,36 @@ impl Store {
     pub fn profile(&self, user_id: &str) -> Result<Option<ProfileRow>, StoreError> {
         Ok(self.db.with(|conn| {
             conn.query_row(
-                "SELECT display_name, about FROM profiles WHERE user_id = ?1",
+                "SELECT display_name, about, pet_species, pet_name, pet_born_at,
+                        pet_died_at, pet_death_cause
+                 FROM profiles WHERE user_id = ?1",
                 params![user_id],
                 |row| {
+                    let species: Option<i32> = row.get(2)?;
+                    let name: Option<String> = row.get(3)?;
+                    let born: Option<i64> = row.get(4)?;
+                    let died: Option<i64> = row.get(5)?;
+                    let cause: Option<i32> = row.get(6)?;
+                    let pet = match (species.and_then(PetSpecies::from_wire), name, born) {
+                        (Some(species), Some(name), Some(born)) => Some(PetIdentity {
+                            species,
+                            name,
+                            born_at_ms: born,
+                            died: died.map(|at| {
+                                (
+                                    at,
+                                    cause
+                                        .and_then(DeathCause::from_wire)
+                                        .unwrap_or(DeathCause::Hunger),
+                                )
+                            }),
+                        }),
+                        _ => None,
+                    };
                     Ok(ProfileRow {
                         display_name: row.get(0)?,
                         about: row.get(1)?,
+                        pet,
                     })
                 },
             )

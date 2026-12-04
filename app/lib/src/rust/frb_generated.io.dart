@@ -73,6 +73,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  PetAnimation dco_decode_box_autoadd_pet_animation(dynamic raw);
+
+  @protected
+  PetDeathCause dco_decode_box_autoadd_pet_death_cause(dynamic raw);
+
+  @protected
+  PetSpecies dco_decode_box_autoadd_pet_species(dynamic raw);
+
+  @protected
   ReplyQuote dco_decode_box_autoadd_reply_quote(dynamic raw);
 
   @protected
@@ -121,6 +130,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreEvent dco_decode_core_event(dynamic raw);
 
   @protected
+  double dco_decode_f_32(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -155,6 +167,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<InviteInfo> dco_decode_list_invite_info(dynamic raw);
 
   @protected
+  List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
+
+  @protected
   List<MemberDevice> dco_decode_list_member_device(dynamic raw);
 
   @protected
@@ -162,6 +177,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -202,6 +220,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  PetAnimation? dco_decode_opt_box_autoadd_pet_animation(dynamic raw);
+
+  @protected
+  PetDeathCause? dco_decode_opt_box_autoadd_pet_death_cause(dynamic raw);
+
+  @protected
+  PetSpecies? dco_decode_opt_box_autoadd_pet_species(dynamic raw);
+
+  @protected
   ReplyQuote? dco_decode_opt_box_autoadd_reply_quote(dynamic raw);
 
   @protected
@@ -218,6 +245,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  PetAnimation dco_decode_pet_animation(dynamic raw);
+
+  @protected
+  PetDeathCause dco_decode_pet_death_cause(dynamic raw);
+
+  @protected
+  PetSpecies dco_decode_pet_species(dynamic raw);
+
+  @protected
+  PetSprite dco_decode_pet_sprite(dynamic raw);
+
+  @protected
+  PetStatus dco_decode_pet_status(dynamic raw);
+
+  @protected
+  PetView dco_decode_pet_view(dynamic raw);
 
   @protected
   PresenceStatus dco_decode_presence_status(dynamic raw);
@@ -323,6 +368,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  PetAnimation sse_decode_box_autoadd_pet_animation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PetDeathCause sse_decode_box_autoadd_pet_death_cause(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PetSpecies sse_decode_box_autoadd_pet_species(SseDeserializer deserializer);
+
+  @protected
   ReplyQuote sse_decode_box_autoadd_reply_quote(SseDeserializer deserializer);
 
   @protected
@@ -373,6 +431,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreEvent sse_decode_core_event(SseDeserializer deserializer);
 
   @protected
+  double sse_decode_f_32(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -407,6 +468,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<InviteInfo> sse_decode_list_invite_info(SseDeserializer deserializer);
 
   @protected
+  List<Uint8List> sse_decode_list_list_prim_u_8_strict(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<MemberDevice> sse_decode_list_member_device(
     SseDeserializer deserializer,
   );
@@ -416,6 +482,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
@@ -460,6 +529,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  PetAnimation? sse_decode_opt_box_autoadd_pet_animation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PetDeathCause? sse_decode_opt_box_autoadd_pet_death_cause(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PetSpecies? sse_decode_opt_box_autoadd_pet_species(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReplyQuote? sse_decode_opt_box_autoadd_reply_quote(
     SseDeserializer deserializer,
   );
@@ -482,6 +566,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  PetAnimation sse_decode_pet_animation(SseDeserializer deserializer);
+
+  @protected
+  PetDeathCause sse_decode_pet_death_cause(SseDeserializer deserializer);
+
+  @protected
+  PetSpecies sse_decode_pet_species(SseDeserializer deserializer);
+
+  @protected
+  PetSprite sse_decode_pet_sprite(SseDeserializer deserializer);
+
+  @protected
+  PetStatus sse_decode_pet_status(SseDeserializer deserializer);
+
+  @protected
+  PetView sse_decode_pet_view(SseDeserializer deserializer);
 
   @protected
   PresenceStatus sse_decode_presence_status(SseDeserializer deserializer);
@@ -604,6 +706,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_pet_animation(
+    PetAnimation self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_pet_death_cause(
+    PetDeathCause self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_pet_species(
+    PetSpecies self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_reply_quote(
     ReplyQuote self,
     SseSerializer serializer,
@@ -667,6 +787,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_core_event(CoreEvent self, SseSerializer serializer);
 
   @protected
+  void sse_encode_f_32(double self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -712,6 +835,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_list_prim_u_8_strict(
+    List<Uint8List> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_member_device(
     List<MemberDevice> self,
     SseSerializer serializer,
@@ -726,6 +855,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_i_64_strict(
     Int64List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
     SseSerializer serializer,
   );
 
@@ -781,6 +916,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_pet_animation(
+    PetAnimation? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_pet_death_cause(
+    PetDeathCause? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_pet_species(
+    PetSpecies? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_reply_quote(
     ReplyQuote? self,
     SseSerializer serializer,
@@ -812,6 +965,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Uint8List? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_pet_animation(PetAnimation self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pet_death_cause(PetDeathCause self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pet_species(PetSpecies self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pet_sprite(PetSprite self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pet_status(PetStatus self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pet_view(PetView self, SseSerializer serializer);
 
   @protected
   void sse_encode_presence_status(

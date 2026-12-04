@@ -13,7 +13,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use parking_lot::Mutex;
 use protocol::wire_transport::{SUPPORTED_PROTOCOL_VERSIONS, negotiate_protocol_version};
@@ -38,6 +38,10 @@ use crate::moderation::{Report, ReportKind};
 use crate::net::{Conn, NetError, Session};
 use crate::notification::{ConversationKind, NotificationSummary};
 use crate::pb;
+use crate::pet::{
+    Bucket, DeathCause, PetIdentity, PetSpecies, PetState, Signals, clean_name, derive_animation,
+    ms,
+};
 use crate::store::{AccountRow, OutgoingMessage, ProfileRow, Store, StoreError};
 
 /// The database file inside [`ClientConfig::data_dir`].
@@ -213,6 +217,14 @@ pub enum ClientError {
     /// No stored chat message has that id (client-runtime: Reply lookup).
     #[error("no such message")]
     NoSuchMessage,
+    /// A pet name is empty, too long or has a control character (activity-pet:
+    /// Pick a pet once).
+    #[error("the pet's name is not valid")]
+    InvalidPetName,
+    /// The user's pet is alive, so it can be neither replaced nor renamed
+    /// (activity-pet: Pick a pet once).
+    #[error("the pet is alive")]
+    PetAlive,
     /// The server rejected the commit.
     #[error("the server rejected the commit: {0}")]
     Rejected(String),
@@ -249,6 +261,11 @@ pub enum ClientError {
     /// operator-only `server admin-reset` on the host.
     #[error("the admin account cannot be deleted from the app")]
     AdminCannotDelete,
+
+    /// Another process runs the core on this data folder (client-runtime: One
+    /// running core per database): this one did not start.
+    #[error("another app instance is using this device's data")]
+    CoreBusy,
 }
 
 struct Running {
@@ -259,6 +276,9 @@ struct Running {
 /// The device core: one per device and data directory.
 pub struct Client {
     shared: Arc<Shared>,
+    /// The data folder: one running engine per folder (client-runtime: One
+    /// running core per database).
+    data_dir: PathBuf,
     stream: Option<EventStream>,
     running: Mutex<Option<Running>>,
 }
@@ -344,9 +364,8 @@ impl Client {
             media_cache_bytes,
         );
         let keys = Arc::clone(&key_store);
-        let store =
-            blocking(move || Ok(Store::open(&data_dir.join(DATABASE_FILE), keys.as_ref())?))
-                .await?;
+        let database = data_dir.join(DATABASE_FILE);
+        let store = blocking(move || Ok(Store::open(&database, keys.as_ref())?)).await?;
         let (events, stream) = events::channel();
         tracing::info!(key_store = ?key_store.kind(), "client opened");
         Ok(Self {
@@ -363,6 +382,7 @@ impl Client {
                 media,
             }),
             stream: Some(stream),
+            data_dir,
             running: Mutex::new(None),
         })
     }
@@ -712,6 +732,9 @@ impl Client {
         })
         .await?;
         self.stop();
+        // client-runtime: One running core per database. Any other engine on
+        // this folder has stopped before this one loads the groups.
+        let mut guard = crate::engine::EngineGuard::acquire(&self.data_dir).await?;
         let (commands, receiver) = mpsc::channel(64);
         let engine = Engine::new(
             Arc::clone(&self.shared),
@@ -722,7 +745,20 @@ impl Client {
             resume,
         )
         .map_err(ClientError::from)?;
-        let task = tokio::spawn(engine.run());
+        let shared = Arc::clone(&self.shared);
+        let task = tokio::spawn(async move {
+            tokio::select! {
+                () = engine.run() => {}
+                () = guard.taken_over() => {
+                    tracing::warn!("a newer core started on this database; this engine stopped");
+                    *shared.session.lock() = None;
+                    shared.events.emit(Event::Connection(
+                        crate::events::ConnectionState::Disconnected,
+                    ));
+                }
+            }
+            drop(guard);
+        });
         *self.running.lock() = Some(Running { commands, task });
         Ok(())
     }
@@ -767,12 +803,7 @@ impl Client {
     /// online. Does nothing before [`Client::start`].
     pub fn request_resync(&self) {
         if let Some(running) = self.running.lock().as_ref() {
-            let _ = running.commands.try_send(Command::Job(Job::RequestReadd {
-                refused_seq: 0,
-                reason: "re-sync".into(),
-                wedged: true,
-                group_id: Vec::new(),
-            }));
+            let _ = running.commands.try_send(Command::Resync);
         }
     }
 
@@ -2623,12 +2654,145 @@ impl Client {
         display_name: Option<&str>,
         about: Option<&str>,
     ) -> Result<MessageId, ClientError> {
+        // message-content: Pet identity merges, never replaces: a display-name
+        // edit still carries the user's current pet.
+        let own = self.own_user()?.to_string();
+        let pet = self.shared.store.profile(&own)?.and_then(|p| p.pet);
         let profile = ProfileRow {
             display_name: display_name.map(str::to_owned),
             about: about.map(str::to_owned),
+            pet,
         };
         let content = crate::messaging::encode_profile(&profile, self.now()).map_err(too_long)?;
         self.send_content(&content)
+    }
+
+    /// The user's pet as the UI shows it, derived from activity (activity-pet:
+    /// Activity drives the pet's state). `app_active` is whether the app is in
+    /// the foreground. Detects an overfeed death and records it; a change not
+    /// yet sent in a `Profile` is sent once this device is in the group.
+    pub fn pet_state(&self, app_active: bool) -> Result<PetState, ClientError> {
+        let store = &self.shared.store;
+        let now_ms = ms(self.now());
+        let own = self.own_user()?.to_string();
+        let Some(mut identity) = store.profile(&own)?.and_then(|p| p.pet) else {
+            return Ok(PetState::None);
+        };
+        let mut bucket = store.pet_bucket(now_ms)?;
+        if identity.is_alive() && bucket.overfeed_death_due(now_ms) {
+            identity = identity.died_at(now_ms, DeathCause::Overfeeding);
+            self.save_pet(&own, identity.clone())?;
+        }
+        self.publish_pet_if_needed(&own);
+        if let Some((_, cause)) = identity.died.filter(|_| !identity.is_alive()) {
+            return Ok(PetState::Dead {
+                species: identity.species,
+                name: identity.name,
+                cause,
+            });
+        }
+        bucket = bucket.settled(now_ms);
+        store.set_pet_bucket(&bucket)?;
+        let idle_age = store
+            .pet_last_connect()?
+            .map(|at| Duration::from_millis(u64::try_from(now_ms - at).unwrap_or(0)))
+            .unwrap_or_default();
+        let animation = derive_animation(Signals {
+            idle_age,
+            fullness: bucket.fullness,
+            app_active,
+            since_last_sent: bucket
+                .last_sent_ms
+                .map(|at| Duration::from_millis(u64::try_from(now_ms - at).unwrap_or(0))),
+        });
+        Ok(PetState::Alive {
+            species: identity.species,
+            name: identity.name,
+            animation,
+            fullness: bucket.fullness,
+        })
+    }
+
+    /// Picks a pet: its species and name, once, until it dies (activity-pet:
+    /// Pick a pet once). Starts a fresh bucket and sends the identity in the
+    /// user's `Profile`.
+    pub fn pick_pet(&self, species: PetSpecies, name: &str) -> Result<(), ClientError> {
+        let store = &self.shared.store;
+        let now_ms = ms(self.now());
+        let own = self.own_user()?.to_string();
+        let name = clean_name(name).ok_or(ClientError::InvalidPetName)?;
+        let stored = store.profile(&own)?.and_then(|p| p.pet);
+        if stored.as_ref().is_some_and(PetIdentity::is_alive) {
+            return Err(ClientError::PetAlive);
+        }
+        // Later than the pet it replaces, so every device takes it.
+        let born = stored.as_ref().map_or(now_ms, |p| {
+            let after_death = p.died.map_or(0, |(at, _)| at + 1);
+            now_ms.max(p.born_at_ms + 1).max(after_death)
+        });
+        self.account()?;
+        store.set_pet_bucket(&Bucket::new(now_ms))?;
+        self.save_pet(&own, PetIdentity::born(species, name, born))?;
+        self.publish_pet_if_needed(&own);
+        Ok(())
+    }
+
+    /// Stores `identity` as the user's pet (merged) and marks it to be sent.
+    fn save_pet(&self, own: &str, identity: PetIdentity) -> Result<(), ClientError> {
+        let store = &self.shared.store;
+        let now = self.now();
+        let mut row = store.profile(own)?.unwrap_or_default();
+        row.pet = Some(identity);
+        store.set_profile(own, &row, now)?;
+        store.set_pet_published(false, ms(now))?;
+        Ok(())
+    }
+
+    /// Sends the user's profile with the pet if a pet change is waiting and
+    /// this device is in the group; otherwise tries again on the next call.
+    fn publish_pet_if_needed(&self, own: &str) {
+        let store = &self.shared.store;
+        if !store.pet_unpublished().unwrap_or(false) {
+            return;
+        }
+        let Ok(Some(row)) = store.profile(own) else {
+            return;
+        };
+        let Ok(content) = crate::messaging::encode_profile(&row, self.now()) else {
+            return;
+        };
+        if self.send_content(&content).is_ok() {
+            let _ = store.set_pet_published(true, ms(self.now()));
+        }
+    }
+
+    /// Whether pet nudges are on; off until the user turns them on
+    /// (app-ui: Pet nudges are opt-in).
+    pub fn pet_notifications(&self) -> Result<bool, ClientError> {
+        Ok(self.shared.store.pet_notifications()?)
+    }
+
+    /// Turns pet nudges on or off.
+    pub fn set_pet_notifications(&self, on: bool) -> Result<(), ClientError> {
+        Ok(self
+            .shared
+            .store
+            .set_pet_notifications(on, ms(self.now()))?)
+    }
+
+    /// When the pet will start reading hungry from inactivity, for the app to
+    /// schedule a local nudge: two days after this device's last connect (or
+    /// after now while connected, since the app is then still connecting).
+    /// `None` before the first connect.
+    pub fn pet_hungry_at(&self) -> Result<Option<SystemTime>, ClientError> {
+        let last = if self.is_connected() {
+            Some(ms(self.now()))
+        } else {
+            self.shared.store.pet_last_connect()?
+        };
+        Ok(last.map(|at| {
+            crate::clock::from_unix_millis(at) + protocol::activity_pet::IDLE_HUNGRY_AFTER
+        }))
     }
 
     fn send_content(&self, content: &[u8]) -> Result<MessageId, ClientError> {
@@ -2672,6 +2836,12 @@ impl Client {
             )?;
             if blob_pending {
                 store.set_blob_pending(id, true)?;
+            }
+            // activity-pet: each message the user sends feeds the bucket.
+            if !crate::messaging::is_silent_content(content) {
+                let now_ms = ms(self.now());
+                let bucket = store.pet_bucket(now_ms)?;
+                store.set_pet_bucket(&bucket.fed(now_ms))?;
             }
             Ok(id)
         })?;

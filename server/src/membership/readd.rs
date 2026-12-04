@@ -49,11 +49,17 @@ pub fn welcome_queued(
     )?)
 }
 
-/// When each device asked, within the last [`READD_REQUEST_WINDOW`].
+/// When each device asked to be re-added to each group, within the last
+/// [`READD_REQUEST_WINDOW`] (group-membership: Re-add request limit per group,
+/// change `fix-device-send-wedge`): a device wedged in several DMs recovers each
+/// of them, and one group still cannot loop. The lobby is the empty group id.
 #[derive(Debug, Default)]
 pub struct ReaddAsks {
-    asks: Mutex<HashMap<DeviceId, Vec<SystemTime>>>,
+    asks: Mutex<HashMap<AskKey, Vec<SystemTime>>>,
 }
+
+/// A device and the group it asks for (empty for the lobby).
+type AskKey = (DeviceId, Vec<u8>);
 
 impl ReaddAsks {
     fn recent(times: &mut Vec<SystemTime>, now: SystemTime) {
@@ -63,19 +69,19 @@ impl ReaddAsks {
         });
     }
 
-    /// Whether `device` may ask at `now`: fewer than
-    /// [`MAX_READD_REQUESTS_PER_DAY`] asks in the window before it.
-    pub fn allowed(&self, device: &DeviceId, now: SystemTime) -> bool {
+    /// Whether `device` may ask for `group_id` at `now`: fewer than
+    /// [`MAX_READD_REQUESTS_PER_DAY`] asks for that group in the window before it.
+    pub fn allowed(&self, device: &DeviceId, group_id: &[u8], now: SystemTime) -> bool {
         let mut asks = self.asks.lock().unwrap_or_else(|e| e.into_inner());
-        let times = asks.entry(*device).or_default();
+        let times = asks.entry((*device, group_id.to_vec())).or_default();
         Self::recent(times, now);
         times.len() < MAX_READD_REQUESTS_PER_DAY
     }
 
-    /// Records an accepted ask of `device` at `now`.
-    pub fn record(&self, device: &DeviceId, now: SystemTime) {
+    /// Records an accepted ask of `device` for `group_id` at `now`.
+    pub fn record(&self, device: &DeviceId, group_id: &[u8], now: SystemTime) {
         let mut asks = self.asks.lock().unwrap_or_else(|e| e.into_inner());
-        let times = asks.entry(*device).or_default();
+        let times = asks.entry((*device, group_id.to_vec())).or_default();
         Self::recent(times, now);
         times.push(now);
     }

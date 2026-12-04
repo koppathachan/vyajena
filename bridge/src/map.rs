@@ -433,6 +433,8 @@ pub(crate) fn error(error: ClientError) -> CoreError {
         ClientError::TooLong => K::TooLong,
         ClientError::InvalidMention => K::InvalidMention,
         ClientError::NoSuchMessage => K::NoSuchMessage,
+        ClientError::InvalidPetName => K::InvalidPetName,
+        ClientError::PetAlive => K::PetAlive,
         ClientError::Rejected(_) => K::Rejected,
         ClientError::NotYet => K::NotYet,
         ClientError::NoSuchChat => K::NoSuchChat,
@@ -460,4 +462,109 @@ pub(crate) fn error(error: ClientError) -> CoreError {
         _ => K::Internal,
     };
     CoreError::new(kind, error.to_string())
+}
+
+pub(crate) fn pet_species(species: crate::api::types::PetSpecies) -> client::pet::PetSpecies {
+    use crate::api::types::PetSpecies as B;
+    use client::pet::PetSpecies as C;
+    match species {
+        B::Raccoon => C::Raccoon,
+        B::Axolotl => C::Axolotl,
+        B::Canary => C::Canary,
+    }
+}
+
+fn pet_species_to_bridge(species: client::pet::PetSpecies) -> crate::api::types::PetSpecies {
+    use crate::api::types::PetSpecies as B;
+    use client::pet::PetSpecies as C;
+    match species {
+        C::Raccoon => B::Raccoon,
+        C::Axolotl => B::Axolotl,
+        C::Canary => B::Canary,
+    }
+}
+
+fn pet_animation_to_bridge(
+    animation: client::pet::PetAnimation,
+) -> crate::api::types::PetAnimation {
+    use crate::api::types::PetAnimation as B;
+    use client::pet::PetAnimation as C;
+    match animation {
+        C::Idle => B::Idle,
+        C::Happy => B::Happy,
+        C::Hungry => B::Hungry,
+        C::Weak => B::Weak,
+        C::Critical => B::Critical,
+        C::Overfed => B::Overfed,
+        C::Sleeping => B::Sleeping,
+    }
+}
+
+/// The core's derived pet state for the app.
+pub(crate) fn pet_view(state: client::pet::PetState) -> crate::api::types::PetView {
+    use crate::api::types::{PetDeathCause, PetStatus, PetView};
+    use client::pet::{DeathCause, PetState};
+    match state {
+        PetState::None => PetView {
+            status: PetStatus::None,
+            species: None,
+            name: None,
+            animation: None,
+            fullness: 0.0,
+            death_cause: None,
+        },
+        PetState::Alive {
+            species,
+            name,
+            animation,
+            fullness,
+        } => PetView {
+            status: PetStatus::Alive,
+            species: Some(pet_species_to_bridge(species)),
+            name: Some(name),
+            animation: Some(pet_animation_to_bridge(animation)),
+            fullness,
+            death_cause: None,
+        },
+        PetState::Dead {
+            species,
+            name,
+            cause,
+        } => PetView {
+            status: PetStatus::Dead,
+            species: Some(pet_species_to_bridge(species)),
+            name: Some(name),
+            animation: None,
+            fullness: 0.0,
+            death_cause: Some(match cause {
+                DeathCause::Hunger => PetDeathCause::Hunger,
+                DeathCause::Overfeeding => PetDeathCause::Overfeeding,
+            }),
+        },
+    }
+}
+
+pub(crate) fn pet_animation(
+    animation: crate::api::types::PetAnimation,
+) -> client::pet::PetAnimation {
+    use crate::api::types::PetAnimation as B;
+    use client::pet::PetAnimation as C;
+    match animation {
+        B::Idle => C::Idle,
+        B::Happy => C::Happy,
+        B::Hungry => C::Hungry,
+        B::Weak => C::Weak,
+        B::Critical => C::Critical,
+        B::Overfed => C::Overfed,
+        B::Sleeping => C::Sleeping,
+    }
+}
+
+pub(crate) fn pet_sprite(sprite: client::pet::PetSprite) -> crate::api::types::PetSprite {
+    crate::api::types::PetSprite {
+        size: sprite.size,
+        palette: sprite.palette,
+        frames: sprite.frames,
+        frame_ms: sprite.frame_ms,
+    }
 }

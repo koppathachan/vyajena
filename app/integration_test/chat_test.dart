@@ -52,6 +52,8 @@ void main() {
   // spec: app-ui/join-from-an-invite
   // spec: app-ui/chat-screen
   // spec: group-membership/automatic-add-of-new-users
+  // spec: app-ui/pick-a-pet-screen
+  // spec: app-ui/pet-card-shows-the-live-state
   testWidgets('Bob joins from the invite, is added by the admin\'s device '
       'on its own, and chats: "hi" goes from ⏳ to ✓ and "hey" arrives', (
     tester,
@@ -78,9 +80,15 @@ void main() {
     expect(find.textContaining('on 127.0.0.1:'), findsOneWidget);
     await tap(tester, find.text('Join'));
 
-    // Waiting, then the admin's device adds this phone by itself: the shell
+    // Waiting, then the admin's device adds this phone by itself: first the
+    // blocking pick-a-pet screen (app-ui: Pick-a-pet screen), then the shell
     // opens on the Chats tab with the lobby (app-shell: Bottom navigation).
-    await waitFor(tester, find.text('lobby'));
+    await waitFor(tester, find.byKey(const Key('pick-pet-screen')));
+    await tap(tester, find.byKey(const Key('pick-species-canary')));
+    await tester.enterText(find.byKey(const Key('pick-pet-name')), 'Tweety');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tap(tester, find.byKey(const Key('pick-pet-confirm')));
+    await waitFor(tester, find.text('#lobby'));
     expect(find.byKey(const Key('bottom-nav')), findsOneWidget);
     // Contacts, then Profile (its avatar tab), then back to Chats.
     await tap(tester, find.byKey(const Key('tab-contacts')));
@@ -88,11 +96,31 @@ void main() {
     expect(find.byKey(const Key('you-bob')), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
     await tap(tester, find.byKey(const Key('tab-profile')));
-    await waitFor(tester, find.byKey(const Key('server-id')));
+    final profileScroll = find
+        .descendant(
+          of: find.byKey(const Key('profile-list')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await waitFor(tester, find.byKey(const Key('profile-list')));
+    // The Pet card shows the pet the core derived, with its name and no picker
+    // (app-ui: Pet card shows the live state).
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('pet-name')),
+      200,
+      scrollable: profileScroll,
+    );
+    expect(find.text('Tweety'), findsOneWidget);
+    expect(find.byKey(const Key('pet-species')), findsNothing);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('server-id')),
+      200,
+      scrollable: profileScroll,
+    );
     await tester.pump(const Duration(seconds: 4));
     await tap(tester, find.byKey(const Key('tab-chats')));
     await tester.pump(const Duration(seconds: 4));
-    await tap(tester, find.text('lobby'));
+    await tap(tester, find.text('#lobby'));
     await waitFor(tester, find.byKey(const Key('composer')));
     expect(find.text('No messages yet'), findsOneWidget);
 

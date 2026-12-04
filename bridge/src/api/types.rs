@@ -608,3 +608,85 @@ pub struct InvitePreview {
     /// The relay's `host:port`.
     pub relay_address: String,
 }
+
+/// A pet species (change `activity-pet-sprites`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PetSpecies {
+    /// Mischievous, curious, playful.
+    Raccoon,
+    /// Quirky, cheerful, unusual.
+    Axolotl,
+    /// Bright, chatty, a little anxious (change `activity-pet-health`).
+    Canary,
+}
+
+/// What the pet is showing (change `activity-pet-sprites`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PetAnimation {
+    /// Balanced use.
+    Idle,
+    /// Fit and cheerful.
+    Happy,
+    /// Inactive for a while.
+    Hungry,
+    /// The inactivity removal is getting close.
+    Weak,
+    /// The inactivity removal is imminent.
+    Critical,
+    /// Overuse.
+    Overfed,
+    /// Asleep.
+    Sleeping,
+}
+
+/// How a pet died (change `activity-pet-health`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PetDeathCause {
+    /// Removed for inactivity.
+    Hunger,
+    /// Overfed past the limit.
+    Overfeeding,
+}
+
+/// Whether the user has a pet (change `activity-pet-health`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PetStatus {
+    /// None yet: the app asks the user to pick one.
+    None,
+    /// A living pet.
+    Alive,
+    /// A dead pet: the app asks the user to pick again.
+    Dead,
+}
+
+/// The user's pet as the core derives it from activity; the app only shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PetView {
+    /// Whether there is a pet and whether it lives.
+    pub status: PetStatus,
+    /// Its species, when `status` is not `None`.
+    pub species: Option<PetSpecies>,
+    /// Its name, when `status` is not `None`.
+    pub name: Option<String>,
+    /// What it shows, when alive.
+    pub animation: Option<PetAnimation>,
+    /// The leaky bucket's fullness, 0..=1, when alive.
+    pub fullness: f32,
+    /// How it died, when dead.
+    pub death_cause: Option<PetDeathCause>,
+}
+
+/// One animation of one species as the core draws it: the app paints each
+/// pixel's palette colour and shows each frame for `frame_ms`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PetSprite {
+    /// Width and height of each frame, in pixels.
+    pub size: u32,
+    /// `0xAARRGGBB` per palette index; index 0 is transparent.
+    pub palette: Vec<u32>,
+    /// The frames in play order: `size * size` palette indices each,
+    /// row-major from the top-left pixel.
+    pub frames: Vec<Vec<u8>>,
+    /// How long each frame shows, in milliseconds.
+    pub frame_ms: u32,
+}

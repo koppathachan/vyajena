@@ -58,6 +58,10 @@ pub enum CoreErrorKind {
     InvalidMention,
     /// No stored chat message has that id (client-runtime: Reply lookup).
     NoSuchMessage,
+    /// A pet's name is empty, too long or has a control character.
+    InvalidPetName,
+    /// The pet is alive, so it cannot be picked again.
+    PetAlive,
     /// The server rejected the commit.
     Rejected,
     /// Not possible yet; the core retries.

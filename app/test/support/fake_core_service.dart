@@ -906,6 +906,75 @@ class FakeCoreService extends CoreService {
   @override
   Uint8List? thumbhashPreview(Uint8List thumbhash) => blurPng;
 
+  /// The pet the fake core reports: a living raccoon by default, so the many
+  /// tests that are not about the pet never meet the pick-a-pet screen.
+  PetView pet = const PetView(
+    status: PetStatus.alive,
+    species: PetSpecies.raccoon,
+    name: 'Pip',
+    animation: PetAnimation.idle,
+    fullness: 0.5,
+  );
+
+  /// Whether the fake core reports pet nudges as on.
+  bool petNudgesOn = false;
+
+  /// When the fake core says the pet turns hungry (null: never connected).
+  DateTime? petHungry;
+
+  /// Every [pickPet] call, in order.
+  final List<(PetSpecies, String)> pickedPets = [];
+
+  /// The `appActive` flag of every [petState] call, in order.
+  final List<bool> petStateCalls = [];
+
+  @override
+  Future<PetView> petState(bool appActive) async {
+    petStateCalls.add(appActive);
+    return pet;
+  }
+
+  @override
+  Future<void> pickPet(PetSpecies species, String name) async {
+    pickedPets.add((species, name));
+    pet = PetView(
+      status: PetStatus.alive,
+      species: species,
+      name: name,
+      animation: PetAnimation.idle,
+      fullness: 0.5,
+    );
+  }
+
+  @override
+  Future<bool> petNotifications() async => petNudgesOn;
+
+  @override
+  Future<void> setPetNotifications(bool on) async => petNudgesOn = on;
+
+  @override
+  Future<DateTime?> petHungryAt() async => petHungry;
+
+  /// Every [petSprite] request, in order.
+  final List<(PetSpecies, PetAnimation)> petSprites = [];
+
+  /// A 2x2 sprite with the real frame counts: one outline pixel per frame,
+  /// in a different corner each, so the frames differ.
+  @override
+  PetSprite petSprite(PetSpecies species, PetAnimation animation) {
+    petSprites.add((species, animation));
+    final count = animation == PetAnimation.idle ? 4 : 2;
+    return PetSprite(
+      size: 2,
+      palette: Uint32List.fromList([0, 0xFF17112E]),
+      frames: [
+        for (var i = 0; i < count; i++)
+          Uint8List.fromList([for (var p = 0; p < 4; p++) p == i ? 1 : 0]),
+      ],
+      frameMs: 250,
+    );
+  }
+
   @override
   Future<List<int>> unseenMentions() => unseenMentionsIn(0);
 
