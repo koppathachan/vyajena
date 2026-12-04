@@ -8,7 +8,10 @@ system group, admin-created named groups and DMs interleaved by time and the lob
 swipe-to-remove affordance defined in `delete-messages` (message-deletion: Remove a
 closed DM). The list SHALL use a compact row density. Each row SHALL be a single line showing an
 avatar, the conversation's name, and — inline beside the name, muted and ellipsised —
-a subtitle, with a timestamp and an unread count with the mention badge. The inline
+a subtitle, with a timestamp and an unread count with the mention badge; a name too
+long for its share of that line SHALL instead be shown whole on up to two lines, the
+inline subtitle flowing on after the name's last line (or beneath it when that line
+leaves no room), and only a name longer than two lines SHALL be ellipsised. The inline
 subtitle SHALL follow the per-row rule: an open DM whose peer has set an `about`
 (`message-content`: User-owned profiles) SHALL **rotate** its subtitle periodically
 between the last-message preview and that `about` — opening on the last-message
@@ -39,6 +42,12 @@ The app enforces this.
 - **THEN** the named group shows a multi-tile group avatar, the lobby shows a system
   tile, and Bob's DM shows a single-letter monogram — each unmistakable at the
   compact density
+
+#### Scenario: Long name shown whole on two lines
+- **WHEN** Alice has a named group "Saturday morning hiking and breakfast crew", too
+  long for its share of one line
+- **THEN** its row shows the whole name on two lines, not cut short, with the
+  last-message preview inline after the name's second line
 
 #### Scenario: Closed DM stays at the bottom
 - **WHEN** Alice's DM with the removed Bob is closed

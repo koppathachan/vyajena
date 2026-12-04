@@ -1,14 +1,26 @@
 // app-ui: Lobby row styling (change lobby-distinct), in the Arcade look: the
-// lobby is the system space, so its chat-list row carries a `#` tile, an
-// italic name, a "system" pill and a faint accent tint. Only the lobby.
+// lobby is the system space, so its chat-list row carries a coral `#` tile, an
+// italic name and a faint accent tint. Only the lobby. (The "system" pill was
+// removed by change `chat-list-activity-order`: the row is distinct enough, and
+// the lobby is no longer pinned, so it must be findable by its look.)
 import 'package:flutter/material.dart';
 
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/tokens.dart';
 import '../app/theme.dart';
 
-/// The `#` hash tile that replaces the lobby's plain avatar: a bordered square
-/// in the accent (button) colours, as wide as a [NameAvatar] of [radius].
+/// The lobby's coral. A non-token accent on purpose (verified against the
+/// Arcade tokens with the owner): it must read as "the lobby" at a glance, apart
+/// from every per-user hashed avatar colour.
+const lobbyTileColor = Color(0xFFE0675A);
+
+/// The fixed subtitle of the lobby row (it shows no last-message preview).
+// TODO(owner): the final wording is the owner's; this is the demo placeholder.
+const lobbySubtitle = 'Everyone in the group';
+
+/// The `#` hash tile that replaces the lobby's plain avatar: a bordered coral
+/// square with a big hash and a drop-shadow, as wide as a [NameAvatar] of
+/// [radius].
 class LobbyHashTile extends StatelessWidget {
   const LobbyHashTile({super.key, this.radius = 22});
 
@@ -24,8 +36,9 @@ class LobbyHashTile extends StatelessWidget {
       alignment: Alignment.center,
       decoration: sketchBox(
         rough: context.arcade.rough,
-        fill: scheme.primary,
+        fill: lobbyTileColor,
         border: scheme.outline,
+        shadow: 2,
         seed: 41,
       ),
       child: Text(
@@ -34,41 +47,9 @@ class LobbyHashTile extends StatelessWidget {
           fontFamily: context.arcade.pixelHeadings ? pixelFont : bodyFont,
           fontFamilyFallback: bodyFontFallback,
           shadows: const <Shadow>[],
-          fontSize: radius,
+          fontSize: radius * 1.3,
           height: 1,
-          color: scheme.onPrimary,
-        ),
-      ),
-    );
-  }
-}
-
-/// The small "system" tag beside the lobby's name.
-class SystemPill extends StatelessWidget {
-  const SystemPill({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      key: const Key('lobby-system-pill'),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-      decoration: sketchBox(
-        rough: context.arcade.rough,
-        fill: scheme.primary,
-        border: scheme.outline,
-        width: 1.5,
-        seed: 43,
-      ),
-      child: Text(
-        'system',
-        style: TextStyle(
-          fontFamily: context.arcade.pixelHeadings ? pixelFont : bodyFont,
-          fontFamilyFallback: bodyFontFallback,
-          shadows: const <Shadow>[],
-          fontSize: 8,
-          height: 1,
-          color: scheme.onPrimary,
+          color: Colors.white,
         ),
       ),
     );

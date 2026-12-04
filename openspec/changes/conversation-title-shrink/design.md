@@ -53,3 +53,14 @@
 - **Reconciliation at archive:** whichever of `app-shell` / `shell-nav-consistency` /
   this change archives last folds the title + no-subtitle rule into the single
   **Conversation screen** requirement.
+
+## Owner demo feedback (2026-12-03)
+
+- **Long header cut short.** In the pixel heading font, "Saturday morning hiking and
+  breakfast crew" (42 characters, under the 44 cap) did not fit two lines even at the
+  11 px floor on a phone, so it ended "break…". Lowering the floor would make the
+  pixel font unreadable. Instead, spec fixed: a name within the cap is shown whole. When
+  the heading font cannot fit two lines at the floor, the title switches to the
+  narrower body font (bold, the heading's offset shadow at half its offset) and shrinks
+  the same way. Only a name that fails in both fonts, which in practice is one past
+  the cap, ellipsises.

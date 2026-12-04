@@ -10,6 +10,7 @@ import 'package:vyajena/chat/sticker_plugins.dart';
 import 'package:vyajena/chat/video_plugins.dart';
 import 'package:vyajena/chat/voice_plugins.dart';
 import 'package:vyajena/core/core_service.dart';
+import 'package:vyajena/shell/inline_title.dart';
 
 import 'fake_core_service.dart';
 
@@ -261,6 +262,7 @@ List<String> recordShares(WidgetTester tester) {
 /// the Text inside the title's Row.
 String? tileTitle(ListTile tile) {
   final title = tile.title;
+  if (title is InlineTitle) return title.name;
   if (title is Text) return title.data;
   if (title is Row) {
     for (final child in title.children) {

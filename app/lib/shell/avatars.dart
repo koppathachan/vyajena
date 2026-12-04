@@ -40,12 +40,16 @@ class NameAvatar extends StatelessWidget {
     this.radius = 22,
     this.icon,
     this.muted = false,
+    this.shadow = 0,
   });
 
   final String name;
 
   /// What the colour is derived from, when not [name].
   final String? seed;
+
+  /// The size of the tile's hard drop-shadow (0: none).
+  final double shadow;
 
   final double radius;
 
@@ -71,6 +75,7 @@ class NameAvatar extends StatelessWidget {
         rough: context.arcade.rough,
         fill: background,
         border: scheme.outline,
+        shadow: muted ? 0 : shadow,
         seed: sketchSeed(seed ?? name),
       ),
       child: icon != null
@@ -93,9 +98,10 @@ class NameAvatar extends StatelessWidget {
   }
 }
 
-/// app-ui: Groups distinct from DMs. A group's avatar: its monogram tile on
-/// top of a second tile peeking out behind it (a stack: several people), where
-/// a DM shows one person's single tile.
+/// app-ui: Groups distinct from DMs; app-shell: Chats list. A group's avatar: a
+/// people glyph (not a monogram letter) on a tile with a drop-shadow, over a
+/// second tile peeking out behind it (a stack: several people), where a DM shows
+/// one person's single letter tile.
 class GroupAvatar extends StatelessWidget {
   const GroupAvatar({
     super.key,
@@ -147,6 +153,8 @@ class GroupAvatar extends StatelessWidget {
               name: name,
               seed: seed,
               radius: inner / 2,
+              icon: Icons.groups,
+              shadow: 2,
               muted: muted,
             ),
           ),
@@ -171,6 +179,7 @@ class PresenceAvatar extends StatefulWidget {
     this.radius = 22,
     this.icon,
     this.muted = false,
+    this.dotOnTop = false,
   });
 
   final CoreService core;
@@ -182,6 +191,10 @@ class PresenceAvatar extends StatefulWidget {
   final double radius;
   final IconData? icon;
   final bool muted;
+
+  /// Put the dot at the top-right instead of the bottom-right (the Contacts
+  /// row keeps the bottom-right corner for its ADMIN tag).
+  final bool dotOnTop;
 
   @override
   State<PresenceAvatar> createState() => _PresenceAvatarState();
@@ -263,7 +276,8 @@ class _PresenceAvatarState extends State<PresenceAvatar> {
         avatar,
         Positioned(
           right: -1,
-          bottom: -1,
+          top: widget.dotOnTop ? -1 : null,
+          bottom: widget.dotOnTop ? null : -1,
           child: Container(
             key: const Key('presence-dot'),
             width: dotSize,

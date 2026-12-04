@@ -116,3 +116,13 @@ Per-row subtitle rule:
   subtitle". At archive, `about-chat-list`'s DM-subtitle requirement should be retired
   in favour of this one so the spec reads a single coherent row definition. This is
   flagged to the tracker (the owner's sibling change) rather than edited here.
+
+## Owner demo feedback (2026-12-03)
+
+- **Long names were cut short.** The single-line row gave the name at most 60% of the
+  line, so "Saturday morning hiking and breakfast crew" showed as "Saturday morning…".
+  The owner's reference demo let a long name wrap. Spec fixed: a name too long for its
+  share is shown whole on up to two lines, the inline subtitle flowing on after the
+  name's last line (beneath it when that line leaves under 64 px); only a name past
+  two lines is ellipsised. A short name keeps the one-line row. `InlineTitle` is
+  shared, so Contacts rows get the same treatment.
