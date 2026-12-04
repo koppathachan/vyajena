@@ -10,21 +10,68 @@ String timeText(BuildContext context, int ms) {
       '${l.formatTimeOfDay(TimeOfDay.fromDateTime(when))}';
 }
 
+/// How far back [when] is from [today], by calendar day: the one rule the chat
+/// list's time and the conversation's day separators share (app-shell: Chats
+/// list; Conversation day separators).
+enum DayAge {
+  today,
+  yesterday,
+
+  /// Within the past week: named by its weekday.
+  thisWeek,
+
+  /// Older: shown as a date.
+  older,
+}
+
+/// The [DayAge] of [when] as of [today] (a clock set back counts as today).
+DayAge dayAge(DateTime when, DateTime today) {
+  DateTime day(DateTime t) => DateTime(t.year, t.month, t.day);
+  final days = day(today).difference(day(when)).inDays;
+  if (days <= 0) return DayAge.today;
+  if (days == 1) return DayAge.yesterday;
+  if (days < 7) return DayAge.thisWeek;
+  return DayAge.older;
+}
+
+/// Whether [a] and [b] fall on the same calendar day (local time).
+bool sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
 /// A chat list's time: the clock time today, "Yesterday", the weekday within
 /// a week, else the short date.
 String listTimeText(BuildContext context, int ms, {DateTime? now}) {
   final when = DateTime.fromMillisecondsSinceEpoch(ms);
-  final today = now ?? DateTime.now();
   final l = MaterialLocalizations.of(context);
-  DateTime day(DateTime t) => DateTime(t.year, t.month, t.day);
-  final days = day(today).difference(day(when)).inDays;
-  if (days <= 0) return l.formatTimeOfDay(TimeOfDay.fromDateTime(when));
-  if (days == 1) return 'Yesterday';
-  if (days < 7) return _weekdays[when.weekday - 1];
-  return l.formatShortDate(when);
+  return switch (dayAge(when, now ?? DateTime.now())) {
+    DayAge.today => l.formatTimeOfDay(TimeOfDay.fromDateTime(when)),
+    DayAge.yesterday => 'Yesterday',
+    DayAge.thisWeek => _weekdays[when.weekday - 1].substring(0, 3),
+    DayAge.older => l.formatShortDate(when),
+  };
 }
 
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/// A day separator's label in the conversation: "Today", "Yesterday", the
+/// weekday's name within the past week, else the full date.
+String dayLabel(BuildContext context, int ms, {DateTime? now}) {
+  final when = DateTime.fromMillisecondsSinceEpoch(ms);
+  return switch (dayAge(when, now ?? DateTime.now())) {
+    DayAge.today => 'Today',
+    DayAge.yesterday => 'Yesterday',
+    DayAge.thisWeek => _weekdays[when.weekday - 1],
+    DayAge.older => MaterialLocalizations.of(context).formatShortDate(when),
+  };
+}
+
+const _weekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
 
 /// "4:05 PM" (or "16:05", per the device's 12/24-hour setting) for [ms],
 /// in local time.

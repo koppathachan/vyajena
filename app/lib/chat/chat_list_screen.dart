@@ -1,9 +1,11 @@
 // app-shell: Chats list (the Chats tab); app-ui: Chat list (changes `dms`,
-// `lobby-multi-group`). One unified list: the lobby first, labelled "#lobby",
-// then the admin's named groups, then the DMs by the peer's name, newest
-// message first, closed ones last and greyed. Each row: an avatar, the name, a
-// one-line preview of the newest message (with a media glyph), its time, an
-// unread count and the count of unseen mentions of this user.
+// `lobby-multi-group`, `chat-list-activity-order`). One unified list ordered by
+// last activity (`lastMessageAtMs`, newest first; the lobby is not pinned),
+// closed chats last and greyed. Each row is ONE compact line: an avatar, the
+// name and — inline beside it, muted — a subtitle (the newest message's preview;
+// for an open DM whose peer set an `about`, a rotation of the preview and the
+// `about`; for the lobby a fixed label), then its time, an unread count and the
+// count of unseen mentions of this user.
 //
 // app-ui: Create affordance (change `create-affordance`). A `+` button opens a
 // menu to start a new conversation: New DM (everyone, when the server offers DMs)
@@ -17,6 +19,7 @@ import '../app/names.dart';
 import '../admin/create_named_group_screen.dart';
 import '../app/shell_app_bar.dart';
 import '../shell/avatars.dart';
+import '../shell/inline_title.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
 import '../app/arcade/motion.dart';
@@ -27,6 +30,7 @@ import 'chat_screen.dart';
 import 'dm_screen.dart';
 import 'group_screen.dart';
 import 'lobby_row.dart';
+import 'rotating_subtitle.dart';
 import 'time_text.dart';
 
 /// The chat list.
@@ -276,23 +280,31 @@ class _ChatListScreenState extends State<ChatListScreen> {
     }
   }
 
-  /// The lobby, then open named groups, then open DMs (each in the order the
-  /// core gives, newest first), then the closed ones (app-shell: Chats list).
+  /// The active chats by last activity — newest message first, the lobby not
+  /// pinned, a chat with no message yet after those that have one — then the
+  /// closed ones (closed groups, then closed DMs), each by activity too
+  /// (app-shell: Chats list).
   static List<ChatSummary> _arranged(List<ChatSummary> chats) {
     bool closed(ChatSummary c) => switch (c.kind) {
       ChatKindInfo_Lobby() => false,
       ChatKindInfo_Group(:final closed) => closed,
       ChatKindInfo_Dm(:final closed) => closed,
     };
-    int rank(ChatSummary c) => switch (c.kind) {
+    int band(ChatSummary c) => switch (c.kind) {
       ChatKindInfo_Lobby() => 0,
-      ChatKindInfo_Group() => closed(c) ? 3 : 1,
-      ChatKindInfo_Dm() => closed(c) ? 4 : 2,
+      ChatKindInfo_Group() => closed(c) ? 1 : 0,
+      ChatKindInfo_Dm() => closed(c) ? 2 : 0,
     };
     final indexed = [for (var i = 0; i < chats.length; i++) (i, chats[i])];
     indexed.sort((a, b) {
-      final byRank = rank(a.$2).compareTo(rank(b.$2));
-      return byRank != 0 ? byRank : a.$1.compareTo(b.$1);
+      final byBand = band(a.$2).compareTo(band(b.$2));
+      if (byBand != 0) return byBand;
+      // Newest first; no timestamp (nothing said yet) sorts last, and ties keep
+      // the core's order.
+      final byTime = (b.$2.lastMessageAtMs ?? -1).compareTo(
+        a.$2.lastMessageAtMs ?? -1,
+      );
+      return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
     });
     return [for (final e in indexed) e.$2];
   }
@@ -341,28 +353,71 @@ class _ChatListScreenState extends State<ChatListScreen> {
     );
   }
 
-  /// The row's second line: the closed notice, else the newest message's
-  /// preview with its media glyph, else nothing.
+  /// The row's inline subtitle (app-shell: Chats list): the closed notice; the
+  /// lobby's fixed label; for an open DM whose peer set an `about`, the preview
+  /// and that `about` in rotation; else the newest message's preview with its
+  /// media glyph, else nothing.
   Widget? _subtitle(ChatSummary chat, String? closedText) {
-    if (closedText != null) return Text(closedText);
+    final theme = Theme.of(context);
+    if (closedText != null) {
+      return Text(
+        closedText,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: inlineSubtitleStyle(
+          context,
+        ).copyWith(color: theme.disabledColor),
+      );
+    }
+    if (chat.kind is ChatKindInfo_Lobby) {
+      return Text(
+        lobbySubtitle,
+        key: const ValueKey('chat-lobby-label'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: inlineSubtitleStyle(context),
+      );
+    }
+    final style = inlineSubtitleStyle(context);
     final preview = _previews[chat.chatId];
-    if (preview == null) return null;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Row(
-      children: [
-        if (preview.icon != null) ...[
-          Icon(preview.icon, size: 16, color: muted),
-          const SizedBox(width: 4),
-        ],
-        Expanded(
-          child: Text(
-            preview.text,
-            key: ValueKey('chat-preview-${chat.chatId}'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
+    final previewLine = preview == null
+        ? null
+        : Row(
+            children: [
+              if (preview.icon != null) ...[
+                Icon(preview.icon, size: 14, color: style.color),
+                const SizedBox(width: 3),
+              ],
+              Expanded(
+                child: Text(
+                  preview.text,
+                  key: ValueKey('chat-preview-${chat.chatId}'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+              ),
+            ],
+          );
+    final about = switch (chat.kind) {
+      ChatKindInfo_Dm(:final peer) => _names.about(peer),
+      _ => null,
+    };
+    if (about == null) return previewLine;
+    final aboutLine = Text(
+      about,
+      key: ValueKey('chat-about-${chat.chatId}'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: inlineSubtitleStyle(context, italic: true),
+    );
+    // Nothing said yet: the `about` alone, nothing to rotate to.
+    if (previewLine == null) return aboutLine;
+    return RotatingSubtitle(
+      key: ValueKey('chat-rotator-${chat.chatId}'),
+      preview: previewLine,
+      about: aboutLine,
+      seed: chat.chatId,
     );
   }
 
@@ -381,7 +436,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         lobbyName,
         null,
         false,
-        const LobbyHashTile(),
+        const LobbyHashTile(radius: compactAvatarRadius),
       ),
       ChatKindInfo_Group(:final name, :final closed) => (
         ValueKey('chat-${chat.chatId}'),
@@ -392,6 +447,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         GroupAvatar(
           name: name ?? unnamedGroupName,
           seed: 'group-${chat.chatId}',
+          radius: compactAvatarRadius,
           muted: closed,
         ),
       ),
@@ -407,6 +463,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
           user: closed ? null : peer,
           name: _names.short(peer),
           seed: peer.username,
+          radius: compactAvatarRadius,
           muted: closed,
         ),
       ),
@@ -416,19 +473,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
     // markers would be misleading).
     final showMuteMarker = chat.muted && !_appMuted;
     // lobby-distinct: the lobby, and only the lobby, is styled as the system
-    // space: italic name, a "system" pill and a faint accent tint.
+    // space: italic name, its own coral tile and a faint accent tint — it is
+    // not pinned, so that is how it is found.
     final lobby = chat.kind is ChatKindInfo_Lobby;
-    final group = chat.kind is ChatKindInfo_Group;
-    final titleText = Text(
-      title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: closed
-          ? TextStyle(color: disabled)
-          : lobby
-          ? const TextStyle(fontStyle: FontStyle.italic)
-          : null,
-    );
     // Arcade motion: each row's icon bobs on its own beat, a little askew.
     final leading = ArcadeFloat(
       distance: 3,
@@ -439,36 +486,30 @@ class _ChatListScreenState extends State<ChatListScreen> {
       key: key,
       leading: leading,
       enabled: true,
-      // Keep a plain Text title when there is no marker, so the row reads the
-      // same as before (tests and layout).
+      dense: true,
+      visualDensity: compactRowDensity,
+      minVerticalPadding: compactRowPadding,
       tileColor: lobby ? lobbyRowTint(context) : null,
-      title: showMuteMarker || lobby || group
-          ? Row(
-              children: [
-                if (group) ...[
-                  Icon(
-                    Icons.groups_outlined,
-                    key: ValueKey('chat-group-mark-${chat.chatId}'),
-                    size: 16,
-                    color: closed ? disabled : null,
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                if (showMuteMarker) ...[
-                  Icon(
-                    Icons.notifications_off_outlined,
-                    key: ValueKey('chat-muted-${chat.chatId}'),
-                    size: 16,
-                    color: disabled,
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                Flexible(child: titleText),
-                if (lobby) ...[const SizedBox(width: 8), const SystemPill()],
-              ],
-            )
-          : titleText,
-      subtitle: _subtitle(chat, closedText),
+      title: InlineTitle(
+        name: title,
+        nameStyle: closed
+            ? TextStyle(color: disabled)
+            : lobby
+            ? const TextStyle(fontStyle: FontStyle.italic)
+            : null,
+        leading: [
+          if (showMuteMarker) ...[
+            Icon(
+              Icons.notifications_off_outlined,
+              key: ValueKey('chat-muted-${chat.chatId}'),
+              size: 16,
+              color: disabled,
+            ),
+            const SizedBox(width: 4),
+          ],
+        ],
+        subtitle: _subtitle(chat, closedText),
+      ),
       trailing: _trailing(chat),
       onTap: () => _open(chat),
       onLongPress: () => _muteSheet(chat),

@@ -12,7 +12,7 @@ final contactsTab = find.byKey(const Key('tab-contacts'));
 
 void main() {
   // spec: app-ui/profile-and-members
-  testWidgets('the Contacts tab shows each user with the number of devices', (
+  testWidgets('the Contacts tab shows each user, never a device count on the row', (
     tester,
   ) async {
     final core = FakeCoreService(storedUser: alice)
@@ -29,22 +29,13 @@ void main() {
     await openHome(tester, core);
     await tap(tester, contactsTab);
 
-    Finder row(String username) =>
-        find.byKey(ValueKey('contact-$username'));
-    expect(
-      find.descendant(of: row('akhil'), matching: find.text('1 device')),
-      findsOneWidget,
-    );
-    // Alice has two devices in the group.
-    expect(
-      find.descendant(of: row('alice'), matching: find.text('2 devices')),
-      findsOneWidget,
-    );
+    Finder row(String username) => find.byKey(ValueKey('contact-$username'));
+    // contacts-inline-about-badges: the count lives on the member profile.
+    expect(find.textContaining('device'), findsNothing);
+    for (final name in ['akhil', 'alice', 'bob']) {
+      expect(row(name), findsOneWidget);
+    }
     expect(find.byKey(const ValueKey('you-alice')), findsOneWidget);
-    expect(
-      find.descendant(of: row('bob'), matching: find.text('1 device')),
-      findsOneWidget,
-    );
 
     // A member renames: the list follows.
     core.displayNames['bob@chat'] = 'Bobby (bob)';

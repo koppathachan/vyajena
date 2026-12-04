@@ -987,6 +987,9 @@ class FakeCoreService extends CoreService {
   /// What [dmsAvailable] returns.
   bool dms = true;
 
+  /// The lobby's `lastMessageAtMs` in [chats] (null: nothing said yet).
+  int? lobbyLastMessageAtMs;
+
   /// The DMs [chats] lists after the group, as the core lists them.
   List<ChatSummary> dmChats = [];
 
@@ -1018,6 +1021,7 @@ class FakeCoreService extends CoreService {
         kind: const ChatKindInfo.lobby(),
         unread: 0,
         unseenMentions: (await unseenMentionsIn(0)).length,
+        lastMessageAtMs: lobbyLastMessageAtMs,
         muted: mutedChats.contains(0),
       ),
     for (final c in groupChats) _withMuteState(c),

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/core/core_service.dart';
 
+import '../chat/dms_test.dart' show dmWithBob;
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
 
@@ -12,7 +13,7 @@ import '../support/fake_core_service.dart';
 class CountingCore extends FakeCoreService {
   CountingCore() : super(storedUser: akhil);
 
-  /// The list's newest-message fetches (limit 1): one per chat per load. The
+  /// The list's newest-message fetches (limit 1) of the DM: one per load. The
   /// conversation models also read chats() and history, so those are not
   /// counted.
   int previewCalls = 0;
@@ -22,7 +23,7 @@ class CountingCore extends FakeCoreService {
 
   @override
   Future<List<ChatMessage>> historyIn(int chatId, int limit) async {
-    if (limit == 1) previewCalls++;
+    if (limit == 1 && chatId == 1) previewCalls++;
     final snapshot = await super.historyIn(chatId, limit);
     final held = gate;
     if (held != null && !held.isCompleted) await held.future;
@@ -34,10 +35,11 @@ void main() {
   // spec: app-shell/chats-list
   testWidgets('a burst of events during a load is one load plus one rerun, '
       'and nothing is dropped', (tester) async {
-    final core = CountingCore();
-    core.receive(alice, 'first', emitEvent: false);
+    // A DM's preview (the lobby shows a fixed label, not a preview).
+    final core = CountingCore()..dmChats = [dmWithBob()];
+    core.receive(bob, 'first', chatId: 1, emitEvent: false);
     await openHome(tester, core);
-    expect(find.text('alice: first'), findsOneWidget);
+    expect(find.text('first'), findsOneWidget);
     final before = core.previewCalls;
 
     // The next load stalls on its preview fetch, holding a stale snapshot.
@@ -47,10 +49,10 @@ void main() {
     expect(core.previewCalls - before, 1);
 
     // A burst arrives while that load is in flight.
-    core.receive(alice, 'second');
+    core.receive(bob, 'second', chatId: 1);
     core.emit(const CoreEvent.sendStatus(id: 1, status: SendState.accepted()));
     core.emit(const CoreEvent.chatsChanged());
-    core.receive(alice, 'third');
+    core.receive(bob, 'third', chatId: 1);
     core.emit(const CoreEvent.chatsChanged());
     await tester.pump();
     // Held back: no extra load started for any of the five events.
@@ -62,7 +64,7 @@ void main() {
     // One in-flight load plus at most one rerun, not one per event.
     expect(core.previewCalls - before, 2);
     // The rerun saw the latest message: the stale snapshot did not win.
-    expect(find.text('alice: third'), findsOneWidget);
-    expect(find.text('alice: first'), findsNothing);
+    expect(find.text('third'), findsOneWidget);
+    expect(find.text('first'), findsNothing);
   });
 }

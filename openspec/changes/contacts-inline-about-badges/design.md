@@ -60,3 +60,17 @@
   (`shell-nav-consistency`) and the base list into a single requirement. The tracker
   coordinates this cross-change collision (the same handoff as the Chats-list /
   `about-chat-list` fold).
+
+## Owner demo feedback (2026-12-03)
+
+- **Tags too large.** The YOU / ADMIN tags shrink to the demo's scale: 5 px type, a
+  thinner (0.75 px) sketched border and tighter padding. The spec now says "small",
+  small enough not to cover the avatar.
+- **Admin actions as a square.** The four admin actions (Invite a user, Invites, New
+  group, Remove a user) were four list rows; they are now a square of four square
+  tiles, two by two, at the top of the tab (at most 248 px wide, centred), each an
+  icon over its label. When the server offers no named groups, New group is left out
+  and the fourth slot stays empty, so the block keeps its square shape. Spec updated
+  to match (a new requirement sentence and scenario); the action keys are unchanged.
+- **Tags on the Chats list:** asked about and withdrawn by the owner (your own account
+  is never a Chats row), so nothing changes there.

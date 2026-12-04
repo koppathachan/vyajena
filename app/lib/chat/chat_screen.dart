@@ -6,15 +6,24 @@
 // once its bubble was on screen while the app is in the foreground, or
 // when the badge takes the user to it. Tapping a reply's quote scrolls to
 // the original when it is among the loaded messages.
+//
+// app-shell: Conversation screen; Conversation day separators (changes
+// `conversation-title-shrink`, `conversation-day-separators`). The app bar
+// shows the avatar and a title alone — two lines at most, shrinking to a
+// readable floor, a very long name capped — and no members/presence subtitle;
+// a centered day header sits between messages when the calendar day changes.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app/arcade/arcade_border.dart';
 import '../app/arcade/sketch.dart';
+import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
 import '../app/moderation.dart';
 import '../app/connection_indicator.dart';
+import '../app/theme.dart';
 import '../shell/avatars.dart';
 import '../core/core_service.dart';
 import 'chat_model.dart';
@@ -26,6 +35,7 @@ import 'message_tile.dart';
 import 'notice_tile.dart';
 import 'picture_picker.dart';
 import 'report_tile.dart';
+import 'time_text.dart';
 import 'sticker_plugins.dart';
 import 'video_plugins.dart';
 import 'voice_playback.dart';
@@ -77,6 +87,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scroll = ScrollController();
   final _list = GlobalKey();
   final Map<int, GlobalKey> _tiles = {};
+
   /// Deleted DM messages the user revealed, shown in place (message-deletion:
   /// Receiver may reveal in a DM).
   final Map<int, ChatMessage> _revealed = {};
@@ -240,6 +251,9 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _joins(ChatItem a, ChatItem b, int? dividerBeforeId) {
     if (a is! MessageItem || b is! MessageItem) return false;
     if (b.message.id == dividerBeforeId) return false;
+    // A day separator ends a run too, so the earlier day's last message keeps
+    // its time.
+    if (_dayStarts.containsKey(b.message.id)) return false;
     if (_reportText(a.message) != null || _reportText(b.message) != null) {
       return false;
     }
@@ -253,13 +267,45 @@ class _ChatScreenState extends State<ChatScreen> {
       at == items.length - 1 ||
       !_joins(items[at], items[at + 1], dividerBeforeId);
 
-  Widget _withDivider(int id, int? dividerBeforeId, Widget tile) =>
-      id == dividerBeforeId
-      ? Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [const _NewMessagesDivider(), tile],
-        )
-      : tile;
+  /// The messages that open a calendar day, by id, with that day's label
+  /// (app-shell: Conversation day separators). Set on every build, before the
+  /// run checks read it.
+  Map<int, String> _dayStarts = const {};
+
+  /// The label of each day's first message: "Today", "Yesterday", a weekday or
+  /// the date, from the same rule as the chats list's times. A message with no
+  /// time has no say; notices carry none.
+  Map<int, String> _dayLabels(List<ChatItem> items) {
+    final starts = <int, String>{};
+    DateTime? previous;
+    for (final item in items) {
+      if (item is! MessageItem) continue;
+      final message = item.message;
+      final ms = (message.sentAtMs ?? message.acceptedAtMs)?.toInt();
+      if (ms == null) continue;
+      final when = DateTime.fromMillisecondsSinceEpoch(ms);
+      if (previous == null || !sameDay(previous, when)) {
+        starts[message.id] = dayLabel(context, ms);
+      }
+      previous = when;
+    }
+    return starts;
+  }
+
+  /// [tile] under what may sit above it: its day's separator, then the "New
+  /// messages" divider (app-ui: Unread divider).
+  Widget _withDivider(int id, int? dividerBeforeId, Widget tile) {
+    final day = _dayStarts[id];
+    if (day == null && id != dividerBeforeId) return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (day != null) _DaySeparator(day, key: ValueKey('day-separator-$id')),
+        if (id == dividerBeforeId) const _NewMessagesDivider(),
+        tile,
+      ],
+    );
+  }
 
   String _mentionLabel(MentionTarget target) => switch (target) {
     MentionTarget_User(:final user) => _model.names.short(user),
@@ -665,19 +711,11 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  /// The app bar's second line: the peer's username in a DM, else how many
-  /// members the group has (app-shell: Conversation screen).
-  String _subtitle(UserRef? peer) {
-    if (peer != null) return peer.username;
-    final n = _model.memberUsers.length;
-    return n == 0 ? '' : (n == 1 ? '1 member' : '$n members');
-  }
-
-  /// Back (the route's own), the avatar, the title with its subtitle, the
-  /// connection indicator and the screen's [actions].
+  /// Back (the route's own), the avatar, the title, the connection indicator
+  /// and the screen's [actions]. No subtitle: the member and device details
+  /// live on the member profile (app-shell: Conversation screen).
   AppBar _appBar({
     required String title,
-    required String subtitle,
     required Widget avatar,
     required List<Widget> actions,
   }) => AppBar(
@@ -686,22 +724,7 @@ class _ChatScreenState extends State<ChatScreen> {
       children: [
         avatar,
         const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              if (subtitle.isNotEmpty)
-                Text(
-                  subtitle,
-                  key: const Key('conversation-subtitle'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-            ],
-          ),
-        ),
+        Expanded(child: ShrinkingTitle(title)),
       ],
     ),
     actions: [
@@ -738,6 +761,7 @@ class _ChatScreenState extends State<ChatScreen> {
           sawMessage = true;
         }
       }
+      _dayStarts = _dayLabels(items);
       _queueCheck();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -747,7 +771,6 @@ class _ChatScreenState extends State<ChatScreen> {
       return Scaffold(
         appBar: _appBar(
           title: peer == null ? _model.title : peerName,
-          subtitle: _subtitle(peer),
           // manual-presence: Presence indicator on avatars. A DM header shows
           // the peer's presence dot; the lobby and named groups show none.
           avatar: PresenceAvatar(
@@ -814,55 +837,62 @@ class _ChatScreenState extends State<ChatScreen> {
                                     text: t,
                                   ),
                                   null => MessageTile(
-                                  key: ValueKey('message-${message.id}'),
-                                  message: message,
-                                  sender: _model.names.of(message.sender),
-                                  showSender: peer == null,
-                                  firstInRun: _startsRun(items, at, dividerBeforeId),
-                                  lastInRun: _endsRun(items, at, dividerBeforeId),
-                                  mentionLabel: _mentionLabel,
-                                  me: me,
-                                  replyTo: switch (message.reply) {
-                                    final ReplyQuote r => _model.names.of(r.to),
-                                    null => null,
-                                  },
-                                  core: widget.core,
-                                  onResendImage: () => _resendImage(message),
-                                  onResendAudio: () => _resendAudio(message),
-                                  onResendVideo: () => _resendVideo(message),
-                                  playback: _playback,
-                                  onReply: widget.core.removed.value
-                                      ? null
-                                      : () => _startReply(message),
-                                  onCopy: _copyText(message) != null
-                                      ? () => _copyMessage(message)
-                                      : null,
-                                  onForward: _forwardText(message) != null
-                                      ? () => _forwardMessage(message)
-                                      : null,
-                                  onDelete:
-                                      _canDelete(message, peer == null)
-                                      ? () => _deleteMessage(message)
-                                      : null,
-                                  onReport:
-                                      _canModerate(message)
-                                      ? () => _reportMessage(message)
-                                      : null,
-                                  onBlock:
-                                      _canModerate(message)
-                                      ? () => _blockUser(message.sender)
-                                      : null,
-                                  onReveal: message.body is ChatBody_Deleted
-                                      ? () => _reveal(message)
-                                      : null,
-                                  revealed: _revealed[message.id],
-                                  onQuoteTap: switch (message.reply) {
-                                    final ReplyQuote r => () => _openOriginal(
-                                      r,
+                                    key: ValueKey('message-${message.id}'),
+                                    message: message,
+                                    sender: _model.names.of(message.sender),
+                                    showSender: peer == null,
+                                    firstInRun: _startsRun(
+                                      items,
+                                      at,
+                                      dividerBeforeId,
                                     ),
-                                    null => null,
-                                  },
-                                ),
+                                    lastInRun: _endsRun(
+                                      items,
+                                      at,
+                                      dividerBeforeId,
+                                    ),
+                                    mentionLabel: _mentionLabel,
+                                    me: me,
+                                    replyTo: switch (message.reply) {
+                                      final ReplyQuote r => _model.names.of(
+                                        r.to,
+                                      ),
+                                      null => null,
+                                    },
+                                    core: widget.core,
+                                    onResendImage: () => _resendImage(message),
+                                    onResendAudio: () => _resendAudio(message),
+                                    onResendVideo: () => _resendVideo(message),
+                                    playback: _playback,
+                                    onReply: widget.core.removed.value
+                                        ? null
+                                        : () => _startReply(message),
+                                    onCopy: _copyText(message) != null
+                                        ? () => _copyMessage(message)
+                                        : null,
+                                    onForward: _forwardText(message) != null
+                                        ? () => _forwardMessage(message)
+                                        : null,
+                                    onDelete: _canDelete(message, peer == null)
+                                        ? () => _deleteMessage(message)
+                                        : null,
+                                    onReport: _canModerate(message)
+                                        ? () => _reportMessage(message)
+                                        : null,
+                                    onBlock: _canModerate(message)
+                                        ? () => _blockUser(message.sender)
+                                        : null,
+                                    onReveal: message.body is ChatBody_Deleted
+                                        ? () => _reveal(message)
+                                        : null,
+                                    revealed: _revealed[message.id],
+                                    onQuoteTap: switch (message.reply) {
+                                      final ReplyQuote r => () => _openOriginal(
+                                        r,
+                                      ),
+                                      null => null,
+                                    },
+                                  ),
                                 },
                               ),
                             ),
@@ -961,6 +991,41 @@ class _ChatScreenState extends State<ChatScreen> {
   );
 }
 
+/// A centered day header between messages when the calendar day changes
+/// (app-shell: Conversation day separators).
+class _DaySeparator extends StatelessWidget {
+  const _DaySeparator(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: sketchBox(
+            rough: context.arcade.rough,
+            fill: scheme.surfaceContainerHighest,
+            border: scheme.outline,
+            width: 1.5,
+            seed: sketchSeed(label),
+          ),
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The "New messages" line above the first unread message (app-ui: Unread
 /// divider).
 class _NewMessagesDivider extends StatelessWidget {
@@ -1053,6 +1118,90 @@ class ChatMenu extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// The longest name the conversation title shows; a longer one is cut here and
+/// ends in an ellipsis (app-shell: Conversation screen).
+const titleMaxChars = 44;
+
+/// The smallest the conversation title shrinks to: below this it stops
+/// shrinking and ellipsises instead.
+const titleFloorSize = 11.0;
+
+/// The conversation's title: [name] (capped at [titleMaxChars]) on at most two
+/// lines, in the app bar's own title style, shrunk one pixel at a time — but
+/// never below [titleFloorSize] — until it fits. When the (wide) heading font
+/// cannot fit even at the floor, the narrower body font is tried the same way,
+/// so a name within the cap is shown whole; only past both does it ellipsise.
+class ShrinkingTitle extends StatelessWidget {
+  const ShrinkingTitle(this.name, {super.key});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final capped = name.characters.length > titleMaxChars
+        ? '${name.characters.take(titleMaxChars - 1)}…'
+        : name;
+    final base = DefaultTextStyle.of(context).style;
+    final direction = Directionality.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final start = base.fontSize ?? 20;
+        bool fits(TextStyle style, double s) {
+          final painter = TextPainter(
+            text: TextSpan(
+              text: capped,
+              style: style.copyWith(fontSize: s, height: 1.1),
+            ),
+            textDirection: direction,
+            textScaler: scaler,
+            maxLines: 2,
+          )..layout(maxWidth: box.maxWidth);
+          final ok = !painter.didExceedMaxLines;
+          painter.dispose();
+          return ok;
+        }
+
+        // The largest size, from [start] down to the floor, at which [style]
+        // fits; null when it does not fit even at the floor.
+        double? fitting(TextStyle style) {
+          for (var s = start; s >= titleFloorSize; s -= 1) {
+            if (fits(style, s)) return s;
+          }
+          return null;
+        }
+
+        // The narrow fallback keeps the heading's offset shadow, at half the
+        // offset so it does not smear the thinner letters.
+        final body = base.copyWith(
+          fontFamily: bodyFont,
+          fontFamilyFallback: bodyFontFallback,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0,
+          shadows: [
+            for (final s in base.shadows ?? const <Shadow>[])
+              Shadow(color: s.color, offset: s.offset / 2, blurRadius: 0),
+          ],
+        );
+        final heading = fitting(base);
+        final narrow = heading == null ? fitting(body) : null;
+        final style = switch ((heading, narrow)) {
+          (final double s, _) => base.copyWith(fontSize: s),
+          (_, final double s) => body.copyWith(fontSize: s),
+          _ => body.copyWith(fontSize: titleFloorSize),
+        };
+        return Text(
+          capped,
+          key: const Key('conversation-title'),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: style.copyWith(height: 1.1),
+        );
+      },
     );
   }
 }
