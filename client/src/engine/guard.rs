@@ -53,8 +53,11 @@ pub(crate) struct EngineGuard {
     key: PathBuf,
     id: u64,
     stop: watch::Receiver<bool>,
-    _running: OwnedMutexGuard<()>,
+    // Fields drop in this order: the OS lock is released before `_running`
+    // wakes a newer start waiting in this process, so it never finds the file
+    // still locked and fails with `CoreBusy`.
     _file: Option<File>,
+    _running: OwnedMutexGuard<()>,
 }
 
 impl EngineGuard {
@@ -115,8 +118,8 @@ impl EngineGuard {
             key,
             id,
             stop: stop_rx,
-            _running: running,
             _file: file,
+            _running: running,
         })
     }
 
