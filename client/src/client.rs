@@ -261,6 +261,11 @@ pub enum ClientError {
     /// operator-only `server admin-reset` on the host.
     #[error("the admin account cannot be deleted from the app")]
     AdminCannotDelete,
+
+    /// Another process runs the core on this data folder (client-runtime: One
+    /// running core per database): this one did not start.
+    #[error("another app instance is using this device's data")]
+    CoreBusy,
 }
 
 struct Running {
@@ -271,6 +276,9 @@ struct Running {
 /// The device core: one per device and data directory.
 pub struct Client {
     shared: Arc<Shared>,
+    /// The data folder: one running engine per folder (client-runtime: One
+    /// running core per database).
+    data_dir: PathBuf,
     stream: Option<EventStream>,
     running: Mutex<Option<Running>>,
 }
@@ -356,9 +364,8 @@ impl Client {
             media_cache_bytes,
         );
         let keys = Arc::clone(&key_store);
-        let store =
-            blocking(move || Ok(Store::open(&data_dir.join(DATABASE_FILE), keys.as_ref())?))
-                .await?;
+        let database = data_dir.join(DATABASE_FILE);
+        let store = blocking(move || Ok(Store::open(&database, keys.as_ref())?)).await?;
         let (events, stream) = events::channel();
         tracing::info!(key_store = ?key_store.kind(), "client opened");
         Ok(Self {
@@ -375,6 +382,7 @@ impl Client {
                 media,
             }),
             stream: Some(stream),
+            data_dir,
             running: Mutex::new(None),
         })
     }
@@ -724,6 +732,9 @@ impl Client {
         })
         .await?;
         self.stop();
+        // client-runtime: One running core per database. Any other engine on
+        // this folder has stopped before this one loads the groups.
+        let mut guard = crate::engine::EngineGuard::acquire(&self.data_dir).await?;
         let (commands, receiver) = mpsc::channel(64);
         let engine = Engine::new(
             Arc::clone(&self.shared),
@@ -734,7 +745,20 @@ impl Client {
             resume,
         )
         .map_err(ClientError::from)?;
-        let task = tokio::spawn(engine.run());
+        let shared = Arc::clone(&self.shared);
+        let task = tokio::spawn(async move {
+            tokio::select! {
+                () = engine.run() => {}
+                () = guard.taken_over() => {
+                    tracing::warn!("a newer core started on this database; this engine stopped");
+                    *shared.session.lock() = None;
+                    shared.events.emit(Event::Connection(
+                        crate::events::ConnectionState::Disconnected,
+                    ));
+                }
+            }
+            drop(guard);
+        });
         *self.running.lock() = Some(Running { commands, task });
         Ok(())
     }
@@ -779,12 +803,7 @@ impl Client {
     /// online. Does nothing before [`Client::start`].
     pub fn request_resync(&self) {
         if let Some(running) = self.running.lock().as_ref() {
-            let _ = running.commands.try_send(Command::Job(Job::RequestReadd {
-                refused_seq: 0,
-                reason: "re-sync".into(),
-                wedged: true,
-                group_id: Vec::new(),
-            }));
+            let _ = running.commands.try_send(Command::Resync);
         }
     }
 
