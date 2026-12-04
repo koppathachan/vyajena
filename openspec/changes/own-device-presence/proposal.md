@@ -43,6 +43,10 @@ multi-device review (owner, 2026-12-04) flagged this as the one presence gap.
 - None for owner sign-off beyond approving the behaviour. The status value model
   (per-user, manual, server-authoritative) is unchanged — this only stops a
   user's own devices from disagreeing about it.
+  → *Recommend: approve and build this first* of the three multi-device changes.
+  It is small (no proto, reuses the existing frame), closes a clear correctness
+  gap, and has no open policy decision — unlike history backfill and read-state,
+  which wait on owner answers.
 
 ## Proto files touched
 
