@@ -202,6 +202,10 @@ abstract class Core implements RustOpaqueInterface {
     required int limit,
   });
 
+  /// app-ui: Log out this device. Whether this device holds the user identity
+  /// key (the user's first device), so the app can guard logout of it.
+  Future<bool> holdsIdentityKey();
+
   /// The users whose safety number changed and await the owner's re-trust
   /// (admin-recovery: Admin re-key forces peer re-trust). The app shows a
   /// prompt for each and withholds the verified state until acknowledged.
@@ -222,6 +226,14 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Admin: the unused invites (without text).
   Future<List<InviteInfo>> listInvites();
+
+  /// client-runtime: Logout clears local state and returns to first-run.
+  /// Best-effort self-revoke if connected, then wipes this device's keys and
+  /// sealed store so the core returns to a no-account state and the app shows
+  /// onboarding. Not an account deletion: the account and the user's other
+  /// devices are untouched, and the device can rejoin later by linking from
+  /// another of the user's devices.
+  Future<void> logout();
 
   /// The user has seen chat `chat_id` up to its newest message.
   Future<void> markChatRead({required PlatformInt64 chatId});
