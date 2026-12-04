@@ -387,6 +387,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       title: const Text('Link a new device'),
       onTap: () => Navigator.of(context).pushNamed(Routes.approveLink),
     ),
+    // your-devices: View your own devices and revoke any but the one in use.
+    ListTile(
+      key: const Key('settings-your-devices'),
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.smartphone_outlined),
+      title: const Text('Your devices'),
+      onTap: () => Navigator.of(context).pushNamed(Routes.yourDevices),
+    ),
     // The standalone members list was retired by `shell-nav-consistency`: the
     // Contacts tab lists every member and a tap opens their profile (device count,
     // Message, report/block), so there is no "Members and devices" entry here.
