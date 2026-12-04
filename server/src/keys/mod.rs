@@ -275,7 +275,13 @@ impl Keys for KeysService {
         }
         let now = self.state.clock.now();
         let device = crate::runtime::redact(&caller.device_id);
-        let limited = !self.state.readd_asks.allowed(&caller.device_id, now);
+        // group-membership: Re-add request limit per group (the lobby is the
+        // empty group id).
+        let limit_group = request.group_id.clone();
+        let limited = !self
+            .state
+            .readd_asks
+            .allowed(&caller.device_id, &limit_group, now);
         let admin = self.state.config.admin_username.clone();
         let server_id = self.state.config.server_id.clone();
         let keys = self.state.keys.clone();
@@ -383,7 +389,7 @@ impl Keys for KeysService {
             .await??;
         let (outcome, notify, rejoin) = decided;
         if outcome == pb::ReaddOutcome::Asked {
-            self.state.readd_asks.record(&device_id, now);
+            self.state.readd_asks.record(&device_id, &limit_group, now);
         }
         // The core's error text (never content), so the owner can read the
         // cause in the server's journal.

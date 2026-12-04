@@ -114,6 +114,42 @@ impl Device {
         self.client.start().await.check("start after restart");
     }
 
+    /// A copy of this device's data directory as it is now. Stop the client
+    /// first so the files are quiet.
+    pub fn snapshot(&self) -> tempfile::TempDir {
+        let copy = super::temp_dir();
+        for entry in std::fs::read_dir(self.dir.path()).check("read data dir") {
+            let path = entry.check("entry").path();
+            if path.is_file() {
+                std::fs::copy(&path, copy.path().join(path.file_name().check("name")))
+                    .check("copy");
+            }
+        }
+        copy
+    }
+
+    /// This device restored from `snapshot` (a backup put back, or a lost
+    /// write): a fresh client on a copy of the snapshot with the same keys and
+    /// clock, not started.
+    pub async fn restored(&self, snapshot: &std::path::Path) -> Self {
+        let dir = super::temp_dir();
+        for entry in std::fs::read_dir(snapshot).check("read snapshot") {
+            let path = entry.check("entry").path();
+            if path.is_file() {
+                std::fs::copy(&path, dir.path().join(path.file_name().check("name"))).check("copy");
+            }
+        }
+        let (client, log) = open(dir.path(), &self.keys, &self.clock).await;
+        Self {
+            client,
+            keys: self.keys.clone(),
+            clock: self.clock.clone(),
+            dir,
+            log,
+            seen: 0,
+        }
+    }
+
     /// The data directory.
     pub fn data_dir(&self) -> &std::path::Path {
         self.dir.path()

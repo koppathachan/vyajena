@@ -156,6 +156,12 @@ impl TestServer {
         Self::start_inner("[limits]\nhttp2_keepalive_interval = 86400\n").await
     }
 
+    /// [`TestServer::start`] with extra config TOML (a `[limits]` table), for a
+    /// test that needs a server limit set low.
+    pub async fn start_with(extra_config: &str) -> Self {
+        Self::start_inner(extra_config).await
+    }
+
     async fn start_inner(extra_config: &str) -> Self {
         super::init_logging();
         let dir = tempfile::tempdir().check("temp dir");

@@ -18,6 +18,15 @@ client = { path = "../client" }
 flutter_rust_bridge = "=2.12.0"
 tokio = { version = "1", features = ["sync"] }
 thiserror = "2"
+# client-runtime: Core logs reach the platform log (src/logging.rs).
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "registry"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_log-sys = "0.3"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+oslog = { version = "0.2", default-features = false }
 
 [dev-dependencies]
 # End-to-end tests run the real server in-process, with the client tests' helpers

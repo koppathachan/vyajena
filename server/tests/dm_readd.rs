@@ -268,3 +268,29 @@ async fn a_same_device_re_add_queues_one_delivery_not_two() {
     w.phone_stream.ack_in(DM_ID, got.server_seq).await;
     w.phone_stream.assert_quiet().await;
 }
+
+// spec: group-membership/re-add-request-limit-per-group
+#[tokio::test]
+async fn the_daily_re_add_limit_counts_each_group_apart() {
+    use protocol::group_membership::MAX_READD_REQUESTS_PER_DAY;
+    let mut w = v2_world().await;
+    open_dm(&mut w).await;
+    let welcome_seq = add_bob_without_joining(&mut w).await;
+    // Bob's phone uses up its asks for the DM...
+    for _ in 0..MAX_READD_REQUESTS_PER_DAY {
+        assert_eq!(
+            ask_in(&w.conn, &w.phone, DM_ID, welcome_seq).await,
+            pb::ReaddOutcome::Asked
+        );
+    }
+    assert_eq!(
+        ask_in(&w.conn, &w.phone, DM_ID, welcome_seq).await,
+        pb::ReaddOutcome::LimitReached
+    );
+    // ...and may still ask for another group (the lobby) the same day.
+    w.phone_stream.sync().await;
+    assert_eq!(
+        ask_in(&w.conn, &w.phone, b"", 0).await,
+        pb::ReaddOutcome::Asked
+    );
+}

@@ -6,7 +6,7 @@ exclude = ["spikes"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 publish = false
 
 # The server tests make a throwaway 2048-bit RSA key (push tasks 1.4); unoptimised
