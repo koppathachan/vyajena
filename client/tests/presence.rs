@@ -116,6 +116,100 @@ fn the_own_flag_defaults_offline_and_carries_a_send_pending_bit() {
     );
 }
 
+// spec: presence/toggle-your-status-on-the-profile-screen
+// spec: presence/latest-value-wins
+#[test]
+fn an_own_presence_update_is_latest_wins_and_never_overrides_a_pending_change() {
+    let dir = support::temp_dir();
+    let keys = MemoryKeyStore::new();
+    let store = support::open_store(dir.path(), &keys);
+
+    // own-device-presence: an update about the user themselves applies when newer.
+    assert!(
+        store
+            .apply_self_presence(WirePresence::Online, 100)
+            .check("first applies"),
+    );
+    // Older and equal `updated_at` are ignored (latest wins).
+    assert!(
+        !store
+            .apply_self_presence(WirePresence::Offline, 50)
+            .check("older ignored"),
+    );
+    assert!(
+        !store
+            .apply_self_presence(WirePresence::Offline, 100)
+            .check("equal ignored"),
+    );
+    // A newer `updated_at` supersedes.
+    assert!(
+        store
+            .apply_self_presence(WirePresence::Offline, 200)
+            .check("newer applies"),
+    );
+
+    // A pending local change (dirty) is never overwritten by a server update,
+    // however new: the user's own unsent intent wins until it is sent.
+    assert!(
+        store
+            .set_self_presence(WirePresence::Online)
+            .check("local toggle"),
+    );
+    assert!(
+        !store
+            .apply_self_presence(WirePresence::Offline, 999)
+            .check("dirty guards"),
+    );
+    // The local intent is still what will be sent.
+    assert_eq!(
+        store.pending_self_presence().check("still pending"),
+        Some(WirePresence::Online),
+    );
+}
+
+// spec: presence/broadcasting-a-status-change
+// spec: presence/status-snapshot-on-connect
+// spec: presence/toggle-your-status-on-the-profile-screen
+#[tokio::test(flavor = "multi_thread")]
+async fn a_users_own_devices_converge_on_their_status() {
+    let server = TestServer::start().await;
+    // The admin's phone, Online.
+    let phone = device::admin_with_group(&server).await;
+    phone.client.set_presence(Presence::Online).check("online");
+    assert_eq!(phone.client.my_presence().check("phone"), Presence::Online);
+
+    // The admin links a tablet and starts it, connecting after the phone set
+    // Online.
+    let mut tablet = Device::new().await;
+    let request = tablet.client.link_request().await.check("link request");
+    let approval = phone.client.approve_link(&request).await.check("approve");
+    tablet.client.complete_link(&approval).await.check("link");
+    tablet.client.start().await.check("start tablet");
+    tablet.wait_connected().await;
+
+    // Status snapshot on connect: the tablet learns the phone's Online for its
+    // own user without anyone touching it.
+    tablet
+        .wait_until(
+            "tablet sees itself Online from the snapshot",
+            |c| matches!(c.my_presence(), Ok(p) if p == Presence::Online),
+        )
+        .await;
+
+    // Broadcasting a status change: the phone goes Offline and the tablet
+    // follows live.
+    phone
+        .client
+        .set_presence(Presence::Offline)
+        .check("offline");
+    tablet
+        .wait_until(
+            "tablet follows the phone Offline",
+            |c| matches!(c.my_presence(), Ok(p) if p == Presence::Offline),
+        )
+        .await;
+}
+
 // spec: presence/setting-your-status
 // spec: presence/broadcasting-a-status-change
 #[tokio::test(flavor = "multi_thread")]

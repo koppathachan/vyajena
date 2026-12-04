@@ -1239,6 +1239,15 @@ class FakeCoreService extends CoreService {
     emit(CoreEvent.presenceChanged(user: user));
   }
 
+  /// Test helper: the core learned this user's own status from the server (a
+  /// change made on another of the user's devices, or the connect snapshot),
+  /// as the real engine does in own-device-presence. Unlike [setPresence] it
+  /// records no `setPresence` call — nothing was toggled on this device.
+  void receiveOwnPresence(PresenceStatus status) {
+    selfPresence = status;
+    emit(const CoreEvent.presenceChanged(user: null));
+  }
+
   /// What [namedGroupsAvailable] returns.
   bool namedGroups = true;
 
