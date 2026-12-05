@@ -1,6 +1,7 @@
 // app-ui: Send a video; Video bubble and player (change `video-messages`).
 import 'package:flutter/material.dart';
-import 'dart:typed_data';
+import 'package:flutter/services.dart';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/chat/video_bubble.dart';
@@ -156,6 +157,37 @@ void main() {
     expect(opened, '/media/clip-${message.id}.mp4');
   });
 
+  // spec: app-ui/video-shows-in-capture-orientation
+  testWidgets('a portrait clip lays its bubble out portrait (capture '
+      'orientation), not sideways in a landscape box', (tester) async {
+    final core = groupAsBob();
+    // The plugin reports a portrait clip upright: the baked pixels and the
+    // reported display dims are portrait (height > width). The bubble draws at
+    // the clip's own shape, so it must be taller than wide — never a landscape
+    // box with the content lying on its side.
+    final message = core.receiveVideo(alice, width: 480, height: 854);
+    final video = message.body as ChatBody_Video;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: VideoBubble(
+            core: core,
+            messageId: message.id,
+            video: video.video,
+            openViewer: (context, path) async {},
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+
+    final size = tester.getSize(bubble);
+    expect(size.height, greaterThan(size.width));
+    expect(size.width / size.height, closeTo(480 / 854, 0.01));
+    expect(find.byKey(const Key('video-blur')), findsOneWidget);
+  });
+
   // spec: app-ui/downloaded-video-shows-first-frame
   testWidgets('a downloaded video shows its first frame; before that only the '
       'blur (nothing downloads by itself)', (tester) async {
@@ -262,6 +294,48 @@ void main() {
     // Two clips, each sent as its own video message.
     expect(core.sentVideos.length, 2);
     expect(bubble, findsNWidgets(2));
+  });
+
+  // spec: client-runtime/normalized-video-is-upright
+  test('DeviceVideoSource.normalize reports the plugin\'s upright display '
+      'dimensions unchanged — a portrait clip stays portrait', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('chat.vyajena/video');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+    // The native plugin bakes rotation into the pixels and writes the result to
+    // a temp file, reporting the upright (display) dims — portrait here.
+    final tempDir = await Directory.systemTemp.createTemp('vyajena_vid_test');
+    final outFile = File('${tempDir.path}/out.mp4');
+    await outFile.writeAsBytes(const [0, 0, 0, 0x18]);
+
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'normalize');
+      return <String, Object?>{
+        'path': outFile.path,
+        'durationMs': 12000,
+        'width': 480,
+        'height': 854,
+        'frameRgba': Uint8List.fromList(List<int>.filled(16 * 16 * 4, 7)),
+        'frameWidth': 16,
+        'frameHeight': 16,
+      };
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+
+    final clip = await const DeviceVideoSource().normalize('/does/not/exist.mov');
+
+    // Portrait in, portrait out: the display dims pass through upright, and the
+    // contract's own dimension asserts accept a portrait clip whose long edge
+    // (854 = the height) is within [videoLongEdge] — not only a landscape one.
+    expect(clip, isNotNull);
+    expect(clip!.width, 480);
+    expect(clip.height, 854);
+    expect(clip.height, lessThanOrEqualTo(videoLongEdge));
   });
 }
 

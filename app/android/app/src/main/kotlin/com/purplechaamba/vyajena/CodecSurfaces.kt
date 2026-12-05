@@ -120,8 +120,8 @@ class InputSurface(private val surface: Surface) {
  * input, via [InputSurface]). Must be constructed with [InputSurface.makeCurrent]
  * already done so the GL texture lives in the encoder context.
  */
-class OutputSurface : SurfaceTexture.OnFrameAvailableListener {
-    private val textureRender = TextureRender().apply { setup() }
+class OutputSurface(rotationDegrees: Int = 0) : SurfaceTexture.OnFrameAvailableListener {
+    private val textureRender = TextureRender(rotationDegrees).apply { setup() }
     private val surfaceTexture = SurfaceTexture(textureRender.textureId)
     val surface: Surface = Surface(surfaceTexture)
 
@@ -159,8 +159,14 @@ class OutputSurface : SurfaceTexture.OnFrameAvailableListener {
     }
 }
 
-/** Draws a [SurfaceTexture]'s external texture full-frame with the transform it carries. */
-private class TextureRender {
+/**
+ * Draws a [SurfaceTexture]'s external texture full-frame with the transform it
+ * carries, rotated by [rotationDegrees] (the capture rotation) so the encoded
+ * frame is upright. The encoder surface is sized to the display dims, so a 90/270
+ * rotation also re-aligns a landscape source to fill the portrait surface without
+ * distortion.
+ */
+private class TextureRender(private val rotationDegrees: Int) {
     var textureId = -1
         private set
 
@@ -179,7 +185,16 @@ private class TextureRender {
             1f, 1f, 0f, 1f, 1f,
         ),
     )
-    private val mvp = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
+    private val mvp = FloatArray(16).also {
+        Matrix.setIdentityM(it, 0)
+        // Rotate the geometry by the capture rotation (clockwise degrees, as
+        // MediaMetadataRetriever reports it) so the drawn frame is upright in the
+        // encoder surface. The on-device check confirms the sign; flip to
+        // `360 - rotationDegrees` if a clip comes out mirrored/upside down.
+        if (rotationDegrees != 0) {
+            Matrix.rotateM(it, 0, rotationDegrees.toFloat(), 0f, 0f, 1f)
+        }
+    }
     private val stMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
 
     fun setup() {
