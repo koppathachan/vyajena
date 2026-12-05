@@ -92,6 +92,10 @@ pub enum CoreErrorKind {
     /// The bytes handed in are not an MP4 video the app can send
     /// (video-messages).
     NotAVideo,
+    /// This client does not provide an outbound video path: the desktop
+    /// (macOS) client withholds video send in v1 (desktop-macos: No outbound
+    /// video on desktop in v1). The client still receives and plays video.
+    VideoUnsupported,
     /// The server no longer has the picture or voice message (client-runtime:
     /// Expired media).
     MediaExpired,

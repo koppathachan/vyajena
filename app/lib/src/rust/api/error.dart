@@ -163,6 +163,11 @@ enum CoreErrorKind {
   /// (video-messages).
   notAVideo,
 
+  /// This client does not provide an outbound video path: the desktop
+  /// (macOS) client withholds video send in v1 (desktop-macos: No outbound
+  /// video on desktop in v1). The client still receives and plays video.
+  videoUnsupported,
+
   /// The server no longer has the picture or voice message (client-runtime:
   /// Expired media).
   mediaExpired,

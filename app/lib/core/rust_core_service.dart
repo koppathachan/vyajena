@@ -2,6 +2,7 @@
 // in lib/ besides main.dart that touches the bridge's Core.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../src/rust/api/core.dart' as rust;
@@ -29,6 +30,12 @@ class RustCoreService extends CoreService {
     final dataDir = await platformChannel.invokeMethod<String>('dataDir');
     if (dataDir == null) throw StateError('no data folder from the platform');
     final core = await rust.Core.open(dataDir: dataDir);
+    // desktop-macos: the macOS client withholds the outbound video path in v1
+    // (No outbound video on desktop in v1). Tell the core so it refuses video
+    // send even if a UI control slips through; receiving/playing is unaffected.
+    if (defaultTargetPlatform == TargetPlatform.macOS) {
+      core.setDesktop(desktop: true);
+    }
     _core = core;
     _subscription = core.events().listen(handleEvent);
   }

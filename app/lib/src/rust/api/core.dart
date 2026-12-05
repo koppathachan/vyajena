@@ -220,6 +220,9 @@ abstract class Core implements RustOpaqueInterface {
   /// Whether the core is connected right now.
   Future<bool> isConnected();
 
+  /// Whether this core is in desktop mode (see [`Core::set_desktop`]).
+  bool isDesktop();
+
   /// New device, step 1: the link request text to show (app-ui: Link a
   /// device).
   Future<String> linkRequest();
@@ -504,6 +507,14 @@ abstract class Core implements RustOpaqueInterface {
     required PlatformInt64 chatId,
     required bool muted,
   });
+
+  /// Marks this core as the desktop (macOS) client. The macOS app calls this
+  /// once at startup, before any send; mobile never does. While set, the
+  /// outbound video path is withheld (desktop-macos: No outbound video on
+  /// desktop in v1) — [`Core::send_video`] / [`Core::send_video_in`] refuse
+  /// with [`CoreErrorKind::VideoUnsupported`]. Receiving, downloading and
+  /// playing video are unaffected, as are text and image send.
+  void setDesktop({required bool desktop});
 
   /// Turns pet nudges on or off.
   Future<void> setPetNotifications({required bool on_});

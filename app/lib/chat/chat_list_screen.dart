@@ -40,6 +40,7 @@ class ChatListScreen extends StatefulWidget {
     required this.core,
     required this.chat,
     required this.admin,
+    this.onOpenChat,
   });
 
   final CoreService core;
@@ -49,6 +50,12 @@ class ChatListScreen extends StatefulWidget {
 
   /// Whether this device's user is the admin.
   final bool admin;
+
+  /// desktop-macos (two-pane desktop layout): when set, selecting a chat calls
+  /// this instead of pushing the conversation full-screen, so the desktop shell
+  /// can open it in the adjacent detail pane while this list stays visible. On
+  /// mobile it is null and selecting a chat pushes as before.
+  final void Function(ChatSummary chat)? onOpenChat;
 
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
@@ -164,6 +171,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
   }
 
   Future<void> _open(ChatSummary chat) async {
+    // desktop-macos: in the two-pane desktop shell the conversation opens in the
+    // adjacent detail pane, not as a full-screen push.
+    if (widget.onOpenChat case final open?) {
+      open(chat);
+      return;
+    }
     switch (chat.kind) {
       case ChatKindInfo_Lobby():
         await Navigator.of(context).push(
