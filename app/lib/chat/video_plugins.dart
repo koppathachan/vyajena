@@ -53,7 +53,11 @@ class NormalizedVideo {
   /// The clip's length in milliseconds (≤ 30 000).
   final int durationMs;
 
-  /// The clip's pixel size.
+  /// The clip's pixel size — the upright display dimensions. The native plugin
+  /// bakes capture rotation into the pixels and strips the rotation tag
+  /// (change `fix-video-orientation`), so these are the dimensions as the clip
+  /// is shown (a portrait clip has height > width); renderers never apply a
+  /// display matrix.
   final int width;
   final int height;
 

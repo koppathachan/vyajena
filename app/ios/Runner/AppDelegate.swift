@@ -48,6 +48,33 @@ enum VideoNormalize {
       result(FlutterError(code: "normalize", message: "no exporter", details: nil))
       return
     }
+    // Bake the capture rotation into the output pixels so every renderer shows the
+    // clip upright without having to apply a display matrix. `video_player` does
+    // not reliably apply it (iOS emits no rotationCorrection and the matrix does
+    // not land on the Simulator), so a portrait clip left with a 90° tag plays
+    // sideways. Rendering through a videoComposition that applies the source
+    // `preferredTransform` produces upright pixels with an identity output
+    // transform; the preset still downscales to the 480p target and encodes AAC.
+    if let videoTrack = asset.tracks(withMediaType: .video).first,
+      !videoTrack.preferredTransform.isIdentity
+    {
+      let transform = videoTrack.preferredTransform
+      let displayRect = CGRect(origin: .zero, size: videoTrack.naturalSize)
+        .applying(transform)
+      let instruction = AVMutableVideoCompositionInstruction()
+      instruction.timeRange = CMTimeRange(start: .zero, duration: asset.duration)
+      let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
+      layer.setTransform(transform, at: .zero)
+      instruction.layerInstructions = [layer]
+      let composition = AVMutableVideoComposition()
+      composition.instructions = [instruction]
+      // The upright (display) size; the preset downscales this to the 480p box.
+      composition.renderSize = CGSize(
+        width: abs(displayRect.width), height: abs(displayRect.height))
+      composition.frameDuration = CMTime(value: 1, timescale: 30)
+      export.videoComposition = composition
+    }
+
     let outURL = URL(fileURLWithPath: NSTemporaryDirectory())
       .appendingPathComponent("vyajena-video-\(UUID().uuidString).mp4")
     export.outputURL = outURL

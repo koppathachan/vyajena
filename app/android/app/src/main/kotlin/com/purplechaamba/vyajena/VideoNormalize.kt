@@ -1,6 +1,7 @@
 package com.purplechaamba.vyajena
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
@@ -85,29 +86,30 @@ object VideoNormalize {
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
                 ?.toInt() ?: 0
 
-        // The encoder's buffer keeps the SOURCE (stored, pre-rotation) aspect
-        // ratio, scaled so its long edge is at most LONG_EDGE. The decoder
-        // renders stored frames straight onto this surface in their stored
-        // orientation, so the surface must match that orientation; sizing it to
-        // the rotated (display) dimensions instead stretched a landscape frame
-        // into a portrait buffer, which was the Android crop bug. Rotation is
-        // carried as an MP4 orientation hint (see Transcoder) so the player
-        // turns portrait/landscape back the right way — the same result
-        // AVAssetExportSession gives on iOS by preserving the preferred
-        // transform.
+        // `encodeSize` scales the SOURCE (stored, pre-rotation) dimensions to the
+        // LONG_EDGE bound, keeping aspect. The display size — what the clip looks
+        // like upright — swaps those for a 90/270 capture rotation; it is both the
+        // encoder output size and what Dart lays the bubble out at (iOS reports the
+        // same via naturalSize.applying(preferredTransform)).
         val (encWidth, encHeight) = encodeSize(srcWidth, srcHeight)
-        // What the clip looks like once the player applies the rotation hint:
-        // the display size Dart lays the bubble out at. iOS reports the same, via
-        // naturalSize.applying(preferredTransform).
         val (dispWidth, dispHeight) =
             if (rotation == 90 || rotation == 270) encHeight to encWidth else encWidth to encHeight
 
         val outFile = File.createTempFile("vyajena-video-", ".mp4")
+        // The encoder output is the UPRIGHT (display) size; the GL blit rotates the
+        // decoded (stored) frames by `rotation` into it, so the MP4 pixels are
+        // already upright and no rotation tag is written (setOrientationHint 0).
+        // A rotation tag is honored inconsistently by players (video_player does
+        // not apply it on the iOS Simulator), so a portrait clip left tagged plays
+        // sideways; baking the rotation makes every renderer show it upright.
         val transcoder =
-            Transcoder(inputPath, outFile.absolutePath, encWidth, encHeight, rotation, maxDurationMs)
+            Transcoder(inputPath, outFile.absolutePath, dispWidth, dispHeight, rotation, maxDurationMs)
         val durationMs = transcoder.run()
 
-        val frame = firstFrame(retriever)
+        // The first frame must be upright too (the core turns it into the poster
+        // ThumbHash): getFrameAtTime returns the stored, pre-rotation frame, so
+        // rotate it by the capture rotation.
+        val frame = firstFrame(retriever, rotation)
         retriever.release()
 
         return mapOf(
@@ -141,9 +143,22 @@ object VideoNormalize {
 
     private class FirstFrame(val rgba: ByteArray, val width: Int, val height: Int)
 
-    /** The first frame as RGBA, scaled so its long edge is at most 160 px. */
-    private fun firstFrame(retriever: MediaMetadataRetriever): FirstFrame? {
-        val bitmap = retriever.getFrameAtTime(0) ?: return null
+    /**
+     * The first frame as RGBA, rotated to the upright capture orientation and
+     * scaled so its long edge is at most 160 px. `getFrameAtTime` returns the
+     * STORED (pre-rotation) frame, so a 90/180/270 clip is rotated here to match
+     * the baked-upright video and the display dimensions Dart lays the bubble out
+     * at — otherwise the poster blur would be sideways.
+     */
+    private fun firstFrame(retriever: MediaMetadataRetriever, rotation: Int): FirstFrame? {
+        val raw = retriever.getFrameAtTime(0) ?: return null
+        val bitmap =
+            if (rotation != 0) {
+                val m = Matrix().apply { postRotate(rotation.toFloat()) }
+                Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+            } else {
+                raw
+            }
         val longEdge = maxOf(bitmap.width, bitmap.height)
         val scale = if (longEdge > 160) 160.0 / longEdge else 1.0
         val w = (bitmap.width * scale).toInt().coerceAtLeast(1)
@@ -212,20 +227,19 @@ object VideoNormalize {
             val inputSurface = InputSurface(encoder.createInputSurface())
             inputSurface.makeCurrent()
             // Created after makeCurrent so its GL texture lives in the encoder's
-            // context. The decoder renders into this SurfaceTexture.
-            val outputSurface = OutputSurface()
+            // context. The decoder renders into this SurfaceTexture; the blit onto
+            // the encoder surface rotates it by `rotation` so the encoded pixels
+            // are already upright (the encoder output is sized to the display dims).
+            val outputSurface = OutputSurface(rotation)
 
             val decoder = MediaCodec.createDecoderByType(
                 inFormat.getString(MediaFormat.KEY_MIME) ?: MIME
             )
             val muxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            // The encoded frames stay in the source's stored orientation; the
-            // orientation hint tells the player how to rotate them for display,
-            // so a portrait recording (stored landscape + rotation 90/270) plays
-            // upright instead of stretched. Must be set before muxer.start().
-            if (rotation == 90 || rotation == 180 || rotation == 270) {
-                muxer.setOrientationHint(rotation)
-            }
+            // No orientation hint: the GL blit has already rotated the frames into
+            // the upright (display) orientation, so the MP4 carries upright pixels
+            // with an identity display matrix. Players show it upright without
+            // having to apply a rotation tag.
 
             // Audio: the output must be AAC (video-messages: H.264 + AAC). A
             // recording's track is already AAC and is copied through unchanged
