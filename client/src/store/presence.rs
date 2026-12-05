@@ -56,6 +56,37 @@ impl Store {
         })
     }
 
+    /// own-device-presence: apply a `PresenceUpdate` about this user themselves,
+    /// delivered to the user's own devices. Latest-`updated_at`-wins like
+    /// [`Store::apply_peer_presence`], but a pending local change (dirty) is never
+    /// overwritten — the user's own unsent intent stays until it is sent and the
+    /// server's echo stamps its `updated_at`. Returns whether the stored flag
+    /// changed (so the UI updates once).
+    pub fn apply_self_presence(
+        &self,
+        status: Presence,
+        updated_at_ms: i64,
+    ) -> Result<bool, StoreError> {
+        self.db.with(|conn| {
+            let (cur_status, dirty, cur_at): (i32, bool, i64) = conn.query_row(
+                "SELECT status, dirty, updated_at_ms FROM self_presence WHERE id = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )?;
+            // A change the user made here and has not yet sent wins until it is
+            // sent; do not let a server frame clobber it.
+            if dirty || updated_at_ms <= cur_at {
+                return Ok(false);
+            }
+            let changed = cur_status != status.wire_value();
+            conn.execute(
+                "UPDATE self_presence SET status = ?1, updated_at_ms = ?2 WHERE id = 1",
+                params![status.wire_value(), updated_at_ms],
+            )?;
+            Ok(changed)
+        })
+    }
+
     /// Clears the dirty bit after the current own flag was sent to the server.
     pub fn clear_self_presence_dirty(&self) -> Result<(), StoreError> {
         self.db.with(|conn| {
