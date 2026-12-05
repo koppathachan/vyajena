@@ -1406,10 +1406,19 @@ impl Engine {
                         .saturating_mul(1000)
                         .saturating_add(i64::from(ts.nanos) / 1_000_000)
                 });
-                if self
-                    .store()
-                    .apply_peer_presence(&user.to_string(), status, updated_at_ms)?
-                {
+                // own-device-presence: an update about this user themselves (from
+                // another of their devices, or the connect snapshot) drives the
+                // own-presence flag, not the peer table; the UI learns of it as a
+                // PresenceChanged with no user, like a local toggle.
+                if user == self.user() {
+                    if self.store().apply_self_presence(status, updated_at_ms)? {
+                        self.emit(Event::PresenceChanged { user: None });
+                    }
+                } else if self.store().apply_peer_presence(
+                    &user.to_string(),
+                    status,
+                    updated_at_ms,
+                )? {
                     self.emit(Event::PresenceChanged { user: Some(user) });
                 }
                 Ok(())

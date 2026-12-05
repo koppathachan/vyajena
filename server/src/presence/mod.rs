@@ -135,5 +135,12 @@ pub(crate) fn snapshot_frames(
             frames.push(update_frame(&other, server_id, presence));
         }
     }
+    // own-device-presence: Status snapshot on connect. Also the connecting user's
+    // own current status, so a freshly connected device renders its own presence
+    // toggle and profile-tab dot from the server's authoritative value rather than
+    // from whatever it last set locally.
+    if let Some(presence) = get(conn, username)? {
+        frames.push(update_frame(username, server_id, presence));
+    }
     Ok(frames)
 }

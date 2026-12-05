@@ -624,6 +624,13 @@ pub async fn world_on(server: TestServer) -> World {
     // were added (group-membership: Automatic add of new users).
     admin_stream.sync().await;
     admin_stream.forget_join_notices();
+    // own-device-presence: each stream's connect snapshot now carries that user's
+    // own status (here the default Offline, since nobody has set one yet, and the
+    // streams opened before the group formed, so there are no co-members). Drop
+    // those self frames so a test observes only the presence traffic it drives.
+    admin_stream.forget_presence_updates();
+    laptop_stream.forget_presence_updates();
+    phone_stream.forget_presence_updates();
     World {
         server,
         conn,

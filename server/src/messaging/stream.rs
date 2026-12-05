@@ -167,7 +167,8 @@ impl Session {
     /// manual-presence: Setting your status; Broadcasting a status change. Stores
     /// the caller's user's manual flag (ignoring `UNSPECIFIED`), then sends a
     /// `PresenceUpdate` to every connected v4+ device of every other user who
-    /// shares a conversation with the caller (D1). The server sets the flag from
+    /// shares a conversation with the caller, and to the caller's own v4+ devices
+    /// so they converge too (own-device-presence). The server sets the flag from
     /// nothing but this frame and never derives it from any other signal.
     async fn on_set_presence(&mut self, set: pb::SetPresence) -> Result<(), Ended> {
         let Some(status) = protocol::presence::Presence::from_wire(set.status) else {
@@ -180,15 +181,18 @@ impl Session {
         let stored = self
             .store(move |conn| crate::presence::set(conn, &username, status, now))
             .await?;
-        // The set of other users who may see this change (D1).
+        // The set of other users who may see this change (D1), plus the caller's
+        // own user, so the caller's own other devices converge too
+        // (own-device-presence). Broadcasting to the caller's own user also
+        // reaches the sending device; that echo carries the server's `updated_at`,
+        // which the sender uses to stamp its own stored value.
         let username = self.caller.username.clone();
-        let co_members = self
+        let mut recipients = self
             .store(move |conn| crate::presence::co_member_usernames(conn, &username))
             .await?;
-        if !co_members.is_empty() {
-            let frame = crate::presence::update_frame(&self.caller.username, &server_id, stored);
-            self.state.hub.broadcast_presence(&co_members, &frame);
-        }
+        recipients.insert(self.caller.username.clone());
+        let frame = crate::presence::update_frame(&self.caller.username, &server_id, stored);
+        self.state.hub.broadcast_presence(&recipients, &frame);
         tracing::info!(status = set.status, "set a manual presence flag");
         Ok(())
     }

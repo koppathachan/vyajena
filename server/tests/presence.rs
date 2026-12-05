@@ -54,8 +54,11 @@ async fn set_presence_persists_and_a_co_member_is_told() {
     // The flag is stored durably as Online.
     assert_eq!(stored(&w, "alice").await, ONLINE);
 
-    // Alice is not told about her own change (others only).
-    w.laptop_stream.assert_no_presence_update().await;
+    // own-device-presence: Alice's own device is told too (the broadcast reaches
+    // the setter as well), so her other devices converge on the status she set.
+    let to_self = w.laptop_stream.presence_update().await;
+    assert_eq!(to_self.user.unwrap().username, "alice");
+    assert_eq!(to_self.status, ONLINE);
 }
 
 // spec: presence/broadcasting-a-status-change
@@ -68,6 +71,9 @@ async fn a_non_sharing_user_is_not_told() {
     let (_carol, carol_device) = support::invite_user(&w.conn, &w.admin, "carol").await;
     let mut carol_stream = Stream::open(&w.conn, &carol_device).await;
     carol_stream.sync().await;
+    // own-device-presence: drop Carol's own connect snapshot frame (her default
+    // Offline); the point of this test is that she hears nothing about Alice.
+    carol_stream.forget_presence_updates();
 
     w.laptop_stream.send_presence(ONLINE).await;
 
@@ -94,12 +100,14 @@ async fn a_reconnect_gets_the_snapshot() {
         .find(|u| u.user.as_ref().unwrap().username == "alice")
         .expect("snapshot names Alice");
     assert_eq!(alice.status, ONLINE);
-    // The snapshot is about others; it does not include Bob himself.
-    assert!(
-        snapshot
-            .iter()
-            .all(|u| u.user.as_ref().unwrap().username != "bob")
-    );
+    // own-device-presence: the snapshot also carries Bob's own status, so a
+    // reconnecting device renders its own presence from the server rather than a
+    // local guess. He never set one, so it is the default Offline.
+    let bob = snapshot
+        .iter()
+        .find(|u| u.user.as_ref().unwrap().username == "bob")
+        .expect("snapshot names Bob himself");
+    assert_eq!(bob.status, OFFLINE);
 }
 
 // spec: presence/default-status-before-first-set

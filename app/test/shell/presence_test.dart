@@ -59,6 +59,36 @@ void main() {
     expect(dotColour(tester, dot), scheme.error);
   });
 
+  // spec: presence/toggle-your-status-on-the-profile-screen
+  testWidgets('the Profile toggle follows a status change made on another of '
+      'the user\'s devices, with no local toggle', (tester) async {
+    tall(tester);
+    final core = aliceInGroup();
+    await openHome(tester, core);
+    final scheme = Theme.of(
+      tester.element(find.byKey(const Key('bottom-nav'))),
+    ).colorScheme;
+    final dot = find.descendant(
+      of: profileTab,
+      matching: find.byKey(const Key('profile-presence-dot')),
+    );
+    await tap(tester, profileTab);
+
+    // Offline to start: the dot is the error colour and the toggle is off.
+    expect(dotColour(tester, dot), scheme.error);
+    final toggle = find.byKey(const Key('presence-toggle'));
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+
+    // own-device-presence: the core learns Online from the server (set on the
+    // phone). The tablet's toggle turns on and the dot turns green — without
+    // anyone toggling it here, so no SetPresence is sent from this device.
+    core.receiveOwnPresence(PresenceStatus.online);
+    await settle(tester);
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(dotColour(tester, dot), _green);
+    expect(core.calls, isNot(contains('setPresence')));
+  });
+
   // spec: presence/presence-indicator-on-avatars
   testWidgets('a received PresenceUpdate colours the peer\'s avatar dot green '
       'or red across the chat list', (tester) async {
