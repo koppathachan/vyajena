@@ -1,17 +1,59 @@
-## 1. Floor — newly linked device shows it has no earlier history (build-ready)
+## 1. Floor — a joining device makes "no earlier history" clear (app-only)
 
-- [ ] 1.1 On a freshly linked device, show a notice on each conversation that
-  messages from before the device was linked are not on it (reuse the chat's
-  existing notice styling; app-only, no core/server change). Distinguish from the
-  re-add "not kept" notice, which already exists.
+- [ ] 1.1 On a device that has no local history for a conversation it is a member
+  of, show a notice that messages from before it joined are not on it, rather than
+  a silently empty chat. Distinct from the re-add "not kept" notice. Reuse the
+  chat's existing notice styling.
 - [ ] 1.2 Widget test on the fake core, tagged
-  `// spec: app-ui/a-newly-linked-device-shows-it-has-no-earlier-history`: a
-  freshly linked device shows the notice; the original device does not.
+  `// spec: app-ui/a-joining-device-makes-missing-history-clear`: a joining device
+  shows the notice; the original device shows full history and no notice.
 - [ ] 1.3 `cd app && flutter analyze` clean and `cd app && flutter test` green.
 
-## 2. Backfill — deferred until the owner chooses an approach
+## 2. Proto-first — history request + bundle (wire contract)
 
-- [ ] 2.1 BLOCKED on owner decision (proposal Open decisions 1–5). If approach B
-  (peer-to-peer E2EE backfill) is chosen: add the proto message/RPC and
-  `protocol/` bound (proto-first), then the core transfer and the app, each with
-  tests naming its requirement. Not started until the approach and bounds are set.
+- [ ] 2.1 Add to `proto/vyajena/v1/` a device-targeted `HistoryRequest` (group id +
+  requested bound) and `HistoryBundle` (ordered messages: text, metadata, blob
+  references — no bytes) carried as a control/application kind the server queues to
+  a single device. Update the wire-transport spec text.
+- [ ] 2.2 Add `protocol/` bounds: recent-window size (messages per conversation)
+  and max bundle/chunk size. Tests in `protocol/tests/`.
+- [ ] 2.3 `cargo run -p pbgen` and commit the regenerated `pb.rs` files. `buf lint`
+  and `buf breaking --against '.git#branch=main'` clean.
+
+## 3. Core — source side (send a bundle)
+
+- [ ] 3.1 On an online device of user U, answer a `HistoryRequest` for a group it
+  holds by selecting the bounded window, serializing text + blob references,
+  encrypting to the requesting device, and sending the device-targeted bundle
+  (chunked under the `protocol/` cap). Never include blob bytes.
+- [ ] 3.2 End-to-end test in `client/tests/`, tagged
+  `// spec: device-history-sync/online-source-serves-a-bounded-bundle`: a second
+  device receives the source's recent history; the server stores ciphertext only.
+
+## 4. Core — joiner side (request, receive, merge)
+
+- [ ] 4.1 On join (fresh link or re-add) with no local history for a group, emit a
+  `HistoryRequest` carrying the user-chosen bound. Re-add uses the same trigger.
+- [ ] 4.2 Receive a `HistoryBundle`, decrypt, de-duplicate against live messages,
+  and merge by `server_seq`. Idempotent across re-delivery and chunks.
+- [ ] 4.3 When no source is online, complete the join and leave the floor notice;
+  retry the request when a same-user device next connects. Never block the join.
+- [ ] 4.4 End-to-end tests in `client/tests/`, tagged
+  `// spec: device-history-sync/a-joining-device-requests-and-merges-history` and
+  `// spec: device-history-sync/backfill-never-blocks-the-join`.
+
+## 5. App — link-time choice + unavailable media
+
+- [ ] 5.1 At link time, ask the user to copy full or recent-only history; carry the
+  choice into the request.
+- [ ] 5.2 Render a transferred blob reference whose blob has expired/been purged as
+  a clear "media unavailable" placeholder, distinct from a loading blob.
+- [ ] 5.3 Widget tests tagged `// spec: app-ui/link-time-history-choice` and
+  `// spec: app-ui/unavailable-media-placeholder`. `flutter analyze` + `flutter
+  test` green.
+
+## 6. Done
+
+- [ ] 6.1 `openspec validate device-history-sync --strict`, `cargo test
+  --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt
+  --check` all green.

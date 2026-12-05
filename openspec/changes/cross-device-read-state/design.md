@@ -1,81 +1,87 @@
 ## Context
 
 Each device tracks its own read state. The read cursor (what is read, driving the
-unread badge) and the unseen-mentions set (client-runtime: Unseen mentions) live
-in the device's local sealed SQLite and are never shared. Live messages reach
-every device (message-delivery: Per-device queues), so each device independently
-decides what is read — and they diverge.
+unread badge) and the unseen-mentions set (client-runtime: Unseen mentions) live in
+the device's local sealed SQLite and are never shared. Live messages reach every
+device (message-delivery: Per-device queues), so each device independently decides
+what is read — and they diverge across a user's devices.
 
-Two kinds of per-user state already converge across devices, which bounds the
-design space:
-
-- **Presence** — a per-user manual status the server stores and broadcasts
-  (precedent for server-stored per-user metadata delivered to devices).
-- **Mute** — per-chat and whole-app mute are server-side per-user markers (change
-  `mute-notifications`), so muting on one device mutes everywhere already.
-
-Read state is the same shape as those (per-user metadata, not content), so the
-cheap option is to follow the presence/mute pattern — but that means the server
-learns read positions, which presence/mute arguably already imply the server
-knows (who is online, what is muted). The owner should decide whether read
-positions are acceptable server-side metadata or must stay zero-knowledge.
+Mute already converges (per-chat and whole-app mute are server-side per-user
+markers, change `mute-notifications`), and presence is a server-stored per-user
+status. Both let the server hold per-user metadata. The owner has decided read
+state must NOT follow that pattern: read positions stay zero-knowledge to the
+server (owner, 2026-12-05). So the design is the self-addressed E2EE signal (D3),
+not the presence-shaped server marker (D2).
 
 ## Goals / Non-Goals
 
 **Goals:**
-- Give the owner an invariant-respecting menu and the one real decision (what the
-  server may learn), with the cheap presence-shaped option identified.
+- Converge the per-conversation read cursor and mentions-seen across a user's own
+  devices, so an unread badge cleared on one device clears on the others and a
+  dismissed notification does not re-appear.
+- Keep the server zero-knowledge about read positions.
 
-**Non-Goals (for this proposal):**
-- Choosing the approach, or writing specs/tasks before it is chosen.
-- Changing message content handling (read state is metadata; content stays E2EE
-  and is never involved).
+**Non-Goals:**
+- Server-stored read markers (D2, rejected by the owner).
+- Converging read state to *other* users (read receipts to a peer are a separate
+  product question, out of scope).
+- History backfill — that is `device-history-sync`.
 
 ## Decisions
 
-Options D1–D3; the owner picks one before this becomes build-ready.
+**D3 — Zero-knowledge E2EE read-state sync (CHOSEN).** When a device advances its
+read cursor or marks a mention seen in conversation C, the core emits a read-state
+signal — a small payload `{conversation, last_read_server_seq, mentions_seen}` —
+encrypted to the user's own other devices and sent as a self-addressed message the
+server only routes. The server cannot read it (it is ciphertext, like any message),
+so no read position is ever exposed. Receiving devices merge it **monotonically**:
+`last_read = max(local, received)`, and clear mentions at or below the received
+cursor. This matches Signal's sync-message model and reuses the own-device fanout
+that already works (message-delivery: the sender's own other devices receive a
+message).
 
-**D1 — Status quo (per-device read state).** Each device keeps its own read cursor
-and badges. Zero change, zero new server knowledge; the cost is divergent unread
-badges across a user's devices. The honest floor if convergence is not wanted.
+**D2 — Server-stored per-user read marker (REJECTED by owner).** Cheaper (reuses
+the presence/mute machinery) but the server would learn per-conversation read
+positions. The owner rejected that exposure; recorded for the trail.
 
-**D2 — Server-stored per-user read marker, own-devices-only (presence-shaped).**
-The server stores a per-user, per-conversation last-read sequence and sends a
-marker (new frame) to that user's own other devices on change, plus a snapshot on
-connect — exactly the presence mechanism, reused. Cheapest convergence: it rides
-the shape already built for presence and mute. Trade-off: the **server learns read
-positions** (a sequence number per conversation — metadata, never content). This
-is the key owner decision.
+**Granularity.** One per-conversation last-read `server_seq` plus the mentions-seen
+set. `server_seq` matches the existing ordering model and is enough to clear the
+badge and interleave correctly. Finer (per-message) is unnecessary.
 
-**D3 — Peer-to-peer E2EE read-state sync (zero-knowledge server).** A device
-signals its read cursor to the user's own other devices through a self-addressed
-message the server only routes and cannot read (encrypted to the user's own
-devices). The server learns nothing beyond "a routed message exists". More client
-work (encrypt/merge read cursors, handle a device offline), but preserves
-zero-knowledge if the owner rejects D2's metadata exposure.
+**Monotonic, idempotent merge.** Read state only ever moves forward. A received
+signal older than the local cursor is ignored; re-delivery is a no-op. This avoids
+flapping when two devices read concurrently.
+
+**Notification dismissal.** Falls out of the converged read cursor: when device A's
+read advances past a message, device B — on applying the signal — clears that
+message's unread state and its pending notification/badge. No separate mechanism.
 
 ```mermaid
 flowchart TD
-    R[Alice reads chat on phone] --> M{Converge read state?}
-    M -->|D1 no| P[Tablet still shows unread]
-    M -->|D2 server marker| S[Server stores last-read seq → sends to Alice's own devices]
-    M -->|D3 E2EE self-signal| E[Phone encrypts read cursor to Alice's own devices → server routes only]
-    S --> C[Tablet clears badge]
-    E --> C
+    R[Alice reads chat C on her phone up to seq N] --> E[Phone encrypts read-state signal to Alice's own devices]
+    E --> Q[Server routes ciphertext only - learns no read position]
+    Q --> T[Tablet receives signal]
+    T --> M[Merge monotonic: last_read = max local, N; clear mentions <= N]
+    M --> B[Tablet clears the unread badge and the pending notification]
 ```
 
 ## Risks / Trade-offs
 
-- **D2 exposes read positions to the server.** → Metadata only (a sequence per
-  conversation), in the same class as presence/mute; the owner decides if that is
-  acceptable. If not, D3.
-- **A device offline when read state changed.** → A connect snapshot (D2) or a
-  catch-up self-signal (D3) converges it on next connect; never block on it.
-- **Mentions-seen as well as the read cursor.** → Open decision 3; each extra
-  signal adds a marker. The read cursor alone covers the unread badge.
+- **A device offline when read state changed.** → The signal is queued like any
+  message and delivered on next connect; the device converges then. Convergence
+  never blocks connect.
+- **Concurrent reads on two devices.** → Monotonic max merge; both converge to the
+  furthest read with no regression.
+- **More client work than a server marker.** → Accepted: it is the price of
+  zero-knowledge, which the owner requires. It reuses existing own-device fanout,
+  so the surface is a new signal kind plus emit/merge, not new transport.
+- **Signal volume.** → Coalesce rapid cursor advances (debounce) under a
+  `protocol/` bound so scrolling does not emit a storm of signals.
 
 ## Open Questions
 
-- The four Open decisions in `proposal.md` are owner-owed, with decision 2
-  (server-metadata vs zero-knowledge) choosing between D2 and D3. No specs or tasks
-  until then.
+- **Keying to own devices** — encrypt per own-device-session vs a user-scoped
+  self-key. Settled in the proto-first step; both keep the server blind.
+- **Mentions-seen representation** — a set of message ids vs "all mentions <=
+  cursor seen". Resolve in the proto step; the cursor-based form is smaller and
+  usually sufficient.
