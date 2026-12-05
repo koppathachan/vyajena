@@ -309,6 +309,22 @@ impl Core {
         forward(self.client.delete_account().await)
     }
 
+    /// client-runtime: Logout clears local state and returns to first-run.
+    /// Best-effort self-revoke if connected, then wipes this device's keys and
+    /// sealed store so the core returns to a no-account state and the app shows
+    /// onboarding. Not an account deletion: the account and the user's other
+    /// devices are untouched, and the device can rejoin later by linking from
+    /// another of the user's devices.
+    pub async fn logout(&self) -> Result<(), CoreError> {
+        forward(self.client.logout().await)
+    }
+
+    /// app-ui: Log out this device. Whether this device holds the user identity
+    /// key (the user's first device), so the app can guard logout of it.
+    pub fn holds_identity_key(&self) -> Result<bool, CoreError> {
+        forward(self.client.holds_identity_key())
+    }
+
     /// The admin accepted `user`'s changed identity key (app-ui: Notices in
     /// the chat). `false` if no new key is pending.
     pub fn accept_identity_key(&self, user: UserRef) -> Result<bool, CoreError> {

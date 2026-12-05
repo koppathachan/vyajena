@@ -350,11 +350,10 @@ impl Devices for DevicesService {
         let caller = caller(&request)?.clone();
         let target = records::device_id_from(&request.get_ref().device_id)
             .ok_or_else(|| Status::invalid_argument("device_id must be 16 bytes"))?;
-        if target == caller.device_id {
-            return Err(Status::invalid_argument(
-                "a device revokes another device of its user, not itself",
-            ));
-        }
+        // A device may revoke any device of its own user, including its own id
+        // (self-revoke on voluntary logout, client-runtime: Logout clears local
+        // state and returns to first-run). Targeting another user's device is
+        // rejected below by the same-user check.
         let now = self.state.clock.now();
         self.state
             .store

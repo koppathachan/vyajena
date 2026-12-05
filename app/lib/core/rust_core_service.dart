@@ -43,6 +43,12 @@ class RustCoreService extends CoreService {
   Future<void> deleteAccountCore() => _c.deleteAccount();
 
   @override
+  Future<void> logoutCore() => _c.logout();
+
+  @override
+  Future<bool> holdsIdentityKey() => _c.holdsIdentityKey();
+
+  @override
   Future<void> reconnectNow() async {
     await _core?.reconnectNow();
   }

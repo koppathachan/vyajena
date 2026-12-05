@@ -136,6 +136,48 @@ async fn lost_phone_is_revoked_from_the_tablet() {
 
 // spec: device-identity/device-revocation
 #[tokio::test]
+async fn a_device_can_revoke_itself() {
+    // Self-revoke on voluntary logout (client-runtime: Logout clears local
+    // state and returns to first-run): a device targets its own id.
+    let server = TestServer::start().await;
+    let conn = server.connect().await;
+    let (_, admin) = bootstrap_admin(&server, &conn).await;
+    let (alice, tablet) = invite_user(&conn, &admin, "alice").await;
+    let phone = link_device(&conn, &alice, &tablet).await;
+    let mut revocations = server.state.revocations.subscribe();
+
+    conn.devices()
+        .revoke_device(authed(
+            phone.token(),
+            pb::RevokeDeviceRequest {
+                device_id: phone.device_id.to_vec(),
+            },
+        ))
+        .await
+        .check("self RevokeDevice");
+
+    // The phone's own session ends now and it cannot authenticate again.
+    let old_session = conn
+        .devices()
+        .get_self(authed(phone.token(), pb::GetSelfRequest {}))
+        .await;
+    assert_eq!(
+        old_session.err().map(|s| s.code()),
+        Some(Code::Unauthenticated)
+    );
+    let auth = phone.try_authenticate_with(&conn, &conn.exporter).await;
+    assert_eq!(auth.err().map(|s| s.code()), Some(Code::PermissionDenied));
+    // The messaging service is told, to close its open stream.
+    assert_eq!(revocations.try_recv().ok(), Some(phone.device_id));
+    // Alice's other device (the tablet) is unaffected.
+    conn.devices()
+        .get_self(authed(tablet.token(), pb::GetSelfRequest {}))
+        .await
+        .check("the tablet still works");
+}
+
+// spec: device-identity/device-revocation
+#[tokio::test]
 async fn devices_of_other_users_cannot_be_revoked() {
     let server = TestServer::start().await;
     let conn = server.connect().await;

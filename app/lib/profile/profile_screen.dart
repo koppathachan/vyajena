@@ -57,6 +57,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// Guards the presence switch while a toggle is in flight.
   bool _presenceBusy = false;
+
+  /// Whether this device holds the user identity key (the user's first device):
+  /// logging it out loses the account's identity, so the Log out action guards
+  /// it (app-ui: Log out this device). Null until loaded; the action stays
+  /// disabled until then so it can never log out an identity device unguarded.
+  bool? _holdsIdentity;
   StreamSubscription<CoreEvent>? _subscription;
 
   @override
@@ -68,6 +74,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
     _load();
     _loadMuted();
+    _loadHoldsIdentity();
+  }
+
+  Future<void> _loadHoldsIdentity() async {
+    try {
+      final holds = await widget.core.holdsIdentityKey();
+      if (mounted) setState(() => _holdsIdentity = holds);
+    } on Object {
+      // Leave it null; the Log out action stays disabled until it is known.
+    }
   }
 
   @override
@@ -441,7 +457,79 @@ class _ProfileScreenState extends State<ProfileScreen> {
         subtitle: const Text('Permanently delete your account and data.'),
         onTap: user == null ? null : () => _confirmDeleteAccount(user),
       ),
+    // client-runtime: Logout clears local state and returns to first-run;
+    // app-ui: Log out this device. Available on any device (it clears only
+    // local state, it is not an account deletion), but the destructive case is
+    // guarded on the client: the device that holds the user identity key loses
+    // the account's identity, so the admin's identity device is blocked and
+    // pointed to operator recovery, and a member's identity device gets a
+    // blocking warning first (app-ui: Log out this device, design D2).
+    ListTile(
+      key: const Key('settings-log-out'),
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.logout),
+      title: const Text('Log out'),
+      subtitle: const Text(
+        'Sign this device out and return to onboarding. Your account is kept.',
+      ),
+      onTap: user == null || _holdsIdentity == null
+          ? null
+          : () => _onLogOut(user),
+    ),
   ];
+
+  /// app-ui: Log out this device. Routes by whether this device holds the user
+  /// identity key and whether this user is the admin (design D2): a linked
+  /// device confirms and logs out; the admin's identity device is blocked and
+  /// steered to operator recovery; a member's identity device warns first.
+  Future<void> _onLogOut(UserRef user) async {
+    final holdsIdentity = _holdsIdentity;
+    if (holdsIdentity == null) return;
+    if (holdsIdentity && widget.admin) {
+      await _showAdminIdentityBlock();
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => _LogOutDialog(identityDevice: holdsIdentity),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await widget.core.logout();
+      // On success the core moves to the unregistered state and the app shows
+      // onboarding; this screen is gone, so there is nothing more to do.
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(errorText(error))));
+      }
+    }
+  }
+
+  /// The admin's identity device cannot log out in-app (it would drop the
+  /// admin's sole identity key); recovery is an operator action, mirroring the
+  /// in-app delete block (account-deletion: The admin cannot self-delete).
+  Future<void> _showAdminIdentityBlock() => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const Key('log-out-admin-blocked'),
+      title: const Text("Can't log out this device"),
+      content: const Text(
+        "This is the admin's main device — the one that holds the admin's "
+        "identity key. Logging it out would lock the admin out of the group. "
+        'To reset the admin, run `server admin-reset` on the server host '
+        '(see admin-recovery).',
+      ),
+      actions: [
+        TextButton(
+          key: const Key('log-out-admin-blocked-ok'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
 
   /// account-deletion: Deleting your account. Opens the irreversible-delete
   /// confirmation (type-to-confirm the username); on confirm calls the core,
@@ -538,6 +626,66 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
           style: FilledButton.styleFrom(backgroundColor: error),
           onPressed: _matches ? () => Navigator.of(context).pop(true) : null,
           child: const Text('Delete account'),
+        ),
+      ],
+    );
+  }
+}
+
+/// app-ui: Log out this device. The logout confirmation. On a linked
+/// (non-identity) device it is a simple confirm; on a member's identity device
+/// it carries a blocking warning that logging out loses the key that proves the
+/// user's identity and signs new device links, so rejoining needs a fresh
+/// invite (`reinvite-user`). The admin's identity device never reaches this
+/// dialog — it is blocked and steered to operator recovery.
+class _LogOutDialog extends StatelessWidget {
+  const _LogOutDialog({required this.identityDevice});
+
+  /// Whether this device holds the user identity key (a member's first device).
+  final bool identityDevice;
+
+  @override
+  Widget build(BuildContext context) {
+    final error = Theme.of(context).colorScheme.error;
+    return AlertDialog(
+      key: const Key('log-out-dialog'),
+      scrollable: true,
+      title: const Text('Log out'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'This signs this device out and returns it to onboarding. Your '
+            'account is kept — you can link this device again later from '
+            'another of your devices.',
+          ),
+          if (identityDevice) ...[
+            const SizedBox(height: 16),
+            Text(
+              'This is your main device — the one that holds the key that '
+              'proves your identity and approves new device links. Logging it '
+              'out loses that key: you will not be able to link devices and '
+              'will need a fresh invite from the admin to rejoin.',
+              key: const Key('log-out-identity-warning'),
+              style: TextStyle(color: error),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          key: const Key('log-out-cancel'),
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('log-out-confirm'),
+          style: identityDevice
+              ? FilledButton.styleFrom(backgroundColor: error)
+              : null,
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Log out'),
         ),
       ],
     );
