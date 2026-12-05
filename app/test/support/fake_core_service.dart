@@ -34,6 +34,10 @@ class FakeCoreService extends CoreService {
   /// What [isAdmin] returns.
   bool admin = false;
 
+  /// What [holdsIdentityKey] returns: whether this device holds the user
+  /// identity key (the user's first device).
+  bool holdsIdentity = false;
+
   /// The limit [textFits] applies, in UTF-16 code units.
   int maxTextLength = 1000;
 
@@ -344,6 +348,12 @@ class FakeCoreService extends CoreService {
 
   @override
   Future<void> deleteAccountCore() async => _call('deleteAccount');
+
+  @override
+  Future<void> logoutCore() async => _call('logout');
+
+  @override
+  Future<bool> holdsIdentityKey() async => holdsIdentity;
 
   @override
   Future<void> reconnectNow() async => calls.add('reconnectNow');

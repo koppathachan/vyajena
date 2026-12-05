@@ -431,6 +431,15 @@ impl Client {
         Ok(self.account()?.is_admin)
     }
 
+    /// Whether this device holds the user identity private key — the user's
+    /// first device (device-identity: the identity key lives on the first
+    /// device). The app guards logout of such a device (app-ui: Log out this
+    /// device): losing it drops the key that proves the user's identity and
+    /// signs new device links.
+    pub fn holds_identity_key(&self) -> Result<bool, ClientError> {
+        Ok(identity_key(self.shared.key_store.as_ref())?.is_some())
+    }
+
     // --- Signup and linking (device-identity) ---
 
     /// Signs up this device as a user's first device with an invite payload
@@ -948,6 +957,40 @@ impl Client {
             .delete_account(session.request(pb::DeleteAccountRequest {})?)
             .await
             .map_err(NetError::from)?;
+        self.reset().await
+    }
+
+    /// client-runtime: Logout clears local state and returns to first-run.
+    /// Signs this device out locally. If the stream is live, best-effort
+    /// self-revoke via `Devices.RevokeDevice` for this device's own id, so the
+    /// group sheds this leaf at once and peers see a clean membership change
+    /// (device-identity: Device revocation, self-revoke); then, whatever that
+    /// call's outcome and whether or not it was connected, wipe this device with
+    /// [`Client::reset`] and return to onboarding. Offline, the self-revoke is
+    /// skipped and the device is wiped anyway (inactivity eviction sheds the
+    /// leaf later). A failed or skipped self-revoke never blocks the wipe.
+    /// Unlike [`Client::delete_account`], this sends no `Devices.DeleteAccount`:
+    /// the account and the user's other devices are untouched.
+    pub async fn logout(&self) -> Result<(), ClientError> {
+        // Best-effort self-revoke while connected. Any error (offline, timeout,
+        // already revoked) is swallowed so it cannot block the local wipe.
+        if let (Ok(session), Ok(Some(device))) = (self.session(), self.device_id()) {
+            let revoked = async {
+                session
+                    .conn()
+                    .devices()
+                    .revoke_device(session.request(pb::RevokeDeviceRequest {
+                        device_id: device.to_vec(),
+                    })?)
+                    .await
+                    .map_err(NetError::from)?;
+                Ok::<(), ClientError>(())
+            }
+            .await;
+            if let Err(error) = revoked {
+                tracing::warn!(%error, "logout self-revoke failed; wiping locally anyway");
+            }
+        }
         self.reset().await
     }
 

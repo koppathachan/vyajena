@@ -13,6 +13,7 @@ import '../chat/video_plugins.dart';
 import '../chat/voice_plugins.dart';
 import '../core/core_service.dart';
 import '../onboarding/onboarding_screen.dart';
+import '../shell/removed_screen.dart';
 import '../push/push_platform.dart';
 import 'background_task.dart';
 import '../push/notification_service.dart';
@@ -245,7 +246,17 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
       CoreState.unregistered => OnboardingScreen(core: core),
-      CoreState.ready => GroupGate(core: core, chat: chat, push: push),
+      // Once this device is removed from the group (revoked or evicted), the
+      // core emits `Removed` and stops reconnecting; the app swaps the chat for
+      // the set-up-again screen rather than leaving a stale offline chat up
+      // (app-ui: This device was removed — set up again). The local history is
+      // not wiped until the user taps Set up again.
+      CoreState.ready => ValueListenableBuilder<bool>(
+        valueListenable: core.removed,
+        builder: (context, removed, _) => removed
+            ? RemovedScreen(core: core)
+            : GroupGate(core: core, chat: chat, push: push),
+      ),
     },
   );
 }

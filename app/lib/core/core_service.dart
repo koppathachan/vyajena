@@ -183,6 +183,21 @@ abstract class CoreService {
     _state.value = CoreState.unregistered;
   }
 
+  /// client-runtime: Logout clears local state and returns to first-run. Calls
+  /// the core, which best-effort self-revokes if connected and then wipes this
+  /// device's keys and sealed store (reusing the account-deletion wipe) — it is
+  /// not an account deletion, so the account and the user's other devices stay.
+  /// On return this moves to [CoreState.unregistered] so the app shows
+  /// onboarding; an error wipes nothing and is rethrown for the caller to show.
+  Future<void> logout() async {
+    await logoutCore();
+    _running = false;
+    _removed.value = false;
+    _user.value = null;
+    _connection.value = ConnectionStatus.disconnected;
+    _state.value = CoreState.unregistered;
+  }
+
   /// Records the user after [register] or [completeLink] and starts.
   @protected
   Future<void> becameUser(UserRef user) async {
@@ -239,6 +254,16 @@ abstract class CoreService {
   /// device. Throws on failure, wiping nothing.
   @protected
   Future<void> deleteAccountCore();
+
+  /// The core's logout (client-runtime: Logout clears local state and returns
+  /// to first-run): best-effort self-revoke if connected, then wipes this
+  /// device locally. Sends no `Devices.DeleteAccount`.
+  @protected
+  Future<void> logoutCore();
+
+  /// Whether this device holds the user identity key (the user's first device),
+  /// so the Profile logout action can guard it (app-ui: Log out this device).
+  Future<bool> holdsIdentityKey();
 
   /// The phone's network changed: the core skips its reconnect backoff
   /// wait if it is disconnected, and does nothing otherwise (app-ui:
