@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- desktop-macos D5: NO App Sandbox, so the login-Keychain permission
+	     dialog stays stable across signed rebuilds (ties to D1). -->
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+	<!-- Flutter's debug VM service listens locally. -->
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<!-- The core's engine stream connects out to the gRPC server. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+</dict>
+</plist>
