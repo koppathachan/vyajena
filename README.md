@@ -232,6 +232,16 @@ logs      ssh <user>@<server-address> sudo journalctl -u vyajena -u vyajena-tunn
   `ssh <user>@<server-address> sudo reboot`. The tunnel comes back by itself.
 - **Backups** hold the server's private keys: they stay out of the repo, in
   owner-only folders.
+- **Status screen** (optional, off by default): `STATUS_DISPLAY=piscreen` in
+  your own `~/.vyajena-relay/server.conf` (read after
+  `deploy/server/server.conf`, which leaves it empty) puts a read-only status
+  screen on a 3.5" SPI panel fitted to a Raspberry Pi host's GPIO header: each service up or DOWN, uptime, CPU
+  temperature, memory and disk use, redrawn every 5 seconds. It replaces the
+  login prompt on the first console, takes no input, shows no address, port or
+  name, and runs sandboxed with no network (`vyajena-status.service`).
+  `deploy.sh` installs it and owns the display's overlay in one marked block
+  of `/boot/firmware/config.txt`; it never reboots, and says when a reboot is
+  needed. Leave the setting empty for no screen; the next deploy removes it.
 
 ## Push
 

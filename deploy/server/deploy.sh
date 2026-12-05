@@ -44,6 +44,11 @@
 # systemd drop-in and, only if the path is on a mount of its own, gives it to
 # the service user (0700). Deploy never mounts anything and never writes blobs
 # to the SD card; with the drive absent it warns and the server serves text.
+#
+# Status screen (change host-status-display): STATUS_DISPLAY in server.conf,
+# empty for none. Set, deploy installs vyajena-status and its unit on the first
+# console and keeps the display's overlay in one marked block of
+# /boot/firmware/config.txt. It never reboots: it says when a reboot is needed.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -58,9 +63,15 @@ RENDER="$REPO/deploy/relay/render.sh"
 BACKUP_ROOT="${BACKUP_ROOT:-$HOME/vyajena-server-backups}"
 PUSH_DIR="${PUSH_DIR:-$HOME/.vyajena-push}"
 readonly HERE REPO BINARY RATHOLE RENDER BACKUP_ROOT PUSH_DIR
-# BLOB_DIR: where image blobs live (empty: images off). SERVER_CONF overrides.
+# BLOB_DIR: where image blobs live (empty: images off). STATUS_DISPLAY: the
+# status screen (empty: none). SERVER_CONF overrides.
 # shellcheck source=server.conf
 . "${SERVER_CONF:-$HERE/server.conf}"
+# An owner's own values (same keys) live outside the repository and win.
+if [ -f "${RELAY_SECRETS:-$HOME/.vyajena-relay}/server.conf" ]; then
+  # shellcheck source=server.conf
+  . "${RELAY_SECRETS:-$HOME/.vyajena-relay}/server.conf"
+fi
 
 die() {
   echo "deploy.sh: $*" >&2
@@ -239,6 +250,114 @@ remote_blob_store() {
   fi
 }
 
+# Keeps the display's overlay in one marked block of the boot config
+# (server-deployment: Status display install and check). remote_boot_block
+# <config.txt> <overlay line, or empty for none>: adds, replaces or removes
+# only that block; every other line stays. A copy of the same overlay line
+# outside the block (added by hand before this change) is taken into the
+# block, so it is not applied twice. Never reboots: when the settings in
+# effect changed it says a reboot is needed.
+remote_boot_block() {
+  set -euo pipefail
+  local file="$1" overlay="${2:-}" new kept
+  local begin="# vyajena-status begin (managed by deploy.sh)" end="# vyajena-status end"
+  local hand_note="# 3.5 inch SPI LCD (ILI9486) + XPT2046 touch"
+  if [ ! -f "$file" ]; then
+    echo "WARN status display: no $file; the display overlay is not managed" >&2
+    return 0
+  fi
+  # Everything but the block (and, when it is set, the hand-added copy);
+  # trailing blank lines go, so a second run changes nothing.
+  kept="$(awk -v b="$begin" -v e="$end" -v o="$overlay" -v n="$hand_note" '
+    $0 == b {skip = 1; next}
+    $0 == e {skip = 0; next}
+    skip {next}
+    o != "" && ($0 == o || $0 == n) {next}
+    {print}' "$file")"
+  new="$(mktemp)"
+  printf '%s\n' "$kept" >"$new"
+  if [ -n "$overlay" ]; then
+    printf '\n%s\n[all]\n%s\n%s\n' "$begin" "$overlay" "$end" >>"$new"
+  fi
+  if cmp -s "$file" "$new"; then
+    rm -f "$new"
+    return 0
+  fi
+  # The settings in effect: no comments, no blank lines, a repeated section
+  # header once.
+  effective() { grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$1" | uniq; }
+  local changed=no
+  if [ "$(effective "$file")" != "$(effective "$new")" ]; then changed=yes; fi
+  cp -p "$file" "$file.vyajena-bak"
+  cat "$new" >"$file"
+  rm -f "$new"
+  echo "status display: updated $file (previous copy: $file.vyajena-bak)" >&2
+  if [ "$changed" = yes ]; then
+    echo "REBOOT NEEDED status display: the display settings in $file changed; reboot the server for them to take effect" >&2
+  fi
+}
+
+# The status screen's part of an install (server-deployment: Optional status
+# display). remote_status_display <staging> <STATUS_DISPLAY> <BLOB_DIR>.
+# Set: installs the script and the unit on the first console, where the login
+# prompt is masked so the two never fight for it, and writes the boot block.
+# Empty: removes all of that and gives the console back to the login prompt;
+# on a host that never had it, nothing changes.
+remote_status_display() {
+  set -euo pipefail
+  # VYAJENA_STATUS_ROOT is only for the tests that run this function.
+  local staging="$1" setting="${2:-}" blob_dir="${3:-}" root="${VYAJENA_STATUS_ROOT:-}"
+  local unit="$root/etc/systemd/system/vyajena-status.service"
+  local bin="$root/usr/local/bin/vyajena-status"
+  local boot="$root/boot/firmware/config.txt" overlay drive="" had=no _
+  case "$setting" in
+    "")
+      if [ -e "$unit" ] || [ -e "$bin" ]; then had=yes; fi
+      if [ "$had" = yes ]; then
+        systemctl disable --now --quiet vyajena-status.service 2>/dev/null || true
+        rm -f "$unit" "$bin"
+        systemctl daemon-reload
+        systemctl unmask --quiet getty@tty1.service
+        systemctl start getty@tty1.service
+      fi
+      remote_boot_block "$boot" ""
+      echo "status display: STATUS_DISPLAY is not set; off" >&2
+      return 0
+      ;;
+    piscreen) overlay="dtoverlay=piscreen,drm,speed=16000000,rotate=90" ;;
+    *)
+      echo "status display: unknown STATUS_DISPLAY '$setting'" >&2
+      return 1
+      ;;
+  esac
+  # The drive line shows the blob store's mount, when it is on one of its own.
+  if [ -n "$blob_dir" ] && [ -d "$blob_dir" ]; then
+    drive="$(findmnt -n -o TARGET -T "$blob_dir" 2>/dev/null || true)"
+    if [ "$drive" = / ]; then drive=""; fi
+  fi
+  cp "$staging/vyajena-status" "$bin.new"
+  chmod 0755 "$bin.new"
+  mv -f "$bin.new" "$bin"
+  sed "s|@STATUS_DRIVE@|$drive|" "$staging/vyajena-status.service" >"$unit"
+  chmod 0644 "$unit"
+  remote_boot_block "$boot" "$overlay"
+  systemctl daemon-reload
+  systemctl mask --quiet getty@tty1.service
+  systemctl stop getty@tty1.service
+  systemctl enable --quiet vyajena-status.service
+  systemctl restart vyajena-status.service
+  for _ in $(seq 1 20); do
+    if systemctl is-active --quiet vyajena-status.service; then
+      echo "status display: vyajena-status.service is on the first console" >&2
+      return 0
+    fi
+    sleep 0.5
+  done
+  journalctl -u vyajena-status.service -n 30 --no-pager >&2
+  echo "vyajena-status.service is not active" >&2
+  return 1
+}
+
 # Wipes only the store reviewers' server (review-server: Review reset): never
 # /var/lib/vyajena. Called by remote_install with reset_review=yes.
 remote_wipe_review() {
@@ -376,7 +495,8 @@ run_remote() {
   local fn="$1"
   shift
   { declare -f remote_wait_ready remote_wait_tunnel remote_wipe remote_wipe_review remote_report \
-      remote_push_keys remote_blob_store remote_rename_legacy_database "$fn"
+      remote_push_keys remote_blob_store remote_rename_legacy_database \
+      remote_boot_block remote_status_display "$fn"
     printf '%s' "$fn"; printf ' %q' "$@"; echo; } |
     server sudo bash -s
 }
@@ -484,6 +604,10 @@ main() {
     shift
   done
 
+  case "${STATUS_DISPLAY:-}" in
+    "" | piscreen) ;;
+    *) die "STATUS_DISPLAY in server.conf is '$STATUS_DISPLAY'; use piscreen, or leave it empty for no status screen" ;;
+  esac
   [ "$rollback" = no ] || { [ "$reset" = no ] && [ "$reset_review" = no ]; } ||
     die "--rollback and the resets do not mix"
   case "$(mkdir -p "$BACKUP_ROOT" && cd "$BACKUP_ROOT" && pwd)/" in
@@ -534,7 +658,8 @@ main() {
   local staging
   staging="$(server mktemp -d /tmp/vyajena-deploy.XXXXXX)"
   scp -q -o ControlPath="$CONTROL" "$BINARY" "$RATHOLE" \
-    "$HERE/vyajena.service" "$HERE/vyajena-review.service" "$SERVER:$staging/"
+    "$HERE/vyajena.service" "$HERE/vyajena-review.service" \
+    "$HERE/vyajena-status" "$HERE/vyajena-status.service" "$SERVER:$staging/"
   # The files that name addresses and ports are rendered from network.conf.
   local f
   for f in harden.sh nftables.conf push.toml vyajena-egress.service; do
@@ -566,6 +691,8 @@ main() {
   fi
   run_remote remote_install "$staging" "$reset" "$reset_review" "${BLOB_DIR:-}" \
     "$SERVER_PORT" "$REVIEW_SERVER_PORT" "$EGRESS_PORT" | divert_invite
+  say "status display"
+  run_remote remote_status_display "$staging" "${STATUS_DISPLAY:-}" "${BLOB_DIR:-}"
   server rm -rf "$staging"
   say "done; check with deploy/server/check.sh"
   say "review server: deploy/server/deploy.sh --review-invite saves its reusable admin invite"

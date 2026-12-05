@@ -14,6 +14,14 @@ readonly SERVER
 readonly HOST="$SERVER_ADDRESS"
 # shellcheck source=../relay/relay.conf
 . "$HERE/../relay/relay.conf"
+# STATUS_DISPLAY: the status screen (empty: none). SERVER_CONF overrides.
+# shellcheck source=server.conf
+. "${SERVER_CONF:-$HERE/server.conf}"
+# An owner's own values (same keys) live outside the repository and win.
+if [ -f "${RELAY_SECRETS:-$HOME/.vyajena-relay}/server.conf" ]; then
+  # shellcheck source=server.conf
+  . "${RELAY_SECRETS:-$HOME/.vyajena-relay}/server.conf"
+fi
 # The highest `systemd-analyze security` exposure accepted for vyajena.service,
 # vyajena-tunnel.service and vyajena-egress.service (server-deployment design D3:
 # the first real run on systemd 257 scored 1.0; what is left is the network
@@ -23,7 +31,7 @@ readonly MAX_EXPOSURE="1.5"
 # --- run on the server as root (sent with declare -f) ----------------------------
 
 remote_checks() {
-  local max_exposure="$1" tunnel_port="$2"
+  local max_exposure="$1" tunnel_port="$2" status_display="${3:-}"
   ok() { echo "ok   $1"; }
   fail() { echo "FAIL $1: $2"; }
   warn() { echo "WARN $1: $2"; }
@@ -267,6 +275,8 @@ remote_checks() {
     fail tunnel "no rathole connection to ${relay_ip:-the relay}:$tunnel_port"
   fi
 
+  status_display_checks "$status_display"
+
   # File modes: database and keys owner-only.
   local f m
   local owner d
@@ -389,6 +399,60 @@ remote_checks() {
   fi
 }
 
+# The status screen (server-deployment: Status display install and check,
+# Status display sandbox). status_display_checks <STATUS_DISPLAY>, with ok and
+# fail from remote_checks. Set: the unit runs, sandboxed, on a console with no
+# login prompt, and the boot config has deploy's block. Empty: none of it is
+# on the host.
+status_display_checks() {
+  # VYAJENA_STATUS_ROOT is only for the tests that run this function.
+  local setting="$1" root="${VYAJENA_STATUS_ROOT:-}" unit=vyajena-status.service
+  local file="$root/etc/systemd/system/vyajena-status.service"
+  local bin="$root/usr/local/bin/vyajena-status"
+  local boot="$root/boot/firmware/config.txt" marker="# vyajena-status begin"
+  local want prop got m f
+  if [ -z "$setting" ]; then
+    if [ -e "$file" ] || [ -e "$bin" ] || systemctl is-active --quiet "$unit"; then
+      fail "status-display off" "STATUS_DISPLAY is empty but the status display is on the host (run deploy.sh)"
+    else
+      ok "status-display off (STATUS_DISPLAY is empty)"
+    fi
+    if grep -qF "$marker" "$boot" 2>/dev/null; then
+      fail "status-display boot config" "STATUS_DISPLAY is empty but $boot has deploy's display block (run deploy.sh)"
+    else
+      ok "status-display no boot block"
+    fi
+    return 0
+  fi
+  if systemctl is-active --quiet "$unit" && systemctl is-enabled --quiet "$unit"; then
+    ok "status-display running"
+  else
+    fail "status-display running" "$unit is not active and enabled"
+  fi
+  for want in DynamicUser=yes NoNewPrivileges=yes ProtectSystem=strict ProtectHome=yes \
+    PrivateTmp=yes PrivateDevices=yes PrivateUsers=yes CapabilityBoundingSet= AmbientCapabilities= \
+    RestrictAddressFamilies=AF_UNIX Restart=always StateDirectory= ReadWritePaths= \
+    IPAddressAllow= "IPAddressDeny=0.0.0.0/0 ::/0" StandardInput=null TTYPath=/dev/tty1; do
+    prop="${want%%=*}"
+    got="$(systemctl show -p "$prop" --value "$unit")"
+    if [ "$prop=$got" = "$want" ]; then ok "status-display sandbox $prop"; else fail "status-display sandbox $prop" "is '$got', want '${want#*=}'"; fi
+  done
+  if systemctl is-active --quiet getty@tty1.service; then
+    fail "status-display login prompt" "getty@tty1.service runs on the status display's console (run deploy.sh)"
+  else
+    ok "status-display no login prompt on the first console"
+  fi
+  if grep -qF "$marker" "$boot" 2>/dev/null; then
+    ok "status-display boot block"
+  else
+    fail "status-display boot config" "$boot has no display block (run deploy.sh)"
+  fi
+  for f in "$bin:755 root" "$file:644 root"; do
+    m="$(stat -c '%a %U' "${f%%:*}" 2>/dev/null || true)"
+    if [ "$m" = "${f#*:}" ]; then ok "file-mode ${f%%:*}"; else fail "file-mode ${f%%:*}" "is '${m:-missing}', want '${f#*:}'"; fi
+  done
+}
+
 # newer_kernel <running> <modules dir>: prints the newest kernel in the
 # folder with the running kernel's flavour (the part after the first "+",
 # e.g. "+rpt-rpi-v8", or after the last "-" without one) if it sorts above
@@ -488,7 +552,8 @@ mac_checks() {
 report="$(
   { printf 'HOME_LAN=%q ROUTER=%q SERVER_ADDRESS=%q SERVER_PORT=%q REVIEW_SERVER_PORT=%q EGRESS_PORT=%q\n' \
       "$HOME_LAN" "$ROUTER" "$SERVER_ADDRESS" "$SERVER_PORT" "$REVIEW_SERVER_PORT" "$EGRESS_PORT"
-    declare -f remote_checks newer_kernel; printf 'remote_checks %q %q\n' "$MAX_EXPOSURE" "$TUNNEL_PORT"; } |
+    declare -f remote_checks newer_kernel status_display_checks
+    printf 'remote_checks %q %q %q\n' "$MAX_EXPOSURE" "$TUNNEL_PORT" "${STATUS_DISPLAY:-}"; } |
     ssh -o BatchMode=yes -o ConnectTimeout=10 "$SERVER" sudo bash -s
   mac_checks
 )"

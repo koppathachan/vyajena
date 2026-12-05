@@ -1398,3 +1398,632 @@ fn both_servers_have_memory_and_task_ceilings_and_the_check_verifies_them() {
     assert_eq!(384 * 1024 * 1024, 402_653_184);
     assert_eq!(512 * 1024 * 1024, 536_870_912);
 }
+
+// --- host-status-display: the status screen on an attached display ----------------
+
+/// The functions `names` out of `script`, then `call`, with fake tools first
+/// on PATH. Each fake logs its arguments and then runs what `fakes` gives it
+/// (nothing: it succeeds silently). Returns the output and the fakes' calls.
+fn run_functions(
+    script: &str,
+    names: &[&str],
+    call: &str,
+    fakes: &[(&str, &str)],
+    env: &[(&str, &Path)],
+) -> (Output, Vec<String>) {
+    let dir = tempfile::tempdir().check("temp dir");
+    let bin = dir.path().join("bin");
+    std::fs::create_dir(&bin).check("bin");
+    let log = dir.path().join("calls.log");
+    for tool in ["systemctl", "findmnt", "journalctl", "sleep", "stat"] {
+        let body = fakes
+            .iter()
+            .find(|(t, _)| *t == tool)
+            .map_or(String::new(), |(_, body)| (*body).to_owned());
+        let path = bin.join(tool);
+        std::fs::write(
+            &path,
+            format!(
+                "#!/bin/sh\necho \"{tool} $*\" >> '{}'\n{body}\n",
+                log.display()
+            ),
+        )
+        .check("fake tool");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).check("chmod");
+    }
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let mut program = String::new();
+    for name in names {
+        program.push_str(&format!(
+            "eval \"$(sed -n '/^{name}() {{/,/^}}/p' \"$0\")\"\n"
+        ));
+    }
+    program.push_str(call);
+    let mut command = Command::new("bash");
+    command
+        .arg("-c")
+        .arg(program)
+        .arg(repo().join(script))
+        .env("PATH", path);
+    for (key, value) in env {
+        command.env(key, value);
+    }
+    let out = command.output().check(script);
+    let calls = std::fs::read_to_string(&log)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    (out, calls)
+}
+
+const STATUS_OVERLAY: &str = "dtoverlay=piscreen,drm,speed=16000000,rotate=90";
+const STATUS_BEGIN: &str = "# vyajena-status begin (managed by deploy.sh)";
+const STATUS_END: &str = "# vyajena-status end";
+
+/// A boot config like the host's, before any display line.
+const BOOT_CONFIG: &str = "# For more options see the documentation\ndtparam=audio=on\ndtoverlay=vc4-kms-v3d\n\n[cm4]\notg_mode=1\n\n[all]\n";
+
+/// A fake host root with the folders the status display's files go in, and
+/// `boot` as its boot config.
+fn status_root(boot: &str) -> tempfile::TempDir {
+    let root = tempfile::tempdir().check("temp root");
+    for dir in ["etc/systemd/system", "usr/local/bin", "boot/firmware"] {
+        std::fs::create_dir_all(root.path().join(dir)).check(dir);
+    }
+    std::fs::write(root.path().join("boot/firmware/config.txt"), boot).check("config.txt");
+    root
+}
+
+fn boot_config(root: &Path) -> String {
+    std::fs::read_to_string(root.join("boot/firmware/config.txt")).check("config.txt")
+}
+
+/// `remote_boot_block` on `root`'s boot config with `overlay` (empty: none).
+fn boot_block(root: &Path, overlay: &str) -> Output {
+    let call = format!(
+        "remote_boot_block '{}' '{overlay}'",
+        root.join("boot/firmware/config.txt").display()
+    );
+    let (out, _) = run_functions(
+        "deploy/server/deploy.sh",
+        &["remote_boot_block"],
+        &call,
+        &[],
+        &[],
+    );
+    assert!(out.status.success(), "{}", text(&out));
+    out
+}
+
+/// `remote_status_display` on `root` with the committed script and unit as the
+/// staged files; the blob store is on a mount of its own at `/mnt/vyajena`.
+fn install_status_display(root: &Path, setting: &str) -> (Output, Vec<String>) {
+    let blobs = root.join("blobs");
+    std::fs::create_dir_all(&blobs).check("blobs");
+    let call = format!(
+        "remote_status_display '{}' '{setting}' '{}'",
+        repo().join("deploy/server").display(),
+        blobs.display()
+    );
+    run_functions(
+        "deploy/server/deploy.sh",
+        &["remote_boot_block", "remote_status_display"],
+        &call,
+        &[("findmnt", "echo /mnt/vyajena")],
+        &[("VYAJENA_STATUS_ROOT", root)],
+    )
+}
+
+/// One frame of the status script against a fake `/proc`, thermal file and
+/// control-group tree in which exactly `up` have processes.
+fn status_frame(up: &[&str], drive: Option<&str>) -> String {
+    let dir = tempfile::tempdir().check("temp dir");
+    let proc = dir.path().join("proc");
+    std::fs::create_dir(&proc).check("proc");
+    std::fs::write(proc.join("uptime"), "273600.52 1000000.00\n").check("uptime");
+    std::fs::write(
+        proc.join("meminfo"),
+        "MemTotal:        2000000 kB\nMemFree:          100000 kB\nMemAvailable:    1500000 kB\n",
+    )
+    .check("meminfo");
+    std::fs::write(dir.path().join("temp"), "48312\n").check("temp");
+    let cgroup = dir.path().join("cgroup");
+    for unit in [
+        "vyajena",
+        "vyajena-tunnel",
+        "vyajena-egress",
+        "vyajena-review",
+    ] {
+        // A stopped unit has no control group at all; one between a crash and
+        // its restart has an empty one.
+        if up.contains(&unit) || unit == "vyajena-review" {
+            let unit_dir = cgroup.join(format!("{unit}.service"));
+            std::fs::create_dir_all(&unit_dir).check("cgroup");
+            let populated = u8::from(up.contains(&unit));
+            std::fs::write(
+                unit_dir.join("cgroup.events"),
+                format!("populated {populated}\nfrozen 0\n"),
+            )
+            .check("cgroup.events");
+        }
+    }
+    let mut command = Command::new("sh");
+    command
+        .arg(repo().join("deploy/server/vyajena-status"))
+        .env("VYAJENA_STATUS_ONCE", "1")
+        .env("VYAJENA_STATUS_PROC", &proc)
+        .env("VYAJENA_STATUS_THERMAL", dir.path().join("temp"))
+        .env("VYAJENA_STATUS_CGROUP", &cgroup)
+        .stdin(Stdio::null());
+    if let Some(drive) = drive {
+        command.arg(drive);
+    }
+    let out = command.output().check("vyajena-status");
+    assert!(out.status.success(), "{}", text(&out));
+    String::from_utf8(out.stdout).check("utf-8")
+}
+
+/// The text after `label` on its line of a frame.
+fn status_value(frame: &str, label: &str) -> String {
+    frame
+        .lines()
+        .find_map(|line| line.trim_start().strip_prefix(label))
+        .check(label)
+        .trim()
+        .to_owned()
+}
+
+// spec: server-deployment/optional-status-display
+#[test]
+fn the_status_screen_shows_each_service_and_the_hosts_load() {
+    let all = [
+        "vyajena",
+        "vyajena-tunnel",
+        "vyajena-egress",
+        "vyajena-review",
+    ];
+    let frame = status_frame(&all, Some("/"));
+    for label in ["server", "tunnel", "push proxy", "review"] {
+        assert_eq!(status_value(&frame, label), "up", "{label}\n{frame}");
+    }
+    assert_eq!(status_value(&frame, "uptime"), "3d 4h 0m");
+    assert_eq!(status_value(&frame, "cpu temp"), "48 C");
+    assert_eq!(status_value(&frame, "memory"), "25%");
+    assert!(status_value(&frame, "disk").ends_with('%'));
+    assert!(status_value(&frame, "drive").ends_with('%'));
+    let updated = status_value(&frame, "updated");
+    assert!(
+        updated.len() == 8 && updated.split(':').count() == 3,
+        "the time of the last refresh: {updated:?}"
+    );
+    // It fits the panel's console, 40 columns by 30 rows (design D1).
+    let visible = frame
+        .replace("\u{1b}[?25l", "")
+        .replace("\u{1b}[H\u{1b}[J", "");
+    assert!(visible.lines().count() <= 30, "{frame}");
+    assert!(visible.lines().all(|line| line.len() <= 40), "{frame}");
+
+    // The tunnel stops: its line says so, the others are as before. Stopped
+    // (no control group) and crashed (an empty one) both read as down.
+    let frame = status_frame(&["vyajena", "vyajena-egress"], None);
+    assert_eq!(status_value(&frame, "tunnel"), "DOWN");
+    assert_eq!(status_value(&frame, "review"), "DOWN");
+    assert_eq!(status_value(&frame, "server"), "up");
+    assert_eq!(status_value(&frame, "push proxy"), "up");
+    assert!(!frame.contains("drive"), "no drive line without a drive");
+
+    // Redrawn at least every 10 seconds.
+    assert!(read("deploy/server/vyajena-status").contains("  sleep 5\n"));
+}
+
+// spec: server-deployment/optional-status-display
+#[test]
+fn the_status_screen_is_off_unless_the_setting_names_a_display() {
+    // As committed: off, for any deployment.
+    let conf = read("deploy/server/server.conf");
+    assert!(
+        conf.lines().any(|l| l == "STATUS_DISPLAY="),
+        "the committed server.conf leaves the status display off"
+    );
+
+    // An owner turns it on in their own server.conf, outside the repository,
+    // which the scripts read after the committed one. An unknown value there
+    // stops deploy by name, before any SSH.
+    let sandbox = Sandbox::new().with_secrets();
+    std::fs::write(
+        sandbox.secrets().join("server.conf"),
+        "STATUS_DISPLAY=hdmi
+",
+    )
+    .check("server.conf");
+    let out = sandbox.run("deploy/server/deploy.sh", &["--no-build"], "");
+    assert!(!out.status.success());
+    assert!(
+        text(&out).contains("STATUS_DISPLAY in server.conf is 'hdmi'"),
+        "{}",
+        text(&out)
+    );
+    assert!(sandbox.calls().is_empty(), "{}", sandbox.calls());
+    for script in [
+        "deploy/server/deploy.sh",
+        "deploy/server/check.sh",
+        "deploy/relay/render.sh",
+    ] {
+        assert!(
+            read(script).contains(". \"${RELAY_SECRETS:-$HOME/.vyajena-relay}/server.conf\""),
+            "{script} does not read the owner's own server.conf"
+        );
+    }
+
+    // Empty on a host that has the display: the unit, the script and the boot
+    // block go, and the login prompt gets the console back.
+    let root = status_root(&format!(
+        "{BOOT_CONFIG}\n{STATUS_BEGIN}\n[all]\n{STATUS_OVERLAY}\n{STATUS_END}\n"
+    ));
+    let unit = root
+        .path()
+        .join("etc/systemd/system/vyajena-status.service");
+    let bin = root.path().join("usr/local/bin/vyajena-status");
+    std::fs::write(&unit, "[Unit]\n").check("unit");
+    std::fs::write(&bin, "#!/bin/sh\n").check("bin");
+    let (out, calls) = install_status_display(root.path(), "");
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(!unit.exists() && !bin.exists());
+    assert_eq!(boot_config(root.path()), BOOT_CONFIG);
+    for call in [
+        "systemctl disable --now --quiet vyajena-status.service",
+        "systemctl unmask --quiet getty@tty1.service",
+        "systemctl start getty@tty1.service",
+    ] {
+        assert!(calls.iter().any(|c| c == call), "no {call:?} in {calls:?}");
+    }
+
+    // Empty on a host that never had it: nothing is touched.
+    let root = status_root(BOOT_CONFIG);
+    let (out, calls) = install_status_display(root.path(), "");
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(calls.is_empty(), "{calls:?}");
+    assert_eq!(boot_config(root.path()), BOOT_CONFIG);
+    assert!(
+        !root
+            .path()
+            .join("boot/firmware/config.txt.vyajena-bak")
+            .exists()
+    );
+}
+
+// spec: server-deployment/status-display-shows-no-private-detail
+#[test]
+fn the_status_screen_shows_no_address_port_or_name_and_takes_no_input() {
+    let frame = status_frame(&["vyajena", "vyajena-tunnel"], Some("/"));
+    let visible = frame
+        .replace("\u{1b}[?25l", "")
+        .replace("\u{1b}[H\u{1b}[J", "");
+    // Nothing on screen but the fixed labels, up/DOWN and plain figures: no
+    // address (a dotted number), no user or host name, no path.
+    assert!(
+        !visible.contains('@') && !visible.contains('/'),
+        "{visible}"
+    );
+    for word in visible.split_whitespace() {
+        assert!(
+            word.split('.').count() < 4,
+            "{word:?} looks like an address\n{visible}"
+        );
+    }
+    for name in [
+        std::env::var("USER").unwrap_or_default(),
+        std::env::var("HOSTNAME").unwrap_or_default(),
+    ] {
+        assert!(name.is_empty() || !visible.contains(&name), "{visible}");
+    }
+
+    // The script reads only /proc, the thermal file, control-group state and
+    // df: never the server's data, its configs or the network.
+    let script = read("deploy/server/vyajena-status");
+    let code: Vec<&str> = script
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect();
+    for banned in [
+        "/var/lib/vyajena",
+        "/etc/vyajena",
+        "hostname",
+        "whoami",
+        "ip addr",
+        "ss -",
+        "journalctl",
+        "systemctl",
+    ] {
+        assert!(
+            !code.iter().any(|line| line.contains(banned)),
+            "vyajena-status uses {banned}"
+        );
+    }
+    // No input: the unit gives it no stdin, and every `read` is from a file.
+    let unit = read("deploy/server/vyajena-status.service");
+    assert!(unit.lines().any(|l| l == "StandardInput=null"));
+    assert!(!unit.contains("StandardInput=tty"));
+    // (A `while read` loop takes its file at `done`.)
+    for line in code.iter().filter(|line| line.contains("read -r")) {
+        assert!(
+            line.contains('<') || line.trim_start().starts_with("while read"),
+            "a read from stdin: {line}"
+        );
+    }
+    let loops = code.iter().filter(|l| l.contains("while read")).count();
+    let fed = code.iter().filter(|l| l.contains("done <")).count();
+    assert_eq!(loops, fed, "a read loop without a file");
+}
+
+// spec: server-deployment/status-display-sandbox
+#[test]
+fn the_status_unit_is_sandboxed_with_no_network_and_no_writable_path() {
+    let unit = read("deploy/server/vyajena-status.service");
+    for line in [
+        "DynamicUser=yes",
+        "NoNewPrivileges=yes",
+        "ProtectSystem=strict",
+        "ProtectHome=yes",
+        "PrivateTmp=yes",
+        "PrivateDevices=yes",
+        "PrivateUsers=yes",
+        "CapabilityBoundingSet=",
+        "AmbientCapabilities=",
+        "RestrictAddressFamilies=AF_UNIX",
+        "IPAddressDeny=any",
+        "DevicePolicy=closed",
+        "DeviceAllow=/dev/tty1 w",
+        "ProtectProc=invisible",
+        "SystemCallFilter=@system-service",
+        "Restart=always",
+        "StandardOutput=tty",
+        "TTYPath=/dev/tty1",
+        "Conflicts=getty@tty1.service",
+        "ExecStart=/usr/local/bin/vyajena-status @STATUS_DRIVE@",
+    ] {
+        assert!(unit.lines().any(|l| l == line), "the unit lacks {line:?}");
+    }
+    // No writable path, no address it may reach, no port, no other device.
+    for banned in [
+        "ReadWritePaths",
+        "StateDirectory",
+        "IPAddressAllow",
+        "AF_INET",
+        "User=",
+        "/var/lib/vyajena",
+    ] {
+        let found = unit
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .any(|line| line.contains(banned) && !line.starts_with("DynamicUser="));
+        assert!(!found, "the unit has {banned}");
+    }
+    assert_eq!(unit.matches("DeviceAllow=").count(), 1);
+
+    // The check verifies the same on the host.
+    let check = read("deploy/server/check.sh");
+    for prop in [
+        "DynamicUser=yes",
+        "ProtectSystem=strict",
+        "RestrictAddressFamilies=AF_UNIX",
+        "ReadWritePaths=",
+        "\"IPAddressDeny=0.0.0.0/0 ::/0\"",
+        "StandardInput=null",
+    ] {
+        let body = check
+            .split("status_display_checks() {")
+            .nth(1)
+            .check("status_display_checks");
+        assert!(body.contains(prop), "the check lacks {prop}");
+    }
+}
+
+// spec: server-deployment/status-display-install-and-check
+#[test]
+fn deploy_owns_one_block_of_the_boot_config_and_never_reboots() {
+    // No block yet: it is appended, every other line stays, and the owner is
+    // told to reboot.
+    let root = status_root(BOOT_CONFIG);
+    let out = boot_block(root.path(), STATUS_OVERLAY);
+    let config = boot_config(root.path());
+    let block = format!("{STATUS_BEGIN}\n[all]\n{STATUS_OVERLAY}\n{STATUS_END}\n");
+    assert!(config.starts_with(BOOT_CONFIG), "{config}");
+    assert!(config.ends_with(&block), "{config}");
+    assert!(text(&out).contains("REBOOT NEEDED"), "{}", text(&out));
+    let backup = root.path().join("boot/firmware/config.txt.vyajena-bak");
+    assert_eq!(
+        std::fs::read_to_string(&backup).check("backup"),
+        BOOT_CONFIG
+    );
+
+    // Again: nothing changes and nothing is said.
+    let out = boot_block(root.path(), STATUS_OVERLAY);
+    assert_eq!(boot_config(root.path()), config);
+    assert!(!text(&out).contains("REBOOT"), "{}", text(&out));
+
+    // Another overlay: only the block's content changes.
+    let out = boot_block(root.path(), "dtoverlay=piscreen,drm,rotate=270");
+    let replaced = boot_config(root.path());
+    assert!(replaced.starts_with(BOOT_CONFIG), "{replaced}");
+    assert!(replaced.contains("rotate=270") && !replaced.contains(STATUS_OVERLAY));
+    assert_eq!(replaced.matches(STATUS_BEGIN).count(), 1);
+    assert!(text(&out).contains("REBOOT NEEDED"));
+
+    // Removed: the file is as it was before the display.
+    let out = boot_block(root.path(), "");
+    assert_eq!(boot_config(root.path()), BOOT_CONFIG);
+    assert!(text(&out).contains("REBOOT NEEDED"));
+
+    // The overlay was added by hand before this change: it moves into the
+    // block, appears once, and no reboot is asked for.
+    let by_hand =
+        format!("{BOOT_CONFIG}\n# 3.5 inch SPI LCD (ILI9486) + XPT2046 touch\n{STATUS_OVERLAY}\n");
+    let root = status_root(&by_hand);
+    let out = boot_block(root.path(), STATUS_OVERLAY);
+    let config = boot_config(root.path());
+    assert_eq!(config.matches(STATUS_OVERLAY).count(), 1, "{config}");
+    assert!(config.ends_with(&block), "{config}");
+    assert!(config.starts_with(BOOT_CONFIG), "{config}");
+    assert!(!text(&out).contains("REBOOT"), "{}", text(&out));
+
+    // Deploy itself never reboots or powers off the host.
+    let deploy = read("deploy/server/deploy.sh");
+    for banned in ["systemctl reboot", "shutdown ", "poweroff", " reboot\n"] {
+        assert!(!deploy.contains(banned), "deploy.sh has {banned:?}");
+    }
+}
+
+// spec: server-deployment/status-display-install-and-check
+#[test]
+fn deploy_installs_the_status_display_on_the_first_console() {
+    let root = status_root(BOOT_CONFIG);
+    let (out, calls) = install_status_display(root.path(), "piscreen");
+    assert!(out.status.success(), "{}", text(&out));
+    let bin = root.path().join("usr/local/bin/vyajena-status");
+    assert_eq!(mode(&bin), 0o755);
+    assert_eq!(
+        std::fs::read_to_string(&bin).check("bin"),
+        read("deploy/server/vyajena-status")
+    );
+    let unit_path = root
+        .path()
+        .join("etc/systemd/system/vyajena-status.service");
+    assert_eq!(mode(&unit_path), 0o644);
+    let unit = std::fs::read_to_string(&unit_path).check("unit");
+    // The drive line shows the blob store's mount.
+    assert!(
+        unit.lines()
+            .any(|l| l == "ExecStart=/usr/local/bin/vyajena-status /mnt/vyajena"),
+        "{unit}"
+    );
+    assert!(boot_config(root.path()).contains(STATUS_OVERLAY));
+    assert!(text(&out).contains("REBOOT NEEDED"), "{}", text(&out));
+    // The login prompt leaves the console before the status display takes it.
+    let position = |call: &str| calls.iter().position(|c| c == call).check(call);
+    assert!(
+        position("systemctl mask --quiet getty@tty1.service")
+            < position("systemctl restart vyajena-status.service")
+    );
+    position("systemctl stop getty@tty1.service");
+    position("systemctl enable --quiet vyajena-status.service");
+    assert!(!calls.iter().any(|c| c.contains("reboot")), "{calls:?}");
+
+    // deploy.sh stages both files and runs the step on every install.
+    let deploy = read("deploy/server/deploy.sh");
+    assert!(deploy.contains("\"$HERE/vyajena-status\" \"$HERE/vyajena-status.service\""));
+    assert!(deploy.contains(
+        "run_remote remote_status_display \"$staging\" \"${STATUS_DISPLAY:-}\" \"${BLOB_DIR:-}\""
+    ));
+
+    // An unknown display is refused on the host too.
+    let (out, _) = install_status_display(root.path(), "hdmi");
+    assert!(!out.status.success());
+    assert!(text(&out).contains("unknown STATUS_DISPLAY 'hdmi'"));
+}
+
+/// `status_display_checks <setting>` of check.sh on `root`, with a fake
+/// `systemctl` whose answers `systemctl` gives, and files that are root's.
+fn status_checks(root: &Path, setting: &str, systemctl: &str) -> String {
+    let call = format!(
+        "ok() {{ echo \"ok   $1\"; }}; fail() {{ echo \"FAIL $1: $2\"; }}\nstatus_display_checks '{setting}'"
+    );
+    let stat = "[ -e \"$3\" ] || exit 1\ncase \"$3\" in */bin/*) echo '755 root' ;; *) echo '644 root' ;; esac";
+    let (out, _) = run_functions(
+        "deploy/server/check.sh",
+        &["status_display_checks"],
+        &call,
+        &[("systemctl", systemctl), ("stat", stat)],
+        &[("VYAJENA_STATUS_ROOT", root)],
+    );
+    assert!(out.status.success(), "{}", text(&out));
+    text(&out)
+}
+
+/// A fake `systemctl` for a host whose status display runs as deployed:
+/// `status` is the exit code of `is-active` for the status unit.
+fn fake_systemctl(status: u8) -> String {
+    format!(
+        r#"case "$1" in
+  is-enabled) exit 0 ;;
+  is-active) case "$3" in getty@tty1.service) exit 3 ;; *) exit {status} ;; esac ;;
+  show)
+    case "$3" in
+      DynamicUser | NoNewPrivileges | ProtectHome | PrivateTmp | PrivateDevices | PrivateUsers) echo yes ;;
+      ProtectSystem) echo strict ;;
+      RestrictAddressFamilies) echo AF_UNIX ;;
+      Restart) echo always ;;
+      IPAddressDeny) echo "0.0.0.0/0 ::/0" ;;
+      StandardInput) echo null ;;
+      TTYPath) echo /dev/tty1 ;;
+      *) echo ;;
+    esac ;;
+esac"#
+    )
+}
+
+// spec: server-deployment/status-display-install-and-check
+#[test]
+fn the_server_check_names_the_status_display() {
+    // As deployed and running: every status-display check passes.
+    let root = status_root(BOOT_CONFIG);
+    let (out, _) = install_status_display(root.path(), "piscreen");
+    assert!(out.status.success(), "{}", text(&out));
+    let report = status_checks(root.path(), "piscreen", &fake_systemctl(0));
+    assert!(!report.contains("FAIL"), "{report}");
+    for name in [
+        "ok   status-display running",
+        "ok   status-display sandbox DynamicUser",
+        "ok   status-display sandbox IPAddressDeny",
+        "ok   status-display no login prompt on the first console",
+        "ok   status-display boot block",
+    ] {
+        assert!(report.contains(name), "no {name:?} in\n{report}");
+    }
+
+    // The status service is stopped: the check fails and names it.
+    let report = status_checks(root.path(), "piscreen", &fake_systemctl(3));
+    assert!(
+        report.contains("FAIL status-display running: vyajena-status.service is not active"),
+        "{report}"
+    );
+
+    // A login prompt on its console, or a sandbox setting undone, fails too.
+    let report = status_checks(
+        root.path(),
+        "piscreen",
+        "case \"$1\" in show) echo no ;; esac",
+    );
+    assert!(
+        report.contains("FAIL status-display login prompt"),
+        "{report}"
+    );
+    assert!(
+        report.contains("FAIL status-display sandbox DynamicUser"),
+        "{report}"
+    );
+
+    // The setting is empty but the display is still on the host.
+    let report = status_checks(root.path(), "", &fake_systemctl(0));
+    assert!(report.contains("FAIL status-display off"), "{report}");
+    assert!(
+        report.contains("FAIL status-display boot config"),
+        "{report}"
+    );
+
+    // Empty on a host without it passes.
+    let root = status_root(BOOT_CONFIG);
+    let report = status_checks(root.path(), "", &fake_systemctl(3));
+    assert!(!report.contains("FAIL"), "{report}");
+    assert!(report.contains("ok   status-display off"), "{report}");
+
+    // check.sh runs the group with the setting of server.conf.
+    let check = read("deploy/server/check.sh");
+    assert!(check.contains("status_display_checks \"$status_display\""));
+    assert!(check.contains("\"${STATUS_DISPLAY:-}\""));
+}

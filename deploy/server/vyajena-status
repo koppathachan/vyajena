@@ -1,0 +1,108 @@
+#!/bin/sh
+# The host's status screen (server-deployment: Optional status display; change
+# host-status-display). Run by vyajena-status.service on the first console,
+# which an attached display shows. Read-only: it prints whether the
+# deployment's services run and how loaded the host is, every few seconds.
+#
+#   vyajena-status [drive mount]    the mount whose use is shown as "drive"
+#
+# It shows no address, port, hostname or username, reads nothing under
+# /var/lib/vyajena or the blob store, and reads no input. A service is "up"
+# when its control group has processes: that needs no D-Bus, so the unit keeps
+# its dynamic user (design D2).
+#
+# The VYAJENA_STATUS_* variables are only for the tests; the unit sets none.
+set -u
+
+drive="${1:-}"
+proc="${VYAJENA_STATUS_PROC:-/proc}"
+cgroup="${VYAJENA_STATUS_CGROUP:-/sys/fs/cgroup/system.slice}"
+thermal="${VYAJENA_STATUS_THERMAL:-/sys/class/thermal/thermal_zone0/temp}"
+once="${VYAJENA_STATUS_ONCE:-}"
+
+# state <unit>: up or DOWN.
+state() {
+  events="$cgroup/$1.service/cgroup.events"
+  if [ -r "$events" ] && grep -q '^populated 1$' "$events"; then
+    echo up
+  else
+    echo DOWN
+  fi
+}
+
+uptime_text() {
+  secs=0
+  if [ -r "$proc/uptime" ]; then read -r secs _ <"$proc/uptime" || secs=0; fi
+  secs="${secs%%.*}"
+  days=$((secs / 86400))
+  hours=$((secs % 86400 / 3600))
+  mins=$((secs % 3600 / 60))
+  if [ "$days" -gt 0 ]; then
+    echo "${days}d ${hours}h ${mins}m"
+  elif [ "$hours" -gt 0 ]; then
+    echo "${hours}h ${mins}m"
+  else
+    echo "${mins}m"
+  fi
+}
+
+temp_text() {
+  if [ -r "$thermal" ] && read -r milli <"$thermal"; then
+    echo "$((milli / 1000)) C"
+  else
+    echo "--"
+  fi
+}
+
+memory_text() {
+  total=0
+  avail=0
+  if [ -r "$proc/meminfo" ]; then
+    while read -r key value _; do
+      case "$key" in
+        MemTotal:) total="$value" ;;
+        MemAvailable:) avail="$value" ;;
+      esac
+    done <"$proc/meminfo"
+  fi
+  if [ "$total" -gt 0 ]; then
+    echo "$(((total - avail) * 100 / total))%"
+  else
+    echo "--"
+  fi
+}
+
+# disk_text <path>: how full its filesystem is.
+disk_text() {
+  used="$(df -P "$1" 2>/dev/null | awk 'NR == 2 {print $5}')"
+  echo "${used:---}"
+}
+
+line() {
+  printf ' %-11s%s\n' "$1" "$2"
+}
+
+frame() {
+  printf '\033[H\033[J'
+  printf ' vyajena server\n\n'
+  line server "$(state vyajena)"
+  line tunnel "$(state vyajena-tunnel)"
+  line "push proxy" "$(state vyajena-egress)"
+  line review "$(state vyajena-review)"
+  printf '\n'
+  line uptime "$(uptime_text)"
+  line "cpu temp" "$(temp_text)"
+  line memory "$(memory_text)"
+  line disk "$(disk_text /)"
+  if [ -n "$drive" ]; then line drive "$(disk_text "$drive")"; fi
+  printf '\n'
+  line updated "$(date +%H:%M:%S)"
+}
+
+# Hide the cursor; it has nothing to point at.
+printf '\033[?25l'
+while :; do
+  frame
+  [ -z "$once" ] || exit 0
+  sleep 5
+done

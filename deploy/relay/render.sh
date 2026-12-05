@@ -26,6 +26,11 @@ readonly SECRETS="${RELAY_SECRETS:-$HOME/.vyajena-relay}"
 # The server's own settings (BLOB_DIR); SERVER_CONF points at another copy.
 # shellcheck source=../server/server.conf
 . "${SERVER_CONF:-$HERE/../server/server.conf}"
+# An owner's own values (same keys) live outside the repository and win.
+if [ -f "${RELAY_SECRETS:-$HOME/.vyajena-relay}/server.conf" ]; then
+  # shellcheck source=../server/server.conf
+  . "${RELAY_SECRETS:-$HOME/.vyajena-relay}/server.conf"
+fi
 
 die() {
   echo "render.sh: $*" >&2
