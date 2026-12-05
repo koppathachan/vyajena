@@ -302,8 +302,8 @@ backup time and filesystem housekeeping. This change adds nothing to them.
 - After migration the old plain copies are overwritten and deleted. On flash
   storage overwriting is best-effort; the tunnel token and push credentials are
   therefore rotated after migration (tasks 5.4), and the old ones revoked.
-- The TLS key cannot be rotated without re-pinning every device. It stays, with
-  the residual risk recorded under Risks.
+- The TLS key is not changed by this change. It stays, with the residual risk
+  recorded under Risks, until it is rotated (change `tls-key-rotation`).
 
 ### D10. Opt-in through `server.conf`
 
@@ -331,9 +331,10 @@ host is locked.
   rehearsal on a scratch volume (task 1.1).
 - [Old plaintext may survive on flash] → D9: rotate what can be rotated. On a
   host migrated from plain storage, the TLS key from before the migration may
-  be recoverable from the old medium; only a reset with a new pin removes
-  that. A host set up with encryption from its first start has no such
-  remnant.
+  be recoverable from the old medium. A TLS key rotation (change
+  `tls-key-rotation`) retires that key with no loss of data; until that change
+  exists the only other way is a reset. A host set up with encryption from its
+  first start has no such remnant.
 - [The OS is plain: someone with the hardware can alter it and return it] →
   out of scope (Non-Goals); the owner should treat a host that went missing
   and came back as compromised.
@@ -375,6 +376,6 @@ plain copies. After step 7: restore from the Mac backup onto a plain host with
   while locked)? Not in this change.
 - Should the passphrase be required again after a period, or only at boot?
   Proposed: only at boot.
-- Whether a migrated deployment is then reset with a new TLS pin, to retire
-  the key that once sat on plain storage, is each owner's decision; it means
-  re-joining every device, and this change does not do it.
+- Retiring the TLS key that once sat on plain storage is left to change
+  `tls-key-rotation`, which rotates it without re-joining any device; this
+  change does not do it.
