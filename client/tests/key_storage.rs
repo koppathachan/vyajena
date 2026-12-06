@@ -7,9 +7,13 @@ use std::sync::Arc;
 
 use client::keystore::{
     FileKeyStore, IOS_ACCESS_POLICY, KEY_FILE_MODE, KEYCHAIN_SERVICE, KeyFileOptIn, KeyName,
-    KeyStore, KeyStoreConfig, KeyStoreError, KeyStoreKind, MemoryKeyStore, OsKeychain,
-    PhoneKeyStore, choose_key_store, get_or_create, open_key_store,
+    KeyStore, KeyStoreError, KeyStoreKind, MemoryKeyStore, OsKeychain, PhoneKeyStore,
+    choose_key_store, get_or_create,
 };
+// Only the macOS desktop-identity test uses these (the test itself is
+// macOS-gated), so gate the imports to match or they are unused on other hosts.
+#[cfg(target_os = "macos")]
+use client::keystore::{KeyStoreConfig, open_key_store};
 use keyring_core::api::CredentialStoreApi;
 use support::Check;
 
