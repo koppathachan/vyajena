@@ -7,6 +7,7 @@ import '../app/arcade/sketch.dart';
 
 import '../app/arcade/motion.dart';
 import '../app/errors.dart';
+import '../app/platform.dart';
 import '../app/routes.dart';
 import '../app/shell_app_bar.dart';
 import '../core/core_service.dart';
@@ -72,6 +73,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // desktop-macos: the macOS client joins ONLY as a secondary device of an
+    // account that already exists on a phone — it never registers a new
+    // identity from an invite (desktop-macos-runtime: desktop joins only as a
+    // secondary device). So on the desktop the invite/join path is withheld and
+    // onboarding offers only "link this device".
+    if (isDesktop) return _buildDesktop(context);
+
     final preview = _preview;
     final text = Theme.of(context).textTheme;
     return Scaffold(
@@ -148,6 +156,40 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 Navigator.of(context).pushNamed(Routes.linkThisDevice),
             icon: const Icon(Icons.devices_outlined),
             label: const Text('I already have an account: link this device'),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  /// The desktop onboarding: link-only. The Mac is always an additional device
+  /// of an account already set up on a phone, so there is no invite/join path
+  /// here — only the device-link flow (desktop-macos-runtime: desktop joins
+  /// only as a secondary device).
+  Widget _buildDesktop(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Scaffold(
+      appBar: shellAppBar(widget.core),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: arcadeEntrances([
+          Text('Link this Mac', style: text.titleLarge),
+          const SizedBox(height: 8),
+          const Text(
+            'Vyajena on the Mac joins as an additional device for an account '
+            'you already use on your phone. Open Vyajena on your phone to '
+            'approve this Mac.',
+          ),
+          const SizedBox(height: 24),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
+              key: const Key('link-this-device'),
+              onPressed: () =>
+                  Navigator.of(context).pushNamed(Routes.linkThisDevice),
+              icon: const Icon(Icons.devices_outlined),
+              label: const Text('Link this device'),
+            ),
           ),
         ]),
       ),

@@ -22,6 +22,7 @@ import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
 import '../app/moderation.dart';
+import '../app/platform.dart';
 import '../app/connection_indicator.dart';
 import '../app/theme.dart';
 import '../shell/avatars.dart';
@@ -973,10 +974,17 @@ class _ChatScreenState extends State<ChatScreen> {
                 captureImage: PicturePickerScope.of(context).capture,
                 pickImages: PicturePickerScope.of(context).pickMultiple,
                 sendImage: _sendImage,
-                segmenter: SegmenterScope.of(context),
+                // desktop-macos: the macOS client withholds the capture-only
+                // composer affordances. Sticker cutout is a mobile on-device
+                // segmentation feature (desktop-macos-shell: no sticker cutout
+                // on desktop in v1), and outbound video is off in v1 — the core
+                // refuses a send either way (desktop-macos-runtime: no outbound
+                // video on desktop in v1), so the Video entry is hidden too.
+                // Text and image send stay; received video still renders.
+                segmenter: isDesktop ? null : SegmenterScope.of(context),
                 sendSticker: _sendSticker,
                 sendAudio: _sendAudio,
-                pickVideos: _pickVideos,
+                pickVideos: isDesktop ? null : _pickVideos,
                 sendVideo: _sendStagedVideo,
                 onRecordingStarted: () => _playback?.stop(),
                 choices: _choices,

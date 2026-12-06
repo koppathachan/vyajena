@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- desktop-macos D5: NO App Sandbox (direct notarized .dmg, not the Mac
+	     App Store), so the login-Keychain permission dialog stays stable. -->
+	<!-- The core's engine stream connects out to the gRPC server. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+</dict>
+</plist>
