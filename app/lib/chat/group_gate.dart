@@ -7,10 +7,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
+import '../app/platform.dart';
 import '../app/shell_app_bar.dart';
 import '../core/core_service.dart';
 import '../pet/pet_gate.dart';
 import '../push/push_platform.dart';
+import '../shell/desktop_shell.dart';
 import '../shell/home_shell.dart';
 import 'chat_model.dart';
 import 'time_text.dart';
@@ -168,12 +170,16 @@ class _GroupGateState extends State<GroupGate> {
       return Scaffold(appBar: shellAppBar(widget.core));
     }
     // The app shell (Chats, Contacts, Profile) is always the home once this device is in the group
-    // (app-ui: Chat list); the group's chat opens on top of it.
+    // (app-ui: Chat list); the group's chat opens on top of it. On macOS the
+    // desktop two-pane shell replaces the phone's 3-tab shell (desktop-macos-shell:
+    // Two-pane desktop layout); the chat opens in the detail pane, not on top.
     if (inGroup) {
       return PetGate(
         core: widget.core,
         push: widget.push,
-        child: HomeShell(core: widget.core, chat: widget.chat, admin: admin),
+        child: isDesktop
+            ? DesktopShell(core: widget.core, chat: widget.chat, admin: admin)
+            : HomeShell(core: widget.core, chat: widget.chat, admin: admin),
       );
     }
     if (admin && _setup == _LobbySetup.failed) {

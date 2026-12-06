@@ -4,6 +4,8 @@
 //! does. Methods are async in Dart: frb runs them on its tokio runtime (the
 //! one runtime per app process, spike 1.3) or its thread pool.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use client::keystore::{KeyStoreConfig, open_key_store};
 use client::{
     ChatId, Client, ClientConfig, EventStream, MessageId, MuteTarget, Presence, ReportTarget,
@@ -29,6 +31,11 @@ pub const KEY_STORE_PROFILE: &str = "app";
 pub struct Core {
     client: Client,
     events: Mutex<Option<EventStream>>,
+    /// Whether this core runs on the desktop (macOS) client, which withholds
+    /// the outbound video path in v1 (desktop-macos: No outbound video on
+    /// desktop in v1). Set by the app via [`Core::set_desktop`]; mobile leaves
+    /// it false. The receive/download/play paths are unaffected.
+    desktop: AtomicBool,
 }
 
 impl std::fmt::Debug for Core {
@@ -110,7 +117,25 @@ impl Core {
         Ok(Core {
             client,
             events: Mutex::new(events),
+            desktop: AtomicBool::new(false),
         })
+    }
+
+    /// Marks this core as the desktop (macOS) client. The macOS app calls this
+    /// once at startup, before any send; mobile never does. While set, the
+    /// outbound video path is withheld (desktop-macos: No outbound video on
+    /// desktop in v1) — [`Core::send_video`] / [`Core::send_video_in`] refuse
+    /// with [`CoreErrorKind::VideoUnsupported`]. Receiving, downloading and
+    /// playing video are unaffected, as are text and image send.
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn set_desktop(&self, desktop: bool) {
+        self.desktop.store(desktop, Ordering::Relaxed);
+    }
+
+    /// Whether this core is in desktop mode (see [`Core::set_desktop`]).
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn is_desktop(&self) -> bool {
+        self.desktop.load(Ordering::Relaxed)
     }
 
     /// The one ordered event stream (client-runtime: Events in order). Only
@@ -555,6 +580,15 @@ impl Core {
         caption: Option<String>,
         mentions: Vec<MentionSpan>,
     ) -> Result<i64, CoreError> {
+        // desktop-macos: the macOS client withholds the outbound video path in
+        // v1 (no desktop transcode). Refuse in the core so the invariant holds
+        // even if a UI control slips through; receiving/playing is unaffected.
+        if self.desktop.load(Ordering::Relaxed) {
+            return Err(CoreError::new(
+                CoreErrorKind::VideoUnsupported,
+                "video send is not available on the desktop client",
+            ));
+        }
         let mentions = map::mentions(caption.as_deref().unwrap_or_default(), &mentions)?;
         Ok(forward(
             self.client

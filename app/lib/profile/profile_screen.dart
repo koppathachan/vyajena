@@ -11,7 +11,9 @@ import 'package:flutter/material.dart';
 import '../app/connection_indicator.dart';
 import '../app/arcade/app_theme.dart';
 import '../app/arcade/motion.dart';
+import '../app/desktop_settings.dart';
 import '../app/errors.dart';
+import '../app/platform.dart';
 import '../app/theme_mode.dart';
 import '../app/routes.dart';
 import '../app/shell_app_bar.dart';
@@ -58,6 +60,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// Guards the presence switch while a toggle is in flight.
   bool _presenceBusy = false;
 
+  /// desktop-macos-shell: the macOS launch-at-login setting. [_launchSupported]
+  /// is false off macOS and on macOS < 13 (no SMAppService), where the toggle is
+  /// shown disabled; [_launchAtLogin] is the live login-item state.
+  final DesktopSettings _desktop = const DesktopSettings();
+  bool _launchSupported = false;
+  bool _launchAtLogin = false;
+  bool _launchBusy = false;
+
   /// Whether this device holds the user identity key (the user's first device):
   /// logging it out loses the account's identity, so the Log out action guards
   /// it (app-ui: Log out this device). Null until loaded; the action stays
@@ -75,6 +85,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _load();
     _loadMuted();
     _loadHoldsIdentity();
+    if (isDesktop) _loadLaunchAtLogin();
+  }
+
+  Future<void> _loadLaunchAtLogin() async {
+    final supported = await _desktop.launchAtLoginSupported();
+    final on = supported && await _desktop.launchAtLogin();
+    if (mounted) {
+      setState(() {
+        _launchSupported = supported;
+        _launchAtLogin = on;
+      });
+    }
+  }
+
+  Future<void> _setLaunchAtLogin(bool enabled) async {
+    setState(() => _launchBusy = true);
+    try {
+      final result = await _desktop.setLaunchAtLogin(enabled);
+      if (mounted) setState(() => _launchAtLogin = result);
+    } finally {
+      if (mounted) setState(() => _launchBusy = false);
+    }
   }
 
   Future<void> _loadHoldsIdentity() async {
@@ -267,6 +299,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  /// desktop-macos-shell (Menu-bar presence and launch-at-login): the Desktop
+  /// settings section, shown only on macOS. The launch-at-login toggle lets the
+  /// app start with the Mac so its connection is live without the user opening
+  /// it; it is disabled where the OS cannot register a login item.
+  List<Widget> _desktopSettings(BuildContext context) => [
+    Text('Desktop', style: Theme.of(context).textTheme.titleSmall),
+    SwitchListTile(
+      key: const Key('launch-at-login'),
+      contentPadding: EdgeInsets.zero,
+      secondary: const Icon(Icons.power_settings_new_outlined),
+      title: const Text('Launch at login'),
+      subtitle: Text(
+        _launchSupported
+            ? 'Start Vyajena when you log in so messages arrive without opening '
+                  'it.'
+            : 'Needs macOS 13 or later.',
+      ),
+      value: _launchAtLogin,
+      onChanged: (_launchSupported && !_launchBusy) ? _setLaunchAtLogin : null,
+    ),
+    const SizedBox(height: 8),
+  ];
+
   /// app-ui: Arcade look. The Auto/Light/Dark choice; Auto follows the phone.
   List<Widget> _appearance(BuildContext context) {
     final theme = ThemeModeScope.maybeOf(context);
@@ -317,6 +372,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   List<Widget> _serverAndSettings(BuildContext context, UserRef? user) => [
     const SizedBox(height: 24),
     ..._appearance(context),
+    if (isDesktop) ..._desktopSettings(context),
     Text('Presence', style: Theme.of(context).textTheme.titleSmall),
     // manual-presence: Toggle your status on the Profile screen. A sliding
     // toggle the user flips on to appear Online (green) and off to appear

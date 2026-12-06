@@ -10,9 +10,18 @@
 // share that launched the app, and the native side invokes `sharedContent` for
 // a share that arrives while the app runs. The app does the encryption and
 // sending itself through the core; nothing here touches keys or ciphertext.
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 const _channel = MethodChannel('vyajena/platform');
+
+/// desktop-macos: true on the macOS desktop client. The UI uses it to choose
+/// the two-pane desktop shell over the phone's 3-tab shell and to withhold the
+/// mobile-only capture affordances (video capture, sticker segmentation); the
+/// core's own desktop flag (set in rust_core_service.dart) is what actually
+/// gates sending. Kept here, not behind a compile-time `cfg`, because the dev
+/// machine is itself macOS and host tests must not take the desktop path.
+bool get isDesktop => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
 
 /// Opens the system share sheet for [text] (iOS UIActivityViewController,
 /// Android ACTION_SEND).

@@ -10,6 +10,10 @@ use client::keystore::{
     KeyStore, KeyStoreError, KeyStoreKind, MemoryKeyStore, OsKeychain, PhoneKeyStore,
     choose_key_store, get_or_create,
 };
+// Only the macOS desktop-identity test uses these (the test itself is
+// macOS-gated), so gate the imports to match or they are unused on other hosts.
+#[cfg(target_os = "macos")]
+use client::keystore::{KeyStoreConfig, open_key_store};
 use keyring_core::api::CredentialStoreApi;
 use support::Check;
 
@@ -262,6 +266,24 @@ fn os_keychain_keeps_named_secrets() {
     }
     let store: Arc<dyn KeyStore> = Arc::new(again);
     assert!(store.get(KeyName::StorageKey).check("get").is_none());
+}
+
+// spec: desktop-macos-runtime/desktop-identity-lives-in-the-macos-keychain
+#[cfg(target_os = "macos")]
+#[test]
+fn desktop_identity_resolves_to_the_login_keychain() {
+    // On macOS (a desktop target), `open_key_store` routes
+    // `#[cfg(not(any(ios, android)))]` to `OsKeychain` — the login Keychain —
+    // with no key file and no opt-in. Keys live only in the keychain, never in
+    // a plaintext file. The probe only reads a never-written entry, so this is
+    // prompt-free and writes no key material.
+    let profile = format!("desktop-macos-identity-test-{}", std::process::id());
+    let store = open_key_store(&KeyStoreConfig {
+        profile,
+        key_file: None,
+    })
+    .check("open_key_store on macOS resolves a keychain");
+    assert_eq!(store.kind(), KeyStoreKind::OsKeychain);
 }
 
 // The phone stores (flutter-app D4) share PhoneKeyStore's entry naming and

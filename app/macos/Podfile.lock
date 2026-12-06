@@ -1,0 +1,22 @@
+PODS:
+  - bridge (0.0.1):
+    - FlutterMacOS
+  - FlutterMacOS (1.0.0)
+
+DEPENDENCIES:
+  - bridge (from `Flutter/ephemeral/.symlinks/plugins/bridge/macos`)
+  - FlutterMacOS (from `Flutter/ephemeral`)
+
+EXTERNAL SOURCES:
+  bridge:
+    :path: Flutter/ephemeral/.symlinks/plugins/bridge/macos
+  FlutterMacOS:
+    :path: Flutter/ephemeral
+
+SPEC CHECKSUMS:
+  bridge: 87eb70dea81ab03e53950b54912e141bd3898a9d
+  FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
+
+PODFILE CHECKSUM: 0a5599e6a163f2b6f587b92a91afcbae534f6d3f
+
+COCOAPODS: 1.16.2
