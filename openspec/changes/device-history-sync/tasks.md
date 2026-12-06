@@ -1,0 +1,59 @@
+## 1. Floor — a joining device makes "no earlier history" clear (app-only)
+
+- [ ] 1.1 On a device that has no local history for a conversation it is a member
+  of, show a notice that messages from before it joined are not on it, rather than
+  a silently empty chat. Distinct from the re-add "not kept" notice. Reuse the
+  chat's existing notice styling.
+- [ ] 1.2 Widget test on the fake core, tagged
+  `// spec: app-ui/a-joining-device-makes-missing-history-clear`: a joining device
+  shows the notice; the original device shows full history and no notice.
+- [ ] 1.3 `cd app && flutter analyze` clean and `cd app && flutter test` green.
+
+## 2. Proto-first — history request + bundle (wire contract)
+
+- [ ] 2.1 Add to `proto/vyajena/v1/` a device-targeted `HistoryRequest` (group id +
+  requested bound) and `HistoryBundle` (ordered messages: text, metadata, blob
+  references — no bytes) carried as a control/application kind the server queues to
+  a single device. Update the wire-transport spec text.
+- [ ] 2.2 Add `protocol/` bounds: recent-window size (messages per conversation)
+  and max bundle/chunk size. Tests in `protocol/tests/`.
+- [ ] 2.3 `cargo run -p pbgen` and commit the regenerated `pb.rs` files. `buf lint`
+  and `buf breaking --against '.git#branch=main'` clean.
+
+## 3. Core — source side (send a bundle)
+
+- [ ] 3.1 On an online device of user U, answer a `HistoryRequest` for a group it
+  holds by selecting the bounded window, serializing text + blob references,
+  encrypting to the requesting device, and sending the device-targeted bundle
+  (chunked under the `protocol/` cap). Never include blob bytes.
+- [ ] 3.2 End-to-end test in `client/tests/`, tagged
+  `// spec: device-history-sync/online-source-serves-a-bounded-bundle`: a second
+  device receives the source's recent history; the server stores ciphertext only.
+
+## 4. Core — joiner side (request, receive, merge)
+
+- [ ] 4.1 On join (fresh link or re-add) with no local history for a group, emit a
+  `HistoryRequest` carrying the user-chosen bound. Re-add uses the same trigger.
+- [ ] 4.2 Receive a `HistoryBundle`, decrypt, de-duplicate against live messages,
+  and merge by `server_seq`. Idempotent across re-delivery and chunks.
+- [ ] 4.3 When no source is online, complete the join and leave the floor notice;
+  retry the request when a same-user device next connects. Never block the join.
+- [ ] 4.4 End-to-end tests in `client/tests/`, tagged
+  `// spec: device-history-sync/a-joining-device-requests-and-merges-history` and
+  `// spec: device-history-sync/backfill-never-blocks-the-join`.
+
+## 5. App — link-time choice + unavailable media
+
+- [ ] 5.1 At link time, ask the user to copy full or recent-only history; carry the
+  choice into the request.
+- [ ] 5.2 Render a transferred blob reference whose blob has expired/been purged as
+  a clear "media unavailable" placeholder, distinct from a loading blob.
+- [ ] 5.3 Widget tests tagged `// spec: app-ui/link-time-history-choice` and
+  `// spec: app-ui/unavailable-media-placeholder`. `flutter analyze` + `flutter
+  test` green.
+
+## 6. Done
+
+- [ ] 6.1 `openspec validate device-history-sync --strict`, `cargo test
+  --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt
+  --check` all green.
