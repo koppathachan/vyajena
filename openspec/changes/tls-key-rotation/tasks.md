@@ -1,0 +1,85 @@
+## 1. Proto and shared rules
+
+- [ ] 1.1 `devices.proto`: `AuthenticateRequest.tls_rotation_authority_sha256`;
+      `admin.proto`: `InvitePayload.tls_rotation_authority`; `buf lint`,
+      `buf breaking`, `cargo run -p pbgen`.
+- [ ] 1.2 `protocol::wire_transport`: the statement (encoding, signing label,
+      verify, chain walk), the certificate extension ids, limits.
+- [ ] 1.3 Tests in `protocol/tests/` (`// spec: wire-transport/tls-key-rotation`,
+      `// spec: wire-transport/rotation-authority`): valid statement, wrong
+      server id, wrong signer, sequence not higher, key hash mismatch, a chain
+      that changes the authority, malformed bytes.
+
+## 2. Server
+
+- [ ] 2.1 Key folder: authority public key and statements beside the keys;
+      start-up verification; the two certificate extensions.
+- [ ] 2.2 Per-device record of the reported authority (migration), set in
+      `Devices.Authenticate`.
+- [ ] 2.2b Invites and the bootstrap invite carry the authority's public key
+      when the key folder holds one.
+- [ ] 2.3 `rotate-tls status | prepare | commit`: host-only, atomic swap, old
+      private key removed.
+- [ ] 2.4 Tests in `server/tests/`
+      (`// spec: server-runtime/rotation-statement-in-the-certificate`,
+      `// spec: server-runtime/rotation-commands`,
+      `// spec: server-runtime/first-start`,
+      `// spec: device-identity/invites`,
+      `// spec: wire-transport/rotation-readiness-report`).
+
+## 3. Core
+
+- [ ] 3.1 Migration: authority and sequence beside `tls_pin`.
+- [ ] 3.2 Verifier: the D5 rule; store only after the handshake completes;
+      learn the authority on a pinned connection when none is held.
+- [ ] 3.2b Invite and link-approval payloads: read the authority and store it
+      with the pin; an approving device writes the one it holds.
+- [ ] 3.3 Send the held authority's hash in `AuthenticateRequest`.
+- [ ] 3.4 Tests in `client/tests/` against the real server
+      (`// spec: wire-transport/tls-key-rotation`,
+      `// spec: wire-transport/rotation-authority`,
+      `// spec: wire-transport/grpc-over-http-2-and-pinned-tls-on-tcp-443`):
+      a device follows one rotation and keeps its messages; a device offline
+      across two rotations; an old key replayed; a statement from another
+      signer; a device with no authority refuses; a queued message is
+      delivered after the rotation; a device joined by invite, and one joined
+      by link approval, follow a rotation that happens before their second
+      connection; an invite without the field still joins.
+
+## 4. Deploy
+
+- [ ] 4.1 `secrets.sh`: create the authority key once, owner-only, never
+      printed; `deploy.sh` installs its public half.
+- [ ] 4.1b `secrets.sh rotation-key show | verify | restore`: the one-line
+      form, terminal only, no echo on paste, the verified marker; `deploy.sh`
+      installs the public half only with a matching marker; tests with a
+      throwaway folder and a throwaway key.
+- [ ] 4.2 `deploy.sh --rotate-tls`: backup, gate, prepare, sign, commit,
+      restart, verify; refuses when the backup fails or a device is not ready.
+- [ ] 4.2b `--strand <user>[,<user>...]`: goes ahead only when every not-ready
+      device belongs to a named user; prints who must be re-invited.
+- [ ] 4.3 `check.sh`: the certificate carries the owner's authority; the relay
+      presents the server's current key (as today).
+- [ ] 4.4 Tests in `server/tests/deploy_files.rs`
+      (`// spec: server-deployment/rotation-authority-key`,
+      `// spec: server-deployment/scripted-tls-key-rotation`).
+
+## 5. Docs and verify
+
+- [ ] 5.1 `docs/architecture-decisions.md` (transport: who vouches for a new
+      server key), README ("Rotate the TLS key"), `CLAUDE.md`.
+- [ ] 5.2 `cargo test --workspace`, clippy, `cargo fmt --check`, `buf lint`,
+      `shellcheck`, `openspec validate tls-key-rotation --strict`.
+
+## 6. Roll out (after the owner's sign-off)
+
+- [ ] 6.1 Release server and app with rotation; deploy; the pin is unchanged.
+- [ ] 6.1b **Owner, by hand** (the owner ticks it): `secrets.sh rotation-key
+      show`, store the line in the password manager, `secrets.sh rotation-key
+      verify`; deploy again; `check.sh` passes. Replace the review server's
+      invite in the store review forms.
+- [ ] 6.1c **Owner**: check `rotate-tls status`; ask the users it lists as
+      not ready to update and open the app, until every active device is
+      ready.
+- [ ] 6.2 When `rotate-tls status` is clean and the owner chooses: rotate;
+      every device reconnects without re-joining and keeps its history.

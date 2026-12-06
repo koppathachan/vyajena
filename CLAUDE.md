@@ -52,7 +52,10 @@ deploy/server/              the real server: build.sh (arm64 container builds: s
                         --reset over SSH), check.sh (hardening check), backup.sh,
                         harden.sh (run by deploy), vyajena.service,
                         vyajena-tunnel.service, nftables.conf, config.toml and
-                        tunnel.toml (templates, filled by deploy/relay/render.sh)
+                        tunnel.toml (templates, filled by deploy/relay/render.sh),
+                        server.conf (BLOB_DIR, STATUS_DISPLAY), vyajena-status and
+                        vyajena-status.service (the optional status screen on a
+                        display attached to the host)
 deploy/network.conf.example  the real addresses/ports are NOT in the repo: copy it to
                         ~/.vyajena-relay/network.conf; deploy/network.sh loads it
 deploy/relay/           the GCP relay (rathole): relay.conf (names, sizes,
@@ -77,7 +80,7 @@ cargo run -p server -- --config server/local.toml   # local server on 127.0.0.1:
 cd app && flutter analyze
 cd app && flutter test                       # widget tests (what CI runs)
 app/integration_test/run.sh <device id>      # the app on a simulator/emulator
-shellcheck deploy/server/*.sh deploy/relay/*.sh
+shellcheck deploy/server/*.sh deploy/relay/*.sh deploy/server/vyajena-status
 deploy/server/build.sh && deploy/server/deploy.sh --no-build   # the real server (its address is in ~/.vyajena-relay/network.conf)
 deploy/server/check.sh                           # the server's hardening; must pass
 deploy/server/backup.sh                          # DB + keys -> ~/vyajena-server-backups/
