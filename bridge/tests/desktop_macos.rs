@@ -101,8 +101,16 @@ async fn a_macos_device_joins_only_as_a_secondary_device() {
     // It joins only through the existing device-add (link) flow, authored by the
     // already-enrolled phone — never by registering a new identity.
     let request = mac.core.link_request().await.check("link request");
-    let approval = phone.core.approve_link(request).await.check("phone approves");
-    let id = mac.core.complete_link(approval).await.check("complete link");
+    let approval = phone
+        .core
+        .approve_link(request)
+        .await
+        .check("phone approves");
+    let id = mac
+        .core
+        .complete_link(approval)
+        .await
+        .check("complete link");
     assert_eq!(id, user(ADMIN), "the desktop joins as the same user");
 
     mac.core.start().await.check("start mac");
@@ -113,9 +121,8 @@ async fn a_macos_device_joins_only_as_a_secondary_device() {
     // under the unchanged commit-authority check.
     phone
         .wait_until("the user's two devices", |core| {
-            core.members().is_ok_and(|members| {
-                members.iter().filter(|m| m.user == user(ADMIN)).count() == 2
-            })
+            core.members()
+                .is_ok_and(|members| members.iter().filter(|m| m.user == user(ADMIN)).count() == 2)
         })
         .await;
     assert!(
@@ -179,7 +186,17 @@ async fn desktop_withholds_video_send_but_still_receives_and_plays_video() {
     // The outbound video path is withheld in the core, and nothing is uploaded.
     let refused = mac
         .core
-        .send_video(mp4(50_000), 12_000, 854, 480, frame(16, 16), 16, 16, None, vec![])
+        .send_video(
+            mp4(50_000),
+            12_000,
+            854,
+            480,
+            frame(16, 16),
+            16,
+            16,
+            None,
+            vec![],
+        )
         .await;
     assert_eq!(
         refused.err().map(|e| e.kind),
@@ -191,7 +208,17 @@ async fn desktop_withholds_video_send_but_still_receives_and_plays_video() {
     // But the desktop receives and plays video others send (bob is not desktop).
     let sent = bob
         .core
-        .send_video(mp4(80_000), 9_000, 640, 480, frame(16, 16), 16, 16, None, vec![])
+        .send_video(
+            mp4(80_000),
+            9_000,
+            640,
+            480,
+            frame(16, 16),
+            16,
+            16,
+            None,
+            vec![],
+        )
         .await
         .check("bob sends a video");
     wait_accepted(&mut bob, sent).await;
@@ -204,6 +231,9 @@ async fn desktop_withholds_video_send_but_still_receives_and_plays_video() {
     assert!(path.ends_with(".mp4"), "{path}");
 
     // Non-video sends are unaffected: text still goes out from the desktop.
-    let hi = mac.core.send_text("hi from the mac".to_owned()).check("send text");
+    let hi = mac
+        .core
+        .send_text("hi from the mac".to_owned())
+        .check("send text");
     wait_accepted(&mut mac, hi).await;
 }
