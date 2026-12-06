@@ -4,6 +4,7 @@
 //!   - it stays live by holding the stream open and catches up on reconnect
 //!     with no push path,
 //!   - the outbound video path is withheld, while video is still received.
+//!
 //! The server and the wire contract are unchanged; these only drive the core.
 
 mod support;
