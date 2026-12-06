@@ -1,0 +1,63 @@
+# The host's status screen (server-deployment: Optional status display, Status
+# display sandbox; change host-status-display). Installed by deploy.sh as
+# /etc/systemd/system/vyajena-status.service only when STATUS_DISPLAY is set in
+# server.conf. It draws on the first console in place of the login prompt and
+# takes no input. Logs: journalctl -u vyajena-status
+[Unit]
+Description=vyajena2 status display (first console)
+Conflicts=getty@tty1.service
+After=getty@tty1.service systemd-user-sessions.service
+
+[Service]
+Type=exec
+DynamicUser=yes
+# @STATUS_DRIVE@: the blob store's mount, filled by deploy.sh (empty: no drive line).
+ExecStart=/usr/local/bin/vyajena-status @STATUS_DRIVE@
+# Output only: nothing typed on the console reaches the script or a shell.
+StandardInput=null
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVTDisallocate=yes
+Restart=always
+RestartSec=2
+
+# Sandbox (design D2): the egress proxy's, with no network at all. Two lines
+# differ, both needed on the host: the console is the one device it may open,
+# and /proc must show uptime and meminfo.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+PrivateIPC=yes
+UMask=0077
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+ProcSubset=all
+DevicePolicy=closed
+DeviceAllow=/dev/tty1 w
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+IPAddressDeny=any
+
+[Install]
+WantedBy=multi-user.target
