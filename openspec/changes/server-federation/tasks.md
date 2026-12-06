@@ -1,0 +1,48 @@
+# Tasks — server-federation
+
+Proto-first. Large, cross-cutting (`proto/`, `server/`, `client/`). Depends on
+`multi-server-instances`. End-to-end testing needs two servers (two co-located
+instances on the host). Best run as its own focused build session.
+
+## 1. Proto
+- [ ] 1.1 `proto/vyajena/v1/federation.proto`: a `Federation` service — the
+  FederationLink handshake (peer relay, TLS pin, scope) and server↔server frames
+  (forwarded envelopes, identity vouching, acks).
+- [ ] 1.2 Any needed additions to `common.proto`/`messaging.proto`.
+- [ ] 1.3 `buf lint` + `buf breaking --against main`; regenerate `cargo run -p pbgen`.
+
+## 2. Server — link + transport
+- [ ] 2.1 FederationLink store + TLS-key pinning of peers; owner-admin-only create/
+  revoke; refuse unpinned peers.
+- [ ] 2.2 One bidi link, linker dials the peer relay's public port; reconnect/keepalive;
+  no new relay/inbound port.
+- [ ] 2.3 Config: FederationLinks in `runtime/config.rs`.
+
+## 3. Server — F1 home-server authority + forwarding
+- [ ] 3.1 Home-server role: order every commit + application message (incl. remote
+  members' own), assign `server_seq`; owner of epoch/queue.
+- [ ] 3.2 Forwarder role: forward own users' traffic to the home server; queue + wake
+  own users from forwarded ciphertext; a device only ever talks to its own server.
+- [ ] 3.3 Hosting rules: cross-server DM → initiator's server; shared group → creator's.
+- [ ] 3.4 Home-server-offline stall is accepted (no failover).
+- [ ] 3.5 Minimize the forwarder's server-side membership view (D9): forward only its own
+  users' participation; never send the home-side roster to a forwarder.
+
+## 4. Server/client — cross-server identity
+- [ ] 4.1 A server vouches only for its own users; reject foreign vouching.
+- [ ] 4.2 Client: accept `@peer` identities over the link, pin remote identity keys on
+  first sight (TOFU), verify remote device certs against the pin.
+- [ ] 4.3 `server_id` global-uniqueness-by-convention; clash surfaced + link refused.
+
+## 5. Interop
+- [ ] 5.1 Link protocol-version negotiation (reuse `negotiate_protocol_version` +
+  capability gates); refuse on no common version.
+- [ ] 5.2 Confirm ceilings are enforced identically (fixed `protocol/` constants).
+
+## 6. Tests + validation
+- [ ] 6.1 Rust tests `// spec: server-federation/*` against two local servers
+  (cross-server DM ordering, remote-member send, unpinned-peer refusal, compromised-peer
+  containment, version negotiation). Reuse `client/tests/support` two-server harness.
+- [ ] 6.2 `cargo test --workspace`, clippy, `buf lint`/`buf breaking`.
+- [ ] 6.3 End-to-end against two co-located instances on the host. *(box)*
+- [ ] 6.4 `openspec validate server-federation --strict` passes.
