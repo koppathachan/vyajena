@@ -149,6 +149,10 @@ abstract class Core implements RustOpaqueInterface {
     required PlatformInt64 id,
   });
 
+  /// Removes saved sticker `id` from the library (sticker-library: Manage your
+  /// stickers). Messages already sent are untouched.
+  Future<void> deleteSavedSticker({required PlatformInt64 id});
+
   /// This device's id (hex), once registered or linked.
   Future<String?> deviceId();
 
@@ -335,6 +339,10 @@ abstract class Core implements RustOpaqueInterface {
     required String name,
   });
 
+  /// Reorders the library to `ids`, front first (sticker-library: Manage your
+  /// stickers). The app passes the full current order.
+  Future<void> reorderSavedStickers({required Int64List ids});
+
   /// Reports message `id` to the admin (moderation: Report a message; Report a
   /// DM message): a group/lobby message is referenced, a DM message quoted.
   Future<void> reportMessage({
@@ -378,6 +386,37 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Admin: revokes an unused invite by its code.
   Future<void> revokeInvite({required String code});
+
+  /// Saves a subject cutout to the device-local sticker library
+  /// (sticker-library: Save a sticker). `rgba` is the straight-alpha RGBA the
+  /// platform's `SegmentationSource` produced (as for [`Core::send_sticker_in`]);
+  /// the core encodes the WebP and stores it. Returns its library id (the
+  /// existing one if already saved). Fails with
+  /// [`CoreErrorKind::StickerLibraryFull`] at the cap.
+  Future<PlatformInt64> saveStickerCutout({
+    required StickerSource source,
+    required List<int> rgba,
+    required int width,
+    required int height,
+  });
+
+  /// Saves a copy of the received image message `id` to the sticker library
+  /// (sticker-library: Save a sticker); the saved copy outlives the source
+  /// message. Returns its library id.
+  Future<PlatformInt64> saveStickerFromMessage({required PlatformInt64 id});
+
+  /// Saves an image imported from the phone (JPEG, PNG, GIF or WebP file bytes)
+  /// to the sticker library (sticker-library: Import or export a sticker). It is
+  /// not run through the cutout, so it may be opaque. Returns its library id.
+  Future<PlatformInt64> saveStickerImported({required List<int> image});
+
+  /// The encoded transparent WebP of saved sticker `id`, for display or export
+  /// (sticker-library: Import or export a sticker).
+  Future<Uint8List> savedStickerImage({required PlatformInt64 id});
+
+  /// The saved stickers, most-recent first (sticker-library: Saved sticker
+  /// library). Fetch each sticker's WebP with [`Core::saved_sticker_image`].
+  Future<List<SavedStickerView>> savedStickers();
 
   /// Sends a recorded voice message to the main group; returns its local id.
   /// `wav` is the file the recorder wrote (16-bit PCM). The core makes the
@@ -433,6 +472,14 @@ abstract class Core implements RustOpaqueInterface {
     required String text,
     required List<MentionSpan> mentions,
     PlatformInt64? replyTo,
+  });
+
+  /// Sends saved sticker `id` into chat `chat_id` as an ordinary image, reusing
+  /// its stored bytes with no re-encode (sticker-library: A saved sticker is
+  /// still an ordinary image); returns the new message's local id.
+  Future<PlatformInt64> sendSavedStickerIn({
+    required PlatformInt64 chatId,
+    required PlatformInt64 id,
   });
 
   /// Sends a subject cutout as a sticker to chat `chat_id` (photo-sticker:

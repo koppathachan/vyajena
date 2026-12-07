@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../chat/chat_model.dart';
 import '../chat/group_gate.dart';
 import '../chat/picture_picker.dart';
+import '../chat/sticker_library.dart';
 import '../chat/sticker_plugins.dart';
 import '../chat/video_plugins.dart';
 import '../chat/voice_plugins.dart';
@@ -83,6 +84,7 @@ class VyajenaApp extends StatefulWidget {
 
 class _VyajenaAppState extends State<VyajenaApp> {
   late final ChatModel _chat = ChatModel(widget.core);
+  late final StickerLibrary _stickerLibrary = CoreStickerLibrary(widget.core);
   late final ThemeModeController _theme = ThemeModeController(
     widget.themeStore,
   );
@@ -166,37 +168,40 @@ class _VyajenaAppState extends State<VyajenaApp> {
           segmenter: widget.segmenter,
           child: VideoScope(
             source: widget.video,
-            child: ThemeModeScope(
-              controller: _theme,
-              // app-ui: Theme choice. The theme gives both palettes; the
-              // Auto/Light/Dark choice picks between them.
-              child: ListenableBuilder(
-                listenable: Listenable.merge([_theme, _theme.theme]),
-                builder: (context, _) => MaterialApp(
-                  title: 'Vyajena',
-                  navigatorKey: _navigatorKey,
-                  scaffoldMessengerKey: _messengerKey,
-                  // Never the debug banner, also in profile builds and screenshots
-                  // (app-release design D7).
-                  debugShowCheckedModeBanner: false,
-                  theme: themeFor(_theme.theme.value, Brightness.light),
-                  darkTheme: themeFor(_theme.theme.value, Brightness.dark),
-                  themeMode: _theme.value,
-                  // The text scale is capped (app-ui: Arcade motion).
-                  builder: (context, child) => MediaQuery(
-                    data: MediaQuery.of(context).copyWith(
-                      textScaler: MediaQuery.textScalerOf(
-                        context,
-                      ).clamp(maxScaleFactor: maxTextScale),
+            child: StickerLibraryScope(
+              library: _stickerLibrary,
+              child: ThemeModeScope(
+                controller: _theme,
+                // app-ui: Theme choice. The theme gives both palettes; the
+                // Auto/Light/Dark choice picks between them.
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([_theme, _theme.theme]),
+                  builder: (context, _) => MaterialApp(
+                    title: 'Vyajena',
+                    navigatorKey: _navigatorKey,
+                    scaffoldMessengerKey: _messengerKey,
+                    // Never the debug banner, also in profile builds and screenshots
+                    // (app-release design D7).
+                    debugShowCheckedModeBanner: false,
+                    theme: themeFor(_theme.theme.value, Brightness.light),
+                    darkTheme: themeFor(_theme.theme.value, Brightness.dark),
+                    themeMode: _theme.value,
+                    // The text scale is capped (app-ui: Arcade motion).
+                    builder: (context, child) => MediaQuery(
+                      data: MediaQuery.of(context).copyWith(
+                        textScaler: MediaQuery.textScalerOf(
+                          context,
+                        ).clamp(maxScaleFactor: maxTextScale),
+                      ),
+                      child: child!,
                     ),
-                    child: child!,
+                    home: HomeScreen(
+                      core: widget.core,
+                      chat: _chat,
+                      push: widget.push,
+                    ),
+                    routes: appRoutes(widget.core),
                   ),
-                  home: HomeScreen(
-                    core: widget.core,
-                    chat: _chat,
-                    push: widget.push,
-                  ),
-                  routes: appRoutes(widget.core),
                 ),
               ),
             ),
@@ -205,6 +210,8 @@ class _VyajenaAppState extends State<VyajenaApp> {
       ),
     ),
   );
+  // Scopes (outer→inner): CoreLifecycle > PicturePicker > Voice > Segmenter >
+  // Video > StickerLibrary > ThemeMode > ListenableBuilder > MaterialApp.
 }
 
 /// The first screen: what the core's state allows.

@@ -101,6 +101,9 @@ pub enum CoreErrorKind {
     MediaExpired,
     /// This device no longer has the picture to resend.
     MediaNotOnDevice,
+    /// The device-local sticker library is at its cap (sticker-library: Saved
+    /// sticker library) — the app tells the user it is full.
+    StickerLibraryFull,
     /// The one event stream was already taken.
     EventsTaken,
     /// Anything else (an internal failure of the core).

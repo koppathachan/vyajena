@@ -44,6 +44,8 @@ mod push;
 mod review_admin_invite;
 #[path = "bridge/spans.rs"]
 mod spans;
+#[path = "bridge/sticker_library.rs"]
+mod sticker_library;
 #[path = "bridge/stickers.rs"]
 mod stickers;
 #[path = "bridge/text_forms.rs"]

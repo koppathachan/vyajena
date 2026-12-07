@@ -188,6 +188,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<SavedStickerView> dco_decode_list_saved_sticker_view(dynamic raw);
+
+  @protected
   List<UserRef> dco_decode_list_user_ref(dynamic raw);
 
   @protected
@@ -287,6 +290,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReportView dco_decode_report_view(dynamic raw);
+
+  @protected
+  SavedStickerView dco_decode_saved_sticker_view(dynamic raw);
 
   @protected
   SendState dco_decode_send_state(dynamic raw);
@@ -493,6 +499,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<SavedStickerView> sse_decode_list_saved_sticker_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<UserRef> sse_decode_list_user_ref(SseDeserializer deserializer);
 
   @protected
@@ -608,6 +619,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReportView sse_decode_report_view(SseDeserializer deserializer);
+
+  @protected
+  SavedStickerView sse_decode_saved_sticker_view(SseDeserializer deserializer);
 
   @protected
   SendState sse_decode_send_state(SseDeserializer deserializer);
@@ -874,6 +888,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_saved_sticker_view(
+    List<SavedStickerView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_user_ref(List<UserRef> self, SseSerializer serializer);
 
   @protected
@@ -1013,6 +1033,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_report_view(ReportView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_saved_sticker_view(
+    SavedStickerView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_send_state(SendState self, SseSerializer serializer);

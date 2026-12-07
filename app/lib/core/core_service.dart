@@ -395,6 +395,49 @@ abstract class CoreService {
   /// for bytes that are not a ThumbHash.
   bool thumbhashIsTransparent(Uint8List thumbhash);
 
+  // --- Sticker library (sticker-library). A device-local store of saved
+  // stickers; a saved sticker is an ordinary transparent Image, so re-sending
+  // one reuses the image path with no re-encode. The library never leaves the
+  // device — only a send (down the usual image path) or an export does. ---
+
+  /// Saves a subject cutout to the device-local sticker library and returns its
+  /// library id ([rgba]/[source]/[width]/[height] as in [sendSticker]); the
+  /// existing id if the same bytes are already saved. Throws [CoreError] with
+  /// [CoreErrorKind.stickerLibraryFull] when the library is at its cap.
+  Future<int> saveStickerCutout(
+    Uint8List rgba, {
+    required StickerSource source,
+    required int width,
+    required int height,
+  });
+
+  /// Saves an imported image file ([image] = its encoded JPEG/PNG/GIF/WebP
+  /// bytes) to the library as-is and returns its library id; not run through
+  /// the cutout, so it may be opaque. Same cap and dedup as [saveStickerCutout].
+  Future<int> saveStickerImported(Uint8List image);
+
+  /// Saves an independent copy of received image message [id] to the library
+  /// and returns its library id; the copy outlives the source message's expiry
+  /// or deletion. Same cap and dedup as [saveStickerCutout].
+  Future<int> saveStickerFromMessage(int id);
+
+  /// The saved stickers, in library order (most-recent first by default).
+  Future<List<SavedStickerView>> savedStickers();
+
+  /// The WebP bytes of saved sticker [id], for display or export. Throws
+  /// [CoreError] with [CoreErrorKind.noSuchMessage] if it is gone.
+  Future<Uint8List> savedStickerImage(int id);
+
+  /// Removes saved sticker [id] from the library.
+  Future<void> deleteSavedSticker(int id);
+
+  /// Reorders the library to [ids] (the full current set, front first).
+  Future<void> reorderSavedStickers(List<int> ids);
+
+  /// Sends saved sticker [id] into chat [chatId] as an ordinary image, reusing
+  /// its stored bytes with no re-encode; returns the new message's local id.
+  Future<int> sendSavedSticker(int id, {int chatId = 0});
+
   // --- Voice messages (message-content: Audio messages; app-ui: Record a voice
   // message, Play a voice message). The core makes the OGG/Opus, encrypts it,
   // uploads it and decrypts what comes back: the app only passes the

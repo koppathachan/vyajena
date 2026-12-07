@@ -125,6 +125,14 @@ void main() {
           _ when uri.startsWith('package:vyajena/') => true,
           _ when allowedDart.contains(uri) => true,
           _ when allowedFlutter.contains(uri) => true,
+          // The one hand-written bridge door may use the flutter_rust_bridge
+          // runtime's typed-list (`Int64List`) to marshal a list-of-ids
+          // parameter to the core (sticker-library: reorder). It is a codec
+          // type, not a socket, HTTP client or file API.
+          'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' =>
+            generated(file) ||
+                file.path.replaceAll(r'\', '/') ==
+                    'lib/core/rust_core_service.dart',
           _ when bindingOnly.contains(uri) => generated(file),
           _ when mainOnly.contains(uri) =>
             file.path.replaceAll(r'\', '/') == 'lib/main.dart',
