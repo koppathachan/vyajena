@@ -46,3 +46,11 @@ key_dir = ".server-local/keys"
 #                                        #   30 s 480p clip is about 4 MB. Raise to
 #                                        #   allow longer/larger clips; edit +
 #                                        #   restart, no rebuild.
+
+# Optional app-version advisories for the update nudge (change `update-nudge`).
+# Each is optional, defaults to unset (advertised as "" = no nudge), and must be
+# a dotted numeric version like "1.6.0". Advertised on ServerInfo only; the
+# server never acts on them. Edit and restart, no rebuild.
+# [app]
+# latest_version = "1.6.0"               # below it: dismissible "update available" banner.
+# min_version = "1.4.0"                  # below it: blocking "please update" screen.

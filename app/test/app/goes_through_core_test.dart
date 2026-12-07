@@ -68,6 +68,12 @@ const linksOnly = {'package:url_launcher/url_launcher.dart'};
 /// message content, no network.
 const themeOnly = {'package:shared_preferences/shared_preferences.dart'};
 
+/// What only the real core service may import: the platform package info, to
+/// read this build's running version for the update nudge (app-ui: Update
+/// nudge). A platform-channel read of Info.plist / PackageManager; no socket,
+/// HTTP client or network.
+const packageInfoOnly = {'package:package_info_plus/package_info_plus.dart'};
+
 /// What only the sticker preview may import: `dart:ui` to draw the cutout's
 /// RGBA over a checkerboard (app-ui: Create a sticker). It is a rendering API
 /// (`decodeImageFromPixels`, `Canvas`) with no socket, HTTP client or file API.
@@ -136,10 +142,16 @@ void main() {
           _ when bindingOnly.contains(uri) => generated(file),
           _ when mainOnly.contains(uri) =>
             file.path.replaceAll(r'\', '/') == 'lib/main.dart',
+          // url_launcher hands a tapped URL (links.dart) or the update nudge's
+          // store link (store_links.dart) to the OS browser; neither opens a
+          // connection in Dart.
           _ when linksOnly.contains(uri) =>
-            file.path.replaceAll(r'\', '/') == 'lib/chat/links.dart',
+            file.path.replaceAll(r'\', '/') == 'lib/chat/links.dart' ||
+                file.path.replaceAll(r'\', '/') == 'lib/update/store_links.dart',
           _ when themeOnly.contains(uri) =>
             file.path.replaceAll(r'\', '/') == 'lib/app/theme_mode.dart',
+          _ when packageInfoOnly.contains(uri) =>
+            file.path.replaceAll(r'\', '/') == 'lib/core/rust_core_service.dart',
           // dart:io, image_picker and video_player overlap across the voice and
           // video files, so these are matched by uri before the set arms below.
           'dart:io' => ioFiles.contains(file.path.replaceAll(r'\', '/')),
@@ -200,6 +212,8 @@ void main() {
     // player); image_picker also picks the video to send (Send a video).
     // shared_preferences only keeps the Auto/Light/Dark choice on the phone
     // (Arcade look).
+    // package_info_plus only reads this build's running version for the update
+    // nudge (Update nudge); a platform-channel read, no network.
     expect(names, {
       'flutter',
       'bridge',
@@ -212,6 +226,7 @@ void main() {
       'just_audio',
       'video_player',
       'shared_preferences',
+      'package_info_plus',
     });
   });
 

@@ -584,6 +584,16 @@ abstract class Core implements RustOpaqueInterface {
     required List<MentionSpan> mentions,
   });
 
+  /// The app-version advisory the server advertises on `ServerInfo`
+  /// (app-ui: Update nudge), from an unauthenticated `GetServerInfo` against
+  /// the stored relay. The app calls this before [`Core::start`] and decides
+  /// whether to nudge (below the latest) or block (below the minimum, not
+  /// proceeding to connect). The two strings are advertised verbatim (empty
+  /// when the operator set none); the comparison, the fail-open rule and the
+  /// compiled-in store link all live in the app, never the server. A network
+  /// error is the app's to treat as "no advisory" (fail-open).
+  Future<UpdateAdvisory> serverAdvisory();
+
   /// Turns whole-app mute on or off (notification-prefs: Mute the whole app):
   /// while on, every conversation is silenced, overriding the per-conversation
   /// mutes.

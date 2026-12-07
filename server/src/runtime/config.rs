@@ -13,6 +13,18 @@
 //! backend = "filesystem"
 //! path = "/mnt/vyajena-blobs"            # a stable path, the same on every start
 //!
+//! [app]                                  # optional: app-version advisories for
+//!                                        #   the update nudge (change
+//!                                        #   `update-nudge`). Each is optional and
+//!                                        #   defaults to unset, advertised then as
+//!                                        #   the empty string (no nudge). Applied
+//!                                        #   on restart; the server never acts on
+//!                                        #   them, it only advertises them.
+//! latest_version = "1.6.0"               # below it the app shows a dismissible
+//!                                        #   "update available" banner.
+//! min_version = "1.4.0"                  # below it the app shows a blocking
+//!                                        #   "please update" screen before Connect.
+//!
 //! [recovery]                             # optional: break-glass admin reset
 //! passphrase = "..."                     # if set, `server admin-reset` also needs
 //!                                        #   this passphrase (defense-in-depth on
@@ -94,6 +106,24 @@ pub struct Config {
     /// Store-review settings (device-identity: Reusable review admin invite).
     /// An absent `[review]` table turns them all off.
     pub review: Review,
+    /// App-version advisories advertised on `ServerInfo` for the update nudge
+    /// (app-ui: Update nudge). An absent `[app]` table, or an absent field,
+    /// advertises the empty string and triggers no nudge.
+    pub app: App,
+}
+
+/// The optional app-version advisories (change `update-nudge`). Each is an
+/// operator-set dotted-numeric app version advertised on `ServerInfo`; the
+/// server never acts on them. Both default to unset, so an absent `[app]`
+/// table (or field) advertises the empty string and the client shows no nudge.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct App {
+    /// The latest published app version; below it the app shows a dismissible
+    /// "update available" banner.
+    pub latest_version: Option<String>,
+    /// The minimum app version this server still speaks to; below it the app
+    /// shows a blocking "please update" screen before `Connect`.
+    pub min_version: Option<String>,
 }
 
 /// Settings only the store reviewers' server sets (change
@@ -235,6 +265,12 @@ pub mod field {
     pub const REVIEW: &str = "review";
     /// `review.reusable_admin_invite`
     pub const REVIEW_REUSABLE_ADMIN_INVITE: &str = "review.reusable_admin_invite";
+    /// `[app]`
+    pub const APP: &str = "app";
+    /// `app.latest_version`
+    pub const APP_LATEST_VERSION: &str = "app.latest_version";
+    /// `app.min_version`
+    pub const APP_MIN_VERSION: &str = "app.min_version";
 
     pub(super) const ALL: &[&str] = &[
         SERVER_ID,
@@ -247,6 +283,7 @@ pub mod field {
         LIMITS,
         RECOVERY,
         REVIEW,
+        APP,
     ];
 
     /// The known fields inside the `[limits]` table.
@@ -364,6 +401,7 @@ impl Config {
         let limits = limits(&table)?;
         let recovery = recovery(&table)?;
         let review = review(&table)?;
+        let app = app(&table)?;
 
         Ok(Self {
             server_id,
@@ -376,6 +414,7 @@ impl Config {
             limits,
             recovery,
             review,
+            app,
         })
     }
 
@@ -582,6 +621,68 @@ fn review(table: &toml::Table) -> Result<Review, ConfigError> {
     Ok(Review {
         reusable_admin_invite,
     })
+}
+
+/// The `[app]` table, if there is one (change `update-nudge`). `latest_version`
+/// and `min_version` are each optional and, when present, must be a non-empty
+/// dotted-numeric app version (e.g. `"1.6.0"`); an absent table or field is
+/// unset and advertised as the empty string. The server never acts on these.
+fn app(table: &toml::Table) -> Result<App, ConfigError> {
+    let Some(value) = table.get(field::APP) else {
+        return Ok(App::default());
+    };
+    let toml::Value::Table(sub) = value else {
+        return Err(ConfigError::Invalid {
+            field: field::APP,
+            reason: format!("must be a table, found {}", value.type_str()),
+        });
+    };
+    const KNOWN: &[&str] = &["latest_version", "min_version"];
+    if let Some(unknown) = sub.keys().find(|key| !KNOWN.contains(&key.as_str())) {
+        return Err(ConfigError::Unknown {
+            field: format!("{}.{unknown}", field::APP),
+        });
+    }
+    Ok(App {
+        latest_version: version_field(sub, "latest_version", field::APP_LATEST_VERSION)?,
+        min_version: version_field(sub, "min_version", field::APP_MIN_VERSION)?,
+    })
+}
+
+/// An optional `[app]` version field: absent is `None`; present must be a
+/// non-empty string that is a dotted sequence of decimal numbers (e.g.
+/// `"1.6.0"`), or the server refuses to start naming the field.
+fn version_field(
+    sub: &toml::Table,
+    key: &str,
+    name: &'static str,
+) -> Result<Option<String>, ConfigError> {
+    match sub.get(key) {
+        None => Ok(None),
+        Some(toml::Value::String(value)) if is_dotted_numeric_version(value) => {
+            Ok(Some(value.clone()))
+        }
+        Some(toml::Value::String(value)) => Err(ConfigError::Invalid {
+            field: name,
+            reason: format!("{value:?} is not a dotted numeric version like \"1.6.0\""),
+        }),
+        Some(other) => Err(ConfigError::Invalid {
+            field: name,
+            reason: format!("must be a string, found {}", other.type_str()),
+        }),
+    }
+}
+
+/// Whether `value` is a non-empty dotted sequence of decimal numbers (`1`,
+/// `1.6`, `1.6.0`, …): at least one component, every component all ASCII
+/// digits and non-empty. This is the same shape the app parses as
+/// `major.minor.patch`; build metadata and pre-release suffixes are not
+/// accepted here, so the operator advertises plain numeric versions.
+fn is_dotted_numeric_version(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .split('.')
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// An optional positive integer from a `[limits]` sub-field, erroring (naming

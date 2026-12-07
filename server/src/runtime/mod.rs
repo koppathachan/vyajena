@@ -390,6 +390,10 @@ fn log_config(config: &Config) {
         sweep_interval_secs = l.sweep_interval.as_secs(),
         max_blob_store_bytes = l.max_blob_store_bytes,
         max_uploads_per_device_per_hour = l.max_uploads_per_device_per_hour as u64,
+        // update-nudge: the advertised app-version advisories (non-secret). "-"
+        // when unset, so the operator can see the effective nudge policy.
+        app_latest_version = config.app.latest_version.as_deref().unwrap_or("-"),
+        app_min_version = config.app.min_version.as_deref().unwrap_or("-"),
         "effective configuration"
     );
 }

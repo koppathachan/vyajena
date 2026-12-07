@@ -121,3 +121,44 @@ async fn a_config_above_the_ceiling_is_advertised_clamped() {
         protocol::video::MAX_VIDEO_BYTES as u64
     );
 }
+
+// spec: wire-transport/protocol-version-negotiation
+#[tokio::test]
+async fn server_info_app_versions_empty_when_unset() {
+    // "No advisory configured": with no [app] table GetServerInfo advertises
+    // both app-version fields as the empty string, which the client reads as
+    // "no nudge".
+    let server = TestServer::start().await;
+    let conn = server.connect().await;
+    let info = conn
+        .devices()
+        .get_server_info(pb::GetServerInfoRequest {})
+        .await
+        .check("GetServerInfo")
+        .into_inner()
+        .server_info
+        .check("server_info");
+    assert_eq!(info.latest_app_version, "");
+    assert_eq!(info.min_app_version, "");
+}
+
+// spec: wire-transport/protocol-version-negotiation
+#[tokio::test]
+async fn server_info_advertises_the_configured_app_versions() {
+    // "App versions advertised": the operator sets latest/min in [app] and
+    // GetServerInfo carries them verbatim.
+    let extra = "[app]\nlatest_version = \"1.6.0\"\nmin_version = \"1.4.0\"\n";
+    let server =
+        TestServer::start_with_blobs_and_config(crate::support::harness::Blobs::Off, extra).await;
+    let conn = server.connect().await;
+    let info = conn
+        .devices()
+        .get_server_info(pb::GetServerInfoRequest {})
+        .await
+        .check("GetServerInfo")
+        .into_inner()
+        .server_info
+        .check("server_info");
+    assert_eq!(info.latest_app_version, "1.6.0");
+    assert_eq!(info.min_app_version, "1.4.0");
+}

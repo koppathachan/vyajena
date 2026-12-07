@@ -15,6 +15,7 @@ import '../chat/voice_plugins.dart';
 import '../core/core_service.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../shell/removed_screen.dart';
+import '../update/update_gate.dart';
 import '../push/push_platform.dart';
 import 'background_task.dart';
 import '../push/notification_service.dart';
@@ -195,10 +196,16 @@ class _VyajenaAppState extends State<VyajenaApp> {
                       ),
                       child: child!,
                     ),
-                    home: HomeScreen(
+                    // app-ui: Update nudge. The gate overlays a blocking
+                    // "please update" screen or a dismissible banner on top of
+                    // the home, from the core's update-nudge state.
+                    home: UpdateGate(
                       core: widget.core,
-                      chat: _chat,
-                      push: widget.push,
+                      child: HomeScreen(
+                        core: widget.core,
+                        chat: _chat,
+                        push: widget.push,
+                      ),
                     ),
                     routes: appRoutes(widget.core),
                   ),

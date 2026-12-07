@@ -229,6 +229,7 @@ void main() {
       'just_audio',
       'video_player',
       'shared_preferences',
+      'package_info_plus',
     });
     final flutterSection = pubspec.substring(
       pubspec.lastIndexOf(RegExp(r'^flutter:', multiLine: true)),
