@@ -319,6 +319,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  UpdateAdvisory dco_decode_update_advisory(dynamic raw);
+
+  @protected
   UserRef dco_decode_user_ref(dynamic raw);
 
   @protected
@@ -655,6 +658,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UpdateAdvisory sse_decode_update_advisory(SseDeserializer deserializer);
 
   @protected
   UserRef sse_decode_user_ref(SseDeserializer deserializer);
@@ -1084,6 +1090,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_advisory(
+    UpdateAdvisory self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_user_ref(UserRef self, SseSerializer serializer);

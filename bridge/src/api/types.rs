@@ -11,6 +11,21 @@ pub struct UserRef {
     pub server_id: String,
 }
 
+/// The app-version advisory the server advertises on `ServerInfo` (change
+/// `update-nudge`; app-ui: Update nudge), as `Core::server_advisory` returns it.
+/// Both are the operator-configured version strings, verbatim and empty when
+/// none. The app compares its running version against these and shows a
+/// dismissible banner (below `latest_app_version`) or a blocking screen (below
+/// `min_app_version`); it opens only its own compiled-in store link, never a URL
+/// from the server (no store URL rides on this type).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UpdateAdvisory {
+    /// The latest published app version, or empty when the operator set none.
+    pub latest_app_version: String,
+    /// The minimum app version the server still speaks to, or empty when none.
+    pub min_app_version: String,
+}
+
 /// Where an image or voice message's media is on this device (client-runtime: Image
 /// download and cache; Expired media).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

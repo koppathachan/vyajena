@@ -91,6 +91,26 @@ flowchart TD
   G --> H
 ```
 
+### D6. Surfacing to the app: a dedicated pre-connect `server_advisory` call
+
+The core exposes `Client::server_advisory()` (bridge `Core::server_advisory`,
+Dart `CoreService.serverAdvisory`): an unauthenticated `GetServerInfo` against
+the stored relay that returns just the two advertised version strings. The app
+shell calls it in `open()`, before `start()`: a blocking result short-circuits
+`start` (so no `Connect`), a banner result shows the banner and still starts, and
+any failure (offline, unreadable advisory or running version) is treated as no
+advisory (fail-open), so a bad advisory never blocks or keeps the chat offline.
+
+This is a small refinement of D1's "no new round trip". The MVP's Flutter UI
+never opens a connection (an invariant), and the engine's own connect-loop
+`GetServerInfo` is internal to the core, so the app cannot intercept it to
+short-circuit `Connect` (D5). A dedicated pre-connect `GetServerInfo` — one extra
+unauthenticated unary call at launch, no key, no stream — is the faithful way to
+run the advisory "before Connect" from the layer that owns the UX decision. It
+reuses the same `ServerInfo` fields; no new RPC. The comparison, the fail-open
+rule and the client-constant store link all stay in the app (D2, D4); the core
+returns the raw strings and never parses or acts on them.
+
 ## Spikes
 
 None. No new RPC, no crypto, no risky assumption: additive optional proto fields,

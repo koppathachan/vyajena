@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../src/rust/api/core.dart' as rust;
 import '../src/rust/api/text.dart' as rust_text;
@@ -44,6 +45,18 @@ class RustCoreService extends CoreService {
 
   @override
   Future<void> startCore() => _c.start();
+
+  @override
+  Future<UpdateAdvisory> serverAdvisory() => _c.serverAdvisory();
+
+  @override
+  Future<String> runningVersion() async {
+    // app-ui: Update nudge. The store version the user sees (CFBundleShort-
+    // VersionString / Android versionName), set from pubspec `version` at build;
+    // the build number after `+` is ignored by the comparison.
+    final info = await PackageInfo.fromPlatform();
+    return info.version;
+  }
 
   @override
   Future<void> stopCore() => _c.stop();

@@ -13,10 +13,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../src/rust/api/types.dart';
+import '../update/version_check.dart';
 import 'event_label.dart';
 
 export '../src/rust/api/error.dart' show CoreError, CoreErrorKind;
 export '../src/rust/api/types.dart';
+export '../update/version_check.dart' show UpdateStatus;
 
 /// Where the core stands, for the app shell.
 enum CoreState {
@@ -43,6 +45,15 @@ abstract class CoreService {
   );
   final ValueNotifier<UserRef?> _user = ValueNotifier(null);
   final ValueNotifier<bool> _removed = ValueNotifier(false);
+
+  /// The update nudge (app-ui: Update nudge, change `update-nudge`): whether
+  /// this running app version is below the server's advertised latest (banner)
+  /// or minimum (blocking screen), evaluated on the `GetServerInfo` advisory
+  /// before connect. Fail-open: a network error or unparseable advisory leaves
+  /// it [UpdateStatus.none].
+  final ValueNotifier<UpdateStatus> _updateStatus = ValueNotifier(
+    UpdateStatus.none,
+  );
 
   /// This user's own manual presence flag (manual-presence, change
   /// `manual-presence`). Offline is the first-launch default; kept in step with
@@ -86,6 +97,11 @@ abstract class CoreService {
   /// Whether the engine is running (started and not stopped).
   bool get running => _running;
 
+  /// The update nudge state (app-ui: Update nudge). The shell shows a blocking
+  /// screen on [UpdateStatus.mustUpdate] and a dismissible banner on
+  /// [UpdateStatus.updateAvailable].
+  ValueListenable<UpdateStatus> get updateStatus => _updateStatus;
+
   /// Opens the core and, when this device has a user, starts it (app-ui:
   /// Foreground and background: the core starts when the app opens).
   Future<void> open() async {
@@ -97,12 +113,64 @@ abstract class CoreService {
           : CoreState.ready;
       if (_user.value != null) {
         await _refreshMyPresence();
-        await start();
+        // app-ui: Update nudge. Evaluate the server's app-version advisory
+        // before connecting; a blocking state short-circuits `start` so the
+        // user sees "please update", not an opaque connection failure.
+        final blocked = await _evaluateUpdate();
+        if (!blocked) await start();
       }
     } catch (error) {
       _openError = error;
       _state.value = CoreState.failed;
     }
+  }
+
+  /// Reads the server's app-version advisory and the running app version and
+  /// sets [updateStatus] (app-ui: Update nudge). Returns whether this app is
+  /// blocked (below the minimum), in which case the caller must not connect.
+  /// Fail-open throughout: any failure (offline, unreadable advisory or
+  /// version) leaves [UpdateStatus.none] and returns false, so a bad advisory
+  /// never locks the user out or keeps the chat offline.
+  Future<bool> _evaluateUpdate() async {
+    UpdateAdvisory advisory;
+    try {
+      advisory = await serverAdvisory();
+    } on Object {
+      _updateStatus.value = UpdateStatus.none;
+      return false;
+    }
+    String running;
+    try {
+      running = await runningVersion();
+    } on Object {
+      _updateStatus.value = UpdateStatus.none;
+      return false;
+    }
+    final status = classifyUpdate(
+      running: running,
+      latest: advisory.latestAppVersion,
+      min: advisory.minAppVersion,
+    );
+    _updateStatus.value = status;
+    return status == UpdateStatus.mustUpdate;
+  }
+
+  /// Dismisses the "update available" banner for this session (app-ui: Update
+  /// nudge); the next [open] / [recheckUpdate] re-evaluates. Does nothing to a
+  /// blocking state.
+  void dismissUpdateBanner() {
+    if (_updateStatus.value == UpdateStatus.updateAvailable) {
+      _updateStatus.value = UpdateStatus.none;
+    }
+  }
+
+  /// Re-reads the advisory (the blocking screen's Retry): if this app is no
+  /// longer below the minimum and the engine is not running, it starts
+  /// (app-ui: Update nudge).
+  Future<void> recheckUpdate() async {
+    if (_user.value == null) return;
+    final blocked = await _evaluateUpdate();
+    if (!blocked && !_running) await start();
   }
 
   /// Re-reads this user's own presence flag from the core into [myPresence].
@@ -233,6 +301,7 @@ abstract class CoreService {
     _user.dispose();
     _removed.dispose();
     _myPresence.dispose();
+    _updateStatus.dispose();
   }
 
   // --- Implemented by the real core and the fake ---
@@ -244,6 +313,18 @@ abstract class CoreService {
   /// The core's start.
   @protected
   Future<void> startCore();
+
+  /// The server's app-version advisory from an unauthenticated `GetServerInfo`
+  /// against the stored relay (app-ui: Update nudge), read before connect.
+  /// Throws on a network error, which the base treats as "no advisory".
+  @protected
+  Future<UpdateAdvisory> serverAdvisory();
+
+  /// This build's running version as `major.minor.patch` (app-ui: Update
+  /// nudge), from the platform package info. Build metadata is ignored by the
+  /// comparison (version_check.dart).
+  @protected
+  Future<String> runningVersion();
 
   /// The core's stop.
   @protected

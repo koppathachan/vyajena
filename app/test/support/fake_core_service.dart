@@ -15,6 +15,22 @@ class FakeCoreService extends CoreService {
   /// Thrown by [openCore], to show the failed state.
   Object? openFails;
 
+  /// The advisory [serverAdvisory] returns (app-ui: Update nudge). Empty by
+  /// default, so no nudge.
+  UpdateAdvisory advisory = const UpdateAdvisory(
+    latestAppVersion: '',
+    minAppVersion: '',
+  );
+
+  /// Thrown by [serverAdvisory], to exercise the fail-open path.
+  Object? advisoryFails;
+
+  /// How many times [serverAdvisory] was read (a read, so not in [calls]).
+  int advisoryChecks = 0;
+
+  /// What [runningVersion] returns (the running app's `major.minor.patch`).
+  String appVersion = '1.0.0';
+
   /// The user [register] and [completeLink] return.
   UserRef newUser = const UserRef(username: 'bob', serverId: 'chat');
 
@@ -342,6 +358,18 @@ class FakeCoreService extends CoreService {
     calls.add('start');
     onStart?.call();
   }
+
+  @override
+  Future<UpdateAdvisory> serverAdvisory() async {
+    // A read (GetServerInfo), so it is counted, not added to [calls].
+    advisoryChecks++;
+    final error = advisoryFails;
+    if (error != null) throw error;
+    return advisory;
+  }
+
+  @override
+  Future<String> runningVersion() async => appVersion;
 
   @override
   Future<void> stopCore() async => calls.add('stop');
