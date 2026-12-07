@@ -124,13 +124,23 @@ SHALL never reject a send because of another device's queue.
 The server SHALL append every accepted `COMMIT` and `PROPOSAL` to the group's commit
 log and SHALL keep a delivery cursor per member device. An accepted commit's
 Welcome SHALL be stored with it and delivered only to its recipients, in place of
-the commit. `COMMIT`, `PROPOSAL` and `WELCOME` entries SHALL be exempt from
-expiry and the queue cap, and SHALL be deleted once every device that must
-receive them has acknowledged them.
+the commit. A device that an accepted commit both keeps as a member and re-adds (its
+old leaf Removed and a fresh leaf Added in the same commit) SHALL receive exactly ONE
+entry for that commit — its Welcome — never both the commit and the Welcome, so the
+accept never queues a duplicate delivery for it. `COMMIT`, `PROPOSAL` and `WELCOME`
+entries SHALL be exempt from expiry and the queue cap, and SHALL be deleted once every
+device that must receive them has acknowledged them.
 
 #### Scenario: Commit kept for an offline member
 - **WHEN** a member device has been offline for 5 days
 - **THEN** every commit since its cursor is still available to it
+
+#### Scenario: A re-added member gets only its Welcome
+- **WHEN** an accepted commit Removes a still-active member's old leaf and Adds the
+  same device back in the same commit (a welcome-recovery re-add)
+- **THEN** the server queues that device exactly one entry for the commit — its
+  Welcome — with no duplicate delivery, so the write succeeds and the committer's
+  stream is not torn down
 
 ### Requirement: Ordered delivery and catch-up
 The server SHALL deliver to each device its commit log entries, welcomes and queued
@@ -182,8 +192,18 @@ holds only control envelopes (`COMMIT`, `WELCOME`, `PROPOSAL`) and/or `silent`
 `APPLICATION` envelopes; those entries stay queued and the device receives them on
 its next `Connect`. A device with an **open** stream SHALL still be woken on that
 stream for every kind, `silent` envelopes included. The ping SHALL contain no
-message content, sender, group id or message count. The server SHALL send at most one
-ping per device per 60 seconds.
+message content, sender, group id or message count.
+
+The per-device wake-ping rate limit is **reason-aware**. A wake ping for a
+newly-queued notifiable message — the write path, and the stream-loss re-ping that
+exists to deliver a pending message — SHALL be allowed once at least
+`NEW_MESSAGE_PING_MIN_INTERVAL` (10 seconds) have passed since the last such
+*message* ping to that device, and SHALL NOT be suppressed by a catch-up or
+own-access nudge sent in between. A **nudge** — a periodic catch-up sweep ping or an
+own-access admin-event ping — SHALL be sent at most once per device per 60 seconds
+and SHALL NOT reset or consume the message interval. Because the wake payload carries
+a fixed `collapse_key`, repeated pings within these intervals collapse to a single
+notification on the device.
 
 A sending client SHALL set `Envelope.silent` on an `APPLICATION` envelope whose
 encrypted `Content` carries no user-visible message — a profile update, a
@@ -225,4 +245,210 @@ treats every envelope as not `silent`.
   holds only control and/or `silent` `APPLICATION` envelopes
 - **THEN** the sweep sends no catch-up ping for that device and spends none of its
   catch-up budget
+
+#### Scenario: A nudge does not starve a real message
+- **WHEN** a catch-up or own-access nudge was sent to an offline device less than
+  60 seconds ago, and a new notifiable message is then queued for it at least
+  10 seconds after the last message ping
+- **THEN** the server sends a wake ping for the message; the recent nudge does not
+  suppress it
+
+#### Scenario: Message floor
+- **WHEN** two notifiable messages are queued for an offline device less than
+  10 seconds apart
+- **THEN** the server sends one wake ping, and the second message's ping is sent only
+  once 10 seconds have passed since the first
+
+#### Scenario: Nudge cadence unchanged
+- **WHEN** two catch-up sweeps would ping the same offline device less than
+  60 seconds apart
+- **THEN** the server sends at most one nudge ping to that device in the 60 seconds
+
+### Requirement: Deletion retracts undelivered copies
+The server SHALL, on accepting an `APPLICATION` envelope whose `Envelope.deletes`
+names a target and only after authorising the delete (message-deletion: Who may
+delete), find the target from `(group_id, target_sender, target_msg_id)`, delete the
+target's `APPLICATION` queue entries for every device of the group that has not yet
+acknowledged them, and then deliver the Delete envelope to every member device as
+usual. A device that had not yet been delivered the target SHALL therefore never
+receive its plaintext, only the delete. The server SHALL accept the delete even when
+no such target exists. This retract is the one case in which the server removes an
+accepted, undelivered `APPLICATION` entry, and it SHALL always be paired with the
+delivered delete, so no message is dropped silently (invariant: Accepted means
+durable). The server enforces this.
+
+#### Scenario: Offline receiver never gets the original
+- **WHEN** Alice deletes a message while Carol's phone is offline and has not acked
+  it
+- **THEN** the server deletes that queued entry for Carol, and on reconnect Carol
+  receives the delete but never the original plaintext
+
+#### Scenario: Online receiver gets the delete over the original
+- **WHEN** Bob already received the message and Alice deletes it
+- **THEN** Bob receives the delete and his client shows a tombstone over his stored
+  copy
+
+#### Scenario: Delete of an unknown target
+- **WHEN** the deleted message had already expired from the queues
+- **THEN** the server still accepts the delete and delivers it
+
+#### Scenario: Racing acknowledgement
+- **WHEN** Carol acks the target at the same moment the delete lands
+- **THEN** the retract finds the entry already gone and the delete is still
+  delivered to Carol
+
+### Requirement: Re-ping on stream loss with a backlog
+The server SHALL request a content-free wake push for a device when its `Connect`
+stream closes or is reaped for idle timeout while that device still has
+undelivered queued entries and a push token, subject to the existing
+one-per-device-per-60-second limit (Content-free wake pings). This closes the
+window in which messages are queued against a stream that is open but dead: those
+entries get a push as soon as the server treats the device as offline, instead of
+no push at all. The push payload is unchanged — the one fixed "New message", no
+content, sender or count. The server enforces this.
+
+#### Scenario: Messages queued during the zombie window
+- **WHEN** Alice's phone backgrounds, messages are queued for it while its stream
+  is still open, and the server then reaps that stream for idle timeout with the
+  backlog still undelivered
+- **THEN** the server requests one content-free wake push for the phone, where
+  before the reap left the backlog with no push
+
+#### Scenario: Still rate-limited
+- **WHEN** the stream is reaped within 60 seconds of a store-time wake push already
+  sent to that device
+- **THEN** the server sends no second push in that window; the single push stands
+
+#### Scenario: No backlog, no push
+- **WHEN** a device's stream closes and it has no undelivered queued entries
+- **THEN** the server requests no wake push for it
+
+### Requirement: Sweep catch-up wake ping
+On each periodic sweep the server SHALL request a content-free wake push for every
+device that has no open `Connect` stream, has undelivered queued entries, and has a
+push token, rate-limited by the one-per-device-per-60-second rule, and SHALL repeat
+this on later sweeps until the device reconnects and acknowledges its backlog (the
+queue drains) or a bounded number of catch-up attempts for that backlog is reached.
+A wake push dropped by the rate limit, collapsed with an earlier one, or lost in
+transit is therefore retried rather than lost after one attempt. A catch-up push is
+still a single content-free "New message" and is still subject to any notification
+suppression (mute-notifications: A muted conversation gets no wake push). The server
+enforces this.
+
+#### Scenario: A lost ping is retried
+- **WHEN** the one store-time wake push for Alice's offline phone is lost, and her
+  phone is still offline with the message undelivered
+- **THEN** a later sweep requests another wake push for the phone, within the
+  rate limit, so the ping is not lost after a single attempt
+
+#### Scenario: Catch-up stops once the backlog drains
+- **WHEN** Alice's phone reconnects, catches up, and acknowledges all its queued
+  entries
+- **THEN** the sweep requests no further catch-up push for it and its attempt count
+  resets
+
+#### Scenario: Bounded attempts for a dead device
+- **WHEN** a device never reconnects and its backlog stays undelivered
+- **THEN** the sweep stops requesting catch-up pushes after the bounded number of
+  attempts, and a platform "unregistered" response clears the token entirely
+  (push: Push errors)
+
+#### Scenario: The attempt bound survives a server restart
+- **WHEN** a device has already used its bounded catch-up attempts while offline
+  and the server restarts with the backlog still undelivered
+- **THEN** the sweep does not resume catch-up pushes for it — the attempt count is
+  durable, so a restart hands no fresh budget — until the device drains its backlog
+  or reconnects, which resets the count
+
+#### Scenario: Connected device is never swept-pinged
+- **WHEN** a device has an open `Connect` stream
+- **THEN** the sweep requests no wake push for it, whatever its backlog, because it
+  is receiving on the stream
+
+### Requirement: No undelivered message is left unpinged
+A stored, undelivered queued entry for an offline device with a push token SHALL
+keep producing content-free wake pushes — within the one-per-60-second limit and
+the catch-up attempt bound — until the entry is delivered or it expires
+(Expiry and gap notice), so no message sits pinged-once-and-forgotten or, in the
+zombie window, never pinged. This invariant is satisfied together by Content-free
+wake pings, Re-ping on stream loss with a backlog, and Sweep catch-up wake ping.
+The server enforces this.
+
+#### Scenario: Nothing goes silent
+- **WHEN** a message is stored for Alice's offline phone and the first push does
+  not result in a reconnect
+- **THEN** the phone keeps being nudged by catch-up pushes (rate-limited, bounded)
+  until it reconnects and receives the message, or the message expires — never
+  left silently undelivered pending a manual reopen
+
+### Requirement: Wake push payload is content-free and metadata-minimal
+The server SHALL build every wake push to FCM or APNs (message-delivery:
+Content-free wake pings) so that its payload carries no message content, no sender,
+no `group_id` and no message count. The payload MAY carry only the platform wake
+mechanism and, as a fallback, the one fixed generic string "New message"; all
+user-visible detail beyond that generic string SHALL be computed on the device
+(local-notifications: The device builds the notification locally). On iOS the push
+SHALL be an alert carrying the generic string with `mutable-content` set, so the
+device can rewrite it locally while the generic string shows if it cannot. On
+Android the push SHALL be a high-priority data message carrying no content, waking
+the app to build the notification. The server enforces the payload shape; the same
+rule governs both providers.
+
+#### Scenario: iOS payload carries only a wake and the generic fallback
+- **WHEN** the server sends a wake push to Bob's offline iPhone for a new message
+- **THEN** the APNs payload's only text is "New message", it sets `mutable-content`,
+  and it contains no sender, `group_id` or count
+
+#### Scenario: Android payload carries no content
+- **WHEN** the server sends a wake push to Bob's offline Android phone
+- **THEN** the FCM payload is a data message with no message content, sender,
+  `group_id` or count, and no notification body other than the generic fallback path
+
+#### Scenario: No count in the payload even when many are queued
+- **WHEN** five messages are queued for Bob's offline device
+- **THEN** the wake push still carries no number; the device computes "5 new" itself
+  after catching up
+
+### Requirement: Content-free wake for an own-access admin-event
+The server SHALL send one content-free wake push (Wake push payload is content-free
+and metadata-minimal) to a device when the device's own user is removed from a
+conversation or a conversation the user is in is closed, and when the user is added
+to a new named group, even though the triggering envelope is control traffic
+(message-delivery: Content-free wake pings as revised by `push-kind-aware`). The
+server SHALL derive these from the membership it already holds authoritatively and
+SHALL put none of it in the payload; the device renders the fixed phrase from the
+core notice it receives on its next `Connect` (local-notifications: Admin-event
+notifications are fixed, content-free phrases). The server enforces this.
+
+#### Scenario: Removal wakes the removed device
+- **WHEN** the admin removes Bob from "Work" and Bob's phone is offline with a push
+  token
+- **THEN** the server sends one content-free wake push, carrying nothing about the
+  removal, and Bob's phone shows "You were removed from Work" after it catches up
+
+#### Scenario: Ordinary control backlog still does not wake
+- **WHEN** an offline device's only backlog is a commit that re-keys the group and
+  does not change that user's membership
+- **THEN** the server sends no wake push (unchanged from `push-kind-aware`)
+
+### Requirement: A muted conversation's backlog never alerts a device
+The server SHALL NOT count a pending `APPLICATION` entry in a conversation the
+device's user has muted when deciding whether an offline device has a backlog to
+alert for, and SHALL NOT count any entry for a user who muted the whole app. A
+device whose only notifiable backlog is muted is therefore sent no wake push by
+the sweep catch-up, the re-ping on stream loss, or an unrelated control envelope
+in another conversation, since the device could show nothing for it (a phantom
+alert on iOS, where a pushed alert cannot be withdrawn). The entry stays queued and
+arrives on the device's next `Connect`. The server enforces this.
+
+#### Scenario: A muted backlog is not swept
+- **WHEN** Bob muted "Work", is offline with a push token, and his only queued
+  entry is a message in "Work"
+- **THEN** repeated sweeps send him no wake push, and the message is still there on
+  his next `Connect`
+
+#### Scenario: A muted backlog does not ride another conversation's control traffic
+- **WHEN** the same muted "Work" message is queued and a commit arrives in an
+  unmuted group
+- **THEN** the server sends Bob no wake push
 

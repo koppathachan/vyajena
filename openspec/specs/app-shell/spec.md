@@ -1,0 +1,213 @@
+# app-shell Specification
+
+## Purpose
+TBD - created by archiving change app-shell. Update Purpose after archive.
+## Requirements
+### Requirement: Bottom navigation
+The app SHALL present a bottom navigation bar with three destinations — Chats,
+Contacts and Profile — where the Profile destination's icon is the user's own round
+avatar (their profile photo, or a monogram when none), not a gear. Selecting Profile
+SHALL open the user's profile, settings and server info. Switching tabs SHALL
+preserve each tab's state and scroll, and SHALL NOT discard a half-typed message in
+an open conversation. The app enforces this.
+
+#### Scenario: Three tabs
+- **WHEN** the app opens
+- **THEN** it shows a bottom bar with Chats, Contacts and a Profile tab whose icon is
+  the user's round avatar
+
+#### Scenario: Avatar opens profile, not a gear
+- **WHEN** the user taps the avatar tab
+- **THEN** the app opens the profile/settings/server-info screen
+
+### Requirement: Chats list
+The Chats tab SHALL show one unified conversation list ordered by last activity —
+sorted by each conversation's `lastMessageAtMs`, most recent first, with the `lobby`
+system group, admin-created named groups and DMs interleaved by time and the lobby
+**not pinned** — and SHALL keep closed DMs greyed below the active rows with the
+swipe-to-remove affordance defined in `delete-messages` (message-deletion: Remove a
+closed DM). The list SHALL use a compact row density. Each row SHALL be a single line showing an
+avatar, the conversation's name, and — inline beside the name, muted and ellipsised —
+a subtitle, with a timestamp and an unread count with the mention badge; a name too
+long for its share of that line SHALL instead be shown whole on up to two lines, the
+inline subtitle flowing on after the name's last line (or beneath it when that line
+leaves no room), and only a name longer than two lines SHALL be ellipsised. The inline
+subtitle SHALL follow the per-row rule: an open DM whose peer has set an `about`
+(`message-content`: User-owned profiles) SHALL **rotate** its subtitle periodically
+between the last-message preview and that `about` — opening on the last-message
+preview, switching to the `about` after a short on-screen delay, then back, repeating
+— with the rotation staggered per row (a per-row initial delay and interval) so rows
+do not all switch together, and the `about` shown italic with a short cross-fade; an
+open DM with no `about`, and every named group, SHALL show the last-message preview
+only, with no rotation; and the lobby SHALL show a fixed label rather than a preview.
+A named group's avatar SHALL be visibly distinct from a DM's single-letter monogram,
+the lobby's avatar SHALL be a distinct system tile, and the lobby's row SHALL stay
+visually distinct (an italic name and a tint) so it is findable without being pinned.
+The app enforces this.
+
+#### Scenario: Order by last activity, lobby not pinned
+- **WHEN** Alice has the lobby (last message an hour ago), a "Weekend" named group
+  (last message yesterday) and a DM with Bob (last message just now)
+- **THEN** the Chats tab lists Bob first, then the lobby, then "Weekend" — ordered by
+  last activity, with the lobby not pinned to the top
+
+#### Scenario: Lobby findable through styling, not position
+- **WHEN** the lobby's most recent message is older than Alice's active DMs, so it
+  sorts below them
+- **THEN** the lobby still appears with its italic name, tint and distinct system
+  avatar, and is not pinned above the DMs
+
+#### Scenario: Group and lobby avatars are distinct from a DM
+- **WHEN** Alice sees a "Weekend" named-group row, the lobby row and a DM row with Bob
+- **THEN** the named group shows a multi-tile group avatar, the lobby shows a system
+  tile, and Bob's DM shows a single-letter monogram — each unmistakable at the
+  compact density
+
+#### Scenario: Long name shown whole on two lines
+- **WHEN** Alice has a named group "Saturday morning hiking and breakfast crew", too
+  long for its share of one line
+- **THEN** its row shows the whole name on two lines, not cut short, with the
+  last-message preview inline after the name's second line
+
+#### Scenario: Closed DM stays at the bottom
+- **WHEN** Alice's DM with the removed Bob is closed
+- **THEN** it shows greyed below the active rows with a swipe-to-remove affordance,
+  regardless of the activity sort of the active rows
+
+#### Scenario: DM subtitle rotates between the last message and the peer's about
+- **WHEN** Alice opens the Chats tab and her DM peer Bob has set his `about` to
+  "coffee and code" and last sent "see you at 5"
+- **THEN** Bob's row opens showing the inline preview "see you at 5", and after a short
+  on-screen delay it switches to "coffee and code" shown italic, then back to the
+  preview, repeating — and its timing is staggered from the other DM rows
+
+#### Scenario: DM with no about never rotates
+- **WHEN** Alice's DM peer Carol has set no `about`
+- **THEN** Carol's row shows only the last-message preview inline and never rotates
+
+#### Scenario: Group shows the preview, lobby shows a fixed label
+- **WHEN** Alice has a "Weekend" named group and the lobby in the list
+- **THEN** the "Weekend" row shows its last-message preview with no rotation, and the
+  lobby row shows a fixed label (e.g. "Everyone in the group") rather than a preview
+
+### Requirement: Conversation screen
+The app SHALL use one conversation screen for the lobby, named groups and DMs:
+message bubbles incoming-left and outgoing-right, the sender's name shown in groups
+only and never in a DM, tappable links, and inline players for image, audio and
+video. The composer SHALL offer an attachment sheet (photo, video, audio, file) and
+a mic button, beside the text field. The app bar SHALL show back, the group or peer
+avatar, a title and subtitle. The conversation's overflow menu SHALL carry only
+conversation-scoped actions — mute or unmute notifications, and for the lobby the
+greyed notes that its name is fixed and it cannot be closed — and SHALL NOT
+duplicate the shell's tabs: it SHALL NOT offer Members, Profile, Link a new device,
+or the admin Invite, Invites and Remove-a-user actions, which the Contacts and
+Profile tabs cover. A named group SHALL keep its own group-management menu (the
+members of that group, add or remove a member, rename, close). When a conversation
+has no conversation-scoped action, the app SHALL show no overflow button. The app
+enforces this.
+
+#### Scenario: Sender name in a group but not a DM
+- **WHEN** the same user reads a named group and a DM
+- **THEN** other members' messages show their sender name in the named group, and no
+  sender name in the DM
+
+#### Scenario: Attachment sheet
+- **WHEN** the user taps the attachment control
+- **THEN** a sheet offers photo, video, audio and file, and a mic button records a
+  voice message
+
+#### Scenario: Menu carries no tab duplicates
+- **WHEN** Alice opens the lobby or a DM and opens the conversation's overflow menu
+- **THEN** it offers mute or unmute and shows no Members, Profile, Link a new device,
+  Invite, Invites or Remove-a-user entry
+
+### Requirement: Contacts tab
+The Contacts tab SHALL list the server's members, each with an avatar and name,
+showing an `admin` badge on the admin and a "you" marker on the current user. It
+SHALL offer an Invite action and, on an admin device, entry points to create a group
+and to replace a user. Tapping another member SHALL open that member's profile
+(Member profile); tapping the current user's own row SHALL open the Profile tab. The
+app enforces this.
+
+#### Scenario: Member list markers
+- **WHEN** Bob opens Contacts
+- **THEN** the admin row shows an `admin` badge and Bob's own row shows "you"
+
+#### Scenario: Tap opens the member's profile
+- **WHEN** Alice taps Bob in Contacts
+- **THEN** Bob's profile opens, with a Message action that opens or starts her DM
+  with Bob
+
+#### Scenario: Admin-only entry points
+- **WHEN** a non-admin opens Contacts
+- **THEN** no create-group, replace-user or Invite action is shown
+
+### Requirement: Profile tab
+The Profile tab SHALL show the user's own profile (display name and about, editable),
+the server info (server id and connection state), and settings, reached by the avatar
+tab. The app enforces this.
+
+#### Scenario: Edit own profile
+- **WHEN** the user opens the Profile tab and changes their display name
+- **THEN** the app updates the profile through the core as before
+
+#### Scenario: Server info present
+- **WHEN** the user opens the Profile tab
+- **THEN** it shows the server id and the current connection state
+
+### Requirement: Conversation day separators
+The conversation screen SHALL insert a centered day-separator header into the
+message list whenever the calendar day changes between consecutive messages (and
+before the first message), labelled relative to today — "Today", "Yesterday", the
+weekday name for a day within the past week, otherwise the full date — and each
+message SHALL keep showing only its clock time in its footer. The separators SHALL
+coexist with the unread "New messages" divider, and SHALL be derived in the app from
+the same relative-date logic the chats list uses (`time_text.dart`), with no change
+to message ordering, grouping, the wire, the server or the core. The app enforces
+this.
+
+#### Scenario: A header appears when the day changes
+- **WHEN** Alice opens a DM with Bob whose messages span yesterday and today
+- **THEN** a "Yesterday" header precedes yesterday's messages and a "Today" header
+  precedes today's, and each message bubble shows only its clock time
+
+#### Scenario: Weekday and full-date labels
+- **WHEN** a conversation contains a message from three days ago and one from three
+  weeks ago
+- **THEN** the three-days-ago block is headed by its weekday name (e.g. "Monday") and
+  the three-weeks-ago block by its full date (e.g. "12 Nov")
+
+#### Scenario: Coexists with the unread divider
+- **WHEN** Alice reopens a conversation with unread messages received earlier today
+- **THEN** a "Today" day separator and the "New messages" unread divider both appear
+  in the list, each in its place
+
+### Requirement: Member profile
+The app SHALL show a member profile for another member, reached by tapping them on
+the Contacts tab, presenting the member's avatar, display name and device count. It
+SHALL offer a Message action that opens or starts the DM with that member when the
+server offers DMs, asking the core afresh, and otherwise shows a notice that direct
+messages are not available yet; and it SHALL offer report and block/unblock actions
+(app-ui: Report a message or a user; Block and unblock a user). The app enforces
+this.
+
+#### Scenario: Profile shows the member
+- **WHEN** Alice opens Bob's profile from Contacts
+- **THEN** it shows Bob's name, avatar and device count, and a Message action
+
+#### Scenario: Message opens the DM
+- **WHEN** Alice taps Message on Bob's profile and the server offers DMs
+- **THEN** the app calls `openDm` and the DM with Bob opens
+
+#### Scenario: Message when DMs are not offered
+- **WHEN** Alice taps Message on Bob's profile while DMs are not offered
+- **THEN** a snack bar says direct messages are not available yet and no DM opens
+
+#### Scenario: Block from the profile
+- **WHEN** Alice blocks Bob from his profile and confirms
+- **THEN** the app calls `blockUser` and marks Bob blocked
+
+#### Scenario: Report from the profile
+- **WHEN** Alice reports Bob from his profile with a reason
+- **THEN** the app calls `reportUser`
+

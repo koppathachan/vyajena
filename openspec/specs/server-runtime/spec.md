@@ -7,19 +7,14 @@ TBD - created by archiving change server-core. Update Purpose after archive.
 The server SHALL read its settings from one TOML file given on the command
 line: server id, admin username, listen address, database path and key
 directory, plus an optional public address (the relay's `host:port`, written
-into invite payloads, defaulting to the listen address) and an optional
+into invite payloads, defaulting to the listen address), an optional
 `[blob_store]` backend (its `backend`, and for the filesystem backend a stable
 `path` where encrypted image blobs are stored; when the table is absent the blob
-feature is off). The server SHALL also read an optional `[limits]` table of
-operator-tunable, server-enforced limits — `inactivity_timeout`,
-`queue_entry_ttl`, `queue_cap`, `stream_idle_timeout`, `invite_ttl`, `blob_ttl`,
-`challenge_ttl`, `dedup_min_retention`, `wake_ping_min_interval`, `catch_up_max`,
-`sweep_interval`, `max_blob_store_bytes`, `max_uploads_per_device_per_hour` —
-where every field is optional and **defaults to the server's current built-in
-value**, so an absent table or field keeps today's behaviour exactly. It SHALL
-validate each limit (positive and within sane bounds) and SHALL refuse to start,
-naming the bad field, if any setting is missing, invalid or unknown. Client-side
-timings are not configurable here.
+feature is off) and an optional `[review]` table (`reusable_admin_invite`, a
+boolean, default false; device-identity: Reusable review admin invite). When
+`reusable_admin_invite` is true the server SHALL log a `WARN` at every start
+saying the admin seat can be taken over with the reusable invite. It SHALL refuse
+to start, naming the bad field, if a setting is missing, invalid or unknown.
 
 #### Scenario: Missing admin username
 - **WHEN** the admin starts the server with a config file that has no admin
@@ -38,20 +33,13 @@ timings are not configurable here.
   `path = "/srv/vyajena-blobs"` on the mounted drive
 - **THEN** it stores image blobs there and serves the `Blobs` RPCs
 
-#### Scenario: No limits table keeps the defaults
-- **WHEN** the server starts with no `[limits]` table
-- **THEN** every limit takes its current built-in value (for example
-  `inactivity_timeout` of 7 days and `queue_cap` of 1000), so behaviour is
-  unchanged
+#### Scenario: Review flag on
+- **WHEN** the server starts with `[review]` `reusable_admin_invite = true`
+- **THEN** it logs a `WARN` naming the reusable admin invite and starts
 
-#### Scenario: A limit is tuned
-- **WHEN** the admin sets `[limits]` `inactivity_timeout` to 30 days and restarts
-- **THEN** the server removes an idle device only after 30 days, while every
-  unset limit keeps its default
-
-#### Scenario: A bad limit refuses start
-- **WHEN** the config sets `queue_cap = 0` or an unknown `[limits]` field
-- **THEN** the server exits naming that field and opens no port
+#### Scenario: Unknown review setting
+- **WHEN** the server starts with `[review]` `open = true`
+- **THEN** it exits with an error naming `review.open` and opens no port
 
 ### Requirement: First start
 On first start with an empty key directory the server SHALL generate its TLS key
@@ -143,4 +131,57 @@ server enforces this.
 #### Scenario: No secret is logged
 - **WHEN** the startup configuration is logged
 - **THEN** no private key, key-file content or message content appears in the log
+
+### Requirement: Private logs
+The server SHALL NOT write a raw device id, a message body or ciphertext, a session
+token or an invite code to its logs or metrics; a device id SHALL appear only as
+a short stable hash (`redact`), so lines can be correlated without revealing the
+id. The server enforces this at every `tracing` call site.
+
+#### Scenario: A device id is logged as a hash
+- **WHEN** Bob's device opens its `Messaging.Connect` stream and the server logs it
+- **THEN** the line shows `device=<12-hex-hash>` and nowhere the raw device id
+
+#### Scenario: No secret or content in the logs
+- **WHEN** the server handles a `Messaging.Connect` carrying a session token, a
+  message with a body, and (for the admin) an invite code
+- **THEN** none of the token, the body/ciphertext or the invite code appears in
+  any log line or metric event
+
+### Requirement: Connection metrics
+The server SHALL emit, for each opened `Messaging.Connect` stream, a structured
+event carrying `open_ms` (the time in the Connect task from it starting to the
+stream registering), `reopens` (how many times that device's stream has opened
+this run) and `active_streams` (the count of live streams), with the device id
+redacted. The event is a `tracing` event in the journal; the server exposes no
+network endpoint for metrics.
+
+#### Scenario: Metrics are emitted on stream open
+- **WHEN** Alice's device opens its `Messaging.Connect` stream
+- **THEN** the server emits an event with `open_ms`, `reopens` and `active_streams`,
+  and `device` as the redacted hash, and no raw device id
+
+#### Scenario: The active-stream gauge follows real streams
+- **WHEN** a second device opens a stream so two are live
+- **THEN** the emitted `active_streams` on that open is 2, matching the hub's
+  live streams
+
+### Requirement: Quiet external TLS handshake noise
+The server's default log filter SHALL suppress rustls server-handshake warnings
+(target `rustls::server::hs`, level `WARN` and below), so the benign
+"IP address presented as hostname" notices from external scanners reaching the
+relay's public port do not fill the journal, while still showing `ERROR` from
+that module and leaving every other target at its normal level. This changes
+logging only: pinned-key TLS verification and what may connect are unchanged.
+
+#### Scenario: The benign SNI warning is filtered
+- **WHEN** the server builds its default log filter and an external client presents
+  an IP as SNI, which rustls would log at `WARN` under `rustls::server::hs`
+- **THEN** the filter drops that line, and a normal `info` line from the server
+  is still logged
+
+#### Scenario: Pinned TLS is unchanged
+- **WHEN** a device connects with the wrong TLS key
+- **THEN** the server still rejects it and the mismatch is still reported, because
+  that check is in the core's own verifier, not the filtered rustls module
 

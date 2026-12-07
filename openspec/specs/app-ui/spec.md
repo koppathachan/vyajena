@@ -23,7 +23,12 @@ the only copy of messages in its SQLite store.
 The app SHALL let a new user join by pasting the invite text the admin shared,
 SHALL show the username and server address the invite names before joining, and
 SHALL call the core's `register` with it. A server that fails the invite's TLS pin
-SHALL be shown as a server identity error, not as a network error.
+SHALL be shown as a server identity error, not as a network error. While the
+device is in no group, the waiting screen SHALL show the newest refusal the
+core reported (`CommitRefused`, e.g. a Welcome it could not use) with its
+text and the time it came, and whether the core asked to be added again
+(`ReaddRequested`: asked, or the daily limit reached). The client enforces
+this.
 
 #### Scenario: Bob joins
 - **WHEN** Bob pastes the invite the admin made for `bob` and taps Join
@@ -34,6 +39,19 @@ SHALL be shown as a server identity error, not as a network error.
 - **WHEN** Bob has registered but the admin's device has not added him yet
 - **THEN** his app says it is waiting for the admin's device, and shows the chat
   once the core emits `JoinedGroup`
+
+#### Scenario: Welcome refused while waiting
+- **WHEN** Bob's phone is in no group and the core emits `CommitRefused` with
+  "a Welcome could not be used: …"
+- **THEN** the waiting screen shows that text and the time it came, and the
+  chat replaces it once the core emits `JoinedGroup`
+
+#### Scenario: Asked to be added again
+- **WHEN** Bob's core emits `ReaddRequested` with outcome asked
+- **THEN** the waiting screen says "Your phone couldn't open the admin's
+  invitation to the group. It has asked to be added again; this happens on its
+  own. Reason: <error> (<time>)"; with outcome limit reached, it says the phone
+  asked too often today and now waits for the admin
 
 #### Scenario: Wrong pin
 - **WHEN** the server at the invite's address presents a different TLS key
@@ -126,19 +144,32 @@ this device. The admin's device SHALL offer to accept a changed key, which calls
 - **THEN** other members see no membership notice for it
 
 ### Requirement: Admin screens
-The app SHALL show admin screens only on the admin's devices: create the group on
+The app SHALL show admin screens only on the admin's devices: create the lobby on
 first start, invite a user by username (showing the invite text to share), list
-and revoke unused invites, remove a user, and change the group name. Other devices
-SHALL not show them; the server rejects their admin RPCs anyway.
+and revoke unused invites, remove a user, create a named group by picking its
+members, rename a named group, and close a named group. The app SHALL show the
+create-group and close-group actions only when the server lists protocol version
+3. Other devices SHALL not show these screens; the server rejects their admin RPCs
+anyway.
 
 #### Scenario: Admin invites Bob
 - **WHEN** the admin enters `bob` and taps Invite
 - **THEN** the core calls `Admin.CreateInvite` and the app shows the invite text
   with a share button
 
+#### Scenario: Admin creates a named group
+- **WHEN** the admin taps "Create group", picks Bob and Carol, and confirms
+- **THEN** the core creates a named group and adds Bob's and Carol's devices, and
+  the group appears in the chat list
+
+#### Scenario: Admin closes a group
+- **WHEN** the admin opens the "Weekend" group and taps "Close group" and confirms
+- **THEN** the core calls `Admin.CloseGroup` and the group becomes read-only for
+  everyone
+
 #### Scenario: Bob has no admin screens
 - **WHEN** Bob opens the menu
-- **THEN** he sees no invite, remove or group-settings entries
+- **THEN** he sees no invite, remove, create-group or close-group entries
 
 ### Requirement: Profile and members
 The app SHALL let each user set their own display name and about text, with the
@@ -158,15 +189,6 @@ and shows the approval text, which the user pastes back on the new device.
 - **WHEN** Alice copies her tablet's link request to her phone, approves it, and
   pastes the approval on the tablet
 - **THEN** the tablet joins the group as Alice's second device
-
-### Requirement: Light Material 3 look
-The app SHALL use Material 3 with `ColorScheme.fromSeed`, one muted seed colour
-and the `neutral` dynamic scheme variant, light and dark following the system,
-with stock Material widgets and no custom fonts, images or theme packages.
-
-#### Scenario: Dark mode
-- **WHEN** Alice's phone is in dark mode
-- **THEN** the app uses the dark scheme from the same seed
 
 ### Requirement: Foreground and background
 The app SHALL start the core when it opens, SHALL let the core reconnect and catch
@@ -280,45 +302,44 @@ user tap to try again. The app enforces this.
   device
 
 ### Requirement: Chat list
-The app SHALL open on the chat list on every device that is in the group,
-whether or not the user has a DM, showing the main group first, then each DM by
-the peer's display name, newest message first, each with an unread mark and the
-number of unseen mentions of the user; closed DMs SHALL be shown last and greyed.
-Tapping a chat SHALL open it over the list. A DM that arrives while a chat is open
-SHALL NOT take the user away from it; the user sees its unread mark on returning
-to the list.
+The app SHALL show a chat list with the system lobby first, labelled "lobby",
+then the admin's named groups by name and the DMs by the peer's display name,
+newest message first, each with an unread mark and the number of unseen mentions
+of the user; closed named groups and closed DMs SHALL be shown last and greyed.
+Tapping a chat SHALL open it. When the user has at least one chat beyond the lobby
+the app SHALL open on the chat list; with none it SHALL open on the lobby's chat.
+A chat that gains a message while another chat is open SHALL NOT take the user
+away from the open one: its app bar SHALL offer the chat list, with the number of
+unread messages.
 
-#### Scenario: Opens on the chat list
-- **WHEN** Alice's device is in the group and she opens the app, whether or not
-  she has a DM
-- **THEN** she lands on the chat list with the group first
+#### Scenario: Lobby, a group and a DM
+- **WHEN** Alice is in the lobby, is in the "Weekend" named group, and has a DM
+  with Bob
+- **THEN** her chat list shows "lobby" first, then "Weekend" and "Bobby", each with
+  its own unread mark
 
-#### Scenario: Two chats
-- **WHEN** Alice is in the group and has a DM with Bob, and Bob sends her "hi"
-  in the DM
-- **THEN** her chat list shows the group first and "Bobby" below it with an
-  unread mark
-
-#### Scenario: A DM arrives while a chat is open
-- **WHEN** Alice has the group's chat open over the list and Bob writes in a DM
-  with her
-- **THEN** Alice stays in the group's chat, and the DM shows an unread mark once
-  she returns to the list
+#### Scenario: A message arrives while a chat is open
+- **WHEN** Alice reads the lobby and a message arrives in the "Weekend" group
+- **THEN** Alice stays in the lobby, and its app bar shows a chats button with an
+  unread count
 
 ### Requirement: Open a DM
-The members list SHALL offer "Message" on every other member when the server lists
-protocol version 2. It SHALL open the existing open DM with that member, or ask
-the core to open one (direct-messages: Opening a DM) and show it at once with
-"Waiting for Bobby's devices" until the peer's first device is added.
+The app SHALL offer "Message" on another member's profile (app-shell: Member
+profile). It SHALL open the existing open DM with that member, or ask the core to
+open one (direct-messages: Opening a DM) and show it at once with "Waiting for
+Bobby's devices" until the peer's first device is added. When the server lists only
+protocol version 1 (DMs are not offered), Message SHALL instead show a notice that
+direct messages are not available yet, so the action never does nothing.
 
 #### Scenario: First message to Bob
-- **WHEN** Alice taps "Message" on Bob in the members list and has no DM with him
+- **WHEN** Alice taps "Message" on Bob's profile and has no DM with him
 - **THEN** the app asks the core to open the DM and shows the empty DM, where
   Alice can type at once; her message is sent once Bob's phone is added
 
 #### Scenario: Old server
-- **WHEN** the server lists only protocol version 1
-- **THEN** the members list shows no "Message" action
+- **WHEN** the server lists only protocol version 1 and Alice taps "Message" on
+  Bob's profile
+- **THEN** a notice says direct messages are not available yet and no DM opens
 
 ### Requirement: DM screen
 A DM SHALL use the chat screen, titled with the peer's display name, without
@@ -874,4 +895,955 @@ this; the server rejects a non-admin's group RPCs anyway.
 - **WHEN** a non-admin's server lists only protocol version 1, so `dmsAvailable` is
   false
 - **THEN** the chat list shows no `+` button
+
+### Requirement: Pick-a-pet screen
+The app SHALL show a one-time blocking screen that asks the user to choose a
+species and type a name before they can proceed, both when a new member joins and,
+once, when an existing member upgrades to this version without a pet. Confirming
+SHALL write the choice to the user's `Profile` through the core. The app enforces
+this.
+
+#### Scenario: Existing member upgrades
+- **WHEN** Bob updates to this version and has no pet yet
+- **THEN** the app shows the pick-a-pet screen and does not open the chats until he
+  picks a species and names it
+
+#### Scenario: Name is required
+- **WHEN** Bob picks `Raccoon` but leaves the name empty
+- **THEN** the app keeps the confirm action disabled until he types a name within
+  the length limit
+
+#### Scenario: A death reopens the choice, which may be put off
+- **WHEN** Alice's pet "Noodle" has died of hunger
+- **THEN** the app shows the pick-a-pet screen with "Noodle died of hunger", offering
+  "Later"; until she picks, the Pet card shows the death and a way to pick again
+
+### Requirement: Pet card shows the live state
+The Profile tab SHALL open with the Pet card, the first thing on the screen where the
+round avatar used to be, above the username, display name and about fields. The card
+SHALL hold the pet as a big picture, painted in the animation the core derives from the
+user's activity (faded when dead), and beneath it the pet's name, its mood and the
+Nudges control. With no pet yet the card SHALL show the user's avatar in the picture's
+place and a way to choose a pet. The screen SHALL NOT offer the manual species/animation
+picker. When the pet is dead the card SHALL show the death and a way to pick again. The
+app enforces this.
+
+#### Scenario: Alice sees her pet's mood
+- **WHEN** Alice opens the Profile tab with a healthy, named pet
+- **THEN** the first thing on the screen is the Pet card with the idling pet, "Noodle"
+  and its mood, with no species or animation picker, and the profile fields follow it
+
+#### Scenario: No pet yet
+- **WHEN** Bob has no pet
+- **THEN** the Pet card shows his avatar, "You have no pet yet." and a "Choose a pet"
+  control
+
+#### Scenario: Dead pet offers a new one
+- **WHEN** Alice's pet has died
+- **THEN** the Pet card shows the death and a control that reopens the pick-a-pet screen
+
+### Requirement: The pet is the Profile tab's icon
+The bottom bar's Profile destination SHALL show the user's pet, animated in the
+state the core derives, in place of the round avatar, and SHALL keep the
+manual-presence dot on it. A dead pet SHALL show faded; a user with no
+pet (before the pick) SHALL see the avatar. The Pet card SHALL carry no "Activity
+pet" heading: the pet and its name speak for themselves. The app enforces this.
+
+#### Scenario: Alice's pet is her tab
+- **WHEN** Alice has a pet "Noodle" in the `Hungry` state
+- **THEN** the Profile tab shows the hungry sprite with her presence dot, and no
+  avatar monogram
+
+#### Scenario: No pet yet
+- **WHEN** Bob has no pet
+- **THEN** the Profile tab shows his avatar as before
+
+### Requirement: Pet nudges are opt-in
+The app SHALL default pet nudges to off and SHALL fire them only after the user
+turns them on for the pet. The control SHALL be labelled "Nudges" (no "pet" or
+"activity" wording). When on, nudges SHALL be local notifications the device raises
+from the pet's own state, needing no new server push. The app enforces this.
+
+#### Scenario: Off by default
+- **WHEN** Alice has not touched the nudges toggle
+- **THEN** the app raises no pet nudges
+
+#### Scenario: Opted-in hunger nudge
+- **WHEN** Alice turns nudges on and her pet later becomes `Hungry`
+- **THEN** the app raises a local notification that her pet is getting hungry
+
+### Requirement: Android shows a wake at once
+The app SHALL, on Android, post the fixed notification "New message" before it
+catches up when a content-free wake arrives while the app is not in front and
+notifications are allowed, so a wake is never silent. After the catch-up it SHALL
+replace it with the metadata-only notifications without alerting again, remove it
+when there is nothing to show, and leave it when the catch-up failed. It carries no
+sender, message text or conversation. The client enforces this.
+
+#### Scenario: Cold start too slow for the push callback
+- **WHEN** Bob's Android phone, app swiped away, gets a wake and the catch-up takes
+  15 seconds
+- **THEN** "New message" shows at once, and is replaced by "1 new in Work" when the
+  catch-up finishes, with one alert in all
+
+#### Scenario: Nothing to show
+- **WHEN** a wake arrives and the catch-up finds nothing unread to show
+- **THEN** the "New message" notification is removed
+
+#### Scenario: Catch-up fails
+- **WHEN** a wake arrives and the device cannot reach the server
+- **THEN** "New message" stays until the app is opened
+
+#### Scenario: App in front
+- **WHEN** a wake arrives while Bob has the app open
+- **THEN** no notification is posted
+
+### Requirement: Android catches up outside the push callback
+The app SHALL, on Android 12 and later, run a wake's catch-up in an expedited job
+with network, capped at 30 seconds, not inside the push callback; a wake that arrives
+while that job runs SHALL make it catch up once more. Where the job cannot run, the
+catch-up SHALL run in the push callback as before. The client enforces this.
+
+#### Scenario: A second message during the catch-up
+- **WHEN** a wake arrives while the job for an earlier wake is still catching up
+- **THEN** the job catches up once more before it finishes, and both messages are
+  in the notification
+
+### Requirement: Android notifications carry the brand
+Every notification the app posts on Android SHALL use the brand colour `#E6D84D`
+as its accent and the app's launcher icon as its large icon; the status-bar small
+icon SHALL stay the single-colour "വ്യ" glyph the platform requires. The client
+enforces this.
+
+#### Scenario: A notification in the shade
+- **WHEN** Bob pulls down the shade with "3 new in Work" showing
+- **THEN** the notification shows the yellow accent and the app icon, not a plain
+  grey glyph
+
+### Requirement: Arcade look
+The app SHALL use Material 3 widgets themed from one explicit token set, light
+and dark following the system. Every shape SHALL have square (unrounded)
+corners, drawn by hand as in `Hand-drawn lines`. Borders SHALL be
+1px (white in dark, navy `#0F0F23` in light). Depth SHALL be a hard offset shadow
+with no blur: 6px on cards, 3px on buttons, 2px on chat bubbles. Headings and
+labels SHALL use the bundled Press Start 2P font and body text SHALL use a
+monospace font, never the pixel font. Text and background colours SHALL meet
+WCAG AA contrast. The only package added for this is `shared_preferences`, which
+keeps the appearance choice.
+
+#### Scenario: Dark mode
+- **WHEN** Alice's phone is in dark mode
+- **THEN** the app uses the dark tokens: background `#0F0F23`, text white, cards
+  `#1B1B3A`, white 1px borders and amber `#D9B84A` buttons (a duller yellow
+  than `#FFFF00`, easier on the eyes at night), with navy icons and text on them,
+  the send icon included
+
+#### Scenario: Light mode
+- **WHEN** Alice's phone is in light mode
+- **THEN** the app uses the light tokens: background butter `#F6EBCB`, navy text and
+  borders, warm off-white `#FFFBEF` cards (never pure white), headings with a
+  dull gold `#D9A520` shadow (dark headings take a soft red `#E5484D` one), and purple `#764BA2` buttons, and the hard shadows are
+  visible; headings are drawn twice 0.6px apart, so an app-bar title such as
+  "Chats" looks as thick as in dark mode
+
+#### Scenario: Dialogs, sheets and menus
+- **WHEN** Alice opens a dialog, a bottom sheet, a pop-up menu or a snack bar
+- **THEN** it is square with the 1px border, its dialog title uses the pixel
+  font, its text the monospace body font, and a dialog that holds a text field
+  scrolls rather than overflowing under the keyboard
+
+#### Scenario: Body is never pixel
+- **WHEN** a chat message is shown
+- **THEN** its text uses the monospace body font
+
+### Requirement: Arcade motion
+Motion SHALL use stepped curves only. Hover and press SHALL take 200ms in 10
+steps; an entrance slide 800ms in 10 steps with a 120ms stagger; a float one
+3s loop of at most 8 frames, each a whole number of pixels high (a sprite's
+jump, never a glide). The Profile avatar, the chat list's row icons and the
+Contacts tab's icons float, each from its own point in the loop. The message list SHALL have no entrance or hover motion. Text scale SHALL
+be capped at 1.3. When the system asks to reduce motion, the app SHALL run no
+animation or transition of its own.
+
+#### Scenario: Chat list and screens slide in once
+- **WHEN** the chat list or the Profile, Contacts or join screen first appears
+- **THEN** its rows slide up into place in 10 steps, 120ms apart, and a row does not
+  slide in again when it is scrolled back or the list reloads
+
+#### Scenario: Icons bob like sprites
+- **WHEN** the chat list or the Contacts tab is shown
+- **THEN** each row's icon bobs up and down by whole pixels a few times a
+  second, not in step with its neighbours
+
+#### Scenario: Message list stays instant
+- **WHEN** a message arrives in a chat
+- **THEN** it appears with no entrance animation
+
+#### Scenario: Reduced motion
+- **WHEN** the phone's reduce-motion setting is on
+- **THEN** no entrance, float or connection pulse runs
+
+### Requirement: Appearance choice
+The Profile tab SHALL offer Auto, Light and Dark. Auto, the default, SHALL follow
+the phone's light or dark setting; Light and Dark SHALL override it, and the
+choice SHALL be kept on this device between runs.
+
+#### Scenario: Choose Dark
+- **WHEN** Alice picks Dark on the Profile tab while her phone is in light mode
+- **THEN** the app turns dark at once and is dark the next time it opens
+
+#### Scenario: Auto follows the phone
+- **WHEN** Alice has never chosen, and her phone switches to dark mode
+- **THEN** the app is dark
+
+### Requirement: Theme choice
+The Profile tab SHALL offer a Theme beside the Appearance choice: Arcade, the
+default, and Calm. A theme SHALL set the look and the colours together; they
+are never chosen separately. Arcade is the look the other requirements of this
+change describe. Calm SHALL use straight square lines, no hard shadows,
+nothing turned, offset or bobbing, monospace headings with no shadow, and its
+own teal palette. Every theme SHALL have a light and a dark palette that meet
+WCAG AA, and the Appearance choice (Auto, Light, Dark) SHALL pick between them.
+The theme SHALL be kept on this device between runs. Under Calm the
+requirements `Hand-drawn lines`, `Irregular boxes` and the float of
+`Arcade motion` do not apply.
+
+#### Scenario: Choose Calm
+- **WHEN** Alice picks Calm on the Profile tab
+- **THEN** at once the app's lines are straight, nothing tilts or bobs, the
+  headings are plain monospace and the accent is teal, and it is still Calm the
+  next time the app opens
+
+#### Scenario: Theme and appearance together
+- **WHEN** Alice has picked Calm and Dark
+- **THEN** the app uses Calm's dark palette
+
+### Requirement: Downloaded video shows its first frame
+A video bubble SHALL show the clip's real first frame in place of the blur once
+the clip is in the device's cache, so a downloaded video reads as downloaded. It
+SHALL NOT download anything to do so; before the clip is cached the bubble shows
+the blur as before.
+
+#### Scenario: After the first play
+- **WHEN** Alice taps a video, it downloads and plays, and she returns to the chat
+- **THEN** the bubble shows the video's first frame
+
+#### Scenario: Not downloaded
+- **WHEN** a video has not been downloaded
+- **THEN** its bubble shows the blur and nothing is downloaded
+
+### Requirement: Lobby row in the Arcade look
+The lobby row's styling (change `lobby-distinct`) SHALL use the Arcade look: the
+`#` tile is a bordered square in the accent colours, not a rounded one.
+
+#### Scenario: Square hash tile
+- **WHEN** the chat list shows the lobby
+- **THEN** its `#` tile is a square with the 1px border
+
+### Requirement: Hand-drawn lines
+Every line the app draws SHALL look drawn by hand: box outlines (cards,
+buttons, fields, dialogs, sheets, menus, bubbles, avatars, tiles, pills), the
+app bar's and navigation bar's edges, dividers and quote bars. A box's corners
+SHALL sit up to 2px off true and its edges SHALL bow slightly, drawn as two
+strokes; its fill and hard shadow SHALL follow the same outline. A box's shape
+SHALL come from a seed and its size, so it is the same on every repaint.
+
+#### Scenario: A button is not ruled
+- **WHEN** Alice looks at any button or card
+- **THEN** its outline is a slightly crooked, hand-drawn box, and it looks the
+  same each time the screen redraws
+
+### Requirement: Irregular boxes
+Boxes SHALL NOT line up as if on a grid. In a chat each bubble SHALL sit a
+few pixels off the column and be turned by under a degree, from its message
+id; chat-list and Contacts icons SHALL be set a little askew; the composer's
+send and microphone buttons SHALL be smaller than the text box and sit off its
+line.
+
+#### Scenario: Stacked bubbles
+- **WHEN** a chat shows several messages from Alice in a row
+- **THEN** their bubbles do not share an edge or a tilt, and each keeps its
+  place when the list redraws
+
+#### Scenario: The composer
+- **WHEN** Alice types a message
+- **THEN** the send button is smaller than the text box and not aligned with
+  its edges
+
+### Requirement: Groups distinct from DMs
+In the chat list a named group's row SHALL differ from a DM's: its avatar is
+a stack of two tiles and its name carries a group mark, where a DM shows one
+person's single tile (with the presence dot) and a plain name. The lobby keeps
+its own `#` tile and system pill.
+
+#### Scenario: Group and DM rows
+- **WHEN** the chat list shows the lobby, the "Weekend" group and a DM with Bob
+- **THEN** the lobby has the `#` tile, Weekend a stacked tile and a group
+  mark, and Bob's row one tile and no mark
+
+### Requirement: Contact tap
+Tapping any row on the Contacts tab SHALL do something: another member's row opens
+that member's profile (app-shell: Member profile), from which a Message action opens
+or starts the DM with them, asking the core afresh whether DMs are offered (the
+answer can arrive after the tab first loaded) and, when DMs are not offered, showing
+a snack bar that says so; the user's own row opens the Profile tab.
+
+#### Scenario: Another row opens the member's profile
+- **WHEN** Alice taps Bob
+- **THEN** Bob's profile opens, showing his name, avatar and device count with a
+  Message action
+
+#### Scenario: Message when DMs are learnt after the tab loaded
+- **WHEN** the Contacts tab loaded before the device connected, and Alice opens
+  Bob's profile and taps Message once the server says it offers DMs
+- **THEN** the DM with Bob opens
+
+#### Scenario: Message when DMs are not offered
+- **WHEN** Alice opens Bob's profile and taps Message while DMs are not offered
+- **THEN** a snack bar says so and no DM opens
+
+#### Scenario: Own row
+- **WHEN** Alice taps her own row
+- **THEN** the Profile tab opens
+
+### Requirement: Compact message runs
+The chat SHALL group consecutive messages from one sender, each sent within 2
+minutes of the one before, into a run. In a run only the first bubble names the sender, and
+only the last shows the time and the delivery tick (an earlier bubble shows a
+mark only when it is not simply delivered, such as sending or failed). Bubbles
+SHALL sit 2px apart inside a run and 8px apart between runs, 10px from the
+screen edge, without tilt, with 10x6 padding; the hard shadow SHALL be drawn on
+the last bubble of a run only. A notice, a report or the new-messages divider
+SHALL end a run. Each message SHALL remain its own bubble for reply, copy,
+forward, delete, report and swipe-to-reply.
+
+#### Scenario: Three messages in a row
+- **WHEN** Bob sends three messages within a minute
+- **THEN** the first names Bob, only the third shows the time, and they are 2px
+  apart
+
+#### Scenario: A long pause starts a new run
+- **WHEN** Bob's next message arrives more than 2 minutes after his last
+- **THEN** it starts a new run with the sender and the time shown
+
+### Requirement: One name in chat rows and contacts
+A direct-message row in the chat list and a row in the Contacts tab SHALL show
+one name: the user's display name when they have one, else their username. The
+full "Name (username)" form stays where two people must be told apart (a
+group's sender labels, the member profile and the admin screens).
+
+#### Scenario: Display name first
+- **WHEN** Bob has the display name "Bobby"
+- **THEN** his DM row and his Contacts row read "Bobby", and a member with no
+  display name reads as their username
+
+### Requirement: The lobby appears without a manual create step
+The app SHALL create the system lobby automatically on the admin's first device,
+with no "Create the group" button to tap, whenever the device's user is the admin
+(device-identity: Admin awareness) and no lobby exists on it yet: it calls
+`Admin.CreateGroup` (group-membership: Group creation) on its own and lands the
+admin in the lobby. A short setting-up state MAY show while the call is in flight. The manual create path
+stays only for **additional named groups** (`Admin.CreateNamedGroup`), which the
+admin still creates deliberately. The UI goes through the core (app-ui: UI goes
+through the core).
+
+This affects **only the admin's first device**. A later member's device never
+creates the lobby: it waits to be added (app-ui: Join from an invite, "Waiting to
+be added"). A second admin device that is being linked may briefly have no lobby
+before it syncs; if its automatic `Admin.CreateGroup` is rejected because the lobby
+already exists (group-membership: Group creation, `ALREADY_EXISTS`), the app SHALL
+treat that as benign and wait to be synced into the existing lobby rather than
+showing an error.
+
+#### Scenario: Admin lands straight in the lobby
+- **WHEN** the admin registers from the bootstrap invite on a fresh server and
+  opens the app for the first time
+- **THEN** the app calls `Admin.CreateGroup` with no manual step and shows the
+  lobby, ready to invite people
+
+#### Scenario: A linked admin device does not create a second lobby
+- **WHEN** the admin links a second device that briefly has no lobby and its
+  automatic `Admin.CreateGroup` is answered with `ALREADY_EXISTS`
+- **THEN** the app shows no error and waits to be synced into the existing lobby
+
+#### Scenario: A member still waits to be added
+- **WHEN** Bob (not the admin) registers from his invite
+- **THEN** his app shows the waiting screen and never tries to create a lobby
+
+#### Scenario: Named groups are still created deliberately
+- **WHEN** the admin creates an additional named group
+- **THEN** the app creates it only on the admin's explicit action with
+  `Admin.CreateNamedGroup`, not automatically
+
+### Requirement: Deleting a message
+The long-press sheet SHALL offer a Delete action in the lobby and named groups only
+on an admin device (on any message), and in a DM only on the user's own messages.
+Choosing it SHALL ask the core to delete the message. A deleted message SHALL show as
+a tombstone "This message was deleted" (and "by the admin" when an admin deleted a
+message in a group), keeping its place in the list. In a DM, a tombstone whose
+original this device still holds SHALL offer Reveal, which shows the original; lobby
+and named-group tombstones SHALL offer no reveal. The app enforces this.
+
+#### Scenario: Admin delete in a group
+- **WHEN** the admin long-presses Bob's message in a named group and taps Delete
+- **THEN** clients show "This message was deleted by the admin"
+
+#### Scenario: Member has no delete in a group
+- **WHEN** Bob, a non-admin, long-presses his own message in the lobby
+- **THEN** the sheet offers no Delete action
+
+#### Scenario: Delete own DM message
+- **WHEN** Alice long-presses her own message in her DM with Bob and taps Delete
+- **THEN** the core deletes it and Bob's chat shows "This message was deleted" in its
+  place
+
+#### Scenario: Reveal in a DM
+- **WHEN** Bob's DM shows a tombstone for a message he still holds and he taps
+  Reveal
+- **THEN** the original is shown
+
+### Requirement: This device was removed — set up again
+The app SHALL, on the core's `Removed` event, replace the chat with a notice
+that this device was removed from the group and a single **Set up again**
+action; the action SHALL call the core's `logout()` and return the app to
+onboarding ("Join the group" / "I already have an account: link this device").
+The app SHALL NOT wipe local state until the user taps Set up again, so the
+cached history stays readable until then. The client presents this; the removal
+itself is enforced by the server (`device-identity: Device revocation`).
+
+#### Scenario: Revoked phone shows set-up-again
+- **WHEN** the admin revokes Bob's phone from another device and Bob's phone core emits `Removed`
+- **THEN** Bob's phone replaces the chat with a "this device was removed — set up again" notice over the still-readable history
+
+#### Scenario: Set up again returns to onboarding
+- **WHEN** Bob taps **Set up again** on the removed notice
+- **THEN** the app calls `logout()`, wipes the phone's local state, and shows the onboarding screen where "I already have an account: link this device" works
+
+### Requirement: Log out this device
+The app SHALL offer a "Log out" action in the Profile tab's Account section that
+calls the core's `logout()`, available on any device since it clears only local
+state and is not an account deletion. The app SHALL guard the destructive case
+on the client: on a linked (non-identity) device it SHALL confirm and then log
+out; on the device that holds the user identity key it SHALL, for the admin,
+block in-app logout and direct the user to operator recovery
+(`admin-recovery`, `server admin-reset`), mirroring the in-app delete block; and
+for a non-admin it SHALL show a blocking warning that logging out loses the key
+that proves their identity and signs new device links, so rejoining needs a
+fresh invite, before it logs out.
+
+#### Scenario: Admin's extra phone logs out
+- **WHEN** the admin opens Profile on a linked device (not the one holding the identity key) and taps **Log out** and confirms
+- **THEN** the app calls `logout()` and returns that device to onboarding, leaving the admin's other devices and account intact
+
+#### Scenario: Admin's identity device is steered to recovery
+- **WHEN** the admin opens Profile on the device that holds the identity key and taps **Log out**
+- **THEN** the app blocks the in-app logout and shows that resetting the admin is an operator action (`server admin-reset`), wiping nothing
+
+#### Scenario: Member's identity device warns first
+- **WHEN** Bob, a member, taps **Log out** on the device that holds his identity key
+- **THEN** the app warns that he will lose his identity and need a fresh invite to rejoin, and logs out only after he confirms
+
+### Requirement: Finish sends in the background
+When the app goes to the background the app SHALL ask the core whether any own
+message is still unsent. If none, it SHALL stop the core. If some, it SHALL keep
+the core running until every one is accepted or failed, or until one minute after
+the connection succeeded, whichever comes first, and then SHALL stop it. The minute
+SHALL start when the core connects, not when the app goes to the background. If
+the core is not connected within one minute of going to the background, the app
+SHALL stop it. Returning to the app SHALL cancel the wait and leave the core
+running. On iOS the app SHALL ask the system for background time for this wait and
+SHALL stop the core when the system says the time is over. The app enforces this.
+
+#### Scenario: Message sends in the background
+- **WHEN** Bob sends a message that still shows ⏳ and switches to another app, and
+  the core is connected
+- **THEN** the core keeps running, the server accepts the message, and the app
+  stops the core at once
+
+#### Scenario: One minute after connecting
+- **WHEN** Bob goes to the background with a message unsent, the core connects
+  after 20 seconds, and the message is still unsent a minute after that
+- **THEN** the app stops the core, and the message waits for the next time the app
+  opens
+
+#### Scenario: No connection
+- **WHEN** Bob goes to the background with a message unsent and the core is still
+  not connected a minute later
+- **THEN** the app stops the core
+
+#### Scenario: Nothing to send
+- **WHEN** Bob goes to the background and every message he sent was accepted
+- **THEN** the app stops the core at once, as before
+
+#### Scenario: Back to the app
+- **WHEN** Bob returns to the app while the core is finishing a send
+- **THEN** the wait ends and the core keeps running
+
+### Requirement: Video shows in capture orientation
+A video message's poster and its full-screen player SHALL display the clip in its
+upright capture orientation; a portrait clip SHALL NOT render rotated 90°
+(sideways). The bubble SHALL be laid out at the displayed orientation's aspect
+ratio (the `Video` body's reported `width`/`height`), and both the first-frame
+ThumbHash blur and the downloaded first frame SHALL appear upright, so the blur,
+the first frame, the bubble aspect and the full-screen playback all agree. The app
+relies on the normalized clip being upright (rotation baked in, no residual tag) so
+it does not depend on the video player applying a display matrix. The app enforces
+this.
+
+#### Scenario: Portrait video poster is upright
+- **WHEN** Bob receives a portrait video and the bubble shows its first-frame
+  ThumbHash blur before download
+- **THEN** the blur is upright and the bubble is laid out at the clip's portrait
+  aspect ratio, not sideways or cropped to a mismatched (landscape) box
+
+#### Scenario: Portrait video plays upright
+- **WHEN** Bob taps the bubble and the clip opens in the full-screen player
+- **THEN** the video plays upright in its capture orientation, and the downloaded
+  first frame drawn in the bubble is upright and matches the player
+
+### Requirement: Stop the core when the phone locks
+The app SHALL stop the core and give back any iOS background time as soon as the
+system reports that its protected data has become unavailable (the device locked)
+while the app is keeping the core running in the background to finish a send
+(app-ui: Finish sends in the background), and SHALL NOT begin that background wait
+while protected data is already unavailable. On iOS the app observes
+`UIApplication.protectedDataWillBecomeUnavailableNotification` and reads
+`UIApplication.isProtectedDataAvailable`; other platforms report protected data as
+always available and never lock. This keeps the core from reading its
+`NSFileProtectionComplete` database while the device is locked, which faults
+(SIGBUS). The app enforces this.
+
+#### Scenario: Lock during a background send
+- **WHEN** Bob sends a message that still shows ⏳, switches away so the core keeps
+  running to finish it, and then locks the phone
+- **THEN** the app stops the core and ends the iOS background time at once, and the
+  message waits for the next time the app opens (unlocked)
+
+#### Scenario: Already locked when backgrounded
+- **WHEN** the app is backgrounded with a message still unsent while the phone is
+  already locked
+- **THEN** the app stops the core at once and does not start the finish-sends wait
+
+#### Scenario: Not locked finishes the send as before
+- **WHEN** Bob sends a ⏳ message and switches away without locking the phone, and
+  the core is connected
+- **THEN** the core keeps running, finishes the send, and the app stops it as the
+  finish-sends-in-background behaviour already specifies
+
+### Requirement: Named group screen
+A named group SHALL use the chat screen, titled with the group's name, showing a
+placeholder title "Unnamed group" until the admin sets a name. The admin's add-member,
+remove-member and rename actions SHALL appear only on the admin's devices, and
+`@everyone` in the mention picker SHALL mean everyone in that group. A closed named
+group SHALL show its history with a banner "This group was closed" and no composer.
+
+#### Scenario: Members see the group's name
+- **WHEN** the admin has named the group "Weekend"
+- **THEN** every member's screen is titled "Weekend"
+
+#### Scenario: Only the admin moderates from the screen
+- **WHEN** Bob, a non-admin member, opens the named group
+- **THEN** he sees no add-member, remove-member or rename action
+
+#### Scenario: Closed group
+- **WHEN** the core marks the "Weekend" group closed
+- **THEN** the screen shows its messages, the banner "This group was closed", and
+  no composer
+
+### Requirement: Compose tray
+The composer SHALL stage picked images and videos together in a compose tray — an
+ordered list of thumbnails with a **+** to add more, one caption field, and one
+Send — before anything is sent. Picking from the Photo or Video attachment entry
+SHALL add the picked item(s) to the tray rather than send them, and the **+** SHALL
+reopen the attachment sheet to add more. On Send the app SHALL send the staged
+items as separate messages in tray order, each through the core's existing image or
+video send path, and SHALL NOT group them into one wire message. The one caption
+(with the same `@` mention picker as a text message) SHALL attach to the **last**
+item in order; the earlier items SHALL send captionless. The tray SHALL replace the
+single-image preview bar, so a single staged item is captioned and sent as before.
+The sticker cutout flow SHALL stay its own single-send flow and SHALL NOT appear in
+the tray. The app enforces this.
+
+#### Scenario: Stage a mixed batch and send
+- **WHEN** Alice adds two photos, taps **+** and adds a video, types the caption
+  "@Bob trip" and taps Send
+- **THEN** the app sends three separate messages in order — the two photos
+  captionless, then the video carrying the caption with the `@Bob` mention
+
+#### Scenario: Single item keeps today's flow
+- **WHEN** Alice stages one photo, types a caption and taps Send
+- **THEN** the app sends one image message with that caption, as it did before the
+  tray
+
+#### Scenario: Remove clears the tray
+- **WHEN** Bob removes the only staged item
+- **THEN** the tray is dismissed and nothing is sent
+
+### Requirement: Video send progress
+The composer SHALL show a processing state for a just-picked video while the native
+plugin normalizes it, and SHALL disable Send until every staged video is ready, so
+the user sees the roughly five-second normalize running rather than an
+apparently-dead UI. Once the staged batch is sent, each message SHALL show the
+normal media sending state until it is accepted. The app enforces this.
+
+#### Scenario: Processing shown while normalizing
+- **WHEN** Alice adds a gallery clip that takes several seconds to normalize
+- **THEN** the tray shows "processing video…" for it and Send is disabled until it
+  is ready
+
+#### Scenario: Send enabled when ready
+- **WHEN** the clip finishes normalizing
+- **THEN** its thumbnail appears in the tray and Send is enabled
+
+### Requirement: Video caption shown in the bubble
+A video message with a caption SHALL show the caption, with its mentions
+highlighted, beneath the video bubble, exactly as an image caption shows beneath an
+image bubble (Image bubble and viewer). A captionless video SHALL show no caption
+line. The app enforces this.
+
+#### Scenario: Caption under the video
+- **WHEN** Bob receives a video captioned "@Bob look" mentioning Bob
+- **THEN** the caption shows under the video bubble with "@Bobby" highlighted on
+  Bob's device
+
+#### Scenario: No caption line when captionless
+- **WHEN** Bob receives a video with no caption
+- **THEN** the bubble shows the video with no caption line
+
+### Requirement: Copy a message
+The app SHALL offer **Copy** in a chat message's long-press sheet when the message
+has text to copy: a text body, or an image with a non-empty caption. Copy
+SHALL put that text on the device clipboard (`Clipboard.setData`) and confirm with
+a "Copied" snackbar, writing the text nowhere else and sending nothing. The app
+SHALL NOT offer Copy on a media-only message, a deleted-message tombstone or an
+unsupported body. Copy SHALL behave the same in the lobby, named groups and DMs.
+The app enforces this.
+
+#### Scenario: Copy a text message
+- **WHEN** the user long-presses a message whose body is the text "meet at 6" and
+  taps Copy
+- **THEN** the clipboard holds "meet at 6" and a "Copied" snackbar is shown
+
+#### Scenario: Copy an image caption
+- **WHEN** the user long-presses an image message captioned "on the roof" and taps
+  Copy
+- **THEN** the clipboard holds "on the roof"
+
+#### Scenario: No Copy without text
+- **WHEN** the user long-presses a media-only message, a tombstone or an
+  unsupported body
+- **THEN** the sheet shows no Copy entry
+
+### Requirement: Forward a message
+The app SHALL offer **Forward** in a text message's long-press sheet. Forward SHALL
+open a picker of the user's other chats — the lobby, named groups and open DMs —
+and SHALL exclude the chat the message is in and any closed group or DM. Choosing a
+chat SHALL send the message's text into it through the normal send path
+(`sendText` for the lobby, `sendMessageIn` otherwise) as a new standalone message,
+carrying neither the original's mentions nor its reply quote, and SHALL confirm
+with a snackbar naming the destination. The app SHALL NOT offer Forward on a
+media-only message in this version (forwarding attachments is a separate change).
+The app enforces this.
+
+#### Scenario: Forward text to another chat
+- **WHEN** the user long-presses a text message "hello" in the lobby, taps Forward
+  and chooses the DM with Bob
+- **THEN** the text "hello" is sent into Bob's DM as a new message and a snackbar
+  names the destination
+
+#### Scenario: The picker excludes the current and closed chats
+- **WHEN** the forward picker opens for a message in the lobby while a DM is closed
+- **THEN** the lobby is not listed and the closed DM is not listed
+
+#### Scenario: Forward drops mentions and the reply quote
+- **WHEN** the user forwards a message that mentions someone and replies to another
+- **THEN** the sent message is plain text with no mention highlight and no reply
+  quote
+
+### Requirement: Vyajena is a share target
+The app SHALL register as an operating-system share target for plain text and
+images so other apps' share sheets list Vyajena. When the user shares such content
+to Vyajena, the app SHALL open the chat picker and, on a chosen chat, compose the
+content there: shared text SHALL be sent as a text message, and a shared image
+SHALL be sent through the normal image send path as a new attachment. The share
+entry point SHALL hand only the raw shared content to the app; all encryption and
+sending SHALL happen in the app through the core, so no key, ciphertext or
+decrypted message crosses the share boundary. If no user is registered on the
+device yet, the app SHALL ignore the share with a brief notice rather than compose.
+On Android the app enforces this; on iOS the share extension target is completed
+with the owner's signing (its own bundle id, provisioning and App Group) before it
+appears.
+
+#### Scenario: Share text from another app
+- **WHEN** another app shares the text "look at this" to Vyajena and the user picks
+  the lobby
+- **THEN** the lobby receives "look at this" as a new text message
+
+#### Scenario: Share a photo from the gallery
+- **WHEN** the gallery shares one photo to Vyajena and the user picks a DM
+- **THEN** the DM receives the photo as a new image message through the normal
+  image send path
+
+#### Scenario: Shared content never carries crypto
+- **WHEN** content is shared to Vyajena
+- **THEN** the share entry point passes only the raw text or image to the app, and
+  the app's own core call does the encryption and sending
+
+#### Scenario: Share before onboarding
+- **WHEN** content is shared to Vyajena but no user is registered on the device
+- **THEN** the app shows a brief notice and does not open the picker or send
+
+### Requirement: Notify for messages that arrive in the background
+The app SHALL post the metadata-only notifications, as a wake would, when a
+message from another user arrives while the app is off the screen (or in the 2
+seconds before it left) in a conversation that is unread and may notify. It
+SHALL NOT post for own messages, muted or closed conversations, or while the app
+is in front. On iOS it SHALL read the summary only while the core runs. The
+client enforces this.
+
+#### Scenario: A message just after leaving the app
+- **WHEN** Bob leaves the app and, before its connection closes, Alice's message
+  arrives in the lobby
+- **THEN** Bob's phone shows "1 new in the lobby"
+
+#### Scenario: While a send finishes in the background
+- **WHEN** Bob's own message is still sending, so the core keeps running in the
+  background, and two messages from Alice arrive in "Work"
+- **THEN** one notification shows "2 new in Work"
+
+#### Scenario: Nothing new
+- **WHEN** a message arrives in the background in a muted conversation, or the
+  user's own message from another device arrives
+- **THEN** no notification is posted
+
+#### Scenario: Back in the app
+- **WHEN** Bob returns to the app and a message arrives
+- **THEN** no notification is posted
+
+### Requirement: A typed invite is accepted
+The invite entry field SHALL accept an invite the user types, not only one pasted.
+The field SHALL NOT auto-capitalize or auto-correct its text, and the core SHALL
+match the `vyajena-invite:` prefix case-insensitively, so a leading capital the
+keyboard inserts (e.g. `Vyajena-invite:`) still parses. The payload after the
+prefix stays case-sensitive (it is base64url). The UI goes through the core (app-ui:
+UI goes through the core).
+
+#### Scenario: Keyboard capitalizes the prefix
+- **WHEN** the user types an invite whose prefix the keyboard capitalized to
+  `Vyajena-invite:` followed by a valid payload
+- **THEN** the app parses it as a valid invite, the same as a pasted
+  `vyajena-invite:` one
+
+#### Scenario: The field does not auto-capitalize
+- **WHEN** the invite field is focused on a fresh install
+- **THEN** it does not auto-capitalize or auto-correct what the user types
+
+### Requirement: Media the server will not store shows an error
+The app SHALL show a clear failed state, with a resend option, on an image or voice
+message the server will not store (its blob store is off or unavailable), rather
+than an endless "sending" state (app-ui: Send an image; message-content: Audio
+messages). The failure comes from
+the core (client-runtime: Media the server will not store fails promptly).
+
+#### Scenario: Server with no blob store
+- **WHEN** the admin's server has no `[blob_store]` configured and Bob sends a
+  voice message
+- **THEN** within a short time the voice message shows a failed state with a reason,
+  not a perpetual hourglass, and Bob can resend it
+
+### Requirement: Create a sticker
+The app SHALL offer a make-a-sticker flow wherever it offers images (the lobby, named
+groups and DMs): pick a photo, run the on-device native cutout through a
+`SegmentationSource`, show a preview of the transparent result over a checkerboard so
+the cutout is visible, and on send hand the RGBA cutout to the core, which encodes
+and sends it as an image. The app SHALL NOT encode, encrypt or upload the sticker
+itself — it goes through the core, like any image. When segmentation finds no subject
+or the platform API is unavailable, the app SHALL tell the user and send nothing. A
+received transparent image SHALL be rendered without an opaque bubble fill so its
+transparency reads. The app enforces going through the core.
+
+#### Scenario: Pick, preview, send
+- **WHEN** Alice picks a photo, sees the cutout preview and taps send in a DM
+- **THEN** the app hands the RGBA cutout to the core, shows the sticker as sending
+  until accepted, and never encodes or uploads it itself
+
+#### Scenario: No subject to cut out
+- **WHEN** Alice picks a photo with no clear subject
+- **THEN** the app tells her no subject was found and sends nothing
+
+#### Scenario: Sticker shows transparent
+- **WHEN** Bob receives a sticker
+- **THEN** the image bubble renders it without an opaque fill so the transparent
+  background reads
+
+### Requirement: Notification detail level
+The app SHALL show one notification detail for every device: the per-conversation
+count and type (Type-aware notification wording) — for example "3 new in Work" or
+"2 new DMs" — and the fixed admin-event phrases, never a sender and never any message
+text. There SHALL be no per-device "Notification detail" level and no Basic/More
+selector; the Profile screen MAY show a short static description of what notifications
+contain, with no control to change it. The app SHALL show the same notification
+content on iOS and Android. The app enforces this.
+
+#### Scenario: Count and type, always
+- **WHEN** Bob installs the app and three messages arrive in the group "Work"
+- **THEN** his phone shows "3 new in Work", naming no sender — there is no generic
+  "New message" level to fall back to
+
+#### Scenario: No detail selector in settings
+- **WHEN** Bob opens Profile and looks at "Notification detail"
+- **THEN** he sees a description of what notifications show and no Basic/More control
+  to change it
+
+#### Scenario: Same on both platforms
+- **WHEN** Bob has an iPhone and an Android phone and the same two DMs and one "Work"
+  message are unread
+- **THEN** both show the same count + type content (e.g. "2 new DMs, 1 new in Work"),
+  neither naming a sender
+
+### Requirement: Type-aware notification wording
+The app SHALL, while "Notification detail" is More (Notification detail level), word
+a local notification by the conversation type from the core's summary
+(local-notifications: The device builds the notification locally): a DM, a named
+group (named in the text), the lobby, or an admin-event (a fixed phrase); at Basic it
+SHALL show only "New message". The app SHALL NOT show a sender, message body, caption
+or any decrypted content in a notification at either level. The app enforces this.
+
+#### Scenario: Group named, DM not
+- **WHEN** Bob (at More) has unread messages in the group "Work" and in a DM
+- **THEN** the group notification reads "3 new in Work" and the DM notification "2
+  new messages", neither showing a sender or any message text
+
+### Requirement: A notification opens its conversation
+The app SHALL, when the user taps a notification, open the conversation it is for
+(by `group_id`), starting the core and catching up as on any open (app-ui:
+Foreground and background), and SHALL clear that conversation's notification once it
+is on screen. An admin-event notification SHALL open the relevant screen (the chat
+list, or the affected conversation if it still exists). The app enforces this.
+
+#### Scenario: Tap opens the group
+- **WHEN** Bob taps "3 new in Work"
+- **THEN** the app opens the "Work" chat, the core catches up, and the "Work"
+  notification is cleared
+
+### Requirement: Reply with a voice message
+The composer SHALL keep the microphone available while a reply is pending, so a
+user can answer a message with a voice note. The mic SHALL show whenever the text
+field is empty, whether or not a reply is pending; typing text SHALL still swap the
+mic for Send (a text reply), unchanged. When the user records while a reply is
+pending, the app SHALL send the voice message answering that message (message-
+content: Voice replies) and SHALL clear the reply bar, exactly as a text reply
+does. The UI goes through the core (app-ui: UI goes through the core).
+
+#### Scenario: Mic stays while replying
+- **WHEN** Bob swipes to reply to Alice's message and the text field is empty
+- **THEN** the composer still shows the mic (not only Send), and the reply bar
+  stays visible
+
+#### Scenario: Send a voice reply
+- **WHEN** Bob records and sends a voice message with that reply pending
+- **THEN** the app calls the core to send a voice message answering Alice's, and
+  the reply bar clears
+
+#### Scenario: Typing still means a text reply
+- **WHEN** Bob types text while a reply is pending
+- **THEN** the composer shows Send (not the mic), and sending makes a text reply as
+  before
+
+### Requirement: Media reply preview
+A reply that answers a media message SHALL render a media-appropriate preview —
+rather than a text quote or the "needs a newer app version" placeholder — in both
+the composer's reply bar and the sent/received message bubble. A voice original
+SHALL show a mic glyph and the clip's duration; a picture original SHALL show a
+thumbnail (its ThumbHash blur) with its caption if any; a text original SHALL show
+the quoted text, as before. The preview SHALL render from the reply's
+`original_kind` and the media fields it carries (message-content: Reply quote
+describes the original's kind), so it shows correctly even when this device does
+not hold the original.
+
+#### Scenario: Reply bar previews the voice original
+- **WHEN** Bob swipes to reply to Alice's voice message
+- **THEN** the reply bar shows a mic glyph with the duration and "Voice message",
+  not empty text and not the placeholder
+
+#### Scenario: Bubble previews the voice original without holding it
+- **WHEN** Carol opens the chat and sees Bob's reply to Alice's voice message, but
+  Carol's device does not have Alice's original
+- **THEN** the reply quote in the bubble shows a mic glyph and the duration, not the
+  "needs a newer version" placeholder
+
+#### Scenario: Picture reply shows a thumbnail
+- **WHEN** Carol sees Bob's reply to Alice's photo and does not hold Alice's
+  original
+- **THEN** the reply quote shows a thumbnail of the photo (its ThumbHash blur),
+  not the "needs a newer version" placeholder
+
+#### Scenario: A known media kind never looks unsupported
+- **WHEN** a reply quote's text is empty but its `original_kind` is audio or image
+- **THEN** the bubble shows the voice or picture preview, not the "needs a newer
+  version" placeholder
+
+### Requirement: Your devices
+The app SHALL let a user view their own devices and revoke any device other than
+the one in use. A "Your devices" entry in the Profile tab's Settings opens a
+screen that lists the caller's own devices, taking `core.members()` and keeping
+only those whose `MemberDevice.user` equals `core.user.value` (username and
+serverId). Each device SHALL be shown by a short hex id; the device whose id
+equals `core.deviceId()` SHALL be marked "This device". Every device except the
+one in use SHALL offer a Revoke action that, after a confirmation, calls
+`core.revokeDevice(hex)` (the `Devices.RevokeDevice` RPC) and reloads the list; a
+failure SHALL be shown in a snack bar. The client SHALL never render a Revoke
+action for the device in use, so the user can never revoke their last device from
+the app.
+
+#### Scenario: Lists own devices and marks the current one
+- **WHEN** Alice opens Your devices and `core.members()` returns two devices of
+  hers (one with the id `core.deviceId()` returns) alongside Bob's device
+- **THEN** only Alice's two devices are listed, each by a short hex id, and the
+  one matching `core.deviceId()` is marked "This device"
+
+#### Scenario: Revoke another device calls the core and refreshes
+- **WHEN** Alice confirms Revoke on her other device
+- **THEN** the app calls `core.revokeDevice` with that device's hex id and
+  reloads the list from `core.members()`
+
+#### Scenario: The device in use offers no revoke
+- **WHEN** Alice looks at the device marked "This device"
+- **THEN** it has no Revoke action, so she cannot remove the device she is using
+
+### Requirement: Send a video
+The composer SHALL let the user send a video by recording one (H.264/MP4, bounded to
+30 seconds at capture) or picking one from the gallery, and SHALL show a 30-second
+trim slider for an over-limit gallery clip rather than rejecting it. The app SHALL
+pass the clip through the native normalize plugin and then to the core, and SHALL NOT
+encrypt or upload it itself. While the blob uploads the app SHALL show the video as
+sending. Video SHALL be offered in the lobby, named groups and DMs. The app enforces
+going through the core.
+
+#### Scenario: Record and send
+- **WHEN** Bob records a clip and taps send
+- **THEN** the app captures H.264/MP4 ≤ 30 s, normalizes it, hands it to the core, and
+  shows it as sending until accepted
+
+#### Scenario: Pick, trim, send
+- **WHEN** Alice picks a 90-second gallery clip
+- **THEN** the app shows a 30-second trim slider and sends the trimmed, normalized clip
+
+### Requirement: Video bubble and player
+A video message SHALL show as a bubble at the clip's aspect ratio
+(`width`/`height`), first the first-frame ThumbHash blur with a play overlay and the
+duration, then the clip once downloaded. The clip SHALL download on tap (no
+auto-download), and playback SHALL open a full-screen player; one video SHALL play at
+a time. When the core reports the video expired the bubble SHALL show "Video expired"
+and download nothing. A message this device sent SHALL offer resend in its long-press
+menu. The app enforces this.
+
+#### Scenario: Blur then play
+- **WHEN** Bob receives a video
+- **THEN** the bubble shows the ThumbHash blur at the right aspect ratio with a play
+  overlay and the duration; tapping it downloads and plays the clip full-screen
+
+#### Scenario: Expired video
+- **WHEN** Bob opens a video whose blob the server has deleted
+- **THEN** the bubble shows "Video expired" and downloads nothing
 

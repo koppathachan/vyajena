@@ -6,23 +6,21 @@ TBD - created by archiving change core-wire-protocol. Update Purpose after archi
 ### Requirement: Inner content format
 The plaintext of every MLS application message SHALL be a serialized
 `vyajena.v1.Content` message: a client send time and exactly one of `Text`,
-`GroupSettings`, `Profile`, `Image` or `Audio`. Only the Rust core SHALL serialize
-or parse it; the server SHALL never see it.
+`GroupSettings`, `Profile`, `Image`, `Audio` (change `audio-messages`) or `Video`.
+Only the Rust core SHALL serialize or parse it; the server SHALL never see it. The
+`Content` oneof field numbers SHALL be coordinated across the pending media and
+delete changes so no two bodies share a number.
 
 #### Scenario: Text message
 - **WHEN** a user sends "hello"
 - **THEN** the Rust core encrypts a `Content` with a `Text` body of "hello" and
   its send time
 
-#### Scenario: Image message
-- **WHEN** a user sends a photo
-- **THEN** the Rust core encrypts a `Content` with an `Image` body carrying the
-  blob id, the blob key, the dimensions and the ThumbHash
-
-#### Scenario: Audio message
-- **WHEN** a user sends a voice message
-- **THEN** the Rust core encrypts a `Content` with an `Audio` body carrying the
-  blob id, the blob key, the size, the duration and the waveform
+#### Scenario: Video message
+- **WHEN** a user sends a short video
+- **THEN** the Rust core encrypts a `Content` with a `Video` body carrying the blob
+  id, the blob key, the size, the duration, the dimensions and a first-frame
+  ThumbHash
 
 #### Scenario: Unknown body type
 - **WHEN** a client decrypts a `Content` with a body type it does not know
@@ -47,21 +45,33 @@ previews" rule still holds.
   preview is fetched or stored
 
 ### Requirement: Group settings travel encrypted
-The group name and settings SHALL be sent as a `GroupSettings` body, and only
-messages from admin devices SHALL change them. Clients SHALL ignore
-`GroupSettings` from non-admin devices. After merging a commit that adds devices,
-each admin device SHALL re-send the current `GroupSettings` if a name is set, so
-devices added later learn it.
+A group name SHALL be sent as a `GroupSettings` body, and only messages from an
+admin device SHALL change it. Clients SHALL ignore `GroupSettings` from a
+non-admin device. For the system lobby, clients SHALL ignore `GroupSettings.name`
+entirely and SHALL always show the fixed name "lobby"; the admin's device SHALL
+send no `GroupSettings` for the lobby (multi-group: The system lobby). For a named
+group, the name SHALL travel as a `GroupSettings` from an admin device, the same
+way the main group's name did, and after merging a commit that adds devices each
+admin device SHALL re-send the current `GroupSettings` of that group if a name is
+set, so devices added later learn it.
 
 #### Scenario: Non-admin rename
 - **WHEN** a client receives `GroupSettings` from a non-admin device
 - **THEN** it ignores the change
 
-#### Scenario: Tablet joins after the rename
-- **WHEN** the admin renamed the group to "Home chat" and later Bob's tablet is
-  added by a `COMMIT`
-- **THEN** the admin's phone re-sends `GroupSettings` "Home chat" and the tablet
-  shows "Home chat" as the title
+#### Scenario: Lobby name is fixed
+- **WHEN** a client receives a `GroupSettings` with a name for the system lobby
+- **THEN** it keeps showing the lobby as "lobby" and shows no rename notice
+
+#### Scenario: Named group renamed
+- **WHEN** the admin sends `GroupSettings` "Weekend" to a named group
+- **THEN** its members show "Weekend" as the group's title
+
+#### Scenario: Device added to a named group learns its name
+- **WHEN** the admin named a group "Weekend" and later Bob's tablet is added to it
+  by a `COMMIT`
+- **THEN** the admin's phone re-sends that group's `GroupSettings` "Weekend" and
+  the tablet shows "Weekend" as the title
 
 ### Requirement: User-owned profiles
 A user SHALL be able to set their display name and a short "about" text by
@@ -208,4 +218,130 @@ message". The client and the server enforce this.
 - **WHEN** Alice mentions Bob while Bob's phone has no open stream
 - **THEN** the server queues one `APPLICATION` envelope and sends Bob's phone one
   wake ping with the text "New message", the same as for a plain message
+
+### Requirement: Pet identity travels in the profile
+A user SHALL carry their pet's identity — species, name, birth time, and, once it
+has died, a death marker (its cause) — in their `Profile` body, so one pet follows
+the user across their devices. Clients SHALL apply pet identity only to the user
+whose device sent it, exactly as they do display name and about, and SHALL treat
+the fields as optional so an older client ignores them. The pet's live activity
+state is **not** carried here; only its identity and death are. The client enforces
+this.
+
+#### Scenario: Alice's pet syncs to her other device
+- **WHEN** Alice picks "Noodle" the axolotl on her phone, which sends a `Profile`
+  with the pet species and name set
+- **THEN** her tablet applies it and shows "Noodle" without prompting a second pick
+
+#### Scenario: Death syncs and reopens the choice
+- **WHEN** Alice's phone marks the pet dead by overfeeding and sends a `Profile`
+  with the death marker set
+- **THEN** her tablet shows the same death and the pick-a-pet screen
+
+#### Scenario: Older client ignores pet fields
+- **WHEN** a member on an app that predates this change receives Alice's `Profile`
+  carrying pet fields
+- **THEN** that client still shows "Ali (alice)" and drops the unknown pet fields
+
+### Requirement: Pet identity merges, never replaces
+A client SHALL apply a received `Profile`'s pet fields to the stored pet identity
+of the sending user by merging: a `Profile` that carries no pet fields (one from
+an older client, or a display-name edit) SHALL leave the stored identity
+untouched, and death SHALL be expressed only by the death marker, never by the
+absence of fields. A carried identity SHALL replace the stored one only when it is
+newer (a later birth time, or the same birth time with a death marker the stored
+one lacks), so a delayed older `Profile` cannot revive or overwrite the pet. A pet
+is alive when it has no death time or its birth time is later than its death time.
+A device sending a `Profile` SHALL include the user's current pet identity. The
+client enforces this.
+
+#### Scenario: An older client's profile edit keeps the pet
+- **WHEN** Alice's old tablet, which knows no pet fields, sends a `Profile` that
+  changes only her display name, and her phone then receives it
+- **THEN** the phone still shows "Noodle" the axolotl alive, with the new display name
+
+#### Scenario: A delayed older pick cannot overwrite a newer one
+- **WHEN** Alice's tablet receives the `Profile` that picked "Pip" after she
+  re-picked "Noodle" (a later birth time)
+- **THEN** the tablet keeps "Noodle"
+
+#### Scenario: A re-pick after death revives
+- **WHEN** Alice's pet "Pip" died (death marker) and she picks "Noodle", a `Profile`
+  with a later birth time and no death time
+- **THEN** her devices show "Noodle" alive
+
+### Requirement: Video caption and mentions
+A `Video.caption` SHALL be optional UTF-8 limited like a text message, and its
+`caption_mentions` SHALL follow the same `Mention` rules as `Text.mentions`
+(Mentions): each a user id or `everyone` over a valid, non-overlapping UTF-8 byte
+range of the caption. The sending client SHALL refuse an over-limit caption or an
+invalid span; a receiving client SHALL drop an invalid span and still show the
+caption. A message SHALL count as mentioning a user from its `caption_mentions`,
+never from the caption text, and never for the sender's own messages. Both fields
+are optional, so a client that predates them sends and reads a captionless video as
+before (an unknown field is ignored). The client enforces this.
+
+#### Scenario: Caption mentions Bob
+- **WHEN** Alice captions a video "@Bob look" with a `Mention` of `bob`
+- **THEN** Bob's core reports the video message as mentioning him
+
+#### Scenario: Bad caption span dropped
+- **WHEN** a video arrives with a caption "hi" and a `Mention` over bytes 1..9
+- **THEN** the core drops that mention and shows the caption "hi"
+
+#### Scenario: Older client ignores the caption fields
+- **WHEN** a video with a `caption` arrives at a client that predates the field
+- **THEN** that client ignores the unknown field and still plays the clip
+
+### Requirement: Voice replies
+A voice message SHALL be able to answer another message. The `Audio` body SHALL
+carry an optional `reply_to` of the same `ReplyTo` shape a text reply uses
+(message-content: Replies), set when the voice message answers another message and
+unset otherwise. The reply lives inside the encrypted `Content`; the server never
+sees it and stores no history. A client that predates the field SHALL decode the
+body as a plain `Audio` (the unknown field is ignored) and SHALL play the voice
+message with no quote, never the "needs a newer app version" placeholder. The core
+builds the `reply_to` from the answered message exactly as it does for a text
+reply. Text and image replies are unchanged.
+
+#### Scenario: Bob answers with a voice note
+- **WHEN** Bob records a voice message while a reply to Alice's message is pending
+- **THEN** the core sends an `Audio` body whose `reply_to` names Alice's message
+  (its `sender`, `msg_id`, quote and original kind), and the recipients show the
+  voice message as answering Alice's
+
+#### Scenario: Old app receives a voice reply
+- **WHEN** a device whose app predates `Audio.reply_to` receives a voice reply
+- **THEN** it plays the voice message and shows no quote, and shows no "needs a
+  newer version" placeholder
+
+### Requirement: Reply quote describes the original's kind
+A `ReplyTo` SHALL carry the kind of the message it answers (`original_kind`: text,
+image, audio, or **video**) and enough to preview any **media** original without
+holding it: for a voice original its length (`original_duration_ms`), and for a
+picture original its ThumbHash (`original_thumbhash`). A **video** original is a
+known media kind: the core SHALL set `original_kind = ORIGINAL_KIND_VIDEO` with an
+empty text `quote`, and a receiver SHALL render it as a video preview (a video glyph
+and "Video") rather than treating the empty quote as an unknown body. A known media
+kind SHALL never fall back to the "needs a newer app version" placeholder; that
+placeholder is only for a body whose kind the client does not know. An older sender
+leaves `ORIGINAL_KIND_UNSPECIFIED`, and a receiver that predates
+`ORIGINAL_KIND_VIDEO` reads that unknown value as a text quote, exactly as it
+already treats any kind it does not know. All of this is client-side content inside
+the encrypted `Content`.
+
+#### Scenario: Replying to a video
+- **WHEN** Alice replies to Bob's video message (which is followed in the chat by a
+  text message)
+- **THEN** the `ReplyTo` carries `original_kind = ORIGINAL_KIND_VIDEO` with an empty
+  text quote and names Bob's video by its `(sender, msg_id)`, and every recipient
+  shows the reply quoting the video with a video glyph and "Video" — never the text
+  that follows it and never the "needs a newer version" placeholder — whether or not
+  it holds Bob's clip
+
+#### Scenario: Video reply reaches an older app
+- **WHEN** a reply with `original_kind = ORIGINAL_KIND_VIDEO` reaches a device whose
+  app predates that value
+- **THEN** it reads the kind as `ORIGINAL_KIND_UNSPECIFIED` and renders the empty
+  quote as a text quote, without failing
 

@@ -17,12 +17,16 @@ as for the group's envelopes. The server enforces this.
 A device SHALL upload a blob with `Blobs.UploadBlob`, naming the `group_id`, a
 client-generated 16-byte `blob_id` and the ciphertext. The server SHALL accept it
 only from a current member device of `group_id` (`PERMISSION_DENIED` otherwise),
-SHALL reject ciphertext over `protocol::blob_store::MAX_BLOB_BYTES` with
-`INVALID_ARGUMENT` and store nothing, and SHALL answer with the blob's
-`expires_at` (upload time + `protocol::blob_store::BLOB_TTL`). Upload SHALL be
-idempotent on `blob_id`: a re-upload of identical bytes SHALL return the same
-`expires_at`, and an upload of different bytes under a live `blob_id` SHALL be
-rejected with `ALREADY_EXISTS`. The server enforces this.
+SHALL reject ciphertext over the server's configured maximum blob size with
+`INVALID_ARGUMENT` and store nothing, and SHALL answer with the blob's `expires_at`
+(upload time + `protocol::blob_store::BLOB_TTL`). The configured maximum SHALL be
+read from the server's config at startup and clamped to `[the image cap,
+protocol::video::MAX_VIDEO_BYTES]` (video-messages: Config-driven limit); it is one
+cap for every blob, because the server sees only ciphertext bytes and cannot tell a
+video blob from an image blob. Upload SHALL be idempotent on `blob_id`: a re-upload
+of identical bytes SHALL return the same `expires_at`, and an upload of different
+bytes under a live `blob_id` SHALL be rejected with `ALREADY_EXISTS`. The server
+enforces this.
 
 #### Scenario: Member uploads a blob
 - **WHEN** Bob, a member of the group, uploads a 1.5 MB ciphertext with a fresh
@@ -37,8 +41,9 @@ rejected with `ALREADY_EXISTS`. The server enforces this.
 - **WHEN** Bob re-uploads the identical ciphertext under the same `blob_id`
 - **THEN** the server stores no second copy and returns the same `expires_at`
 
-#### Scenario: Over the size cap
-- **WHEN** a device uploads ciphertext larger than `MAX_BLOB_BYTES`
+#### Scenario: Over the configured cap
+- **WHEN** a device uploads ciphertext larger than the server's configured maximum
+  blob size
 - **THEN** the server rejects it with `INVALID_ARGUMENT` and stores nothing
 
 ### Requirement: Download
@@ -108,3 +113,70 @@ storage. The server enforces this.
 - **WHEN** the server runs with no blob-store backend configured
 - **THEN** `Blobs.UploadBlob` and `Blobs.DownloadBlob` return `UNAVAILABLE` and
   text messaging works normally
+
+### Requirement: Delete a blob
+A device SHALL purge a stored blob with `Blobs.DeleteBlob`, naming the `group_id` and
+`blob_id`. The server SHALL authorise it with the same authority as the message
+delete (message-deletion: Who may delete): an admin device of the `group_id` in the
+lobby or a named group, or the device that uploaded the blob in a DM. The server
+SHALL record the uploading device per blob so a DM purge can be authorised, and SHALL
+reject an unauthorised call with `PERMISSION_DENIED`, purging nothing. The server
+SHALL hold one copy per `blob_id`, SHALL delete it, and SHALL answer `NOT_FOUND` for
+it thereafter. A `DeleteBlob` for an expired, already-deleted or unknown blob SHALL
+succeed as a no-op. The server enforces this.
+
+#### Scenario: Admin purges a group blob
+- **WHEN** the admin deletes a media message in a named group and the client calls
+  `Blobs.DeleteBlob` for its `blob_id`
+- **THEN** the server removes the blob, and a later `Blobs.DownloadBlob` answers
+  `NOT_FOUND`
+
+#### Scenario: Uploader purges a DM blob
+- **WHEN** Alice deletes a media message she sent in her DM with Bob and her client
+  calls `Blobs.DeleteBlob`
+- **THEN** the server removes the one stored copy
+
+#### Scenario: Unauthorised purge refused
+- **WHEN** a non-admin device calls `Blobs.DeleteBlob` for a blob in a named group
+- **THEN** the server rejects it with `PERMISSION_DENIED` and keeps the blob
+
+#### Scenario: Purge of an absent blob
+- **WHEN** `Blobs.DeleteBlob` names a blob that has already expired
+- **THEN** the call succeeds and removes nothing
+
+### Requirement: Upload limits
+The server SHALL bound uploads beyond the size of one blob. It SHALL refuse an
+upload of a new blob with `RESOURCE_EXHAUSTED`, and store nothing, when the live
+blobs would then exceed `protocol::blob_store::MAX_BLOB_STORE_BYTES`, when the
+uploading device already uploaded `MAX_UPLOADS_PER_DEVICE_PER_HOUR` new blobs in
+the last hour, or when `MAX_CONCURRENT_UPLOADS` uploads are already in progress.
+A re-upload of identical bytes (idempotent retry) SHALL NOT count against the
+total or the rate. The server SHALL refuse a request larger than the service's
+decode cap before buffering it: `MAX_BLOB_BYTES` plus 1 KiB for `Blobs`. The
+server enforces this; a client retries `RESOURCE_EXHAUSTED` later.
+
+#### Scenario: Store full
+- **WHEN** the live blobs total `MAX_BLOB_STORE_BYTES` and Bob uploads one more
+- **THEN** the server rejects it with `RESOURCE_EXHAUSTED` and stores nothing,
+  and uploads work again once blobs expire
+
+#### Scenario: Too many uploads from one device
+- **WHEN** Bob's device has uploaded `MAX_UPLOADS_PER_DEVICE_PER_HOUR` new blobs
+  in the last hour and uploads another
+- **THEN** the server rejects it with `RESOURCE_EXHAUSTED`; Alice's device is not
+  limited by Bob's count
+
+#### Scenario: Retry does not count
+- **WHEN** Bob re-uploads identical ciphertext under the same `blob_id` while his
+  device is at the hourly limit
+- **THEN** the server returns the same `expires_at`
+
+#### Scenario: Too many uploads at once
+- **WHEN** `MAX_CONCURRENT_UPLOADS` uploads are in progress and another arrives
+- **THEN** the server rejects it with `RESOURCE_EXHAUSTED`
+
+#### Scenario: Request far over the cap
+- **WHEN** a device sends an `UploadBlob` request of 5 MiB
+- **THEN** the server refuses it at decode time, before the handler runs, and
+  stores nothing
+
