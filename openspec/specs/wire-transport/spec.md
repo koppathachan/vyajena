@@ -41,7 +41,7 @@ the server's challenge nonce with its device auth key, over the context string
 connection. The nonce SHALL be 32 random bytes, single-use, and valid for 60
 seconds after it is issued. The TLS exporter value SHALL be the 32-byte TLS 1.3
 exporter output with label `EXPORTER-vyajena2-auth-v1` and an empty context.
-Tokens SHALL expire after at most 1 hour. The server SHALL answer `Authenticate` from
+Tokens SHALL expire after at most 6 hours. The server SHALL answer `Authenticate` from
 a revoked device with `PERMISSION_DENIED`, and only after its signature checks
 out, so no one without the device's auth key learns whether it is revoked.
 
@@ -68,6 +68,11 @@ out, so no one without the device's auth key learns whether it is revoked.
 - **WHEN** a client calls an authenticated RPC without a token or with an expired
   one
 - **THEN** the server rejects the call with `UNAUTHENTICATED`
+
+#### Scenario: Token lifetime
+- **WHEN** Alice's device authenticates
+- **THEN** the expiry the server returns is six hours after its issue time, never
+  later
 
 #### Scenario: Revoked device authenticates
 - **WHEN** the admin removed Bob and Bob's phone returns a valid signature over a
@@ -99,19 +104,46 @@ status `ABORTED` when a new one opens.
 
 ### Requirement: Heartbeats
 While a `Connect` stream is idle the client SHALL send a heartbeat at least every
-25 seconds, and the server SHALL reply to each. The server SHALL close a stream that has
-received nothing for 90 seconds.
+25 seconds, and the server SHALL reply to each. The server SHALL close a stream that
+has received nothing for 90 seconds.
+
+In addition, the server SHALL keep each `Connect` connection alive with HTTP/2
+keepalive PINGs: it SHALL send a keepalive PING on an otherwise-idle connection at
+least every `HTTP2_KEEPALIVE_INTERVAL` (30 seconds) and SHALL close a connection
+whose keepalive PING is unanswered within `HTTP2_KEEPALIVE_TIMEOUT` (20 seconds),
+then treat the device as offline. A conforming client's HTTP/2 layer answers these
+PINGs automatically, with no application involvement. This detects a dead or
+half-open connection within about `HTTP2_KEEPALIVE_INTERVAL + HTTP2_KEEPALIVE_TIMEOUT`
+— so an offline device's wake push fires promptly rather than waiting out the
+90-second heartbeat-idle close, which remains as a backstop. `HTTP2_KEEPALIVE_INTERVAL`
+and `HTTP2_KEEPALIVE_TIMEOUT` are operator-tunable.
 
 #### Scenario: Silent client
 - **WHEN** the server receives no frame on a stream for 90 seconds
 - **THEN** the server closes the stream and treats the device as offline
 
+#### Scenario: Half-open connection detected by keepalive
+- **WHEN** a device's `Connect` connection becomes half-open (the app is frozen or
+  the network drops) so it answers no HTTP/2 keepalive PING
+- **THEN** the server closes the connection within about
+  `HTTP2_KEEPALIVE_INTERVAL + HTTP2_KEEPALIVE_TIMEOUT`, treats the device as offline,
+  and a wake push fires for any pending notifiable message — without waiting the full
+  90-second heartbeat-idle timeout
+
+#### Scenario: Live but quiet client is not reaped
+- **WHEN** a device holds an open `Connect` stream but sends no application frames
+- **THEN** its HTTP/2 layer answers the server's keepalive PINGs, so the connection
+  stays open and the device keeps receiving on its stream
+
 ### Requirement: Size limits
 The ciphertext of an `APPLICATION` envelope SHALL NOT exceed 65,536 bytes.
 Handshake envelopes (`COMMIT` and `PROPOSAL`) SHALL NOT exceed 262,144 bytes,
-encoded as sent; for a `COMMIT` this includes the Welcome it carries. The client SHALL refuse to send an envelope over its limit, and the server
-SHALL reject one with `TOO_LARGE`. The server SHALL advertise both limits in
-`GetServerInfo`.
+encoded as sent; for a `COMMIT` this includes the Welcome it carries. The client
+SHALL refuse to send an envelope over its limit, and the server SHALL reject one
+with `TOO_LARGE`. The server SHALL advertise both limits in `GetServerInfo`, and
+SHALL also advertise there, in `ServerInfo.Limits.max_video_blob_bytes`, its
+configured maximum blob size, so clients enforce the video size limit client-side
+(video-messages: Config-driven limit).
 
 #### Scenario: Oversized application message
 - **WHEN** the server receives an `APPLICATION` envelope whose ciphertext is 65,537
@@ -127,15 +159,21 @@ SHALL reject one with `TOO_LARGE`. The server SHALL advertise both limits in
 - **WHEN** encrypting a message would produce more than 65,536 bytes of ciphertext
 - **THEN** the Rust core returns an error to the UI and sends nothing
 
+#### Scenario: Video size advertised
+- **WHEN** a client calls `GetServerInfo`
+- **THEN** `ServerInfo.Limits` carries `max_video_blob_bytes`, and the client refuses
+  a video whose encrypted blob would exceed it
+
 ### Requirement: Protocol version negotiation
 `Devices.GetServerInfo` SHALL return the server id, the supported protocol
-versions, the size limits and the server's external sender public key. The server SHALL
-support protocol versions 1 and 2, which behave the same on the stream; a server
-that lists version 2 knows `Dms` (direct-messages). The
-first frame a client sends on `Connect` SHALL state its protocol version, and the
-Server SHALL close the stream with `FAILED_PRECONDITION` if it does not support that
-version. A version 2 client SHALL connect with version 2 when the server lists it,
-else with version 1, and SHALL offer DMs only when the server lists version 2.
+versions, the size limits and the server's external sender public key. The server
+SHALL support protocol versions 1, 2 and 3, which behave the same on the stream; a
+server that lists version 2 knows `Dms` (direct-messages), and one that lists
+version 3 also knows named groups (multi-group). The first frame a client sends on
+`Connect` SHALL state its protocol version, and the server SHALL close the stream
+with `FAILED_PRECONDITION` if it does not support that version. A client SHALL
+connect with the highest version it and the server share, and SHALL offer named
+groups only when the server lists version 3 and DMs only when it lists version 2.
 
 #### Scenario: Unsupported client version
 - **WHEN** a client opens `Connect` with a protocol version the server does not support
@@ -143,13 +181,14 @@ else with version 1, and SHALL offer DMs only when the server lists version 2.
   supported versions
 
 #### Scenario: Old app on the new server
-- **WHEN** a 1.0.0 app opens `Connect` with version 1
-- **THEN** the server accepts it and the app works in the main group as before
+- **WHEN** a version 1 or version 2 app opens `Connect` with its version
+- **THEN** the server accepts it and the app works in the lobby and DMs as before,
+  without named groups
 
 #### Scenario: New app on an old server
-- **WHEN** a version 2 app connects to a server whose `GetServerInfo` lists only
-  version 1
-- **THEN** the app connects with version 1 and shows no "Message" action
+- **WHEN** a version 3 app connects to a server whose `GetServerInfo` lists only
+  versions 1 and 2
+- **THEN** the app connects with version 2 and shows no "Create group" action
 
 ### Requirement: Session resume
 The server SHALL authenticate `Messaging.Connect` from the session token in the
