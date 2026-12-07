@@ -22,8 +22,9 @@ vyajena-tui --data-dir <dir> [--invite <invite-file>]
 - `--data-dir` (required): where the core keeps its database and a **0600 key
   file** (`<dir>/keys`). This is an explicit opt-in to a key file; the TUI never
   invents a key location.
-- `--invite` (first run only): an invite payload file to register this device
-  from. Omit once the device is registered.
+- `--invite` (first run only): an invite file to register this device from,
+  either the base64url text the server logs / an admin shares or raw payload
+  bytes. Omit once the device is registered.
 
 The UI: a chat list on the left (lobby, named groups, DMs), a conversation pane,
 a composer, and a status line.

@@ -57,7 +57,9 @@ recommended option):
   `wait`/`expect` on the event stream so a script can block until a message
   arrives and assert on it. Its integration tests (`bot/tests/`) drive two or more
   bots through the in-process server and are the first real multi-client E2E
-  harness.
+  harness. Invites are written and read in the base64url **text** form the server
+  logs and an admin pastes; `register` accepts either that text or the raw payload
+  bytes, so the same invite the app shares works at the CLI.
 - **`tui/` — a terminal chat client.** A ratatui full-screen client: a chat list
   (lobby, named groups, DMs), a scrollable conversation pane, a text composer, a
   connection-status line, and the admin/onboarding commands needed to get into a

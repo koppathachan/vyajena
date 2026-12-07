@@ -124,7 +124,7 @@ impl Runner {
         match cmd {
             "open" => self.open(arg).await,
             "register" => {
-                let bytes = read_file(arg)?;
+                let bytes = crate::resolve_invite(read_file(arg)?);
                 let user = self.driver()?.register(&bytes).await?;
                 println!("registered {user}");
                 Ok(())
@@ -175,8 +175,11 @@ impl Runner {
                     return Err(CmdError::Usage("invite <username> <out-file>"));
                 }
                 let info = self.driver()?.create_invite(username).await?;
-                std::fs::write(path, &info.payload).map_err(io_err(path))?;
-                println!("invited {username} ({} bytes)", info.payload.len());
+                // Write the shareable base64url text form (what the server logs
+                // and an admin pastes); `register` accepts text or raw bytes.
+                let text = client::identity::payload::to_text(&info.payload);
+                std::fs::write(path, &text).map_err(io_err(path))?;
+                println!("invited {username}");
                 Ok(())
             }
             "add-user" => {

@@ -33,14 +33,14 @@ chat that `send`/`history`/`members` act on is the lobby until an `open-dm` /
 
 ```
 open <data-dir>                 open a device (keys in a 0600 file under <data-dir>/keys)
-register <invite-file>          register this device from an invite payload
+register <invite-file>          register this device from an invite (base64url text or raw bytes)
 link-request <out-file>         write this device's link request
 approve-link <req-file> <out>   (identity device) approve a link, write the approval
 complete-link <approval-file>   finish linking on the new device
 start | stop                    run / stop the engine
 whoami                          print user id, device id, admin flag
 
-invite <username> <out-file>    (admin) create an invite, write its payload
+invite <username> <out-file>    (admin) create an invite, write it as base64url text
 add-user <user@server>          (admin) add a user to the lobby
 remove-user <user@server>       (admin) remove a user
 create-group                    (admin) create the lobby group (first run)

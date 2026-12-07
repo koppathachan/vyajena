@@ -93,15 +93,19 @@ Each test starts a `TestServer` from `client/tests/support` and drives one or mo
   crossterm input and the `EventStream`; run returned `Action`s against the
   `Client`; redraw each frame. Onboarding/admin commands enough to register from an
   invite and start.
-- [ ] 6.2 Manual-run verification against a throwaway server (design D7): start a
+- [x] 6.2 Manual-run verification against a throwaway server (design D7): start a
   server with a throwaway `--config` under the git-ignored dir, register the TUI
   from its bootstrap invite, and with a bot in the same lobby confirm the TUI shows
   a bot message live and a bot `expect`s the TUI's reply. Record the result here.
-  **Not yet run** — the implementing session had no interactive terminal. The
-  live-receive and send paths are covered by the reducer tests (task 5.3, which
-  feed `App` the same core events the runtime forwards) and by the bot's
-  message/DM round-trips on the same core (tasks 4.4–4.5); this task remains for a
-  hands-on confirmation in a real terminal.
+  **Done (2026-12-07, hands-on in a real terminal).** A throwaway `server` ran on
+  `127.0.0.1:8444` from an isolated target against a git-ignored data dir; an admin
+  bot (`akhil@chat`) created the lobby, invited `tui`, and waited. `vyajena-tui`
+  registered from the shared base64url **text** invite the admin wrote, connected,
+  and showed the lobby. The operator typed `hello from the tui` and submitted:
+  the admin bot received it (`message: hello from the tui`) and replied; the TUI
+  appended `akhil: Hi tui! …` to the conversation pane live (chat list went to
+  `lobby (1)`). This run also exercised the text-invite acceptance added to the
+  "registers from an invite" requirement.
 
 ## 7. Docs and wrap-up
 
@@ -112,5 +116,5 @@ Each test starts a `TestServer` from `client/tests/support` and drives one or mo
   --all-targets -- -D warnings` clean; `cargo fmt -p bot -p tui -- --check` clean;
   `cargo test -p bot -p tui` green (18 bot + 4 TUI reducer tests);
   `openspec validate native-clients --strict` passes. (Clippy/fmt run on the two
-  new crates, the only changed code; the whole workspace still builds.) Every task
-  ticked except 6.2 (hands-on terminal run — see its note).
+  new crates, the only changed code; the whole workspace still builds.) All tasks
+  ticked, including 6.2 (hands-on terminal run, done 2026-12-07 — see its note).

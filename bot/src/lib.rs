@@ -147,6 +147,20 @@ pub fn parse_user(text: &str) -> Result<UserId, DriverError> {
 /// How long a `wait` blocks by default.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
 
+/// Resolves an invite read from a file to the raw `InvitePayload` bytes
+/// [`client::Client::register`] expects, accepting either form: the base64url
+/// **text** an admin shares / the server logs, or the raw payload bytes the bot
+/// writes. Tries text first (the human-shareable form); falls back to raw.
+pub fn resolve_invite(raw: Vec<u8>) -> Vec<u8> {
+    if let Ok(text) = std::str::from_utf8(&raw)
+        && let Ok(bytes) = client::identity::payload::from_text(text)
+        && client::identity::Invite::decode(&bytes).is_ok()
+    {
+        return bytes;
+    }
+    raw
+}
+
 /// A single bot device: a [`client::Client`] and its drained event log.
 pub struct Driver {
     client: Client,

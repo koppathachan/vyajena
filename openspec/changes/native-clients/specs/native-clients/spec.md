@@ -40,13 +40,22 @@ The bot SHALL register a first device from an invite payload
 (`Client::register`), and SHALL link an additional device of the same user with
 `Client::link_request` on the new device, `Client::approve_link` on the identity
 device, and `Client::complete_link` on the new device. The admin bot creates the
-invite with `Client::create_invite` and shares its `InviteInfo.payload`.
+invite with `Client::create_invite` and shares its `InviteInfo.payload`. A client
+SHALL write and accept the invite in the base64url **text** form the server logs
+and an admin pastes, and `register` SHALL accept either that text form or the raw
+payload bytes.
 
 #### Scenario: Admin invites and Bob registers
 - **WHEN** the admin bot runs `invite bob` and Bob's bot runs `register` with that
   payload
 - **THEN** Bob's device is registered as `bob@chat` and `whoami` reports it is not
   the admin
+
+#### Scenario: Register accepts the shareable text invite
+- **WHEN** a client is given an invite in the base64url text form the server logs
+  or an admin shares
+- **THEN** `register` decodes it to the same `InvitePayload` as the raw bytes and
+  registers the device, and a raw-bytes invite still registers unchanged
 
 #### Scenario: A second device links to an existing user
 - **WHEN** Bob's first bot `approve-link`s the request printed by Bob's second bot,

@@ -55,6 +55,19 @@ fn parse_args() -> Result<Args> {
     })
 }
 
+/// Resolves an invite file to the raw `InvitePayload` bytes `register` expects,
+/// accepting either the base64url text form (what the server logs / an admin
+/// shares) or raw payload bytes.
+fn resolve_invite(raw: Vec<u8>) -> Vec<u8> {
+    if let Ok(text) = std::str::from_utf8(&raw)
+        && let Ok(bytes) = client::identity::payload::from_text(text)
+        && client::identity::Invite::decode(&bytes).is_ok()
+    {
+        return bytes;
+    }
+    raw
+}
+
 /// Opens the core with a 0600 key file under the data directory (native-clients:
 /// an explicit key file, never silently).
 async fn open_client(data_dir: &std::path::Path) -> Result<(Client, EventStream)> {
@@ -86,8 +99,11 @@ async fn main() -> Result<()> {
         let invite = args
             .invite
             .context("this device is not registered — pass --invite <file>")?;
-        let payload = std::fs::read(&invite)
+        let raw = std::fs::read(&invite)
             .with_context(|| format!("reading the invite {}", invite.display()))?;
+        // Accept either the base64url text form (what the server logs / an admin
+        // shares) or raw payload bytes.
+        let payload = resolve_invite(raw);
         let user = client.register(&payload).await.context("registering")?;
         eprintln!("registered as {user}");
     }
