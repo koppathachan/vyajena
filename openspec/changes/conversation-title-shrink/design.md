@@ -35,6 +35,19 @@
 - The ~11 px floor and ~44 char cap are tuning values from the demo; the normative
   rule is the behaviour, not the exact numbers.
 
+### D1a. Three-line title *(owner, 2026-12-07 — supersedes the two-line part of D1)*
+
+- Reason: in use, two lines still truncated long group / DM names with an ellipsis
+  too readily; the owner asked for the title to **wrap to at most three lines**
+  before ellipsising.
+- The title now wraps to **at most three lines** (was two). The readable-floor shrink
+  and the cap-and-ellipsise behaviour are unchanged in kind.
+- The length cap was raised to ~66 characters (from ~44) — ~3 lines' worth at ~22
+  chars/line — so the cap does not trim a name before the third line is used. Still a
+  tuning value, not normative; the normative rule is the three-line wrap.
+- Everything else in D1 (shrink to a readable floor, body-font fallback, cap +
+  ellipsise past the cap) stands.
+
 ### D2. Drop the members / presence subtitle
 
 - The app bar shows the title and **no** members/presence subtitle. Member and device

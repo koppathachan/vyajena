@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/core/core_service.dart';
+import 'package:vyajena/profile/profile_screen.dart';
 
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
@@ -27,6 +28,45 @@ void main() {
     await tap(tester, find.text('Save'));
     expect(core.calls, contains('setProfile'));
     expect(core.args['setProfile'], (displayName: 'Ali', about: null));
+  });
+
+  // spec: app-ui/profile-and-members
+  testWidgets('saving the pushed (non-embedded) profile confirms with a '
+      'SnackBar, then pops', (tester) async {
+    tall(tester);
+    final core = FakeCoreService(storedUser: alice);
+    await core.open(); // populate core.user, as app startup would
+    // The pushed profile screen (Routes.profile / desktop rail), not the
+    // embedded Profile tab — the path that used to pop with no confirmation.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ProfileScreen(core: core),
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tap(tester, find.text('open'));
+    await settle(tester);
+
+    await tester.enterText(find.byKey(const Key('displayName')), 'Ali');
+    expect(find.text('Profile saved'), findsNothing);
+
+    await tap(tester, find.text('Save'));
+    expect(core.calls, contains('setProfile'));
+    // A confirmation toast shows, and the screen pops back.
+    expect(find.text('Profile saved'), findsOneWidget);
+    expect(find.byType(ProfileScreen), findsNothing);
   });
 
   // spec: app-ui/profile-and-members

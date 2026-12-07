@@ -1131,15 +1131,17 @@ class ChatMenu extends StatelessWidget {
 }
 
 /// The longest name the conversation title shows; a longer one is cut here and
-/// ends in an ellipsis (app-shell: Conversation screen).
-const titleMaxChars = 44;
+/// ends in an ellipsis (app-shell: Conversation screen). Sized for the title's
+/// up-to-three-line wrap (~22 chars/line) so a long name fills three lines
+/// before the cap trims it.
+const titleMaxChars = 66;
 
 /// The smallest the conversation title shrinks to: below this it stops
 /// shrinking and ellipsises instead.
 const titleFloorSize = 11.0;
 
-/// The conversation's title: [name] (capped at [titleMaxChars]) on at most two
-/// lines, in the app bar's own title style, shrunk one pixel at a time — but
+/// The conversation's title: [name] (capped at [titleMaxChars]) on at most
+/// three lines, in the app bar's own title style, shrunk one pixel at a time — but
 /// never below [titleFloorSize] — until it fits. When the (wide) heading font
 /// cannot fit even at the floor, the narrower body font is tried the same way,
 /// so a name within the cap is shown whole; only past both does it ellipsise.
@@ -1167,7 +1169,7 @@ class ShrinkingTitle extends StatelessWidget {
             ),
             textDirection: direction,
             textScaler: scaler,
-            maxLines: 2,
+            maxLines: 3,
           )..layout(maxWidth: box.maxWidth);
           final ok = !painter.didExceedMaxLines;
           painter.dispose();
@@ -1205,7 +1207,7 @@ class ShrinkingTitle extends StatelessWidget {
         return Text(
           capped,
           key: const Key('conversation-title'),
-          maxLines: 2,
+          maxLines: 3,
           overflow: TextOverflow.ellipsis,
           style: style.copyWith(height: 1.1),
         );
