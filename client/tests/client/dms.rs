@@ -332,10 +332,18 @@ async fn bobs_new_tablet_joins_the_dm_with_no_one_tapping() {
         wait_text(&mut tablet, "hello tablet").await.chat,
         tablets_chat
     );
-    // History from before it joined is not there (no history for new
-    // devices).
+    // The live message sent after it joined is in the tablet's DM chat. (Earlier
+    // history is backfilled by device-history-sync, best-effort and not blocking
+    // the join; that path is covered end to end in
+    // `client/tests/client/device_history_sync.rs`.)
     let history = tablet.client.history_in(tablets_chat, 10).check("history");
-    assert_eq!(history.len(), 1);
+    assert!(
+        history
+            .iter()
+            .any(|m| m.body == MessageBody::Text("hello tablet".to_owned())),
+        "{:?}",
+        history.iter().map(|m| &m.body).collect::<Vec<_>>()
+    );
 }
 
 /// Deletes the device's OpenMLS private keys (keeping the storage-key check), so
