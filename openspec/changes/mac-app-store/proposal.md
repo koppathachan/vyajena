@@ -1,10 +1,28 @@
+> **DEFERRED — DESIGN RECORD. Do not implement from this change.**
+> The owner decided on **2026-12-07** NOT to pursue the Mac App Store for now and
+> to keep the existing **notarized Developer ID `.dmg`** as the macOS
+> distribution, made downloadable via a **GitHub release** (plus a link on the
+> site). Rationale: vyajena is **invite-only**, so the App Store's
+> discoverability / auto-update / universal-purchase upside is ~nil, and MAS's App
+> Sandbox + second review queue + separate-identity container + MAS provisioning
+> aren't worth it. This change is kept as the full MAS design so the analysis is
+> not lost and stays reviewable (`openspec validate --strict` passes); promote it
+> to a build-ready change only on fresh owner approval. The resolved owner
+> decisions are recorded under "Owner decisions" below. The **next step** for the
+> chosen path — packaging the `.dmg` into a GitHub release — is a separate
+> follow-up that needs its own owner go before anything is published; it is NOT in
+> this change.
+
 ## Why
 
 The macOS client (`desktop-macos`) ships today as a **direct, Developer ID
 signed, notarized `.dmg` with no App Sandbox** — decision D5 of that change,
 chosen deliberately so the login-Keychain permission dialog stays stable across
-rebuilds. The owner now wants the macOS app in the **Mac App Store** and reports
-it is functionally ready.
+rebuilds. The owner explored putting the macOS app in the **Mac App Store** (it
+is functionally ready) and then, weighing the cost against an invite-only app's
+needs, **deferred it** (2026-12-07) in favour of the `.dmg`-via-GitHub-release
+path. This change captures what a MAS move would have required, so the decision
+is informed and the work is ready if MAS is ever revisited.
 
 The Mac App Store is a *different distribution path*, not a packaging tweak. It
 **requires the App Sandbox**, a specific entitlement set, an App Store Connect
@@ -14,48 +32,52 @@ Apple notarization). This directly contradicts the `desktop-macos` requirement
 "the app MUST NOT run under the App Sandbox in v1", so it is a **material change
 to D5** and needs its own owner-approved change.
 
-This change is **spec + exploration only**. It does **not** implement the MAS
-build/upload pipeline and does **no** store-submission or server operations. It
-captures the MAS requirements, analyses the sandbox impacts on the two macOS
-host dependencies (login Keychain, `~/Library/Application Support/<bundle-id>/core`),
-and **flags four owner decisions** (below) rather than guessing them.
+This change is **spec + exploration only** and now **deferred**. It does **not**
+implement the MAS build/upload pipeline and does **no** store-submission or server
+operations. It captures the MAS requirements, analyses the sandbox impacts on the
+two macOS host dependencies (login Keychain, `~/Library/Application Support/<bundle-id>/core`),
+and records the four owner decisions (below), resolved 2026-12-07 as "defer MAS".
 
 No `.proto` files change. No server, relay, mobile-app or core behaviour changes.
 The only code eventually touched (in a *later* implementation change, once the
 owner decides) is `app/macos` entitlements/signing config and the packaging
 script — none of it in this change.
 
-## Open decisions (owner-owed — this change does NOT resolve them)
+## Owner decisions (resolved 2026-12-07)
 
-- **(a) Scope — MAS instead of, or in addition to, the direct `.dmg`.** Keep both
-  distributions (sandboxed MAS build + non-sandboxed Developer ID `.dmg`), or
-  move to MAS only? They are *separate installs* with separate Keychain/data
-  containers (see (d)), so "in addition to" means two parallel identities per
-  user, not one app with two download buttons.
-- **(b) App Sandbox + exact entitlements.** Recommended minimal set:
-  `com.apple.security.app-sandbox` + `com.apple.security.network.client`
-  (outbound gRPC/relay stream). No incoming-connection, file-access, camera or
-  microphone entitlements (desktop has no outbound video/capture). Owner to
-  confirm whether an explicit `com.apple.security.keychain-access-groups` is
-  wanted (not needed for the app's own default group — to be confirmed by a
-  spike, not assumed).
-- **(c) App Store Connect record / bundle id / provisioning.** Reuse the iOS
-  bundle id `com.purplechaamba.vyajena` (one App Store Connect record, possible
-  universal purchase) or a distinct macOS bundle id? Either way MAS needs: an App
-  Store Connect app record, a Mac App Store provisioning profile, the existing
-  *Apple Distribution* cert (team `XMVHK3YASX` already has it) plus a *Mac
-  Installer Distribution* cert, and a signed `.pkg`.
-- **(d) Sandbox feature impacts on keys + data.** The app keeps keys in the login
-  Keychain (`OsKeychain`) and data under `~/Library/Application Support/<bundle-id>/core`
-  via the `vyajena/platform` channel. Under the sandbox both are *redirected into
-  the app container* and keep working **within the MAS build**, but a MAS install
-  cannot see a `.dmg` build's Keychain items or data — so a user moving from the
-  `.dmg` to MAS re-joins as a **new device** (no in-place migration). Owner must
-  accept this, and a spike must confirm the sandboxed Keychain roundtrip before
-  any implementation.
+- **(a) Scope — DEFERRED.** MAS is **not pursued now**. macOS distribution stays
+  the notarized Developer ID `.dmg`, published via a **GitHub release** (+ a link
+  on the site). The "in addition to" option (two installs = two parallel
+  identities per user, see (d)) was a reason against, not for, a second channel.
+- **(b) App Sandbox + entitlements — recorded, not built.** If MAS is ever
+  revisited, the intended minimal set is `com.apple.security.app-sandbox` +
+  `com.apple.security.network.client` (outbound gRPC/relay stream) and nothing
+  else — no incoming-connection, file-access, camera or microphone. Whether an
+  explicit `com.apple.security.keychain-access-groups` is needed is left to the
+  pre-implementation spike (not needed for the app's own default group). Not built.
+- **(c) Bundle id — RESOLVED.** If/when MAS is revisited, reuse the iOS bundle id
+  `com.purplechaamba.vyajena` for the App Store Connect record (one record,
+  possible universal purchase). The record, the MAS provisioning profile, and the
+  *Mac Installer Distribution* cert (the team already has *Apple Distribution*)
+  are provisioning follow-ups, created only then.
+- **(d) Sandbox feature impacts — HELD (moot while deferred).** The analysis
+  stands: under the sandbox the login Keychain (`OsKeychain`) and the core data
+  dir redirect into the app container and keep working within a MAS build, but a
+  MAS install cannot see a `.dmg` build's keys or data (separate container +
+  access group), so moving between them re-joins as a **new device**. This
+  install-isolation and the sandboxed-Keychain spike only matter if MAS is
+  revisited; held until then.
 
 ## What Changes
 
+**Deferred:** the spec deltas below are a design record of what a MAS move would
+change. While deferred, nothing is applied — the shipped `desktop-macos`
+distribution (notarized `.dmg`, no sandbox) stays as-is, which is the chosen path.
+
+- **Chosen path (not specced here):** keep the notarized Developer ID `.dmg` and
+  publish it via a **GitHub release** (+ a site link). Packaging the `.dmg` into a
+  GitHub release is the **next step** — a separate, owner-gated follow-up; nothing
+  is published without the owner's go.
 - **Amend `desktop-macos` D5 (distribution).** Re-scope the existing
   "Signed, notarized distribution" requirement so its **no-App-Sandbox** clause
   applies to the **direct `.dmg`** path only, and add a **Mac App Store
