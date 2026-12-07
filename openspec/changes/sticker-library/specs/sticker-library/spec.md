@@ -46,7 +46,8 @@ render a re-sent sticker as a normal transparent image. The client enforces this
 The sticker library SHALL stay on the device: the core SHALL NOT upload it to the
 server or sync it to the user's other devices, so a newly linked device starts with
 an empty library, and a sticker SHALL leave the device only by a user action — sending
-it into a conversation (an ordinary `Image`) or exporting it through the OS. Saving a
+it into a conversation (an ordinary `Image`), or, in a future change, exporting it
+through the OS. Saving a
 received sticker SHALL copy its bytes into the library so the saved copy survives the
 source message's expiry or deletion, with the privacy consequence that a sender cannot
 withdraw a copy a receiver has already saved. The client enforces this.

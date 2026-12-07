@@ -56,20 +56,23 @@ any message already sent. The app enforces going through the core.
 - **WHEN** Alice drags a sticker to the front of the list
 - **THEN** the app asks the core to reorder and the tray shows it first afterwards
 
-### Requirement: Import or export a sticker
+### Requirement: Import a sticker
 The app SHALL let the user import a single image from the phone (the OS photo/file
 picker) into the library — as-is or run through the on-device cutout (sticker-library:
-Saved sticker library) — and export a saved sticker out through the OS share sheet
-(and save-to-Photos), both through `StickerLibraryScope.of(context)` and the platform,
-never the wire. Export SHALL hand the platform a sticker file and SHALL NOT send a
-message; importing a malformed or oversized image SHALL be reported and save nothing.
-The app enforces going through the core and the OS, not the wire.
+Saved sticker library) — through `StickerLibraryScope.of(context)` and the platform,
+never the wire. Importing a malformed or oversized image SHALL be reported and save
+nothing. The app enforces going through the core and the OS, not the wire.
+
+Export (handing a saved sticker to the OS share sheet / save-to-Photos) is **deferred
+to a future change**: it needs a new `share_plus` platform dependency, and the owner
+chose to ship this change import-only (owner, 2026-12-07; see `design.md` D4). No
+export affordance appears in this change.
 
 #### Scenario: Import an image as a sticker
 - **WHEN** Alice imports a photo from her gallery and chooses to cut it out
 - **THEN** the app runs the on-device cutout and asks the core to save the result to
   her library
 
-#### Scenario: Export a sticker
-- **WHEN** Bob taps "Share" on a saved sticker
-- **THEN** the app hands the sticker file to the OS share sheet and sends no message
+#### Scenario: Import a malformed image
+- **WHEN** Alice imports an image the core cannot use
+- **THEN** the app reports it and saves nothing

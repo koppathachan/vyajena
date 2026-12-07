@@ -54,19 +54,28 @@ the existing id (so re-saving the same sticker does not pile up duplicates, OD3)
 - **Import:** the OS photo/file picker yields an image; it enters the library either
   as-is (OD3) or through the same on-device `SegmentationSource` cutout, then D3's
   save. No server, no wire.
-- **Export:** hand a saved sticker's bytes to the **OS share sheet** (and
-  save-to-Photos). The platform owns where it goes; the app shares a file, never a
-  message. A sticker shared *into a vyajena conversation* is just D2 (send).
+- **Export:** **deferred to a future change (owner, 2026-12-07).** The plan was to
+  hand a saved sticker's bytes to the **OS share sheet** (and save-to-Photos) — the
+  platform owns where it goes; the app shares a file, never a message. That needs a new
+  `share_plus` platform dependency (a new supply-chain surface), so rather than add a
+  dependency for a share-out nicety, the owner chose to **ship this change import-only**
+  and revisit export (with `share_plus`) separately. Nothing on the wire changes either
+  way. (A sticker shared *into a vyajena conversation* is just D2 (send), which ships.)
 
 ## D5. The seam and the fake, mirroring the existing scopes
 
 A `StickerLibrary` abstraction offered by a `StickerLibraryScope` inherited widget
-(mirroring `PicturePickerScope`/`VideoScope`/`SegmenterScope`): `list()`,
-`save(bytes|cutout)`, `send(id, conversation)`, `delete(id)`, `reorder(...)`,
-`import()`, `export(id)`. A `FakeStickerLibrary` in `app/test/support/` holds an
-in-memory list so no widget test touches the core or the OS. The composer, the
-manage screen and the save affordances read `StickerLibraryScope.of(context)` and
-never call the bridge directly — the capture/send flow does not bypass the seam.
+(mirroring `PicturePickerScope`/`VideoScope`/`SegmenterScope`): `list()`, `image(id)`,
+`saveCutout(cutout)`, `saveReceived(messageId)`, `saveImported(bytes)`,
+`send(id, {chatId})`, `delete(id)`, `reorder(ids)`. Import is these save methods fed by
+the OS picker (and, optionally, the on-device cutout) from the manage screen — not a
+seam method of its own; export has no seam method, since it is deferred (D4). The real
+`CoreStickerLibrary` maps the core's `SavedStickerView` to the domain `SavedSticker`
+and the core's save errors to `StickerSaveException`. A `FakeStickerLibrary` in
+`app/test/support/` holds an in-memory list so no widget test touches the core or the
+OS. The composer, the manage screen and the save affordances read
+`StickerLibraryScope.of(context)` and never call the bridge directly — the
+capture/send flow does not bypass the seam.
 
 ## D6. No proto, server or core-crypto change
 
@@ -92,7 +101,7 @@ flowchart TD
   imp["OS photo/file picker"] -->|import, optional cutout| store
   store -->|tray: tap a sticker| send["send_saved_sticker\n(no re-encode)"]
   send -->|existing Image blob path| wire["Image body → relay → server"]
-  store -->|export| os["OS share sheet / Photos"]
+  store -. "export (deferred: needs share_plus)" .-> os["OS share sheet / Photos"]
   store -->|manage| mng["list · delete · reorder"]
 ```
 

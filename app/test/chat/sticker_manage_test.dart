@@ -1,4 +1,4 @@
-// app-ui: Manage your stickers, Import or export a sticker (sticker-library).
+// app-ui: Manage your stickers, Import a sticker (sticker-library).
 // The "Your stickers" management screen, driven through a FakeStickerLibrary in
 // a StickerLibraryScope: list, delete, reorder, empty state, full-library
 // message, and import from the picker (as-is or through the on-device cutout).
@@ -90,7 +90,7 @@ void main() {
     expect(find.text(fullLibraryText), findsOneWidget);
   });
 
-  // spec: app-ui/import-or-export-a-sticker
+  // spec: app-ui/import-a-sticker
   testWidgets('import through the cutout saves the cutout result', (
     tester,
   ) async {
@@ -112,7 +112,7 @@ void main() {
     expect(find.text(stickerImportedText), findsOneWidget);
   });
 
-  // spec: app-ui/import-or-export-a-sticker
+  // spec: app-ui/import-a-sticker
   testWidgets('import as-is saves the image without the cutout', (
     tester,
   ) async {
@@ -159,7 +159,7 @@ void main() {
     expect(lib.stickers.map((s) => s.id), [first, second]);
   });
 
-  // spec: app-ui/import-or-export-a-sticker
+  // spec: app-ui/import-a-sticker
   testWidgets('a malformed image is reported and saves nothing', (
     tester,
   ) async {

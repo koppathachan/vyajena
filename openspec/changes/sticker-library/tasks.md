@@ -62,12 +62,11 @@
       `saved_stickers`/`saved_sticker_image`/`delete_saved_sticker`/
       `reorder_saved_stickers`/`send_saved_sticker_in`; `SavedStickerView` DTO;
       regen clean; 1 bridge test green)
-- [ ] 4.2 Export/import native glue only where the OS share sheet / save-to-Photos and
-      the file/photo picker need it (reuse the existing image picker for import); no
-      new segmentation code (reuse `photo-sticker`'s)
-      — import reuses the existing image picker (no new native code); **export via the
-      OS share sheet needs a `share_plus` dependency (new supply-chain surface) — held
-      for owner approval before adding**
+- [x] 4.2 Import native glue: reuse the existing image picker for import (no new native
+      code), no new segmentation code (reuse `photo-sticker`'s). **Export is out of
+      scope for this change** — the OS share sheet needs a `share_plus` dependency (a new
+      supply-chain surface), and the owner chose to ship import-only (owner, 2026-12-07);
+      export is deferred to a future change (see `design.md` D4, `proposal.md`)
 
 ## 5. App — the seam and the fake
 
@@ -84,7 +83,7 @@
       `// spec: sticker-library/saved-sticker-library`
       (`app/test/chat/sticker_library_test.dart`, 5 tests green; `flutter analyze` clean)
 
-## 6. App — save, reuse, manage, import/export
+## 6. App — save, reuse, manage, import
 
 - [x] 6.1 Save: "Add to my stickers" on the `photo-sticker` cutout preview, and
       "Save to my stickers" on a received image bubble (long-press), both through
@@ -102,19 +101,20 @@
       `// spec: app-ui/manage-your-stickers`
       (`StickerManageScreen`: `ReorderableListView` + delete + empty state + `sticker-full`
       banner; reached via the tray's Manage button)
-- [~] 6.4 Import/export: import an image from the OS picker into the library (as-is or
-      through the cutout, OD3); export a saved sticker through the OS share sheet /
-      save-to-Photos; widget tests `// spec: app-ui/import-or-export-a-sticker`
-      — IMPORT done (manage screen `import-sticker` → cutout/as-is choice → picker →
-      `saveCutout`/`saveImported`, full/bad/no-subject reported); **EXPORT still deferred
-      — the OS share sheet needs a `share_plus` dependency, held for owner approval**
+- [x] 6.4 Import: import an image from the OS picker into the library (as-is or
+      through the cutout, OD3); widget tests `// spec: app-ui/import-a-sticker`
+      (manage screen `import-sticker` → cutout/as-is choice → picker →
+      `saveCutout`/`saveImported`, full/bad/no-subject reported). **Export is out of
+      scope for this change** — deferred to a future change (owner shipped import-only,
+      2026-12-07; `share_plus` dependency not added); the app-ui spec delta was trimmed
+      to "Import a sticker" with the reason in `design.md` D4
 
 ## 7. Docs and check
 
 - [x] 7.1 `docs/architecture-decisions.md`: extend the "Photo stickers" section with
-      the device-local library (core store, send-without-re-encode, import/export via
-      the OS, no sync in MVP), and record the OD1–OD4 outcomes in "Open decisions"
-      (added "A device-local sticker library" subsection + an OD1–OD4 Open-decisions entry)
+      the device-local library (core store, send-without-re-encode, import via the OS,
+      export deferred, no sync in MVP), and record the OD1–OD4 outcomes in "Open
+      decisions" (added "A device-local sticker library" subsection + an OD1–OD4 entry)
 - [x] 7.2 `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D
       warnings`, `cargo fmt --check`, `buf lint`, `cd app && flutter analyze`,
       `flutter test`, and `openspec validate sticker-library --strict`

@@ -33,11 +33,12 @@ the existing image blob path.
   wherever images are (the lobby, named groups and DMs).
 - **Manage.** A management screen lists the saved stickers (most-recent first),
   with delete and reorder.
-- **Import / export (single stickers).** Import an image from the phone (the OS
+- **Import (single stickers).** Import an image from the phone (the OS
   photo/file picker) into the library — optionally run through the same on-device
-  cutout; export/share a saved sticker out through the **OS share sheet** (and
-  save-to-Photos). Both are user-initiated and go through the platform, never the
-  wire.
+  cutout. User-initiated, through the platform, never the wire. **Export/share a
+  saved sticker out through the OS share sheet (and save-to-Photos) is deferred to a
+  future change** (owner, 2026-12-07): it needs a new `share_plus` platform
+  dependency, so this change ships import-only.
 - **No proto, server or core-crypto change.** A saved sticker reuses the existing
   `Image` body and `Blobs` RPCs; the only new core surface is the device-local
   store and a "send an already-encoded sticker" entry that skips the encode step.
@@ -81,14 +82,15 @@ the existing image blob path.
 ### New Capabilities
 
 - `sticker-library`: a device-local store of saved stickers, saving a sticker into
-  it, reusing one without re-encoding, and importing/exporting single stickers — all
-  on the device, a sticker staying an ordinary transparent `Image`.
+  it, reusing one without re-encoding, and importing single stickers — all
+  on the device, a sticker staying an ordinary transparent `Image`. (Export through
+  the OS is deferred to a future change; see "Import (single stickers)" above.)
 
 ### Modified Capabilities
 
 - `app-ui`: save a sticker (from the cutout preview and from a received image), a
   composer **sticker tray** to send a saved one, a **manage-your-stickers** screen,
-  and **import/export** a single sticker through the OS.
+  and **import** a single sticker through the OS (export deferred to a future change).
 - `client-runtime`: a device-local **saved-sticker store** in the core, and sending
   a saved sticker through the unchanged blob/send order **without re-encoding**; the
   encode pipeline and blob crypto are unchanged and keys stay in the core.

@@ -1,4 +1,4 @@
-// app-ui: Send a saved sticker, Manage your stickers, Import or export a sticker
+// app-ui: Send a saved sticker, Manage your stickers, Import a sticker
 // (sticker-library). The saved-sticker tray (reuse) and the "Your stickers"
 // management screen, both driven through [StickerLibraryScope.of] so a widget
 // test runs on a fake and never touches the core or the OS. A saved sticker is
@@ -162,7 +162,7 @@ class _StickerTray extends StatelessWidget {
 
 /// The "Your stickers" management screen: list the saved stickers (most-recent
 /// first), delete and reorder them, and import one from the phone — all through
-/// [StickerLibraryScope.of] (app-ui: Manage your stickers, Import or export a
+/// [StickerLibraryScope.of] (app-ui: Manage your stickers, Import a
 /// sticker). Deleting removes a sticker from the library only; messages already
 /// sent are untouched (the core keeps no link back).
 class StickerManageScreen extends StatefulWidget {
@@ -214,7 +214,7 @@ class _StickerManageScreenState extends State<StickerManageScreen> {
 
   /// Import a photo as a sticker: pick one, optionally run the on-device cutout,
   /// then ask the core to save it. A full library or an unusable image is
-  /// reported and nothing is saved (app-ui: Import or export a sticker).
+  /// reported and nothing is saved (app-ui: Import a sticker).
   Future<void> _import() async {
     if (_importing) return;
     final messenger = ScaffoldMessenger.of(context);

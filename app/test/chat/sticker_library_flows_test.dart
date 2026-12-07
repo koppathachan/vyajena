@@ -1,4 +1,4 @@
-// app-ui: Save a sticker, Send a saved sticker, Import or export a sticker
+// app-ui: Save a sticker, Send a saved sticker, Import a sticker
 // (sticker-library). The app flows over the real CoreStickerLibrary seam backed
 // by the fake core, so no test touches the real core or the OS: save a cutout
 // from the preview, save a received image, and send a saved sticker from the
