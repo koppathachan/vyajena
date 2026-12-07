@@ -23,6 +23,5 @@ pub const MAX_STICKER_LIBRARY_BYTES: u64 = 64 * 1024 * 1024;
 /// sticker `count` and total stored `bytes` (Saved sticker library — the cap).
 /// The core refuses a save that would exceed either the count or the byte cap.
 pub const fn library_has_room(count: usize, bytes: u64, new_bytes: u64) -> bool {
-    count < MAX_SAVED_STICKERS
-        && bytes.saturating_add(new_bytes) <= MAX_STICKER_LIBRARY_BYTES
+    count < MAX_SAVED_STICKERS && bytes.saturating_add(new_bytes) <= MAX_STICKER_LIBRARY_BYTES
 }

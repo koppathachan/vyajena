@@ -543,11 +543,7 @@ impl Core {
     /// Sends saved sticker `id` into chat `chat_id` as an ordinary image, reusing
     /// its stored bytes with no re-encode (sticker-library: A saved sticker is
     /// still an ordinary image); returns the new message's local id.
-    pub async fn send_saved_sticker_in(
-        &self,
-        chat_id: i64,
-        id: i64,
-    ) -> Result<i64, CoreError> {
+    pub async fn send_saved_sticker_in(&self, chat_id: i64, id: i64) -> Result<i64, CoreError> {
         Ok(forward(self.client.send_saved_sticker_in(ChatId(chat_id), id).await)?.0)
     }
 

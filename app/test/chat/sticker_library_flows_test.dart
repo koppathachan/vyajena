@@ -1,0 +1,137 @@
+// app-ui: Save a sticker, Send a saved sticker, Import or export a sticker
+// (sticker-library). The app flows over the real CoreStickerLibrary seam backed
+// by the fake core, so no test touches the real core or the OS: save a cutout
+// from the preview, save a received image, and send a saved sticker from the
+// composer tray.
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vyajena/chat/sticker_screens.dart';
+import 'package:vyajena/core/core_service.dart';
+
+import '../support/app.dart';
+import '../support/fake_core_service.dart';
+import '../support/fake_sticker.dart';
+
+final attach = find.byKey(const Key('attach-image'));
+final stickerItem = find.byKey(const Key('attach-sticker'));
+final savedStickerItem = find.byKey(const Key('attach-saved-sticker'));
+final saveCutout = find.byKey(const Key('save-cutout-sticker'));
+
+FakeCoreService group() => FakeCoreService(storedUser: bob)
+  ..memberDevices = const [
+    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: bob, device: '03'),
+  ];
+
+/// Seeds the fake core's library with [count] saved stickers.
+void seedLibrary(FakeCoreService core, int count) {
+  for (var i = 0; i < count; i++) {
+    core.savedLibrary.add((
+      id: i + 1,
+      width: 8,
+      height: 8,
+      webp: Uint8List.fromList(const [1, 2, 3, 4]),
+    ));
+  }
+}
+
+void main() {
+  // spec: app-ui/save-a-sticker
+  testWidgets('Add to my stickers saves the cutout through the core', (
+    tester,
+  ) async {
+    final core = group();
+    final picker = FakePicker(FakeCoreService.blurPng);
+    await openAppWithStickers(tester, core, picker, FakeSegmenter());
+
+    await tap(tester, attach);
+    await tap(tester, stickerItem);
+    expect(find.byKey(const Key('sticker-preview-bar')), findsOneWidget);
+
+    await tap(tester, saveCutout);
+    // The app asked the core to save it and confirmed; the cutout stays in the
+    // preview so it can still be sent.
+    expect(core.calls, contains('saveStickerCutout'));
+    expect(core.savedLibrary, hasLength(1));
+    expect(find.text(savedStickerText), findsOneWidget);
+    expect(find.byKey(const Key('sticker-preview-bar')), findsOneWidget);
+  });
+
+  // spec: app-ui/save-a-sticker
+  testWidgets('a full library tells the user and saves nothing', (
+    tester,
+  ) async {
+    final core = group();
+    // Fill the library so the next save reports full.
+    seedLibrary(core, 1);
+    core.fails['saveStickerCutout'] = const CoreError(
+      kind: CoreErrorKind.stickerLibraryFull,
+      message: 'full',
+    );
+    final picker = FakePicker(FakeCoreService.blurPng);
+    await openAppWithStickers(tester, core, picker, FakeSegmenter());
+
+    await tap(tester, attach);
+    await tap(tester, stickerItem);
+    await tap(tester, saveCutout);
+
+    expect(find.text(fullLibraryText), findsOneWidget);
+    // Nothing new was stored (the seed stays, the save threw before adding).
+    expect(core.savedLibrary, hasLength(1));
+  });
+
+  // spec: app-ui/save-a-sticker
+  testWidgets('long-press a received image saves it to the library', (
+    tester,
+  ) async {
+    final core = group();
+    await openApp(tester, core);
+    core.receiveSticker(akhil);
+    await settle(tester);
+
+    await tester.longPress(find.byKey(const Key('image-bubble')));
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('save-sticker')));
+
+    expect(core.calls, contains('saveStickerFromMessage'));
+    expect(core.savedLibrary, hasLength(1));
+    expect(find.text('Saved to your stickers'), findsOneWidget);
+  });
+
+  // spec: app-ui/send-a-saved-sticker
+  testWidgets('tap a saved sticker in the tray to send it', (tester) async {
+    final core = group();
+    seedLibrary(core, 1);
+    final picker = FakePicker(FakeCoreService.blurPng);
+    await openAppWithStickers(tester, core, picker, FakeSegmenter());
+
+    await tap(tester, attach);
+    await tap(tester, savedStickerItem);
+    expect(find.byKey(const Key('sticker-tray')), findsOneWidget);
+
+    await tap(tester, find.byKey(const Key('tray-sticker-1')));
+    // The app sent it through send_saved_sticker as an ordinary image.
+    expect(core.calls, contains('sendSavedSticker'));
+    expect(
+      core.messages.any((m) => m.body is ChatBody_Image && m.outgoing),
+      isTrue,
+    );
+  });
+
+  // spec: app-ui/send-a-saved-sticker
+  testWidgets('an empty tray points the user to make or save one', (
+    tester,
+  ) async {
+    final core = group();
+    final picker = FakePicker(FakeCoreService.blurPng);
+    await openAppWithStickers(tester, core, picker, FakeSegmenter());
+
+    await tap(tester, attach);
+    await tap(tester, savedStickerItem);
+
+    expect(find.byKey(const Key('sticker-tray-empty')), findsOneWidget);
+    expect(core.calls, isNot(contains('sendSavedSticker')));
+  });
+}

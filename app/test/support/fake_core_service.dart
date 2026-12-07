@@ -443,7 +443,8 @@ class FakeCoreService extends CoreService {
       for (final m in messages)
         // moderation: A blocked user is hidden — a blocked sender's messages are
         // omitted from the displayed history (own messages are never hidden).
-        if (m.chatId == chatId && (m.ownUser || !blocked.containsKey(_key(m.sender))))
+        if (m.chatId == chatId &&
+            (m.ownUser || !blocked.containsKey(_key(m.sender))))
           m,
     ];
     final start = inChat.length > limit ? inChat.length - limit : 0;
@@ -744,6 +745,110 @@ class FakeCoreService extends CoreService {
       thumbhash.length == stickerThumbhash.length &&
       thumbhash.every((b) => b == stickerThumbhash.first);
 
+  // --- Sticker library (sticker-library). An in-memory stand-in for the
+  // device-local store; [savedLibrary] is front-first, as [savedStickers]
+  // returns it. ---
+
+  /// The saved stickers, front first (newest on top).
+  final List<({int id, int width, int height, Uint8List webp})> savedLibrary =
+      [];
+  int _nextStickerId = 1;
+
+  int _addSaved(int width, int height, Uint8List webp) {
+    final id = _nextStickerId++;
+    savedLibrary.insert(0, (id: id, width: width, height: height, webp: webp));
+    return id;
+  }
+
+  @override
+  Future<int> saveStickerCutout(
+    Uint8List rgba, {
+    required StickerSource source,
+    required int width,
+    required int height,
+  }) async {
+    _call('saveStickerCutout', (source: source, w: width, h: height));
+    return _addSaved(width, height, rgba);
+  }
+
+  @override
+  Future<int> saveStickerImported(Uint8List image) async {
+    _call('saveStickerImported', image.length);
+    return _addSaved(0, 0, image);
+  }
+
+  @override
+  Future<int> saveStickerFromMessage(int id) async {
+    _call('saveStickerFromMessage', id);
+    final webp = cachedPictures[id] ?? piPictures[id] ?? blurPng;
+    return _addSaved(0, 0, webp);
+  }
+
+  @override
+  Future<List<SavedStickerView>> savedStickers() async {
+    _call('savedStickers');
+    return [
+      for (final s in savedLibrary)
+        SavedStickerView(
+          id: s.id,
+          width: s.width,
+          height: s.height,
+          thumbhash: stickerThumbhash,
+          addedAtMs: 1,
+        ),
+    ];
+  }
+
+  @override
+  Future<Uint8List> savedStickerImage(int id) async {
+    _call('savedStickerImage', id);
+    return savedLibrary.firstWhere((s) => s.id == id).webp;
+  }
+
+  @override
+  Future<void> deleteSavedSticker(int id) async {
+    _call('deleteSavedSticker', id);
+    savedLibrary.removeWhere((s) => s.id == id);
+  }
+
+  @override
+  Future<void> reorderSavedStickers(List<int> ids) async {
+    _call('reorderSavedStickers', ids);
+    savedLibrary.sort((a, b) => ids.indexOf(a.id).compareTo(ids.indexOf(b.id)));
+  }
+
+  @override
+  Future<int> sendSavedSticker(int id, {int chatId = 0}) async {
+    _call('sendSavedSticker', (id: id, chatId: chatId));
+    final s = savedLibrary.firstWhere((e) => e.id == id);
+    final msgId = _newId();
+    cachedPictures[msgId] = s.webp;
+    messages.add(
+      ChatMessage(
+        id: msgId,
+        chatId: chatId,
+        sender: storedUser ?? newUser,
+        senderDevice: 'ab12',
+        outgoing: true,
+        ownUser: true,
+        body: ChatBody.image(
+          image: ImageView(
+            width: s.width,
+            height: s.height,
+            thumbhash: stickerThumbhash,
+            size: BigInt.from(40 * 1024),
+            state: MediaStatus.available,
+          ),
+        ),
+        mentions: const [],
+        mentionsMe: false,
+        sentAtMs: 1,
+        status: const SendState.sending(),
+      ),
+    );
+    return msgId;
+  }
+
   @override
   Future<int> sendAudio(Uint8List wav, {int chatId = 0, int? replyTo}) async {
     _call('sendAudio', chatId);
@@ -913,12 +1018,7 @@ class FakeCoreService extends CoreService {
         message: 'not on this device',
       );
     }
-    return sendVideo(
-      Uint8List(0),
-      durationMs: 12000,
-      width: 854,
-      height: 480,
-    );
+    return sendVideo(Uint8List(0), durationMs: 12000, width: 854, height: 480);
   }
 
   @override
@@ -1227,7 +1327,8 @@ class FakeCoreService extends CoreService {
   /// A user not present here is [PresenceStatus.unknown] (no dot).
   final Map<String, PresenceStatus> peerPresence = {};
 
-  static String _presenceKey(UserRef user) => '${user.username}@${user.serverId}';
+  static String _presenceKey(UserRef user) =>
+      '${user.username}@${user.serverId}';
 
   @override
   Future<void> setPresence(bool online) async {

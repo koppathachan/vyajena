@@ -6,7 +6,6 @@
 use crate::support::Check;
 use crate::support::device::{self, Device};
 use crate::support::server::TestServer;
-use client::media::encode::webp_size;
 use client::media::{RgbaCutout, SegmentationSource};
 use client::{Event, MessageBody, MessageId, SendStatus};
 use image::ImageFormat;
@@ -64,9 +63,10 @@ async fn wait_accepted(device: &mut Device, id: MessageId) {
 
 async fn wait_image(device: &mut Device) -> client::Message {
     match device
-        .wait_event("an image message", |e| {
-            matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Image(_)))
-        })
+        .wait_event(
+            "an image message",
+            |e| matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Image(_))),
+        )
         .await
     {
         Event::Message(message) => message,
@@ -94,7 +94,10 @@ async fn save_a_cutout_then_reuse_it_as_an_ordinary_image() {
         .save_sticker_cutout(sticker_cutout(400))
         .await
         .check("save cutout");
-    assert_eq!(alice.client.list_saved_stickers().await.check("list").len(), 1);
+    assert_eq!(
+        alice.client.list_saved_stickers().await.check("list").len(),
+        1
+    );
 
     // Saving the same bytes again is deduplicated: same id, still one sticker.
     let again = alice
@@ -103,7 +106,10 @@ async fn save_a_cutout_then_reuse_it_as_an_ordinary_image() {
         .await
         .check("save again");
     assert_eq!(again, sticker);
-    assert_eq!(alice.client.list_saved_stickers().await.check("list").len(), 1);
+    assert_eq!(
+        alice.client.list_saved_stickers().await.check("list").len(),
+        1
+    );
 
     // Reuse it: it goes out as one ordinary image blob (upload-then-send), with
     // no re-cutout or re-encode.
@@ -122,7 +128,10 @@ async fn save_a_cutout_then_reuse_it_as_an_ordinary_image() {
         .download_image(received.id)
         .await
         .check("download");
-    assert!(is_transparent_webp(&webp), "the reused sticker is transparent");
+    assert!(
+        is_transparent_webp(&webp),
+        "the reused sticker is transparent"
+    );
 
     // Delete it: the library empties, and the message Bob got is untouched.
     alice
@@ -130,7 +139,14 @@ async fn save_a_cutout_then_reuse_it_as_an_ordinary_image() {
         .delete_saved_sticker(sticker)
         .await
         .check("delete");
-    assert!(alice.client.list_saved_stickers().await.check("list").is_empty());
+    assert!(
+        alice
+            .client
+            .list_saved_stickers()
+            .await
+            .check("list")
+            .is_empty()
+    );
 }
 
 // spec: sticker-library/saved-sticker-library
@@ -199,7 +215,10 @@ async fn save_a_received_sticker_keeps_an_independent_copy() {
         .save_sticker_from_message(received.id)
         .await
         .check("save from message");
-    assert_eq!(bob.client.list_saved_stickers().await.check("list").len(), 1);
+    assert_eq!(
+        bob.client.list_saved_stickers().await.check("list").len(),
+        1
+    );
 
     // The saved copy is an independent, transparent WebP Bob can fetch by id.
     let webp = bob
@@ -207,5 +226,8 @@ async fn save_a_received_sticker_keeps_an_independent_copy() {
         .saved_sticker_webp(saved)
         .await
         .check("saved webp");
-    assert!(is_transparent_webp(&webp), "the saved sticker is transparent");
+    assert!(
+        is_transparent_webp(&webp),
+        "the saved sticker is transparent"
+    );
 }

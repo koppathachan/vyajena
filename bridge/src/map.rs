@@ -469,9 +469,7 @@ pub(crate) fn error(error: ClientError) -> CoreError {
 }
 
 /// One saved sticker to the app (sticker-library: Saved sticker library).
-pub(crate) fn saved_sticker(
-    s: client::store::SavedSticker,
-) -> crate::api::types::SavedStickerView {
+pub(crate) fn saved_sticker(s: client::store::SavedSticker) -> crate::api::types::SavedStickerView {
     let added_at_ms = s
         .created_at
         .duration_since(std::time::UNIX_EPOCH)

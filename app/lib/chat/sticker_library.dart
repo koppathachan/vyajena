@@ -14,6 +14,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
+import '../core/core_service.dart';
 import 'sticker_plugins.dart' show Cutout;
 
 /// One saved sticker, as the library lists it for display: the core holds the
@@ -100,6 +101,81 @@ abstract class StickerLibrary {
   Future<void> reorder(List<int> orderedIds);
 }
 
+/// The real [StickerLibrary], backed by the core through [CoreService]. It maps
+/// the core's [SavedStickerView] to [SavedSticker] and the core's save errors to
+/// [StickerSaveException]; it adds no logic of its own — the core owns the
+/// device-local store, the bytes and the cap.
+class CoreStickerLibrary extends StickerLibrary {
+  const CoreStickerLibrary(this._core);
+
+  final CoreService _core;
+
+  @override
+  Future<List<SavedSticker>> list() async {
+    final views = await _core.savedStickers();
+    return [
+      for (final v in views)
+        SavedSticker(
+          id: v.id,
+          width: v.width,
+          height: v.height,
+          thumbhash: v.thumbhash,
+          addedAt: DateTime.fromMillisecondsSinceEpoch(v.addedAtMs),
+        ),
+    ];
+  }
+
+  @override
+  Future<Uint8List> image(int id) => _core.savedStickerImage(id);
+
+  @override
+  Future<int> saveCutout(Cutout cutout) => _saving(
+    () => _core.saveStickerCutout(
+      cutout.pixels,
+      source: cutout.source,
+      width: cutout.width,
+      height: cutout.height,
+    ),
+  );
+
+  @override
+  Future<int> saveReceived(int messageId) =>
+      _saving(() => _core.saveStickerFromMessage(messageId));
+
+  @override
+  Future<int> saveImported(Uint8List image) =>
+      _saving(() => _core.saveStickerImported(image));
+
+  @override
+  Future<int> send(int id, {int chatId = 0}) =>
+      _core.sendSavedSticker(id, chatId: chatId);
+
+  @override
+  Future<void> delete(int id) => _core.deleteSavedSticker(id);
+
+  @override
+  Future<void> reorder(List<int> orderedIds) =>
+      _core.reorderSavedStickers(orderedIds);
+
+  /// Runs a save and turns the core's save errors into a [StickerSaveException]:
+  /// a full library, or bytes the core could not use as an image.
+  static Future<int> _saving(Future<int> Function() save) async {
+    try {
+      return await save();
+    } on CoreError catch (e) {
+      switch (e.kind) {
+        case CoreErrorKind.stickerLibraryFull:
+          throw const StickerSaveException(StickerSaveError.full);
+        case CoreErrorKind.imageUnsupported:
+        case CoreErrorKind.imageTooLarge:
+          throw const StickerSaveException(StickerSaveError.badImage);
+        default:
+          rethrow;
+      }
+    }
+  }
+}
+
 /// Offers a [StickerLibrary] to every screen below it, so a widget test can give
 /// the app a [StickerLibrary] fake without threading it through the screens. The
 /// app wraps its root in a scope holding the core-backed library.
@@ -121,6 +197,13 @@ class StickerLibraryScope extends InheritedWidget {
     assert(scope != null, 'No StickerLibraryScope in the widget tree');
     return scope!.library;
   }
+
+  /// The library in scope, or null when there is none — so a screen can hide a
+  /// sticker affordance (a widget test or a platform without the library) rather
+  /// than throw.
+  static StickerLibrary? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<StickerLibraryScope>()
+      ?.library;
 
   @override
   bool updateShouldNotify(StickerLibraryScope old) => library != old.library;

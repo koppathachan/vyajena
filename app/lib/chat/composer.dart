@@ -34,8 +34,10 @@ import '../app/errors.dart';
 import '../core/core_service.dart';
 import 'audio_bubble.dart';
 import 'mentions.dart';
+import 'sticker_library.dart';
 import 'sticker_plugins.dart';
 import 'sticker_preview.dart';
+import 'sticker_screens.dart';
 import 'video_plugins.dart';
 import 'voice_playback.dart';
 import 'voice_plugins.dart';
@@ -130,6 +132,7 @@ class Composer extends StatefulWidget {
     super.key,
     required this.core,
     required this.send,
+    this.chatId = 0,
     this.choices,
     this.reply,
     this.onCancelReply,
@@ -146,6 +149,10 @@ class Composer extends StatefulWidget {
   });
 
   final CoreService core;
+
+  /// The conversation this composer sends into (0 = the lobby), so a saved
+  /// sticker goes to the current chat through the sticker library.
+  final int chatId;
 
   /// Sends the text with its mentions (stores it in the core).
   final Future<void> Function(String text, List<MentionSpan> mentions) send;
@@ -243,6 +250,10 @@ class _ComposerState extends State<Composer> {
   /// Whether the native cutout is running (the gallery closed, the engine
   /// working), so the sheet shows progress and a second tap is ignored.
   bool _segmenting = false;
+
+  /// Whether a save-cutout-to-library call is in flight, so a second tap on
+  /// "Add to my stickers" is ignored (app-ui: Save a sticker).
+  bool _savingSticker = false;
 
   /// A pick is in flight: the composer shows a placeholder at once so choosing
   /// a picture feels immediate even while the platform prepares its bytes.
@@ -602,6 +613,7 @@ class _ComposerState extends State<Composer> {
   /// keeps its own single-send flow.
   Future<void> _openAttachments() async {
     if (_sending || _attaching || _addingVideos) return;
+    final hasLibrary = StickerLibraryScope.maybeOf(context) != null;
     final choice = await showModalBottomSheet<String>(
       context: context,
       builder: (sheet) => SafeArea(
@@ -624,6 +636,14 @@ class _ComposerState extends State<Composer> {
                 subtitle: const Text('Cut the subject out of a photo'),
                 onTap: () => Navigator.of(sheet).pop('sticker'),
               ),
+            if (hasLibrary)
+              ListTile(
+                key: const Key('attach-saved-sticker'),
+                leading: const Icon(Icons.collections_outlined),
+                title: const Text('Stickers'),
+                subtitle: const Text('Reuse a saved sticker'),
+                onTap: () => Navigator.of(sheet).pop('saved-sticker'),
+              ),
             if (widget.pickVideos != null)
               ListTile(
                 key: const Key('attach-video'),
@@ -637,7 +657,30 @@ class _ComposerState extends State<Composer> {
     );
     if (choice == 'photo') await _attachPhoto();
     if (choice == 'sticker') await _makeSticker();
+    if (choice == 'saved-sticker') await _sendSavedSticker();
     if (choice == 'video') await _addVideos();
+  }
+
+  /// Opens the saved-sticker tray and sends the one the user taps into this
+  /// conversation through the library (the core's `send_saved_sticker`), as an
+  /// ordinary image with no re-encode (app-ui: Send a saved sticker).
+  Future<void> _sendSavedSticker() async {
+    if (_sending) return;
+    final library = StickerLibraryScope.maybeOf(context);
+    if (library == null) return;
+    final id = await showStickerTray(context);
+    if (id == null || !mounted) return;
+    setState(() {
+      _error = null;
+      _sending = true;
+    });
+    try {
+      await library.send(id, chatId: widget.chatId);
+    } catch (error) {
+      if (mounted) setState(() => _error = errorText(error));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   /// The Photo attachment: when the in-app camera is available, offers the same
@@ -755,8 +798,41 @@ class _ComposerState extends State<Composer> {
     }
   }
 
+  /// Saves the previewed cutout to the sticker library through the core, so it
+  /// can be reused later; the cutout stays in the preview to send too (app-ui:
+  /// Save a sticker). A full library is reported and nothing is saved.
+  Future<void> _saveCutout() async {
+    final sticker = _sticker;
+    final library = StickerLibraryScope.maybeOf(context);
+    if (sticker == null || library == null || _sending || _savingSticker) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _error = null;
+      _savingSticker = true;
+    });
+    try {
+      await library.saveCutout(sticker);
+      messenger.showSnackBar(const SnackBar(content: Text(savedStickerText)));
+    } on StickerSaveException catch (e) {
+      if (mounted) {
+        setState(
+          () => _error = e.reason == StickerSaveError.full
+              ? fullLibraryText
+              : badStickerText,
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = errorText(error));
+    } finally {
+      if (mounted) setState(() => _savingSticker = false);
+    }
+  }
+
   Widget _stickerBar(BuildContext context, Cutout sticker) {
     final scheme = Theme.of(context).colorScheme;
+    final hasLibrary = StickerLibraryScope.maybeOf(context) != null;
     return Container(
       key: const Key('sticker-preview-bar'),
       margin: const EdgeInsets.fromLTRB(12, 4, 8, 8),
@@ -773,6 +849,13 @@ class _ComposerState extends State<Composer> {
               StickerPreview(cutout: sticker, size: 72),
               const SizedBox(width: 12),
               const Expanded(child: Text('Sticker to send')),
+              if (hasLibrary)
+                IconButton(
+                  key: const Key('save-cutout-sticker'),
+                  tooltip: 'Add to my stickers',
+                  onPressed: (_sending || _savingSticker) ? null : _saveCutout,
+                  icon: const Icon(Icons.bookmark_add_outlined),
+                ),
               IconButton(
                 key: const Key('remove-sticker'),
                 tooltip: 'Remove the sticker',

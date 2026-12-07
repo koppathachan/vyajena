@@ -84,6 +84,10 @@ const reportLabel = 'Report';
 /// What the long-press sheet's Block entry says (moderation: Block a user).
 const blockLabel = 'Block';
 
+/// What the long-press sheet's save-to-library entry says for a received image
+/// (sticker-library: Save a sticker).
+const saveStickerLabel = 'Save to my stickers';
+
 /// The tombstone of a deleted message (message-deletion: Tombstone, not
 /// erasure).
 const deletedText = 'This message was deleted';
@@ -133,6 +137,7 @@ class MessageTile extends StatelessWidget {
     this.onDelete,
     this.onReport,
     this.onBlock,
+    this.onSaveSticker,
     this.onReveal,
     this.revealed,
     this.playback,
@@ -210,6 +215,11 @@ class MessageTile extends StatelessWidget {
   /// another user. The sheet shows Block only when this is set (moderation:
   /// Block a user).
   final VoidCallback? onBlock;
+
+  /// Saves a received image to the user's sticker library (long-press → "Save
+  /// to my stickers"), for an image from another user. The sheet shows it only
+  /// when this is set (sticker-library: Save a sticker).
+  final VoidCallback? onSaveSticker;
 
   /// Reveals the original of a DM tombstone this device still holds (the Reveal
   /// affordance; message-deletion: Receiver may reveal in a DM).
@@ -306,6 +316,13 @@ class MessageTile extends StatelessWidget {
                 title: const Text(blockLabel),
                 onTap: () => Navigator.of(context).pop('block'),
               ),
+            if (onSaveSticker != null)
+              ListTile(
+                key: const Key('save-sticker'),
+                leading: const Icon(Icons.bookmark_add_outlined),
+                title: const Text(saveStickerLabel),
+                onTap: () => Navigator.of(context).pop('save-sticker'),
+              ),
           ],
         ),
       ),
@@ -329,6 +346,8 @@ class MessageTile extends StatelessWidget {
         onReport?.call();
       case 'block':
         onBlock?.call();
+      case 'save-sticker':
+        onSaveSticker?.call();
     }
   }
 
@@ -675,84 +694,85 @@ class MessageTile extends StatelessWidget {
       child: _turned(
         turn,
         ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Card(
-          color: sticker
-              ? Colors.transparent
-              : own
-              ? arcade.bubbleMine
-              : arcade.bubbleTheirs,
-          elevation: 0,
-          // Arcade look: a 4px border and a 6px hard shadow; a mention takes
-          // the mention colour as its border. A sticker has neither.
-          shape: sticker
-              ? const RoundedRectangleBorder()
-              : ArcadeBorder(
-                  color: message.mentionsMe ? arcade.mention : arcade.border,
-                  shadow: shadow,
-                  shadowColor: arcade.shadow,
-                  seed: sketchSeed('bubble-${message.id}'),
-                  rough: arcade.rough,
-                ),
-          margin: EdgeInsets.fromLTRB(
-            own ? 12 : side,
-            top,
-            own ? side : 12,
-            bottom,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 10, 5),
-            child: IntrinsicWidth(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  content,
-                  if (showMeta) ...[
-                    const SizedBox(height: 2),
-                    // The time and the delivery tick sit on one right-aligned
-                    // line below the body. A MainAxisSize.max Row forwards its
-                    // intrinsic width, so the bubble widens to keep both on the
-                    // line; the status is Flexible so a long failure reason
-                    // wraps rather than overflowing the bubble.
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        if (sentMs != null && lastInRun)
-                          Text(
-                            clockText(context, sentMs),
-                            key: ValueKey('time-${message.id}'),
-                            style: text.labelSmall?.copyWith(
-                              color: scheme.onSurfaceVariant.withValues(
-                                alpha: 0.6,
-                              ),
-                            ),
-                          ),
-                        if (sentMs != null && lastInRun && status != null)
-                          const SizedBox(width: 6),
-                        if (status != null && (lastInRun || status is! SendState_Accepted))
-                          Flexible(
-                            child: Text(
-                              statusText(status),
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Card(
+            color: sticker
+                ? Colors.transparent
+                : own
+                ? arcade.bubbleMine
+                : arcade.bubbleTheirs,
+            elevation: 0,
+            // Arcade look: a 4px border and a 6px hard shadow; a mention takes
+            // the mention colour as its border. A sticker has neither.
+            shape: sticker
+                ? const RoundedRectangleBorder()
+                : ArcadeBorder(
+                    color: message.mentionsMe ? arcade.mention : arcade.border,
+                    shadow: shadow,
+                    shadowColor: arcade.shadow,
+                    seed: sketchSeed('bubble-${message.id}'),
+                    rough: arcade.rough,
+                  ),
+            margin: EdgeInsets.fromLTRB(
+              own ? 12 : side,
+              top,
+              own ? side : 12,
+              bottom,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 5),
+              child: IntrinsicWidth(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    content,
+                    if (showMeta) ...[
+                      const SizedBox(height: 2),
+                      // The time and the delivery tick sit on one right-aligned
+                      // line below the body. A MainAxisSize.max Row forwards its
+                      // intrinsic width, so the bubble widens to keep both on the
+                      // line; the status is Flexible so a long failure reason
+                      // wraps rather than overflowing the bubble.
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          if (sentMs != null && lastInRun)
+                            Text(
+                              clockText(context, sentMs),
+                              key: ValueKey('time-${message.id}'),
                               style: text.labelSmall?.copyWith(
-                                color: status is SendState_Failed
-                                    ? scheme.error
-                                    : scheme.onSurfaceVariant.withValues(
-                                        alpha: 0.6,
-                                      ),
+                                color: scheme.onSurfaceVariant.withValues(
+                                  alpha: 0.6,
+                                ),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
+                          if (sentMs != null && lastInRun && status != null)
+                            const SizedBox(width: 6),
+                          if (status != null &&
+                              (lastInRun || status is! SendState_Accepted))
+                            Flexible(
+                              child: Text(
+                                statusText(status),
+                                style: text.labelSmall?.copyWith(
+                                  color: status is SendState_Failed
+                                      ? scheme.error
+                                      : scheme.onSurfaceVariant.withValues(
+                                          alpha: 0.6,
+                                        ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
         ),
-      ),
       ),
     );
     final startReply = onReply;
@@ -765,6 +785,7 @@ class MessageTile extends StatelessWidget {
         onDelete != null ||
         onReport != null ||
         onBlock != null ||
+        onSaveSticker != null ||
         (message.outgoing &&
             (message.body is ChatBody_Image ||
                 message.body is ChatBody_Audio ||

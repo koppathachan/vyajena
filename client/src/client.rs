@@ -2073,8 +2073,13 @@ impl Client {
             Ok(crate::media::encode::encode_cutout(&cutout).map_err(MediaError::from)?)
         })
         .await?;
-        self.save_encoded_sticker(encoded.webp, encoded.width, encoded.height, encoded.thumbhash)
-            .await
+        self.save_encoded_sticker(
+            encoded.webp,
+            encoded.width,
+            encoded.height,
+            encoded.thumbhash,
+        )
+        .await
     }
 
     /// Saves an image imported from the phone (JPEG, PNG, GIF or WebP file bytes)
@@ -2087,8 +2092,13 @@ impl Client {
         let encoded =
             blocking(move || Ok(crate::media::encode::encode(&picked).map_err(MediaError::from)?))
                 .await?;
-        self.save_encoded_sticker(encoded.webp, encoded.width, encoded.height, encoded.thumbhash)
-            .await
+        self.save_encoded_sticker(
+            encoded.webp,
+            encoded.width,
+            encoded.height,
+            encoded.thumbhash,
+        )
+        .await
     }
 
     /// Saves a copy of the received image message `id` to the sticker library

@@ -104,3 +104,16 @@ flowchart TD
   catches a re-save of the same cutout. Record the result and the chosen
   `content_hash` (e.g. BLAKE3 of the encoded bytes) here. Verified by
   `client/tests/sticker_library.rs`.
+
+  **Result (done):** confirmed. `Client::send_saved_sticker` re-wraps the stored
+  `EncodedImage` (webp, width, height, thumbhash) and calls the existing private
+  `queue_encoded` — the same function the fresh-cutout path ends in — so there is no
+  second encode or re-cutout, only a fresh `blob_id`/key; the receiver downloads a
+  byte-identical transparent WebP (`save_a_cutout_then_reuse_it_as_an_ordinary_image`
+  asserts `server.blobs().len() == 1` and transparency on the received image).
+  `content_hash` is **SHA-256 of the encoded WebP bytes** (not BLAKE3 — `sha2` is
+  already a dependency of `client` and `protocol`, so no new crate), stored `UNIQUE`;
+  a re-save of the same cutout returns the existing id with no new row
+  (`save ... again` asserts the same id and one row). Verified by
+  `client/tests/client/sticker_library.rs` (3 tests) and
+  `bridge/tests/bridge/sticker_library.rs` (1 test).

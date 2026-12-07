@@ -178,9 +178,9 @@ impl Store {
 
     /// Removes saved sticker `id`; returns whether there was one.
     pub fn sticker_delete(&self, id: i64) -> Result<bool, StoreError> {
-        let removed = self.db.with(|conn| {
-            conn.execute("DELETE FROM sticker_library WHERE id = ?1", params![id])
-        })?;
+        let removed = self
+            .db
+            .with(|conn| conn.execute("DELETE FROM sticker_library WHERE id = ?1", params![id]))?;
         Ok(removed > 0)
     }
 

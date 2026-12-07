@@ -4,6 +4,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show Int64List;
 
 import '../src/rust/api/core.dart' as rust;
 import '../src/rust/api/text.dart' as rust_text;
@@ -182,6 +184,44 @@ class RustCoreService extends CoreService {
   @override
   bool thumbhashIsTransparent(Uint8List thumbhash) =>
       rust.thumbhashIsTransparent(thumbhash: thumbhash);
+
+  @override
+  Future<int> saveStickerCutout(
+    Uint8List rgba, {
+    required StickerSource source,
+    required int width,
+    required int height,
+  }) async => (await _c.saveStickerCutout(
+    source: source,
+    rgba: rgba,
+    width: width,
+    height: height,
+  )).toInt();
+
+  @override
+  Future<int> saveStickerImported(Uint8List image) async =>
+      (await _c.saveStickerImported(image: image)).toInt();
+
+  @override
+  Future<int> saveStickerFromMessage(int id) async =>
+      (await _c.saveStickerFromMessage(id: id)).toInt();
+
+  @override
+  Future<List<SavedStickerView>> savedStickers() => _c.savedStickers();
+
+  @override
+  Future<Uint8List> savedStickerImage(int id) => _c.savedStickerImage(id: id);
+
+  @override
+  Future<void> deleteSavedSticker(int id) => _c.deleteSavedSticker(id: id);
+
+  @override
+  Future<void> reorderSavedStickers(List<int> ids) =>
+      _c.reorderSavedStickers(ids: Int64List.fromList(ids));
+
+  @override
+  Future<int> sendSavedSticker(int id, {int chatId = 0}) async =>
+      (await _c.sendSavedStickerIn(chatId: chatId, id: id)).toInt();
 
   @override
   Future<int> sendAudio(Uint8List wav, {int chatId = 0, int? replyTo}) async =>
