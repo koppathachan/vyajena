@@ -31,30 +31,41 @@
 
 ## 3. Core — the device-local store
 
-- [ ] 3.1 A `StickerLibrary` store in the core: a device-local SQLite table of saved
+- [x] 3.1 A `StickerLibrary` store in the core: a device-local SQLite table of saved
       stickers (encoded WebP bytes, `width`, `height`, ThumbHash, `content_hash`,
       `added_at`), outside MLS group state and never uploaded; `save`, `list`
       (id + thumbnail metadata), `delete`, `reorder`, with `content_hash` dedup and
       the OD4 cap; tests `// spec: client-runtime/saved-sticker-store`,
       `// spec: sticker-library/saved-sticker-library`
-- [ ] 3.2 `send_saved_sticker(sticker_id, conversation)`: the stored WebP goes
+      (`client/src/store/sticker_library.rs` + migration `0018`; `Client::save_*`/
+      `list_saved_stickers`/`delete_saved_sticker`/`reorder_saved_stickers`)
+- [x] 3.2 `send_saved_sticker(sticker_id, conversation)`: the stored WebP goes
       straight into the unchanged image blob crypto, upload-then-send order, cache,
       ack-delete, expiry and resend — **no re-cutout, no re-encode**; sent as an
       `Image` body; tests `// spec: client-runtime/saved-sticker-store`,
       `// spec: sticker-library/a-saved-sticker-is-still-an-ordinary-image`
-- [ ] 3.3 Save-from-received and save-from-cutout both **copy** bytes into the store
+      (`Client::send_saved_sticker_in` reuses the private `queue_encoded`)
+- [x] 3.3 Save-from-received and save-from-cutout both **copy** bytes into the store
       so a saved sticker is independent of the source message's expiry/delete; tests
       `// spec: sticker-library/save-a-sticker`,
       `// spec: sticker-library/the-library-stays-on-the-device`
+      (`client/tests/client/sticker_library.rs`, 3 tests green)
 
 ## 4. Bridge and native
 
-- [ ] 4.1 Bridge `src/api/` entries for `StickerLibrary` (list/save/send/delete/
+- [x] 4.1 Bridge `src/api/` entries for `StickerLibrary` (list/save/send/delete/
       reorder) over `client::Client`; `flutter_rust_bridge_codegen generate`; bridge
       end-to-end test (`bridge/tests/sticker_library.rs`)
+      (`Core::save_sticker_cutout`/`save_sticker_imported`/`save_sticker_from_message`/
+      `saved_stickers`/`saved_sticker_image`/`delete_saved_sticker`/
+      `reorder_saved_stickers`/`send_saved_sticker_in`; `SavedStickerView` DTO;
+      regen clean; 1 bridge test green)
 - [ ] 4.2 Export/import native glue only where the OS share sheet / save-to-Photos and
       the file/photo picker need it (reuse the existing image picker for import); no
       new segmentation code (reuse `photo-sticker`'s)
+      — import reuses the existing image picker (no new native code); **export via the
+      OS share sheet needs a `share_plus` dependency (new supply-chain surface) — held
+      for owner approval before adding**
 
 ## 5. App — the seam and the fake
 

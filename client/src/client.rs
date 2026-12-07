@@ -266,6 +266,16 @@ pub enum ClientError {
     /// running core per database): this one did not start.
     #[error("another app instance is using this device's data")]
     CoreBusy,
+
+    /// The device-local saved-sticker library is at its cap (sticker-library:
+    /// Saved sticker library): a save is refused so the app can tell the user.
+    #[error("the sticker library is full")]
+    StickerLibraryFull,
+
+    /// No saved sticker has that library id (sticker-library: Saved sticker
+    /// library).
+    #[error("no such saved sticker")]
+    NoSuchSticker,
 }
 
 struct Running {
@@ -2041,6 +2051,155 @@ impl Client {
                 let _ = blocking(move || Ok(cache.remove(&store, &blob_id)?)).await;
                 Err(error)
             }
+        }
+    }
+
+    // --- Sticker library (sticker-library: Saved sticker library,
+    // client-runtime: Saved sticker store). A device-local store of saved
+    // stickers; a saved sticker is an ordinary transparent `Image`, so re-sending
+    // one reuses the image path with no re-encode. Never uploaded. ---
+
+    /// Saves a fresh subject cutout to the device-local sticker library
+    /// (sticker-library: Save a sticker). The core encodes the WebP-with-alpha
+    /// exactly as [`Client::send_sticker_in`] does, then stores it; returns its
+    /// library id (the existing one if the same sticker was already saved).
+    /// Fails with [`ClientError::StickerLibraryFull`] at the cap.
+    pub async fn save_sticker_cutout(
+        &self,
+        cutout: crate::media::RgbaCutout,
+    ) -> Result<i64, ClientError> {
+        self.account()?;
+        let encoded = blocking(move || {
+            Ok(crate::media::encode::encode_cutout(&cutout).map_err(MediaError::from)?)
+        })
+        .await?;
+        self.save_encoded_sticker(encoded.webp, encoded.width, encoded.height, encoded.thumbhash)
+            .await
+    }
+
+    /// Saves an image imported from the phone (JPEG, PNG, GIF or WebP file bytes)
+    /// to the sticker library (sticker-library: Import or export a sticker). The
+    /// core encodes it to a WebP like a picked image; it is not run through the
+    /// cutout, so it may be opaque. Returns its library id.
+    pub async fn save_sticker_imported(&self, picked: &[u8]) -> Result<i64, ClientError> {
+        self.account()?;
+        let picked = picked.to_vec();
+        let encoded =
+            blocking(move || Ok(crate::media::encode::encode(&picked).map_err(MediaError::from)?))
+                .await?;
+        self.save_encoded_sticker(encoded.webp, encoded.width, encoded.height, encoded.thumbhash)
+            .await
+    }
+
+    /// Saves a copy of the received image message `id` to the sticker library
+    /// (sticker-library: Save a sticker). The already-downloaded WebP is copied
+    /// into the library, so the saved sticker survives the message's expiry or
+    /// deletion (The library stays on the device). Returns its library id.
+    pub async fn save_sticker_from_message(&self, id: MessageId) -> Result<i64, ClientError> {
+        use crate::messaging::Decoded;
+        self.account()?;
+        let stored = self
+            .shared
+            .store
+            .message(id)?
+            .ok_or(ClientError::NoSuchMessage)?;
+        let Decoded::Image(image) = crate::messaging::decode(&stored.content).body else {
+            return Err(ClientError::NoSuchMessage);
+        };
+        let webp = self.download_image(id).await?;
+        self.save_encoded_sticker(webp, image.width, image.height, image.thumbhash)
+            .await
+    }
+
+    /// The saved stickers, most-recent first (sticker-library: Saved sticker
+    /// library).
+    pub async fn list_saved_stickers(
+        &self,
+    ) -> Result<Vec<crate::store::SavedSticker>, ClientError> {
+        self.account()?;
+        let store = Arc::clone(&self.shared.store);
+        blocking(move || Ok(store.sticker_list()?)).await
+    }
+
+    /// The encoded transparent WebP of saved sticker `id`, for display or for
+    /// export through the OS (sticker-library: Import or export a sticker). Fails
+    /// with [`ClientError::NoSuchSticker`] if it is not in the library.
+    pub async fn saved_sticker_webp(&self, id: i64) -> Result<Vec<u8>, ClientError> {
+        self.account()?;
+        let store = Arc::clone(&self.shared.store);
+        let bytes = blocking(move || Ok(store.sticker_bytes(id)?)).await?;
+        Ok(bytes.ok_or(ClientError::NoSuchSticker)?.webp)
+    }
+
+    /// Removes saved sticker `id` from the library (sticker-library: Manage your
+    /// stickers). Messages already sent are untouched.
+    pub async fn delete_saved_sticker(&self, id: i64) -> Result<(), ClientError> {
+        self.account()?;
+        let store = Arc::clone(&self.shared.store);
+        blocking(move || Ok(store.sticker_delete(id).map(|_| ())?)).await
+    }
+
+    /// Reorders the library to `ids`, front first (sticker-library: Manage your
+    /// stickers). The app passes the full current order.
+    pub async fn reorder_saved_stickers(&self, ids: Vec<i64>) -> Result<(), ClientError> {
+        self.account()?;
+        let store = Arc::clone(&self.shared.store);
+        blocking(move || Ok(store.sticker_reorder(&ids)?)).await
+    }
+
+    /// Sends saved sticker `id` to the main group: [`Client::send_saved_sticker_in`].
+    pub async fn send_saved_sticker(&self, id: i64) -> Result<MessageId, ClientError> {
+        self.send_saved_sticker_in(ChatId::MAIN, id).await
+    }
+
+    /// Sends saved sticker `id` into chat `chat` as an ordinary `Image`, reusing
+    /// its already-encoded bytes with **no re-cutout and no re-encode**
+    /// (sticker-library: A saved sticker is still an ordinary image): the stored
+    /// WebP goes straight into the unchanged blob upload-then-`APPLICATION` send
+    /// order, cache, ack-delete, expiry and resend. Queued at once like any
+    /// image. Fails with [`ClientError::NoSuchSticker`] if it is not saved.
+    pub async fn send_saved_sticker_in(
+        &self,
+        chat: ChatId,
+        id: i64,
+    ) -> Result<MessageId, ClientError> {
+        self.account()?;
+        self.check_can_queue(chat)?;
+        let store = Arc::clone(&self.shared.store);
+        let bytes = blocking(move || Ok(store.sticker_bytes(id)?))
+            .await?
+            .ok_or(ClientError::NoSuchSticker)?;
+        let encoded = crate::media::EncodedImage {
+            webp: bytes.webp,
+            width: bytes.width,
+            height: bytes.height,
+            thumbhash: bytes.thumbhash,
+        };
+        self.queue_encoded(chat, encoded, None, &[]).await
+    }
+
+    /// Hashes an encoded sticker and stores it in the device-local library,
+    /// deduplicated and bounded by the cap (sticker-library: Saved sticker
+    /// library). Returns the library id (existing on a duplicate).
+    async fn save_encoded_sticker(
+        &self,
+        webp: Vec<u8>,
+        width: u32,
+        height: u32,
+        thumbhash: Vec<u8>,
+    ) -> Result<i64, ClientError> {
+        use sha2::{Digest, Sha256};
+        let content_hash = Sha256::digest(&webp).to_vec();
+        let store = Arc::clone(&self.shared.store);
+        let now = self.now();
+        let outcome = blocking(move || {
+            Ok(store.sticker_save(&webp, width, height, &thumbhash, &content_hash, now)?)
+        })
+        .await?;
+        match outcome {
+            crate::store::StickerSaveOutcome::Saved(id)
+            | crate::store::StickerSaveOutcome::Duplicate(id) => Ok(id),
+            crate::store::StickerSaveOutcome::Full => Err(ClientError::StickerLibraryFull),
         }
     }
 

@@ -18,7 +18,7 @@ use super::text;
 use super::types::{
     ChatMessage, ChatSummary, CoreEvent, InviteInfo, MemberDevice, MentionSpan,
     NotificationSummaryView, PetAnimation, PetSpecies, PetSprite, PetView, PresenceStatus,
-    ProfileInfo, PushPlatform, ReportView, StickerSource, UserRef,
+    ProfileInfo, PushPlatform, ReportView, SavedStickerView, StickerSource, UserRef,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -473,6 +473,82 @@ impl Core {
     /// media); returns the new message's local id.
     pub async fn resend_image(&self, id: i64) -> Result<i64, CoreError> {
         Ok(forward(self.client.resend_image(MessageId(id)).await)?.0)
+    }
+
+    // --- Sticker library (sticker-library). A device-local store of saved
+    // stickers; a saved sticker is an ordinary transparent image, so re-sending
+    // one reuses the image path with no re-encode. Never uploaded. ---
+
+    /// Saves a subject cutout to the device-local sticker library
+    /// (sticker-library: Save a sticker). `rgba` is the straight-alpha RGBA the
+    /// platform's `SegmentationSource` produced (as for [`Core::send_sticker_in`]);
+    /// the core encodes the WebP and stores it. Returns its library id (the
+    /// existing one if already saved). Fails with
+    /// [`CoreErrorKind::StickerLibraryFull`] at the cap.
+    pub async fn save_sticker_cutout(
+        &self,
+        source: StickerSource,
+        rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+    ) -> Result<i64, CoreError> {
+        let cutout = client::media::RgbaCutout {
+            source: source.to_core(),
+            width,
+            height,
+            pixels: rgba,
+        };
+        forward(self.client.save_sticker_cutout(cutout).await)
+    }
+
+    /// Saves an image imported from the phone (JPEG, PNG, GIF or WebP file bytes)
+    /// to the sticker library (sticker-library: Import or export a sticker). It is
+    /// not run through the cutout, so it may be opaque. Returns its library id.
+    pub async fn save_sticker_imported(&self, image: Vec<u8>) -> Result<i64, CoreError> {
+        forward(self.client.save_sticker_imported(&image).await)
+    }
+
+    /// Saves a copy of the received image message `id` to the sticker library
+    /// (sticker-library: Save a sticker); the saved copy outlives the source
+    /// message. Returns its library id.
+    pub async fn save_sticker_from_message(&self, id: i64) -> Result<i64, CoreError> {
+        forward(self.client.save_sticker_from_message(MessageId(id)).await)
+    }
+
+    /// The saved stickers, most-recent first (sticker-library: Saved sticker
+    /// library). Fetch each sticker's WebP with [`Core::saved_sticker_image`].
+    pub async fn saved_stickers(&self) -> Result<Vec<SavedStickerView>, CoreError> {
+        let saved = forward(self.client.list_saved_stickers().await)?;
+        Ok(saved.into_iter().map(map::saved_sticker).collect())
+    }
+
+    /// The encoded transparent WebP of saved sticker `id`, for display or export
+    /// (sticker-library: Import or export a sticker).
+    pub async fn saved_sticker_image(&self, id: i64) -> Result<Vec<u8>, CoreError> {
+        forward(self.client.saved_sticker_webp(id).await)
+    }
+
+    /// Removes saved sticker `id` from the library (sticker-library: Manage your
+    /// stickers). Messages already sent are untouched.
+    pub async fn delete_saved_sticker(&self, id: i64) -> Result<(), CoreError> {
+        forward(self.client.delete_saved_sticker(id).await)
+    }
+
+    /// Reorders the library to `ids`, front first (sticker-library: Manage your
+    /// stickers). The app passes the full current order.
+    pub async fn reorder_saved_stickers(&self, ids: Vec<i64>) -> Result<(), CoreError> {
+        forward(self.client.reorder_saved_stickers(ids).await)
+    }
+
+    /// Sends saved sticker `id` into chat `chat_id` as an ordinary image, reusing
+    /// its stored bytes with no re-encode (sticker-library: A saved sticker is
+    /// still an ordinary image); returns the new message's local id.
+    pub async fn send_saved_sticker_in(
+        &self,
+        chat_id: i64,
+        id: i64,
+    ) -> Result<i64, CoreError> {
+        Ok(forward(self.client.send_saved_sticker_in(ChatId(chat_id), id).await)?.0)
     }
 
     /// Sends a recorded voice message to the main group; returns its local id.

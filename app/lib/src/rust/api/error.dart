@@ -175,6 +175,10 @@ enum CoreErrorKind {
   /// This device no longer has the picture to resend.
   mediaNotOnDevice,
 
+  /// The device-local sticker library is at its cap (sticker-library: Saved
+  /// sticker library) — the app tells the user it is full.
+  stickerLibraryFull,
+
   /// The one event stream was already taken.
   eventsTaken,
 
