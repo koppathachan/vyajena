@@ -52,6 +52,14 @@ message ClientFrame {
     // sets their own manual online/offline flag; may be sent any time after
     // `Hello`.
     SetPresence set_presence = 5;
+    // device-history-sync: A joining device requests history for groups it lacks
+    // (change `device-history-sync`). Relayed by the server to the requester's
+    // own other connected devices; carries no content.
+    HistoryRequest history_request = 6;
+    // device-history-sync: An online source device serves a bounded E2EE bundle
+    // (change `device-history-sync`). Routed by the server, as opaque ciphertext,
+    // to the one recipient device of the sender's own user.
+    HistoryBundle history_bundle = 7;
   }
 }
 
@@ -79,6 +87,14 @@ message ServerFrame {
     // (change `manual-presence`). The current manual flag of a user the viewer
     // may see. Sent only to streams that negotiated protocol version 4+.
     PresenceUpdate presence_update = 13;
+    // device-history-sync: A joining device requests history (change
+    // `device-history-sync`). A request relayed to this device because another
+    // device of the same user is backfilling; `requester` is server-filled.
+    HistoryRequest history_request = 14;
+    // device-history-sync: An online source device serves a bounded E2EE bundle
+    // (change `device-history-sync`). The sealed history bundle addressed to this
+    // device; `source` is server-filled.
+    HistoryBundle history_bundle = 15;
   }
 }
 
@@ -418,4 +434,59 @@ message PresenceUpdate {
   PresenceStatus status = 2;
   // When the server accepted the `SetPresence` that set it (server-stamped).
   google.protobuf.Timestamp updated_at = 3;
+}
+
+// device-history-sync: A joining device requests history for groups it lacks
+// (change `device-history-sync`). A device freshly linked or re-added to a group
+// it has no local history for sends this; the server relays it to the sender's
+// own other connected devices only (never to other users, never fanned out to
+// the group), filling `requester`. It carries no message content. A device still
+// lacking history re-sends it on each connect (the request is not durably
+// queued; the server holds nothing).
+message HistoryRequest {
+  // The group to backfill.
+  bytes group_id = 1;
+  // How much history to copy. 0 means full history; any other value is the
+  // maximum number of most-recent messages to copy, clamped by the source to
+  // `protocol::device_history_sync::MAX_RECENT_WINDOW`.
+  uint32 recent_limit = 2;
+  // Client-generated, 16 bytes
+  // (`protocol::device_history_sync::REQUEST_ID_LEN`), unique per request. The
+  // answering bundle echoes it, and the source binds its signature to it so a
+  // bundle cannot be replayed against a later request.
+  bytes request_id = 3;
+  // --- Set by the server on delivery; ignored if a client sets it. ---
+  // The device that sent the request (the device to backfill). The server fills
+  // it from the authenticated sending stream.
+  DeviceRef requester = 4;
+}
+
+// device-history-sync: An online source device serves a bounded E2EE bundle
+// (change `device-history-sync`). A device of user U that holds the history
+// answers a `HistoryRequest` with this, addressed to the one requesting device.
+// The server verifies `recipient` is another device of the sender's own user,
+// routes `sealed` as opaque ciphertext to that one device's stream, and retains
+// nothing. A bundle too large for one frame is split into `chunk_count` ordered
+// chunks; the joiner applies them idempotently. When the recipient is offline the
+// bundle is simply not delivered and the joiner re-requests later.
+message HistoryBundle {
+  // The device to deliver to: the `HistoryRequest.requester`, a device of the
+  // sender's own user.
+  DeviceRef recipient = 1;
+  // The group this bundle backfills (echoes the request's `group_id`).
+  bytes group_id = 2;
+  // The `HistoryRequest.request_id` this answers (16 bytes).
+  bytes request_id = 3;
+  // The HPKE-sealed, source-signed encoded `HistoryPayload` (content.proto:
+  // `SealedBundle`), opaque to the server. At most
+  // `protocol::device_history_sync::MAX_CHUNK_BYTES`.
+  bytes sealed = 4;
+  // 0-based index of this chunk within the answer to `request_id`.
+  uint32 chunk_index = 5;
+  // Total number of chunks in the answer to `request_id` (at least 1).
+  uint32 chunk_count = 6;
+  // --- Set by the server on delivery; ignored if a client sets it. ---
+  // The device that sent the bundle. The server fills it from the authenticated
+  // sending stream, so the joiner knows which leaf credential to verify against.
+  DeviceRef source = 7;
 }

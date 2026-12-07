@@ -111,3 +111,73 @@ flowchart TD
   source answers, or does the adding device push proactively right after Add?
   Resolve in the proto step; proactive push from the adding device is the simplest
   (it is online by construction at link time).
+
+## Build decisions (2026-12-07, owner approved building on HPKE)
+
+These resolve the Open Questions above for the implementation.
+
+**B1 — Confidentiality: HPKE-seal to the joiner's MLS leaf encryption key
+(CHOSEN).** The source and the joiner are both members of the group at the
+current epoch, so the source reads the joiner's leaf `encryption_key` (an HPKE
+public key, authenticated group state) from the ratchet tree and HPKE-seals the
+serialized bundle to it. The joiner opens with its leaf encryption keypair held
+in its MLS storage. The source signs `(kem_output | ciphertext | request_id |
+recipient | group_id)` with its device signature key; the joiner verifies it
+against the source leaf's credential (same pinned-identity check as every leaf,
+verify.rs) and that the source is a device of the *same user*.
+  - *Rejected — pairwise key from the group exporter secret:* the MLS exporter
+    secret is shared by every group member and the derivation context is public,
+    so any other member could derive the same key. Confidential against the
+    server but **not against the group**. Out.
+  - *Rejected — dedicated 2-member MLS group:* correct but a whole group
+    lifecycle (create, KeyPackage add, Welcome, commit log, teardown, hide it
+    from the chat list, server membership tables) for a one-shot transfer. Too
+    heavy.
+  - *Rejected — new per-device backfill keypair:* clean but widens the change
+    into device-identity/key-directory (new key lifecycle + public-key
+    distribution). Unnecessary when the leaf key is already there and
+    authenticated.
+  - *Epoch rotation:* the source reads the leaf key when it answers; if the
+    joiner's leaf rotates before it opens, the open fails and the joiner
+    re-requests (bounded) — the same path as "no source online". Fine for a
+    one-shot backfill taken right after join.
+
+**B2 — Transport: a same-user device-targeted live relay (CHOSEN), not a new
+durable queue.** Two new stream frames (not an overload of the MLS `Envelope`,
+which is bound to group/epoch/MLS framing):
+  - `HistoryRequest` (client -> server -> the requester's *own other connected*
+    devices). Carries `group_id`, the bound, and a `request_id`. No content.
+  - `HistoryBundle` (source -> server -> the *one* recipient device, same user).
+    Carries the HPKE-sealed payload (opaque to the server) and chunk info.
+  The server routes ciphertext between two currently-connected same-user devices
+  and retains nothing ("routes ciphertext, never sees plaintext, delete once
+  delivered"). It authorises both: a request fans out only to the sender's own
+  other devices; a bundle is accepted only when `recipient` is another device of
+  the sender's user. When the recipient is offline the bundle is simply not
+  delivered and the joiner re-requests on its next connect (the spec's
+  "retry when a source connects" / floor fallback). A durable per-device bundle
+  queue (ack/TTL/sweep/cap) is deliberately **not** built in v1; noted as a
+  hardening option if concurrent-online proves too weak in practice.
+
+**B3 — Discovery: request/answer (CHOSEN over proactive push).** The joiner emits
+a `HistoryRequest` on `JoinedGroup`/re-add with no local history, and re-emits on
+each connect while it still lacks history. This single path satisfies all four
+`device-history-sync` requirements (request, serve, no-block/floor, merge) and
+unifies fresh-link and re-add. Proactive push from the adding device would still
+need the request path for re-add and retry, so it is not added in v1.
+
+**B4 — Bundle payload = decrypted `Content` + server metadata.** Each
+`HistoryMessage` carries the source's locally-stored *decrypted* `Content` (which
+already holds blob *references*, never bytes) plus `server_seq`, `sender`,
+`msg_id`, `accepted_at`. The joiner merges/de-dups by `(sender, msg_id)` and
+orders by `server_seq`, idempotent across chunks and re-delivery. `max_past_epochs
+= 0` is irrelevant: the joiner never touches pre-join MLS ciphertext, only the
+HPKE-sealed plaintext addressed to it.
+
+**B5 — Floor signal needs a small core flag (corrects tasks.md "app-only").** The
+app cannot today tell "member of a group with no earlier history" from "genuinely
+empty new group" or the re-add "not kept" case. The core gains a per-chat
+`history_floor` flag (set when this device joined an existing group via Welcome at
+an epoch it did not create and holds no earlier messages; cleared when a backfill
+populates earlier history), surfaced on the chat summary. So Task 1 carries a
+minimal bridge/core change, done with the core tasks, not pure Dart.

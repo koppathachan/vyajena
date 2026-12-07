@@ -290,3 +290,54 @@ enum PetDeathCause {
   // The leaky bucket stayed at its cap past the overfeed limit.
   PET_DEATH_CAUSE_OVERFEEDING = 2;
 }
+
+// device-history-sync: An online source device serves a bounded E2EE bundle
+// (change `device-history-sync`). The plaintext a source device HPKE-seals to a
+// freshly joined or re-added device of the same user, carrying a bounded window
+// of a group's past messages so the joiner can show history it was not present
+// for. It is never sent in the clear: the encoded `HistoryPayload` is sealed into
+// a `SealedBundle` and travels in `HistoryBundle.sealed` (messaging.proto), which
+// the server routes as opaque ciphertext. Only the Rust core encodes or decodes
+// it; the server never sees it.
+message HistoryPayload {
+  // The group these messages belong to (echoes the request's `group_id`).
+  bytes group_id = 1;
+  // The window of messages, ascending by `server_seq`. Blob bodies carry
+  // references only (the `Content`'s existing `blob_id`/`blob_key`), never bytes.
+  repeated HistoryMessage messages = 2;
+}
+
+// device-history-sync: One backfilled message: the source's locally stored,
+// already-decrypted `Content` plus the server-visible metadata the joiner needs
+// to order and de-duplicate it. The joiner merges by `(sender, msg_id)` and
+// orders by `server_seq`, idempotent across chunks and re-delivery.
+message HistoryMessage {
+  // The group's single-sequence number the server assigned the original
+  // (message-delivery: Envelope).
+  uint64 server_seq = 1;
+  // The device that sent the original, as its envelope's `sender` named it.
+  DeviceRef sender = 2;
+  // The original envelope's `msg_id` (16 bytes), for de-duplication.
+  bytes msg_id = 3;
+  // When the server accepted the original.
+  google.protobuf.Timestamp accepted_at = 4;
+  // The original's decrypted inner content (text, or a media body with its blob
+  // reference; never blob bytes).
+  Content content = 5;
+}
+
+// device-history-sync: The HPKE-sealed form of an encoded `HistoryPayload`,
+// sealed to the recipient device's MLS leaf encryption key and authenticated by
+// the source device's signature (design B1). Carried as opaque bytes in
+// `HistoryBundle.sealed`; the server never opens it. Only the Rust core reads it.
+message SealedBundle {
+  // The HPKE encapsulated key (the KEM output).
+  bytes kem_output = 1;
+  // The HPKE ciphertext of the encoded `HistoryPayload`.
+  bytes ciphertext = 2;
+  // The source device's signature over
+  // `kem_output | ciphertext | request_id | recipient device_id | group_id`,
+  // verified against the source leaf's credential; binds the sealed bundle to
+  // this request and recipient so it cannot be replayed or redirected.
+  bytes sender_signature = 3;
+}

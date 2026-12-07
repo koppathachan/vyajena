@@ -924,6 +924,37 @@ impl Engine {
         Ok(())
     }
 
+    /// device-history-sync: An online source device serves a bounded E2EE bundle
+    /// (change `device-history-sync`). Answers a relayed `HistoryRequest` from
+    /// another device of this user by sealing a bounded history window to it.
+    //
+    // TODO(device-history-sync, tasks.md 3): verify the requester is this user's
+    // device and in the group, select the bounded window from the store, build a
+    // `HistoryPayload`, HPKE-seal it to the requester's leaf key, sign it, chunk
+    // under `protocol::device_history_sync::MAX_CHUNK_BYTES`, and send the
+    // `HistoryBundle` frames. Not yet implemented (next milestone).
+    async fn on_history_request(&mut self, req: pb::HistoryRequest) -> Result<(), EngineError> {
+        let _ = req;
+        tracing::warn!("device-history-sync: source side not yet implemented");
+        Ok(())
+    }
+
+    /// device-history-sync: The joiner merges history by order and de-duplicates
+    /// (change `device-history-sync`). Receives a sealed `HistoryBundle` from an
+    /// online device of this user, opens it, and merges the messages.
+    //
+    // TODO(device-history-sync, tasks.md 4): verify the source is this user's
+    // device and in the group, verify the signature, HPKE-open with this device's
+    // leaf key, decode the `HistoryPayload`, de-duplicate by `(sender, msg_id)`,
+    // merge by `server_seq`, and clear the chat's history floor once earlier
+    // history is present. Idempotent across chunks and re-delivery. Not yet
+    // implemented (next milestone).
+    async fn on_history_bundle(&mut self, bundle: pb::HistoryBundle) -> Result<(), EngineError> {
+        let _ = bundle;
+        tracing::warn!("device-history-sync: joiner side not yet implemented");
+        Ok(())
+    }
+
     async fn ack(&mut self, group_id: &[u8], server_seq: u64) -> Result<(), EngineError> {
         self.send(Out::Ack(pb::Ack {
             group_id: group_id.to_vec(),
@@ -1317,6 +1348,8 @@ impl Engine {
                 }
                 Ok(())
             }
+            Some(In::HistoryRequest(req)) => self.on_history_request(req).await,
+            Some(In::HistoryBundle(bundle)) => self.on_history_bundle(bundle).await,
             Some(In::GapNotice(notice)) => {
                 if let Some(at) = notice.newest_expired_at.as_ref() {
                     let chat = crate::events::ChatId(self.store().chat_of(&notice.group_id)?);

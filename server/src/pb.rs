@@ -1498,6 +1498,67 @@ pub struct Profile {
     #[prost(enumeration = "PetDeathCause", optional, tag = "7")]
     pub pet_death_cause: ::core::option::Option<i32>,
 }
+/// device-history-sync: An online source device serves a bounded E2EE bundle
+/// (change `device-history-sync`). The plaintext a source device HPKE-seals to a
+/// freshly joined or re-added device of the same user, carrying a bounded window
+/// of a group's past messages so the joiner can show history it was not present
+/// for. It is never sent in the clear: the encoded `HistoryPayload` is sealed into
+/// a `SealedBundle` and travels in `HistoryBundle.sealed` (messaging.proto), which
+/// the server routes as opaque ciphertext. Only the Rust core encodes or decodes
+/// it; the server never sees it.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct HistoryPayload {
+    /// The group these messages belong to (echoes the request's `group_id`).
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// The window of messages, ascending by `server_seq`. Blob bodies carry
+    /// references only (the `Content`'s existing `blob_id`/`blob_key`), never bytes.
+    #[prost(message, repeated, tag = "2")]
+    pub messages: ::prost::alloc::vec::Vec<HistoryMessage>,
+}
+/// device-history-sync: One backfilled message: the source's locally stored,
+/// already-decrypted `Content` plus the server-visible metadata the joiner needs
+/// to order and de-duplicate it. The joiner merges by `(sender, msg_id)` and
+/// orders by `server_seq`, idempotent across chunks and re-delivery.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct HistoryMessage {
+    /// The group's single-sequence number the server assigned the original
+    /// (message-delivery: Envelope).
+    #[prost(uint64, tag = "1")]
+    pub server_seq: u64,
+    /// The device that sent the original, as its envelope's `sender` named it.
+    #[prost(message, optional, tag = "2")]
+    pub sender: ::core::option::Option<DeviceRef>,
+    /// The original envelope's `msg_id` (16 bytes), for de-duplication.
+    #[prost(bytes = "vec", tag = "3")]
+    pub msg_id: ::prost::alloc::vec::Vec<u8>,
+    /// When the server accepted the original.
+    #[prost(message, optional, tag = "4")]
+    pub accepted_at: ::core::option::Option<::prost_types::Timestamp>,
+    /// The original's decrypted inner content (text, or a media body with its blob
+    /// reference; never blob bytes).
+    #[prost(message, optional, tag = "5")]
+    pub content: ::core::option::Option<Content>,
+}
+/// device-history-sync: The HPKE-sealed form of an encoded `HistoryPayload`,
+/// sealed to the recipient device's MLS leaf encryption key and authenticated by
+/// the source device's signature (design B1). Carried as opaque bytes in
+/// `HistoryBundle.sealed`; the server never opens it. Only the Rust core reads it.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SealedBundle {
+    /// The HPKE encapsulated key (the KEM output).
+    #[prost(bytes = "vec", tag = "1")]
+    pub kem_output: ::prost::alloc::vec::Vec<u8>,
+    /// The HPKE ciphertext of the encoded `HistoryPayload`.
+    #[prost(bytes = "vec", tag = "2")]
+    pub ciphertext: ::prost::alloc::vec::Vec<u8>,
+    /// The source device's signature over
+    /// `kem_output | ciphertext | request_id | recipient device_id | group_id`,
+    /// verified against the source leaf's credential; binds the sealed bundle to
+    /// this request and recipient so it cannot be replayed or redirected.
+    #[prost(bytes = "vec", tag = "3")]
+    pub sender_signature: ::prost::alloc::vec::Vec<u8>,
+}
 /// message-content: Reply quote describes the original's kind (change
 /// `voice-replies`). What the answered message was, so a receiver that does not
 /// hold the original still renders the right preview (a text excerpt, a picture,
@@ -3275,7 +3336,7 @@ pub mod keys_server {
 /// A frame from the device to the server.
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ClientFrame {
-    #[prost(oneof = "client_frame::Frame", tags = "1, 2, 3, 4, 5")]
+    #[prost(oneof = "client_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7")]
     pub frame: ::core::option::Option<client_frame::Frame>,
 }
 /// Nested message and enum types in `ClientFrame`.
@@ -3296,6 +3357,16 @@ pub mod client_frame {
         /// `Hello`.
         #[prost(message, tag = "5")]
         SetPresence(super::SetPresence),
+        /// device-history-sync: A joining device requests history for groups it lacks
+        /// (change `device-history-sync`). Relayed by the server to the requester's
+        /// own other connected devices; carries no content.
+        #[prost(message, tag = "6")]
+        HistoryRequest(super::HistoryRequest),
+        /// device-history-sync: An online source device serves a bounded E2EE bundle
+        /// (change `device-history-sync`). Routed by the server, as opaque ciphertext,
+        /// to the one recipient device of the sender's own user.
+        #[prost(message, tag = "7")]
+        HistoryBundle(super::HistoryBundle),
     }
 }
 /// A frame from the server to the device.
@@ -3303,7 +3374,7 @@ pub mod client_frame {
 pub struct ServerFrame {
     #[prost(
         oneof = "server_frame::Frame",
-        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13"
+        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"
     )]
     pub frame: ::core::option::Option<server_frame::Frame>,
 }
@@ -3345,6 +3416,16 @@ pub mod server_frame {
         /// may see. Sent only to streams that negotiated protocol version 4+.
         #[prost(message, tag = "13")]
         PresenceUpdate(super::PresenceUpdate),
+        /// device-history-sync: A joining device requests history (change
+        /// `device-history-sync`). A request relayed to this device because another
+        /// device of the same user is backfilling; `requester` is server-filled.
+        #[prost(message, tag = "14")]
+        HistoryRequest(super::HistoryRequest),
+        /// device-history-sync: An online source device serves a bounded E2EE bundle
+        /// (change `device-history-sync`). The sealed history bundle addressed to this
+        /// device; `source` is server-filled.
+        #[prost(message, tag = "15")]
+        HistoryBundle(super::HistoryBundle),
     }
 }
 /// wire-transport: Protocol version negotiation.
@@ -3752,6 +3833,72 @@ pub struct PresenceUpdate {
     /// When the server accepted the `SetPresence` that set it (server-stamped).
     #[prost(message, optional, tag = "3")]
     pub updated_at: ::core::option::Option<::prost_types::Timestamp>,
+}
+/// device-history-sync: A joining device requests history for groups it lacks
+/// (change `device-history-sync`). A device freshly linked or re-added to a group
+/// it has no local history for sends this; the server relays it to the sender's
+/// own other connected devices only (never to other users, never fanned out to
+/// the group), filling `requester`. It carries no message content. A device still
+/// lacking history re-sends it on each connect (the request is not durably
+/// queued; the server holds nothing).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct HistoryRequest {
+    /// The group to backfill.
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// How much history to copy. 0 means full history; any other value is the
+    /// maximum number of most-recent messages to copy, clamped by the source to
+    /// `protocol::device_history_sync::MAX_RECENT_WINDOW`.
+    #[prost(uint32, tag = "2")]
+    pub recent_limit: u32,
+    /// Client-generated, 16 bytes
+    /// (`protocol::device_history_sync::REQUEST_ID_LEN`), unique per request. The
+    /// answering bundle echoes it, and the source binds its signature to it so a
+    /// bundle cannot be replayed against a later request.
+    #[prost(bytes = "vec", tag = "3")]
+    pub request_id: ::prost::alloc::vec::Vec<u8>,
+    /// --- Set by the server on delivery; ignored if a client sets it. ---
+    /// The device that sent the request (the device to backfill). The server fills
+    /// it from the authenticated sending stream.
+    #[prost(message, optional, tag = "4")]
+    pub requester: ::core::option::Option<DeviceRef>,
+}
+/// device-history-sync: An online source device serves a bounded E2EE bundle
+/// (change `device-history-sync`). A device of user U that holds the history
+/// answers a `HistoryRequest` with this, addressed to the one requesting device.
+/// The server verifies `recipient` is another device of the sender's own user,
+/// routes `sealed` as opaque ciphertext to that one device's stream, and retains
+/// nothing. A bundle too large for one frame is split into `chunk_count` ordered
+/// chunks; the joiner applies them idempotently. When the recipient is offline the
+/// bundle is simply not delivered and the joiner re-requests later.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct HistoryBundle {
+    /// The device to deliver to: the `HistoryRequest.requester`, a device of the
+    /// sender's own user.
+    #[prost(message, optional, tag = "1")]
+    pub recipient: ::core::option::Option<DeviceRef>,
+    /// The group this bundle backfills (echoes the request's `group_id`).
+    #[prost(bytes = "vec", tag = "2")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// The `HistoryRequest.request_id` this answers (16 bytes).
+    #[prost(bytes = "vec", tag = "3")]
+    pub request_id: ::prost::alloc::vec::Vec<u8>,
+    /// The HPKE-sealed, source-signed encoded `HistoryPayload` (content.proto:
+    /// `SealedBundle`), opaque to the server. At most
+    /// `protocol::device_history_sync::MAX_CHUNK_BYTES`.
+    #[prost(bytes = "vec", tag = "4")]
+    pub sealed: ::prost::alloc::vec::Vec<u8>,
+    /// 0-based index of this chunk within the answer to `request_id`.
+    #[prost(uint32, tag = "5")]
+    pub chunk_index: u32,
+    /// Total number of chunks in the answer to `request_id` (at least 1).
+    #[prost(uint32, tag = "6")]
+    pub chunk_count: u32,
+    /// --- Set by the server on delivery; ignored if a client sets it. ---
+    /// The device that sent the bundle. The server fills it from the authenticated
+    /// sending stream, so the joiner knows which leaf credential to verify against.
+    #[prost(message, optional, tag = "7")]
+    pub source: ::core::option::Option<DeviceRef>,
 }
 /// manual-presence: Manual status, never inferred (change `manual-presence`). A
 /// user's self-set presence flag. Exactly Online or Offline for the MVP; the
