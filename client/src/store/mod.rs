@@ -40,6 +40,7 @@ mod pet;
 mod prefs;
 mod presence;
 mod sticker_library;
+mod verified_identity;
 
 pub use content_state::ProfileRow;
 pub use device_state::{AccountRow, GroupRow, OutgoingCommitRow};
@@ -49,6 +50,7 @@ pub use media::MediaEntry;
 pub use messages::{IncomingMessage, InsertOutcome, OutgoingMessage, StoredMessage};
 pub use migrations::SCHEMA_VERSION;
 pub use sticker_library::{SavedSticker, SavedStickerBytes, StickerSaveOutcome};
+pub use verified_identity::CachedAttestation;
 
 /// Mode of the database file on Unix (SQLite gives its `-wal` and `-shm`
 /// files the same mode).

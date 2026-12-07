@@ -9,7 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `to_core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `hash`, `hash`
 
 /// One pending admin-event.
 class AdminEventNotification {
@@ -106,6 +106,23 @@ class AudioView {
           waveform == other.waveform &&
           size == other.size &&
           state == other.state;
+}
+
+/// The result of an admin verifying a joiner's challenge answer
+/// (invite-verified-identity: Challenge invite binds a shared-secret answer to
+/// the joiner's key).
+enum ChallengeResult {
+  /// The proof matched: a shared-secret badge was minted.
+  verified,
+
+  /// The joiner has not uploaded a proof yet; try again later.
+  proofNotUploaded,
+
+  /// A proof was uploaded but does not match the agreed answer.
+  wrongAnswer,
+
+  /// This admin device holds no agreed answer for the user.
+  noChallenge,
 }
 
 @freezed
@@ -767,6 +784,47 @@ class NotificationSummaryView {
           totalUnread == other.totalUnread;
 }
 
+/// A typeable "paper invite" to share out of band (invite-verified-identity: a
+/// paper invite is typeable and preserves pinned TLS). All four fields are
+/// entered by hand on the joining device.
+class PaperInvite {
+  /// The relay address (`host:port`).
+  final String relayAddress;
+
+  /// The user id the invite creates.
+  final UserRef user;
+
+  /// The one-time invite code.
+  final String code;
+
+  /// The short TLS pin fingerprint, grouped for reading.
+  final String fingerprint;
+
+  const PaperInvite({
+    required this.relayAddress,
+    required this.user,
+    required this.code,
+    required this.fingerprint,
+  });
+
+  @override
+  int get hashCode =>
+      relayAddress.hashCode ^
+      user.hashCode ^
+      code.hashCode ^
+      fingerprint.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PaperInvite &&
+          runtimeType == other.runtimeType &&
+          relayAddress == other.relayAddress &&
+          user == other.user &&
+          code == other.code &&
+          fingerprint == other.fingerprint;
+}
+
 /// What the pet is showing (change `activity-pet-sprites`).
 enum PetAnimation {
   /// Balanced use.
@@ -1220,6 +1278,26 @@ class UserRef {
           runtimeType == other.runtimeType &&
           username == other.username &&
           serverId == other.serverId;
+}
+
+/// A user's verified-identity badge, as the app shows it
+/// (invite-verified-identity). Two verified tiers plus the admin's intrinsic
+/// badge; `Unverified` draws no badge.
+enum VerifiedStatus {
+  /// No valid verified attestation (or it went stale on a re-key).
+  unverified,
+
+  /// Verified through an ordinary invite ("Verified · invite").
+  invite,
+
+  /// Verified through a shared-secret challenge ("Verified · shared secret").
+  challenge,
+
+  /// A later revocation un-verified the user.
+  revoked,
+
+  /// The admin, intrinsically verified.
+  admin,
 }
 
 /// A video message (message-content: Video messages). No key and no blob id: they

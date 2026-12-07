@@ -43,6 +43,24 @@ use crate::pet::{
     ms,
 };
 use crate::store::{AccountRow, OutgoingMessage, ProfileRow, Store, StoreError};
+use crate::verified_identity::{ChallengeOutcome, VerifiedState};
+
+/// The typeable "paper invite" an admin shares out of band
+/// (invite-verified-identity: a paper invite is typeable and preserves pinned
+/// TLS). All four fields are entered by hand on the joining device; the
+/// fingerprint pins the server's TLS key with no trust-on-first-use.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaperInvite {
+    /// The relay address (`host:port`) to connect to.
+    pub relay_address: String,
+    /// The user id the invite creates.
+    pub user_id: UserId,
+    /// The one-time invite code.
+    pub code: String,
+    /// The short TLS pin fingerprint, grouped for reading (e.g.
+    /// `ABCD-EFGH-IJKL-MNOP`).
+    pub fingerprint: String,
+}
 
 /// The database file inside [`ClientConfig::data_dir`].
 pub const DATABASE_FILE: &str = "vyajena2.sqlite";
@@ -151,6 +169,13 @@ pub enum ClientError {
     /// `complete_link` without a `link_request` first.
     #[error("no link request was made on this device")]
     NoLinkRequest,
+    /// A challenge answer is too weak (invite-verified-identity: Challenge
+    /// answer strength and offline-guess resistance). The string says why.
+    #[error("the challenge answer is too weak: {0}")]
+    WeakChallengeAnswer(&'static str),
+    /// Deriving a challenge proof failed (invite-verified-identity).
+    #[error(transparent)]
+    Challenge(#[from] protocol::invite_verified_identity::ChallengeError),
     /// The server behind the invite is not the one it names.
     #[error("the server does not match the invite: {0}")]
     ServerMismatch(String),
@@ -463,6 +488,74 @@ impl Client {
             return Err(ClientError::AlreadyRegistered);
         }
         let invite = Invite::decode(invite)?;
+        self.register_core(
+            &invite.relay_address,
+            invite.tls_pin,
+            &invite.code,
+            &invite.user,
+        )
+        .await
+    }
+
+    /// Signs up this device from a typeable "paper invite" (invite-verified-identity:
+    /// a paper invite is typeable and preserves pinned TLS): the relay address,
+    /// the user id, the invite code and the short TLS pin `fingerprint`, all
+    /// entered by hand. The server's TLS key must match the fingerprint — there
+    /// is no trust-on-first-use fallback — and its full pin is captured and
+    /// stored for every later connect. Returns the user id the invite created;
+    /// call [`Client::start`] next.
+    pub async fn register_paper(
+        &self,
+        relay_address: &str,
+        user_id: &UserId,
+        code: &str,
+        fingerprint: &str,
+    ) -> Result<UserId, ClientError> {
+        if self.shared.store.account()?.is_some() {
+            return Err(ClientError::AlreadyRegistered);
+        }
+        let tls_pin = match crate::net::tls::resolve_pin(relay_address, fingerprint).await {
+            Ok(pin) => pin,
+            Err(NetError::ServerIdentity) => {
+                self.shared.events.emit(Event::ServerIdentityError);
+                return Err(NetError::ServerIdentity.into());
+            }
+            Err(error) => return Err(error.into()),
+        };
+        self.register_core(relay_address, tls_pin, code, user_id)
+            .await
+    }
+
+    /// Admin: the typeable "paper invite" fields for an invite `code` that
+    /// creates `user` — the relay address, the user id, the code and the short
+    /// TLS pin fingerprint — to write down, print or read aloud
+    /// (invite-verified-identity: a paper invite is typeable and preserves
+    /// pinned TLS). The relay address and pin are this admin device's own; the
+    /// joiner enters them with [`Client::register_paper`].
+    pub fn paper_invite(&self, code: &str, user: &UserId) -> Result<PaperInvite, ClientError> {
+        let account = self.account()?;
+        Ok(PaperInvite {
+            relay_address: account.relay_address,
+            user_id: user.clone(),
+            code: code.to_owned(),
+            fingerprint: protocol::invite_verified_identity::pin_fingerprint_grouped(
+                &account.tls_pin,
+            ),
+        })
+    }
+
+    /// The shared signup path for [`Client::register`] and
+    /// [`Client::register_paper`]: fresh keys, a certificate, `Devices.Register`
+    /// over the pinned connection, then [`Client::finish_signup`]. `expected` is
+    /// the user id the caller believes the code is for; the server's answer must
+    /// match it.
+    async fn register_core(
+        &self,
+        relay_address: &str,
+        tls_pin: [u8; 32],
+        code: &str,
+        expected: &UserId,
+    ) -> Result<UserId, ClientError> {
         let store = Arc::clone(&self.shared.key_store);
         let (keys, identity) = blocking(move || {
             // device-identity: Fresh keys for a new signup.
@@ -473,20 +566,18 @@ impl Client {
         .await?;
         let signed = certificate::sign(
             &identity,
-            &invite.user,
+            expected,
             &keys.auth_public(),
             &keys.mls_public(),
             self.now(),
         );
-        let conn = self
-            .open_conn(&invite.relay_address, invite.tls_pin)
-            .await?;
-        let info = checked_server_info(&conn, &invite.user.server_id).await?;
+        let conn = self.open_conn(relay_address, tls_pin).await?;
+        let info = checked_server_info(&conn, &expected.server_id).await?;
         let identity_public = identity.verifying_key().to_bytes().to_vec();
         let registered = match conn
             .devices()
             .register(pb::RegisterRequest {
-                invite_code: invite.code.clone(),
+                invite_code: code.to_owned(),
                 identity_public_key: identity_public.clone(),
                 certificate: Some(signed.clone()),
             })
@@ -506,10 +597,9 @@ impl Client {
             .as_ref()
             .map(UserId::from_pb)
             .ok_or_else(|| NetError::Protocol("Register without user_id".into()))?;
-        if user != invite.user {
+        if user != *expected {
             return Err(ClientError::ServerMismatch(format!(
-                "registered as {user}, the invite names {}",
-                invite.user
+                "registered as {user}, the invite names {expected}"
             )));
         }
         tracing::info!(user = %user, "registered");
@@ -517,8 +607,8 @@ impl Client {
             &conn,
             &keys,
             &user,
-            &invite.relay_address,
-            invite.tls_pin,
+            relay_address,
+            tls_pin,
             &info,
             &identity_public,
         )
@@ -745,9 +835,12 @@ impl Client {
     pub async fn start(&self) -> Result<(), ClientError> {
         let account = self.account()?;
         let store = Arc::clone(&self.shared.key_store);
-        let (keys, resume) = blocking(move || {
+        let (keys, identity, resume) = blocking(move || {
             let keys = DeviceKeys::load(store.as_ref())?.ok_or(ClientError::NotRegistered)?;
-            Ok((keys, load_resume(store.as_ref())))
+            // The user identity key is present only on the user's first device;
+            // the admin signs attestations with it (invite-verified-identity).
+            let identity = identity_key(store.as_ref())?;
+            Ok((keys, identity, load_resume(store.as_ref())))
         })
         .await?;
         self.stop();
@@ -758,6 +851,7 @@ impl Client {
         let engine = Engine::new(
             Arc::clone(&self.shared),
             keys,
+            identity,
             account,
             receiver,
             commands.clone(),
@@ -886,15 +980,31 @@ impl Client {
     /// Admin: a new invite for `username` carrying an agreed shared-secret
     /// `question` the joiner answers for the stronger `CHALLENGE` badge
     /// (invite-verified-identity: Challenge invite binds a shared-secret answer
-    /// to the joiner's key). An empty `question` is an ordinary invite. The
-    /// answer is agreed out of band and never travels to the server; the admin
-    /// device keeps it to verify the joiner's proof before minting.
+    /// to the joiner's key). The `answer` is agreed out of band; it never
+    /// travels to the server (only the question does), and this admin device
+    /// keeps it to verify the joiner's proof before minting. The answer must
+    /// pass the strength floor ([`protocol::invite_verified_identity::MIN_CHALLENGE_ANSWER_CHARS`]
+    /// characters and enough variety); a weak one is
+    /// [`ClientError::WeakChallengeAnswer`].
     pub async fn create_invite_with_challenge(
         &self,
         username: &str,
         question: &str,
+        answer: &str,
     ) -> Result<InviteInfo, ClientError> {
-        self.create_invite_inner(username, question).await
+        if let Some(problem) = protocol::invite_verified_identity::challenge_answer_problem(answer)
+        {
+            return Err(ClientError::WeakChallengeAnswer(problem));
+        }
+        let info = self.create_invite_inner(username, question).await?;
+        // The agreed answer stays on this admin device, keyed by the joiner's
+        // user id (same server as the admin). It never reaches the server.
+        let server_id = self.account()?.server_id;
+        let user = UserId::new(username.to_owned(), server_id);
+        self.shared
+            .store
+            .store_challenge_answer(&user.to_string(), answer)?;
+        Ok(info)
     }
 
     async fn create_invite_inner(
@@ -923,6 +1033,253 @@ impl Client {
         let mut info = invite_info(&invite)?;
         info.payload = payload.encode_to_vec();
         Ok(info)
+    }
+
+    // --- invite-verified-identity: badges and the challenge flow ---
+
+    /// A user's verified-identity badge, re-derived now from the cached
+    /// admin-signed attestation and the current pinned keys
+    /// (invite-verified-identity: clients verify a badge against the admin's
+    /// pinned key and the pinned subject key). The admin is intrinsically
+    /// verified. Unknown or stale attestations read as `Unverified`.
+    pub fn verified_state(&self, subject: &UserId) -> Result<VerifiedState, ClientError> {
+        let Some(admin) = self.admin_user()? else {
+            return Ok(VerifiedState::Unverified);
+        };
+        if *subject == admin {
+            return Ok(VerifiedState::Admin);
+        }
+        let Some(admin_pin) = self.shared.store.pinned_identity_key(&admin.to_string())? else {
+            return Ok(VerifiedState::Unverified);
+        };
+        Ok(crate::verified_identity::verified_state(
+            &self.shared.store,
+            &admin,
+            &admin_pin.key,
+            subject,
+        )?)
+    }
+
+    /// Fetches the stored attestation of each of `users` from the server and
+    /// caches those that verify against the admin's pinned identity key
+    /// (invite-verified-identity: attestations are stored and served
+    /// self-verifying). A member calls this to learn others' badges; the server
+    /// cannot forge a record (it holds no admin key). Users the server has no
+    /// record for, or whose record does not verify, are left untouched.
+    pub async fn refresh_attestations(&self, users: &[UserId]) -> Result<(), ClientError> {
+        if users.is_empty() {
+            return Ok(());
+        }
+        let Some(admin) = self.admin_user()? else {
+            return Ok(());
+        };
+        let Some(admin_pin) = self.shared.store.pinned_identity_key(&admin.to_string())? else {
+            return Ok(());
+        };
+        let session = self.session()?;
+        let response = session
+            .conn()
+            .keys()
+            .get_attestations(session.request(pb::GetAttestationsRequest {
+                user_ids: users.iter().map(UserId::to_pb).collect(),
+            })?)
+            .await
+            .map_err(NetError::from)?
+            .into_inner();
+        for attestation in &response.attestations {
+            let Some(cached) = crate::verified_identity::cached_from_pb(attestation) else {
+                continue;
+            };
+            // The signer must be the admin, and the signature must verify
+            // against the admin's pinned key — never the server's word.
+            if cached.signer_user_id != admin.to_string()
+                || !crate::verified_identity::verifies(&cached, &admin_pin.key)
+            {
+                continue;
+            }
+            self.shared.store.cache_attestation(&cached)?;
+        }
+        Ok(())
+    }
+
+    /// Joiner: the agreed challenge question for this device's user, if its
+    /// invite carried one (invite-verified-identity: Challenge invite binds a
+    /// shared-secret answer to the joiner's key). `None` means an ordinary
+    /// invite with no challenge.
+    pub async fn challenge_question(&self) -> Result<Option<String>, ClientError> {
+        let user = self.user_id()?.ok_or(ClientError::NotRegistered)?;
+        let session = self.session()?;
+        let response = session
+            .conn()
+            .keys()
+            .get_invite_challenge(session.request(pb::GetInviteChallengeRequest {
+                user_id: Some(user.to_pb()),
+            })?)
+            .await
+            .map_err(NetError::from)?
+            .into_inner();
+        Ok(response.has_question.then_some(response.question))
+    }
+
+    /// Joiner: binds the agreed `answer` to this device's identity key and
+    /// uploads the proof (invite-verified-identity: Challenge invite binds a
+    /// shared-secret answer to the joiner's key). The answer must pass the
+    /// strength floor; a weak one is [`ClientError::WeakChallengeAnswer`]. The
+    /// server stores only the derived proof — never the answer. The admin mints
+    /// the `CHALLENGE` badge after verifying the proof.
+    pub async fn answer_challenge(&self, answer: &str) -> Result<(), ClientError> {
+        if let Some(problem) = protocol::invite_verified_identity::challenge_answer_problem(answer)
+        {
+            return Err(ClientError::WeakChallengeAnswer(problem));
+        }
+        let user = self.user_id()?.ok_or(ClientError::NotRegistered)?;
+        let store = Arc::clone(&self.shared.key_store);
+        let identity =
+            blocking(move || identity_key(store.as_ref())?.ok_or(ClientError::NotIdentityDevice))
+                .await?;
+        let identity_public = identity.verifying_key().to_bytes();
+        let proof = protocol::invite_verified_identity::challenge_proof(
+            answer,
+            protocol::invite_verified_identity::UserIdParts {
+                username: &user.username,
+                server_id: &user.server_id,
+            },
+            &identity_public,
+        )?;
+        let session = self.session()?;
+        session
+            .conn()
+            .keys()
+            .put_challenge_proof(session.request(pb::PutChallengeProofRequest {
+                proof: proof.to_vec(),
+            })?)
+            .await
+            .map_err(NetError::from)?;
+        Ok(())
+    }
+
+    /// Admin: verifies the joiner's uploaded challenge proof against the agreed
+    /// answer this device holds and, on success, mints a `CHALLENGE`-method
+    /// attestation (invite-verified-identity: Challenge invite binds a
+    /// shared-secret answer to the joiner's key). Idempotent and safe to call
+    /// while waiting: it reports [`ChallengeOutcome::ProofNotUploaded`] until
+    /// the joiner uploads one.
+    pub async fn verify_challenge(&self, user: &UserId) -> Result<ChallengeOutcome, ClientError> {
+        let Some(answer) = self.shared.store.challenge_answer(&user.to_string())? else {
+            return Ok(ChallengeOutcome::NoChallenge);
+        };
+        let store = Arc::clone(&self.shared.key_store);
+        let identity =
+            blocking(move || identity_key(store.as_ref())?.ok_or(ClientError::NotIdentityDevice))
+                .await?;
+        let session = self.session()?;
+        let response = session
+            .conn()
+            .keys()
+            .get_invite_challenge(session.request(pb::GetInviteChallengeRequest {
+                user_id: Some(user.to_pb()),
+            })?)
+            .await
+            .map_err(NetError::from)?
+            .into_inner();
+        if response.proof.is_empty() {
+            return Ok(ChallengeOutcome::ProofNotUploaded);
+        }
+        let Some(pinned) = self.shared.store.pinned_identity_key(&user.to_string())? else {
+            // The joiner is not pinned yet — treat as not ready.
+            return Ok(ChallengeOutcome::ProofNotUploaded);
+        };
+        let ok = protocol::invite_verified_identity::verify_challenge_proof(
+            &answer,
+            protocol::invite_verified_identity::UserIdParts {
+                username: &user.username,
+                server_id: &user.server_id,
+            },
+            &pinned.key,
+            &response.proof,
+        );
+        if !ok {
+            return Ok(ChallengeOutcome::WrongAnswer);
+        }
+        self.put_attestation(
+            &identity,
+            user,
+            &pinned.key,
+            protocol::invite_verified_identity::AttestationKind::VerifiedIdentity,
+            Some(protocol::invite_verified_identity::AttestationMethod::Challenge),
+        )
+        .await?;
+        Ok(ChallengeOutcome::Verified)
+    }
+
+    /// Admin: revokes `user`'s badge (invite-verified-identity: Admin revokes a
+    /// badge) by minting a later `REVOKED` attestation that supersedes the
+    /// verified one. Clients then read the user as revoked, not verified.
+    pub async fn revoke_badge(&self, user: &UserId) -> Result<(), ClientError> {
+        let store = Arc::clone(&self.shared.key_store);
+        let identity =
+            blocking(move || identity_key(store.as_ref())?.ok_or(ClientError::NotIdentityDevice))
+                .await?;
+        // Bind the subject's currently pinned key if known, else the key the
+        // existing attestation names, so the record is well-formed.
+        let subject_key = match self.shared.store.pinned_identity_key(&user.to_string())? {
+            Some(pinned) => pinned.key,
+            None => self
+                .shared
+                .store
+                .cached_attestation(&user.to_string())?
+                .map(|c| c.subject_identity_key)
+                .unwrap_or_default(),
+        };
+        self.put_attestation(
+            &identity,
+            user,
+            &subject_key,
+            protocol::invite_verified_identity::AttestationKind::Revoked,
+            None,
+        )
+        .await
+    }
+
+    /// Signs an attestation for `subject` of `kind`/`method`, binding
+    /// `subject_key`, uploads it with `Admin.PutAttestation` and caches it
+    /// locally. The caller holds the admin identity key (`identity`).
+    async fn put_attestation(
+        &self,
+        identity: &ed25519_dalek::SigningKey,
+        subject: &UserId,
+        subject_key: &[u8],
+        kind: protocol::invite_verified_identity::AttestationKind,
+        method: Option<protocol::invite_verified_identity::AttestationMethod>,
+    ) -> Result<(), ClientError> {
+        let issued_at = self
+            .now()
+            .duration_since(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+        let signer = self.user_id()?.ok_or(ClientError::NotRegistered)?;
+        let attestation = crate::verified_identity::signed_attestation(
+            identity,
+            &signer,
+            subject,
+            subject_key,
+            kind,
+            method,
+            issued_at,
+        );
+        let session = self.session()?;
+        session
+            .conn()
+            .admin()
+            .put_attestation(session.request(pb::PutAttestationRequest {
+                attestation: Some(attestation.clone()),
+            })?)
+            .await
+            .map_err(NetError::from)?;
+        if let Some(cached) = crate::verified_identity::cached_from_pb(&attestation) {
+            self.shared.store.cache_attestation(&cached)?;
+        }
+        Ok(())
     }
 
     /// Admin: the unused invites.

@@ -9,6 +9,8 @@ import '../core/core_service.dart';
 import '../devices/approve_link_screen.dart';
 import '../devices/link_this_device_screen.dart';
 import '../devices/your_devices_screen.dart';
+import '../onboarding/challenge_answer_screen.dart';
+import '../onboarding/paper_invite_screen.dart';
 import '../profile/profile_screen.dart';
 
 /// Route names.
@@ -20,6 +22,8 @@ abstract final class Routes {
   static const invite = '/admin/invite';
   static const invites = '/admin/invites';
   static const removeUser = '/admin/remove-user';
+  static const paperInvite = '/onboarding/paper-invite';
+  static const challengeAnswer = '/onboarding/challenge-answer';
 }
 
 /// The route table over [core].
@@ -31,4 +35,6 @@ Map<String, WidgetBuilder> appRoutes(CoreService core) => {
   Routes.invite: (_) => InviteScreen(core: core),
   Routes.invites: (_) => InvitesScreen(core: core),
   Routes.removeUser: (_) => RemoveUserScreen(core: core),
+  Routes.paperInvite: (_) => PaperInviteScreen(core: core),
+  Routes.challengeAnswer: (_) => ChallengeAnswerScreen(core: core),
 };

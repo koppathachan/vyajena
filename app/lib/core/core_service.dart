@@ -610,6 +610,54 @@ abstract class CoreService {
   /// Admin: revokes an unused invite.
   Future<void> revokeInvite(String code);
 
+  // --- invite-verified-identity: badges and the challenge flow ---
+
+  /// Admin: a new invite for [username] carrying an agreed shared-secret
+  /// [question] the joiner answers with [answer] for the stronger badge. The
+  /// answer stays on this device and never reaches the server.
+  Future<InviteInfo> createInviteWithChallenge(
+    String username,
+    String question,
+    String answer,
+  );
+
+  /// Admin: the typeable "paper invite" fields for an invite [code] that
+  /// creates [user] — relay address, user id, code and the short TLS pin
+  /// fingerprint — to write down or read aloud.
+  Future<PaperInvite> paperInvite(String code, UserRef user);
+
+  /// Joiner: signs up from a typed paper invite. The server's TLS key must
+  /// match [fingerprint] — there is no trust-on-first-use. Call [start] next.
+  Future<UserRef> registerPaper(
+    String relayAddress,
+    UserRef user,
+    String code,
+    String fingerprint,
+  );
+
+  /// Joiner: the agreed challenge question for this device's user, or null if
+  /// its invite carried none.
+  Future<String?> challengeQuestion();
+
+  /// Joiner: binds the agreed [answer] to this device's identity key and
+  /// uploads the proof. A too-weak answer throws.
+  Future<void> answerChallenge(String answer);
+
+  /// Admin: verifies [user]'s uploaded challenge proof against the agreed
+  /// answer and, on success, mints the shared-secret badge.
+  Future<ChallengeResult> verifyChallenge(UserRef user);
+
+  /// Admin: revokes [user]'s verified badge.
+  Future<void> revokeBadge(UserRef user);
+
+  /// The verified-identity badge for [user], re-derived from the cached
+  /// attestation and the current pinned keys.
+  Future<VerifiedStatus> verifiedState(UserRef user);
+
+  /// Fetches and caches the stored attestations of [users] so their badges
+  /// can be shown.
+  Future<void> refreshAttestations(List<UserRef> users);
+
   /// Admin: adds all devices of [user] to the group.
   Future<void> addUser(UserRef user);
 
