@@ -11,6 +11,7 @@ app="$(cd "$here/.." && pwd)"
 icon="$here/icon"
 res="$app/android/app/src/main/res"
 ios="$app/ios/Runner/Assets.xcassets/AppIcon.appiconset"
+macos="$app/macos/Runner/Assets.xcassets/AppIcon.appiconset"
 
 swift "$icon/draw.swift" "$icon"
 
@@ -63,6 +64,14 @@ for spec in 20:2 20:3 29:1 29:2 29:3 40:2 40:3 60:2 60:3 1024:1; do
   points="${spec%%:*}"
   factor="${spec##*:}"
   scale "$icon/master.png" "$((points * factor))" "$ios/Icon-App-${points}x${points}@${factor}x.png"
+done
+
+# macOS: the rounded "squircle" icon (draw.swift bakes the shape, margins and shadow)
+# scaled to the AppIcon set. macOS does not mask the icon, so the artwork is the same at
+# every size; Contents.json maps these files to the @1x/@2x slots. These replace the
+# Flutter placeholder PNGs that `flutter create --platforms=macos` left behind.
+for px in 16 32 64 128 256 512 1024; do
+  scale "$icon/macos.png" "$px" "$macos/app_icon_${px}.png"
 done
 
 # Play store listing: the 512 px icon (the master, scaled) and the feature
