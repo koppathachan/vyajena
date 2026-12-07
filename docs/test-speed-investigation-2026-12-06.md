@@ -5,14 +5,17 @@ Measured on current `origin/main` (`737cdb4`), this Mac, worktree
 `/Volumes/Crucial X9/cargo-target/vyajena2`. Numbers are wall-clock from
 `/usr/bin/time`. **Measure, don't guess** — every figure below is from a real run.
 
-> Status: Rust compile/link profiled and two root causes confirmed. Run-phase
-> timing and the debuginfo before/after are pending a free build window (JOB A
-> device builds are using the shared target); marked **[PENDING]** below.
+> Status: Rust compile/link profiled, two root causes confirmed, and the R2
+> debuginfo before/after measured (see R2). R1 (worktree config) and R2
+> (line-tables-only) are implemented on this branch; R3 (consolidation) is drafted
+> in OpenSpec `faster-tests`, pending owner sign-off.
 
 ## TL;DR — where the time goes
 
-The test suite is **compile/link-bound, not run-bound**, and the dominant cost is
-**linking 148 fat (~56 MB) integration-test binaries**. Two root causes:
+The test suite is **compile/link-bound, not run-bound**. Rebuilding the ~142
+integration-test binaries after a workspace-lib edit is the dominant cost, and on
+this Mac the limiting resource is **IO to the external SSD, not CPU** (a warm
+relink spends ~85 s of CPU inside ~300 s of wall). Two root causes:
 
 1. **New worktrees silently do a full cold build (~20 min, +20 GB local target).**
    `.cargo/config.toml` (which points builds at the shared target) is git-ignored,
@@ -29,7 +32,9 @@ The test suite is **compile/link-bound, not run-bound**, and the dominant cost i
 |---|---|---|---|
 | Fresh worktree, **no** shared-target config (today's default) | `cargo test --workspace --no-run` | **1223 s (20m23s)** | 366 crates compiled cold into a local 20 GB `./target`; shared cache unused |
 | Fresh worktree, **with** config (cache reused) | `cargo test --workspace --no-run` | **1613 s (26m52s)** | only 5 workspace libs recompiled (path changed); **148 test executables re-linked**; all third-party deps reused from shared cache |
-| Warm incremental (`touch client/src/lib.rs`) | `cargo test -p client --no-run` | **353 s (5m52s)** | 3 libs recompiled (client + protocol/server — see thrash note) + **51 client test bins re-linked**, ~5–7 s/link, serial |
+| Warm incremental, with sibling thrash | `cargo test -p client --no-run` | **353 s (5m52s)** | 3 libs recompiled (client + protocol/server — sibling worktree thrash, see note) + 51 client test bins re-linked |
+| **Clean relink, `debug = 2`** (disk quiet, no thrash) | `touch client/src/lib.rs && cargo test -p client --no-run` | **302 s (5m02s)** | only `client` recompiled + 50 test bins re-linked; **user+sys CPU = 85 s** → ~217 s is external-SSD IO wait |
+| **Clean relink, `debug = "line-tables-only"` (R2)** (disk quiet) | same | **263 s (4m22s)** | **~13 % / 39 s faster**; CPU unchanged (54.7 s user), so the saving is less debug data written to `.o` files on the external SSD |
 | Run phase, client crate (partial) | `cargo test -p client` | **~5 min projected** | measured 22/50 bins in 131 s wall = 73 s pure test + ~57 s overhead (process spawn + in-process server spin per bin); extrapolates to ~300 s for all 50 |
 | Full run phase | `cargo test --workspace` | not separately measured | run phase is minutes, an order of magnitude under the 20–27 min compile/link — so **compile/link is the target, run phase is secondary** |
 | Flutter widget tests | `flutter test` | **~103 s** | 400 tests over a fake core (no Rust); fast, not a bottleneck |
@@ -47,47 +52,58 @@ target used by one builder at a time, which is already the team's "serialize bui
 Note the counter-intuitive result: the *warm* build (1613 s) was **longer** than the
 *cold* build (1223 s). The cold build parallelizes compilation across cores; the warm
 build does almost no compilation and is a near-serial wall of 148 links + external-disk
-IO (user+sys CPU ≈ wall). This is the clearest possible signal that **link time is the
-bottleneck**, not compilation.
+IO. And the clean relink above spends only 85 s of CPU in 302 s of wall — so the real
+limiter is **writing/reading build artifacts on the external SSD**, with link codegen on
+top, not CPU-bound compilation. Both the per-binary fan-out (R3) and anything that
+shrinks what is written (R2 on CI, where debuginfo is embedded) attack this.
 
 ### Suite shape (current main)
 
 - Integration-test **binaries**: client 50, server 52, bridge 25, protocol 15 = **~142**
   (148 executables incl. lib unittests).
 - Test **functions**: ~853 Rust (321 `#[tokio::test]`, 232 multi-thread) + 396 Flutter.
-- Each debug test binary is **~56–60 MB** (137 built ≈ 4.4 GB); full static link of
-  openmls + tonic + prost + rusqlite + image/webp + rsa + opus per binary.
+- Test executables vary widely by how much code each links: **client test bins span
+  ~1–57 MB, mean ~30 MB** (43 ≈ 1.28 GB total); the size is monomorphized generics +
+  statically-linked openmls/tonic/prost/rusqlite/image/rsa/opus, **not** debug info.
+  (An earlier "~56 MB each" figure measured only the largest binaries — misleading.)
+- **macOS keeps debug info *out* of the executable** (`split-debuginfo = "unpacked"`,
+  the dev default): the test bins have no `__DWARF` segment, just `OSO` references to
+  `.o` files. So on macOS trimming `debug` shrinks the `.o` files (less SSD IO), not
+  the linked executable — the modest 13 % R2 win above. On Linux/CI debuginfo *is*
+  embedded, so R2 shrinks the binaries and helps more there (see CI section).
 - `Cargo.toml` already sets `opt-level = 3` for the slow crypto/codec crates
-  (rsa, num-bigint-dig, image*, opus-pure) — good, keep. But **`debug` is left at the
-  dev default (2 / full)** everywhere → fat binaries → slow links.
+  (rsa, num-bigint-dig, image*, opus-pure) — good, keep.
 - Cold per-binary cost (from `cargo --timings`): server test units ~110–145 s each;
   `bridge` lib 330 s (its generated `frb_generated.rs` is huge).
 
 ## Recommendations (ranked by win ÷ effort)
 
-### R1 — Give worktrees the shared-target config. **Trivial, do now. ~20 min + 20 GB saved per worktree.**
+### R1 — Give worktrees the shared-target config. **IMPLEMENTED. ~20 min + 20 GB saved per worktree.**
 Today every new worktree that forgets to copy `.cargo/config.toml` eats a 20-min cold
-build and 20 GB. Options (pick one):
-- **Document + helper**: a tiny `git-new-worktree` wrapper / Makefile target that runs
-  `git worktree add … && cp .cargo/config.toml <wt>/.cargo/`. Lowest risk.
-- **Committed env approach**: can't commit the absolute path (breaks Linux/Pi/CI per the
-  file's own comment). But a committed `.cargo/config.toml` with
-  `target-dir` set *relative* (e.g. `"../.vyajena-cargo-target"`) would be shared by all
-  sibling worktrees and portable — needs owner OK on the layout.
-- At minimum: add a line to `CLAUDE.md` / README "Working with worktrees" telling every
-  session to copy the config first.
+build and 20 GB. **Done on this branch:** a `make worktree NAME=<name>` target that runs
+`git worktree add … origin/main && cp .cargo/config.toml …`, plus a "Working with
+worktrees" note in `README.md` and `CLAUDE.md`. Verified: `make -n worktree` expands
+correctly and `cargo metadata` in a config-equipped worktree reports the shared
+`target_directory`. (Rejected the committed-relative-`target-dir` alternative — it would
+change the shared-target layout for everyone and needs its own owner decision.)
 Risk: none (config-only). Win: removes the single biggest surprise cost for this team's
 worktree-heavy workflow.
 
-### R2 — Trim dev debuginfo. **Safe, measurable, I will implement + show before/after.**
-Add to `Cargo.toml`:
+### R2 — Trim dev debuginfo. **IMPLEMENTED + measured. Modest local win, bigger on CI.**
+Added to `Cargo.toml`:
 ```toml
 [profile.dev]
 debug = "line-tables-only"   # keep file:line in panics/backtraces, drop full debug info
 ```
-Expected: ~40–60 % smaller test binaries → materially faster links (the bottleneck).
-Panics still show file:line. Risk: low (full `lldb` variable inspection is reduced; rarely
-used in this test-driven workflow). **Before/after numbers: [PENDING free build window].**
+**Measured before/after** (clean relink, disk quiet, `touch client/src/lib.rs &&
+cargo test -p client --no-run`): **302 s → 263 s, ~13 % / 39 s** faster. CPU was
+unchanged, so the gain is less debug data written to `.o` files on the external SSD.
+The **executables did not shrink** — macOS `split-debuginfo = "unpacked"` never put
+debug info in them. So this is a **modest local win**; the larger payoff is on
+**Linux/CI**, where debuginfo is embedded and `line-tables-only` shrinks the binaries
+and the link itself (see CI section). Verified task 1.3: panics still print `file:line`
+and `RUST_BACKTRACE=1` shows file:line in frames under `line-tables-only`. Risk: low
+(full `lldb` variable inspection reduced; rarely used in this test-driven workflow).
 
 ### R3 — Consolidate test binaries per crate. **Biggest structural win; needs owner sign-off (OpenSpec).**
 142 binaries → ~4 (one harness per crate, files become `mod`s). Each workspace-lib edit
@@ -123,7 +139,7 @@ each build every test target), so CI pays the link tax twice per run. Neither us
 | Rec | CI effect | Why |
 |---|---|---|
 | **R1** worktree config | **None** | CI does a fresh `actions/checkout` and relies on `rust-cache`; no worktrees, so the git-ignored-config / cross-worktree-thrash problem can't occur. Purely local. |
-| **R2** `debug = "line-tables-only"` | **Helps, free** | Committed in `Cargo.toml` and CI builds dev → inherited with no workflow change. Faster links in both jobs **and** a smaller `target/`, so `rust-cache` save/restore is faster and the cache stays under GitHub's 10 GB repo-cache ceiling longer (less eviction). No deploy risk: `[profile.dev]` only — the Pi server and app-store builds use release, untouched. |
+| **R2** `debug = "line-tables-only"` | **Helps, free (more than locally)** | Committed in `Cargo.toml` and CI builds dev → inherited with no workflow change. On Linux CI debuginfo is **embedded** in the objects/executables (unlike macOS's unpacked default, where the local win was only ~13 %), so trimming it shrinks the binaries → faster links in both jobs **and** a smaller `target/`, so `rust-cache` save/restore is faster and the cache stays under GitHub's 10 GB repo-cache ceiling longer. No deploy risk: `[profile.dev]` only — the Pi server and app-store builds use release, untouched. |
 | **R3** one binary per crate | **Biggest CI win, free** | Same committed change applies in CI; ~142 → ~6 binaries cuts linking and generic monomorphization in both the `rust` and `lint` jobs, and shrinks the cache. One-time cost: the first run after the change rebuilds, since `rust-cache` keys on `Cargo.lock`+toolchain (not file layout) so it restores but recompiles the restructured crates. |
 | **R4** cargo-nextest | **Needs wiring, minor** | CI-specific: add `taiki-e/install-action` + swap `cargo test` → `cargo nextest run`, and keep a `cargo test --doc` step (nextest skips doctests). Run-phase only. |
 | **R5** faster linker | **CI-specific extra lever** | On the ubuntu runners, install `mold` (e.g. `rui314/setup-mold`) + set `RUSTFLAGS` in the workflow env for a 2–4× link speedup, independent of local and of the Pi. Separate spike. |
@@ -137,10 +153,13 @@ risk to the release/deploy profiles; R1 is local-only.
 - `flutter test` (400 widget tests, fake core) ≈ 103 s — fast; the Flutter side is not a
   bottleneck. The whole speed problem is the Rust compile/link.
 - The orphaned 20 GB local `./target` (from the no-config cold build) has been removed.
-- Still to measure: the R2 `debug = "line-tables-only"` before/after. It changes the dev
-  profile hash, which invalidates every cached unit on the shared target (a full rebuild for
-  the next builder), so it must run when this session holds the shared target exclusively —
-  pending owner go-ahead (task 1.2).
+- R2's profile change invalidates the dev cache on the shared target (a one-time full
+  rebuild for the next builder who has the edit). The before/after above was taken with
+  the target held exclusively; sibling release builds (different profile hash) are
+  unaffected.
+- Not done here: R3 (one binary per crate) — the biggest structural win, drafted in
+  OpenSpec `faster-tests`, pending owner sign-off (Q1). R4 (nextest, Q2) and R5 (linker)
+  likewise deferred. Before/after numbers are single runs (n=1); treat as directional.
 
 ---
 Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>

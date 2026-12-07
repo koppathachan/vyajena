@@ -1,12 +1,13 @@
 # Tasks
 
 ## 1. Dev profile (D1)
-- [ ] 1.1 Add `[profile.dev] debug = "line-tables-only"` to the workspace
+- [x] 1.1 Add `[profile.dev] debug = "line-tables-only"` to the workspace
   `Cargo.toml`, keeping the existing per-package `opt-level = 3` overrides.
-- [ ] 1.2 Measure before/after: `touch client/src/lib.rs && time cargo test
+- [x] 1.2 Measure before/after: `touch client/src/lib.rs && time cargo test
   -p client --no-run` and binary size, on an exclusively-held shared target;
   record the numbers in `docs/test-speed-investigation-2026-12-06.md`.
-- [ ] 1.3 Confirm a panicking test still prints `file:line` and a
+  (302 s → 263 s, ~13 %; macOS executables unchanged — debuginfo is unpacked.)
+- [x] 1.3 Confirm a panicking test still prints `file:line` and a
   `RUST_BACKTRACE=1` backtrace shows lines.
 
 ## 2. One test binary per crate (D2)
@@ -25,15 +26,16 @@
   -- -D warnings`, `cargo fmt --check` all clean.
 
 ## 3. Worktrees share the target (D3)
-- [ ] 3.1 Add a `make worktree NAME=<name>` target: `git fetch origin && git
+- [x] 3.1 Add a `make worktree NAME=<name>` target: `git fetch origin && git
   worktree add ../vyajena2-wt/$(NAME) origin/main && cp .cargo/config.toml
   ../vyajena2-wt/$(NAME)/.cargo/config.toml`.
-- [ ] 3.2 Add a "Working with worktrees" note to `README.md` and the CLAUDE
+- [x] 3.2 Add a "Working with worktrees" note to `README.md` and the CLAUDE
   worktree section: copy `.cargo/config.toml` into any new worktree first.
-- [ ] 3.3 Verify `cargo metadata` in a `make worktree` worktree reports the
-  shared `target_directory`.
+- [x] 3.3 Verify `cargo metadata` in a `make worktree` worktree reports the
+  shared `target_directory`. (Verified in a config-equipped worktree; `make -n
+  worktree` recipe expansion checked without creating a stray worktree.)
 
 ## 4. Evidence & docs
-- [ ] 4.1 Update `docs/test-speed-investigation-2026-12-06.md` with the final
-  before/after numbers from 1.2 and 2.x.
+- [x] 4.1 Update `docs/test-speed-investigation-2026-12-06.md` with the final
+  before/after numbers from 1.2 (2.x/R3 still pending owner sign-off on Q1).
 - [ ] 4.2 (If Q2 = yes) open a follow-up change for `cargo-nextest`.

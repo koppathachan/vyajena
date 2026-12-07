@@ -9,6 +9,13 @@ edition = "2024"
 rust-version = "1.89"
 publish = false
 
+# Test binaries link faster with line-table-only debuginfo (the investigation
+# measured ~56 MB per binary at the default debug = 2, link-bound). Panics and
+# RUST_BACKTRACE backtraces keep file:line; full lldb variable inspection is
+# reduced (rarely used in this test-driven workflow). Release is untouched.
+[profile.dev]
+debug = "line-tables-only"
+
 # The server tests make a throwaway 2048-bit RSA key (push tasks 1.4); unoptimised
 # that takes many seconds.
 [profile.dev.package.rsa]
