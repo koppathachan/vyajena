@@ -44,6 +44,11 @@
 - [x] 4.4 End-to-end tests in `client/tests/`, tagged
   `// spec: device-history-sync/a-joining-device-requests-and-merges-history` and
   `// spec: device-history-sync/backfill-never-blocks-the-join`.
+- [x] 4.5 App — live-redraw on backfill: a backfill merge inserts earlier
+  messages and emits `ChatsChanged` (not `Message`), so `ChatModel` re-reads
+  the history on that event. An already-open conversation refreshes live
+  instead of staying on "No messages yet" until a restart. Widget test tagged
+  `// spec: app-ui/a-joining-device-makes-missing-history-clear`.
 
 ## 5. App — link-time choice + unavailable media
 
