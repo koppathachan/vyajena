@@ -1,9 +1,14 @@
+> **DEFERRED (2026-12-07).** The owner deferred the Mac App Store and kept the
+> notarized `.dmg` (to be published via a GitHub release). This design is retained
+> as the MAS analysis for a possible future revisit; nothing here is built. See
+> proposal.md "Owner decisions".
+
 ## Context
 
 `desktop-macos` ships the macOS client as a direct, Developer ID signed,
 notarized `.dmg` with **no App Sandbox** (its decision D5), chosen so the login-
 Keychain permission dialog stays stable across rebuilds (ties to D1). The owner
-now wants the app in the **Mac App Store**, which mandates the App Sandbox — a
+explored putting the app in the **Mac App Store**, which mandates the App Sandbox — a
 material change to D5. This design records the MAS requirements, analyses the
 sandbox impact on the two host dependencies the app actually has (the login
 Keychain and the core data directory), and frames the four open owner decisions.
@@ -176,13 +181,15 @@ None of this is built in this change.
 
 ## Open Questions
 
-The four owner decisions (a)–(d) in `proposal.md` are the open questions. All
-block the *implementation* change, none block approving this spec:
+Resolved 2026-12-07 (see proposal.md "Owner decisions"):
 
-- (a) MAS only, or MAS + `.dmg`?
-- (b) Confirm the minimal entitlement set; want an explicit `keychain-access-groups`?
-- (c) Reuse the iOS bundle id, or a distinct macOS one, for the App Store Connect record?
-- (d) Accept that MAS is a separate install/device with no `.dmg`→MAS migration?
+- (a) **Deferred** — MAS not pursued now; ship the notarized `.dmg` via a GitHub release.
+- (b) Recorded (minimal set: `app-sandbox` + `network.client`); `keychain-access-groups` left to the spike. Not built.
+- (c) **Resolved** — reuse the iOS bundle id `com.purplechaamba.vyajena` if/when MAS is revisited.
+- (d) **Held** (moot while deferred) — MAS is a separate install/device; no `.dmg`→MAS migration.
+
+Next step for the chosen path (separate, owner-gated follow-up, not here):
+package the notarized `.dmg` into a GitHub release (+ site link).
 
 ## Spike results
 
