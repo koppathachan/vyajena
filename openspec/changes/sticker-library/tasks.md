@@ -59,9 +59,13 @@
 - [ ] 5.1 `sticker_library.dart`: the `StickerLibrary` abstraction and
       `StickerLibraryScope` (mirroring `SegmenterScope`/`VideoScope`); the one place
       that talks to the bridge store; tests `// spec: sticker-library/saved-sticker-library`
-- [ ] 5.2 `FakeStickerLibrary` in `app/test/support/` (in-memory list, records calls)
+      — abstraction (`SavedSticker`, `StickerLibrary`, `StickerLibraryScope`) and the
+      save-error shape DONE and analyze-clean; the core-backed `DeviceStickerLibrary`
+      is pending the bridge API (task 4, needs the build slot)
+- [x] 5.2 `FakeStickerLibrary` in `app/test/support/` (in-memory list, records calls)
       so no widget test touches the core or the OS; tests
       `// spec: sticker-library/saved-sticker-library`
+      (`app/test/chat/sticker_library_test.dart`, 5 tests green; `flutter analyze` clean)
 
 ## 6. App — save, reuse, manage, import/export
 
