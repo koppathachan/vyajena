@@ -33,6 +33,7 @@
 //! checked with [`crate::mls::verify`] first.
 
 mod guard;
+mod history;
 mod jobs;
 mod outbox;
 mod uploads;
@@ -280,6 +281,14 @@ pub(crate) struct Engine {
     /// Failed attempts to process an envelope, by group and `server_seq`
     /// (client-runtime: No commit is skipped).
     apply_failures: BTreeMap<(Vec<u8>, u64), u32>,
+    /// device-history-sync: history requests this device has sent and is still
+    /// awaiting an answer to, keyed by `request_id`. Holds the per-request
+    /// ephemeral HPKE private key (in memory only, never persisted — forward
+    /// secrecy, design B1) and tracks which chunks have been applied so
+    /// re-delivery is idempotent. Re-sent on each connect; dropped when the
+    /// answer is complete.
+    history_requests:
+        BTreeMap<[u8; protocol::device_history_sync::REQUEST_ID_LEN], history::PendingHistory>,
 }
 
 fn random_msg_id() -> Result<[u8; 16], MlsError> {
@@ -408,6 +417,7 @@ impl Engine {
             wedged_readd_asked: std::collections::BTreeSet::new(),
             wedged: BTreeMap::new(),
             apply_failures: BTreeMap::new(),
+            history_requests: BTreeMap::new(),
         };
         if let Some(row) = engine.shared.store.outgoing_commit()? {
             let group_id = pb::Envelope::decode(row.envelope.as_slice())
@@ -708,6 +718,12 @@ impl Engine {
                 if let Err(error) = self.send_pending_presence().await {
                     self.on_error(error);
                 }
+                // device-history-sync: A joining device requests history for
+                // groups it lacks. Re-ask for any backfill still outstanding now
+                // that a source device may be online (design B3).
+                if let Err(error) = self.resend_history_requests().await {
+                    self.on_error(error);
+                }
             }
             Ok(Err(NetError::ServerIdentity)) => {
                 self.halted = true;
@@ -924,36 +940,8 @@ impl Engine {
         Ok(())
     }
 
-    /// device-history-sync: An online source device serves a bounded E2EE bundle
-    /// (change `device-history-sync`). Answers a relayed `HistoryRequest` from
-    /// another device of this user by sealing a bounded history window to it.
-    //
-    // TODO(device-history-sync, tasks.md 3): verify the requester is this user's
-    // device and in the group, select the bounded window from the store, build a
-    // `HistoryPayload`, HPKE-seal it to the requester's leaf key, sign it, chunk
-    // under `protocol::device_history_sync::MAX_CHUNK_BYTES`, and send the
-    // `HistoryBundle` frames. Not yet implemented (next milestone).
-    async fn on_history_request(&mut self, req: pb::HistoryRequest) -> Result<(), EngineError> {
-        let _ = req;
-        tracing::warn!("device-history-sync: source side not yet implemented");
-        Ok(())
-    }
-
-    /// device-history-sync: The joiner merges history by order and de-duplicates
-    /// (change `device-history-sync`). Receives a sealed `HistoryBundle` from an
-    /// online device of this user, opens it, and merges the messages.
-    //
-    // TODO(device-history-sync, tasks.md 4): verify the source is this user's
-    // device and in the group, verify the signature, HPKE-open with this device's
-    // leaf key, decode the `HistoryPayload`, de-duplicate by `(sender, msg_id)`,
-    // merge by `server_seq`, and clear the chat's history floor once earlier
-    // history is present. Idempotent across chunks and re-delivery. Not yet
-    // implemented (next milestone).
-    async fn on_history_bundle(&mut self, bundle: pb::HistoryBundle) -> Result<(), EngineError> {
-        let _ = bundle;
-        tracing::warn!("device-history-sync: joiner side not yet implemented");
-        Ok(())
-    }
+    // device-history-sync: the source and joiner handlers (sealing, opening,
+    // merging) and request emission live in `engine::history`.
 
     async fn ack(&mut self, group_id: &[u8], server_seq: u64) -> Result<(), EngineError> {
         self.send(Out::Ack(pb::Ack {
@@ -1052,6 +1040,8 @@ impl Engine {
                 }
             }
         }
+        // device-history-sync: retry any unanswered backfill request (bounded).
+        self.retry_history_requests().await?;
         self.timed_checks()?;
         self.flush_outbox().await
     }
@@ -2178,6 +2168,12 @@ impl Engine {
             by: None,
             automatic: Vec::new(),
         });
+        // device-history-sync: A joining device requests history for groups it
+        // lacks. This device joined at the current epoch with no earlier local
+        // history, so ask an online own device to backfill it.
+        if let Err(error) = self.request_history_if_needed(&envelope.group_id).await {
+            tracing::warn!(%error, "could not request history backfill");
+        }
         self.ack(&envelope.group_id, seq).await
     }
 
@@ -2223,6 +2219,11 @@ impl Engine {
             self.identity_key_changed(user);
         }
         self.emit(Event::ChatsChanged);
+        // device-history-sync: A joining device requests history for groups it
+        // lacks. A freshly joined DM has no earlier local history here.
+        if let Err(error) = self.request_history_if_needed(&envelope.group_id).await {
+            tracing::warn!(%error, "could not request DM history backfill");
+        }
         self.ack(&envelope.group_id, seq).await
     }
 
@@ -2274,6 +2275,11 @@ impl Engine {
             now,
         )?;
         self.emit(Event::ChatsChanged);
+        // device-history-sync: A joining device requests history for groups it
+        // lacks. A freshly joined named group has no earlier local history here.
+        if let Err(error) = self.request_history_if_needed(&envelope.group_id).await {
+            tracing::warn!(%error, "could not request named-group history backfill");
+        }
         self.ack(&envelope.group_id, seq).await
     }
 

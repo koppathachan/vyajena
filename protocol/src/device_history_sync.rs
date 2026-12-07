@@ -26,3 +26,44 @@ pub const DEFAULT_RECENT_WINDOW: u32 = 200;
 /// into ordered chunks under this cap; the joiner applies them idempotently. Well
 /// within gRPC's default 4 MB frame size, leaving room for the rest of the frame.
 pub const MAX_CHUNK_BYTES: usize = 256 * 1024;
+
+/// The HPKE `info` string binding a sealed bundle to this protocol and version
+/// (An online source device serves a bounded E2EE bundle). Both sides pass it to
+/// HPKE seal/open, so a ciphertext sealed for another purpose cannot be opened
+/// here and vice versa.
+pub const HPKE_INFO: &[u8] = b"vyajena.v1 device-history-sync";
+
+/// The bytes the source device signs with its device key, and the joiner
+/// verifies against the source leaf's credential, to bind a `SealedBundle` to
+/// exactly this request and recipient key (The joiner merges history by order
+/// and de-duplicates / design B1). Ordering and lengths are fixed so both sides
+/// build the same transcript: `kem_output | ciphertext | request_id |
+/// recipient_hpke_key | group_id`, each preceded by its u32 length so no two
+/// different field splits collide.
+#[must_use]
+pub fn sealed_bundle_transcript(
+    kem_output: &[u8],
+    ciphertext: &[u8],
+    request_id: &[u8],
+    recipient_hpke_key: &[u8],
+    group_id: &[u8],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(
+        20 + kem_output.len()
+            + ciphertext.len()
+            + request_id.len()
+            + recipient_hpke_key.len()
+            + group_id.len(),
+    );
+    for field in [
+        kem_output,
+        ciphertext,
+        request_id,
+        recipient_hpke_key,
+        group_id,
+    ] {
+        out.extend_from_slice(&(field.len() as u32).to_be_bytes());
+        out.extend_from_slice(field);
+    }
+    out
+}

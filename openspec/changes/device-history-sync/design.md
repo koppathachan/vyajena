@@ -116,15 +116,31 @@ flowchart TD
 
 These resolve the Open Questions above for the implementation.
 
-**B1 — Confidentiality: HPKE-seal to the joiner's MLS leaf encryption key
-(CHOSEN).** The source and the joiner are both members of the group at the
-current epoch, so the source reads the joiner's leaf `encryption_key` (an HPKE
-public key, authenticated group state) from the ratchet tree and HPKE-seals the
-serialized bundle to it. The joiner opens with its leaf encryption keypair held
-in its MLS storage. The source signs `(kem_output | ciphertext | request_id |
-recipient | group_id)` with its device signature key; the joiner verifies it
-against the source leaf's credential (same pinned-identity check as every leaf,
-verify.rs) and that the source is a device of the *same user*.
+**B1 — Confidentiality: HPKE-seal to a per-request ephemeral key the joiner puts
+in its request (CHOSEN, revised 2026-12-07).** The joiner generates a fresh HPKE
+keypair per request (`OpenMlsCrypto::derive_hpke_keypair` over
+`CIPHERSUITE.hpke_config()`, the group's X25519/AES-128-GCM HPKE suite), keeps the
+private key in memory keyed by `request_id`, and carries the public key in the
+`HistoryRequest` (`recipient_hpke_key`). The source HPKE-seals the serialized
+bundle to that public key and signs `(kem_output | ciphertext | request_id |
+recipient_hpke_key | group_id)` with its device signature key; the joiner verifies
+the signature against the source leaf's credential (same pinned-identity check as
+every leaf, verify.rs), that the source is a device of the *same user* and a group
+member, then opens with the stashed private key. Forward-secret (fresh keypair per
+request); the private key never persists. Keys never leave the core.
+  - *Why not seal to the joiner's MLS leaf encryption key (the first B1):* on
+    OpenMLS 0.9.2 a device cannot read its own leaf encryption **private** key in
+    a production build — `EncryptionKeyPair` is `pub(crate)` and the only public
+    reader (`read_keys_from_key_store`) is gated behind the crate's `test-utils`
+    feature. Pulling `test-utils` into the production core to reach a private key
+    is unacceptable, so the leaf-key variant is out on this OpenMLS version. The
+    ephemeral-key variant needs only the public `OpenMlsCrypto` HPKE API and is
+    strictly simpler (no ratchet-tree lookup, no storage coupling).
+  - *Distribution:* the public key rides in the request the joiner already sends,
+    so there is no separate announcement, no new `Content` body, and nothing in
+    the server key-directory. The source signs with its device key, so a relayed
+    request cannot trick the source into sealing for an attacker (the joiner only
+    opens a bundle whose `request_id` matches a keypair it generated).
   - *Rejected — pairwise key from the group exporter secret:* the MLS exporter
     secret is shared by every group member and the derivation context is public,
     so any other member could derive the same key. Confidential against the
@@ -181,3 +197,42 @@ empty new group" or the re-add "not kept" case. The core gains a per-chat
 an epoch it did not create and holds no earlier messages; cleared when a backfill
 populates earlier history), surfaced on the chat summary. So Task 1 carries a
 minimal bridge/core change, done with the core tasks, not pure Dart.
+
+## Implementation notes (2026-12-07, Rust core milestone)
+
+What landed in the core, with the proto + protocol + server relay from the
+proto-first step:
+
+- **Transport (B2).** `server/src/messaging/stream.rs` relays `HistoryRequest` to
+  the sender's own other connected devices and `HistoryBundle` to the one named
+  recipient device, only when it is another device of the sender's user; it
+  retains nothing. `requester`/`source` are server-set from the authenticated
+  stream.
+- **Core (B1/B4), `client/src/engine/history.rs`.** Source side seals a bounded
+  window (`history_in`, clamped by `recent_limit`) into one or more
+  `SealedBundle` chunks under `MAX_CHUNK_BYTES`, each HPKE-sealed to the request's
+  ephemeral key and signed over
+  `dhs::sealed_bundle_transcript(kem|ct|request_id|recipient_key|group_id)` with
+  the device MLS signature key. Joiner side looks up the stashed per-request
+  private key, checks the source is a same-user group member, verifies the
+  signature against the source leaf credential, HPKE-opens, and merges via
+  `insert_incoming_in` (idempotent by `server_seq` and `(sender_device, msg_id)`).
+- **Floor + retry (B3/B5).** The `history_floor` flag is a `chat_history_floor`
+  row (migration 0018), set on join with no local history and cleared when any
+  valid bundle opens. On every connect the engine re-requests a backfill for each
+  held group whose floor is still set, recreating the request after a restart
+  (the ephemeral keypair is in memory only) — this is how "retry when a source
+  next connects" survives a restart, not just an in-session link drop.
+- **Request emission.** Sent from the lobby, DM and named-group join paths; a
+  `HistoryRequest` carries the default recent window for now (the link-time
+  full/recent choice, Task 5.1, is still owner-gated and app-side).
+
+Covered by `client/tests/client/device_history_sync.rs` (two e2e tests: online
+source serves + joiner merges, server stays blind; and join never blocks + retry
+after an offline source reconnects across a restart).
+
+**Still app-side (not in this milestone):** surfacing `history_floor` on the
+bridge `ChatSummary` and the Dart floor notice (Task 1 UI), the link-time
+full/recent choice (Task 5.1), and the unavailable-media placeholder (Task 5.2),
+with their widget tests. These need the Flutter toolchain and the Task 5.1 UX
+decision; they do not change the core wire contract above.

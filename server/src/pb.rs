@@ -1541,9 +1541,10 @@ pub struct HistoryMessage {
     pub content: ::core::option::Option<Content>,
 }
 /// device-history-sync: The HPKE-sealed form of an encoded `HistoryPayload`,
-/// sealed to the recipient device's MLS leaf encryption key and authenticated by
-/// the source device's signature (design B1). Carried as opaque bytes in
-/// `HistoryBundle.sealed`; the server never opens it. Only the Rust core reads it.
+/// sealed to the per-request ephemeral HPKE public key the requester put in its
+/// `HistoryRequest.recipient_hpke_key`, and authenticated by the source device's
+/// signature (design B1). Carried as opaque bytes in `HistoryBundle.sealed`; the
+/// server never opens it. Only the Rust core reads it.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SealedBundle {
     /// The HPKE encapsulated key (the KEM output).
@@ -1553,9 +1554,9 @@ pub struct SealedBundle {
     #[prost(bytes = "vec", tag = "2")]
     pub ciphertext: ::prost::alloc::vec::Vec<u8>,
     /// The source device's signature over
-    /// `kem_output | ciphertext | request_id | recipient device_id | group_id`,
+    /// `kem_output | ciphertext | request_id | recipient_hpke_key | group_id`,
     /// verified against the source leaf's credential; binds the sealed bundle to
-    /// this request and recipient so it cannot be replayed or redirected.
+    /// this request and recipient key so it cannot be replayed or redirected.
     #[prost(bytes = "vec", tag = "3")]
     pub sender_signature: ::prost::alloc::vec::Vec<u8>,
 }
@@ -3857,6 +3858,13 @@ pub struct HistoryRequest {
     /// bundle cannot be replayed against a later request.
     #[prost(bytes = "vec", tag = "3")]
     pub request_id: ::prost::alloc::vec::Vec<u8>,
+    /// A fresh HPKE public key (TLS-serialized, the group ciphersuite's
+    /// X25519 KEM) the requester generated for this request; the source seals the
+    /// bundle to it and the requester opens with the matching private key it keeps
+    /// in memory keyed by `request_id` (design B1). Per-request, so the backfill is
+    /// forward-secret and the private key never persists.
+    #[prost(bytes = "vec", tag = "5")]
+    pub recipient_hpke_key: ::prost::alloc::vec::Vec<u8>,
     /// --- Set by the server on delivery; ignored if a client sets it. ---
     /// The device that sent the request (the device to backfill). The server fills
     /// it from the authenticated sending stream.

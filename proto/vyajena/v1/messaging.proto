@@ -455,6 +455,12 @@ message HistoryRequest {
   // answering bundle echoes it, and the source binds its signature to it so a
   // bundle cannot be replayed against a later request.
   bytes request_id = 3;
+  // A fresh HPKE public key (TLS-serialized, the group ciphersuite's
+  // X25519 KEM) the requester generated for this request; the source seals the
+  // bundle to it and the requester opens with the matching private key it keeps
+  // in memory keyed by `request_id` (design B1). Per-request, so the backfill is
+  // forward-secret and the private key never persists.
+  bytes recipient_hpke_key = 5;
   // --- Set by the server on delivery; ignored if a client sets it. ---
   // The device that sent the request (the device to backfill). The server fills
   // it from the authenticated sending stream.

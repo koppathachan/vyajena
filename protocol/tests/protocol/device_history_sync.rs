@@ -12,11 +12,11 @@ fn request_id_is_sixteen_bytes() {
 #[test]
 fn recent_window_bounds_are_sane() {
     // 0 means full history; a positive bound is the recent window.
-    assert!(MAX_RECENT_WINDOW > 0);
+    const { assert!(MAX_RECENT_WINDOW > 0) };
     // The safe default used when the user does not choose is recent-only and no
     // larger than the hard cap.
-    assert!(DEFAULT_RECENT_WINDOW > 0);
-    assert!(DEFAULT_RECENT_WINDOW <= MAX_RECENT_WINDOW);
+    const { assert!(DEFAULT_RECENT_WINDOW > 0) };
+    const { assert!(DEFAULT_RECENT_WINDOW <= MAX_RECENT_WINDOW) };
 }
 
 // spec: device-history-sync/an-online-source-device-serves-a-bounded-e2ee-bundle

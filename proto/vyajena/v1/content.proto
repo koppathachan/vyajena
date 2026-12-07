@@ -327,17 +327,18 @@ message HistoryMessage {
 }
 
 // device-history-sync: The HPKE-sealed form of an encoded `HistoryPayload`,
-// sealed to the recipient device's MLS leaf encryption key and authenticated by
-// the source device's signature (design B1). Carried as opaque bytes in
-// `HistoryBundle.sealed`; the server never opens it. Only the Rust core reads it.
+// sealed to the per-request ephemeral HPKE public key the requester put in its
+// `HistoryRequest.recipient_hpke_key`, and authenticated by the source device's
+// signature (design B1). Carried as opaque bytes in `HistoryBundle.sealed`; the
+// server never opens it. Only the Rust core reads it.
 message SealedBundle {
   // The HPKE encapsulated key (the KEM output).
   bytes kem_output = 1;
   // The HPKE ciphertext of the encoded `HistoryPayload`.
   bytes ciphertext = 2;
   // The source device's signature over
-  // `kem_output | ciphertext | request_id | recipient device_id | group_id`,
+  // `kem_output | ciphertext | request_id | recipient_hpke_key | group_id`,
   // verified against the source leaf's credential; binds the sealed bundle to
-  // this request and recipient so it cannot be replayed or redirected.
+  // this request and recipient key so it cannot be replayed or redirected.
   bytes sender_signature = 3;
 }
