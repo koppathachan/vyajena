@@ -149,7 +149,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ],
-          const SizedBox(height: 32),
+          const SizedBox(height: 16),
+          TextButton.icon(
+            key: const Key('type-invite'),
+            onPressed: () => Navigator.of(context).pushNamed(Routes.paperInvite),
+            icon: const Icon(Icons.keyboard_outlined),
+            label: const Text("Can't paste? Type the invite instead"),
+          ),
+          const SizedBox(height: 16),
           const SketchDivider(seed: 2),
           TextButton.icon(
             onPressed: () =>

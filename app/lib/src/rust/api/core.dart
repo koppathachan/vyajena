@@ -68,6 +68,10 @@ abstract class Core implements RustOpaqueInterface {
   /// unset before this device is in the group.
   Future<UserRef?> adminUser();
 
+  /// Joiner: binds the agreed `answer` to this device's identity key and
+  /// uploads the proof. A too-weak answer is an error.
+  Future<void> answerChallenge({required String answer});
+
   /// Whether whole-app mute is on (notification-prefs: Mute the whole app).
   Future<bool> appMuted();
 
@@ -94,6 +98,10 @@ abstract class Core implements RustOpaqueInterface {
   /// The path of video message `id`'s clip if this device has it cached; never
   /// uses the network.
   Future<String?> cachedVideo({required PlatformInt64 id});
+
+  /// Joiner: the agreed challenge question for this device's user, if its
+  /// invite carried one.
+  Future<String?> challengeQuestion();
 
   /// The read mark of chat `chat_id`: the local id of the newest message
   /// read last, or 0 when it was never read. The app reads it when a chat
@@ -124,6 +132,17 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Admin: a new invite for `username`, with its text to share.
   Future<InviteInfo> createInvite({required String username});
+
+  /// Admin: a new invite for `username` carrying an agreed shared-secret
+  /// `question`; the joiner answers with the agreed `answer` for the stronger
+  /// shared-secret badge. The answer is kept on this device to verify the
+  /// joiner's proof and never reaches the server; a too-weak answer is an
+  /// error.
+  Future<InviteInfo> createInviteWithChallenge({
+    required String username,
+    required String question,
+    required String answer,
+  });
 
   /// Admin: creates a named group with `name` and adds `members`; its chat
   /// id. The adds finish in the background (a chats-changed event follows).
@@ -281,6 +300,14 @@ abstract class Core implements RustOpaqueInterface {
   /// The open DM with `user`, opened first if there is none; its chat id.
   Future<PlatformInt64> openDm({required UserRef user});
 
+  /// Admin: the typeable "paper invite" fields for an invite `code` that
+  /// creates `user` — relay address, user id, code and the short TLS pin
+  /// fingerprint — to write down or read aloud.
+  Future<PaperInvite> paperInvite({
+    required String code,
+    required UserRef user,
+  });
+
   /// Parses a report `Content.Text` the admin received (moderation: The admin
   /// sees reports), or `None` for an ordinary message.
   Future<ReportView?> parseReport({required String text});
@@ -314,9 +341,23 @@ abstract class Core implements RustOpaqueInterface {
   /// `Removed` (app-ui: Foreground and background).
   Future<void> reconnectNow();
 
+  /// Fetches and caches the stored attestations of `users` so their badges
+  /// can be shown (the server cannot forge them).
+  Future<void> refreshAttestations({required List<UserRef> users});
+
   /// Signs up this device from an invite text (app-ui: Join from an
   /// invite). Call [`Core::start`] next.
   Future<UserRef> register({required String inviteText});
+
+  /// Joiner: signs up from a typed paper invite (relay address, user id, code,
+  /// short fingerprint). The server's TLS key must match the fingerprint —
+  /// there is no trust-on-first-use. Returns the user id; call `start` next.
+  Future<UserRef> registerPaper({
+    required String relayAddress,
+    required UserRef user,
+    required String code,
+    required String fingerprint,
+  });
 
   /// Removes the closed DM `chat_id` (its peer was removed from the server):
   /// tells the server, then deletes the chat and its messages here; the
@@ -380,6 +421,9 @@ abstract class Core implements RustOpaqueInterface {
     required PlatformInt64 chatId,
     required PlatformInt64 id,
   });
+
+  /// Admin: revokes `user`'s verified badge.
+  Future<void> revokeBadge({required UserRef user});
 
   /// Revokes another device of this user (hex id).
   Future<void> revokeDevice({required String device});
@@ -601,4 +645,12 @@ abstract class Core implements RustOpaqueInterface {
 
   /// This device's user, once registered or linked.
   Future<UserRef?> userId();
+
+  /// The verified-identity badge for `user`, re-derived now from the cached
+  /// attestation and the current pinned keys.
+  Future<VerifiedStatus> verifiedState({required UserRef user});
+
+  /// Admin: verifies `user`'s uploaded challenge proof against the agreed
+  /// answer and, on success, mints the shared-secret badge.
+  Future<ChallengeResult> verifyChallenge({required UserRef user});
 }

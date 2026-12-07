@@ -15,6 +15,7 @@ import '../core/core_service.dart';
 import '../shell/avatars.dart';
 import 'contacts_tab.dart' show dmsUnavailableText;
 import 'member.dart';
+import 'verified_badge.dart';
 
 /// The profile of another member, reached by tapping them on the Contacts tab.
 class MemberProfileScreen extends StatefulWidget {
@@ -47,6 +48,9 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
 
   /// Whether this user is blocked on this device (moderation: Block a user).
   bool _blocked = false;
+
+  /// This member's verified-identity badge (invite-verified-identity).
+  VerifiedStatus _verified = VerifiedStatus.unverified;
   StreamSubscription<CoreEvent>? _subscription;
 
   @override
@@ -80,10 +84,21 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
       final blocked = {
         for (final u in await widget.core.blockedUsers()) _key(u),
       }.contains(_key(_user));
+      // invite-verified-identity: learn this member's attestation (if any) and
+      // re-derive the badge against the pinned keys. Best-effort: a failure
+      // here never blocks the rest of the profile.
+      var verified = VerifiedStatus.unverified;
+      try {
+        await widget.core.refreshAttestations([_user]);
+        verified = await widget.core.verifiedState(_user);
+      } catch (_) {
+        // Offline or no record: leave the badge off.
+      }
       if (mounted) {
         setState(() {
           _dms = dms;
           _blocked = blocked;
+          _verified = verified;
           _loaded = true;
         });
       }
@@ -184,6 +199,10 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
               context,
             ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
           ),
+          if (badgeStyle(_verified, scheme) != null) ...[
+            const SizedBox(height: 8),
+            Center(child: VerifiedBadge(status: _verified)),
+          ],
           const SizedBox(height: 32),
           FilledButton.icon(
             key: ValueKey('message-${_user.username}'),

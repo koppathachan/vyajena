@@ -153,12 +153,632 @@ impl RejectionReason {
         }
     }
 }
+/// invite-verified-identity: Attestation format and signing. A record the
+/// signer's identity key signs over the protocol context string
+/// `vyajena2-attestation-v1` (vyajena_proto::ATTESTATION_CONTEXT) binding the
+/// signer, the subject, the subject's identity key, the kind, the method and an
+/// issued-at time. Self-verifying: a client trusts it only by checking the
+/// signature against the signer's pinned identity key, never on the server's
+/// word. The server stores and serves it but cannot forge it (no admin key).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct Attestation {
+    /// The signer; the admin for this change.
+    #[prost(message, optional, tag = "1")]
+    pub signer_user_id: ::core::option::Option<UserId>,
+    /// The attested user.
+    #[prost(message, optional, tag = "2")]
+    pub subject_user_id: ::core::option::Option<UserId>,
+    /// The exact subject identity public key attested (Ed25519, 32 bytes).
+    #[prost(bytes = "vec", tag = "3")]
+    pub subject_identity_key: ::prost::alloc::vec::Vec<u8>,
+    #[prost(enumeration = "AttestationKind", tag = "4")]
+    pub kind: i32,
+    /// Set on a `VERIFIED_IDENTITY` record; `UNSPECIFIED` on a `REVOKED` one.
+    #[prost(enumeration = "AttestationMethod", tag = "5")]
+    pub method: i32,
+    /// Unix seconds. The latest per (subject, key) wins.
+    #[prost(int64, tag = "6")]
+    pub issued_at: i64,
+    /// Ed25519 signature (64 bytes) by the signer's identity key over
+    /// `ATTESTATION_CONTEXT || canonical-body` (vyajena_proto encodes the body).
+    #[prost(bytes = "vec", tag = "7")]
+    pub signature: ::prost::alloc::vec::Vec<u8>,
+}
+/// invite-verified-identity: Attestations are stored and served self-verifying.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GetAttestationsRequest {
+    #[prost(message, repeated, tag = "1")]
+    pub user_ids: ::prost::alloc::vec::Vec<UserId>,
+}
+/// invite-verified-identity: Attestations are stored and served self-verifying.
+/// One attestation per listed user that has a stored one, in no particular
+/// order; users without one are left out. A client verifies each signature
+/// against the signer's (admin's) pinned identity key before trusting it.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GetAttestationsResponse {
+    #[prost(message, repeated, tag = "1")]
+    pub attestations: ::prost::alloc::vec::Vec<Attestation>,
+}
+/// invite-verified-identity: Challenge invite binds a shared-secret answer to
+/// the joiner's key.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetInviteChallengeRequest {
+    /// The user whose challenge to look up. A non-admin caller may ask only for
+    /// its own user id (to read the agreed question); the admin may ask for any
+    /// user (and additionally receives the uploaded proof).
+    #[prost(message, optional, tag = "1")]
+    pub user_id: ::core::option::Option<UserId>,
+}
+/// invite-verified-identity: Challenge invite binds a shared-secret answer to
+/// the joiner's key.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetInviteChallengeResponse {
+    /// Whether the user's invite carried an agreed question.
+    #[prost(bool, tag = "1")]
+    pub has_question: bool,
+    /// The agreed question, for the joiner to answer; empty when none.
+    #[prost(string, tag = "2")]
+    pub question: ::prost::alloc::string::String,
+    /// The uploaded key-bound proof, returned only to an admin caller (empty
+    /// otherwise), so the admin can verify it against the answer it holds. The
+    /// server never holds the answer itself.
+    #[prost(bytes = "vec", tag = "3")]
+    pub proof: ::prost::alloc::vec::Vec<u8>,
+}
+/// invite-verified-identity: Challenge invite binds a shared-secret answer to
+/// the joiner's key. The caller uploads the proof for its own user.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PutChallengeProofRequest {
+    /// The key-bound proof the device derived from the agreed answer with Argon2id
+    /// over its own identity public key (vyajena_proto::challenge_proof). The
+    /// server stores it verbatim and never sees the answer.
+    #[prost(bytes = "vec", tag = "1")]
+    pub proof: ::prost::alloc::vec::Vec<u8>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PutChallengeProofResponse {}
+/// key-directory: KeyPackage upload. One-time KeyPackages plus exactly one
+/// last-resort KeyPackage. A device keeps 20 one-time KeyPackages on the server and
+/// uploads more when told its count dropped below 5 (design D10;
+/// key-directory: Replenishment signal).
+///
+/// The server accepts a KeyPackage only if it parses, uses ciphersuite
+/// `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`, its credential carries the
+/// uploading device's certificate, and its signature key equals that
+/// certificate's MLS signature key. A KeyPackage whose credential names a
+/// different device fails the whole upload with `PERMISSION_DENIED`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct UploadKeyPackagesRequest {
+    /// One-time KeyPackages; each is handed out at most once.
+    #[prost(bytes = "vec", repeated, tag = "1")]
+    pub key_packages: ::prost::alloc::vec::Vec<::prost::alloc::vec::Vec<u8>>,
+    /// The last-resort KeyPackage, handed out when no one-time KeyPackage remains.
+    #[prost(bytes = "vec", tag = "2")]
+    pub last_resort_key_package: ::prost::alloc::vec::Vec<u8>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct UploadKeyPackagesResponse {}
+/// key-directory: KeyPackage fetch. An unknown `user_id` is rejected with
+/// `NOT_FOUND`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FetchKeyPackagesRequest {
+    #[prost(message, optional, tag = "1")]
+    pub user_id: ::core::option::Option<UserId>,
+    /// Optional. When set, the server returns, and consumes, KeyPackages only for
+    /// these devices of `user_id` (16-byte device ids). If any of them is not a
+    /// non-revoked device of that user, the call fails with `NOT_FOUND` and
+    /// consumes nothing. Used to re-add one inactive device (design D7) without
+    /// using up a one-time KeyPackage of each of the user's other devices. When
+    /// empty, the server returns one for every non-revoked device of the user.
+    #[prost(bytes = "vec", repeated, tag = "2")]
+    pub device_ids: ::prost::alloc::vec::Vec<::prost::alloc::vec::Vec<u8>>,
+    /// Optional (change `dms`, key-directory: KeyPackage fetch). When set to a
+    /// DM's group id, the server returns only KeyPackages whose capabilities list
+    /// the DM extension `0xF0A2` (devices with none are left out), and rejects the call with `PERMISSION_DENIED` unless the
+    /// caller's device is a member of that DM and `user_id` is one of its two
+    /// users. An unknown group id is rejected with `NOT_FOUND`.
+    #[prost(bytes = "vec", tag = "3")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+}
+/// key-directory: KeyPackage fetch. One entry per requested device: every
+/// non-revoked device of the user, or only those in
+/// `FetchKeyPackagesRequest.device_ids`. The server hands out each one-time
+/// KeyPackage at most once and falls back to the device's last-resort KeyPackage
+/// when none remain.
+///
+/// key-directory: Clients verify the identity chain. The client verifies every
+/// device certificate against `identity_public_key`, pins each user's identity
+/// key on first sight, and refuses to add a user's devices (and warns the user)
+/// if a later fetch returns a different identity key for a pinned user.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct FetchKeyPackagesResponse {
+    /// The user's identity public key (Ed25519, 32 bytes).
+    #[prost(bytes = "vec", tag = "1")]
+    pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
+    #[prost(message, repeated, tag = "2")]
+    pub devices: ::prost::alloc::vec::Vec<DeviceKeyPackage>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DeviceKeyPackage {
+    #[prost(message, optional, tag = "1")]
+    pub certificate: ::core::option::Option<SignedDeviceCertificate>,
+    #[prost(bytes = "vec", tag = "2")]
+    pub key_package: ::prost::alloc::vec::Vec<u8>,
+}
+/// key-directory: Identity key lookup. Each listed user's current identity
+/// public key, consuming no KeyPackages. A device uses it to pin the identity
+/// keys of users it meets in a Welcome or in someone else's commit, and to look
+/// a key up again when a certificate does not verify against the pinned one
+/// (key-directory: Clients verify the identity chain). If any listed user id is
+/// unknown or has no non-revoked device, the call fails with `NOT_FOUND` and
+/// returns nothing.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GetIdentityKeysRequest {
+    #[prost(message, repeated, tag = "1")]
+    pub user_ids: ::prost::alloc::vec::Vec<UserId>,
+}
+/// key-directory: Identity key lookup. One entry per distinct requested user,
+/// in request order.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GetIdentityKeysResponse {
+    #[prost(message, repeated, tag = "1")]
+    pub keys: ::prost::alloc::vec::Vec<UserIdentityKey>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct UserIdentityKey {
+    #[prost(message, optional, tag = "1")]
+    pub user_id: ::core::option::Option<UserId>,
+    /// The user's identity public key (Ed25519, 32 bytes).
+    #[prost(bytes = "vec", tag = "2")]
+    pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
+}
+/// group-membership: Re-add after an unusable Welcome.
+///
+/// Sent by a device that refused a Welcome, or that has no group when its core
+/// starts. The server answers `READD_OUTCOME_ASKED` only if the calling device is a
+/// non-revoked member in the tree, is not already waiting to be re-added, has
+/// no Welcome queued after `refused_welcome_seq`, and has asked fewer than
+/// `protocol::group_membership::MAX_READD_REQUESTS_PER_DAY` times in the last
+/// 24 hours. Then, in one transaction, it replaces all of the device's
+/// KeyPackages with the ones in this request (checked as in
+/// `UploadKeyPackages`), marks the device inactive and back (so it issues its
+/// external Remove proposal and sends a `RejoinNotice` for it to the devices
+/// that may re-add it), and logs `reason`. Otherwise it changes nothing and
+/// stores no KeyPackage.
+///
+/// The server gains no power from this: it adds no one; a member device commits the
+/// re-add after checking the KeyPackage's certificate against the user's pinned
+/// identity key, as for every add.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RequestReaddRequest {
+    /// The `server_seq` of the Welcome this device refused; 0 when it asks
+    /// because it has no group at start. A Welcome queued for it with a higher
+    /// `server_seq` means it should process that one first.
+    #[prost(uint64, tag = "1")]
+    pub refused_welcome_seq: u64,
+    /// Why the device could not use the Welcome: the core's error text, for the
+    /// server's log. At most `protocol::group_membership::MAX_READD_REASON_BYTES`
+    /// bytes; never message content.
+    #[prost(string, tag = "2")]
+    pub reason: ::prost::alloc::string::String,
+    /// Fresh one-time KeyPackages; they replace all of the device's stored ones.
+    #[prost(bytes = "vec", repeated, tag = "3")]
+    pub key_packages: ::prost::alloc::vec::Vec<::prost::alloc::vec::Vec<u8>>,
+    /// A fresh last-resort KeyPackage.
+    #[prost(bytes = "vec", tag = "4")]
+    pub last_resort_key_package: ::prost::alloc::vec::Vec<u8>,
+    /// The group the device is stuck out of: a DM or a named group it is a member
+    /// of on the server but holds no usable local group for. Empty means the
+    /// system lobby (an older core sends none), so the server reads an empty
+    /// `group_id` as the lobby. The server checks membership, the queued-Welcome
+    /// guard and the pending Remove against this group, and sends the `RejoinNotice`
+    /// to the devices that may re-add into it.
+    #[prost(bytes = "vec", tag = "5")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RequestReaddResponse {
+    #[prost(enumeration = "ReaddOutcome", tag = "1")]
+    pub outcome: i32,
+}
+/// invite-verified-identity: Attestation format and signing. The kind of a
+/// user-level attestation an admin signs with its identity key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum AttestationKind {
+    Unspecified = 0,
+    /// The subject's identity key is verified (carries a `method`).
+    VerifiedIdentity = 1,
+    /// The subject's badge is revoked (no `method`); a later `issued_at` over the
+    /// same subject and key supersedes a `VERIFIED_IDENTITY` record.
+    Revoked = 2,
+}
+impl AttestationKind {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "ATTESTATION_KIND_UNSPECIFIED",
+            Self::VerifiedIdentity => "ATTESTATION_KIND_VERIFIED_IDENTITY",
+            Self::Revoked => "ATTESTATION_KIND_REVOKED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "ATTESTATION_KIND_UNSPECIFIED" => Some(Self::Unspecified),
+            "ATTESTATION_KIND_VERIFIED_IDENTITY" => Some(Self::VerifiedIdentity),
+            "ATTESTATION_KIND_REVOKED" => Some(Self::Revoked),
+            _ => None,
+        }
+    }
+}
+/// invite-verified-identity: Attestation format and signing. How a
+/// `VERIFIED_IDENTITY` attestation was earned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum AttestationMethod {
+    Unspecified = 0,
+    /// Admitted through an ordinary single-use invite (invite-verified).
+    Invite = 1,
+    /// Answered a shared-secret challenge agreed out of band (challenge-verified,
+    /// the stronger tier).
+    Challenge = 2,
+}
+impl AttestationMethod {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "ATTESTATION_METHOD_UNSPECIFIED",
+            Self::Invite => "ATTESTATION_METHOD_INVITE",
+            Self::Challenge => "ATTESTATION_METHOD_CHALLENGE",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "ATTESTATION_METHOD_UNSPECIFIED" => Some(Self::Unspecified),
+            "ATTESTATION_METHOD_INVITE" => Some(Self::Invite),
+            "ATTESTATION_METHOD_CHALLENGE" => Some(Self::Challenge),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum ReaddOutcome {
+    Unspecified = 0,
+    /// The server marked the device for a re-add and stored its new KeyPackages.
+    Asked = 1,
+    /// The device is not in the tree: it waits for its first add (`JoinNotice`)
+    /// as usual. Nothing changed.
+    NotAMember = 2,
+    /// A Welcome for the device is still queued: process it first. Nothing
+    /// changed.
+    WelcomeQueued = 3,
+    /// The device already waits to be re-added (inactive). Nothing changed.
+    AlreadyWaiting = 4,
+    /// The device asked too often in the last 24 hours. Nothing changed.
+    LimitReached = 5,
+}
+impl ReaddOutcome {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "READD_OUTCOME_UNSPECIFIED",
+            Self::Asked => "READD_OUTCOME_ASKED",
+            Self::NotAMember => "READD_OUTCOME_NOT_A_MEMBER",
+            Self::WelcomeQueued => "READD_OUTCOME_WELCOME_QUEUED",
+            Self::AlreadyWaiting => "READD_OUTCOME_ALREADY_WAITING",
+            Self::LimitReached => "READD_OUTCOME_LIMIT_REACHED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "READD_OUTCOME_UNSPECIFIED" => Some(Self::Unspecified),
+            "READD_OUTCOME_ASKED" => Some(Self::Asked),
+            "READD_OUTCOME_NOT_A_MEMBER" => Some(Self::NotAMember),
+            "READD_OUTCOME_WELCOME_QUEUED" => Some(Self::WelcomeQueued),
+            "READD_OUTCOME_ALREADY_WAITING" => Some(Self::AlreadyWaiting),
+            "READD_OUTCOME_LIMIT_REACHED" => Some(Self::LimitReached),
+            _ => None,
+        }
+    }
+}
+/// Generated client implementations.
+pub mod keys_client {
+    #![allow(
+        unused_variables,
+        dead_code,
+        missing_docs,
+        clippy::wildcard_imports,
+        clippy::let_unit_value,
+    )]
+    use tonic::codegen::*;
+    use tonic::codegen::http::Uri;
+    /// buf:lint:ignore SERVICE_SUFFIX
+    /// Service name as used in the specs and design D11.
+    #[derive(Debug, Clone)]
+    pub struct KeysClient<T> {
+        inner: tonic::client::Grpc<T>,
+    }
+    impl<T> KeysClient<T>
+    where
+        T: tonic::client::GrpcService<tonic::body::Body>,
+        T::Error: Into<StdError>,
+        T::ResponseBody: Body<Data = Bytes> + std::marker::Send + 'static,
+        <T::ResponseBody as Body>::Error: Into<StdError> + std::marker::Send,
+    {
+        pub fn new(inner: T) -> Self {
+            let inner = tonic::client::Grpc::new(inner);
+            Self { inner }
+        }
+        pub fn with_origin(inner: T, origin: Uri) -> Self {
+            let inner = tonic::client::Grpc::with_origin(inner, origin);
+            Self { inner }
+        }
+        pub fn with_interceptor<F>(
+            inner: T,
+            interceptor: F,
+        ) -> KeysClient<InterceptedService<T, F>>
+        where
+            F: tonic::service::Interceptor,
+            T::ResponseBody: Default,
+            T: tonic::codegen::Service<
+                http::Request<tonic::body::Body>,
+                Response = http::Response<
+                    <T as tonic::client::GrpcService<tonic::body::Body>>::ResponseBody,
+                >,
+            >,
+            <T as tonic::codegen::Service<
+                http::Request<tonic::body::Body>,
+            >>::Error: Into<StdError> + std::marker::Send + std::marker::Sync,
+        {
+            KeysClient::new(InterceptedService::new(inner, interceptor))
+        }
+        /// Compress requests with the given encoding.
+        ///
+        /// This requires the server to support it otherwise it might respond with an
+        /// error.
+        #[must_use]
+        pub fn send_compressed(mut self, encoding: CompressionEncoding) -> Self {
+            self.inner = self.inner.send_compressed(encoding);
+            self
+        }
+        /// Enable decompressing responses.
+        #[must_use]
+        pub fn accept_compressed(mut self, encoding: CompressionEncoding) -> Self {
+            self.inner = self.inner.accept_compressed(encoding);
+            self
+        }
+        /// Limits the maximum size of a decoded message.
+        ///
+        /// Default: `4MB`
+        #[must_use]
+        pub fn max_decoding_message_size(mut self, limit: usize) -> Self {
+            self.inner = self.inner.max_decoding_message_size(limit);
+            self
+        }
+        /// Limits the maximum size of an encoded message.
+        ///
+        /// Default: `usize::MAX`
+        #[must_use]
+        pub fn max_encoding_message_size(mut self, limit: usize) -> Self {
+            self.inner = self.inner.max_encoding_message_size(limit);
+            self
+        }
+        /// key-directory: KeyPackage upload.
+        pub async fn upload_key_packages(
+            &mut self,
+            request: impl tonic::IntoRequest<super::UploadKeyPackagesRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::UploadKeyPackagesResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Keys/UploadKeyPackages",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Keys", "UploadKeyPackages"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// key-directory: KeyPackage fetch.
+        pub async fn fetch_key_packages(
+            &mut self,
+            request: impl tonic::IntoRequest<super::FetchKeyPackagesRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::FetchKeyPackagesResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Keys/FetchKeyPackages",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Keys", "FetchKeyPackages"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// key-directory: Identity key lookup.
+        pub async fn get_identity_keys(
+            &mut self,
+            request: impl tonic::IntoRequest<super::GetIdentityKeysRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::GetIdentityKeysResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Keys/GetIdentityKeys",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Keys", "GetIdentityKeys"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// group-membership: Re-add after an unusable Welcome. The calling device
+        /// could not use the Welcome that added it (or has no group while the server
+        /// counts it as a member) and asks to be added again, with fresh KeyPackages.
+        pub async fn request_readd(
+            &mut self,
+            request: impl tonic::IntoRequest<super::RequestReaddRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::RequestReaddResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Keys/RequestReadd",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Keys", "RequestReadd"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// invite-verified-identity: Attestations are stored and served
+        /// self-verifying. Returns the latest stored attestation per listed user (only
+        /// users that have one), so a later-joining member can fetch and re-verify a
+        /// badge against the admin's pinned key without message history
+        /// (max_past_epochs = 0). Additive.
+        pub async fn get_attestations(
+            &mut self,
+            request: impl tonic::IntoRequest<super::GetAttestationsRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::GetAttestationsResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Keys/GetAttestations",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Keys", "GetAttestations"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// invite-verified-identity: Challenge invite binds a shared-secret answer to
+        /// the joiner's key. The joiner fetches the agreed question for its own user
+        /// id (the admin additionally fetches the uploaded key-bound proof to verify
+        /// it). The server never holds the answer in readable form. Additive.
+        pub async fn get_invite_challenge(
+            &mut self,
+            request: impl tonic::IntoRequest<super::GetInviteChallengeRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::GetInviteChallengeResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Keys/GetInviteChallenge",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Keys", "GetInviteChallenge"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// invite-verified-identity: Challenge invite binds a shared-secret answer to
+        /// the joiner's key. The joining device uploads the key-bound proof it derived
+        /// from the agreed answer with Argon2id; the server stores only the proof.
+        /// Additive.
+        pub async fn put_challenge_proof(
+            &mut self,
+            request: impl tonic::IntoRequest<super::PutChallengeProofRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::PutChallengeProofResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Keys/PutChallengeProof",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Keys", "PutChallengeProof"));
+            self.inner.unary(req, path, codec).await
+        }
+    }
+}
 /// device-identity: Admin-owned usernames. The admin chooses the username; the
 /// new user's id is `<username>@<server_id>` of this server.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct CreateInviteRequest {
     #[prost(string, tag = "1")]
     pub username: ::prost::alloc::string::String,
+    /// invite-verified-identity: Challenge invite binds a shared-secret answer to
+    /// the joiner's key. Optional. When set, the invite carries an agreed question
+    /// the joiner must answer for the stronger `CHALLENGE` badge; the answer is
+    /// agreed out of band and never travels here. Empty (the default) is an
+    /// ordinary invite, unchanged by this change. The server stores the question
+    /// and serves it from `Keys.GetChallenge`.
+    #[prost(string, tag = "2")]
+    pub challenge_question: ::prost::alloc::string::String,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct CreateInviteResponse {
@@ -285,6 +905,18 @@ pub struct CloseGroupRequest {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct CloseGroupResponse {}
+/// invite-verified-identity: Attestations are stored and served self-verifying.
+/// The admin uploads one attestation it signed. The server rejects it with
+/// `PERMISSION_DENIED` if the caller is not an admin device, if its signer is
+/// not the admin, or if its signature does not verify against the admin's pinned
+/// identity key; otherwise it stores it as the latest for the subject user.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PutAttestationRequest {
+    #[prost(message, optional, tag = "1")]
+    pub attestation: ::core::option::Option<Attestation>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PutAttestationResponse {}
 /// Generated client implementations.
 pub mod admin_client {
     #![allow(
@@ -540,6 +1172,35 @@ pub mod admin_client {
             let mut req = request.into_request();
             req.extensions_mut()
                 .insert(GrpcMethod::new("vyajena.v1.Admin", "RemoveUser"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// invite-verified-identity: Attestations are stored and served
+        /// self-verifying. The admin device uploads an attestation it signed over a
+        /// subject's pinned key; the server stores it only if the signature verifies
+        /// against the admin's pinned identity key and the signer is the admin, and
+        /// serves it from `Keys.GetAttestations`. Admin-only. Additive.
+        pub async fn put_attestation(
+            &mut self,
+            request: impl tonic::IntoRequest<super::PutAttestationRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::PutAttestationResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Admin/PutAttestation",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Admin", "PutAttestation"));
             self.inner.unary(req, path, codec).await
         }
     }
@@ -2009,381 +2670,6 @@ pub mod dms_client {
             let mut req = request.into_request();
             req.extensions_mut()
                 .insert(GrpcMethod::new("vyajena.v1.Dms", "RemoveClosedDm"));
-            self.inner.unary(req, path, codec).await
-        }
-    }
-}
-/// key-directory: KeyPackage upload. One-time KeyPackages plus exactly one
-/// last-resort KeyPackage. A device keeps 20 one-time KeyPackages on the server and
-/// uploads more when told its count dropped below 5 (design D10;
-/// key-directory: Replenishment signal).
-///
-/// The server accepts a KeyPackage only if it parses, uses ciphersuite
-/// `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`, its credential carries the
-/// uploading device's certificate, and its signature key equals that
-/// certificate's MLS signature key. A KeyPackage whose credential names a
-/// different device fails the whole upload with `PERMISSION_DENIED`.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct UploadKeyPackagesRequest {
-    /// One-time KeyPackages; each is handed out at most once.
-    #[prost(bytes = "vec", repeated, tag = "1")]
-    pub key_packages: ::prost::alloc::vec::Vec<::prost::alloc::vec::Vec<u8>>,
-    /// The last-resort KeyPackage, handed out when no one-time KeyPackage remains.
-    #[prost(bytes = "vec", tag = "2")]
-    pub last_resort_key_package: ::prost::alloc::vec::Vec<u8>,
-}
-#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct UploadKeyPackagesResponse {}
-/// key-directory: KeyPackage fetch. An unknown `user_id` is rejected with
-/// `NOT_FOUND`.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct FetchKeyPackagesRequest {
-    #[prost(message, optional, tag = "1")]
-    pub user_id: ::core::option::Option<UserId>,
-    /// Optional. When set, the server returns, and consumes, KeyPackages only for
-    /// these devices of `user_id` (16-byte device ids). If any of them is not a
-    /// non-revoked device of that user, the call fails with `NOT_FOUND` and
-    /// consumes nothing. Used to re-add one inactive device (design D7) without
-    /// using up a one-time KeyPackage of each of the user's other devices. When
-    /// empty, the server returns one for every non-revoked device of the user.
-    #[prost(bytes = "vec", repeated, tag = "2")]
-    pub device_ids: ::prost::alloc::vec::Vec<::prost::alloc::vec::Vec<u8>>,
-    /// Optional (change `dms`, key-directory: KeyPackage fetch). When set to a
-    /// DM's group id, the server returns only KeyPackages whose capabilities list
-    /// the DM extension `0xF0A2` (devices with none are left out), and rejects the call with `PERMISSION_DENIED` unless the
-    /// caller's device is a member of that DM and `user_id` is one of its two
-    /// users. An unknown group id is rejected with `NOT_FOUND`.
-    #[prost(bytes = "vec", tag = "3")]
-    pub group_id: ::prost::alloc::vec::Vec<u8>,
-}
-/// key-directory: KeyPackage fetch. One entry per requested device: every
-/// non-revoked device of the user, or only those in
-/// `FetchKeyPackagesRequest.device_ids`. The server hands out each one-time
-/// KeyPackage at most once and falls back to the device's last-resort KeyPackage
-/// when none remain.
-///
-/// key-directory: Clients verify the identity chain. The client verifies every
-/// device certificate against `identity_public_key`, pins each user's identity
-/// key on first sight, and refuses to add a user's devices (and warns the user)
-/// if a later fetch returns a different identity key for a pinned user.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct FetchKeyPackagesResponse {
-    /// The user's identity public key (Ed25519, 32 bytes).
-    #[prost(bytes = "vec", tag = "1")]
-    pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
-    #[prost(message, repeated, tag = "2")]
-    pub devices: ::prost::alloc::vec::Vec<DeviceKeyPackage>,
-}
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct DeviceKeyPackage {
-    #[prost(message, optional, tag = "1")]
-    pub certificate: ::core::option::Option<SignedDeviceCertificate>,
-    #[prost(bytes = "vec", tag = "2")]
-    pub key_package: ::prost::alloc::vec::Vec<u8>,
-}
-/// key-directory: Identity key lookup. Each listed user's current identity
-/// public key, consuming no KeyPackages. A device uses it to pin the identity
-/// keys of users it meets in a Welcome or in someone else's commit, and to look
-/// a key up again when a certificate does not verify against the pinned one
-/// (key-directory: Clients verify the identity chain). If any listed user id is
-/// unknown or has no non-revoked device, the call fails with `NOT_FOUND` and
-/// returns nothing.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct GetIdentityKeysRequest {
-    #[prost(message, repeated, tag = "1")]
-    pub user_ids: ::prost::alloc::vec::Vec<UserId>,
-}
-/// key-directory: Identity key lookup. One entry per distinct requested user,
-/// in request order.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct GetIdentityKeysResponse {
-    #[prost(message, repeated, tag = "1")]
-    pub keys: ::prost::alloc::vec::Vec<UserIdentityKey>,
-}
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct UserIdentityKey {
-    #[prost(message, optional, tag = "1")]
-    pub user_id: ::core::option::Option<UserId>,
-    /// The user's identity public key (Ed25519, 32 bytes).
-    #[prost(bytes = "vec", tag = "2")]
-    pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
-}
-/// group-membership: Re-add after an unusable Welcome.
-///
-/// Sent by a device that refused a Welcome, or that has no group when its core
-/// starts. The server answers `READD_OUTCOME_ASKED` only if the calling device is a
-/// non-revoked member in the tree, is not already waiting to be re-added, has
-/// no Welcome queued after `refused_welcome_seq`, and has asked fewer than
-/// `protocol::group_membership::MAX_READD_REQUESTS_PER_DAY` times in the last
-/// 24 hours. Then, in one transaction, it replaces all of the device's
-/// KeyPackages with the ones in this request (checked as in
-/// `UploadKeyPackages`), marks the device inactive and back (so it issues its
-/// external Remove proposal and sends a `RejoinNotice` for it to the devices
-/// that may re-add it), and logs `reason`. Otherwise it changes nothing and
-/// stores no KeyPackage.
-///
-/// The server gains no power from this: it adds no one; a member device commits the
-/// re-add after checking the KeyPackage's certificate against the user's pinned
-/// identity key, as for every add.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct RequestReaddRequest {
-    /// The `server_seq` of the Welcome this device refused; 0 when it asks
-    /// because it has no group at start. A Welcome queued for it with a higher
-    /// `server_seq` means it should process that one first.
-    #[prost(uint64, tag = "1")]
-    pub refused_welcome_seq: u64,
-    /// Why the device could not use the Welcome: the core's error text, for the
-    /// server's log. At most `protocol::group_membership::MAX_READD_REASON_BYTES`
-    /// bytes; never message content.
-    #[prost(string, tag = "2")]
-    pub reason: ::prost::alloc::string::String,
-    /// Fresh one-time KeyPackages; they replace all of the device's stored ones.
-    #[prost(bytes = "vec", repeated, tag = "3")]
-    pub key_packages: ::prost::alloc::vec::Vec<::prost::alloc::vec::Vec<u8>>,
-    /// A fresh last-resort KeyPackage.
-    #[prost(bytes = "vec", tag = "4")]
-    pub last_resort_key_package: ::prost::alloc::vec::Vec<u8>,
-    /// The group the device is stuck out of: a DM or a named group it is a member
-    /// of on the server but holds no usable local group for. Empty means the
-    /// system lobby (an older core sends none), so the server reads an empty
-    /// `group_id` as the lobby. The server checks membership, the queued-Welcome
-    /// guard and the pending Remove against this group, and sends the `RejoinNotice`
-    /// to the devices that may re-add into it.
-    #[prost(bytes = "vec", tag = "5")]
-    pub group_id: ::prost::alloc::vec::Vec<u8>,
-}
-#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct RequestReaddResponse {
-    #[prost(enumeration = "ReaddOutcome", tag = "1")]
-    pub outcome: i32,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
-#[repr(i32)]
-pub enum ReaddOutcome {
-    Unspecified = 0,
-    /// The server marked the device for a re-add and stored its new KeyPackages.
-    Asked = 1,
-    /// The device is not in the tree: it waits for its first add (`JoinNotice`)
-    /// as usual. Nothing changed.
-    NotAMember = 2,
-    /// A Welcome for the device is still queued: process it first. Nothing
-    /// changed.
-    WelcomeQueued = 3,
-    /// The device already waits to be re-added (inactive). Nothing changed.
-    AlreadyWaiting = 4,
-    /// The device asked too often in the last 24 hours. Nothing changed.
-    LimitReached = 5,
-}
-impl ReaddOutcome {
-    /// String value of the enum field names used in the ProtoBuf definition.
-    ///
-    /// The values are not transformed in any way and thus are considered stable
-    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
-    pub fn as_str_name(&self) -> &'static str {
-        match self {
-            Self::Unspecified => "READD_OUTCOME_UNSPECIFIED",
-            Self::Asked => "READD_OUTCOME_ASKED",
-            Self::NotAMember => "READD_OUTCOME_NOT_A_MEMBER",
-            Self::WelcomeQueued => "READD_OUTCOME_WELCOME_QUEUED",
-            Self::AlreadyWaiting => "READD_OUTCOME_ALREADY_WAITING",
-            Self::LimitReached => "READD_OUTCOME_LIMIT_REACHED",
-        }
-    }
-    /// Creates an enum from field names used in the ProtoBuf definition.
-    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
-        match value {
-            "READD_OUTCOME_UNSPECIFIED" => Some(Self::Unspecified),
-            "READD_OUTCOME_ASKED" => Some(Self::Asked),
-            "READD_OUTCOME_NOT_A_MEMBER" => Some(Self::NotAMember),
-            "READD_OUTCOME_WELCOME_QUEUED" => Some(Self::WelcomeQueued),
-            "READD_OUTCOME_ALREADY_WAITING" => Some(Self::AlreadyWaiting),
-            "READD_OUTCOME_LIMIT_REACHED" => Some(Self::LimitReached),
-            _ => None,
-        }
-    }
-}
-/// Generated client implementations.
-pub mod keys_client {
-    #![allow(
-        unused_variables,
-        dead_code,
-        missing_docs,
-        clippy::wildcard_imports,
-        clippy::let_unit_value,
-    )]
-    use tonic::codegen::*;
-    use tonic::codegen::http::Uri;
-    /// buf:lint:ignore SERVICE_SUFFIX
-    /// Service name as used in the specs and design D11.
-    #[derive(Debug, Clone)]
-    pub struct KeysClient<T> {
-        inner: tonic::client::Grpc<T>,
-    }
-    impl<T> KeysClient<T>
-    where
-        T: tonic::client::GrpcService<tonic::body::Body>,
-        T::Error: Into<StdError>,
-        T::ResponseBody: Body<Data = Bytes> + std::marker::Send + 'static,
-        <T::ResponseBody as Body>::Error: Into<StdError> + std::marker::Send,
-    {
-        pub fn new(inner: T) -> Self {
-            let inner = tonic::client::Grpc::new(inner);
-            Self { inner }
-        }
-        pub fn with_origin(inner: T, origin: Uri) -> Self {
-            let inner = tonic::client::Grpc::with_origin(inner, origin);
-            Self { inner }
-        }
-        pub fn with_interceptor<F>(
-            inner: T,
-            interceptor: F,
-        ) -> KeysClient<InterceptedService<T, F>>
-        where
-            F: tonic::service::Interceptor,
-            T::ResponseBody: Default,
-            T: tonic::codegen::Service<
-                http::Request<tonic::body::Body>,
-                Response = http::Response<
-                    <T as tonic::client::GrpcService<tonic::body::Body>>::ResponseBody,
-                >,
-            >,
-            <T as tonic::codegen::Service<
-                http::Request<tonic::body::Body>,
-            >>::Error: Into<StdError> + std::marker::Send + std::marker::Sync,
-        {
-            KeysClient::new(InterceptedService::new(inner, interceptor))
-        }
-        /// Compress requests with the given encoding.
-        ///
-        /// This requires the server to support it otherwise it might respond with an
-        /// error.
-        #[must_use]
-        pub fn send_compressed(mut self, encoding: CompressionEncoding) -> Self {
-            self.inner = self.inner.send_compressed(encoding);
-            self
-        }
-        /// Enable decompressing responses.
-        #[must_use]
-        pub fn accept_compressed(mut self, encoding: CompressionEncoding) -> Self {
-            self.inner = self.inner.accept_compressed(encoding);
-            self
-        }
-        /// Limits the maximum size of a decoded message.
-        ///
-        /// Default: `4MB`
-        #[must_use]
-        pub fn max_decoding_message_size(mut self, limit: usize) -> Self {
-            self.inner = self.inner.max_decoding_message_size(limit);
-            self
-        }
-        /// Limits the maximum size of an encoded message.
-        ///
-        /// Default: `usize::MAX`
-        #[must_use]
-        pub fn max_encoding_message_size(mut self, limit: usize) -> Self {
-            self.inner = self.inner.max_encoding_message_size(limit);
-            self
-        }
-        /// key-directory: KeyPackage upload.
-        pub async fn upload_key_packages(
-            &mut self,
-            request: impl tonic::IntoRequest<super::UploadKeyPackagesRequest>,
-        ) -> std::result::Result<
-            tonic::Response<super::UploadKeyPackagesResponse>,
-            tonic::Status,
-        > {
-            self.inner
-                .ready()
-                .await
-                .map_err(|e| {
-                    tonic::Status::unknown(
-                        format!("Service was not ready: {}", e.into()),
-                    )
-                })?;
-            let codec = tonic_prost::ProstCodec::default();
-            let path = http::uri::PathAndQuery::from_static(
-                "/vyajena.v1.Keys/UploadKeyPackages",
-            );
-            let mut req = request.into_request();
-            req.extensions_mut()
-                .insert(GrpcMethod::new("vyajena.v1.Keys", "UploadKeyPackages"));
-            self.inner.unary(req, path, codec).await
-        }
-        /// key-directory: KeyPackage fetch.
-        pub async fn fetch_key_packages(
-            &mut self,
-            request: impl tonic::IntoRequest<super::FetchKeyPackagesRequest>,
-        ) -> std::result::Result<
-            tonic::Response<super::FetchKeyPackagesResponse>,
-            tonic::Status,
-        > {
-            self.inner
-                .ready()
-                .await
-                .map_err(|e| {
-                    tonic::Status::unknown(
-                        format!("Service was not ready: {}", e.into()),
-                    )
-                })?;
-            let codec = tonic_prost::ProstCodec::default();
-            let path = http::uri::PathAndQuery::from_static(
-                "/vyajena.v1.Keys/FetchKeyPackages",
-            );
-            let mut req = request.into_request();
-            req.extensions_mut()
-                .insert(GrpcMethod::new("vyajena.v1.Keys", "FetchKeyPackages"));
-            self.inner.unary(req, path, codec).await
-        }
-        /// key-directory: Identity key lookup.
-        pub async fn get_identity_keys(
-            &mut self,
-            request: impl tonic::IntoRequest<super::GetIdentityKeysRequest>,
-        ) -> std::result::Result<
-            tonic::Response<super::GetIdentityKeysResponse>,
-            tonic::Status,
-        > {
-            self.inner
-                .ready()
-                .await
-                .map_err(|e| {
-                    tonic::Status::unknown(
-                        format!("Service was not ready: {}", e.into()),
-                    )
-                })?;
-            let codec = tonic_prost::ProstCodec::default();
-            let path = http::uri::PathAndQuery::from_static(
-                "/vyajena.v1.Keys/GetIdentityKeys",
-            );
-            let mut req = request.into_request();
-            req.extensions_mut()
-                .insert(GrpcMethod::new("vyajena.v1.Keys", "GetIdentityKeys"));
-            self.inner.unary(req, path, codec).await
-        }
-        /// group-membership: Re-add after an unusable Welcome. The calling device
-        /// could not use the Welcome that added it (or has no group while the server
-        /// counts it as a member) and asks to be added again, with fresh KeyPackages.
-        pub async fn request_readd(
-            &mut self,
-            request: impl tonic::IntoRequest<super::RequestReaddRequest>,
-        ) -> std::result::Result<
-            tonic::Response<super::RequestReaddResponse>,
-            tonic::Status,
-        > {
-            self.inner
-                .ready()
-                .await
-                .map_err(|e| {
-                    tonic::Status::unknown(
-                        format!("Service was not ready: {}", e.into()),
-                    )
-                })?;
-            let codec = tonic_prost::ProstCodec::default();
-            let path = http::uri::PathAndQuery::from_static(
-                "/vyajena.v1.Keys/RequestReadd",
-            );
-            let mut req = request.into_request();
-            req.extensions_mut()
-                .insert(GrpcMethod::new("vyajena.v1.Keys", "RequestReadd"));
             self.inner.unary(req, path, codec).await
         }
     }

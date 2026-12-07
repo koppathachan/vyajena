@@ -122,6 +122,7 @@ pub async fn create_invite(
             admin_device.token(),
             pb::CreateInviteRequest {
                 username: username.to_owned(),
+                challenge_question: String::new(),
             },
         ))
         .await

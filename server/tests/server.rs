@@ -47,6 +47,8 @@ mod groups_migration;
 mod identity_key_lookup;
 #[path = "server/inactivity.rs"]
 mod inactivity;
+#[path = "server/invite_verified_identity.rs"]
+mod invite_verified_identity;
 #[path = "server/invites.rs"]
 mod invites;
 #[path = "server/key_packages.rs"]
