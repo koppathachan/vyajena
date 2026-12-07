@@ -14,7 +14,19 @@ use super::server::{ADMIN, SERVER_ID, TestServer};
 use super::{Check, manual_clock};
 
 /// How long a test waits for something it expects.
-pub const WAIT: Duration = Duration::from_secs(20);
+///
+/// Generous on purpose. Since #111 the whole client suite is a single test
+/// binary, so on a 2-core CI runner ~320 end-to-end tests (each with its own
+/// in-process server, relay and clients) co-schedule on one libtest thread
+/// pool. When several heavy re-add/DM tests run at once the CPU is
+/// oversubscribed and the task that observes an expected event — a stream
+/// close, a re-add, an ack — can be starved of CPU for several seconds past
+/// when the event actually arrives. The event is not lost, only seen late, so
+/// a short ceiling turns a scheduling delay into a false timeout (a load flake
+/// that fails a *different* subset of tests each run). 120s is far longer than
+/// any real operation here and only bites a test that genuinely never gets its
+/// event, so it removes the false failures without masking real hangs.
+pub const WAIT: Duration = Duration::from_secs(120);
 
 /// How long a test waits to be sure something does not happen.
 pub const QUIET: Duration = Duration::from_millis(800);

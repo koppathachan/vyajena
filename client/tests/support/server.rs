@@ -22,8 +22,10 @@ use super::{Check, start_time};
 pub const SERVER_ID: &str = "chat";
 
 /// How long a helper here waits for something it expects (the same as the
-/// device helpers' `WAIT`).
-pub const WAIT: Duration = Duration::from_secs(20);
+/// device helpers' [`super::device::WAIT`], and generous for the same reason:
+/// the one-binary client suite oversubscribes a 2-core CI runner, so a waited
+/// condition can be observed several seconds late under load).
+pub const WAIT: Duration = Duration::from_secs(120);
 
 /// The admin's username on test servers.
 pub const ADMIN: &str = "akhil";
