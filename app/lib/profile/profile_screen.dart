@@ -203,6 +203,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           context,
         ).showSnackBar(const SnackBar(content: Text('Profile saved')));
       } else {
+        // Confirm the save on the way out too (not just on the embedded tab):
+        // the app-level ScaffoldMessenger owns the SnackBar, so it survives
+        // this screen popping and shows on the screen we return to.
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Profile saved')));
         Navigator.of(context).pop();
       }
     } catch (error) {
