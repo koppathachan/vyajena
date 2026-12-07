@@ -89,6 +89,118 @@ impl ServerCertVerifier for PinVerifier {
     }
 }
 
+/// Accepts the server key whose SPKI SHA-256 matches the short typed
+/// `fingerprint` (invite-verified-identity: a paper invite is typeable and
+/// preserves pinned TLS), capturing the full 32-byte pin of the accepted key so
+/// the caller can pin it for every later connect. There is no TOFU: a key that
+/// does not match the fingerprint is rejected.
+#[derive(Debug)]
+struct FingerprintVerifier {
+    fingerprint: String,
+    provider: Arc<CryptoProvider>,
+    mismatch: Arc<AtomicBool>,
+    captured: Arc<std::sync::Mutex<Option<[u8; 32]>>>,
+}
+
+impl ServerCertVerifier for FingerprintVerifier {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        _intermediates: &[CertificateDer<'_>],
+        _server_name: &ServerName<'_>,
+        _ocsp_response: &[u8],
+        _now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        let spki = webpki::EndEntityCert::try_from(end_entity)
+            .map(|cert| Sha256::digest(cert.subject_public_key_info().as_ref()))
+            .ok();
+        let matches = spki.as_ref().is_some_and(|spki| {
+            protocol::invite_verified_identity::pin_fingerprint_matches(spki, &self.fingerprint)
+        });
+        if let (true, Some(spki)) = (matches, spki) {
+            let mut full = [0u8; 32];
+            full.copy_from_slice(spki.as_slice());
+            *self.captured.lock().unwrap() = Some(full);
+            Ok(ServerCertVerified::assertion())
+        } else {
+            self.mismatch.store(true, Ordering::SeqCst);
+            Err(rustls::Error::InvalidCertificate(
+                rustls::CertificateError::ApplicationVerificationFailure,
+            ))
+        }
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        Err(rustls::Error::General("TLS 1.2 is not allowed".into()))
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
+}
+
+/// Connects to `address` once, accepting only a key whose SPKI SHA-256 matches
+/// the typed short `fingerprint`, and returns that key's full 32-byte pin to
+/// store for every later connect (invite-verified-identity: a paper invite is
+/// typeable and preserves pinned TLS). A mismatch is
+/// [`NetError::ServerIdentity`]; no application data is sent on this probe.
+pub async fn resolve_pin(address: &str, fingerprint: &str) -> Result<[u8; 32], NetError> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let mismatch = Arc::new(AtomicBool::new(false));
+    let captured = Arc::new(std::sync::Mutex::new(None));
+    let mut config = ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|e| NetError::Connect(e.to_string()))?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(FingerprintVerifier {
+            fingerprint: fingerprint.to_owned(),
+            provider,
+            mismatch: mismatch.clone(),
+            captured: captured.clone(),
+        }))
+        .with_no_client_auth();
+    config.alpn_protocols = vec![ALPN_H2.to_vec()];
+    let tcp = TcpStream::connect(address)
+        .await
+        .map_err(|e| NetError::Connect(format!("{address}: {e}")))?;
+    let name =
+        ServerName::try_from(TLS_SERVER_NAME).map_err(|e| NetError::Connect(e.to_string()))?;
+    match TlsConnector::from(Arc::new(config))
+        .connect(name, tcp)
+        .await
+    {
+        Ok(_) => {}
+        Err(_) if mismatch.load(Ordering::SeqCst) => {
+            tracing::warn!("the server's TLS key does not match the paper-invite fingerprint");
+            return Err(NetError::ServerIdentity);
+        }
+        Err(e) => return Err(NetError::Connect(format!("TLS: {e}"))),
+    }
+    let pin = captured.lock().unwrap().ok_or(NetError::ServerIdentity)?;
+    Ok(pin)
+}
+
 /// A TLS connection to the server and its TLS exporter value.
 pub struct PinnedStream {
     /// The connection.

@@ -42,9 +42,21 @@ class InviteScreen extends StatefulWidget {
 
 class _InviteScreenState extends State<InviteScreen> {
   final _username = TextEditingController();
+  final _question = TextEditingController();
+  final _answer = TextEditingController();
   InviteInfo? _invite;
+  PaperInvite? _paper;
   String? _error;
   bool _busy = false;
+
+  /// Whether to attach a shared-secret challenge to the invite
+  /// (invite-verified-identity: the joiner proves a secret for the stronger
+  /// badge).
+  bool _challenge = false;
+
+  /// The minimum challenge-answer length the core enforces
+  /// (`MIN_CHALLENGE_ANSWER_CHARS`), mirrored here for a live hint.
+  static const _minAnswerChars = 24;
 
   /// Whether the invite just shown was an existing unused one for this
   /// username, not a freshly minted one (the server keeps at most one pending
@@ -54,16 +66,35 @@ class _InviteScreenState extends State<InviteScreen> {
   @override
   void dispose() {
     _username.dispose();
+    _question.dispose();
+    _answer.dispose();
     super.dispose();
   }
 
   Future<void> _create() async {
     final username = _username.text.trim();
     if (username.isEmpty) return;
+    final question = _question.text.trim();
+    final answer = _answer.text.trim();
+    if (_challenge) {
+      if (question.isEmpty || answer.isEmpty) {
+        setState(() => _error = 'Enter both a question and the agreed answer.');
+        return;
+      }
+      if (answer.length < _minAnswerChars) {
+        setState(
+          () => _error =
+              'The agreed answer must be at least $_minAnswerChars characters, '
+              'with a mix of words — long enough to be hard to guess.',
+        );
+        return;
+      }
+    }
     setState(() {
       _busy = true;
       _error = null;
       _invite = null;
+      _paper = null;
       _existed = false;
     });
     try {
@@ -71,10 +102,24 @@ class _InviteScreenState extends State<InviteScreen> {
       // minting a duplicate; check first so the admin is told when that is what
       // they got, rather than it happening silently.
       final existing = await _hasUnusedInvite(username);
-      final invite = await widget.core.createInvite(username);
+      final invite = _challenge
+          ? await widget.core.createInviteWithChallenge(
+              username,
+              question,
+              answer,
+            )
+          : await widget.core.createInvite(username);
+      // The typeable paper form of the same invite, to share out of band.
+      PaperInvite? paper;
+      try {
+        paper = await widget.core.paperInvite(invite.code, invite.user);
+      } catch (_) {
+        // Keep the normal invite text even if the paper fields are unavailable.
+      }
       if (mounted) {
         setState(() {
           _invite = invite;
+          _paper = paper;
           _existed = existing;
         });
       }
@@ -141,6 +186,44 @@ class _InviteScreenState extends State<InviteScreen> {
             ),
             onSubmitted: (_) => _create(),
           ),
+          const SizedBox(height: 4),
+          SwitchListTile(
+            key: const Key('challenge-toggle'),
+            contentPadding: EdgeInsets.zero,
+            value: _challenge,
+            onChanged: _busy ? null : (on) => setState(() => _challenge = on),
+            title: const Text('Add a shared-secret question'),
+            subtitle: const Text(
+              'They answer a secret only the two of you know. When you confirm '
+              'their answer, they get the stronger "shared secret" badge. The '
+              'answer never leaves your devices.',
+            ),
+          ),
+          if (_challenge) ...[
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('challenge-question'),
+              controller: _question,
+              decoration: const InputDecoration(
+                labelText: 'Question (a reminder they will see)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('challenge-answer'),
+              controller: _answer,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: 'Agreed answer',
+                helperText:
+                    'At least $_minAnswerChars characters; exact wording and '
+                    'case must match what they type.',
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerRight,
@@ -182,8 +265,63 @@ class _InviteScreenState extends State<InviteScreen> {
               key: const Key('invite-expiry'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
+            if (_paper case final paper?) ...[
+              const SizedBox(height: 16),
+              _PaperInviteCard(paper: paper),
+            ],
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// The typeable "paper invite" form of an invite, for when the recipient cannot
+/// receive the invite text (invite-verified-identity: a paper invite is
+/// typeable and preserves pinned TLS). The short fingerprint pins the server's
+/// TLS key with no trust-on-first-use, so it must be read across accurately.
+class _PaperInviteCard extends StatelessWidget {
+  const _PaperInviteCard({required this.paper});
+
+  final PaperInvite paper;
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = Theme.of(context).textTheme.bodyMedium;
+    Widget row(String label, String value, {Key? key}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.labelSmall),
+          SelectableText(value, key: key, style: mono),
+        ],
+      ),
+    );
+    return Card.outlined(
+      key: const Key('paper-invite'),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Or read these out to type by hand',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Use this if they cannot paste the invite. Read the fingerprint '
+              'across carefully — it pins the server and there is no fallback.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            row('Relay address', paper.relayAddress),
+            row('User id', userText(paper.user)),
+            row('Code', paper.code),
+            row('Fingerprint', paper.fingerprint, key: const Key('paper-fingerprint')),
+          ],
+        ),
       ),
     );
   }

@@ -1587,6 +1587,96 @@ class FakeCoreService extends CoreService {
     ];
   }
 
+  // --- invite-verified-identity ---
+
+  /// The badge each user key (`username@serverId`) reads as; absent = Unverified.
+  Map<String, VerifiedStatus> verifiedStates = {};
+
+  /// What [verifyChallenge] returns, and what [challengeQuestion] answers with.
+  ChallengeResult challengeResult = ChallengeResult.verified;
+  String? challengeQuestionText;
+
+  /// The last answer passed to [answerChallenge].
+  String? answeredChallenge;
+
+  @override
+  Future<InviteInfo> createInviteWithChallenge(
+    String username,
+    String question,
+    String answer,
+  ) async {
+    _call('createInviteWithChallenge', (
+      username: username,
+      question: question,
+      answer: answer,
+    ));
+    return InviteInfo(
+      code: 'code-$username',
+      user: UserRef(username: username, serverId: 'chat'),
+      expiresAtMs: DateTime.now()
+          .add(const Duration(days: 7))
+          .millisecondsSinceEpoch,
+      text: 'vyajena-invite:$username',
+    );
+  }
+
+  @override
+  Future<PaperInvite> paperInvite(String code, UserRef user) async {
+    _call('paperInvite', code);
+    return PaperInvite(
+      relayAddress: 'relay.example:443',
+      user: user,
+      code: code,
+      fingerprint: 'ABCD-EFGH-IJKL-MNOP',
+    );
+  }
+
+  @override
+  Future<UserRef> registerPaper(
+    String relayAddress,
+    UserRef user,
+    String code,
+    String fingerprint,
+  ) async {
+    _call('registerPaper', (
+      relayAddress: relayAddress,
+      user: user,
+      code: code,
+      fingerprint: fingerprint,
+    ));
+    storedUser = user;
+    return user;
+  }
+
+  @override
+  Future<String?> challengeQuestion() async => challengeQuestionText;
+
+  @override
+  Future<void> answerChallenge(String answer) async {
+    _call('answerChallenge', answer);
+    answeredChallenge = answer;
+  }
+
+  @override
+  Future<ChallengeResult> verifyChallenge(UserRef user) async {
+    _call('verifyChallenge', user);
+    return challengeResult;
+  }
+
+  @override
+  Future<void> revokeBadge(UserRef user) async {
+    _call('revokeBadge', user);
+    verifiedStates[_key(user)] = VerifiedStatus.revoked;
+  }
+
+  @override
+  Future<VerifiedStatus> verifiedState(UserRef user) async =>
+      verifiedStates[_key(user)] ?? VerifiedStatus.unverified;
+
+  @override
+  Future<void> refreshAttestations(List<UserRef> users) async =>
+      _call('refreshAttestations', users.length);
+
   @override
   Future<void> addUser(UserRef user) async => calls.add('addUser');
 

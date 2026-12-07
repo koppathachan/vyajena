@@ -21,6 +21,7 @@ use tokio::sync::oneshot;
 pub mod backup;
 mod migrations;
 pub mod records;
+pub mod verified_identity;
 
 pub use migrations::SCHEMA_VERSION;
 

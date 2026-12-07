@@ -604,6 +604,53 @@ pub struct MemberDevice {
     pub device: String,
 }
 
+/// A user's verified-identity badge, as the app shows it
+/// (invite-verified-identity). Two verified tiers plus the admin's intrinsic
+/// badge; `Unverified` draws no badge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerifiedStatus {
+    /// No valid verified attestation (or it went stale on a re-key).
+    Unverified,
+    /// Verified through an ordinary invite ("Verified · invite").
+    Invite,
+    /// Verified through a shared-secret challenge ("Verified · shared secret").
+    Challenge,
+    /// A later revocation un-verified the user.
+    Revoked,
+    /// The admin, intrinsically verified.
+    Admin,
+}
+
+/// The result of an admin verifying a joiner's challenge answer
+/// (invite-verified-identity: Challenge invite binds a shared-secret answer to
+/// the joiner's key).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChallengeResult {
+    /// The proof matched: a shared-secret badge was minted.
+    Verified,
+    /// The joiner has not uploaded a proof yet; try again later.
+    ProofNotUploaded,
+    /// A proof was uploaded but does not match the agreed answer.
+    WrongAnswer,
+    /// This admin device holds no agreed answer for the user.
+    NoChallenge,
+}
+
+/// A typeable "paper invite" to share out of band (invite-verified-identity: a
+/// paper invite is typeable and preserves pinned TLS). All four fields are
+/// entered by hand on the joining device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaperInvite {
+    /// The relay address (`host:port`).
+    pub relay_address: String,
+    /// The user id the invite creates.
+    pub user: UserRef,
+    /// The one-time invite code.
+    pub code: String,
+    /// The short TLS pin fingerprint, grouped for reading.
+    pub fingerprint: String,
+}
+
 /// An invite the admin created.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InviteInfo {

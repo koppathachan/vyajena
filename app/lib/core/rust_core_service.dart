@@ -384,6 +384,56 @@ class RustCoreService extends CoreService {
   Future<void> revokeInvite(String code) => _c.revokeInvite(code: code);
 
   @override
+  Future<InviteInfo> createInviteWithChallenge(
+    String username,
+    String question,
+    String answer,
+  ) => _c.createInviteWithChallenge(
+    username: username,
+    question: question,
+    answer: answer,
+  );
+
+  @override
+  Future<PaperInvite> paperInvite(String code, UserRef user) =>
+      _c.paperInvite(code: code, user: user);
+
+  @override
+  Future<UserRef> registerPaper(
+    String relayAddress,
+    UserRef user,
+    String code,
+    String fingerprint,
+  ) => _c.registerPaper(
+    relayAddress: relayAddress,
+    user: user,
+    code: code,
+    fingerprint: fingerprint,
+  );
+
+  @override
+  Future<String?> challengeQuestion() => _c.challengeQuestion();
+
+  @override
+  Future<void> answerChallenge(String answer) =>
+      _c.answerChallenge(answer: answer);
+
+  @override
+  Future<ChallengeResult> verifyChallenge(UserRef user) =>
+      _c.verifyChallenge(user: user);
+
+  @override
+  Future<void> revokeBadge(UserRef user) => _c.revokeBadge(user: user);
+
+  @override
+  Future<VerifiedStatus> verifiedState(UserRef user) =>
+      _c.verifiedState(user: user);
+
+  @override
+  Future<void> refreshAttestations(List<UserRef> users) =>
+      _c.refreshAttestations(users: users);
+
+  @override
   Future<void> addUser(UserRef user) => _c.addUser(user: user);
 
   @override

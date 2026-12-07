@@ -7,6 +7,8 @@ pub mod invites;
 
 use tonic::{Request, Response, Status};
 
+use protocol::invite_verified_identity::{MAX_CHALLENGE_QUESTION_BYTES, verify_attestation};
+
 use crate::auth::{self, Caller, caller};
 use crate::membership::{self, GroupState};
 use crate::pb;
@@ -15,6 +17,7 @@ use crate::runtime::State;
 use crate::runtime::clock::{to_timestamp, unix_millis};
 use crate::runtime::config::user_id_part_problem;
 use crate::store::records;
+use crate::verified_identity;
 
 /// The gRPC service.
 pub fn service(state: &State) -> AdminServer<AdminService> {
@@ -60,7 +63,16 @@ impl Admin for AdminService {
         request: Request<pb::CreateInviteRequest>,
     ) -> Result<Response<pb::CreateInviteResponse>, Status> {
         admin(&request)?;
-        let username = request.into_inner().username;
+        let request = request.into_inner();
+        let username = request.username;
+        // invite-verified-identity: Challenge invite binds a shared-secret
+        // answer to the joiner's key. Optional; empty is an ordinary invite.
+        let challenge_question = request.challenge_question;
+        if challenge_question.len() > MAX_CHALLENGE_QUESTION_BYTES {
+            return Err(Status::invalid_argument(format!(
+                "the challenge question is over {MAX_CHALLENGE_QUESTION_BYTES} bytes"
+            )));
+        }
         if let Some(problem) = user_id_part_problem(&username) {
             return Err(Status::invalid_argument(format!("username {problem}")));
         }
@@ -83,6 +95,15 @@ impl Admin for AdminService {
             .store
             .call(move |conn| {
                 let tx = conn.transaction()?;
+                // invite-verified-identity: set or clear the agreed question for
+                // this username. A non-empty question starts a fresh challenge
+                // (clearing any stale proof); an empty one leaves no challenge,
+                // so an ordinary (re-)invite stays unchanged.
+                crate::store::verified_identity::set_challenge_question(
+                    &tx,
+                    &username,
+                    &challenge_question,
+                )?;
                 // An invite for a present, non-removed user is a re-invite: it
                 // authorizes Devices.Register to re-key that user on join, with
                 // no prior Admin.RemoveUser (device-identity: Re-inviting an
@@ -91,17 +112,19 @@ impl Admin for AdminService {
                 // invitable here; the admin UI confirms a re-invite because it
                 // resets the user's devices.
                 // At most one pending invite per username: if one is still
-                // usable, return it instead of minting a duplicate
+                // usable, reuse it instead of minting a duplicate
                 // (device-identity: At most one pending invite per username).
-                if let Some(existing) = invites::usable_for_username(&tx, &username, now)? {
-                    // No Status error path remains now that a present user is
-                    // invitable; annotate so the inner Result's error type is
-                    // still inferred for the `.await??` in the handler.
-                    return Ok(Ok::<_, Status>(existing));
-                }
-                let invite = invites::create(&tx, &username, now, invite_ttl, false)?;
+                let invite =
+                    if let Some(existing) = invites::usable_for_username(&tx, &username, now)? {
+                        existing
+                    } else {
+                        invites::create(&tx, &username, now, invite_ttl, false)?
+                    };
                 tx.commit()?;
-                Ok(Ok(invite))
+                // No Status error path remains now that a present user is
+                // invitable; annotate so the inner Result's error type is still
+                // inferred for the `.await??` in the handler.
+                Ok(Ok::<_, Status>(invite))
             })
             .await??;
         tracing::info!(username = %invite.username, "created an invite");
@@ -325,5 +348,52 @@ impl Admin for AdminService {
         crate::messaging::notify_own_access(&self.state, owed);
         tracing::info!(devices = revoked.len(), invites, "removed a user");
         Ok(Response::new(pb::RemoveUserResponse {}))
+    }
+
+    // invite-verified-identity: Attestations are stored and served
+    // self-verifying. The admin uploads one attestation it signed; the server
+    // stores it only if the signer is the admin and the signature verifies
+    // against the admin's pinned identity key, so the served set only ever
+    // holds admin-signed records. The server cannot forge one (no admin key).
+    async fn put_attestation(
+        &self,
+        request: Request<pb::PutAttestationRequest>,
+    ) -> Result<Response<pb::PutAttestationResponse>, Status> {
+        admin(&request)?;
+        let attestation = request
+            .into_inner()
+            .attestation
+            .ok_or_else(|| Status::invalid_argument("attestation is required"))?;
+        let admin_username = self.state.config.admin_username.clone();
+        let server_id = self.state.config.server_id.clone();
+        // Shape and signer checks that need no database.
+        let row = verified_identity::row_from_pb(&attestation, &admin_username, &server_id)?;
+        let subject = row.subject_username.clone();
+        let kind = row.kind;
+        self.state
+            .store
+            .call(move |conn| {
+                let tx = conn.transaction()?;
+                let Some(admin_user) = records::user(&tx, &admin_username)? else {
+                    return Ok(Err(Status::internal("the admin user is missing")));
+                };
+                // Verify the admin's own signature against the admin's pinned
+                // identity key: a record that does not verify is rejected, so
+                // the server can never store (or serve) a forged badge.
+                let body = verified_identity::signing_body(&row, &server_id);
+                if verify_attestation(&admin_user.identity_public_key, &body, &row.signature)
+                    .is_err()
+                {
+                    return Ok(Err(Status::permission_denied(
+                        "the attestation does not verify against the admin's identity key",
+                    )));
+                }
+                crate::store::verified_identity::put_attestation(&tx, &row)?;
+                tx.commit()?;
+                Ok(Ok(()))
+            })
+            .await??;
+        tracing::info!(subject = %subject, kind, "stored an attestation");
+        Ok(Response::new(pb::PutAttestationResponse {}))
     }
 }

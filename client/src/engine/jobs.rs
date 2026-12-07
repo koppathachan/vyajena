@@ -8,6 +8,9 @@
 //! so it re-checks whether it is still needed (a re-add someone else already
 //! did, a rotation another commit made unnecessary).
 
+use std::time::SystemTime;
+
+use ed25519_dalek::SigningKey;
 use openmls::prelude::tls_codec::Serialize as _;
 use openmls::prelude::{KeyPackage, LeafNodeIndex};
 use openmls_traits::OpenMlsProvider as _;
@@ -695,8 +698,116 @@ impl Engine {
                     self.jobs.push_front(*next);
                 }
             }
+            Job::AddNew { ref user, .. } | Job::AddUser { ref user, .. } => {
+                // invite-verified-identity: the admin mints an INVITE-method
+                // attestation when it adds or re-adds a user to the lobby — a
+                // first join (AddNew) or an explicit add / re-key re-add
+                // (AddUser). The user is in now and their identity key is
+                // pinned; minting is idempotent (it re-mints only a stale key)
+                // and best-effort: it never fails the add.
+                let user = user.clone();
+                self.mint_invite_attestation(&user).await;
+                job.succeed();
+            }
             job => job.succeed(),
         }
+    }
+
+    /// invite-verified-identity: mints a `VERIFIED_IDENTITY`/`INVITE`
+    /// attestation for `subject` and uploads it with `Admin.PutAttestation`.
+    ///
+    /// Only the admin's identity-holding device mints. Idempotent: it skips
+    /// when a verified attestation already binds the subject's currently pinned
+    /// key (so a later device-add never re-mints, and never downgrades a
+    /// stronger `CHALLENGE` badge to `INVITE`). A pinned key that differs from
+    /// any cached attestation — a re-key — is re-minted here (task 4.6). Every
+    /// failure is logged and swallowed: the user is already a member.
+    async fn mint_invite_attestation(&self, subject: &UserId) {
+        if !self.account.is_admin {
+            return;
+        }
+        let Some(identity) = self.identity.as_ref() else {
+            tracing::warn!("cannot mint an attestation: this admin device has no identity key");
+            return;
+        };
+        if let Err(error) = self
+            .mint_attestation(
+                identity,
+                subject,
+                protocol::invite_verified_identity::AttestationMethod::Invite,
+            )
+            .await
+        {
+            tracing::warn!(%error, user = %subject, "could not mint the invite attestation");
+        }
+    }
+
+    /// Signs, uploads and caches a `VERIFIED_IDENTITY` attestation for
+    /// `subject` with `method`, binding the subject's currently pinned identity
+    /// key. Returns `Ok(())` and does nothing when a verified attestation for
+    /// the current key is already cached. The caller holds the admin identity
+    /// key (`identity`).
+    async fn mint_attestation(
+        &self,
+        identity: &SigningKey,
+        subject: &UserId,
+        method: protocol::invite_verified_identity::AttestationMethod,
+    ) -> Result<(), ClientError> {
+        use protocol::invite_verified_identity::AttestationKind;
+
+        let subject_id = subject.to_string();
+        let Some(pinned) = self.store().pinned_identity_key(&subject_id)? else {
+            // Not pinned yet (nothing to attest to).
+            return Ok(());
+        };
+        // Minting is idempotent and never weakens the badge. A verified
+        // attestation already binding this exact key covers the INVITE tier, so
+        // an INVITE mint is a no-op; a CHALLENGE mint still upgrades an
+        // INVITE-tier record and only no-ops once it is already CHALLENGE-tier.
+        if let Some(cached) = self.store().cached_attestation(&subject_id)?
+            && cached.subject_identity_key == pinned.key
+            && cached.kind == i64::from(pb::AttestationKind::VerifiedIdentity as i32)
+        {
+            let already_challenge =
+                cached.method == i64::from(pb::AttestationMethod::Challenge as i32);
+            let skip = match method {
+                protocol::invite_verified_identity::AttestationMethod::Invite => true,
+                protocol::invite_verified_identity::AttestationMethod::Challenge => {
+                    already_challenge
+                }
+            };
+            if skip {
+                return Ok(());
+            }
+        }
+        let issued_at = self
+            .now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+        let attestation = crate::verified_identity::signed_attestation(
+            identity,
+            &self.user(),
+            subject,
+            &pinned.key,
+            AttestationKind::VerifiedIdentity,
+            Some(method),
+            issued_at,
+        );
+        let session = self.session().map_err(ClientError::from)?;
+        session
+            .conn()
+            .admin()
+            .put_attestation(session.request(pb::PutAttestationRequest {
+                attestation: Some(attestation.clone()),
+            })?)
+            .await
+            .map_err(NetError::from)?;
+        if let Some(cached) = crate::verified_identity::cached_from_pb(&attestation) {
+            self.store().cache_attestation(&cached)?;
+        }
+        tracing::info!(user = %subject, "minted a verified-identity attestation");
+        Ok(())
     }
 
     async fn admin_remove_user(&self, user: &UserId) -> Result<(), ClientError> {

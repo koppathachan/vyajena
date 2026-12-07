@@ -73,6 +73,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// it (app-ui: Log out this device). Null until loaded; the action stays
   /// disabled until then so it can never log out an identity device unguarded.
   bool? _holdsIdentity;
+
+  /// The agreed shared-secret question on this user's invite, if any and not yet
+  /// answered (invite-verified-identity): drives the "Verify yourself" entry.
+  String? _pendingChallenge;
   StreamSubscription<CoreEvent>? _subscription;
 
   @override
@@ -85,7 +89,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _load();
     _loadMuted();
     _loadHoldsIdentity();
+    _loadChallenge();
     if (isDesktop) _loadLaunchAtLogin();
+  }
+
+  /// invite-verified-identity: whether this user's invite carried a shared-secret
+  /// question to answer. Best-effort; leaves the entry hidden if unknown.
+  Future<void> _loadChallenge() async {
+    try {
+      final question = await widget.core.challengeQuestion();
+      if (mounted) setState(() => _pendingChallenge = question);
+    } on Object {
+      // Offline or none: leave the entry hidden.
+    }
   }
 
   Future<void> _loadLaunchAtLogin() async {
@@ -458,6 +474,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ),
     const SizedBox(height: 8),
     Text('Settings', style: Theme.of(context).textTheme.titleSmall),
+    // invite-verified-identity: the joiner answers the admin's agreed question
+    // for the stronger badge; shown only while a question is pending.
+    if (_pendingChallenge != null)
+      ListTile(
+        key: const Key('settings-verify-self'),
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.verified_outlined),
+        title: const Text('Verify yourself'),
+        subtitle: const Text(
+          'Answer the admin\'s shared-secret question for a stronger badge.',
+        ),
+        onTap: () =>
+            Navigator.of(context).pushNamed(Routes.challengeAnswer),
+      ),
     ListTile(
       key: const Key('settings-link-device'),
       contentPadding: EdgeInsets.zero,

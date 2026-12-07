@@ -57,6 +57,8 @@ use protocol::wire_transport::{
 use tokio::sync::{mpsc, oneshot};
 use tokio_stream::wrappers::ReceiverStream;
 
+use ed25519_dalek::SigningKey;
+
 use crate::client::ClientError;
 use crate::clock::Clock;
 use crate::events::{ConnectionState, DeviceId, Event, EventSender, Member, MessageId, UserId};
@@ -215,6 +217,10 @@ impl From<EngineError> for ClientError {
 pub(crate) struct Engine {
     shared: Arc<Shared>,
     keys: DeviceKeys,
+    /// This device's user identity key, present only on the user's first
+    /// device (invite-verified-identity: the admin signs attestations with it).
+    /// `None` on a linked device, which cannot mint.
+    identity: Option<SigningKey>,
     account: AccountRow,
     server: ExternalSender,
     commands: mpsc::Receiver<Command>,
@@ -363,6 +369,7 @@ impl Engine {
     pub(crate) fn new(
         shared: Arc<Shared>,
         keys: DeviceKeys,
+        identity: Option<SigningKey>,
         account: AccountRow,
         commands: mpsc::Receiver<Command>,
         command_tx: mpsc::Sender<Command>,
@@ -388,6 +395,7 @@ impl Engine {
         let mut engine = Self {
             shared,
             keys,
+            identity,
             account,
             server,
             commands,

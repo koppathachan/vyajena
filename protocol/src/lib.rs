@@ -17,6 +17,7 @@ pub mod blob_store;
 pub mod device_history_sync;
 pub mod device_identity;
 pub mod group_membership;
+pub mod invite_verified_identity;
 pub mod key_directory;
 pub mod message_content;
 pub mod message_deletion;

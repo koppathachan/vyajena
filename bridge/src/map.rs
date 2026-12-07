@@ -10,11 +10,12 @@ use client::{
 
 use crate::api::error::{CoreError, CoreErrorKind};
 use crate::api::types::{
-    AdminEventNotification, AdminEventType, AudioView, ChatBody, ChatKindInfo, ChatMessage,
-    ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent, ImageView, InviteInfo,
-    MediaStatus, MemberDevice, MentionSpan, MentionTarget, NotificationConversationKind,
-    NotificationSummaryView, PresenceStatus, ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo,
-    ReportView, SendState, UserRef, VideoView,
+    AdminEventNotification, AdminEventType, AudioView, ChallengeResult, ChatBody, ChatKindInfo,
+    ChatMessage, ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent, ImageView,
+    InviteInfo, MediaStatus, MemberDevice, MentionSpan, MentionTarget,
+    NotificationConversationKind, NotificationSummaryView, PaperInvite, PresenceStatus,
+    ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo, ReportView, SendState, UserRef,
+    VerifiedStatus, VideoView,
 };
 
 pub(crate) fn user(user: &UserId) -> UserRef {
@@ -307,6 +308,34 @@ pub(crate) fn invite(invite: client::InviteInfo) -> InviteInfo {
         code: invite.code,
         user: user(&invite.user),
         expires_at_ms: millis(invite.expires_at),
+    }
+}
+
+pub(crate) fn verified_status(state: client::VerifiedState) -> VerifiedStatus {
+    match state {
+        client::VerifiedState::Unverified => VerifiedStatus::Unverified,
+        client::VerifiedState::Invite => VerifiedStatus::Invite,
+        client::VerifiedState::Challenge => VerifiedStatus::Challenge,
+        client::VerifiedState::Revoked => VerifiedStatus::Revoked,
+        client::VerifiedState::Admin => VerifiedStatus::Admin,
+    }
+}
+
+pub(crate) fn challenge_result(outcome: client::ChallengeOutcome) -> ChallengeResult {
+    match outcome {
+        client::ChallengeOutcome::Verified => ChallengeResult::Verified,
+        client::ChallengeOutcome::ProofNotUploaded => ChallengeResult::ProofNotUploaded,
+        client::ChallengeOutcome::WrongAnswer => ChallengeResult::WrongAnswer,
+        client::ChallengeOutcome::NoChallenge => ChallengeResult::NoChallenge,
+    }
+}
+
+pub(crate) fn paper_invite(paper: client::PaperInvite) -> PaperInvite {
+    PaperInvite {
+        relay_address: paper.relay_address,
+        user: user(&paper.user_id),
+        code: paper.code,
+        fingerprint: paper.fingerprint,
     }
 }
 

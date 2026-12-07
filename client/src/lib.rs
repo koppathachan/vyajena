@@ -49,8 +49,9 @@ pub mod pet;
 #[allow(dead_code, unreachable_pub)]
 mod pb;
 pub mod store;
+pub mod verified_identity;
 
-pub use client::{Client, ClientConfig, ClientError, DATABASE_FILE};
+pub use client::{Client, ClientConfig, ClientError, DATABASE_FILE, PaperInvite};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use events::{
     AudioBody, Chat, ChatId, ChatKind, ConnectionState, DeviceId, Event, EventStream, ImageBody,
@@ -62,3 +63,4 @@ pub use moderation::{Report, ReportKind};
 pub use notification::{
     AdminEvent, AdminEventKind, ConversationKind, ConversationSummary, NotificationSummary,
 };
+pub use verified_identity::{ChallengeOutcome, VerifiedState};

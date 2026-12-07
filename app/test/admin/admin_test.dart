@@ -31,6 +31,10 @@ void main() {
 
   // spec: app-ui/invite-expiry-is-surfaced
   testWidgets('a created invite shows when it expires', (tester) async {
+    // The invite screen now also carries the shared-secret toggle and the paper
+    // invite (invite-verified-identity), so the expiry sits lower: a tall view
+    // keeps the whole lazy list built.
+    tall(tester);
     await openHome(tester, adminCore());
     await contactsAction(tester, 'contacts-invite');
     await tester.enterText(find.byKey(const Key('username')), 'bob');

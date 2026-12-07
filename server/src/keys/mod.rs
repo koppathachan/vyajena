@@ -11,6 +11,7 @@ use protocol::device_identity::DeviceId;
 use protocol::group_membership::{
     ADMIN_EXTENSION_TYPE, DM_EXTENSION_TYPE, MAX_READD_REASON_BYTES, NAMED_EXTENSION_TYPE,
 };
+use protocol::invite_verified_identity::CHALLENGE_PROOF_LEN;
 use protocol::key_directory::KEY_PACKAGES_LOW_WATER_MARK;
 use rusqlite::{OptionalExtension, Transaction, params};
 use tonic::{Request, Response, Status};
@@ -583,5 +584,114 @@ impl Keys for KeysService {
             })
             .await??;
         Ok(Response::new(pb::GetIdentityKeysResponse { keys }))
+    }
+
+    // invite-verified-identity: Attestations are stored and served
+    // self-verifying. Returns the stored attestation per listed user that has
+    // one; users without one are left out. The server does not verify or vouch
+    // for them — each client checks the admin signature itself.
+    async fn get_attestations(
+        &self,
+        request: Request<pb::GetAttestationsRequest>,
+    ) -> Result<Response<pb::GetAttestationsResponse>, Status> {
+        caller(&request)?;
+        let server_id = self.state.config.server_id.clone();
+        let mut usernames: Vec<String> = Vec::new();
+        for user_id in request.into_inner().user_ids {
+            // Users of another server never have an attestation here; skip them
+            // rather than failing a batch for one foreign id.
+            if user_id.server_id == server_id && !usernames.contains(&user_id.username) {
+                usernames.push(user_id.username);
+            }
+        }
+        let rows = self
+            .state
+            .store
+            .call(move |conn| crate::store::verified_identity::attestations_for(conn, &usernames))
+            .await?;
+        let attestations = rows
+            .iter()
+            .map(|row| crate::verified_identity::to_pb(row, &server_id))
+            .collect();
+        Ok(Response::new(pb::GetAttestationsResponse { attestations }))
+    }
+
+    // invite-verified-identity: Challenge invite binds a shared-secret answer to
+    // the joiner's key. A non-admin caller reads only its own agreed question;
+    // the admin reads any user's question and the uploaded proof (to verify it
+    // against the answer it holds). The server never stores the answer.
+    async fn get_invite_challenge(
+        &self,
+        request: Request<pb::GetInviteChallengeRequest>,
+    ) -> Result<Response<pb::GetInviteChallengeResponse>, Status> {
+        let caller = caller(&request)?.clone();
+        let server_id = self.state.config.server_id.clone();
+        let user_id = request
+            .into_inner()
+            .user_id
+            .ok_or_else(|| Status::invalid_argument("user_id is required"))?;
+        if user_id.server_id != server_id {
+            return Err(Status::not_found("unknown user"));
+        }
+        let is_admin = caller.is_admin;
+        if !is_admin && caller.username != user_id.username {
+            return Err(Status::permission_denied(
+                "only the admin may read another user's challenge",
+            ));
+        }
+        let username = user_id.username;
+        let (question, proof) = self
+            .state
+            .store
+            .call(move |conn| {
+                let question =
+                    crate::store::verified_identity::challenge_question(conn, &username)?;
+                let proof = if is_admin {
+                    crate::store::verified_identity::challenge_proof(conn, &username)?
+                } else {
+                    None
+                };
+                Ok((question, proof))
+            })
+            .await?;
+        Ok(Response::new(pb::GetInviteChallengeResponse {
+            has_question: question.is_some(),
+            question: question.unwrap_or_default(),
+            proof: proof.unwrap_or_default(),
+        }))
+    }
+
+    // invite-verified-identity: Challenge invite binds a shared-secret answer to
+    // the joiner's key. The caller uploads the key-bound proof for its own user;
+    // the server stores only the proof, never the answer.
+    async fn put_challenge_proof(
+        &self,
+        request: Request<pb::PutChallengeProofRequest>,
+    ) -> Result<Response<pb::PutChallengeProofResponse>, Status> {
+        let caller = caller(&request)?.clone();
+        let proof = request.into_inner().proof;
+        if proof.len() != CHALLENGE_PROOF_LEN {
+            return Err(Status::invalid_argument(format!(
+                "the proof must be {CHALLENGE_PROOF_LEN} bytes"
+            )));
+        }
+        let username = caller.username.clone();
+        let stored = self
+            .state
+            .store
+            .call(move |conn| {
+                let tx = conn.transaction()?;
+                let stored =
+                    crate::store::verified_identity::set_challenge_proof(&tx, &username, &proof)?;
+                tx.commit()?;
+                Ok(stored)
+            })
+            .await?;
+        if !stored {
+            return Err(Status::failed_precondition(
+                "this user has no challenge to answer",
+            ));
+        }
+        Ok(Response::new(pb::PutChallengeProofResponse {}))
     }
 }

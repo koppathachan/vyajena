@@ -16,9 +16,10 @@ use tokio::sync::Mutex;
 use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
-    ChatMessage, ChatSummary, CoreEvent, InviteInfo, MemberDevice, MentionSpan,
-    NotificationSummaryView, PetAnimation, PetSpecies, PetSprite, PetView, PresenceStatus,
-    ProfileInfo, PushPlatform, ReportView, SavedStickerView, StickerSource, UserRef,
+    ChallengeResult, ChatMessage, ChatSummary, CoreEvent, InviteInfo, MemberDevice, MentionSpan,
+    NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView,
+    PresenceStatus, ProfileInfo, PushPlatform, ReportView, SavedStickerView, StickerSource,
+    UserRef, VerifiedStatus,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -314,6 +315,93 @@ impl Core {
     /// Admin: revokes an unused invite by its code.
     pub async fn revoke_invite(&self, code: String) -> Result<(), CoreError> {
         forward(self.client.revoke_invite(&code).await)
+    }
+
+    // --- invite-verified-identity: badges and the challenge flow ---
+
+    /// Admin: a new invite for `username` carrying an agreed shared-secret
+    /// `question`; the joiner answers with the agreed `answer` for the stronger
+    /// shared-secret badge. The answer is kept on this device to verify the
+    /// joiner's proof and never reaches the server; a too-weak answer is an
+    /// error.
+    pub async fn create_invite_with_challenge(
+        &self,
+        username: String,
+        question: String,
+        answer: String,
+    ) -> Result<InviteInfo, CoreError> {
+        Ok(map::invite(forward(
+            self.client
+                .create_invite_with_challenge(&username, &question, &answer)
+                .await,
+        )?))
+    }
+
+    /// Admin: the typeable "paper invite" fields for an invite `code` that
+    /// creates `user` — relay address, user id, code and the short TLS pin
+    /// fingerprint — to write down or read aloud.
+    pub fn paper_invite(&self, code: String, user: UserRef) -> Result<PaperInvite, CoreError> {
+        Ok(map::paper_invite(forward(
+            self.client.paper_invite(&code, &map::user_id(&user)),
+        )?))
+    }
+
+    /// Joiner: signs up from a typed paper invite (relay address, user id, code,
+    /// short fingerprint). The server's TLS key must match the fingerprint —
+    /// there is no trust-on-first-use. Returns the user id; call `start` next.
+    pub async fn register_paper(
+        &self,
+        relay_address: String,
+        user: UserRef,
+        code: String,
+        fingerprint: String,
+    ) -> Result<UserRef, CoreError> {
+        let user = forward(
+            self.client
+                .register_paper(&relay_address, &map::user_id(&user), &code, &fingerprint)
+                .await,
+        )?;
+        Ok(map::user(&user))
+    }
+
+    /// Joiner: the agreed challenge question for this device's user, if its
+    /// invite carried one.
+    pub async fn challenge_question(&self) -> Result<Option<String>, CoreError> {
+        forward(self.client.challenge_question().await)
+    }
+
+    /// Joiner: binds the agreed `answer` to this device's identity key and
+    /// uploads the proof. A too-weak answer is an error.
+    pub async fn answer_challenge(&self, answer: String) -> Result<(), CoreError> {
+        forward(self.client.answer_challenge(&answer).await)
+    }
+
+    /// Admin: verifies `user`'s uploaded challenge proof against the agreed
+    /// answer and, on success, mints the shared-secret badge.
+    pub async fn verify_challenge(&self, user: UserRef) -> Result<ChallengeResult, CoreError> {
+        Ok(map::challenge_result(forward(
+            self.client.verify_challenge(&map::user_id(&user)).await,
+        )?))
+    }
+
+    /// Admin: revokes `user`'s verified badge.
+    pub async fn revoke_badge(&self, user: UserRef) -> Result<(), CoreError> {
+        forward(self.client.revoke_badge(&map::user_id(&user)).await)
+    }
+
+    /// The verified-identity badge for `user`, re-derived now from the cached
+    /// attestation and the current pinned keys.
+    pub fn verified_state(&self, user: UserRef) -> Result<VerifiedStatus, CoreError> {
+        Ok(map::verified_status(forward(
+            self.client.verified_state(&map::user_id(&user)),
+        )?))
+    }
+
+    /// Fetches and caches the stored attestations of `users` so their badges
+    /// can be shown (the server cannot forge them).
+    pub async fn refresh_attestations(&self, users: Vec<UserRef>) -> Result<(), CoreError> {
+        let users: Vec<UserId> = users.iter().map(map::user_id).collect();
+        forward(self.client.refresh_attestations(&users).await)
     }
 
     // --- Own devices and keys ---

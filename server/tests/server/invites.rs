@@ -50,6 +50,7 @@ async fn non_admin_creating_an_invite_is_permission_denied() {
                 alice.token(),
                 pb::CreateInviteRequest {
                     username: "carol".to_owned(),
+                    challenge_question: String::new(),
                 },
             ))
             .await
@@ -169,6 +170,7 @@ async fn used_invite_cannot_be_revoked_and_the_admin_cannot_be_re_invited() {
             admin.token(),
             pb::CreateInviteRequest {
                 username: "akhil".to_owned(),
+                challenge_question: String::new(),
             },
         ))
         .await;
@@ -184,6 +186,7 @@ async fn used_invite_cannot_be_revoked_and_the_admin_cannot_be_re_invited() {
                 admin.token(),
                 pb::CreateInviteRequest {
                     username: bad.to_owned(),
+                    challenge_question: String::new(),
                 },
             ))
             .await;

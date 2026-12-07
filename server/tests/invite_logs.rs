@@ -62,6 +62,7 @@ async fn revoking_an_invite_is_logged_without_the_code() {
             admin.token(),
             pb::CreateInviteRequest {
                 username: "bob".to_owned(),
+                challenge_question: String::new(),
             },
         ))
         .await
