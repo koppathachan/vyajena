@@ -21,9 +21,12 @@ use super::{Check, start_time};
 /// The server id of test servers.
 pub const SERVER_ID: &str = "chat";
 
-/// How long a helper here waits for something it expects (the same as the
-/// device helpers' `WAIT`).
-pub const WAIT: Duration = Duration::from_secs(20);
+/// How long a helper here waits for something it expects (the same as, and
+/// generous for the same reason as, the device helpers' [`super::device::WAIT`]:
+/// the server-concurrency gate below stops heavy tests co-running, but a heavy
+/// test can still share a 2-core CI runner with a CPU-bound serverless test, so
+/// a waited condition can be observed late under that load).
+pub const WAIT: Duration = Duration::from_secs(120);
 
 /// The admin's username on test servers.
 pub const ADMIN: &str = "akhil";
