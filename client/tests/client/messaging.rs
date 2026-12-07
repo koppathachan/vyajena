@@ -479,8 +479,12 @@ async fn back_from_holiday_the_ui_hears_of_the_removal_then_newer_messages() {
     go_offline(&server, &bob).await;
 
     // Ten days away: the server marks Bob's laptop inactive and the admin
-    // commits its Remove.
+    // commits its Remove. Cut the relay to drop the online stream determin-
+    // istically rather than relying on the idle timeout (see
+    // `inactivity::advance_server` for why that races the heartbeat under load).
     server.clock.advance(10 * DAY);
+    server.relay.cut();
+    server.relay.restore();
     admin
         .wait_event("the stream to be closed", |e| {
             matches!(e, Event::Connection(ConnectionState::Connecting))
@@ -621,8 +625,12 @@ async fn a_member_commits_pending_server_removes_before_sending() {
 
     // Ten days pass on the server (Alice and the admin stay online), then the
     // admin's device goes away just before the server removes Bob's laptop, so
-    // nobody commits the server's Remove proposal at once.
+    // nobody commits the server's Remove proposal at once. Cut the relay to drop
+    // the online streams deterministically rather than relying on the idle
+    // timeout (see `inactivity::advance_server`).
     server.clock.advance(10 * DAY);
+    server.relay.cut();
+    server.relay.restore();
     for device in [&mut admin, &mut alice] {
         device
             .wait_event("the stream to be closed", |e| {

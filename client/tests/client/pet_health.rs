@@ -412,7 +412,13 @@ async fn removed_for_inactivity_the_pet_starves_and_she_picks_again_after_the_re
     bob.client.stop();
     server.wait_offline_recorded(&bob.device_id()).await;
 
+    // Cut the relay to drop the admin's stream deterministically rather than
+    // relying on the server's idle timeout, which races the client heartbeat
+    // and hangs under CI load once the clock is frozen (see
+    // `inactivity::advance_server`).
     server.clock.advance(Duration::from_secs(10 * 86_400));
+    server.relay.cut();
+    server.relay.restore();
     admin
         .wait_event("the stream to be closed", |e| {
             matches!(e, Event::Connection(client::ConnectionState::Connecting))

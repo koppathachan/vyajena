@@ -74,8 +74,10 @@ async fn a_relay_forwarding_to_another_server_is_refused() {
     let server = TestServer::start().await;
     let mut admin = device::admin(&server).await;
     // The relay now forwards to another server, with its own TLS key, as a
-    // relay that answered TLS itself would.
-    let impostor = TestServer::start().await;
+    // relay that answered TLS itself would. A second concurrent server inside
+    // one test: it shares this test's heavy-test slot rather than taking its
+    // own (which would deadlock against the first), see `TestServer`.
+    let impostor = TestServer::start_second().await;
     server.relay.cut();
     server.relay.retarget(impostor.addr);
     server.relay.restore();
