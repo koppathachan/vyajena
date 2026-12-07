@@ -22,13 +22,42 @@ use super::{Check, start_time};
 pub const SERVER_ID: &str = "chat";
 
 /// How long a helper here waits for something it expects (the same as the
-/// device helpers' [`super::device::WAIT`], and generous for the same reason:
-/// the one-binary client suite oversubscribes a 2-core CI runner, so a waited
-/// condition can be observed several seconds late under load).
-pub const WAIT: Duration = Duration::from_secs(120);
+/// device helpers' `WAIT`).
+pub const WAIT: Duration = Duration::from_secs(20);
 
 /// The admin's username on test servers.
 pub const ADMIN: &str = "akhil";
+
+/// How many [`TestServer`]s — hence heavy end-to-end tests — may run at once
+/// across the whole suite.
+///
+/// Since #111 the entire client crate is a single test binary, so libtest runs
+/// its ~320 tests in one process with one thread pool (default parallelism =
+/// CPU count). Before #111 each `tests/<area>.rs` was its own binary and cargo
+/// ran the binaries one after another, so heavy end-to-end tests from different
+/// areas never co-ran; a file's own tests did, but that was a handful. The
+/// merge removed that boundary: on a 2-core CI runner several heavy re-add/DM
+/// tests — each driving a full in-process server, relay and multiple clients
+/// with background tasks — co-schedule and oversubscribe the two cores. The
+/// server's idle-stream close, a re-add commit, or an engine's data-dir guard
+/// release then does not get enough CPU to finish inside the test's deadline,
+/// so the suite fails a *different* subset of tests each run (even a very
+/// generous deadline was not enough: the work genuinely stalls, it is not just
+/// observed late). This semaphore restores the pre-#111 property — at most one
+/// heavy test's server runs at a time — while keeping the one-binary build and
+/// full parallelism for the light tests that start no server. Override with
+/// `VYAJENA_TEST_SERVER_LIMIT` (minimum 1).
+fn server_slots() -> &'static tokio::sync::Semaphore {
+    static SLOTS: std::sync::LazyLock<tokio::sync::Semaphore> = std::sync::LazyLock::new(|| {
+        let permits = std::env::var("VYAJENA_TEST_SERVER_LIMIT")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&n| n >= 1)
+            .unwrap_or(1);
+        tokio::sync::Semaphore::new(permits)
+    });
+    &SLOTS
+}
 
 /// Records every wake ping the test server sends: only what the provider
 /// interface carries, the device id and its token (message-delivery:
@@ -90,6 +119,10 @@ pub struct TestServer {
     pub bootstrap: Vec<u8>,
     stop: Option<oneshot::Sender<()>>,
     dir: tempfile::TempDir,
+    /// The heavy-test slot ([`server_slots`]), held for this server's whole
+    /// life and released on drop. `None` for a second server started inside a
+    /// test that already holds the slot (see [`TestServer::start_second`]).
+    _slot: Option<tokio::sync::SemaphorePermit<'static>>,
 }
 
 /// The server's config: any free local port, invites naming the relay.
@@ -129,14 +162,14 @@ async fn serve(server: Server) -> oneshot::Sender<()> {
 impl TestServer {
     /// Starts a fresh server whose admin is `akhil@chat`.
     pub async fn start() -> Self {
-        Self::start_inner("").await
+        Self::start_inner("", true).await
     }
 
     /// A store reviewers' server (`[review] reusable_admin_invite = true`):
     /// [`TestServer::bootstrap`] is its reusable admin invite payload
     /// (device-identity: Reusable review admin invite).
     pub async fn start_review() -> Self {
-        Self::start_inner("[review]\nreusable_admin_invite = true\n").await
+        Self::start_inner("[review]\nreusable_admin_invite = true\n", true).await
     }
 
     /// [`TestServer::start`] with the server's maximum blob size pinned to `cap`
@@ -146,7 +179,7 @@ impl TestServer {
         // The config key is `protocol::video::CONFIG_KEY`, written as a literal
         // because this support file is shared with the bridge tests, which do not
         // depend on the `protocol` crate.
-        Self::start_inner(&format!("[limits]\nmax_video_blob_bytes = {cap}\n")).await
+        Self::start_inner(&format!("[limits]\nmax_video_blob_bytes = {cap}\n"), true).await
     }
 
     /// [`TestServer::start`] with the HTTP/2 keepalive pushed a day out of the
@@ -155,17 +188,34 @@ impl TestServer {
     /// detect the client's app-level heartbeat needs this, so only the heartbeat
     /// moves bytes on an otherwise-idle stream.
     pub async fn start_with_quiet_keepalive() -> Self {
-        Self::start_inner("[limits]\nhttp2_keepalive_interval = 86400\n").await
+        Self::start_inner("[limits]\nhttp2_keepalive_interval = 86400\n", true).await
     }
 
     /// [`TestServer::start`] with extra config TOML (a `[limits]` table), for a
     /// test that needs a server limit set low.
     pub async fn start_with(extra_config: &str) -> Self {
-        Self::start_inner(extra_config).await
+        Self::start_inner(extra_config, true).await
     }
 
-    async fn start_inner(extra_config: &str) -> Self {
+    /// A second, concurrent server inside a test that already holds a heavy-test
+    /// slot (only [`a_relay_forwarding_to_another_server_is_refused`], which
+    /// points the relay at an impostor server). It does NOT take a slot of its
+    /// own — the test's first server already holds the one slot — so the pair
+    /// still counts as a single heavy test and cannot deadlock against itself.
+    pub async fn start_second() -> Self {
+        Self::start_inner("", false).await
+    }
+
+    async fn start_inner(extra_config: &str, throttle: bool) -> Self {
         super::init_logging();
+        // Take the heavy-test slot first, so only one server's worth of work
+        // runs at a time (see [`server_slots`]). Held until this `TestServer`
+        // drops at the end of the test.
+        let slot = if throttle {
+            Some(server_slots().acquire().await.check("server slot"))
+        } else {
+            None
+        };
         let dir = tempfile::tempdir().check("temp dir");
         // The drive the blobs are on, mounted.
         std::fs::create_dir(dir.path().join("blobs")).check("blob directory");
@@ -200,6 +250,7 @@ impl TestServer {
             bootstrap,
             stop: Some(stop),
             dir,
+            _slot: slot,
         }
     }
 
