@@ -125,6 +125,11 @@ async fn run_ui(client: Client, events: &mut EventStream) -> Result<()> {
 
     let mut terminal = ratatui::init();
     let mut app = App::new();
+    // Show who this device is in the status line, so the operator can tell which
+    // user they are driving.
+    if let Ok(Some(user)) = client.user_id() {
+        app.set_identity(user.to_string());
+    }
     let result = ui_loop(&mut terminal, &mut app, &client, events, &mut key_rx).await;
     ratatui::restore();
     result

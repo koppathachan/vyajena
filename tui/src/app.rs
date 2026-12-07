@@ -30,6 +30,8 @@ pub struct App {
     pub composer: String,
     /// The connection state, for the status line.
     pub conn: ConnectionState,
+    /// This device's signed-in identity (e.g. `tui@chat`), for the status line.
+    pub identity: Option<String>,
     /// A transient status/error line, if any.
     pub status_line: Option<String>,
     /// Set when the user asked to quit.
@@ -55,11 +57,17 @@ impl App {
             messages: Vec::new(),
             composer: String::new(),
             conn: ConnectionState::Disconnected,
+            identity: None,
             status_line: None,
             should_quit: false,
             chats_dirty: true,
             messages_dirty: true,
         }
+    }
+
+    /// Records this device's signed-in identity, shown in the status line.
+    pub fn set_identity(&mut self, identity: String) {
+        self.identity = Some(identity);
     }
 
     /// The runtime loaded the chat list.

@@ -97,7 +97,11 @@ fn draw_status(frame: &mut Frame, app: &App, area: ratatui::layout::Rect) {
         .find(|c| c.id == app.selected)
         .map(chat_label)
         .unwrap_or_else(|| "lobby".to_owned());
-    let mut text = format!(" {} · {} · Ctrl+C to quit", conn_label(app.conn), chat_name);
+    let conn = conn_label(app.conn);
+    let mut text = match &app.identity {
+        Some(id) => format!(" {id} · {conn} · {chat_name} · Ctrl+C to quit"),
+        None => format!(" {conn} · {chat_name} · Ctrl+C to quit"),
+    };
     if let Some(status) = &app.status_line {
         text.push_str(" · ");
         text.push_str(status);

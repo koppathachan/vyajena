@@ -147,9 +147,9 @@ and the TUI MAY render it on screen; neither keeps a content sidecar.
 The TUI SHALL render a chat list (the lobby, named groups and DMs from
 `Client::chats`), a scrollable conversation pane for the selected chat
 (`Client::history_in`), a text composer that sends on submit
-(`Client::send_message_in`), and a connection-status line reflecting
-`Event::Connection`. Incoming `Event::Message`s for the selected chat SHALL appear
-live without a manual refresh.
+(`Client::send_message_in`), and a status line showing this device's signed-in
+identity and reflecting `Event::Connection`. Incoming `Event::Message`s for the
+selected chat SHALL appear live without a manual refresh.
 
 #### Scenario: TUI receives a message a bot sent
 - **WHEN** a bot sends a lobby message while the TUI is connected with the lobby

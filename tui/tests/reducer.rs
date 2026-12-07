@@ -5,6 +5,8 @@
 //! events the core emits.
 
 use client::{Chat, ChatId, ChatKind, ConnectionState, Event, Message, MessageBody, UserId};
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tui::app::{Action, App};
 
@@ -112,4 +114,42 @@ fn ctrl_c_quits() {
     let action = app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
     assert_eq!(action, Action::Quit);
     assert!(app.should_quit);
+}
+
+/// The whole rendered terminal as plain text, for asserting on what shows.
+fn rendered(app: &App) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(80, 12)).unwrap();
+    terminal.draw(|frame| tui::ui::draw(frame, app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let area = buffer.area;
+    let mut out = String::new();
+    for y in 0..area.height {
+        for x in 0..area.width {
+            out.push_str(buffer[(x, y)].symbol());
+        }
+        out.push('\n');
+    }
+    out
+}
+
+// spec: native-clients/the-tui-shows-the-chat-list-and-a-live-conversation
+#[test]
+fn the_status_line_shows_the_signed_in_identity() {
+    let mut app = App::new();
+    app.set_chats(vec![lobby_chat()]);
+    app.on_event(&Event::Connection(ConnectionState::Connected));
+
+    // Without an identity set, the status line is just connection and chat.
+    let before = rendered(&app);
+    assert!(!before.contains("tui@chat"));
+    assert!(before.contains("connected"));
+
+    // Once the runtime records who this device is, it shows in the status line.
+    app.set_identity("tui@chat".to_owned());
+    let after = rendered(&app);
+    assert!(
+        after.contains("tui@chat"),
+        "status line should show the identity; got:\n{after}"
+    );
+    assert!(after.contains("connected"));
 }
