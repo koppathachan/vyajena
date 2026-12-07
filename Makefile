@@ -25,12 +25,28 @@ IOS_DEVICE    ?= $(shell xcrun simctl list devices booted 2>/dev/null | grep -Eo
 # Git-ignored with the rest of server/.server-local/.
 RELAYED_DIR := server/.server-local/relayed
 
-.PHONY: help server-relayed relay ios ios-sim android android-emulator android-reverse \
+.PHONY: help worktree server-relayed relay ios ios-sim android android-emulator android-reverse \
         server-reset server-relayed-reset reset-ios reset-android rust-targets devices emulators \
         test-ios test-android test-bridge
 
 help: ## List the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/^([a-z-]+):.*## (.*)/  make \1\t\2/' | expand -t 24
+
+# --- worktrees ---------------------------------------------------------------
+# `.cargo/config.toml` points builds at the shared external-disk cargo target,
+# but it is git-ignored (absolute mac path, must not reach Linux/Pi/CI), so
+# `git worktree add` does NOT copy it. A fresh worktree without it builds cold
+# into a local ~20 GB ./target instead of reusing the shared cache. This target
+# creates the worktree off origin/main and copies the config in.
+
+worktree: ## New worktree ../vyajena2-wt/NAME off origin/main, sharing the cargo target (NAME=<name>)
+	@test -n "$(NAME)" || { echo "usage: make worktree NAME=<name>" >&2; exit 1; }
+	@test -f .cargo/config.toml || { echo "no .cargo/config.toml here to copy into the worktree" >&2; exit 1; }
+	git fetch origin
+	git worktree add ../vyajena2-wt/$(NAME) origin/main
+	mkdir -p ../vyajena2-wt/$(NAME)/.cargo
+	cp .cargo/config.toml ../vyajena2-wt/$(NAME)/.cargo/config.toml
+	@echo "worktree ready at ../vyajena2-wt/$(NAME), sharing the cargo target"
 
 # --- the server and the relay ----------------------------------------------------
 

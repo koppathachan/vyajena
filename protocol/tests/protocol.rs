@@ -1,0 +1,36 @@
+// Single integration-test binary for the protocol crate (test-build-speed R3/D2):
+// each former tests/<area>.rs is now a module under tests/protocol/, so a protocol
+// edit relinks ONE binary instead of one per file. #[path] is needed because a
+// crate-root file resolves `mod x` in its own dir, not a subdir. // spec: tags
+// stay on the test fns inside each module.
+
+#[path = "protocol/account_deletion.rs"]
+mod account_deletion;
+#[path = "protocol/activity_pet.rs"]
+mod activity_pet;
+#[path = "protocol/audio.rs"]
+mod audio;
+#[path = "protocol/blob_store.rs"]
+mod blob_store;
+#[path = "protocol/device_identity.rs"]
+mod device_identity;
+#[path = "protocol/dms.rs"]
+mod dms;
+#[path = "protocol/group_membership.rs"]
+mod group_membership;
+#[path = "protocol/key_directory.rs"]
+mod key_directory;
+#[path = "protocol/message_content.rs"]
+mod message_content;
+#[path = "protocol/message_deletion.rs"]
+mod message_deletion;
+#[path = "protocol/named_groups.rs"]
+mod named_groups;
+#[path = "protocol/photo_sticker.rs"]
+mod photo_sticker;
+#[path = "protocol/presence.rs"]
+mod presence;
+#[path = "protocol/video.rs"]
+mod video;
+#[path = "protocol/wire_transport.rs"]
+mod wire_transport;

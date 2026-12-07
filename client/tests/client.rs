@@ -1,115 +1,108 @@
-//! The public `Client` (client-core design D2, D7): opening, the one event
-//! stream, the injectable clock.
+// Single integration-test binary for the client crate (test-build-speed R3/D2).
+// Each former tests/<area>.rs is a module under tests/client/; the shared helper
+// crate lives once here as `mod support` (tests/support/), referenced as
+// crate::support from the modules. #[path] is needed: a crate-root file resolves
+// `mod x` in its own dir, not a subdir. // spec: tags stay on the test fns.
 
 mod support;
 
-use std::sync::Arc;
-use std::time::Duration;
-
-use client::keystore::{KeyName, KeyStore, KeyStoreKind, MemoryKeyStore};
-use client::{Client, ClientConfig, Clock, UserId};
-use support::Check;
-
-// spec: client-runtime/key-storage
-#[tokio::test]
-async fn opening_creates_the_storage_key_in_the_key_store_once() {
-    let dir = support::temp_dir();
-    let keys = MemoryKeyStore::new();
-    assert!(keys.get(KeyName::StorageKey).check("get").is_none());
-
-    let client = Client::open(ClientConfig::new(dir.path(), support::shared(&keys)))
-        .await
-        .check("open");
-    assert_eq!(client.key_store_kind(), KeyStoreKind::Memory);
-    let first = keys
-        .get(KeyName::StorageKey)
-        .check("get")
-        .check("storage key");
-    assert_eq!(first.len(), 32);
-    drop(client);
-
-    // A restart reads the same key; nothing else is created.
-    let _client = Client::open(ClientConfig::new(dir.path(), support::shared(&keys)))
-        .await
-        .check("reopen");
-    let second = keys
-        .get(KeyName::StorageKey)
-        .check("get")
-        .check("storage key");
-    assert_eq!(first, second);
-    assert!(keys.get(KeyName::IdentityKey).check("get").is_none());
-}
-
-// spec: client-runtime/key-storage
-#[tokio::test]
-async fn opening_with_another_storage_key_fails() {
-    // Someone copies the data directory but not the key store.
-    let dir = support::temp_dir();
-    let keys = MemoryKeyStore::new();
-    let client = Client::open(ClientConfig::new(dir.path(), support::shared(&keys)))
-        .await
-        .check("open");
-    drop(client);
-
-    let other_keys = MemoryKeyStore::new();
-    let error = Client::open(ClientConfig::new(dir.path(), support::shared(&other_keys)))
-        .await
-        .err()
-        .check("open with another key store");
-    assert!(error.to_string().contains("another storage key"), "{error}");
-}
-
-// spec: client-runtime/events-in-order
-#[tokio::test]
-async fn there_is_one_event_stream() {
-    let dir = support::temp_dir();
-    let keys = MemoryKeyStore::new();
-    let mut client = Client::open(ClientConfig::new(dir.path(), support::shared(&keys)))
-        .await
-        .check("open");
-    let mut events = client.take_events().check("first take");
-    assert!(client.take_events().is_none(), "a second stream");
-    assert!(
-        events.try_next().is_none(),
-        "no events before anything happens"
-    );
-    drop(client);
-    // The client is gone, so the stream ends.
-    assert!(events.next().await.is_none());
-}
-
-// spec: group-membership/own-leaf-rotation
-#[tokio::test]
-async fn the_client_reads_time_from_its_clock() {
-    // Rotation, renewal and inactivity are tested by moving a manual clock
-    // (design D7), not by waiting.
-    let dir = support::temp_dir();
-    let keys = MemoryKeyStore::new();
-    let clock = support::manual_clock();
-    let client = Client::open(
-        ClientConfig::new(dir.path(), support::shared(&keys)).with_clock(Arc::new(clock.clone())),
-    )
-    .await
-    .check("open");
-    assert_eq!(client.now(), support::start_time());
-    clock.advance(Duration::from_secs(7 * 24 * 60 * 60));
-    assert_eq!(
-        client.now(),
-        support::start_time() + Duration::from_secs(604_800)
-    );
-
-    let shared = clock.clone();
-    shared.advance(Duration::from_secs(1));
-    assert_eq!(clock.now(), client.now());
-}
-
-// spec: client-runtime/events-in-order
-// spec: device-identity/federation-ready-identifiers
-#[test]
-fn user_ids_print_as_username_at_server() {
-    let alice = UserId {
-        username: "alice".into(),
-        server_id: "chat".into(),
-    };
-    assert_eq!(alice.to_string(), "alice@chat");
-}
+#[path = "client/account_deletion.rs"]
+mod account_deletion;
+#[path = "client/audio.rs"]
+mod audio;
+#[path = "client/audio_content.rs"]
+mod audio_content;
+#[path = "client/audio_pipeline.rs"]
+mod audio_pipeline;
+#[path = "client/automatic_add.rs"]
+mod automatic_add;
+#[path = "client/blob_crypto.rs"]
+mod blob_crypto;
+#[path = "client/client.rs"]
+mod client;
+#[path = "client/commit_checks.rs"]
+mod commit_checks;
+#[path = "client/commit_recovery.rs"]
+mod commit_recovery;
+#[path = "client/connection.rs"]
+mod connection;
+#[path = "client/devices.rs"]
+mod devices;
+#[path = "client/dms.rs"]
+mod dms;
+#[path = "client/group_membership.rs"]
+mod group_membership;
+#[path = "client/group_state.rs"]
+mod group_state;
+#[path = "client/identity_keys.rs"]
+mod identity_keys;
+#[path = "client/image_content.rs"]
+mod image_content;
+#[path = "client/image_pipeline.rs"]
+mod image_pipeline;
+#[path = "client/images.rs"]
+mod images;
+#[path = "client/inactivity.rs"]
+mod inactivity;
+#[path = "client/key_storage.rs"]
+mod key_storage;
+#[path = "client/local_notifications.rs"]
+mod local_notifications;
+#[path = "client/local_store.rs"]
+mod local_store;
+#[path = "client/logout.rs"]
+mod logout;
+#[path = "client/media_cache.rs"]
+mod media_cache;
+#[path = "client/mentions.rs"]
+mod mentions;
+#[path = "client/mentions_content.rs"]
+mod mentions_content;
+#[path = "client/message_deletion.rs"]
+mod message_deletion;
+#[path = "client/messaging.rs"]
+mod messaging;
+#[path = "client/mls_storage.rs"]
+mod mls_storage;
+#[path = "client/moderation.rs"]
+mod moderation;
+#[path = "client/mute_notifications.rs"]
+mod mute_notifications;
+#[path = "client/named_groups.rs"]
+mod named_groups;
+#[path = "client/own_devices_sync.rs"]
+mod own_devices_sync;
+#[path = "client/pet_health.rs"]
+mod pet_health;
+#[path = "client/pet_sprites.rs"]
+mod pet_sprites;
+#[path = "client/presence.rs"]
+mod presence;
+#[path = "client/reinvite.rs"]
+mod reinvite;
+#[path = "client/reinvite_dms.rs"]
+mod reinvite_dms;
+#[path = "client/relay.rs"]
+mod relay;
+#[path = "client/resume_across_restart.rs"]
+mod resume_across_restart;
+#[path = "client/rotation_and_key_packages.rs"]
+mod rotation_and_key_packages;
+#[path = "client/size_limits.rs"]
+mod size_limits;
+#[path = "client/sticker_pipeline.rs"]
+mod sticker_pipeline;
+#[path = "client/stickers.rs"]
+mod stickers;
+#[path = "client/unsent_messages.rs"]
+mod unsent_messages;
+#[path = "client/upload_refusals.rs"]
+mod upload_refusals;
+#[path = "client/user_id.rs"]
+mod user_id;
+#[path = "client/video.rs"]
+mod video;
+#[path = "client/video_content.rs"]
+mod video_content;
+#[path = "client/welcome_recovery.rs"]
+mod welcome_recovery;
