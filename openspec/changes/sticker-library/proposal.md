@@ -54,21 +54,20 @@ the existing image blob path.
   component.
 - **Reuse cost:** sending a saved sticker **does not re-cut or re-encode**; the
   stored WebP goes straight through the existing blob/send path.
-
-## Open decisions for the owner (NOT decided here — policy)
-
-- **OD1 — Multi-device sync of the library.** MVP proposal: **device-local only, no
-  sync** (a new device starts with an empty library), consistent with the existing
-  new-device backfill gaps. A future `e2ee-history-sync`-style path could carry it.
-- **OD2 — Sticker packs.** MVP proposal: **single stickers only**; importing,
-  sharing or installing a *bundled pack* (à la Telegram/WhatsApp) is out of MVP.
-- **OD3 — What may be saved.** MVP proposal: **any image you created or received**
-  may be saved as a sticker (it may be opaque if it was never cut out), not only
-  transparent cutouts — the library doubles as a reusable-image shelf. Restricting
-  to transparent-only is the alternative.
-- **OD4 — Library cap.** MVP proposal: a **count and total-bytes cap** defined in
-  `protocol/` (e.g. 200 stickers), surfaced to the user when full. Exact numbers to
-  the owner.
+- **OD1 — Multi-device sync of the library: no** (owner, 2026-12-07). **Device-local
+  only**; a newly linked device starts with an empty library, consistent with the
+  existing new-device backfill gaps. A future `e2ee-history-sync`-style path could
+  carry it.
+- **OD2 — Sticker packs: no** (owner, 2026-12-07). **Single stickers only**;
+  importing, sharing or installing a *bundled pack* (à la Telegram/WhatsApp) is out
+  of this change.
+- **OD3 — What may be saved: any image** (owner, 2026-12-07). **Any image the user
+  created or received** may be saved as a sticker (it may be opaque if it was never
+  cut out), not only transparent cutouts — the library doubles as a reusable-image
+  shelf.
+- **OD4 — Library cap: yes, in `protocol/`** (owner, 2026-12-07). A **count and
+  total-bytes cap** defined in `protocol/` (default ~200 stickers), surfaced to the
+  user when full; exact numbers set at implementation.
 
 ## Proto files touched
 

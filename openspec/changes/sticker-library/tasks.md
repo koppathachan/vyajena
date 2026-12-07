@@ -4,10 +4,9 @@
       `SegmentationSource` seam this change reuses) — merged
 - [ ] 0.2 `media-blobs` / image-attach merged (the image blob path a saved sticker
       sends through unchanged) — merged
-- [ ] 0.3 Owner resolves OD1–OD4 (multi-device sync, packs, what may be saved, the
-      library cap) — see `proposal.md`; this change assumes the MVP proposals
-      (device-local, single stickers, any image, a `protocol/` cap) until the owner
-      says otherwise
+- [x] 0.3 Owner resolved OD1–OD4 (owner, 2026-12-07): device-local (no sync), single
+      stickers (no packs), any image may be saved, a `protocol/` count + total-bytes
+      cap (~200, numbers at impl) — see `proposal.md`
 - [ ] 0.4 No proto, server or core-crypto change is expected; if a byte path forces a
       wire touch, stop and revisit `design.md` D2/D6 before adding one
 
