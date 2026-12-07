@@ -80,7 +80,9 @@ print its invite payload to the Server log once whenever no **active** admin exi
 there is no usable bootstrap invite. An active admin is the admin user id present with
 `removed_at IS NULL`; the gate is no longer "any users exist". The user created or
 re-keyed from the bootstrap invite SHALL be the admin. On a start where the admin is
-active, the server SHALL bootstrap nothing, whatever other users exist.
+active, the server SHALL bootstrap nothing, whatever other users exist. A server with
+`[review] reusable_admin_invite = true` SHALL create no bootstrap invite: its reusable
+invite (device-identity: Reusable review admin invite) is the admin's way in.
 
 #### Scenario: First start
 - **WHEN** the server starts with no users
@@ -97,6 +99,10 @@ active, the server SHALL bootstrap nothing, whatever other users exist.
 - **THEN** it creates and prints one new bootstrap invite for the admin user id, and
   the admin re-registering with it takes the removed-user re-key path (admin-recovery:
   Recovered admin re-bootstraps with a fresh identity)
+
+#### Scenario: Review server mints no bootstrap invite
+- **WHEN** a server with `reusable_admin_invite = true` starts with no users
+- **THEN** it creates no bootstrap invite and creates its reusable admin invite instead
 
 ### Requirement: Admin awareness
 `Devices.GetSelf` SHALL return the calling device's user id and certificate and
@@ -130,15 +136,26 @@ auth key; it SHALL NOT need an invite.
 - **THEN** it cannot produce a valid certificate and the server rejects the request
 
 ### Requirement: Device revocation
-Any authenticated device of a user SHALL be able to revoke another device of the
-same user with `Devices.RevokeDevice`. A revoked device SHALL fail authentication
-from then on with `PERMISSION_DENIED`, and its open stream SHALL be closed with
-`PERMISSION_DENIED`; the server enforces both.
+Any authenticated device of a user SHALL be able to revoke a device of the same
+user with `Devices.RevokeDevice`, including its own device id (self-revoke, used
+by `client-runtime: Logout clears local state and returns to first-run`). A
+revoked device SHALL fail authentication from then on with `PERMISSION_DENIED`,
+and its open stream SHALL be closed with `PERMISSION_DENIED`. The server enforces
+both, and SHALL reject a `Devices.RevokeDevice` that targets a device belonging
+to a different user, revoking nothing.
 
 #### Scenario: Lost phone
 - **WHEN** a user revokes their lost phone from their tablet
 - **THEN** the phone's next authentication fails with `PERMISSION_DENIED` and its
   open stream closes with `PERMISSION_DENIED`
+
+#### Scenario: Self-revoke on logout
+- **WHEN** Alice's tablet calls `Devices.RevokeDevice` for its own device id as part of `logout()`
+- **THEN** the server revokes the tablet, closes its stream with `PERMISSION_DENIED`, and fails its next authentication with `PERMISSION_DENIED`
+
+#### Scenario: Cannot revoke another user's device
+- **WHEN** Bob's device calls `Devices.RevokeDevice` targeting one of Alice's devices
+- **THEN** the server rejects the call and revokes nothing
 
 ### Requirement: Push token registration
 A device SHALL register or replace its push token with `Devices.UpdatePushToken`,
@@ -147,4 +164,93 @@ stating the platform (FCM or APNs). A device SHALL be able to clear its token.
 #### Scenario: Token rotation
 - **WHEN** a device sends a new FCM token
 - **THEN** the server replaces the old token and uses the new one for wake pings
+
+### Requirement: At most one pending invite per username
+`Admin.CreateInvite` SHALL NOT create a second unused invite for a username that
+already has an unused, unrevoked, unexpired invite. When one already exists, the
+server SHALL return that existing invite and its payload instead of minting a
+duplicate, so an admin who asks twice gets the same invite, not two. The server
+enforces this. A bootstrap invite, a used invite, a revoked invite, and an expired
+invite do not count as a pending invite for this purpose.
+
+#### Scenario: Admin asks twice for the same username
+- **WHEN** an admin device calls `Admin.CreateInvite` for `bob`, then calls it
+  again for `bob` while the first invite is still unused
+- **THEN** the second call returns the same invite and payload as the first, and
+  the server holds one unused invite for `bob`, not two
+
+#### Scenario: A fresh invite after the first is used
+- **WHEN** `bob`'s first invite has been used (he registered) and the admin calls
+  `Admin.CreateInvite` for `bob` again
+- **THEN** the server behaves as before (it may refuse because the user now exists,
+  or mint a new invite if the user was removed); the pending-invite guard does not
+  apply because the first invite is no longer pending
+
+### Requirement: Reusable review admin invite
+A server whose config sets `[review] reusable_admin_invite = true` SHALL hold
+exactly one reusable invite for the configured admin user id. It SHALL never
+expire and SHALL never be marked used. Each `Devices.Register` with it SHALL take
+over the admin seat in one transaction: revoke every active device of the admin,
+revoke the admin's other unused invites, re-seed the system lobby exactly as
+`server admin-reset` does (admin-recovery: Break-glass re-seeds the admin's lobby),
+install the new identity key for the admin (clearing `removed_at`) and register the
+new device. The newest registration wins; the revoked devices' open `Connect`
+streams SHALL be closed at once. Ordinary invites stay single-use and expiring. A
+server without the flag SHALL hold no reusable invite and SHALL treat a reusable
+invite row as unknown. The server enforces this.
+
+#### Scenario: Reviewer joins as the admin
+- **WHEN** the review server runs with `reusable_admin_invite = true` and a reviewer
+  pastes its reusable invite and calls `Devices.Register` for `review@review.example`
+- **THEN** the reviewer's device is the admin device, `Admin.CreateGroup` seeds the
+  lobby at epoch 0, and the invite is still usable
+
+#### Scenario: Second reviewer takes over
+- **WHEN** Alice holds the admin seat from the reusable invite and Bob registers with
+  the same invite and a new identity key
+- **THEN** Alice's device is revoked and her `Connect` stream closes, Bob's key is the
+  admin's identity key, and Bob's `Admin.CreateGroup` seeds a fresh lobby
+
+#### Scenario: Same reviewer re-joins after a reinstall
+- **WHEN** Alice reinstalls the app and registers again with the reusable invite
+- **THEN** she is the admin again on her new device and her old device stays revoked
+
+#### Scenario: Members are re-added after a takeover
+- **WHEN** Carol was a lobby member invited by Alice and Bob takes over the admin seat
+- **THEN** Carol is announced as waiting, Bob's device re-adds her with a fresh
+  Welcome, and her client shows the admin re-trust prompt (admin-recovery: Admin
+  re-key forces peer re-trust)
+
+#### Scenario: Ordinary invites stay single-use
+- **WHEN** the admin on the review server mints an invite with `Admin.CreateInvite`
+  and Carol registers with it
+- **THEN** a second `Devices.Register` with that code fails with `PERMISSION_DENIED`
+
+#### Scenario: Flag off, no reusable invite
+- **WHEN** a server starts without a `[review]` table, or with
+  `reusable_admin_invite = false`, and a device calls `Devices.Register` with a code
+  that a reusable invite row holds
+- **THEN** the server mints no reusable invite, rejects the code with
+  `PERMISSION_DENIED`, and changes nothing
+
+### Requirement: Fresh keys for a new signup
+A device with no account in its local store SHALL create a new device auth
+key and MLS signature key (and, at `Devices.Register`, a new user identity
+key) for each signup or link request, replacing any key left in the OS key
+store by an earlier install, and SHALL delete a leftover user identity key
+when it starts a link request. The client enforces this: the iOS Keychain
+keeps items after the app is deleted, so without it a reinstalled phone
+would sign up again with a revoked device id.
+
+#### Scenario: Bob reinstalls after the admin removed him
+- **WHEN** the admin removes Bob, Bob deletes and reinstalls the app on his
+  iPhone (the Keychain still holds his old keys) and pastes a new invite
+- **THEN** his core registers with a new device id and identity key,
+  `Devices.Register` succeeds, and the admin's phone adds him
+
+#### Scenario: Linking after a reinstall
+- **WHEN** a phone that once held Bob's identity key is reinstalled and starts
+  a link request for Alice
+- **THEN** the request carries new device keys and the phone no longer holds
+  an identity key
 
