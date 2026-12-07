@@ -30,6 +30,8 @@ mod named_groups;
 mod photo_sticker;
 #[path = "protocol/presence.rs"]
 mod presence;
+#[path = "protocol/sticker_library.rs"]
+mod sticker_library;
 #[path = "protocol/video.rs"]
 mod video;
 #[path = "protocol/wire_transport.rs"]

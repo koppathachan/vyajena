@@ -16,9 +16,11 @@
       reuse `MAX_IMAGE_EDGE`, `MAX_IMAGE_BYTES`, `WEBP_QUALITY`,
       `MAX_THUMBHASH_BYTES`, `BLOB_*` and the `protocol::photo_sticker` RGBA contract
       as-is. `buf lint`, `buf breaking`: nothing to change
-- [ ] 1.2 `protocol`: add the library-cap constants (OD4 — a max sticker count and a
+- [x] 1.2 `protocol`: add the library-cap constants (OD4 — a max sticker count and a
       max total-bytes) once, used by the core; no wire constants; tests
       `// spec: sticker-library/saved-sticker-library`
+      (`protocol/src/sticker_library.rs`: `MAX_SAVED_STICKERS`=200,
+      `MAX_STICKER_LIBRARY_BYTES`=64 MiB, `library_has_room`; 2 tests green)
 
 ## 2. Spike (at implementation time — not planning)
 
