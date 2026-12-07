@@ -14,7 +14,19 @@ use super::server::{ADMIN, SERVER_ID, TestServer};
 use super::{Check, manual_clock};
 
 /// How long a test waits for something it expects.
-pub const WAIT: Duration = Duration::from_secs(20);
+///
+/// Generous on purpose, and paired with the server-concurrency gate in
+/// `server.rs` ([`super::server`]); the two together fix the 2-core CI load
+/// flake and each is needed. The gate caps heavy end-to-end tests to one at a
+/// time, so no two full server+relay+client stacks co-run (that combination
+/// genuinely stalls — a longer deadline alone did not help). But a heavy test
+/// can still co-run with a CPU-bound serverless test (image/video/audio codec
+/// work), and on a 2-core runner that is enough to delay *observing* an
+/// expected event — a stream close, a re-add — past a short deadline even
+/// though the event does arrive. 120s is far longer than any real operation
+/// here and only bites a test that genuinely never gets its event, so it
+/// absorbs that scheduling lateness without masking real hangs.
+pub const WAIT: Duration = Duration::from_secs(120);
 
 /// How long a test waits to be sure something does not happen.
 pub const QUIET: Duration = Duration::from_millis(800);

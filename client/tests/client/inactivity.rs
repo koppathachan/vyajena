@@ -36,10 +36,22 @@ async fn one_time(server: &TestServer, device: &Device) -> i64 {
         .await
 }
 
-/// Moves the server's clock and waits until `online` reconnected (the server's idle
-/// timeout closes streams when its clock jumps).
+/// Moves the server's clock and waits until `online` reconnected.
+///
+/// Jumping the clock makes the server treat idle devices as long gone. The
+/// online devices are expected to drop and reconnect against the new time; we
+/// force that drop by cutting the relay rather than relying on the server's
+/// idle timeout. Relying on idle-out is a race the suite loses under load: the
+/// idle check is `now() - last_frame >= timeout`, but the client's heartbeat
+/// refreshes `last_frame` to `now()`, and once that happens with the clock
+/// frozen at the jumped value the stream can never idle out. On a busy CI
+/// runner the idle check can lose that one-shot race to a heartbeat and the
+/// stream stays open forever — a hard hang no timeout fixes. Cutting the relay
+/// drops the streams deterministically; they reconnect once it is restored.
 async fn advance_server(server: &TestServer, by: Duration, online: &mut [&mut Device]) {
     server.clock.advance(by);
+    server.relay.cut();
+    server.relay.restore();
     for device in online.iter_mut() {
         device
             .wait_event("the stream to be closed", |e| {
