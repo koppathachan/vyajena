@@ -135,3 +135,42 @@ concern beyond reverting the app change.
 
 - None blocking. Whether to also re-bake/repair already-sent clips is out of scope
   (historical clips are few and expire in 7 days).
+
+## Correction — on-device verification (Android), 2026-12-07
+
+Task 5 (on-device verification) was skipped at the original merge; running it on a
+real device (Pixel 7, Android 15) showed the first implementation (D2/D3 as written,
+tasks 2.1–2.3) **double-rotated** Android clips → still 90° sideways in both the
+poster and the player. Proven by dumping decoded frames at transcode:
+
+```
+rotation=90  src=1920x1080 (stored landscape)  disp=480x854 (display portrait)
+source getFrameAtTime  -> 1080x1920 UPRIGHT   (platform already applied rotation)
+thumb (postRotate 90)  -> 160x90   SIDEWAYS   (double-rotated)
+encoded-video frame    -> 480x854  content rotated 90°  (double-rotated)
+```
+
+**Root-cause correction.** The design assumed (from the dev emulator) that
+`MediaMetadataRetriever.getFrameAtTime` returns the *stored, un-rotated* frame and
+that the decoder's `SurfaceTexture` delivers stored pixels. On real hardware the
+platform **already applies the capture rotation** — `getFrameAtTime` returns the
+display-oriented frame, and the decoder bakes the rotation into the SurfaceTexture
+transform. So unconditionally re-rotating (D3: `postRotate(rotation)` for the poster,
+the GL `mvp` rotation for the video) rotates a second time.
+
+**Fix — device-adaptive (supersedes the unconditional rotation in 2.1/2.3).**
+Both platforms differ per device/version, so decide at runtime instead of assuming:
+- Poster (`VideoNormalize.firstFrame`): rotate only when `getFrameAtTime` returns a
+  frame still in **stored** orientation (its portrait/landscape class differs from
+  the display dims). If it is already display-oriented, use it as-is.
+- Video (`CodecSurfaces.TextureRender.draw`): apply the GL rotation only when the
+  decoder's `SurfaceTexture` transform has **not** already rotated the frame
+  (a 90/270 rotation shows as a near-zero `stMatrix[0]`). The encoder surface stays
+  sized to the display dims, so either branch yields an upright, aspect-correct MP4.
+
+**Verified on-device (Pixel 7):** after the fix, the decoded encoded-video frame and
+the poster are both upright portrait (frame dumps inspected). `// spec:
+client-runtime/video-orientation-is-verified-on-device` (Android).
+iOS (D2 / AppDelegate.swift) is **unchanged and NOT re-verified on real hardware** in
+this pass — the reported symptom was Android-only; a real-iPhone check (whether iOS
+has the same platform-already-rotates inversion) remains open under task 5.1.

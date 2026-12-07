@@ -16,6 +16,7 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 /**
  * video-messages: the GL stage of the Android transcode (design D3, spike S1).
@@ -161,10 +162,11 @@ class OutputSurface(rotationDegrees: Int = 0) : SurfaceTexture.OnFrameAvailableL
 
 /**
  * Draws a [SurfaceTexture]'s external texture full-frame with the transform it
- * carries, rotated by [rotationDegrees] (the capture rotation) so the encoded
- * frame is upright. The encoder surface is sized to the display dims, so a 90/270
- * rotation also re-aligns a landscape source to fill the portrait surface without
- * distortion.
+ * carries, rotating by [rotationDegrees] (the capture rotation) so the encoded
+ * frame is upright — but only when the SurfaceTexture transform has not already
+ * applied that rotation (which is device-dependent; see [draw]). The encoder
+ * surface is sized to the display dims, so a 90/270 rotation also re-aligns a
+ * landscape source to fill the portrait surface without distortion.
  */
 private class TextureRender(private val rotationDegrees: Int) {
     var textureId = -1
@@ -185,16 +187,10 @@ private class TextureRender(private val rotationDegrees: Int) {
             1f, 1f, 0f, 1f, 1f,
         ),
     )
-    private val mvp = FloatArray(16).also {
-        Matrix.setIdentityM(it, 0)
-        // Rotate the geometry by the capture rotation (clockwise degrees, as
-        // MediaMetadataRetriever reports it) so the drawn frame is upright in the
-        // encoder surface. The on-device check confirms the sign; flip to
-        // `360 - rotationDegrees` if a clip comes out mirrored/upside down.
-        if (rotationDegrees != 0) {
-            Matrix.rotateM(it, 0, rotationDegrees.toFloat(), 0f, 0f, 1f)
-        }
-    }
+    // Recomputed per frame in [draw] from the SurfaceTexture transform, because
+    // whether the capture rotation is already baked into that transform is
+    // device-dependent (see [draw]).
+    private val mvp = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
     private val stMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
 
     fun setup() {
@@ -224,6 +220,20 @@ private class TextureRender(private val rotationDegrees: Int) {
 
     fun draw(st: SurfaceTexture) {
         st.getTransformMatrix(stMatrix)
+        // The encoder surface is sized to the upright (display) orientation. Rotate
+        // the geometry by the capture rotation so a stored-orientation frame fills
+        // it upright — but ONLY when the decoder's SurfaceTexture transform has not
+        // already rotated the frame. Whether it has is device-dependent: some
+        // decoders bake the capture rotation into [stMatrix] (then the sampled frame
+        // is already upright and rotating again would make it sideways — the bug this
+        // guards against), others hand back the stored frame untouched. A 90/270
+        // rotation in [stMatrix] shows as a near-zero top-left term; a plain
+        // flip/scale keeps it near ±1.
+        Matrix.setIdentityM(mvp, 0)
+        val transformAlreadyRotated = abs(stMatrix[0]) < 0.5f
+        if (rotationDegrees != 0 && !transformAlreadyRotated) {
+            Matrix.rotateM(mvp, 0, rotationDegrees.toFloat(), 0f, 0f, 1f)
+        }
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         GLES20.glUseProgram(program)
