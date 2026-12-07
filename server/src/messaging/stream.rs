@@ -160,8 +160,66 @@ impl Session {
             Some(In::Ack(ack)) => self.on_ack(ack).await,
             Some(In::Envelope(envelope)) => self.on_envelope(envelope).await,
             Some(In::SetPresence(set)) => self.on_set_presence(set).await,
+            Some(In::HistoryRequest(req)) => self.on_history_request(req).await,
+            Some(In::HistoryBundle(bundle)) => self.on_history_bundle(bundle).await,
             None => Ok(()),
         }
+    }
+
+    /// device-history-sync: A joining device requests history for groups it
+    /// lacks. The server relays the request, filling `requester` from the
+    /// authenticated stream, to the caller's own other connected devices only —
+    /// never to another user, never fanned out to the group. It holds nothing; a
+    /// device still lacking history re-sends on its next connect.
+    async fn on_history_request(&mut self, mut req: pb::HistoryRequest) -> Result<(), Ended> {
+        let server_id = self.state.config.server_id.clone();
+        req.requester = Some(device_ref(
+            &self.caller.device_id,
+            &self.caller.username,
+            &server_id,
+        ));
+        let out = frame(Out::HistoryRequest(req));
+        for (device, username) in self.state.hub.connected() {
+            if username == self.caller.username && device != self.caller.device_id {
+                self.state.hub.send_frame(&device, out.clone());
+            }
+        }
+        Ok(())
+    }
+
+    /// device-history-sync: An online source device serves a bounded E2EE bundle.
+    /// The server routes the sealed bundle (opaque ciphertext) to the one
+    /// `recipient` device, and only when that device is another *connected* device
+    /// of the caller's own user — so a bundle can never be addressed across users.
+    /// It fills `source` from the authenticated stream and retains nothing; if the
+    /// recipient is not connected the bundle is dropped and the joiner re-requests.
+    async fn on_history_bundle(&mut self, mut bundle: pb::HistoryBundle) -> Result<(), Ended> {
+        let Some(recipient): Option<DeviceId> = bundle
+            .recipient
+            .as_ref()
+            .and_then(|r| r.device_id.as_slice().try_into().ok())
+        else {
+            return Ok(());
+        };
+        let same_user = self
+            .state
+            .hub
+            .connected()
+            .into_iter()
+            .any(|(device, username)| device == recipient && username == self.caller.username);
+        if !same_user {
+            return Ok(());
+        }
+        let server_id = self.state.config.server_id.clone();
+        bundle.source = Some(device_ref(
+            &self.caller.device_id,
+            &self.caller.username,
+            &server_id,
+        ));
+        self.state
+            .hub
+            .send_frame(&recipient, frame(Out::HistoryBundle(bundle)));
+        Ok(())
     }
 
     /// manual-presence: Setting your status; Broadcasting a status change. Stores

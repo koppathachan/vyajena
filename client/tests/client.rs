@@ -26,6 +26,8 @@ mod commit_checks;
 mod commit_recovery;
 #[path = "client/connection.rs"]
 mod connection;
+#[path = "client/device_history_sync.rs"]
+mod device_history_sync;
 #[path = "client/devices.rs"]
 mod devices;
 #[path = "client/dms.rs"]

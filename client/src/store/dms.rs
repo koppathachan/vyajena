@@ -375,6 +375,45 @@ impl Store {
         Ok(u32::try_from(count).unwrap_or(u32::MAX))
     }
 
+    /// device-history-sync: A joining device makes missing history clear. Marks
+    /// `chat` as holding no earlier history — the device joined its group at an
+    /// epoch it did not create. Idempotent.
+    pub fn set_history_floor(&self, chat: i64) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT OR IGNORE INTO chat_history_floor (chat_id) VALUES (?1)",
+                params![chat],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// device-history-sync: Notice clears once history is backfilled. Clears the
+    /// missing-history mark on `chat`. Idempotent.
+    pub fn clear_history_floor(&self, chat: i64) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "DELETE FROM chat_history_floor WHERE chat_id = ?1",
+                params![chat],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// device-history-sync: whether `chat` still has earlier history missing (the
+    /// floor notice is shown and a backfill is re-requested on connect).
+    pub fn has_history_floor(&self, chat: i64) -> Result<bool, StoreError> {
+        let present: Option<i64> = self.db.with(|conn| {
+            conn.query_row(
+                "SELECT 1 FROM chat_history_floor WHERE chat_id = ?1",
+                params![chat],
+                |row| row.get(0),
+            )
+            .optional()
+        })?;
+        Ok(present.is_some())
+    }
+
     /// When the newest chat message in `chat` was stored, if any.
     pub fn last_message_at(&self, chat: i64) -> Result<Option<SystemTime>, StoreError> {
         let at: Option<i64> = self.db.with(|conn| {
