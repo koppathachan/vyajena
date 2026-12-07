@@ -25,7 +25,118 @@ service Keys {
   // could not use the Welcome that added it (or has no group while the server
   // counts it as a member) and asks to be added again, with fresh KeyPackages.
   rpc RequestReadd(RequestReaddRequest) returns (RequestReaddResponse);
+
+  // invite-verified-identity: Attestations are stored and served
+  // self-verifying. Returns the latest stored attestation per listed user (only
+  // users that have one), so a later-joining member can fetch and re-verify a
+  // badge against the admin's pinned key without message history
+  // (max_past_epochs = 0). Additive.
+  rpc GetAttestations(GetAttestationsRequest) returns (GetAttestationsResponse);
+
+  // invite-verified-identity: Challenge invite binds a shared-secret answer to
+  // the joiner's key. The joiner fetches the agreed question for its own user
+  // id (the admin additionally fetches the uploaded key-bound proof to verify
+  // it). The server never holds the answer in readable form. Additive.
+  rpc GetInviteChallenge(GetInviteChallengeRequest) returns (GetInviteChallengeResponse);
+
+  // invite-verified-identity: Challenge invite binds a shared-secret answer to
+  // the joiner's key. The joining device uploads the key-bound proof it derived
+  // from the agreed answer with Argon2id; the server stores only the proof.
+  // Additive.
+  rpc PutChallengeProof(PutChallengeProofRequest) returns (PutChallengeProofResponse);
 }
+
+// invite-verified-identity: Attestation format and signing. The kind of a
+// user-level attestation an admin signs with its identity key.
+enum AttestationKind {
+  ATTESTATION_KIND_UNSPECIFIED = 0;
+  // The subject's identity key is verified (carries a `method`).
+  ATTESTATION_KIND_VERIFIED_IDENTITY = 1;
+  // The subject's badge is revoked (no `method`); a later `issued_at` over the
+  // same subject and key supersedes a `VERIFIED_IDENTITY` record.
+  ATTESTATION_KIND_REVOKED = 2;
+}
+
+// invite-verified-identity: Attestation format and signing. How a
+// `VERIFIED_IDENTITY` attestation was earned.
+enum AttestationMethod {
+  ATTESTATION_METHOD_UNSPECIFIED = 0;
+  // Admitted through an ordinary single-use invite (invite-verified).
+  ATTESTATION_METHOD_INVITE = 1;
+  // Answered a shared-secret challenge agreed out of band (challenge-verified,
+  // the stronger tier).
+  ATTESTATION_METHOD_CHALLENGE = 2;
+}
+
+// invite-verified-identity: Attestation format and signing. A record the
+// signer's identity key signs over the protocol context string
+// `vyajena2-attestation-v1` (vyajena_proto::ATTESTATION_CONTEXT) binding the
+// signer, the subject, the subject's identity key, the kind, the method and an
+// issued-at time. Self-verifying: a client trusts it only by checking the
+// signature against the signer's pinned identity key, never on the server's
+// word. The server stores and serves it but cannot forge it (no admin key).
+message Attestation {
+  // The signer; the admin for this change.
+  UserId signer_user_id = 1;
+  // The attested user.
+  UserId subject_user_id = 2;
+  // The exact subject identity public key attested (Ed25519, 32 bytes).
+  bytes subject_identity_key = 3;
+  AttestationKind kind = 4;
+  // Set on a `VERIFIED_IDENTITY` record; `UNSPECIFIED` on a `REVOKED` one.
+  AttestationMethod method = 5;
+  // Unix seconds. The latest per (subject, key) wins.
+  int64 issued_at = 6;
+  // Ed25519 signature (64 bytes) by the signer's identity key over
+  // `ATTESTATION_CONTEXT || canonical-body` (vyajena_proto encodes the body).
+  bytes signature = 7;
+}
+
+// invite-verified-identity: Attestations are stored and served self-verifying.
+message GetAttestationsRequest {
+  repeated UserId user_ids = 1;
+}
+
+// invite-verified-identity: Attestations are stored and served self-verifying.
+// One attestation per listed user that has a stored one, in no particular
+// order; users without one are left out. A client verifies each signature
+// against the signer's (admin's) pinned identity key before trusting it.
+message GetAttestationsResponse {
+  repeated Attestation attestations = 1;
+}
+
+// invite-verified-identity: Challenge invite binds a shared-secret answer to
+// the joiner's key.
+message GetInviteChallengeRequest {
+  // The user whose challenge to look up. A non-admin caller may ask only for
+  // its own user id (to read the agreed question); the admin may ask for any
+  // user (and additionally receives the uploaded proof).
+  UserId user_id = 1;
+}
+
+// invite-verified-identity: Challenge invite binds a shared-secret answer to
+// the joiner's key.
+message GetInviteChallengeResponse {
+  // Whether the user's invite carried an agreed question.
+  bool has_question = 1;
+  // The agreed question, for the joiner to answer; empty when none.
+  string question = 2;
+  // The uploaded key-bound proof, returned only to an admin caller (empty
+  // otherwise), so the admin can verify it against the answer it holds. The
+  // server never holds the answer itself.
+  bytes proof = 3;
+}
+
+// invite-verified-identity: Challenge invite binds a shared-secret answer to
+// the joiner's key. The caller uploads the proof for its own user.
+message PutChallengeProofRequest {
+  // The key-bound proof the device derived from the agreed answer with Argon2id
+  // over its own identity public key (vyajena_proto::challenge_proof). The
+  // server stores it verbatim and never sees the answer.
+  bytes proof = 1;
+}
+
+message PutChallengeProofResponse {}
 
 // key-directory: KeyPackage upload. One-time KeyPackages plus exactly one
 // last-resort KeyPackage. A device keeps 20 one-time KeyPackages on the server and

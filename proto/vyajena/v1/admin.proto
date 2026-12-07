@@ -10,6 +10,7 @@ package vyajena.v1;
 
 import "google/protobuf/timestamp.proto";
 import "vyajena/v1/common.proto";
+import "vyajena/v1/keys.proto";
 
 // buf:lint:ignore SERVICE_SUFFIX
 // Service name as used in the specs and design D11.
@@ -34,12 +35,26 @@ service Admin {
 
   // group-membership: Removing a user.
   rpc RemoveUser(RemoveUserRequest) returns (RemoveUserResponse);
+
+  // invite-verified-identity: Attestations are stored and served
+  // self-verifying. The admin device uploads an attestation it signed over a
+  // subject's pinned key; the server stores it only if the signature verifies
+  // against the admin's pinned identity key and the signer is the admin, and
+  // serves it from `Keys.GetAttestations`. Admin-only. Additive.
+  rpc PutAttestation(PutAttestationRequest) returns (PutAttestationResponse);
 }
 
 // device-identity: Admin-owned usernames. The admin chooses the username; the
 // new user's id is `<username>@<server_id>` of this server.
 message CreateInviteRequest {
   string username = 1;
+  // invite-verified-identity: Challenge invite binds a shared-secret answer to
+  // the joiner's key. Optional. When set, the invite carries an agreed question
+  // the joiner must answer for the stronger `CHALLENGE` badge; the answer is
+  // agreed out of band and never travels here. Empty (the default) is an
+  // ordinary invite, unchanged by this change. The server stores the question
+  // and serves it from `Keys.GetChallenge`.
+  string challenge_question = 2;
 }
 
 message CreateInviteResponse {
@@ -146,3 +161,14 @@ message CloseGroupRequest {
 }
 
 message CloseGroupResponse {}
+
+// invite-verified-identity: Attestations are stored and served self-verifying.
+// The admin uploads one attestation it signed. The server rejects it with
+// `PERMISSION_DENIED` if the caller is not an admin device, if its signer is
+// not the admin, or if its signature does not verify against the admin's pinned
+// identity key; otherwise it stores it as the latest for the subject user.
+message PutAttestationRequest {
+  Attestation attestation = 1;
+}
+
+message PutAttestationResponse {}

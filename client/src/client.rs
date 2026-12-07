@@ -880,6 +880,28 @@ impl Client {
 
     /// Admin: a new invite for `username` (device-identity: Invites).
     pub async fn create_invite(&self, username: &str) -> Result<InviteInfo, ClientError> {
+        self.create_invite_inner(username, "").await
+    }
+
+    /// Admin: a new invite for `username` carrying an agreed shared-secret
+    /// `question` the joiner answers for the stronger `CHALLENGE` badge
+    /// (invite-verified-identity: Challenge invite binds a shared-secret answer
+    /// to the joiner's key). An empty `question` is an ordinary invite. The
+    /// answer is agreed out of band and never travels to the server; the admin
+    /// device keeps it to verify the joiner's proof before minting.
+    pub async fn create_invite_with_challenge(
+        &self,
+        username: &str,
+        question: &str,
+    ) -> Result<InviteInfo, ClientError> {
+        self.create_invite_inner(username, question).await
+    }
+
+    async fn create_invite_inner(
+        &self,
+        username: &str,
+        challenge_question: &str,
+    ) -> Result<InviteInfo, ClientError> {
         use prost::Message as _;
         let session = self.session()?;
         let response = session
@@ -887,6 +909,7 @@ impl Client {
             .admin()
             .create_invite(session.request(pb::CreateInviteRequest {
                 username: username.to_owned(),
+                challenge_question: challenge_question.to_owned(),
             })?)
             .await
             .map_err(NetError::from)?

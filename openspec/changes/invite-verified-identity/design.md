@@ -165,9 +165,63 @@ The admin's badge comes from the bootstrap/invite chain (`device-identity`: Boot
 admin, Invites); no attestation is minted for the admin, and every member attestation is
 anchored to the admin's pinned key.
 
-## Open questions
+## Spikes
 
-- **OQ1** pin-fingerprint length (D2).
-- **OQ2** Argon2id params, proof primitive, salt derivation (D3).
-- **OQ3** two-tier display wording (D5).
-- **OQ4** admin revocation in v1 or deferred (D6).
+- **Spike 2.1 (mint-on-add), resolved — no throwaway code needed.** The call
+  site was confirmed by reading the core: `engine::jobs` `Job::AddNew`
+  (`checked_key_packages`, `client/src/engine/jobs.rs`) pins the joiner's
+  identity key from `FetchKeyPackagesResponse.identity_public_key` via
+  `check_pin` immediately before the Add commit is staged — the first and only
+  moment the admin observes that key. The `INVITE` attestation is minted over
+  exactly `response.identity_public_key` once that add is accepted, and only
+  when `check_pin` did not flag an un-acknowledged conflict. A conflict surfaces
+  as `ClientError::IdentityKeyChanged` and the add waits, so no attestation is
+  minted over an unacknowledged key.
+- **Spike 2.2 (challenge-proof), resolved — validated by
+  `protocol/tests/invite_verified_identity.rs`.** The round trip holds: the
+  device derives `HMAC(Argon2id(answer, salt), identity_pubkey)`, the admin
+  recomputes with the agreed answer and verifies in constant time; a wrong
+  answer, a substituted key, or a different subject all fail. The server holds
+  only the proof. No throwaway spike crate was created; the protocol test is the
+  permanent record.
+
+## Open questions — resolved by the implementer (2026-12-07)
+
+- **OQ1 pin-fingerprint length → 80 bits, 16 base32 chars (four groups of
+  four).** The fingerprint is RFC 4648 base32 (no padding) of the first 10 bytes
+  of the SPKI SHA-256 (`protocol::invite_verified_identity::PIN_FINGERPRINT_BYTES
+  = 10`). 80 bits is a deliberate margin over the ≥64-bit floor in D2 — forging a
+  certificate whose SPKI hash truncates to the same fingerprint is cheap work
+  per attempt (generate keypair, hash), so the floor is raised — while 16
+  characters, shown as `ABCD-EFGH-JKLM-NPQR`, stay writable on paper. Entry
+  tolerates hyphens, whitespace, case, and the `0/O 1/I 8/B` slips (base32 has no
+  `0/1/8`). The full QR/paste invite still carries the complete 32-byte pin.
+- **OQ2 Argon2id + proof primitive + salt.** Proof = `HMAC-SHA256(k,
+  identity_public_key)` with `k = Argon2id(answer, salt)`, 32-byte output
+  (`challenge_proof`). HMAC over the key (not a key-derived signature) keeps the
+  binding simple and avoids deriving a deterministic Ed25519 key from `k`.
+  Argon2id parameters are the OWASP interactive minimum: 19 MiB memory, 2
+  iterations, 1 lane (`CHALLENGE_ARGON2_*`). The salt is deterministic from the
+  subject user id alone (`challenge_salt` = `SHA-256(CHALLENGE_SALT_CONTEXT ||
+  canonical(user_id))`), so any admin device recomputes it with only the agreed
+  answer and the user id — no stored per-join salt. The user id is unique per
+  invite (one pending invite per username, single-use) and separates salts
+  across users; a code-derived salt was rejected because the minting admin
+  device may not hold the invite code at add time, and a code-based salt gives no
+  extra protection against the one adversary who matters here (the server, which
+  knows the user id regardless). Length ≥ 24 chars plus Argon2id is the defense
+  against the offline-guessable proof, as D4 requires.
+- **OQ3 two-tier display wording.** Method `CHALLENGE` → **"Verified · shared
+  secret"**; method `INVITE` → **"Verified · invite"**; the admin → **"Admin"**
+  (intrinsic, D9); a revoked or stale badge shows no verified mark (a revoked one
+  may show "Verification revoked"). The badge is labelled by provenance
+  (invite / shared-secret), never as an out-of-band safety-number comparison
+  (D5). The core exposes the state as an enum (`Unverified | Invite | Challenge |
+  Revoked | Admin`); the exact Dart strings live in the app.
+- **OQ4 admin revocation → plumbing in v1, revoke UI deferred.** The `REVOKED`
+  kind is implemented end to end in the attestation format, the server
+  storage/serving (latest `issued_at` wins), and the client's badge logic (a
+  later `REVOKED` leaves the subject unverified). The core exposes a
+  `revoke_attestation` path, but a dedicated admin "revoke" screen is deferred;
+  v1 revokes through the same mint plumbing, keeping the client UI minimal, as
+  the owner's fallback allowed.

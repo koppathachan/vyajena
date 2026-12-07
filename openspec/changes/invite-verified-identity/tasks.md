@@ -6,18 +6,18 @@
 
 ## 1. Proto + protocol
 
-- [ ] 1.1 Add `Attestation` message (signer_user_id, subject_user_id,
+- [x] 1.1 Add `Attestation` message (signer_user_id, subject_user_id,
   subject_identity_key, kind `VERIFIED_IDENTITY`/`REVOKED`, method `INVITE`/`CHALLENGE`,
   issued_at, signature) to `proto/vyajena/v1/keys.proto`.
-- [ ] 1.2 Add `rpc GetAttestations` to `Keys` (request: user ids; response: user id →
+- [x] 1.2 Add `rpc GetAttestations` to `Keys` (request: user ids; response: user id →
   Attestation) and the joiner's challenge-proof upload + question fetch (fields/RPC) to
   `proto/vyajena/v1/keys.proto`.
-- [ ] 1.3 Add `rpc PutAttestation` (admin-only) and an additive optional `question`
+- [x] 1.3 Add `rpc PutAttestation` (admin-only) and an additive optional `question`
   field on `CreateInviteRequest` to `proto/vyajena/v1/admin.proto`.
-- [ ] 1.4 `buf lint` and `buf breaking --against '.git#branch=main'` clean (additive).
-- [ ] 1.5 `cargo run -p pbgen`; commit regenerated `server/src/pb.rs`,
+- [x] 1.4 `buf lint` and `buf breaking --against '.git#branch=main'` clean (additive).
+- [x] 1.5 `cargo run -p pbgen`; commit regenerated `server/src/pb.rs`,
   `server/tests/support/pb.rs`, `client/src/pb.rs`.
-- [ ] 1.6 `protocol/`: add `ATTESTATION_CONTEXT = b"vyajena2-attestation-v1"`, the
+- [x] 1.6 `protocol/`: add `ATTESTATION_CONTEXT = b"vyajena2-attestation-v1"`, the
   canonical attestation body encode/verify, the Argon2id challenge-proof over an identity
   key (OQ2), and the TLS pin fingerprint encode/verify (OQ1), beside
   `DEVICE_CERT_CONTEXT`; tests in `protocol/tests/`.
@@ -25,28 +25,28 @@
 
 ## 2. Spikes (risky assumptions)
 
-- [ ] 2.1 `spikes/mint-on-add/`: confirm the admin device has the joiner's identity key
+- [x] 2.1 `spikes/mint-on-add/`: confirm the admin device has the joiner's identity key
   pinned at the point it can sign, on the automatic lobby-add. Record the call site in
   `design.md`, delete the spike.
-- [ ] 2.2 `spikes/challenge-proof/`: confirm the Argon2id proof over the identity key
+- [x] 2.2 `spikes/challenge-proof/`: confirm the Argon2id proof over the identity key
   round-trips (device produces, admin verifies with the agreed answer; server holds only
   the proof). Fix OQ2 params, record in `design.md`, delete the spike.
 
 ## 3. Server
 
-- [ ] 3.1 Storage: latest attestation per subject user (migration), superseded by
+- [x] 3.1 Storage: latest attestation per subject user (migration), superseded by
   `issued_at`; store the per-invite question and the uploaded challenge proof.
-- [ ] 3.2 `Admin.PutAttestation`: admin-device-only; reject non-admin with
+- [x] 3.2 `Admin.PutAttestation`: admin-device-only; reject non-admin with
   `PERMISSION_DENIED`; reject a record that does not verify against the admin's pinned
   identity key or whose signer is not the admin.
   `// spec: invite-verified-identity/attestations-are-stored-and-served-self-verifying`.
-- [ ] 3.3 `Keys.GetAttestations` returns the stored attestation per listed user; the
+- [x] 3.3 `Keys.GetAttestations` returns the stored attestation per listed user; the
   question is fetchable by a joiner, the challenge proof uploadable — the server never
   stores the answer in readable form.
   `// spec: invite-verified-identity/challenge-invite-binds-a-shared-secret-answer-to-the-joiners-key`.
-- [ ] 3.4 `Admin.CreateInvite` accepts the optional `question` (additive; absent = an
+- [x] 3.4 `Admin.CreateInvite` accepts the optional `question` (additive; absent = an
   ordinary invite, unchanged).
-- [ ] 3.5 Server tests `server/tests/invite_verified_identity.rs` (non-admin put
+- [x] 3.5 Server tests `server/tests/invite_verified_identity.rs` (non-admin put
   rejected; forged put rejected; get returns record; question round-trips; server never
   sees the answer).
 

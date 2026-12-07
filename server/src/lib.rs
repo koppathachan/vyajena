@@ -24,3 +24,4 @@ pub mod pb;
 pub mod push;
 pub mod runtime;
 pub mod store;
+pub mod verified_identity;
