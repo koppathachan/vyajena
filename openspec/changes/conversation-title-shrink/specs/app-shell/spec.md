@@ -7,10 +7,10 @@ only and never in a DM, tappable links, and inline players for image, audio and
 video. The composer SHALL offer an attachment sheet (photo, video, audio, file) and
 a mic button, beside the text field. The app bar SHALL show back, the group or peer
 avatar and a title, and SHALL NOT show a members or presence subtitle; the title — a
-named group's name or a DM peer's name — SHALL wrap to at most two lines, MAY
+named group's name or a DM peer's name — SHALL wrap to at most three lines, MAY
 auto-shrink to fit but only down to a readable minimum size, and SHALL cap an
 over-long name and ellipsise it beyond the cap. A name within the cap SHALL be shown
-whole: when the heading font cannot fit it on two lines even at the readable minimum,
+whole: when the heading font cannot fit it on three lines even at the readable minimum,
 the title SHALL switch to the narrower body font (shrinking the same way) rather than
 cut it short. The conversation's overflow menu
 SHALL carry only conversation-scoped actions — mute or unmute notifications, and for
@@ -39,17 +39,17 @@ enforces this.
 
 #### Scenario: Long title wraps, shrinks and caps, with no subtitle
 - **WHEN** Alice opens a named group whose name is longer than fits on one line
-- **THEN** the title wraps to at most two lines and shrinks only to the readable
+- **THEN** the title wraps to at most three lines and shrinks only to the readable
   floor, an over-long name is ellipsised past the cap, and the app bar shows no
   members or presence subtitle
 
 #### Scenario: A name within the cap is shown whole
 - **WHEN** Alice opens the named group "Saturday morning hiking and breakfast crew",
-  which the wide heading font cannot fit on two lines at the readable floor
+  which the wide heading font cannot fit on three lines at the readable floor
 - **THEN** the title switches to the narrower body font and shows the whole name on
-  two lines, with no ellipsis
+  three lines, with no ellipsis
 
 #### Scenario: DM peer title, no subtitle
 - **WHEN** Alice opens her DM with Bob
-- **THEN** the app bar shows Bob's name as the title (wrapping to two lines if needed)
-  and no members or presence subtitle line beneath it
+- **THEN** the app bar shows Bob's name as the title (wrapping to three lines if
+  needed) and no members or presence subtitle line beneath it
