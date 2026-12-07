@@ -105,14 +105,27 @@ and the link itself (see CI section). Verified task 1.3: panics still print `fil
 and `RUST_BACKTRACE=1` shows file:line in frames under `line-tables-only`. Risk: low
 (full `lldb` variable inspection reduced; rarely used in this test-driven workflow).
 
-### R3 — Consolidate test binaries per crate. **Biggest structural win; needs owner sign-off (OpenSpec).**
-142 binaries → ~4 (one harness per crate, files become `mod`s). Each workspace-lib edit
-would then relink ~4 binaries instead of ~148, and the lib's generics monomorphize once
-per crate instead of once per file. Estimated: cuts the 20–27 min relink to low single-digit
-minutes. Effort: medium (mechanical refactor of `tests/*.rs` into `tests/<crate>/…` under a
-single `tests/all.rs`), and it touches the `// spec:`-per-file convention in `CLAUDE.md`
-/`openspec/config.yaml` (tags stay, just move into modules). Draft as an OpenSpec change for
-owner approval before doing it.
+### R3 — Consolidate test binaries per crate. **IMPLEMENTED + measured. The decisive win.**
+Each crate's `tests/*.rs` moved into `tests/<crate>/<area>.rs` modules under one
+`tests/<crate>.rs` harness (`#[path]` because a crate-root file resolves `mod x` in its
+own dir, not a subdir). Integration binaries went from **~142 → 11** (four crate harnesses, three bridge host peers
+`app_peer` / `app_peer_images` / `app_peer_closed_dm` which stay separate because `run.sh`
+builds them by `--test <name>`, and four `server` log-capture tests — `invite_logs`,
+`private_logs`, `push_end_to_end`, `push_provider` — kept separate because they call
+`tracing::subscriber::set_global_default`, which may run only once per process and clashed
+when co-resident). **Measured**: a client core edit
+(`touch client/src/lib.rs && cargo test -p client --no-run`) dropped from **263 s / 50
+binaries → 42 s / 1 binary (~6.2×)**. The `// spec:` tags stay on the functions (moved into
+modules); shared `tests/support/` (+ server's `push_support/`) is declared once per harness
+and referenced as `crate::support`. Two breakages the apply caught and fixed: rustfmt import
+ordering after the `support::` → `crate::support::` rewrite, and a relative
+`include_str!("../src/…")` in a moved server test needing an extra `../`.
+Spec: OpenSpec change `faster-tests` (D2). The static isolation scan (`set_var`,
+`process::exit`, `static mut`, fixed-port binds) was clean, but the full `cargo test
+--workspace` run caught a case it missed: four `server` tests call
+`set_global_default`, which panics on the second call per process — hence keeping them
+as separate binaries. Lesson: run the whole suite, not just a static scan, to find
+process-isolation assumptions.
 
 ### R4 — `cargo-nextest` for the run phase. **Easy, low risk; size the win after run-phase timing.**
 nextest runs tests process-per-test across all binaries in parallel (cargo test runs binaries

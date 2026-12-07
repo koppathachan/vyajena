@@ -23,11 +23,18 @@ crate — the files under `client/tests/`, `server/tests/`, `protocol/tests/` an
 `bridge/tests/` are modules of one `tests/<crate>.rs` harness — so that editing
 a workspace library re-links one binary per dependent crate rather than one per
 file. The `// spec: <capability>/<title-slug>` tag on each test SHALL be
-preserved on its function in the module. The bridge host peers `app_peer` and
-`app_peer_images` SHALL remain separate `#[ignore]`d binaries, because
-`app/integration_test/run.sh` builds them by name with `cargo test -p bridge
---test <name> --no-run`. Cargo enforces the binary-per-crate layout; `run.sh`
-and its `--test app_peer` invocation enforce that the host peers stay separate.
+preserved on its function in the module. Because a crate-root test file resolves
+`mod x` in its own directory, the harness `tests/<crate>.rs` SHALL declare each
+module with `#[path = "<crate>/<area>.rs"]`. The bridge host peers `app_peer`,
+`app_peer_images` and `app_peer_closed_dm` SHALL remain separate `#[ignore]`d
+binaries, because `app/integration_test/run.sh` builds them by name with `cargo
+test -p bridge --test <name> --no-run`. Tests that install a process-global
+tracing subscriber (`tracing::subscriber::set_global_default`, which may run only
+once per process) SHALL likewise remain separate per-file binaries — in `server`
+these are `invite_logs`, `private_logs`, `push_end_to_end` and `push_provider` —
+so they do not collide when co-resident. Cargo enforces the binary-per-crate
+layout; `run.sh`/`--test <peer>` and the separate log-capture files enforce the
+exceptions.
 
 #### Scenario: A core edit re-links few binaries
 - **WHEN** a developer edits `client/src/engine/mod.rs` and runs `cargo test

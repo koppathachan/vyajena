@@ -11,18 +11,24 @@
   `RUST_BACKTRACE=1` backtrace shows lines.
 
 ## 2. One test binary per crate (D2)
-- [ ] 2.1 Spike on `protocol` first (smallest): move `protocol/tests/*.rs` into
+- [x] 2.1 Spike on `protocol` first (smallest): move `protocol/tests/*.rs` into
   `protocol/tests/protocol/<area>.rs` modules under one `tests/protocol.rs`;
   keep every `// spec:` tag; confirm `cargo test -p protocol` passes and
   `--no-run` lists one executable. Record the relink before/after.
-- [ ] 2.2 Repeat for `client` (exclude nothing; all are owned by the crate).
-- [ ] 2.3 Repeat for `server`.
-- [ ] 2.4 Repeat for `bridge`, but KEEP `app_peer` and `app_peer_images` as
-  separate `#[ignore]`d binaries; verify `app/integration_test/run.sh <device>
-  chat` and `images` still build and resolve the peer executables.
-- [ ] 2.5 Scan the moved tests for process-isolation assumptions (env-var set,
+  (Done: 15→1 binary, 89 tests pass. `#[path]` needed — a crate-root file
+  resolves `mod x` in its own dir, not a subdir.)
+- [x] 2.2 Repeat for `client` (exclude nothing; all are owned by the crate).
+  (50→1; `use support::` → `use crate::support::`.)
+- [x] 2.3 Repeat for `server`. (52 → 1 harness of 48 + 4 isolated log tests;
+  also rewrote `push_support::` → `crate::push_support::`.)
+- [x] 2.4 Repeat for `bridge`, but KEEP `app_peer`, `app_peer_images` AND
+  `app_peer_closed_dm` as separate `#[ignore]`d binaries (run.sh builds all
+  three by `--test <name>`); 22 non-peer files → 1 harness.
+- [x] 2.5 Scan the moved tests for process-isolation assumptions (env-var set,
   process-global state, `process::exit`); fix or keep isolated any that need it.
-- [ ] 2.6 `cargo test --workspace`, `cargo clippy --workspace --all-targets
+  (Static scan clean; the full test run then caught `set_global_default` in four
+  `server` log tests — kept those as separate binaries.)
+- [x] 2.6 `cargo test --workspace`, `cargo clippy --workspace --all-targets
   -- -D warnings`, `cargo fmt --check` all clean.
 
 ## 3. Worktrees share the target (D3)

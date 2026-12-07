@@ -23,13 +23,21 @@ concern.
 Rust compiles each `tests/*.rs` as its own crate, so the lib's generics
 (tonic/prost/openmls) are monomorphized and linked once per file. Collapsing a
 crate's files into modules of one `tests/<crate>.rs` makes that cost once per
-crate. Blast radius of a lib edit drops from ~142 relinks to ~4. The
-`// spec:` tags stay on the functions. Exception: `bridge`'s `app_peer` and
-`app_peer_images` are the integration-test host driven by `run.sh`
-`--test <name>`, so they stay separate `#[ignore]`d binaries. Risk: a test that
-depended on process isolation (process-global state, a `set_var`, a
-`std::process::exit`) could interact with siblings once co-resident; the apply
-step checks for these (most tests here already run many per binary).
+crate. Blast radius of a lib edit drops from ~142 relinks to ~11 (four crate
+harnesses + three bridge host peers + four isolated `server` log-capture tests);
+measured, a `client` core edit went from a 263 s / 50-binary relink to 42 s / 1 binary. The `// spec:` tags stay on the
+functions, and the harness uses `#[path = "<crate>/<area>.rs"]` because a
+crate-root file resolves `mod x` in its own directory, not a subdir. Exception:
+`bridge`'s `app_peer`, `app_peer_images` and `app_peer_closed_dm` are the
+integration-test hosts driven by `run.sh` `--test <name>`, so they stay separate
+`#[ignore]`d binaries. Risk: a test that depended on process isolation
+(process-global state, a `set_var`, a `std::process::exit`) could interact with
+siblings once co-resident; the apply step checks for these (most tests here
+already run many per binary). Two breakages the apply caught: a relative
+`include_str!("../src/…")` in a moved server test needed an extra `../`; and four
+`server` tests call `tracing::subscriber::set_global_default` (once-per-process),
+which the full test run exposed — they are kept as separate binaries. The static
+grep did not find the latter, so the full `cargo test --workspace` is the real check.
 
 ### D3 — Worktrees share the cargo target
 `.cargo/config.toml` holds an absolute mac path and is git-ignored on purpose
