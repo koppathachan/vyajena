@@ -53,10 +53,10 @@ to the `.dmg` path, and ADD the MAS path under it, plus the sandbox entitlement
 and sandbox-compatibility requirements. The requirement title (its test-id slug)
 is preserved; only its body widens.
 
-- *Archive ordering:* `desktop-macos-runtime` is not yet in `openspec/specs/`
-  (the `desktop-macos` change is still active). This delta assumes `desktop-macos`
-  archives first. If MAS is approved before that, fold these deltas into
-  `desktop-macos` rather than carrying a MODIFIED against an unpromoted base.
+- *Base spec:* `desktop-macos` is archived and `desktop-macos-runtime` is promoted
+  to `openspec/specs/`, so this delta's MODIFIED applies directly against the
+  promoted "Signed, notarized distribution" requirement (verified: the titles
+  match and `openspec validate --strict` passes).
 
 ### D2 — App Sandbox entitlement set: the minimum, and only the minimum
 

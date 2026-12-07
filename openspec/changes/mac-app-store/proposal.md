@@ -88,10 +88,9 @@ script — none of it in this change.
 
 - **Spec/design only now.** `openspec/changes/mac-app-store/` (this change). No
   source changes in this change.
-- **Archive ordering:** `desktop-macos-runtime` is not yet promoted to
-  `openspec/specs/` (the `desktop-macos` change is still active). This change's
-  `MODIFIED` delta assumes `desktop-macos` archives **first**; if MAS is approved
-  before `desktop-macos` archives, fold these deltas into `desktop-macos` instead.
+- **Base spec:** `desktop-macos` is archived and `desktop-macos-runtime` is
+  promoted to `openspec/specs/`, so this change's `MODIFIED` delta applies
+  directly against the promoted "Signed, notarized distribution" requirement.
 - **Later implementation change (owner-gated) would touch:** `app/macos/Runner/*.entitlements`
   (MAS variant), the Runner signing config / a new `deploy/desktop/package-mas.sh`,
   and possibly the `vyajena/platform` data-dir comment (the explicit `<bundle-id>`
