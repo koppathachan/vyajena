@@ -53,12 +53,14 @@
   Android device to a receiver; confirm upright poster AND upright full-screen
   playback on iOS and Android receivers (and the iOS simulator). Record the result
   in `design.md` — `// spec: client-runtime/video-orientation-is-verified-on-device`.
-  **Android: DONE 2026-12-07** (Pixel 7 portrait → upright poster + video, frame dumps
-  in design "Correction"). **iOS: still pending** — Android was the reported symptom;
-  a real-iPhone portrait check is outstanding.
-- [ ] 5.2 Re-check a **landscape** recording still renders landscape-upright (no
-  regression from the bake). (rotation=0 path is a no-op in the adaptive code, but
-  confirm on-device.)
+  **Android: DONE 2026-12-07** — Pixel 7 portrait → upright poster + video (frame
+  dumps in design "Correction"), and **confirmed upright end-to-end on the iPhone 12
+  mini receiver** (poster + full-screen playback). **iOS send path: still pending** —
+  Android was the reported symptom; a real-iPhone *recording* check is outstanding.
+- [x] 5.2 Re-check a **landscape** recording still renders landscape-upright (no
+  regression from the bake). **DONE 2026-12-07** — landscape clip from the Pixel 7
+  renders landscape-upright on the 12 mini (rotation=0 path is a no-op in the
+  adaptive code).
 
 ## 6. Checks
 
