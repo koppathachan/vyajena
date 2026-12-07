@@ -1,0 +1,90 @@
+## 0. Before starting
+
+- [ ] 0.1 `photo-sticker` merged (the cutout, the core WebP-with-alpha encode and the
+      `SegmentationSource` seam this change reuses) — merged
+- [ ] 0.2 `media-blobs` / image-attach merged (the image blob path a saved sticker
+      sends through unchanged) — merged
+- [ ] 0.3 Owner resolves OD1–OD4 (multi-device sync, packs, what may be saved, the
+      library cap) — see `proposal.md`; this change assumes the MVP proposals
+      (device-local, single stickers, any image, a `protocol/` cap) until the owner
+      says otherwise
+- [ ] 0.4 No proto, server or core-crypto change is expected; if a byte path forces a
+      wire touch, stop and revisit `design.md` D2/D6 before adding one
+
+## 1. Proto and shared rules
+
+- [ ] 1.1 No `.proto` change: a saved/sent sticker is an existing `Image` body;
+      reuse `MAX_IMAGE_EDGE`, `MAX_IMAGE_BYTES`, `WEBP_QUALITY`,
+      `MAX_THUMBHASH_BYTES`, `BLOB_*` and the `protocol::photo_sticker` RGBA contract
+      as-is. `buf lint`, `buf breaking`: nothing to change
+- [ ] 1.2 `protocol`: add the library-cap constants (OD4 — a max sticker count and a
+      max total-bytes) once, used by the core; no wire constants; tests
+      `// spec: sticker-library/saved-sticker-library`
+
+## 2. Spike (at implementation time — not planning)
+
+- [ ] 2.1 S1: the core sends stored sticker bytes through the blob/send order with no
+      encode step and the receiver renders them identically to a fresh sticker, and
+      `content_hash` dedup catches a re-save; record the result and the hash choice in
+      `design.md` S1
+
+## 3. Core — the device-local store
+
+- [ ] 3.1 A `StickerLibrary` store in the core: a device-local SQLite table of saved
+      stickers (encoded WebP bytes, `width`, `height`, ThumbHash, `content_hash`,
+      `added_at`), outside MLS group state and never uploaded; `save`, `list`
+      (id + thumbnail metadata), `delete`, `reorder`, with `content_hash` dedup and
+      the OD4 cap; tests `// spec: client-runtime/saved-sticker-store`,
+      `// spec: sticker-library/saved-sticker-library`
+- [ ] 3.2 `send_saved_sticker(sticker_id, conversation)`: the stored WebP goes
+      straight into the unchanged image blob crypto, upload-then-send order, cache,
+      ack-delete, expiry and resend — **no re-cutout, no re-encode**; sent as an
+      `Image` body; tests `// spec: client-runtime/saved-sticker-store`,
+      `// spec: sticker-library/a-saved-sticker-is-still-an-ordinary-image`
+- [ ] 3.3 Save-from-received and save-from-cutout both **copy** bytes into the store
+      so a saved sticker is independent of the source message's expiry/delete; tests
+      `// spec: sticker-library/save-a-sticker`,
+      `// spec: sticker-library/the-library-stays-on-the-device`
+
+## 4. Bridge and native
+
+- [ ] 4.1 Bridge `src/api/` entries for `StickerLibrary` (list/save/send/delete/
+      reorder) over `client::Client`; `flutter_rust_bridge_codegen generate`; bridge
+      end-to-end test (`bridge/tests/sticker_library.rs`)
+- [ ] 4.2 Export/import native glue only where the OS share sheet / save-to-Photos and
+      the file/photo picker need it (reuse the existing image picker for import); no
+      new segmentation code (reuse `photo-sticker`'s)
+
+## 5. App — the seam and the fake
+
+- [ ] 5.1 `sticker_library.dart`: the `StickerLibrary` abstraction and
+      `StickerLibraryScope` (mirroring `SegmenterScope`/`VideoScope`); the one place
+      that talks to the bridge store; tests `// spec: sticker-library/saved-sticker-library`
+- [ ] 5.2 `FakeStickerLibrary` in `app/test/support/` (in-memory list, records calls)
+      so no widget test touches the core or the OS; tests
+      `// spec: sticker-library/saved-sticker-library`
+
+## 6. App — save, reuse, manage, import/export
+
+- [ ] 6.1 Save: "Add to my stickers" on the `photo-sticker` cutout preview, and
+      "Save to my stickers" on a received image bubble (long-press), both through
+      `StickerLibraryScope.of(context)`; widget tests `// spec: app-ui/save-a-sticker`
+- [ ] 6.2 Reuse: a **Stickers** entry in the composer attachment sheet opening a tray
+      of saved stickers (most-recent first); tapping one sends it via
+      `send_saved_sticker` into the current conversation, offered wherever images are
+      (lobby, named groups, DMs); widget tests `// spec: app-ui/send-a-saved-sticker`
+- [ ] 6.3 Manage: a **Your stickers** screen — list, delete, reorder; empty state;
+      full-library message when the OD4 cap is hit; widget tests
+      `// spec: app-ui/manage-your-stickers`
+- [ ] 6.4 Import/export: import an image from the OS picker into the library (as-is or
+      through the cutout, OD3); export a saved sticker through the OS share sheet /
+      save-to-Photos; widget tests `// spec: app-ui/import-or-export-a-sticker`
+
+## 7. Docs and check
+
+- [ ] 7.1 `docs/architecture-decisions.md`: extend the "Photo stickers" section with
+      the device-local library (core store, send-without-re-encode, import/export via
+      the OS, no sync in MVP), and record the OD1–OD4 outcomes in "Open decisions"
+- [ ] 7.2 `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D
+      warnings`, `cargo fmt --check`, `buf lint`, `cd app && flutter analyze`,
+      `flutter test`, and `openspec validate sticker-library --strict`
