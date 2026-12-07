@@ -414,6 +414,11 @@ async fn bob_back_from_holiday_is_re_added_to_the_dm_too() {
     server
         .clock
         .advance(std::time::Duration::from_secs(10 * 24 * 60 * 60));
+    // Force the online streams to drop by cutting the relay rather than relying
+    // on the server's idle timeout, which races the client heartbeat and hangs
+    // under CI load once the clock is frozen (see `inactivity::advance_server`).
+    server.relay.cut();
+    server.relay.restore();
     for device in [&mut admin, &mut alice] {
         device
             .wait_event("the stream to be closed", |e| {

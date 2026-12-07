@@ -1,0 +1,26 @@
+[package]
+name = "tui"
+version = "0.1.0"
+description = "A terminal chat client for vyajena2: a thin ratatui UI over the device core (client::Client), for dev use against a local server."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "vyajena-tui"
+path = "src/main.rs"
+
+[dependencies]
+# The device core. The TUI is thin: it opens a Client, calls its methods and
+# folds its events into UI state (native-clients D1, D6). No dependency on bridge.
+client = { path = "../client" }
+
+# ratatui bundles crossterm; one full-screen App rendered each frame.
+ratatui = "0.29"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

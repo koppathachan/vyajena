@@ -1,0 +1,37 @@
+[package]
+name = "bot"
+version = "0.1.0"
+description = "A headless, scriptable vyajena2 client: a thin driver over the device core (client::Client) for end-to-end tests and dev use."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "vyajena-bot"
+path = "src/main.rs"
+
+[dependencies]
+# The device core. The bot is thin: it opens a Client, calls its methods and
+# reacts to its events (native-clients D1). No dependency on bridge.
+client = { path = "../client" }
+
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "io-std", "io-util"] }
+# anyhow in binaries, thiserror in the library (config.yaml conventions).
+anyhow = "1"
+thiserror = "2"
+# Logging: ids, event kinds, sizes; never content (native-clients: no content in logs).
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+[dev-dependencies]
+# End-to-end tests run the real server in-process, with the client tests'
+# helpers (bot/tests/support includes client/tests/support/{server,relay}.rs).
+server = { path = "../server" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time"] }
+prost = "0.14"
+rusqlite = { version = "0.37", features = ["bundled"] }
+parking_lot = "0.12"
+# Test pictures for the image round-trip test.
+image = { version = "0.25", default-features = false, features = ["png"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
