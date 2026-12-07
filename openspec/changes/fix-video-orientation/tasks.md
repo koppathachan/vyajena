@@ -15,11 +15,17 @@
 - [x] 2.1 In `app/android/.../VideoNormalize.kt` + `CodecSurfaces.kt`, apply the
   source `rotation` in the GL blit (rotate decoder output into the encoder surface)
   and size the encoder surface to the **display** dims; keep exact aspect with even
-  dimensions (no stretch/crop).
+  dimensions (no stretch/crop). **Corrected 2026-12-07 (device-adaptive):** apply the
+  GL rotation only when the decoder's `SurfaceTexture` transform has not already
+  rotated the frame — real devices bake the capture rotation into that transform, so
+  unconditional rotation double-rotated. See design "Correction".
 - [x] 2.2 Call `muxer.setOrientationHint(0)` (no residual tag) now that pixels are
   baked upright.
 - [x] 2.3 Rotate the `getFrameAtTime` bitmap by the source `rotation` before
-  producing the first-frame RGBA, so the ThumbHash poster is upright.
+  producing the first-frame RGBA, so the ThumbHash poster is upright. **Corrected
+  2026-12-07 (device-adaptive):** rotate only when `getFrameAtTime` returns a
+  stored-orientation frame (its portrait/landscape class differs from the display
+  dims); real devices already return it display-oriented. See design "Correction".
 - [x] 2.4 Confirm reported `width`/`height` are the upright display dims
   (`dispWidth`/`dispHeight`) and match the baked pixels.
 
@@ -47,8 +53,12 @@
   Android device to a receiver; confirm upright poster AND upright full-screen
   playback on iOS and Android receivers (and the iOS simulator). Record the result
   in `design.md` — `// spec: client-runtime/video-orientation-is-verified-on-device`.
+  **Android: DONE 2026-12-07** (Pixel 7 portrait → upright poster + video, frame dumps
+  in design "Correction"). **iOS: still pending** — Android was the reported symptom;
+  a real-iPhone portrait check is outstanding.
 - [ ] 5.2 Re-check a **landscape** recording still renders landscape-upright (no
-  regression from the bake).
+  regression from the bake). (rotation=0 path is a no-op in the adaptive code, but
+  confirm on-device.)
 
 ## 6. Checks
 

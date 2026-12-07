@@ -96,20 +96,21 @@ object VideoNormalize {
             if (rotation == 90 || rotation == 270) encHeight to encWidth else encWidth to encHeight
 
         val outFile = File.createTempFile("vyajena-video-", ".mp4")
-        // The encoder output is the UPRIGHT (display) size; the GL blit rotates the
-        // decoded (stored) frames by `rotation` into it, so the MP4 pixels are
-        // already upright and no rotation tag is written (setOrientationHint 0).
-        // A rotation tag is honored inconsistently by players (video_player does
-        // not apply it on the iOS Simulator), so a portrait clip left tagged plays
-        // sideways; baking the rotation makes every renderer show it upright.
+        // The encoder output is the UPRIGHT (display) size; the GL blit draws the
+        // decoded frames into it upright, rotating by `rotation` only when the
+        // decoder has not already applied the capture rotation (device-dependent;
+        // see CodecSurfaces TextureRender.draw). The MP4 therefore carries upright
+        // pixels and no rotation tag is written (setOrientationHint 0) — a tag is
+        // honored inconsistently by players (video_player ignores it on the iOS
+        // Simulator), so a portrait clip left tagged plays sideways.
         val transcoder =
             Transcoder(inputPath, outFile.absolutePath, dispWidth, dispHeight, rotation, maxDurationMs)
         val durationMs = transcoder.run()
 
         // The first frame must be upright too (the core turns it into the poster
-        // ThumbHash): getFrameAtTime returns the stored, pre-rotation frame, so
-        // rotate it by the capture rotation.
-        val frame = firstFrame(retriever, rotation)
+        // ThumbHash). Whether getFrameAtTime already applied the capture rotation
+        // is device-dependent, so firstFrame decides from the frame's orientation.
+        val frame = firstFrame(retriever, rotation, dispWidth, dispHeight)
         retriever.release()
 
         return mapOf(
@@ -144,16 +145,30 @@ object VideoNormalize {
     private class FirstFrame(val rgba: ByteArray, val width: Int, val height: Int)
 
     /**
-     * The first frame as RGBA, rotated to the upright capture orientation and
-     * scaled so its long edge is at most 160 px. `getFrameAtTime` returns the
-     * STORED (pre-rotation) frame, so a 90/180/270 clip is rotated here to match
-     * the baked-upright video and the display dimensions Dart lays the bubble out
-     * at — otherwise the poster blur would be sideways.
+     * The first frame as RGBA, in the upright (display) orientation and scaled so
+     * its long edge is at most 160 px, to match the baked-upright video and the
+     * display dimensions Dart lays the bubble out at.
+     *
+     * Whether `getFrameAtTime` applies the capture rotation is device-dependent:
+     * some devices return the STORED (pre-rotation) frame, others already rotate
+     * it to display orientation. Applying `postRotate(rotation)` unconditionally
+     * double-rotates on the latter (the clip then shows sideways). So rotate only
+     * when the returned frame is still in stored orientation — detected by its
+     * portrait/landscape class differing from the display dims ([dispWidth] x
+     * [dispHeight]). (A 180° clip has the same class either way, so it is left to
+     * the platform; a straight 180 flip is not a sideways failure.)
      */
-    private fun firstFrame(retriever: MediaMetadataRetriever, rotation: Int): FirstFrame? {
+    private fun firstFrame(
+        retriever: MediaMetadataRetriever,
+        rotation: Int,
+        dispWidth: Int,
+        dispHeight: Int,
+    ): FirstFrame? {
         val raw = retriever.getFrameAtTime(0) ?: return null
+        val displayPortrait = dispHeight > dispWidth
+        val rawPortrait = raw.height > raw.width
         val bitmap =
-            if (rotation != 0) {
+            if ((rotation == 90 || rotation == 270) && rawPortrait != displayPortrait) {
                 val m = Matrix().apply { postRotate(rotation.toFloat()) }
                 Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
             } else {
@@ -228,8 +243,9 @@ object VideoNormalize {
             inputSurface.makeCurrent()
             // Created after makeCurrent so its GL texture lives in the encoder's
             // context. The decoder renders into this SurfaceTexture; the blit onto
-            // the encoder surface rotates it by `rotation` so the encoded pixels
-            // are already upright (the encoder output is sized to the display dims).
+            // the encoder surface (sized to the display dims) draws the frame
+            // upright, applying `rotation` only when the decoder has not already
+            // rotated it (see TextureRender.draw).
             val outputSurface = OutputSurface(rotation)
 
             val decoder = MediaCodec.createDecoderByType(
