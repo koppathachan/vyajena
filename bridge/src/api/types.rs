@@ -64,6 +64,24 @@ impl StickerSource {
     }
 }
 
+/// One saved sticker as the library lists it (sticker-library: Saved sticker
+/// library). The WebP bytes stay in the core; the app fetches them by id with
+/// [`crate::api::core::Core::saved_sticker_image`] and shows a thumbhash
+/// placeholder meanwhile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedStickerView {
+    /// The library id, stable across sends.
+    pub id: i64,
+    /// Pixel width of the saved sticker.
+    pub width: u32,
+    /// Pixel height of the saved sticker.
+    pub height: u32,
+    /// The ThumbHash for a blurred placeholder.
+    pub thumbhash: Vec<u8>,
+    /// When it was added, Unix milliseconds.
+    pub added_at_ms: i64,
+}
+
 /// A voice message (message-content: Audio messages). No key and no blob id: they
 /// stay in the core, which is given the message's local id.
 #[derive(Debug, Clone, PartialEq, Eq)]

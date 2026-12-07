@@ -37,6 +37,7 @@ import 'notice_tile.dart';
 import 'picture_picker.dart';
 import 'report_tile.dart';
 import 'time_text.dart';
+import 'sticker_library.dart';
 import 'sticker_plugins.dart';
 import 'video_plugins.dart';
 import 'voice_playback.dart';
@@ -503,6 +504,28 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// Saves a received image to the user's sticker library through the core
+  /// (sticker-library: Save a sticker). The saved copy outlives the message;
+  /// a full library is reported and nothing is saved.
+  Future<void> _saveReceivedSticker(ChatMessage message) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final library = StickerLibraryScope.maybeOf(context);
+    if (library == null) return;
+    try {
+      await library.saveReceived(message.id);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Saved to your stickers')),
+      );
+    } on StickerSaveException catch (e) {
+      final text = e.reason == StickerSaveError.full
+          ? 'Your sticker library is full'
+          : 'That image could not be saved as a sticker';
+      messenger.showSnackBar(SnackBar(content: Text(text)));
+    } catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+    }
+  }
+
   /// Blocks [user] after a confirm that it hides them on this device only
   /// (moderation: Block a user; app-ui: Block and unblock a user).
   Future<void> _blockUser(UserRef user) async {
@@ -883,6 +906,15 @@ class _ChatScreenState extends State<ChatScreen> {
                                     onBlock: _canModerate(message)
                                         ? () => _blockUser(message.sender)
                                         : null,
+                                    onSaveSticker:
+                                        (!message.outgoing &&
+                                            message.body is ChatBody_Image &&
+                                            StickerLibraryScope.maybeOf(
+                                                  context,
+                                                ) !=
+                                                null)
+                                        ? () => _saveReceivedSticker(message)
+                                        : null,
                                     onReveal: message.body is ChatBody_Deleted
                                         ? () => _reveal(message)
                                         : null,
@@ -970,6 +1002,7 @@ class _ChatScreenState extends State<ChatScreen> {
               Composer(
                 core: widget.core,
                 send: _send,
+                chatId: _model.chatId,
                 pickImage: PicturePickerScope.of(context).pick,
                 captureImage: PicturePickerScope.of(context).capture,
                 pickImages: PicturePickerScope.of(context).pickMultiple,

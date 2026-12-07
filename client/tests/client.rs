@@ -90,6 +90,8 @@ mod resume_across_restart;
 mod rotation_and_key_packages;
 #[path = "client/size_limits.rs"]
 mod size_limits;
+#[path = "client/sticker_library.rs"]
+mod sticker_library;
 #[path = "client/sticker_pipeline.rs"]
 mod sticker_pipeline;
 #[path = "client/stickers.rs"]

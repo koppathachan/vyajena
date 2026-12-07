@@ -443,6 +443,10 @@ pub(crate) fn error(error: ClientError) -> CoreError {
         ClientError::GroupsUnavailable => K::GroupsUnavailable,
         ClientError::MediaExpired => K::MediaExpired,
         ClientError::MediaNotOnDevice => K::MediaNotOnDevice,
+        ClientError::StickerLibraryFull => K::StickerLibraryFull,
+        // A missing saved sticker is "no such thing by id", like a missing
+        // message; the app only ever acts on ids it just listed.
+        ClientError::NoSuchSticker => K::NoSuchMessage,
         ClientError::VideoTooLong => K::VideoTooLong,
         ClientError::VideoTooLarge => K::VideoTooLarge,
         ClientError::NotAVideo => K::NotAVideo,
@@ -462,6 +466,22 @@ pub(crate) fn error(error: ClientError) -> CoreError {
         _ => K::Internal,
     };
     CoreError::new(kind, error.to_string())
+}
+
+/// One saved sticker to the app (sticker-library: Saved sticker library).
+pub(crate) fn saved_sticker(s: client::store::SavedSticker) -> crate::api::types::SavedStickerView {
+    let added_at_ms = s
+        .created_at
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    crate::api::types::SavedStickerView {
+        id: s.id,
+        width: s.width,
+        height: s.height,
+        thumbhash: s.thumbhash,
+        added_at_ms,
+    }
 }
 
 pub(crate) fn pet_species(species: crate::api::types::PetSpecies) -> client::pet::PetSpecies {
