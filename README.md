@@ -365,6 +365,15 @@ Project context, invariants and conventions live in
 [`openspec/config.yaml`](openspec/config.yaml); agent workflow in
 [`CLAUDE.md`](CLAUDE.md).
 
+### Working with worktrees
+
+Create new git worktrees with `make worktree NAME=<name>`, not a bare `git
+worktree add`. Builds share one cargo target via a git-ignored
+`.cargo/config.toml` (an absolute local path that must not reach Linux/Pi/CI),
+which `git worktree add` does not copy — a worktree without it builds cold into
+a local ~20 GB `./target` and ignores the shared cache. `make worktree` creates
+the worktree off `origin/main` and copies the config in.
+
 ## Status
 
 MVP, in progress. The `vyajena.v1` wire contract and the shared `protocol`
