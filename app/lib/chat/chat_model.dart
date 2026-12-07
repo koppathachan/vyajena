@@ -565,6 +565,12 @@ class ChatModel extends ChangeNotifier {
       case CoreEvent_ChatsChanged():
         _reloadChat();
         _reloadMembers();
+        // A device-history-sync backfill merge inserts earlier messages and
+        // then emits ChatsChanged (not Message), so re-read the history too:
+        // an open conversation refreshes live instead of staying on "No
+        // messages yet" until the next restart. _reload is re-entrancy-guarded,
+        // the same call the Message case makes.
+        _reload();
       case CoreEvent_Message(:final message):
         _lastId = message.id;
         _reload();
