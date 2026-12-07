@@ -62,6 +62,20 @@ pub struct PaperInvite {
     pub fingerprint: String,
 }
 
+/// The app-version advisory the server advertises on `ServerInfo`
+/// (update-nudge; app-ui: Update nudge), as [`Client::server_advisory`] returns
+/// it. Both are the version strings the operator configured, verbatim and empty
+/// when none; the core does not parse or act on them, so the app applies the
+/// comparison and the fail-open rule and opens only its own compiled-in store
+/// link, never a URL from the server.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ServerAdvisory {
+    /// The latest published app version, or empty when the operator set none.
+    pub latest_app_version: String,
+    /// The minimum app version the server still speaks to, or empty when none.
+    pub min_app_version: String,
+}
+
 /// The database file inside [`ClientConfig::data_dir`].
 pub const DATABASE_FILE: &str = "vyajena2.sqlite";
 
@@ -826,6 +840,30 @@ impl Client {
     }
 
     // --- Running ---
+
+    /// The app-version advisory the server advertises on `ServerInfo`
+    /// (update-nudge; app-ui: Update nudge), fetched with the unauthenticated
+    /// `Devices.GetServerInfo` against this device's stored relay and pinned TLS
+    /// key. The app calls this before [`Client::start`] to decide whether to
+    /// nudge or block on an outdated app version; a blocking state short-circuits
+    /// the `Connect` that would otherwise fail opaquely on an unsupported
+    /// protocol version. Returns the two advertised version strings verbatim
+    /// (empty when the operator set none); the comparison and the fail-open rule
+    /// live in the app, and the store link is a client constant, never taken from
+    /// the server (app-ui: Update link is a client constant). Requires a
+    /// registered account; a network error is the caller's to treat as "no
+    /// advisory" (fail-open).
+    pub async fn server_advisory(&self) -> Result<ServerAdvisory, ClientError> {
+        let account = self.account()?;
+        let conn = self
+            .open_conn(&account.relay_address, account.tls_pin)
+            .await?;
+        let info = conn.server_info().await?;
+        Ok(ServerAdvisory {
+            latest_app_version: info.latest_app_version,
+            min_app_version: info.min_app_version,
+        })
+    }
 
     /// Starts the engine: connects to the relay from the invite with the
     /// pinned TLS key, authenticates, keeps one `Connect` stream open with

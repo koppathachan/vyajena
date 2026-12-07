@@ -100,6 +100,24 @@ impl Devices for DevicesService {
                     signature_public_key: self.state.keys.external_sender_public_key().to_vec(),
                     credential: membership::external_sender_credential(server_id)?,
                 }),
+                // update-nudge: app-version advisories filled from config. Unset
+                // is advertised as the empty string, which the client reads as
+                // "no advisory" (app-ui: Update nudge). The server never acts on
+                // these; protocol-version negotiation on `Connect` is unchanged.
+                latest_app_version: self
+                    .state
+                    .config
+                    .app
+                    .latest_version
+                    .clone()
+                    .unwrap_or_default(),
+                min_app_version: self
+                    .state
+                    .config
+                    .app
+                    .min_version
+                    .clone()
+                    .unwrap_or_default(),
             }),
         }))
     }

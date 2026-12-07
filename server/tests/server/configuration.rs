@@ -365,3 +365,65 @@ fn a_bad_limit_names_the_field() {
         }
     }
 }
+
+// spec: server-runtime/configuration
+#[test]
+fn app_versions_default_to_unset() {
+    // No [app] table: both advisories are unset (advertised as the empty
+    // string, so the client shows no nudge).
+    let config = parse(&crate::support::config_text()).check("parse");
+    assert_eq!(config.app.latest_version, None);
+    assert_eq!(config.app.min_version, None);
+}
+
+// spec: server-runtime/configuration
+#[test]
+fn app_versions_are_read() {
+    // "App versions configured": both dotted-numeric versions are parsed.
+    let text = format!(
+        "{}\n[app]\nlatest_version = \"1.6.0\"\nmin_version = \"1.4.0\"\n",
+        crate::support::config_text()
+    );
+    let config = parse(&text).check("parse");
+    assert_eq!(config.app.latest_version.as_deref(), Some("1.6.0"));
+    assert_eq!(config.app.min_version.as_deref(), Some("1.4.0"));
+}
+
+// spec: server-runtime/configuration
+#[test]
+fn one_app_version_may_be_set_alone() {
+    // Each field is independent: setting only latest_version leaves min unset.
+    let text = format!(
+        "{}\n[app]\nlatest_version = \"2.0\"\n",
+        crate::support::config_text()
+    );
+    let config = parse(&text).check("parse");
+    assert_eq!(config.app.latest_version.as_deref(), Some("2.0"));
+    assert_eq!(config.app.min_version, None);
+}
+
+// spec: server-runtime/configuration
+#[test]
+fn a_bad_app_version_names_the_field() {
+    // "Bad app version refused": a non-numeric version, an unknown key and a
+    // non-table [app] each stop the server naming the exact field.
+    let cases = [
+        ("[app]\nmin_version = \"latest\"", "app.min_version"),
+        (
+            "[app]\nlatest_version = \"1.6.0-beta\"",
+            "app.latest_version",
+        ),
+        ("[app]\nlatest_version = \"\"", "app.latest_version"),
+        ("[app]\nmin_version = \"1..0\"", "app.min_version"),
+        ("[app]\nmin_version = 140", "app.min_version"),
+        ("[app]\nbogus = \"1.0.0\"", "app.bogus"),
+        ("app = 5", "app"),
+    ];
+    for (table, field) in cases {
+        let text = format!("{}\n{table}\n", crate::support::config_text());
+        match parse(&text) {
+            Err(error) => assert_eq!(error.field(), Some(field), "for {table}: {error}"),
+            Ok(_) => panic!("config accepted: {table}"),
+        }
+    }
+}

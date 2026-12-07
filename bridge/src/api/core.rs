@@ -19,7 +19,7 @@ use super::types::{
     ChallengeResult, ChatMessage, ChatSummary, CoreEvent, InviteInfo, MemberDevice, MentionSpan,
     NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView,
     PresenceStatus, ProfileInfo, PushPlatform, ReportView, SavedStickerView, StickerSource,
-    UserRef, VerifiedStatus,
+    UpdateAdvisory, UserRef, VerifiedStatus,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -222,6 +222,22 @@ impl Core {
     }
 
     // --- Running (app-ui: Foreground and background) ---
+
+    /// The app-version advisory the server advertises on `ServerInfo`
+    /// (app-ui: Update nudge), from an unauthenticated `GetServerInfo` against
+    /// the stored relay. The app calls this before [`Core::start`] and decides
+    /// whether to nudge (below the latest) or block (below the minimum, not
+    /// proceeding to connect). The two strings are advertised verbatim (empty
+    /// when the operator set none); the comparison, the fail-open rule and the
+    /// compiled-in store link all live in the app, never the server. A network
+    /// error is the app's to treat as "no advisory" (fail-open).
+    pub async fn server_advisory(&self) -> Result<UpdateAdvisory, CoreError> {
+        let advisory = forward(self.client.server_advisory().await)?;
+        Ok(UpdateAdvisory {
+            latest_app_version: advisory.latest_app_version,
+            min_app_version: advisory.min_app_version,
+        })
+    }
 
     /// Starts (or restarts) the engine: connect, catch up, stay connected.
     pub async fn start(&self) -> Result<(), CoreError> {

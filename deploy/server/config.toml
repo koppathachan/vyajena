@@ -27,3 +27,14 @@ key_dir = "/var/lib/vyajena/keys"
 # video blobs alike. Clamped into [the image cap, 8 MiB]; absent, it is 5 MiB. A
 # 30-second 480p clip is about 4 MB. Raise to allow longer or larger clips.
 # max_video_blob_bytes = 5242880
+
+# Optional app-version advisories for the update nudge (change `update-nudge`).
+# Each is optional and defaults to unset (advertised as the empty string, so no
+# nudge); each must be a dotted numeric version like "1.6.0". The server only
+# advertises them on ServerInfo and never acts on them. Edit and restart the
+# service, no rebuild. Set latest_version when you publish a new app build; raise
+# min_version only when a protocol bump makes older apps unusable, so they show a
+# blocking "please update" screen instead of an opaque connection error.
+# [app]
+# latest_version = "1.6.0"   # below it: dismissible "update available" banner.
+# min_version = "1.4.0"      # below it: blocking "please update" screen.

@@ -1967,6 +1967,20 @@ pub struct ServerInfo {
     /// kept out; design D7).
     #[prost(message, optional, tag = "4")]
     pub external_sender: ::core::option::Option<ExternalSender>,
+    /// The latest app version the operator has published, as a human-readable
+    /// dotted-numeric semver string (e.g. `"1.6.0"`). Empty when the operator has
+    /// set none. Advisory only: below it the app shows a dismissible "update
+    /// available" nudge (app-ui: Update nudge). The server fills this from config
+    /// and never acts on it.
+    #[prost(string, tag = "5")]
+    pub latest_app_version: ::prost::alloc::string::String,
+    /// The minimum app version this server still speaks to, as a human-readable
+    /// dotted-numeric semver string. Empty when the operator has set none.
+    /// Advisory only: below it the app shows a blocking "please update" screen
+    /// before `Connect` (app-ui: Update nudge). The server fills this from config
+    /// and never acts on it; `Connect` protocol-version negotiation is unchanged.
+    #[prost(string, tag = "6")]
+    pub min_app_version: ::prost::alloc::string::String,
 }
 /// wire-transport: Size limits. The client refuses to send an envelope over its
 /// limit; the server rejects one with `REJECTION_REASON_TOO_LARGE`.
