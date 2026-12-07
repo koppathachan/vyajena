@@ -43,6 +43,8 @@ build/
 
 # Local server data (server/local.toml): database and private keys.
 .server-local/
+# Throwaway local server for the native clients (bot/tui); never committed.
+clients-local/
 
 # Release signing (app-release design D3): keys, certificates, profiles and
 # store API keys live with the owner, outside the repo, never in git or CI.
