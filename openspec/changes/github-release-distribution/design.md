@@ -54,11 +54,10 @@ For reference, the rejected alternative: the `ios → TestFlight` job already ru
 
 ## Risks / Trade-offs
 
-- **Self-hosted runner is the same Mac with the `lipo` bug** → D3's arm64-only build avoids the multi-arch verify regardless of host; revisit for universal.
-- **arm64-only excludes Intel Macs** → acceptable for v1 (Apple-Silicon intent); universal tracked as follow-up. Call it out in release notes.
-- **Upload-key APK diverges from Play signatures** → D4 blocks the APK asset on the owner's signing-identity choice; the `.dmg` can ship first.
-- **Signing material in CI** → D2 keeps it in the self-hosted runner's keychain (no GitHub secret); if a hosted runner is ever used, secrets are encrypted and never logged, but the surface grows — prefer D2.
-- **Self-hosted runner availability** → if offline, the macOS job (and thus the release) stalls; the store jobs are unaffected. Make the release job tolerate a missing platform asset rather than fail the tag.
+- **arm64-only excludes Intel Macs** → acceptable for v1 (Apple-Silicon intent); universal tracked as follow-up. Call it out in release notes. The arm64-only build also avoids the Xcode 27.2 `lipo -verify_arch` bug on any host (D3).
+- **GitHub APK and Play install cannot update each other** → the APK uses the dedicated distribution key (D4), not Play's signing identity; accepted, noted in the release notes.
+- **Signing material in CI** → the Developer ID `.p12` (+ password) and the reused `ASC_*` notary API key are encrypted GitHub Actions secrets in the `release` environment, imported into a temporary keychain for the macOS job and never logged. The exposure surface is the CI secret store, not a runner keychain; the environment's owner-approval gate limits who can trigger use.
+- **A platform build can fail or be unavailable** (the macOS job runs on GitHub-hosted `macos-latest`) → the release job tolerates a missing platform artifact and still publishes the rest, rather than failing the tag; the store jobs are unaffected.
 
 ## Migration Plan
 

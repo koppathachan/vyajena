@@ -16,7 +16,8 @@ set -euo pipefail
 die() { echo "release-assemble: $*" >&2; exit 1; }
 
 tag="${1:-}" in_dir="${2:-}" out="${3:-}"
-[ -n "$tag" ] && [ -d "$in_dir" ] && [ -n "$out" ] || die "usage: release-assemble.sh <tag> <artifacts dir> <out dir>"
+[ -n "$tag" ] && [ -n "$in_dir" ] && [ -n "$out" ] || die "usage: release-assemble.sh <tag> <artifacts dir> <out dir>"
+[ -d "$in_dir" ] || die "no artifacts directory '$in_dir' — no platform artifact was produced for $tag"
 [[ "$tag" =~ ^app-v([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)$ ]] || die "$tag is not app-v<name>+<build>"
 stem="vyajena-${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"
 
