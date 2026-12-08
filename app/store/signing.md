@@ -14,3 +14,34 @@ Upload key SHA-256: 64:EE:5E:F6:92:76:BA:18:D7:A8:E0:BB:25:7D:44:84:7A:FC:C4:42:
 
 Play App Signing key: held by Google. Its SHA-256 (Play Console › Test and
 release › App integrity) is not needed by the check.
+
+## Direct-download release (GitHub Release) — github-release-distribution
+
+The `release-app` workflow also builds a macOS `.dmg` and an Android `.apk` into
+a **draft** GitHub Release. The secrets below live in the `release`
+environment only (never in the repo); the owner creates them (task 1.5).
+
+**Android APK — dedicated distribution key** (not the Play upload key; Play
+re-signs, so a GitHub APK and a Play install cannot update each other).
+Create it once, outside the repo, alias `distribution`:
+
+    keytool -genkeypair -keystore distribution.jks -alias distribution \
+      -keyalg RSA -keysize 4096 -validity 10000
+    base64 -i distribution.jks | pbcopy        # -> ANDROID_DISTRIBUTION_KEYSTORE_B64
+    keytool -list -v -keystore distribution.jks -alias distribution | grep SHA256
+
+Secrets: `ANDROID_DISTRIBUTION_KEYSTORE_B64`, `ANDROID_DISTRIBUTION_STORE_PASSWORD`,
+`ANDROID_DISTRIBUTION_KEY_PASSWORD` (the APK also reuses
+`ANDROID_GOOGLE_SERVICES_JSON_B64`, so push works). Record the public
+fingerprint on the line below; `android-apk.sh` refuses to release while it is
+missing and checks the built APK's signer against it.
+
+Distribution key SHA-256: (not generated yet — owner task 1.5)
+
+**macOS `.dmg`** (team `XMVHK3YASX`, arm64-only): `MACOS_DEVELOPER_ID_P12_B64`
+(the "Developer ID Application" cert + private key exported as `.p12`, then
+base64) and `MACOS_DEVELOPER_ID_P12_PASSWORD`; plus notary credentials, either
+an App Store Connect API key (`MACOS_NOTARY_KEY_P8_B64`, `MACOS_NOTARY_KEY_ID`,
+`MACOS_NOTARY_ISSUER_ID`) or an app-specific password (`MACOS_NOTARY_APPLE_ID`,
+`MACOS_NOTARY_PASSWORD`). The cert is imported into a temporary keychain that
+is deleted when the job ends.
