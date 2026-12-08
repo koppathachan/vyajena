@@ -36,19 +36,21 @@ flowchart TD
   ios --> storeOnly["(no GitHub asset — store only)"]
 ```
 
-### D2 — Build the `.dmg` on the self-hosted `xcode-27` Mac runner
-The `ios → TestFlight` job already runs on `runs-on: xcode-27`, a self-hosted Mac whose keychain holds the owner's `Developer ID Application (XMVHK3YASX)` identity and the `vyajena-notary` notarytool profile. Running `package-macos.sh` there reuses them by name — **no cert or notary secret enters GitHub**, best fit for design D3. *Alternative (hosted ubuntu/macos runner + imported secrets):* rejected unless the self-hosted runner is unavailable; it would require exporting the Developer ID private key (`.p12` + password) and notary credentials into GitHub Actions secrets. **Open:** whether the `xcode-27` runner is the same Mac that hit the local `lipo` bug (see D3/Risks).
+### D2 — Build the `.dmg` on a runner with imported signing secrets
+**Decided (owner): imported GitHub Actions secrets**, not the self-hosted runner — the Developer ID `.p12` (+ password) and notary credentials are stored as encrypted CI secrets and imported into a temporary keychain for the build, so the macOS job does not depend on the self-hosted `xcode-27` Mac being online. The signing material stays out of the repo (design D3); it lives only in GitHub Actions secrets and is never logged.
+
+For reference, the rejected alternative: the `ios → TestFlight` job already runs on `runs-on: xcode-27`, a self-hosted Mac whose keychain holds the owner's `Developer ID Application (XMVHK3YASX)` identity and the `vyajena-notary` notarytool profile. Running `package-macos.sh` there reuses them by name — **no cert or notary secret enters GitHub**, best fit for design D3. *Alternative (hosted ubuntu/macos runner + imported secrets):* rejected unless the self-hosted runner is unavailable; it would require exporting the Developer ID private key (`.p12` + password) and notary credentials into GitHub Actions secrets. **Open:** whether the `xcode-27` runner is the same Mac that hit the local `lipo` bug (see D3/Risks).
 
 ### D3 — Target architecture: arm64-only for v1
-`package-macos.sh`'s default universal build triggers Flutter 3.44.4's `lipo <bin> -verify_arch arm64 x86_64`, which Xcode 27.2's `lipo` rejects ("requires exactly one input file"); single-arch verify succeeds. An arm64-only build (`FLUTTER_XCODE_ARCHS=arm64`) both sidesteps the bug and matches the stated intent of an Apple-Silicon `.dmg`. *Alternatives:* universal arm64+x86_64 (needs the toolchain resolved — pin a compatible Xcode on the runner, or bump Flutter past the per-arch-verify fix; CI pins 3.44.4 so a bump is its own change); patching the Flutter SDK (rejected — shared, global). Record the universal path as a follow-up once the runner toolchain is settled.
+**Decided (owner): arm64-only.** `package-macos.sh`'s default universal build triggers Flutter 3.44.4's `lipo <bin> -verify_arch arm64 x86_64`, which Xcode 27.2's `lipo` rejects ("requires exactly one input file"); single-arch verify succeeds. An arm64-only build (`FLUTTER_XCODE_ARCHS=arm64`) both sidesteps the bug and matches the stated intent of an Apple-Silicon `.dmg`. *Alternatives:* universal arm64+x86_64 (needs the toolchain resolved — pin a compatible Xcode on the runner, or bump Flutter past the per-arch-verify fix; CI pins 3.44.4 so a bump is its own change); patching the Flutter SDK (rejected — shared, global). Record the universal path as a follow-up once the runner toolchain is settled.
 
 > Spike result (2026-12-08): `lipo <FlutterMacOS> -verify_arch arm64` → exit 0; `… -verify_arch arm64 x86_64` → exit 1 on Xcode 27.2 (`lipo -version` usage banner, Build 27B52). A PATH-level `lipo` shim did **not** reach the failing call because it runs inside an Xcode build-script phase whose PATH Xcode controls. Hence the arch route, not a shim.
 
 ### D4 — Android: a universal APK signed by an explicit distribution identity
-Add `flutter build apk --release` (one universal APK; `--split-per-abi` is a later optimization) and attach it to the release. Signing is the crux: `android-aab.sh release` signs with the **upload** key, but Play **re-signs** with the app-signing key, so an upload-key APK and the Play build have **different signatures** and cannot update over each other. This is a correctness/UX decision, not a mechanical one — deferred to Open Questions, and the APK asset is gated on it (ship the `.dmg` first if unresolved).
+**Decided (owner): a dedicated distribution key** used only for GitHub APKs — a separate, stable signing identity (not the Play upload key). GitHub installs form their own self-consistent update lineage; a Play install and a GitHub install cannot update over each other (reinstall to switch), which is accepted. Add `flutter build apk --release` (one universal APK; `--split-per-abi` is a later optimization) and attach it to the release. Signing is the crux: `android-aab.sh release` signs with the **upload** key, but Play **re-signs** with the app-signing key, so an upload-key APK and the Play build have **different signatures** and cannot update over each other. This is a correctness/UX decision, not a mechanical one — deferred to Open Questions, and the APK asset is gated on it (ship the `.dmg` first if unresolved).
 
 ### D5 — Integrity and release shape
-Emit `SHA256SUMS` over the published assets (as `release-server.yml` does) so downloads are verifiable. Create the GitHub Release as a **draft** by default so the owner reviews assets and notes before it goes public. *Alternative (auto-publish):* available but off by default — publishing is owner-gated like everything outward-facing.
+**Decided (owner): draft release for the owner to publish**, hand-written notes. Emit `SHA256SUMS` over the published assets (as `release-server.yml` does) so downloads are verifiable. Create the GitHub Release as a **draft** by default so the owner reviews assets and notes before it goes public. *Alternative (auto-publish):* available but off by default — publishing is owner-gated like everything outward-facing.
 
 ## Risks / Trade-offs
 
@@ -62,9 +64,13 @@ Emit `SHA256SUMS` over the published assets (as `release-server.yml` does) so do
 
 Additive to `release-app.yml`; no existing behavior changes. First real exercise is the next `app-v*` tag. Rollback: revert the workflow/scripts; the store-upload jobs are independent and keep working. Already-published releases are deleted/edited by the owner on GitHub.
 
+## Resolved decisions (owner, 2026-12-08)
+
+1. **macOS build host & secrets (D2):** **imported GitHub Actions secrets** — build on a hosted runner with the Developer ID `.p12` + notary credentials stored as encrypted CI secrets (not the self-hosted `xcode-27` runner).
+2. **Target arch (D3):** **arm64-only for v1.** Universal is a later step.
+3. **Android APK signing (D4):** **a dedicated distribution key** for GitHub APKs (separate, self-consistent lineage; no cross-migration with Play installs).
+4. **Release shape (D5):** **draft for the owner** to publish; release notes hand-written.
+
 ## Open Questions
 
-1. **macOS build host & secrets (D2):** confirm the `xcode-27` runner is available and holds the identity + notary profile; if not, approve importing the Developer ID `.p12` + notary creds as GitHub Actions secrets.
-2. **Target arch (D3):** accept arm64-only for v1, or require universal now (and approve the runner-Xcode pin / Flutter-bump work)?
-3. **Android APK signing (D4):** dedicated distribution key, obtain Play's app-signing certificate, or accept separate installs? Blocks the APK asset.
-4. **Release shape (D5):** draft-for-owner (default here) vs auto-publish; and the release-notes source (hand-written vs generated).
+- Release-notes automation (changelog generation) — deferred, hand-written for now.

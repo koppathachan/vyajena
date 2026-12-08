@@ -1,14 +1,16 @@
-## 1. Resolve owner decisions (blockers)
+## 1. Owner decisions (resolved 2026-12-08)
 
-- [ ] 1.1 Confirm the `xcode-27` runner holds the Developer ID identity + `vyajena-notary` profile, or decide to import them as GitHub Actions secrets (design D2)
-- [ ] 1.2 Decide v1 architecture: arm64-only vs universal (design D3)
-- [ ] 1.3 Decide the Android APK signing identity: dedicated distribution key / obtain Play's app-signing cert / accept separate installs (design D4) — gates all APK tasks
-- [ ] 1.4 Decide release shape: draft vs auto-publish, and release-notes source (design D5)
+- [x] 1.1 macOS build host: import the Developer ID `.p12` + notary creds as GitHub Actions secrets (design D2)
+- [x] 1.2 Architecture: arm64-only for v1 (design D3)
+- [x] 1.3 Android APK signing: a dedicated distribution key (design D4)
+- [x] 1.4 Release shape: draft for the owner to publish, hand-written notes (design D5)
+- [ ] 1.5 Generate the dedicated Android distribution keystore and store it (+ the Developer ID `.p12` and notary creds) as GitHub Actions secrets; record fingerprints in `app/store/signing.md`
 
 ## 2. macOS `.dmg` in CI
 
-- [ ] 2.1 Add a `macos → .dmg` job to `release-app.yml` on `runs-on: xcode-27`, behind the `release` environment, running `deploy/desktop/package-macos.sh`
-- [ ] 2.2 Apply the arch decision from 1.2 (e.g. `FLUTTER_XCODE_ARCHS=arm64`) so `flutter build macos` does not hit the Xcode 27.2 multi-arch `lipo -verify_arch` failure
+- [ ] 2.1 Add a `macos → .dmg` job to `release-app.yml` behind the `release` environment: import the Developer ID cert + notary creds from secrets into a temp keychain, then run `deploy/desktop/package-macos.sh`
+- [ ] 2.2 Build arm64-only (`FLUTTER_XCODE_ARCHS=arm64`) so `flutter build macos` does not hit the Xcode 27.2 multi-arch `lipo -verify_arch` failure
+- [ ] 2.3a Fix `package-macos.sh` nested signing: sign every nested `.framework` bundle and `.dylib` with Developer ID + hardened runtime + secure timestamp before the app (the current `find -type f -name '*.framework'` matches nothing, so frameworks fail notarization)
 - [ ] 2.3 Upload the stapled `.dmg` as a workflow artifact for the release job
 - [ ] 2.4 Verify `stapler validate` passes in CI and the job fails loudly if notarization is rejected
 
