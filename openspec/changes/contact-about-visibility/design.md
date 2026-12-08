@@ -14,23 +14,39 @@ Show nothing when it is null/empty — no empty label, no placeholder. Pure
 presentation; no core/bridge change. Styled as a muted status line, centred like
 the rest of the profile header.
 
-### D2 (5b) Two-line list subtitle — PENDING OWNER DECISION
-The owner wants the lists' inline subtitle to show two lines. This reverses the
-single-line choice the just-merged `chat-list-activity-order` /
-`contacts-inline-about-badges` made, so it is a design decision, not a tweak:
+### D2 (5b) Subtitle under the name — OWNER DECIDED: option (ii)
+The owner (Akhil, 2026-12-08) chose **option (ii)**: drop the inline-beside-name
+treatment and show the subtitle on its own line **under** the name, the
+conventional chat-list layout — name one line, subtitle up to two lines,
+ellipsised. This intentionally reverses the single-line/inline choice of the
+just-merged `chat-list-activity-order` / `contacts-inline-about-badges`; the owner
+accepts the reversal, and the tracker should retire those superseded scenarios at
+archive.
 
-- Option (i) keep the inline-beside-name layout, but when the subtitle is given its
-  own line (the `Column(name, sub)` branch in `InlineTitle`, or the short-name
-  side-by-side branch) allow `maxLines: 2` on the subtitle.
-- Option (ii) drop the inline treatment for the subtitle and show it as a
-  conventional two-line line under the name (closer to a standard list tile).
+`InlineTitle` is the single shared seam (both lists route their name + subtitle
+through it), so the change is contained there:
 
-Both are small code changes once chosen; (i) is less disruptive to the merged
-design. The spec delta for 5b (MODIFY "Chats list" + "Contacts tab") is added once
-the owner picks. Flagged to the tracker 2026-12-08. **This change ships 5a now; 5b
-is held.**
+- `InlineTitle` becomes `Column(mainAxisSize: min)` of a one-line, ellipsised name
+  row (with its `leading` marks) and, when a subtitle is given, the subtitle below
+  it. The old `LayoutBuilder` / `TextPainter` measurement, the `nameShare` and
+  `inlineSubtitleMinWidth` tokens, and the inline/stack/flow branches are removed —
+  the subtitle is always under the name now.
+- `InlineAbout` (the Contacts `about`) goes `maxLines: 1 -> 2`.
+- The Chats-list rotating DM subtitle (`RotatingSubtitle`, preview ↔ about) keeps
+  **one line each side**. It cross-fades with an `AnimatedSwitcher` that shows one
+  child at a time, so a two-line `about` against a one-line preview would make the
+  row height jump on every rotation. One line each keeps the cross-fade smooth; a
+  DM peer's full `about` is already visible in full on their member profile (D1).
+  So "up to two lines" applies to the static Contacts `about`, not the rotating
+  Chats-list subtitle.
+
+The two list screens (`chat_list_screen.dart`, `contacts_tab.dart`) are unchanged —
+they already hand their subtitle to `InlineTitle`.
 
 ## Risks
 - None for 5a — it only surfaces a value the screen already has.
-- 5b interacts with the merged inline-subtitle design and the rotation; it is held
-  behind the owner decision precisely to avoid guessing.
+- 5b reverses the merged inline-subtitle design on purpose (owner-approved). It is
+  confined to `inline_title.dart`, independent of the chat-list-performance and
+  video-audio-playback changes, so it stays independently reviewable/revertable.
+  The redesign tests that pinned the inline-beside-name layout are updated to pin
+  the under-the-name layout instead.

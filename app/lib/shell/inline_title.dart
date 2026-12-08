@@ -1,8 +1,10 @@
-// app-shell: Chats list / Contacts tab. The shared single-line row treatment:
-// the name, then — inline beside it, muted and ellipsised — a subtitle (the
-// last-message preview, a contact's `about`), and one compact density for both
-// lists (change `chat-list-activity-order`; reused by `contacts-inline-about-
-// badges`).
+// app-shell: Chats list / Contacts tab. The shared row treatment: the name on
+// its own line, then — on its own line under the name, muted and ellipsised —
+// a subtitle (the last-message preview, a contact's `about`), and one compact
+// density for both lists. The subtitle sits under the name in the conventional
+// chat-list layout (change `contact-about-visibility`, superseding the
+// inline-beside-name placement of `chat-list-activity-order` /
+// `contacts-inline-about-badges`).
 import 'package:flutter/material.dart';
 
 /// The compact row density shared by the Chats list and the Contacts tab (a
@@ -15,15 +17,11 @@ const compactRowPadding = 2.0;
 /// The radius of a compact row's avatar (smaller than a default list avatar).
 const compactAvatarRadius = 18.0;
 
-/// The least room the inline subtitle needs after a wrapped name's last line;
-/// with less, it moves to a line of its own under the name.
-const inlineSubtitleMinWidth = 64.0;
-
-/// A name with [subtitle] inline beside it. A name that fits within
-/// [nameShare] of the width stays on one line with the subtitle beside it,
-/// ellipsised. A longer name is shown whole on up to two lines and the
-/// subtitle flows on after its last line (or under it when that line leaves no
-/// room). [leading] marks (a group mark, a mute bell) sit before the name.
+/// A name with [subtitle] on its own line beneath it — the conventional
+/// chat-list row. The name is one line, ellipsised; the subtitle (which caps
+/// itself at one or two lines) sits under it, muted. A name alone (no
+/// subtitle) uses the row on its own. [leading] marks (a group mark, a mute
+/// bell) sit before the name.
 class InlineTitle extends StatelessWidget {
   const InlineTitle({
     super.key,
@@ -31,93 +29,37 @@ class InlineTitle extends StatelessWidget {
     this.nameStyle,
     this.subtitle,
     this.leading = const [],
-    this.nameShare = 0.6,
   });
 
   /// The name shown (also what a test reads back).
   final String name;
   final TextStyle? nameStyle;
 
-  /// The inline subtitle, or null for a name alone (a blank subtitle).
+  /// The subtitle shown under the name, or null for a name alone.
   final Widget? subtitle;
   final List<Widget> leading;
-  final double nameShare;
 
   @override
   Widget build(BuildContext context) {
     final sub = subtitle;
-    Text nameText(int lines) => Text(
-      name,
-      maxLines: lines,
-      overflow: TextOverflow.ellipsis,
-      style: nameStyle,
-    );
-    // A name alone may use the whole width, on up to two lines.
-    if (sub == null) {
-      return Row(
-        children: [
-          ...leading,
-          Flexible(child: nameText(2)),
-        ],
-      );
-    }
-    final style = DefaultTextStyle.of(context).style.merge(nameStyle);
-    final direction = Directionality.of(context);
-    final scaler = MediaQuery.textScalerOf(context);
-    return Row(
+    final nameRow = Row(
       children: [
         ...leading,
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final painter = TextPainter(
-                text: TextSpan(text: name, style: style),
-                textDirection: direction,
-                textScaler: scaler,
-                maxLines: 2,
-                ellipsis: '…',
-              )..layout(maxWidth: box.maxWidth);
-              final lines = painter.computeLineMetrics();
-              final exceeded = painter.didExceedMaxLines;
-              painter.dispose();
-              // Short enough: the name and the subtitle side by side.
-              if (lines.length == 1 &&
-                  lines.single.width <= box.maxWidth * nameShare) {
-                return Row(
-                  children: [
-                    nameText(1),
-                    const SizedBox(width: 8),
-                    Expanded(child: sub),
-                  ],
-                );
-              }
-              // Long: the whole name on up to two lines, the subtitle after
-              // its last line — or under it when that line leaves no room.
-              final last = lines.last;
-              final room = box.maxWidth - last.width - 8;
-              if (exceeded || room < inlineSubtitleMinWidth) {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [nameText(2), sub],
-                );
-              }
-              return Stack(
-                children: [
-                  nameText(2),
-                  Positioned(
-                    left: last.width + 8,
-                    right: 0,
-                    top: last.baseline - last.ascent,
-                    height: last.height,
-                    child: Align(alignment: Alignment.centerLeft, child: sub),
-                  ),
-                ],
-              );
-            },
+        Flexible(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: nameStyle,
           ),
         ),
       ],
+    );
+    if (sub == null) return nameRow;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [nameRow, sub],
     );
   }
 }
@@ -131,7 +73,8 @@ TextStyle inlineSubtitleStyle(BuildContext context, {bool italic = false}) {
   );
 }
 
-/// A contact's `about` as an inline subtitle: muted, italic, one line.
+/// A contact's `about` as a subtitle under the name: muted, italic, wrapping
+/// to at most two lines before it ellipsises.
 class InlineAbout extends StatelessWidget {
   const InlineAbout(this.text, {super.key});
 
@@ -140,7 +83,7 @@ class InlineAbout extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
-    maxLines: 1,
+    maxLines: 2,
     overflow: TextOverflow.ellipsis,
     style: inlineSubtitleStyle(context, italic: true),
   );
