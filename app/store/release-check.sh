@@ -82,19 +82,25 @@ else
   fail "no key files" "git tracks: $(echo "$tracked" | tr '\n' ' ')"
 fi
 
-# The core installs no tracing subscriber in the app (design D7).
+# The core logs only to the platform log, never to a console (client-runtime:
+# "Core logs reach the platform log"). The bridge may install a tracing-subscriber
+# registry to forward records to logcat/os_log, but a store build MUST NOT pull its
+# `fmt` layer, which writes to stdout/stderr (dead on a phone). So: check the
+# tracing-subscriber features activated for the bridge, not the crate's presence.
 subscriber=""
 for target in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android aarch64-apple-ios; do
   tree="$(cargo tree --manifest-path "$repo/Cargo.toml" -p bridge -e normal --target "$target" \
-    --prefix none 2>/dev/null || true)"
-  if [ -z "$tree" ] || grep -q '^tracing-subscriber ' <<<"$tree"; then
+    -f '{p} {f}' --prefix none 2>/dev/null || true)"
+  # Empty means cargo tree errored; a `fmt` feature on tracing-subscriber means a
+  # console writer. Either fails the target.
+  if [ -z "$tree" ] || grep '^tracing-subscriber ' <<<"$tree" | grep -qE '[ ,]fmt(,|$)'; then
     subscriber="$subscriber $target"
   fi
 done
 if [ -z "$subscriber" ]; then
-  pass "core logs nothing" "no tracing-subscriber in the bridge for the store targets"
+  pass "core logs to platform only" "bridge pulls no tracing-subscriber fmt (console) layer for the store targets"
 else
-  fail "core logs nothing" "tracing-subscriber in the bridge (or cargo tree failed) for:$subscriber"
+  fail "core logs to platform only" "bridge pulls the tracing-subscriber fmt layer (or cargo tree failed) for:$subscriber"
 fi
 
 # --- Android bundle -------------------------------------------------------------
