@@ -40,8 +40,15 @@ class RustCoreService extends CoreService {
     // the database and `-wal` stay NSFileProtectionComplete. Core.open is the
     // only place the core (re)enters WAL mode, so re-running it here applies the
     // class on every `-shm` creation. iOS only (Android has no Data Protection).
+    // Best-effort: a native failure must not abort launch — if the relax throws,
+    // log and continue (the `-shm` keeps the folder's class, the pre-existing
+    // risk), so the only cost is that the rare SIGBUS window is not yet closed.
     if (defaultTargetPlatform == TargetPlatform.iOS) {
-      await platformChannel.invokeMethod<void>('relaxDbShm');
+      try {
+        await platformChannel.invokeMethod<void>('relaxDbShm');
+      } catch (error, stack) {
+        debugPrint('relaxDbShm failed (continuing): $error\n$stack');
+      }
     }
     // desktop-macos: the macOS client withholds the outbound video path in v1
     // (No outbound video on desktop in v1). Tell the core so it refuses video

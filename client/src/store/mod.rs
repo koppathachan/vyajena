@@ -105,6 +105,17 @@ impl StoreError {
     /// [`Store::open`]), such a denied read surfaces here as a SQLite
     /// `SQLITE_IOERR` instead of faulting, and the caller can log it and retry on
     /// the next tick — change `lock-safe-db-reads`.
+    ///
+    /// This matches *every* `SQLITE_IOERR` (primary `SystemIoFailure`), not only
+    /// the locked-device case — SQLite reports the same primary code for a
+    /// genuinely failing disk, and the `EPERM`-while-locked read is not reliably
+    /// distinguishable by extended code. The engine therefore treats a persistent
+    /// I/O failure the same way: a quiet retry on each tick, never a link drop.
+    /// This is deliberate and matches the pre-change behaviour (a read error was
+    /// already non-fatal and retried); a truly broken database does not stay
+    /// hidden, because opening it (`Store::open`) and every write still surface
+    /// their errors loudly. Revisit only if a persistent-IOERR escalation (e.g. a
+    /// consecutive-failure counter) proves worth the state it needs.
     pub fn is_transient_io(&self) -> bool {
         matches!(
             self,
