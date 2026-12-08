@@ -16,10 +16,9 @@
 #   Android APK (dedicated distribution key, not the upload key):
 #     ANDROID_DISTRIBUTION_KEYSTORE_B64, ANDROID_DISTRIBUTION_STORE_PASSWORD,
 #     ANDROID_DISTRIBUTION_KEY_PASSWORD (+ ANDROID_GOOGLE_SERVICES_JSON_B64)
-#   macOS .dmg: MACOS_DEVELOPER_ID_P12_B64, MACOS_DEVELOPER_ID_P12_PASSWORD, and
-#     either MACOS_NOTARY_KEY_P8_B64 + MACOS_NOTARY_KEY_ID +
-#     MACOS_NOTARY_ISSUER_ID (App Store Connect API key) or
-#     MACOS_NOTARY_APPLE_ID + MACOS_NOTARY_PASSWORD (app-specific password)
+#   macOS .dmg: MACOS_DEVELOPER_ID_P12_B64, MACOS_DEVELOPER_ID_P12_PASSWORD;
+#     notarization reuses the App Store Connect key (ASC_KEY_ID, ASC_ISSUER_ID,
+#     ASC_KEY_P8_B64)
 name: release-app
 
 on:
@@ -326,11 +325,9 @@ jobs:
         env:
           MACOS_DEVELOPER_ID_P12_B64: ${{ secrets.MACOS_DEVELOPER_ID_P12_B64 }}
           MACOS_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_P12_PASSWORD }}
-          MACOS_NOTARY_KEY_P8_B64: ${{ secrets.MACOS_NOTARY_KEY_P8_B64 }}
-          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
-          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
-          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
-          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
         run: .github/scripts/macos-dmg.sh release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

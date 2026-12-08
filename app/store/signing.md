@@ -40,8 +40,8 @@ Distribution key SHA-256: (not generated yet — owner task 1.5)
 
 **macOS `.dmg`** (team `XMVHK3YASX`, arm64-only): `MACOS_DEVELOPER_ID_P12_B64`
 (the "Developer ID Application" cert + private key exported as `.p12`, then
-base64) and `MACOS_DEVELOPER_ID_P12_PASSWORD`; plus notary credentials, either
-an App Store Connect API key (`MACOS_NOTARY_KEY_P8_B64`, `MACOS_NOTARY_KEY_ID`,
-`MACOS_NOTARY_ISSUER_ID`) or an app-specific password (`MACOS_NOTARY_APPLE_ID`,
-`MACOS_NOTARY_PASSWORD`). The cert is imported into a temporary keychain that
-is deleted when the job ends.
+base64) and `MACOS_DEVELOPER_ID_P12_PASSWORD`. Notarization reuses the existing
+App Store Connect API key (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8_B64`, the
+same ones the iOS upload uses); it needs a role that may notarize (Developer or
+above). The cert is imported into a temporary keychain that is deleted when the
+job ends.

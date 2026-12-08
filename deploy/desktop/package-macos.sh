@@ -19,14 +19,13 @@
 # KEYCHAIN is set, codesign looks only there (CI's temporary keychain).
 #
 # Notarization credentials, first match wins:
-#   1. App Store Connect API key: NOTARY_KEY_PATH (.p8 file), NOTARY_KEY_ID,
-#      NOTARY_ISSUER_ID
-#   2. Apple ID: NOTARY_APPLE_ID + NOTARY_PASSWORD (app-specific password)
-#   3. A stored keychain profile: NOTARY_PROFILE (default vyajena-notary)
+#   1. App Store Connect API key (CI): NOTARY_KEY_PATH (.p8 file),
+#      NOTARY_KEY_ID, NOTARY_ISSUER_ID
+#   2. A stored keychain profile: NOTARY_PROFILE (default vyajena-notary)
 #
 # Owner-owed, one-time local setup (needs the Apple Developer account for team
 # XMVHK3YASX): a "Developer ID Application" certificate in the login keychain
-# and, for option 3,
+# and, for option 2,
 #   xcrun notarytool store-credentials vyajena-notary \
 #     --apple-id <apple-id> --team-id XMVHK3YASX --password <app-specific-pw>
 # CI imports the certificate and credentials from GitHub Actions secrets.
@@ -75,8 +74,6 @@ notarize() {
   local -a auth
   if [[ -n "${NOTARY_KEY_PATH:-}" ]]; then
     auth=(--key "$NOTARY_KEY_PATH" --key-id "${NOTARY_KEY_ID:?NOTARY_KEY_ID}" --issuer "${NOTARY_ISSUER_ID:?NOTARY_ISSUER_ID}")
-  elif [[ -n "${NOTARY_APPLE_ID:-}" ]]; then
-    auth=(--apple-id "$NOTARY_APPLE_ID" --team-id "$TEAM_ID" --password "${NOTARY_PASSWORD:?NOTARY_PASSWORD}")
   else
     auth=(--keychain-profile "${NOTARY_PROFILE:-vyajena-notary}")
   fi

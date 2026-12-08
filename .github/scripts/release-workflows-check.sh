@@ -12,7 +12,7 @@
 #     permission names `environment: release` and runs only on a tag push
 #   - a release job first runs release-guard.sh environment release; with
 #     id-token: write, its build steps cannot ask for the OIDC token; the
-#     App Store Connect key reaches only the upload step
+#     App Store Connect key reaches only the upload step (or the macOS notarize step)
 #   - a job without the environment uses no secret and asks for no write
 #   - no cache (actions/cache, rust-cache, flutter-action cache: true)
 #   - every checkout has persist-credentials: false
@@ -96,8 +96,9 @@ Dir.glob(File.join(dir, "*.{yml,yaml}")).sort.each do |path|
       # The App Store Connect key only in the step that uploads.
       steps.each do |s|
         next unless YAML.dump(s).include?("secrets.ASC_")
-        unless s["run"].to_s.strip.start_with?(".github/scripts/ios-ipa.sh upload ")
-          problems << "#{name}: job #{job_id} step #{(s['name'] || '?').inspect} gets the App Store Connect key but does not only upload"
+        run = s["run"].to_s.strip
+        unless run.start_with?(".github/scripts/ios-ipa.sh upload ") || run == ".github/scripts/macos-dmg.sh release"
+          problems << "#{name}: job #{job_id} step #{(s['name'] || '?').inspect} gets the App Store Connect key but does not only upload or notarize"
         end
       end
     else

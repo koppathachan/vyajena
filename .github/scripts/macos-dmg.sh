@@ -8,10 +8,9 @@
 #
 # Needs (environment `release` secrets, never printed):
 #   MACOS_DEVELOPER_ID_P12_B64, MACOS_DEVELOPER_ID_P12_PASSWORD
-# and notarization credentials, either
-#   MACOS_NOTARY_KEY_P8_B64, MACOS_NOTARY_KEY_ID, MACOS_NOTARY_ISSUER_ID
-# (App Store Connect API key), or
-#   MACOS_NOTARY_APPLE_ID, MACOS_NOTARY_PASSWORD (app-specific password).
+# and the App Store Connect API key, reused for notarization (as ios-ipa.sh
+# uses it for TestFlight):
+#   ASC_KEY_P8_B64, ASC_KEY_ID, ASC_ISSUER_ID
 #
 # The dry run needs none of this: run `package-macos.sh dry-run` directly.
 set -euo pipefail
@@ -25,14 +24,7 @@ need() {
   done
 }
 need MACOS_DEVELOPER_ID_P12_B64 MACOS_DEVELOPER_ID_P12_PASSWORD
-if [ -n "${MACOS_NOTARY_KEY_P8_B64:-}" ]; then
-  need MACOS_NOTARY_KEY_ID MACOS_NOTARY_ISSUER_ID
-elif [ -n "${MACOS_NOTARY_APPLE_ID:-}" ]; then
-  need MACOS_NOTARY_PASSWORD
-else
-  echo "macos-dmg.sh: no notary credentials (MACOS_NOTARY_KEY_P8_B64+KEY_ID+ISSUER_ID, or MACOS_NOTARY_APPLE_ID+PASSWORD)" >&2
-  exit 1
-fi
+need ASC_KEY_P8_B64 ASC_KEY_ID ASC_ISSUER_ID
 
 repo="$(git rev-parse --show-toplevel)"
 
@@ -69,12 +61,8 @@ esac
 SIGN_IDENTITY="$(printf '%s' "$identity_line" | awk '{print $2}')"
 export SIGN_IDENTITY KEYCHAIN="$keychain"
 
-if [ -n "${MACOS_NOTARY_KEY_P8_B64:-}" ]; then
-  printf '%s' "$MACOS_NOTARY_KEY_P8_B64" | base64 -d >"$work/notary.p8"
-  export NOTARY_KEY_PATH="$work/notary.p8" NOTARY_KEY_ID="$MACOS_NOTARY_KEY_ID" NOTARY_ISSUER_ID="$MACOS_NOTARY_ISSUER_ID"
-else
-  export NOTARY_APPLE_ID="$MACOS_NOTARY_APPLE_ID" NOTARY_PASSWORD="$MACOS_NOTARY_PASSWORD"
-fi
+printf '%s' "$ASC_KEY_P8_B64" | base64 -d >"$work/notary.p8"
+export NOTARY_KEY_PATH="$work/notary.p8" NOTARY_KEY_ID="$ASC_KEY_ID" NOTARY_ISSUER_ID="$ASC_ISSUER_ID"
 
 export FLUTTER_XCODE_ARCHS=arm64
 "$repo/deploy/desktop/package-macos.sh" release
