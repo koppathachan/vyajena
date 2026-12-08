@@ -33,6 +33,16 @@ class RustCoreService extends CoreService {
     final dataDir = await platformChannel.invokeMethod<String>('dataDir');
     if (dataDir == null) throw StateError('no data folder from the platform');
     final core = await rust.Core.open(dataDir: dataDir);
+    // lock-safe-db-reads: the Rust core opened its SQLite database in WAL mode,
+    // creating the `-shm` wal-index. Relax ONLY that content-free file to
+    // NSFileProtectionCompleteUntilFirstUserAuthentication so the core's
+    // background tick does not SIGBUS reading it while the device is locked;
+    // the database and `-wal` stay NSFileProtectionComplete. Core.open is the
+    // only place the core (re)enters WAL mode, so re-running it here applies the
+    // class on every `-shm` creation. iOS only (Android has no Data Protection).
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      await platformChannel.invokeMethod<void>('relaxDbShm');
+    }
     // desktop-macos: the macOS client withholds the outbound video path in v1
     // (No outbound video on desktop in v1). Tell the core so it refuses video
     // send even if a UI control slips through; receiving/playing is unaffected.

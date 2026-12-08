@@ -410,14 +410,23 @@ async fn a_second_device_behind_a_dm_recovers_and_its_other_chats_go_on() {
             |e| matches!(e, Event::SendStatus { id, status: SendStatus::OutOfSync } if *id == held),
         )
         .await;
-    assert!(
-        restored
-            .events()
-            .iter()
-            .any(|e| matches!(e, Event::ReaddRequested { .. })),
-        "asked to be re-added: {:?}",
-        restored.events()
-    );
+    // The re-add is requested in the tick, but the ReaddRequested event only
+    // arrives after the server round-trip, so wait for it rather than assume it
+    // has already landed by the time the OutOfSync events are observed — its order
+    // relative to them is not fixed.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    while !restored
+        .events()
+        .iter()
+        .any(|e| matches!(e, Event::ReaddRequested { .. }))
+    {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "never asked to be re-added: {:?}",
+            restored.events()
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     // Its lobby is fine: a message there is accepted while the DM waits.
     let lobby = restored.client.send_text("hi all").check("lobby send");
     wait_accepted(&restored, lobby).await;

@@ -96,6 +96,29 @@ pub enum StoreError {
     Inconsistent(String),
 }
 
+impl StoreError {
+    /// Whether this is a transient, retryable file-I/O failure rather than a real
+    /// corruption or logic error — in practice the database file being
+    /// momentarily unreadable because the OS has locked it (iOS Data Protection
+    /// evicts an `NSFileProtectionComplete` file while the device is locked).
+    /// Because the connection is opened with no memory mapping (see
+    /// [`Store::open`]), such a denied read surfaces here as a SQLite
+    /// `SQLITE_IOERR` instead of faulting, and the caller can log it and retry on
+    /// the next tick — change `lock-safe-db-reads`.
+    pub fn is_transient_io(&self) -> bool {
+        matches!(
+            self,
+            StoreError::Sqlite(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error {
+                    code: rusqlite::ErrorCode::SystemIoFailure,
+                    ..
+                },
+                _,
+            ))
+        )
+    }
+}
+
 /// The connection shared by the message store and OpenMLS. Re-entrant, so a
 /// [`Store::transaction`] can hold it while OpenMLS and the store run their own
 /// statements on the same thread; other threads wait.
@@ -179,6 +202,13 @@ impl Store {
     pub fn open(path: &Path, keys: &dyn KeyStore) -> Result<Self, StoreError> {
         create_private(path)?;
         let mut conn = Connection::open(path)?;
+        // Read the database without memory mapping, so a read denied by the OS (an
+        // iOS `NSFileProtectionComplete` file made unreadable while the device is
+        // locked) returns `SQLITE_IOERR` from `pread` instead of faulting (SIGBUS)
+        // on a mapped page — change `lock-safe-db-reads`. The engine treats that
+        // error as a transient skip and retries once the device is unlocked (see
+        // `StoreError::is_transient_io`).
+        conn.pragma_update(None, "mmap_size", 0)?;
         let mode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
         if !mode.eq_ignore_ascii_case("wal") {
             return Err(StoreError::NotWal(mode));
@@ -186,6 +216,14 @@ impl Store {
         conn.pragma_update(None, "synchronous", "FULL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         migrations::apply(&mut conn)?;
+        // WAL still memory-maps its `-shm` wal-index, which `mmap_size = 0` does not
+        // cover; a page-in of that mapped file while the device is locked is a
+        // SIGBUS no code can catch. The `-shm` holds no message content, so the iOS
+        // app keeps ONLY the `-shm` readable-while-locked
+        // (`NSFileProtectionCompleteUntilFirstUserAuthentication`) while the
+        // database and `-wal` stay `NSFileProtectionComplete` — done natively after
+        // the core opens, since this crate forbids the `unsafe` FFI it would need
+        // (app-ui: Data on the phone; change `lock-safe-db-reads`).
 
         let secret = get_or_create(keys, KeyName::StorageKey, STORAGE_KEY_LEN)?;
         let storage_key: &[u8; STORAGE_KEY_LEN] = secret

@@ -359,3 +359,26 @@ fn copied_database_shows_messages_but_not_group_state() {
     let bytes = crate::support::database_bytes(&dir.path().join("local.sqlite"));
     assert!(!crate::support::contains(&bytes, &storage_key));
 }
+
+// spec: client-runtime/local-message-store
+#[test]
+fn the_database_stays_in_wal_mode() {
+    // The store keeps WAL (change `lock-safe-db-reads`: keep WAL, relax only the
+    // content-free `-shm` index's iOS protection class, plus `mmap_size = 0` +
+    // soft-IOERR retry). `Store::open` fails loud (`StoreError::NotWal`) if the
+    // journal is not WAL, and after a write the WAL sidecars are present. (The
+    // `-shm` protection-class relax is iOS-only Data Protection and is verified on
+    // device, not here.)
+    let dir = crate::support::temp_dir();
+    let keys = MemoryKeyStore::new();
+    let store = crate::support::open_store(dir.path(), &keys);
+    store.insert_outgoing(&hi(1)).check("write");
+    assert!(
+        dir.path().join("local.sqlite").exists(),
+        "the database file exists"
+    );
+    assert!(
+        dir.path().join("local.sqlite-wal").exists(),
+        "the WAL sidecar is present (WAL mode kept)"
+    );
+}
