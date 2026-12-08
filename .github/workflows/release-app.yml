@@ -1,8 +1,24 @@
 # App release (ci-release design D3, D5, D7, D8, D9). Tag app-v<name>+<build>
 # (equal to app/pubspec.yaml) builds, after the owner approves (environment
 # `release`), the signed App Bundle for the Play internal track and the signed
-# IPA for TestFlight. workflow_dispatch is a dry run: no environment, no
-# secret, no upload (Android signed with a throwaway key, iOS unsigned).
+# IPA for TestFlight, and (github-release-distribution) a notarized arm64
+# macOS .dmg plus a sideloadable Android APK that a final job gathers into a
+# DRAFT GitHub Release with SHA256SUMS. iOS is store-only: never an asset.
+# workflow_dispatch is a dry run: no environment, no secret, no upload
+# (Android signed with a throwaway key, iOS and macOS unsigned/ad hoc).
+#
+# Secrets of the `release` environment this workflow reads (owner creates them;
+# app/store/signing.md lists how):
+#   Play / TestFlight (existing): ANDROID_UPLOAD_KEYSTORE_B64,
+#     ANDROID_UPLOAD_STORE_PASSWORD, ANDROID_UPLOAD_KEY_PASSWORD,
+#     ANDROID_GOOGLE_SERVICES_JSON_B64, PLAY_WIF_PROVIDER, PLAY_SERVICE_ACCOUNT,
+#     IOS_*, ASC_*
+#   Android APK (dedicated distribution key, not the upload key):
+#     ANDROID_DISTRIBUTION_KEYSTORE_B64, ANDROID_DISTRIBUTION_STORE_PASSWORD,
+#     ANDROID_DISTRIBUTION_KEY_PASSWORD (+ ANDROID_GOOGLE_SERVICES_JSON_B64)
+#   macOS .dmg: MACOS_DEVELOPER_ID_P12_B64, MACOS_DEVELOPER_ID_P12_PASSWORD;
+#     notarization reuses the App Store Connect key (ASC_KEY_ID, ASC_ISSUER_ID,
+#     ASC_KEY_P8_B64)
 name: release-app
 
 on:
@@ -91,6 +107,54 @@ jobs:
           cache: false
       - name: Build and check (unsigned)
         run: .github/scripts/ios-ipa.sh dry-run
+
+  android-apk-dry-run:
+    name: android apk (dry run)
+    needs: guard
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      - name: Build and check (throwaway key)
+        run: .github/scripts/android-apk.sh dry-run
+
+  macos-dry-run:
+    name: macos (dry run)
+    needs: guard
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select Xcode
+        run: |
+          if [ -d "$XCODE_APP" ]; then sudo xcode-select -s "$XCODE_APP"; fi
+          xcodebuild -version
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      - name: Build, ad-hoc sign and package (no identity, no notarization)
+        run: deploy/desktop/package-macos.sh dry-run
 
   # --- Release (tag): environment `release`, owner approves --------------------
 
@@ -186,3 +250,149 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
         run: .github/scripts/ios-ipa.sh upload app/build/ios/ipa/*.ipa
+
+  android-apk:
+    name: android apk → release artifact (owner approves)
+    needs: guard
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/app-v')
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Refuse an unprotected environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release-guard.sh environment release
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      # The dedicated distribution key, never the Play upload key (design D4).
+      - name: Build and check (distribution key)
+        env:
+          ANDROID_DISTRIBUTION_KEYSTORE_B64: ${{ secrets.ANDROID_DISTRIBUTION_KEYSTORE_B64 }}
+          ANDROID_DISTRIBUTION_STORE_PASSWORD: ${{ secrets.ANDROID_DISTRIBUTION_STORE_PASSWORD }}
+          ANDROID_DISTRIBUTION_KEY_PASSWORD: ${{ secrets.ANDROID_DISTRIBUTION_KEY_PASSWORD }}
+          ANDROID_GOOGLE_SERVICES_JSON_B64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_B64 }}
+        run: .github/scripts/android-apk.sh release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-android-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  macos:
+    name: macos → notarized .dmg (owner approves)
+    needs: guard
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/app-v')
+    runs-on: macos-latest
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Refuse an unprotected environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release-guard.sh environment release
+      - name: Select Xcode
+        run: |
+          if [ -d "$XCODE_APP" ]; then sudo xcode-select -s "$XCODE_APP"; fi
+          xcodebuild -version
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      # Imports the Developer ID cert + notary credentials into a temporary
+      # keychain, builds arm64-only (design D2, D3), signs, notarizes, staples
+      # and validates; any rejection fails this job.
+      - name: Build, sign, notarize and staple
+        env:
+          MACOS_DEVELOPER_ID_P12_B64: ${{ secrets.MACOS_DEVELOPER_ID_P12_B64 }}
+          MACOS_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_P12_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+        run: .github/scripts/macos-dmg.sh release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-macos-dmg
+          path: app/build/macos/*.dmg
+          if-no-files-found: error
+          retention-days: 3
+
+  # Runs once every platform job has finished, whatever its result: a platform
+  # that built nothing is reported and left out, never a failed tag. iOS has no
+  # artifact here by design (store-only).
+  release:
+    name: GitHub Release draft (owner approves)
+    needs: [guard, android, ios, android-apk, macos]
+    if: ${{ !cancelled() && needs.guard.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/app-v') }}
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refuse an unprotected environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release-guard.sh environment release
+      # Only the dist-* artifacts that exist: a missing one is not an error here.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: artifacts
+      - name: Gather assets and SHA256SUMS
+        env:
+          TAG: ${{ github.ref_name }}
+        run: .github/scripts/release-assemble.sh "$TAG" artifacts release-assets
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          missing="$(cat release-assets/MISSING 2>/dev/null | paste -sd ' ' - || true)"
+          rm -f release-assets/MISSING
+          cat > notes.md <<NOTES
+          DRAFT: replace this with the release notes, then publish.
+
+          Built from commit $SHA. macOS: Apple Silicon (arm64) only, notarized
+          \`.dmg\`. Android: universal \`.apk\`, signed with the distribution
+          key (a Play install and this APK cannot update each other). iOS is
+          TestFlight / App Store only.
+
+          Verify a download: \`shasum -a 256 -c SHA256SUMS\`
+          ${missing:+MISSING from this release: $missing}
+          NOTES
+          # Safe to re-run: a leftover draft (keeping the tag) is replaced; a
+          # published release is never overwritten.
+          if state="$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [ "$state" = true ]; then
+              gh release delete "$TAG" --repo "$REPO" --yes
+            else
+              echo "release $TAG is already published; refusing to overwrite" >&2
+              exit 1
+            fi
+          fi
+          gh release create "$TAG" release-assets/* \
+            --repo "$REPO" --verify-tag --draft --title "$TAG" --notes-file notes.md
