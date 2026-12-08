@@ -24,13 +24,27 @@ class UserNames {
   /// null when they set none (or [load] has not fetched it).
   String? about(UserRef user) => _about[_key(user)];
 
-  /// Fetches the names of [users] not cached yet.
+  /// Fetches the names of [users] not cached yet. The uncached users are
+  /// fetched concurrently, not one at a time, so a list with many users loads
+  /// in one round instead of 2×N serial bridge calls.
   Future<void> load(Iterable<UserRef> users) async {
+    // The uncached users, de-duplicated by key (keeping the first UserRef).
+    final pending = <String, UserRef>{};
     for (final user in users) {
       final key = _key(user);
-      if (_names.containsKey(key)) continue;
-      _names[key] = await core.displayName(user);
-      final profile = await core.profile(user);
+      if (_names.containsKey(key) || pending.containsKey(key)) continue;
+      pending[key] = user;
+    }
+    if (pending.isEmpty) return;
+    final entries = pending.entries.toList();
+    final fetched = await Future.wait([
+      for (final e in entries) (core.displayName(e.value), core.profile(e.value)).wait,
+    ]);
+    for (var i = 0; i < entries.length; i++) {
+      final key = entries[i].key;
+      final user = entries[i].value;
+      final (name, profile) = fetched[i];
+      _names[key] = name;
       final display = profile.displayName?.trim();
       final about = profile.about?.trim();
       _about[key] = about == null || about.isEmpty ? null : about;
