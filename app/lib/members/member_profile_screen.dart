@@ -168,6 +168,9 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
     final scheme = Theme.of(context).colorScheme;
     final name = _names.of(_user);
     final devices = devicesText(widget.member.devices.length);
+    // The member's about/status line, shown only when they have set one
+    // (message-content: User-owned profiles). Already loaded via UserNames.
+    final about = _loaded ? _names.about(_user) : null;
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
       body: ListView(
@@ -199,6 +202,18 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
               context,
             ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
           ),
+          if (about != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              about,
+              key: const Key('member-about'),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
           if (badgeStyle(_verified, scheme) != null) ...[
             const SizedBox(height: 8),
             Center(child: VerifiedBadge(status: _verified)),
