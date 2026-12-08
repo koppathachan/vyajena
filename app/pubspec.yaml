@@ -44,6 +44,10 @@ dependencies:
   record: ^7.2.0
   just_audio: ^0.10.6
   video_player: ^2.11.1
+  # video-audio-playback: configure the iOS audio session to .playback around
+  # video playback so a clip's audio is heard through the ringer/silent switch
+  # (already resolved transitively via just_audio; promoted to a direct dep).
+  audio_session: ^0.2.4
   # app-ui: Arcade look. The Auto/Light/Dark choice is the only thing it stores:
   # one small string on this device (the owner approved this one dependency).
   shared_preferences: ^2.5.3
