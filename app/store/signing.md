@@ -36,7 +36,12 @@ Secrets: `ANDROID_DISTRIBUTION_KEYSTORE_B64`, `ANDROID_DISTRIBUTION_STORE_PASSWO
 fingerprint on the line below; `android-apk.sh` refuses to release while it is
 missing and checks the built APK's signer against it.
 
-Distribution key SHA-256: (not generated yet — owner task 1.5)
+Distribution key SHA-256: E0:F6:EB:30:F7:DF:34:03:17:8D:E7:6B:3A:70:4C:70:07:7A:BC:59:37:67:2E:2B:3B:1F:89:06:A4:5A:58:2B
+
+This is the published (public) fingerprint of the key that signs the GitHub
+Release APKs: users, and tools such as Obtainium, can verify a downloaded APK's
+signer against it (`apksigner verify --print-certs app.apk`). It is a public
+certificate fingerprint, not a secret.
 
 **macOS `.dmg`** (team `XMVHK3YASX`, arm64-only): `MACOS_DEVELOPER_ID_P12_B64`
 (the "Developer ID Application" cert + private key exported as `.p12`, then
