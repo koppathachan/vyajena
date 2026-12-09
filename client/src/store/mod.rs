@@ -16,13 +16,18 @@
 //! atomic: the core acks to the server only after it commits (design D4).
 //!
 //! The store is synchronous and quick; it is used from one task at a time.
+//! UI reads inside [`Store::snapshot_read`] go to a small pool of read-only
+//! connections instead, so they see the last committed state without waiting
+//! for the engine's writes (WAL lets readers run beside the writer; change
+//! `chat-list-fast-load`).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use parking_lot::ReentrantMutex;
-use rusqlite::Connection;
+use parking_lot::{ReentrantMutex, ReentrantMutexGuard};
+use rusqlite::{Connection, OpenFlags};
 
 use crate::keystore::{KeyName, KeyStore, KeyStoreError, get_or_create};
 use crate::mls::{EncryptedStorage, MlsProvider, MlsStorageError, STORAGE_KEY_LEN};
@@ -133,19 +138,139 @@ impl StoreError {
 /// The connection shared by the message store and OpenMLS. Re-entrant, so a
 /// [`Store::transaction`] can hold it while OpenMLS and the store run their own
 /// statements on the same thread; other threads wait.
+///
+/// Beside it, a few read-only connections ([`Readers`]) serve the reads a
+/// [`Store::snapshot_read`] scope makes, so the UI's reads neither wait for
+/// nor block the engine's writes.
 #[derive(Clone)]
-pub(crate) struct Db(Arc<ReentrantMutex<RefCell<Connection>>>);
+pub(crate) struct Db {
+    writer: Arc<ReentrantMutex<RefCell<Connection>>>,
+    readers: Arc<Readers>,
+}
 
-impl Db {
-    fn new(conn: Connection) -> Self {
-        Self(Arc::new(ReentrantMutex::new(RefCell::new(conn))))
+/// How many read-only connections serve [`Store::snapshot_read`] scopes.
+const READERS: usize = 3;
+
+thread_local! {
+    /// This thread's open snapshot: which database's readers (the address of its
+    /// [`Readers`]) and which reader it holds.
+    static SNAPSHOT: Cell<Option<(usize, usize)>> = const { Cell::new(None) };
+}
+
+/// Read-only connections to the same database, handed out round-robin.
+/// Re-entrant, so the reads inside one snapshot reuse the reader it holds.
+pub(crate) struct Readers {
+    conns: Vec<ReentrantMutex<Connection>>,
+    next: AtomicUsize,
+}
+
+impl Readers {
+    /// Opens [`READERS`] read-only connections to the database at `path`, which
+    /// the writer has already opened in WAL mode and migrated. Like the writer,
+    /// they read without memory mapping (`mmap_size = 0`): a read denied while
+    /// an iOS device is locked returns an I/O error instead of faulting.
+    fn open(path: &Path) -> Result<Self, StoreError> {
+        let mut conns = Vec::with_capacity(READERS);
+        for _ in 0..READERS {
+            let conn = Connection::open_with_flags(
+                path,
+                OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            )?;
+            conn.pragma_update(None, "mmap_size", 0)?;
+            conn.pragma_update(None, "query_only", true)?;
+            conns.push(ReentrantMutex::new(conn));
+        }
+        Ok(Self {
+            conns,
+            next: AtomicUsize::new(0),
+        })
     }
 
-    /// Runs `f` on the connection.
+    /// A free reader and its index, or the next one in turn (waiting for it)
+    /// when all are busy.
+    fn claim(&self) -> (usize, ReentrantMutexGuard<'_, Connection>) {
+        let start = self.next.fetch_add(1, Ordering::Relaxed);
+        let n = self.conns.len();
+        for k in 0..n {
+            let i = (start + k) % n;
+            if let Some(conn) = self.conns[i].try_lock() {
+                return (i, conn);
+            }
+        }
+        let i = start % n;
+        (i, self.conns[i].lock())
+    }
+}
+
+impl Db {
+    fn new(conn: Connection, readers: Readers) -> Self {
+        Self {
+            writer: Arc::new(ReentrantMutex::new(RefCell::new(conn))),
+            readers: Arc::new(readers),
+        }
+    }
+
+    /// Which database this is, to tell its snapshot from another store's.
+    fn id(&self) -> usize {
+        Arc::as_ptr(&self.readers) as usize
+    }
+
+    /// The reader this thread's open snapshot of this database holds — unless
+    /// this thread holds the writer, whose transaction must see its own
+    /// uncommitted writes.
+    fn snapshot_reader(&self) -> Option<usize> {
+        match SNAPSHOT.with(Cell::get) {
+            Some((id, i)) if id == self.id() && !self.writer.is_owned_by_current_thread() => {
+                Some(i)
+            }
+            _ => None,
+        }
+    }
+
+    /// Runs `f` on the connection: inside a [`Store::snapshot_read`] scope, on
+    /// the snapshot's read-only connection; otherwise on the writer.
     pub(crate) fn with<R>(&self, f: impl FnOnce(&Connection) -> R) -> R {
-        let guard = self.0.lock();
+        if let Some(i) = self.snapshot_reader() {
+            // Re-entrant: the snapshot already holds this reader.
+            let conn = self.readers.conns[i].lock();
+            return f(&conn);
+        }
+        let guard = self.writer.lock();
         let conn = guard.borrow();
         f(&conn)
+    }
+
+    /// Runs `f` with this thread's reads of this database served by one
+    /// read-only connection inside one read transaction, so they all see the same
+    /// committed state. Nests.
+    fn snapshot<T, E>(&self, f: impl FnOnce() -> Result<T, E>) -> Result<T, E>
+    where
+        E: From<StoreError>,
+    {
+        if matches!(SNAPSHOT.with(Cell::get), Some((id, _)) if id == self.id()) {
+            return f();
+        }
+        let (i, conn) = self.readers.claim();
+        conn.execute_batch("BEGIN")
+            .map_err(|error| E::from(StoreError::from(error)))?;
+        /// Ends the read transaction and the scope, also on a panic.
+        struct End<'a> {
+            conn: &'a Connection,
+            previous: Option<(usize, usize)>,
+        }
+        impl Drop for End<'_> {
+            fn drop(&mut self) {
+                SNAPSHOT.with(|snapshot| snapshot.set(self.previous));
+                // A read transaction has nothing to lose; a failed end is
+                // rolled back by SQLite when the next one begins.
+                let _ = self.conn.execute_batch("COMMIT");
+            }
+        }
+        let _end = End {
+            conn: &conn,
+            previous: SNAPSHOT.with(|snapshot| snapshot.replace(Some((self.id(), i)))),
+        };
+        f()
     }
 
     /// Runs `f` inside a savepoint: released if `f` succeeds, rolled back if it
@@ -154,7 +279,12 @@ impl Db {
     where
         E: From<StoreError>,
     {
-        let guard = self.0.lock();
+        // Inside a snapshot the reads are already one consistent view, and the
+        // connection is read-only: there is nothing to make atomic.
+        if self.snapshot_reader().is_some() {
+            return f();
+        }
+        let guard = self.writer.lock();
         guard
             .borrow()
             .execute_batch("SAVEPOINT store_tx")
@@ -241,9 +371,25 @@ impl Store {
             .as_slice()
             .try_into()
             .map_err(|_| StoreError::BadStorageKey)?;
-        let db = Db::new(conn);
+        // Opened after the writer has migrated the schema and entered WAL mode, so
+        // the readers share its `-shm` and see every committed write.
+        let readers = Readers::open(path)?;
+        let db = Db::new(conn, readers);
         let mls = MlsProvider::new(EncryptedStorage::new(db.clone(), storage_key)?);
         Ok(Self { db, mls })
+    }
+
+    /// Runs `f` with this thread's store reads served by read-only connections
+    /// (change `chat-list-fast-load`): they see the last committed state and
+    /// neither wait for nor block the engine's writes. Only for read paths the
+    /// UI drives; a write inside fails (the connections are read-only), and a
+    /// thread that already holds the writer (inside [`Store::transaction`]) keeps
+    /// reading through it so it sees its own uncommitted writes. Nests.
+    pub fn snapshot_read<T, E>(&self, f: impl FnOnce() -> Result<T, E>) -> Result<T, E>
+    where
+        E: From<StoreError>,
+    {
+        self.db.snapshot(f)
     }
 
     /// The OpenMLS provider whose storage is this database.

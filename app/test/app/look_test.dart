@@ -183,7 +183,7 @@ void main() {
     expect(const Steps(10), hoverCurve);
     expect(hoverDuration, const Duration(milliseconds: 200));
     expect(entranceDuration, const Duration(milliseconds: 800));
-    expect(entranceStagger, const Duration(milliseconds: 120));
+    expect(entranceStagger, const Duration(milliseconds: 60));
     expect(floatDuration, const Duration(seconds: 3));
     expect(const Steps(10), entranceCurve);
     expect(maxTextScale, 1.3);
