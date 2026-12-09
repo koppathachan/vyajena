@@ -9,8 +9,8 @@
 - [x] 1.1 `VideoNormalize.copyAudio`: skip negative-time (priming) frames
       instead of stopping.
 - [x] 1.2 `ReencodedAudio.writeTo`: skip negative-time frames.
-- [ ] 1.3 On an Android device: send a gallery clip that came from an iPhone
-      (AAC with priming); the iPhone plays it with sound.
+- [x] 1.3 On an Android device: send a gallery clip that came from an iPhone
+      (AAC with priming); the iPhone plays it with sound. Done 2026-12-09: Pixel 7 sent `memon_8f432ac17e84.mp4` (AAC, `elst` media time 1600), heard on the iPhone.
 
 ## 2. Checks
 
