@@ -1,8 +1,8 @@
-// app-shell: Chats list (change `chat-list-activity-order`): ordered by last
-// activity with the lobby not pinned, compact single-line rows, distinct group
-// and lobby avatars, and the DM subtitle rotation.
+// app-shell: Chats list (change `chat-list-activity-order`, with the subtitle
+// placement updated by `contact-about-visibility`): ordered by last activity
+// with the lobby not pinned, compact rows with the subtitle under the name,
+// distinct group and lobby avatars, and the DM subtitle rotation.
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/chat/lobby_row.dart';
 import 'package:vyajena/chat/rotating_subtitle.dart';
@@ -138,9 +138,8 @@ void main() {
   });
 
   // spec: app-shell/chats-list
-  testWidgets('a row is one compact line: the subtitle sits beside the name', (
-    tester,
-  ) async {
+  testWidgets('a row is compact: the subtitle sits on its own line under the '
+      'name', (tester) async {
     final core = aliceInGroup()..dmChats = [dm(1, bob, at: _now)];
     core.receive(bob, 'see you at 5', chatId: 1, emitEvent: false);
     await openHome(tester, core);
@@ -148,18 +147,17 @@ void main() {
     final preview = tester.getCenter(
       find.byKey(const ValueKey('chat-preview-1')),
     );
-    expect((name.dy - preview.dy).abs(), lessThan(4), reason: 'same line');
-    expect(preview.dx, greaterThan(name.dx), reason: 'beside, after the name');
+    expect(preview.dy, greaterThan(name.dy + 4), reason: 'under the name');
     expect(
       tester.getSize(find.byKey(const ValueKey('chat-1'))).height,
-      lessThan(52),
-      reason: 'compact',
+      lessThan(64),
+      reason: 'still a compact two-line row',
     );
   });
 
   // spec: app-shell/chats-list
-  testWidgets('a name too long for its share is shown whole on two lines, the '
-      'preview flowing on after it', (tester) async {
+  testWidgets('a name too long for the row is ellipsised to one line, with the '
+      'preview on its own line under it', (tester) async {
     tester.view.physicalSize = const Size(600, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -169,22 +167,14 @@ void main() {
     await openHome(tester, core);
 
     final nameText = find.text(name);
-    expect(tester.widget<Text>(nameText).maxLines, 2);
-    expect(
-      tester.renderObject<RenderParagraph>(nameText).didExceedMaxLines,
-      isFalse,
-      reason: 'the whole name, not cut short',
-    );
+    expect(tester.widget<Text>(nameText).maxLines, 1, reason: 'name on one line');
+    expect(tester.widget<Text>(nameText).overflow, TextOverflow.ellipsis);
+    // The preview is on its own line under the name, never beside it.
     final box = tester.getRect(nameText);
-    final lineHeight = tester
-        .renderObject<RenderParagraph>(nameText)
-        .getFullHeightForCaret(const TextPosition(offset: 0));
-    expect(box.height, greaterThan(lineHeight * 1.5), reason: 'two lines');
-    // The preview continues after the name's last line, not beside line one.
     final preview = tester.getRect(
       find.byKey(const ValueKey('chat-preview-100')),
     );
-    expect(preview.center.dy, greaterThan(box.center.dy));
+    expect(preview.top, greaterThanOrEqualTo(box.bottom - 1));
   });
 
   // spec: app-shell/chats-list

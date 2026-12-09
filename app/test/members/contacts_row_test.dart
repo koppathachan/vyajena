@@ -1,6 +1,7 @@
-// app-shell: Contacts tab (change `contacts-inline-about-badges`): the member's
-// `about` inline beside the name (blank if none), a YOU tag at the avatar's
-// top-left and an ADMIN tag at its bottom-right, no device count on the row.
+// app-shell: Contacts tab (change `contacts-inline-about-badges`, with the
+// subtitle placement updated by `contact-about-visibility`): the member's
+// `about` on its own line under the name (blank if none), a YOU tag at the
+// avatar's top-left and an ADMIN tag at its bottom-right, no device count.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/core/core_service.dart';
@@ -25,8 +26,10 @@ FakeCoreService aliceWithAbouts() => aliceInGroup()
 
 void main() {
   // spec: app-shell/contacts-tab
-  testWidgets('a member\'s about shows inline beside the name; none shows a '
-      'blank subtitle with no device count and no placeholder', (tester) async {
+  testWidgets('a member\'s about shows on its own line under the name; none '
+      'shows a blank subtitle with no device count and no placeholder', (
+    tester,
+  ) async {
     await openHome(tester, aliceWithAbouts());
     await tap(tester, contactsTab);
 
@@ -37,14 +40,13 @@ void main() {
     );
     expect(about, findsOneWidget);
     final name = find.descendant(of: bobRow, matching: find.text('Bobby'));
-    // Inline: the same line, after the name; muted and ellipsised.
+    // Under the name: on its own line below it; muted, and up to two lines.
     expect(
-      (tester.getCenter(name).dy - tester.getCenter(about).dy).abs(),
-      lessThan(4),
+      tester.getCenter(about).dy,
+      greaterThan(tester.getCenter(name).dy + 4),
     );
-    expect(tester.getCenter(about).dx, greaterThan(tester.getCenter(name).dx));
     final text = tester.widget<Text>(about);
-    expect(text.maxLines, 1);
+    expect(text.maxLines, 2);
     expect(text.overflow, TextOverflow.ellipsis);
 
     // akhil set no about: the name alone, no "N devices", nothing else.
