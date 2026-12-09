@@ -5,6 +5,10 @@ import 'package:vyajena/app/app.dart';
 import 'package:vyajena/app/arcade/motion.dart';
 import 'package:vyajena/app/theme_mode.dart';
 
+import 'package:vyajena/core/core_service.dart';
+
+import '../chat/chat_list_redesign_test.dart' show dm;
+import '../chat/dms_test.dart' show aliceInGroup;
 import '../shell/app_shell_test.dart' show aliceWithEverything;
 import '../support/app.dart';
 
@@ -43,6 +47,53 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(firstRowOffset(tester), 0);
     // Ending ArcadeFloat's loop lets the app settle for the next test.
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // spec: app-ui/arcade-motion
+  testWidgets('every row on the chat list\'s first screen slides in 120ms after '
+      'the one above it, down to the last', (tester) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final core = aliceInGroup()
+      ..lobbyLastMessageAtMs = now - 100000
+      ..dmChats = [
+        for (var i = 1; i <= 9; i++)
+          dm(i, UserRef(username: 'u$i', serverId: 'chat'), at: now - i * 1000),
+      ];
+    await tester.pumpWidget(
+      VyajenaApp(core: core, themeStore: MemoryThemeModeStore()),
+    );
+    await core.open();
+    // When each row first moves off its starting offset, in ms of pumping.
+    final rowKeys = [for (var i = 1; i <= 9; i++) ValueKey('chat-$i')];
+    final started = <ValueKey<String>, int>{};
+    for (var ms = 0; ms <= 3000; ms += 10) {
+      await tester.pump(const Duration(milliseconds: 10));
+      for (final key in rowKeys) {
+        if (started.containsKey(key)) continue;
+        final row = find.byKey(key);
+        if (row.evaluate().isEmpty) continue;
+        final shift = tester.widget<FractionalTranslation>(
+          find
+              .ancestor(of: row, matching: find.byType(FractionalTranslation))
+              .first,
+        );
+        if (shift.translation.dy < 0.4) started[key] = ms;
+      }
+    }
+    final onScreen = [
+      for (final key in rowKeys)
+        if (started.containsKey(key)) started[key]!,
+    ];
+    expect(onScreen.length, greaterThanOrEqualTo(8), reason: '$started');
+    // Even steps all the way down: no bunching after the sixth row.
+    for (var i = 1; i < onScreen.length; i++) {
+      expect(
+        onScreen[i] - onScreen[i - 1],
+        inInclusiveRange(100, 140),
+        reason: 'row ${i + 1} vs row $i: $onScreen',
+      );
+    }
     await tester.pumpWidget(const SizedBox());
   });
 

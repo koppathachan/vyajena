@@ -17,17 +17,23 @@ final Set<Object> _entered = <Object>{};
 void resetArcadeEntrances() => _entered.clear();
 
 /// Slides [child] up into place once, when first shown: 800ms in 10 steps,
-/// after [index] times 120ms (capped at six siblings). With an [id] it slides
-/// in only the first time that id is shown in this run.
+/// after [index] times 120ms (capped at [maxIndex] siblings, six by default; a
+/// list that staggers its whole first screen evenly passes no cap). With an
+/// [id] it slides in only the first time that id is shown in this run.
 class ArcadeEntrance extends StatefulWidget {
   const ArcadeEntrance({
     super.key,
     this.index = 0,
+    this.maxIndex = 6,
     this.id,
     required this.child,
   });
 
   final int index;
+
+  /// The highest [index] that still adds to the delay; later siblings start
+  /// with it. Null for no cap.
+  final int? maxIndex;
   final Object? id;
   final Widget child;
 
@@ -45,7 +51,10 @@ class _ArcadeEntranceState extends State<ArcadeEntrance>
     super.didChangeDependencies();
     if (_controller != null || reducedMotion(context)) return;
     if (widget.id != null && !_entered.add(widget.id!)) return;
-    final delay = entranceStagger * widget.index.clamp(0, 6);
+    final cap = widget.maxIndex;
+    final delay =
+        entranceStagger *
+        (cap == null ? widget.index : widget.index.clamp(0, cap));
     final total = entranceDuration + delay;
     final controller = AnimationController(vsync: this, duration: total);
     _t = CurvedAnimation(

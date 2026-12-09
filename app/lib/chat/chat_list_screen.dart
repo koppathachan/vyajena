@@ -133,6 +133,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
   bool _loading = false;
   bool _again = false;
 
+  /// Whether rows built now belong to the list's first screen (app-ui: Arcade
+  /// motion). Null until the list first has rows; true for the frame that
+  /// builds them, so every row on that screen slides in evenly 120ms after the
+  /// one above it, with no cap; false after, so a row first built later (scrolled
+  /// into view) slides in without waiting behind rows that already landed.
+  bool? _firstScreen;
+
   /// [_load], coalesced: a burst of events (a message, its send status, the
   /// chats change) runs one load, plus at most one more after it for what
   /// arrived meanwhile, instead of one full load per event.
@@ -158,12 +165,15 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final dirty = _dirtyChats;
     _dirtyChats = const {};
     final chats = _arranged(await widget.core.chats());
-    final (dms, groups, appMuted) = await (
+    // The flags, the DM peers' names and the previews below do not depend on
+    // each other: they are read at the same time (the core serves them from
+    // read-only connections in parallel; change `chat-list-fast-load`).
+    final flags = (
       widget.core.dmsAvailable(),
       widget.core.namedGroupsAvailable(),
       widget.core.appMuted(),
     ).wait;
-    await _names.load([
+    final peerNames = _names.load([
       for (final c in chats)
         if (c.kind case ChatKindInfo_Dm(:final peer)) peer,
     ]);
@@ -177,9 +187,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
             _previewAt[c.chatId] != c.lastMessageAtMs)
           c,
     ];
-    final fetched = await Future.wait([
+    final fetchedPreviews = Future.wait([
       for (final c in toFetch) widget.core.historyIn(c.chatId, 1),
     ]);
+    final ((dms, groups, appMuted), _, fetched) = await (
+      flags,
+      peerNames,
+      fetchedPreviews,
+    ).wait;
     final newestByChat = <int, ChatMessage?>{
       for (var i = 0; i < toFetch.length; i++)
         toFetch[i].chatId: fetched[i].lastOrNull,
@@ -708,6 +723,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
             // notification-prefs: Mute the whole app. While it is on, a leading
             // banner conveys that notifications are globally off (not per row).
             final hasBanner = _appMuted;
+            if (_firstScreen == null && _chats.isNotEmpty) {
+              _firstScreen = true;
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _firstScreen = false,
+              );
+            }
             return ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
               itemCount: (hasBanner ? 1 : 0) + _chats.length,
@@ -724,10 +745,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 }
                 final i = hasBanner ? index - 1 : index;
                 final chat = _chats[i];
-                // Arcade motion: the rows slide in once, 120ms apart (the first few).
+                // Arcade motion: the first screen's rows slide in once, evenly
+                // 120ms apart down to the last one (no cap, so the end does not
+                // bunch up); a row first built later enters without a delay.
                 return ArcadeEntrance(
                   id: 'chat-row-${chat.chatId}',
-                  index: i,
+                  index: _firstScreen == true ? i : 0,
+                  maxIndex: null,
                   child: _row(chat),
                 );
               },
