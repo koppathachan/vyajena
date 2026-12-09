@@ -42,14 +42,15 @@ void main() {
     expect(find.text('first'), findsOneWidget);
     final before = core.previewCalls;
 
-    // The next load stalls on its preview fetch, holding a stale snapshot.
+    // The next load stalls on its preview fetch, holding a stale snapshot. A
+    // new message in the DM forces that chat's preview to be re-read (a mute or
+    // send-status change would reuse the cached preview, by design).
     core.gate = Completer<void>();
-    core.emit(const CoreEvent.chatsChanged());
+    core.receive(bob, 'second', chatId: 1);
     await tester.pump();
     expect(core.previewCalls - before, 1);
 
     // A burst arrives while that load is in flight.
-    core.receive(bob, 'second', chatId: 1);
     core.emit(const CoreEvent.sendStatus(id: 1, status: SendState.accepted()));
     core.emit(const CoreEvent.chatsChanged());
     core.receive(bob, 'third', chatId: 1);
