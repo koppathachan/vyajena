@@ -268,6 +268,13 @@ enum BackgroundTask {
         } catch {
           result(FlutterError(code: "dataDir", message: error.localizedDescription, details: nil))
         }
+      case "relaxDbShm":
+        do {
+          try CoreDataDir.relaxShmProtection()
+          result(nil)
+        } catch {
+          result(FlutterError(code: "relaxDbShm", message: error.localizedDescription, details: nil))
+        }
       case "share":
         guard let args = call.arguments as? [String: Any], let text = args["text"] as? String
         else {
@@ -609,5 +616,28 @@ enum CoreDataDir {
         ofItemAtPath: dir.appendingPathComponent(name).path)
     }
     return dir
+  }
+
+  /// Relax ONLY the WAL `-shm` wal-index file(s) in the core folder to
+  /// `NSFileProtectionCompleteUntilFirstUserAuthentication`, so the core's
+  /// background SQLite tick does not fault (SIGBUS) when it pages in that
+  /// memory-mapped file while the device is locked (change `lock-safe-db-reads`).
+  /// The `-shm` is a transient index that holds no message content and SQLite
+  /// rebuilds it, so this does NOT weaken at-rest protection: the database and
+  /// its `-wal` stay `NSFileProtectionComplete`. Dart calls this after every
+  /// `Core.open`, which is the only place the Rust core (re)enters WAL mode and
+  /// so the only place the `-shm` is (re)created, giving the guarantee that the
+  /// class is applied on every creation (app-ui: Data on the phone).
+  static func relaxShmProtection() throws {
+    let files = FileManager.default
+    let dir = try files.url(
+      for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+    ).appendingPathComponent("core", isDirectory: true)
+    for name in (try? files.contentsOfDirectory(atPath: dir.path)) ?? []
+    where name.hasSuffix("-shm") {
+      try files.setAttributes(
+        [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+        ofItemAtPath: dir.appendingPathComponent(name).path)
+    }
   }
 }

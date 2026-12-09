@@ -691,6 +691,15 @@ impl Engine {
         match error {
             EngineError::LinkLost => self.drop_link("the connection broke"),
             EngineError::Net(NetError::Connect(why)) => self.drop_link(&why),
+            // The database file is momentarily unreadable (the OS locked it — iOS
+            // Data Protection while the device is locked). It is not a real
+            // failure: the connection is opened without memory mapping so this
+            // surfaces as a recoverable I/O error instead of a SIGBUS, and the next
+            // tick retries once the device is unlocked (change `lock-safe-db-reads`).
+            EngineError::Store(ref e) if e.is_transient_io() => tracing::debug!(
+                error = %error,
+                "skipped a step while the database was temporarily unreadable; will retry"
+            ),
             other => tracing::error!(error = %other, "engine step failed"),
         }
     }
