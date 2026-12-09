@@ -17,6 +17,7 @@ import '../app/errors.dart';
 import '../core/core_service.dart';
 import 'audio_bubble.dart' show clipLengthText;
 import 'image_bubble.dart' show sizeText;
+import 'video_audio.dart';
 
 /// What a video that is gone from the server says.
 const videoExpiredText = 'Video expired';
@@ -344,9 +345,18 @@ class _FirstFrameState extends State<_FirstFrame> {
 /// A clip full screen with play/pause and a scrubber. Plays the file at [path]
 /// (the core's cached MP4); the bytes and key stay in the core.
 class VideoViewer extends StatefulWidget {
-  const VideoViewer({super.key, required this.path});
+  const VideoViewer({
+    super.key,
+    required this.path,
+    this.configureAudio = configureVideoPlaybackSession,
+  });
 
   final String path;
+
+  /// Configures the audio session for playback before the clip plays
+  /// (video-audio-playback). Defaults to the iOS playback-session setup; a test
+  /// injects a spy.
+  final Future<void> Function() configureAudio;
 
   @override
   State<VideoViewer> createState() => _VideoViewerState();
@@ -359,6 +369,9 @@ class _VideoViewerState extends State<VideoViewer> {
   @override
   void initState() {
     super.initState();
+    // video-audio-playback: make the clip's audio audible through the iOS
+    // silent switch before it starts; best-effort and does not block playback.
+    unawaited(widget.configureAudio());
     _controller = VideoPlayerController.file(File(widget.path))
       ..initialize().then((_) {
         if (!mounted) return;

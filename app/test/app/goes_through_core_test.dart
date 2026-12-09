@@ -89,6 +89,12 @@ const voiceOnly = {
   'package:just_audio/just_audio.dart',
 };
 
+/// What only the video audio-session file may import: `audio_session`, to set
+/// the iOS audio-session category to playback so a video is heard through the
+/// ringer/silent switch (video-audio-playback). It configures a category over a
+/// platform channel; no socket, HTTP client or network.
+const audioSessionOnly = {'package:audio_session/audio_session.dart'};
+
 /// The video files (app-ui: Send a video; Video bubble and player):
 /// `video_plugins.dart` picks/records and normalizes a clip through the native
 /// plugin, `video_bubble.dart` plays the core's cached file. Neither opens a
@@ -165,6 +171,8 @@ void main() {
             file.path.replaceAll(r'\', '/') == 'lib/chat/sticker_preview.dart',
           _ when voiceOnly.contains(uri) =>
             file.path.replaceAll(r'\', '/') == 'lib/chat/voice_plugins.dart',
+          _ when audioSessionOnly.contains(uri) =>
+            file.path.replaceAll(r'\', '/') == 'lib/chat/video_audio.dart',
           _ => false,
         };
         if (!ok) bad.add('${file.path}: $uri');
@@ -214,6 +222,9 @@ void main() {
     // (Arcade look).
     // package_info_plus only reads this build's running version for the update
     // nudge (Update nudge); a platform-channel read, no network.
+    // audio_session only sets the iOS audio-session category to playback so a
+    // video is heard through the silent switch (video-audio-playback); a
+    // platform-channel config, no network.
     expect(names, {
       'flutter',
       'bridge',
@@ -227,6 +238,7 @@ void main() {
       'video_player',
       'shared_preferences',
       'package_info_plus',
+      'audio_session',
     });
   });
 
