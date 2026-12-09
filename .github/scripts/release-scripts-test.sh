@@ -298,6 +298,28 @@ expect_out "ci.yml: everything" .github/workflows/ci.yml "proto=true rust=true f
 got="$(cd "$c" && CI_BASE=0000000000000000000000000000000000000000 "$here/ci-changes.sh" 2>/dev/null | tr "\n" " ")"
 if [ "$got" = "proto=true rust=true flutter=true " ]; then ok "no base: everything"; else bad "no base: everything (got: $got)"; fi
 
+# --- app-distribution: the APK's signer, from either apksigner format -----------
+signers() { printf '%b' "$1" | "$here/apk-signers.sh" | tr '\n' ' '; }
+expect_signers() {
+  local name="$1" input="$2" want="$3" got
+  got="$(signers "$input")"
+  if [ "$got" = "$want" ]; then ok "$name"; else bad "$name (got: '$got')"; fi
+}
+# spec: app-distribution/direct-download-artifacts-are-release-signed-and-installable
+expect_signers "apksigner <= 35: Signer #1" \
+  'Signer #1 certificate DN: CN=x\nSigner #1 certificate SHA-256 digest: E0F6EB30\nSigner #1 certificate SHA-1 digest: 66\n' "e0f6eb30 "
+# spec: app-distribution/direct-download-artifacts-are-release-signed-and-installable
+expect_signers "apksigner >= 36.1: one line per scheme, one key" \
+  'V2 Signer: certificate DN: CN=x\nV2 Signer: certificate SHA-256 digest: e0f6eb30\nV3 Signer: certificate SHA-256 digest: e0:f6:eb:30\n' "e0f6eb30 "
+# spec: app-distribution/direct-download-artifacts-are-release-signed-and-installable
+expect_signers "two keys are two signers" \
+  'Signer #1 certificate SHA-256 digest: aa\nSigner #2 certificate SHA-256 digest: bb\n' "aa bb "
+# spec: app-distribution/direct-download-artifacts-are-release-signed-and-installable
+expect_signers "a source stamp is not a signer" \
+  'V2 Signer: certificate SHA-256 digest: aa\nSource Stamp Signer: certificate SHA-256 digest: bb\n' "aa "
+# spec: app-distribution/direct-download-artifacts-are-release-signed-and-installable
+expect_signers "unsigned: no signer" 'DOES NOT VERIFY\n' ""
+
 echo
 echo "$passed passed, $failed failed"
 [ "$failed" = 0 ]
