@@ -80,7 +80,15 @@ void main() {
       ).allMatches(delegate).length,
       greaterThanOrEqualTo(3),
     );
-    expect(delegate, isNot(contains('completeUntilFirstUserAuthentication')));
+    // Only the content-free WAL `-shm` index is relaxed, and only in
+    // relaxShmProtection: the database and `-wal` stay complete.
+    const relaxed = 'FileProtectionType.completeUntilFirstUserAuthentication';
+    expect(relaxed.allMatches(delegate).length, 1);
+    final start = delegate.indexOf('static func relaxShmProtection()');
+    expect(start, greaterThanOrEqualTo(0));
+    final body = delegate.substring(start, delegate.indexOf('\n  }\n', start));
+    expect(body, contains(relaxed));
+    expect(body, contains('where name.hasSuffix("-shm")'));
   });
 
   // spec: app-ui/data-on-the-phone
