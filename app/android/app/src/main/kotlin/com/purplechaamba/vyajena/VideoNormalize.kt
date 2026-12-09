@@ -451,7 +451,17 @@ object VideoNormalize {
             while (true) {
                 val size = audioExtractor.readSampleData(buffer, 0)
                 val time = audioExtractor.sampleTime
-                if (size < 0 || time < 0 || time > durationUs) break
+                if (size < 0 || time > durationUs) break
+                // AAC from an encoder with priming (every iPhone/AVFoundation clip,
+                // and many apps' downloads) carries an edit list that starts the
+                // track ~2112 samples in, so the extractor reports its first few
+                // frames at a negative time. They are priming the decoder drops
+                // anyway: skip them. Stopping here instead wrote an audio track with
+                // no samples, which players ignore — the clip arrived silent.
+                if (time < 0) {
+                    if (!audioExtractor.advance()) break
+                    continue
+                }
                 info.offset = 0
                 info.size = size
                 info.presentationTimeUs = time
@@ -485,6 +495,9 @@ object VideoNormalize {
         fun writeTo(muxer: MediaMuxer, muxTrack: Int) {
             val info = MediaCodec.BufferInfo()
             for (frame in frames) {
+                // Priming frames before time zero (see copyAudio) are not muxed:
+                // MediaMuxer refuses a negative timestamp.
+                if (frame.ptsUs < 0) continue
                 info.set(0, frame.data.size, frame.ptsUs, frame.flags)
                 muxer.writeSampleData(muxTrack, ByteBuffer.wrap(frame.data), info)
             }

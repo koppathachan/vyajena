@@ -420,10 +420,24 @@ impl Store {
     /// [`Store::history`] of chat `chat` (change `dms`).
     pub fn history_in(&self, chat: i64, limit: usize) -> Result<Vec<StoredMessage>, StoreError> {
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        // Unsent messages (no `server_seq` yet) first, then the rest newest
+        // first. Each half walks `messages_by_chat` from its newest end and stops
+        // at `limit`; only those few rows are merged and sorted, never the whole
+        // chat (change `chat-list-fast-load`).
         let mut newest_first = self.query(
             &format!(
-                "SELECT {COLUMNS} FROM messages
-                 WHERE kind = 'chat' AND hidden = 0 AND chat_id = ?2
+                "SELECT * FROM (
+                     SELECT * FROM (
+                         SELECT {COLUMNS} FROM messages
+                         WHERE chat_id = ?2 AND server_seq IS NULL
+                           AND kind = 'chat' AND hidden = 0
+                         ORDER BY local_id DESC LIMIT ?1)
+                     UNION ALL
+                     SELECT * FROM (
+                         SELECT {COLUMNS} FROM messages
+                         WHERE chat_id = ?2 AND server_seq IS NOT NULL
+                           AND kind = 'chat' AND hidden = 0
+                         ORDER BY server_seq DESC, local_id DESC LIMIT ?1))
                  ORDER BY server_seq IS NULL DESC, server_seq DESC, local_id DESC
                  LIMIT ?1"
             ),

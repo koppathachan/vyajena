@@ -1665,6 +1665,12 @@ impl Client {
     /// The chats: the lobby first, then the named groups and the DMs, newest
     /// message first, closed ones last (app-ui: Chat list).
     pub fn chats(&self) -> Result<Vec<Chat>, ClientError> {
+        // One consistent read-only snapshot: the list neither waits for nor
+        // blocks the engine's writes (change `chat-list-fast-load`).
+        self.shared.store.snapshot_read(|| self.chats_now())
+    }
+
+    fn chats_now(&self) -> Result<Vec<Chat>, ClientError> {
         let store = &self.shared.store;
         let summary = |id: ChatId, kind: ChatKind, group_id: &[u8]| -> Result<Chat, ClientError> {
             Ok(Chat {
@@ -3252,6 +3258,12 @@ impl Client {
 
     /// [`Client::history`] of chat `chat` (change `dms`).
     pub fn history_in(&self, chat: ChatId, limit: usize) -> Result<Vec<Message>, ClientError> {
+        self.shared
+            .store
+            .snapshot_read(|| self.history_in_now(chat, limit))
+    }
+
+    fn history_in_now(&self, chat: ChatId, limit: usize) -> Result<Vec<Message>, ClientError> {
         let own = self.own_user()?;
         let blocked = self.blocked_set()?;
         Ok(self
@@ -3523,10 +3535,9 @@ impl Client {
 
     /// `user`'s profile, as their devices last set it.
     pub fn profile(&self, user: &UserId) -> Result<Profile, ClientError> {
-        let row = self
-            .shared
-            .store
-            .profile(&user.to_string())?
+        let store = &self.shared.store;
+        let row = store
+            .snapshot_read(|| store.profile(&user.to_string()))?
             .unwrap_or_default();
         Ok(Profile {
             display_name: row.display_name,

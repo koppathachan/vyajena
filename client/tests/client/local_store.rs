@@ -382,3 +382,131 @@ fn the_database_stays_in_wal_mode() {
         "the WAL sidecar is present (WAL mode kept)"
     );
 }
+
+// spec: client-runtime/local-message-store
+#[test]
+fn a_snapshot_read_does_not_wait_for_an_open_write() {
+    let dir = crate::support::temp_dir();
+    let keys = MemoryKeyStore::new();
+    let store = crate::support::open_store(dir.path(), &keys);
+    store.insert_incoming(&from_bob(1, 1, b"one")).check("1");
+
+    let (held_tx, held_rx) = std::sync::mpsc::channel();
+    let (read_tx, read_rx) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(|s| {
+        // The engine's side: a write transaction that stays open until the
+        // UI's read is done (or gives up after 10s, which fails the test).
+        let writer = &store;
+        s.spawn(move || {
+            writer
+                .transaction(|| {
+                    writer.insert_incoming(&from_bob(2, 2, b"two"))?;
+                    held_tx.send(()).check("signal held");
+                    let _ = read_rx.recv_timeout(Duration::from_secs(10));
+                    Ok::<_, StoreError>(())
+                })
+                .check("write");
+        });
+        held_rx.recv().check("write is open");
+        let started = std::time::Instant::now();
+        let seen = store
+            .snapshot_read(|| store.history(10))
+            .check("snapshot read");
+        let waited = started.elapsed();
+        read_tx.send(()).check("read done");
+        // It did not wait for the write, and saw only what was committed.
+        assert!(waited < Duration::from_secs(5), "waited {waited:?}");
+        let order: Vec<Option<u64>> = seen.iter().map(|m| m.server_seq).collect();
+        assert_eq!(order, [Some(1)]);
+    });
+
+    // Once committed, the next snapshot sees it.
+    let after = store
+        .snapshot_read(|| store.history(10))
+        .check("snapshot after commit");
+    assert_eq!(after.len(), 2);
+}
+
+// spec: client-runtime/local-message-store
+#[test]
+fn a_snapshot_read_cannot_write() {
+    let dir = crate::support::temp_dir();
+    let keys = MemoryKeyStore::new();
+    let store = crate::support::open_store(dir.path(), &keys);
+
+    let written = store.snapshot_read(|| store.insert_incoming(&from_bob(1, 1, b"one")));
+    assert!(written.is_err(), "{written:?}");
+    assert!(store.history(10).check("history").is_empty());
+}
+
+// spec: client-runtime/local-message-store
+#[test]
+fn a_transaction_reads_its_own_writes_inside_a_snapshot_scope() {
+    let dir = crate::support::temp_dir();
+    let keys = MemoryKeyStore::new();
+    let store = crate::support::open_store(dir.path(), &keys);
+
+    store
+        .transaction(|| {
+            store.insert_incoming(&from_bob(1, 1, b"one"))?;
+            let seen = store.snapshot_read(|| store.history(10))?;
+            assert_eq!(seen.len(), 1, "the uncommitted write is visible");
+            Ok::<_, StoreError>(())
+        })
+        .check("transaction");
+}
+
+// spec: client-runtime/local-message-store
+#[test]
+fn history_keeps_unsent_messages_newest_across_a_limit() {
+    let dir = crate::support::temp_dir();
+    let keys = MemoryKeyStore::new();
+    let store = crate::support::open_store(dir.path(), &keys);
+    for seq in 1..=3 {
+        store
+            .insert_incoming(&from_bob(seq, u8::try_from(seq).check("seq"), b"m"))
+            .check("received");
+    }
+    let first = store.insert_outgoing(&hi(10)).check("own");
+    let second = store.insert_outgoing(&hi(11)).check("own");
+
+    let newest = store.history(3).check("history");
+    let order: Vec<Option<u64>> = newest.iter().map(|m| m.server_seq).collect();
+    assert_eq!(order, [Some(3), None, None]);
+    assert_eq!([newest[1].id, newest[2].id], [first, second]);
+    let one = store.history(1).check("history");
+    assert_eq!(one[0].id, second);
+}
+
+// spec: client-runtime/local-message-store
+#[test]
+fn the_chat_list_reads_are_indexed() {
+    let dir = crate::support::temp_dir();
+    let keys = MemoryKeyStore::new();
+    drop(crate::support::open_store(dir.path(), &keys));
+    let conn = rusqlite::Connection::open(dir.path().join("local.sqlite")).check("raw open");
+    let plan = |sql: &str| -> String {
+        let mut stmt = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .check("explain");
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(3))
+            .check("plan")
+            .map(|row| row.check("row"))
+            .collect::<Vec<_>>();
+        rows.join("\n")
+    };
+    let newest = plan("SELECT max(created_at) FROM messages WHERE chat_id = 1 AND kind = 'chat'");
+    assert!(
+        newest.contains("COVERING INDEX messages_chat_newest"),
+        "{newest}"
+    );
+    let unread = plan(
+        "SELECT count(*) FROM messages WHERE chat_id = 1 AND kind = 'chat' AND outgoing = 0
+         AND local_id > 5",
+    );
+    assert!(
+        unread.contains("COVERING INDEX messages_chat_unread"),
+        "{unread}"
+    );
+}
