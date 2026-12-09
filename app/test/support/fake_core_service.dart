@@ -465,8 +465,15 @@ class FakeCoreService extends CoreService {
   @override
   Future<List<ChatMessage>> history(int limit) => historyIn(0, limit);
 
+  /// Every ([chatId], [limit]) passed to [historyIn], in call order — tests
+  /// assert the chat list only re-queries the previews it must
+  /// (chat-list-performance). The list uses `limit: 1`; a chat screen/model
+  /// uses a larger limit, so tests filter on the limit to isolate the list.
+  final List<({int chatId, int limit})> historyInCalls = [];
+
   @override
   Future<List<ChatMessage>> historyIn(int chatId, int limit) async {
+    historyInCalls.add((chatId: chatId, limit: limit));
     final inChat = [
       for (final m in messages)
         // moderation: A blocked user is hidden — a blocked sender's messages are

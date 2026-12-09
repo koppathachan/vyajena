@@ -68,6 +68,23 @@ class _ChatListScreenState extends State<ChatListScreen> {
   /// The preview of each chat's newest message, by chat id.
   Map<int, ChatPreview> _previews = const {};
 
+  /// The `lastMessageAtMs` each cached preview was built for, by chat id —
+  /// present for every chat seen in the last load (including chats with no
+  /// message, which have no [_previews] entry). A reload reuses a chat's cached
+  /// preview when this still matches `lastMessageAtMs`, and re-queries the core
+  /// (`historyIn`) only when it differs, the chat is new, or a `Message` event
+  /// for that chat dropped it — so a send-status flicker, a mute toggle or a
+  /// profile change re-renders without re-reading every chat's newest message.
+  Map<int, int?> _previewAt = const {};
+
+  /// Chats whose cached preview must be re-read on the next load regardless of
+  /// `lastMessageAtMs` — a `Message` event (a new message, or an in-place
+  /// delete tombstone whose timestamp may not move) marks its chat here. It is
+  /// snapshotted and cleared at the start of a load, so a message that arrives
+  /// while a load is in flight is still picked up by the coalesced rerun rather
+  /// than lost when that load rebuilds the cache.
+  Set<int> _dirtyChats = const {};
+
   /// Whether the server offers DMs: New DM is offered only then (app-ui: Create
   /// affordance).
   bool _dms = false;
@@ -88,8 +105,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
         case CoreEvent_ProfileChanged(:final user):
           _names.forget(user);
           _reload();
+        case CoreEvent_Message(:final message):
+          // Only this chat's newest message changed (a new message, or an
+          // in-place delete tombstone): mark it to be re-read; every other
+          // chat's preview stays cached.
+          _dirtyChats = {..._dirtyChats, message.chatId};
+          _reload();
         case CoreEvent_ChatsChanged() ||
-            CoreEvent_Message() ||
             CoreEvent_SendStatus() ||
             CoreEvent_MutePrefsChanged():
           _reload();
@@ -97,7 +119,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
           break;
       }
     });
-    _load();
+    // Through _reload so the first load coalesces with any catch-up event the
+    // engine emits while it runs, rather than racing a second concurrent load.
+    _reload();
   }
 
   @override
@@ -129,6 +153,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
   }
 
   Future<void> _load() async {
+    // Snapshot and clear the dirty set before any await, so a `Message` that
+    // arrives while this load is in flight re-marks its chat for the next load.
+    final dirty = _dirtyChats;
+    _dirtyChats = const {};
     final chats = _arranged(await widget.core.chats());
     final (dms, groups, appMuted) = await (
       widget.core.dmsAvailable(),
@@ -139,30 +167,50 @@ class _ChatListScreenState extends State<ChatListScreen> {
       for (final c in chats)
         if (c.kind case ChatKindInfo_Dm(:final peer)) peer,
     ]);
-    // The newest message of every chat, fetched in parallel.
-    final newest = await Future.wait([
-      for (final c in chats) widget.core.historyIn(c.chatId, 1),
+    // Only re-read the newest message of chats whose preview isn't cached for
+    // the current `lastMessageAtMs` (new chats, a changed newest, or one a
+    // `Message` event dropped); the rest reuse their cached preview.
+    final toFetch = [
+      for (final c in chats)
+        if (dirty.contains(c.chatId) ||
+            !_previewAt.containsKey(c.chatId) ||
+            _previewAt[c.chatId] != c.lastMessageAtMs)
+          c,
+    ];
+    final fetched = await Future.wait([
+      for (final c in toFetch) widget.core.historyIn(c.chatId, 1),
     ]);
+    final newestByChat = <int, ChatMessage?>{
+      for (var i = 0; i < toFetch.length; i++)
+        toFetch[i].chatId: fetched[i].lastOrNull,
+    };
+    // The group senders of the newly fetched messages need their names.
     await _names.load([
-      for (var i = 0; i < chats.length; i++)
-        if (chats[i].kind is! ChatKindInfo_Dm && newest[i].isNotEmpty)
-          newest[i].last.sender,
+      for (final c in toFetch)
+        if (c.kind is! ChatKindInfo_Dm)
+          if (newestByChat[c.chatId] case final m?) m.sender,
     ]);
     final previews = <int, ChatPreview>{};
-    for (var i = 0; i < chats.length; i++) {
-      final message = newest[i].lastOrNull;
-      if (message == null) continue;
-      previews[chats[i].chatId] = previewOf(
-        message,
-        from: chats[i].kind is ChatKindInfo_Dm
-            ? null
-            : _names.short(message.sender),
-      );
+    final previewAt = <int, int?>{};
+    for (final c in chats) {
+      previewAt[c.chatId] = c.lastMessageAtMs;
+      if (newestByChat.containsKey(c.chatId)) {
+        final message = newestByChat[c.chatId];
+        if (message == null) continue;
+        previews[c.chatId] = previewOf(
+          message,
+          from: c.kind is ChatKindInfo_Dm ? null : _names.short(message.sender),
+        );
+      } else {
+        final cached = _previews[c.chatId];
+        if (cached != null) previews[c.chatId] = cached;
+      }
     }
     if (mounted) {
       setState(() {
         _chats = chats;
         _previews = previews;
+        _previewAt = previewAt;
         _dms = dms;
         _groups = groups;
         _appMuted = appMuted;
@@ -650,30 +698,41 @@ class _ChatListScreenState extends State<ChatListScreen> {
           : null,
       // Pull down to retry the connection at once (connect-feedback D2);
       // the core makes it a no-op when already connected.
+      // Rows are built lazily (ListView.builder), so off-screen conversation
+      // rows — and their avatar subscriptions, subtitle timers and animation
+      // controllers — are not constructed until scrolled into view.
       body: RefreshIndicator(
         onRefresh: () => widget.core.reconnectNow(),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            // notification-prefs: Mute the whole app. While it is on, the list
-            // conveys that notifications are globally off (not per row).
-            if (_appMuted)
-              MaterialBanner(
-                key: const Key('app-muted-banner'),
-                leading: const Icon(Icons.notifications_off_outlined),
-                content: const Text(
-                  'All notifications are muted. Turn it off in Profile.',
-                ),
-                actions: const [SizedBox.shrink()],
-              ),
-            // Arcade motion: the rows slide in once, 120ms apart (the first few).
-            for (final (i, chat) in _chats.indexed)
-              ArcadeEntrance(
-                id: 'chat-row-${chat.chatId}',
-                index: i,
-                child: _row(chat),
-              ),
-          ],
+        child: Builder(
+          builder: (context) {
+            // notification-prefs: Mute the whole app. While it is on, a leading
+            // banner conveys that notifications are globally off (not per row).
+            final hasBanner = _appMuted;
+            return ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: (hasBanner ? 1 : 0) + _chats.length,
+              itemBuilder: (context, index) {
+                if (hasBanner && index == 0) {
+                  return MaterialBanner(
+                    key: const Key('app-muted-banner'),
+                    leading: const Icon(Icons.notifications_off_outlined),
+                    content: const Text(
+                      'All notifications are muted. Turn it off in Profile.',
+                    ),
+                    actions: const [SizedBox.shrink()],
+                  );
+                }
+                final i = hasBanner ? index - 1 : index;
+                final chat = _chats[i];
+                // Arcade motion: the rows slide in once, 120ms apart (the first few).
+                return ArcadeEntrance(
+                  id: 'chat-row-${chat.chatId}',
+                  index: i,
+                  child: _row(chat),
+                );
+              },
+            );
+          },
         ),
       ),
     ),
