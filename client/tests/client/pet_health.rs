@@ -32,52 +32,78 @@ fn signals(idle_days: f64, fullness: f32, app_active: bool, sent_mins_ago: Optio
 
 // spec: activity-pet/activity-drives-the-pet-s-state
 #[test]
-fn a_burst_fills_the_bucket_to_its_cap_and_quiet_drains_it() {
+fn a_burst_feeds_once_and_feeds_across_cooldowns_fill_the_bucket() {
+    const COOLDOWN_MS: i64 = 6 * HOUR_MS;
     let mut bucket = Bucket::new(0);
     assert_eq!(bucket.fullness, INITIAL_FULLNESS);
+    // pet-feed-cadence: a burst at one sitting counts as a single feed — the
+    // cooldown throttles it, so active use no longer pins the bucket.
     for _ in 0..8 {
         bucket = bucket.fed(0);
     }
-    assert!(bucket.fullness >= OVERFED_AT, "a burst overfeeds");
-    for _ in 0..8 {
-        bucket = bucket.fed(0);
-    }
-    assert_eq!(bucket.fullness, 1.0, "clamped at the top");
     assert!(
-        (bucket.fullness_at(DAY_MS) - 0.0).abs() < 1e-6,
-        "a quiet day empties it"
+        (bucket.fullness - (INITIAL_FULLNESS + FILL_STEP)).abs() < 1e-6,
+        "a burst is one feed, not many"
     );
+    // Feeds a cooldown apart each add a step (net of the drain between them),
+    // climbing to the top over a couple of days of steady use.
+    let mut t = COOLDOWN_MS;
+    for _ in 0..8 {
+        bucket = bucket.fed(t);
+        t += COOLDOWN_MS;
+    }
+    assert!(bucket.fullness >= OVERFEED_CAP, "steady feeding fills it");
+    // A quiet stretch drains it: the one-day drain empties even a full bucket.
+    let full = bucket.fullness;
+    let quiet_at = bucket.updated_at_ms;
     assert_eq!(
-        bucket.fullness_at(10 * DAY_MS),
+        bucket.fullness_at(quiet_at + 2 * DAY_MS),
         0.0,
-        "clamped at the bottom"
+        "a quiet stretch empties it"
     );
-    // Reading applies the drain: half a day leaves half.
-    assert!((bucket.fullness_at(12 * HOUR_MS) - 0.5).abs() < 1e-3);
+    // Reading applies the drain: half a day leaves half a bucket less.
+    assert!((bucket.fullness_at(quiet_at + 12 * HOUR_MS) - (full - 0.5)).abs() < 1e-3);
 }
 
 // spec: activity-pet/the-pet-can-die-and-be-chosen-again
 #[test]
-fn holding_the_cap_for_the_limit_is_overfeed_death_and_dropping_below_resets_it() {
-    // Sending every hour holds the cap.
-    let mut bucket = Bucket::new(0).fed(0);
-    for _ in 0..16 {
-        bucket = bucket.fed(0);
-    }
-    for hour in 1..=47 {
-        bucket = bucket.fed(hour * HOUR_MS);
-        assert!(!bucket.overfeed_death_due(hour * HOUR_MS), "hour {hour}");
-    }
-    assert!(bucket.overfeed_death_due(48 * HOUR_MS));
-
-    // A pause that lets it fall below the cap starts the clock over.
+fn the_feed_cadence_never_overfeeds_to_death_though_the_mechanic_stays_dormant() {
+    // pet-feed-cadence (owner, 2026-12-08): overfeed-death is retired as a
+    // normal-use outcome. Feeding is capped at ~4/day, so the bucket sawtooths
+    // (peaks after a feed, drains ~0.25 before the next) and never stays at the
+    // 0.95 cap for the 2-day limit — the user cannot overfeed the pet to death.
+    const COOLDOWN_MS: i64 = 6 * HOUR_MS;
     let mut bucket = Bucket::new(0);
-    for _ in 0..17 {
-        bucket = bucket.fed(0);
+    let mut t = 0;
+    for _ in 0..40 {
+        bucket = bucket.fed(t);
+        assert!(
+            !bucket.overfeed_death_due(t),
+            "feeding at the cadence never reaches overfeed death (t={t})"
+        );
+        t += COOLDOWN_MS;
     }
-    bucket = bucket.fed(40 * HOUR_MS); // long quiet: far below the cap now
-    assert!(bucket.fullness < OVERFEED_CAP);
-    assert!(!bucket.overfeed_death_due(40 * HOUR_MS + 47 * HOUR_MS));
+    // The death mechanic itself is kept as a dormant backstop: a bucket somehow
+    // held at the cap past the limit still reports death, and one just short of
+    // the limit does not.
+    let now = 10 * DAY_MS;
+    let limit = i64::try_from(OVERFEED_LIMIT.as_millis()).unwrap();
+    let held = Bucket {
+        fullness: 1.0,
+        updated_at_ms: now,
+        overfed_since_ms: Some(now - limit),
+        last_sent_ms: Some(now),
+        last_fed_ms: Some(now),
+    };
+    assert!(
+        held.overfeed_death_due(now),
+        "the dormant backstop still fires"
+    );
+    let not_yet = Bucket {
+        overfed_since_ms: Some(now - limit + 1),
+        ..held
+    };
+    assert!(!not_yet.overfeed_death_due(now));
 }
 
 // --- the state mapping ---
@@ -354,9 +380,14 @@ async fn sending_feeds_the_pet_and_it_is_happy_while_the_app_is_active() {
     ));
 }
 
-// spec: activity-pet/the-pet-can-die-and-be-chosen-again
+// spec: activity-pet/activity-drives-the-pet-s-state
+// pet-feed-cadence (owner, 2026-12-08): overfeed-death is retired as a
+// normal-use outcome — the feed cadence (~4/day) holds fullness off the
+// overfeed-death threshold, so relentless sending feeds the pet but never
+// overfeeds it to death. (Death by inactivity is covered by the starvation
+// test below; a fresh pet being born healthy is covered there too.)
 #[tokio::test(flavor = "multi_thread")]
-async fn overfeeding_kills_the_pet_without_removing_alice_and_she_picks_again() {
+async fn relentless_sending_feeds_the_pet_but_never_overfeeds_it_to_death() {
     let server = TestServer::start().await;
     let admin = device::admin_with_group(&server).await;
     let alice = device::member_of_group(&admin, "alice").await;
@@ -364,38 +395,24 @@ async fn overfeeding_kills_the_pet_without_removing_alice_and_she_picks_again() 
         .client
         .pick_pet(PetSpecies::Raccoon, "Pip")
         .check("pick");
-    // Flood, then keep sending every hour so the bucket stays at its cap.
+    // A flood at one sitting is a single feed: the pet is fed, not overfed.
     for _ in 0..8 {
         alice.client.send_text("a").check("send");
     }
-    assert!(matches!(
-        state(&alice),
-        PetState::Alive {
-            animation: PetAnimation::Overfed,
-            ..
-        }
-    ));
-    for _ in 0..49 {
-        alice.clock.advance(Duration::from_secs(3600));
+    assert!(matches!(state(&alice), PetState::Alive { .. }));
+    // Three days of relentless sending at the max cadence — well past the
+    // two-day overfeed limit — still never kills the pet.
+    for _ in 0..(4 * 3) {
+        alice.clock.advance(Duration::from_secs(6 * 3600));
         alice.client.send_text("a").check("send");
-    }
-    match state(&alice) {
-        PetState::Dead { cause, name, .. } => {
-            assert_eq!((cause, name.as_str()), (DeathCause::Overfeeding, "Pip"));
-        }
-        other => panic!("{other:?}"),
+        assert!(
+            matches!(state(&alice), PetState::Alive { .. }),
+            "the cadence never overfeeds the pet to death"
+        );
     }
     // She is still a member: no removal.
     admin.wait_members(&[member(&admin), member(&alice)]).await;
-    // The choice reopens and a new pet is born healthy.
-    alice
-        .client
-        .pick_pet(PetSpecies::Canary, "Tweety")
-        .check("pick again");
-    assert!(matches!(
-        state(&alice),
-        PetState::Alive { ref name, fullness, .. } if name == "Tweety" && fullness < 0.7
-    ));
+    let _ = wait_accepted;
 }
 
 // spec: activity-pet/the-pet-can-die-and-be-chosen-again

@@ -10,9 +10,17 @@ use std::time::Duration;
 use crate::DAY;
 use crate::group_membership::INACTIVITY_TIMEOUT;
 
-/// How much one sent message fills the leaky bucket (fullness is 0..=1):
-/// about 13 messages in a burst fill an empty bucket.
-pub const FILL_STEP: f32 = 0.08;
+/// How much one feed fills the leaky bucket (fullness is 0..=1). Feeding is
+/// throttled to one feed per [`FEED_COOLDOWN`] (a burst of messages counts
+/// once), so at most ~4 feeds a day. At 0.30 a day of full use adds ~1.2
+/// against the 1-day drain of 1.0, so steady daily use keeps the pet healthy
+/// and only relentless use over several days slowly overfeeds it.
+pub const FILL_STEP: f32 = 0.30;
+
+/// The least time between two feeds: a message feeds the bucket only when this
+/// long has passed since the last feed, so an active user cannot pin the bucket
+/// at its cap with a burst. ~4 feeds a day.
+pub const FEED_COOLDOWN: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// How long a full bucket takes to drain to empty with nothing sent.
 pub const DRAIN_PERIOD: Duration = Duration::from_secs(DAY);

@@ -6,9 +6,9 @@
 use std::time::{Duration, SystemTime};
 
 use protocol::activity_pet::{
-    DRAIN_PERIOD, FILL_STEP, HAPPY_WINDOW, HUNGRY_BELOW, IDLE_CRITICAL_AFTER, IDLE_HUNGRY_AFTER,
-    IDLE_WEAK_AFTER, INITIAL_FULLNESS, MAX_PET_NAME_CHARS, OVERFED_AT, OVERFEED_CAP,
-    OVERFEED_LIMIT,
+    DRAIN_PERIOD, FEED_COOLDOWN, FILL_STEP, HAPPY_WINDOW, HUNGRY_BELOW, IDLE_CRITICAL_AFTER,
+    IDLE_HUNGRY_AFTER, IDLE_WEAK_AFTER, INITIAL_FULLNESS, MAX_PET_NAME_CHARS, OVERFED_AT,
+    OVERFEED_CAP, OVERFEED_LIMIT,
 };
 
 use super::{PetAnimation, PetSpecies};
@@ -104,8 +104,12 @@ pub struct Bucket {
     pub updated_at_ms: i64,
     /// Since when fullness has stayed at or above the overfeed cap.
     pub overfed_since_ms: Option<i64>,
-    /// When the user last sent a message.
+    /// When the user last sent a message (drives the Happy window; updated on
+    /// every send).
     pub last_sent_ms: Option<i64>,
+    /// When the bucket was last fed (raised by [`FILL_STEP`]); gates the feed
+    /// cooldown. `None` until the first feed.
+    pub last_fed_ms: Option<i64>,
 }
 
 impl Bucket {
@@ -116,6 +120,7 @@ impl Bucket {
             updated_at_ms: now_ms,
             overfed_since_ms: None,
             last_sent_ms: None,
+            last_fed_ms: None,
         }
     }
 
@@ -131,9 +136,19 @@ impl Bucket {
         self.step(now_ms, 0.0, false)
     }
 
-    /// The bucket after the user sent a message at `now_ms`.
+    /// The bucket after the user sent a message at `now_ms`. The send always
+    /// updates `last_sent_ms` (the Happy window), but it raises fullness by
+    /// [`FILL_STEP`] only when at least [`FEED_COOLDOWN`] has passed since the
+    /// last feed — so a burst of messages feeds the bucket once, not once each.
     pub fn fed(&self, now_ms: i64) -> Self {
-        self.step(now_ms, FILL_STEP, true)
+        let now_ms = now_ms.max(self.updated_at_ms);
+        let cooldown = i64::try_from(FEED_COOLDOWN.as_millis()).unwrap_or(i64::MAX);
+        let due = self.last_fed_ms.is_none_or(|at| now_ms - at >= cooldown);
+        let mut next = self.step(now_ms, if due { FILL_STEP } else { 0.0 }, true);
+        if due {
+            next.last_fed_ms = Some(now_ms);
+        }
+        next
     }
 
     fn step(&self, now_ms: i64, fill: f32, sent: bool) -> Self {
@@ -159,6 +174,7 @@ impl Bucket {
             } else {
                 self.last_sent_ms
             },
+            last_fed_ms: self.last_fed_ms,
         }
     }
 

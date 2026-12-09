@@ -25,7 +25,7 @@ impl Store {
         self.ensure_pet_state(now_ms)?;
         Ok(self.db.with(|conn| {
             conn.query_row(
-                "SELECT fullness, updated_at, overfed_since, last_sent_at
+                "SELECT fullness, updated_at, overfed_since, last_sent_at, last_fed_at
                  FROM pet_state WHERE id = 1",
                 [],
                 |row| {
@@ -34,6 +34,7 @@ impl Store {
                         updated_at_ms: row.get(1)?,
                         overfed_since_ms: row.get(2)?,
                         last_sent_ms: row.get(3)?,
+                        last_fed_ms: row.get(4)?,
                     })
                 },
             )
@@ -46,12 +47,13 @@ impl Store {
         self.db.with(|conn| {
             conn.execute(
                 "UPDATE pet_state SET fullness = ?1, updated_at = ?2,
-                        overfed_since = ?3, last_sent_at = ?4 WHERE id = 1",
+                        overfed_since = ?3, last_sent_at = ?4, last_fed_at = ?5 WHERE id = 1",
                 params![
                     f64::from(bucket.fullness),
                     bucket.updated_at_ms,
                     bucket.overfed_since_ms,
-                    bucket.last_sent_ms
+                    bucket.last_sent_ms,
+                    bucket.last_fed_ms
                 ],
             )
         })?;
