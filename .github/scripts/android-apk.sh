@@ -72,13 +72,13 @@ unset VYAJENA_UPLOAD_STORE_PASSWORD VYAJENA_UPLOAD_KEY_PASSWORD
 # Signed by the distribution key, and only that key.
 apksigner="$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -1)"
 [ -n "$apksigner" ] || { echo "android-apk.sh: apksigner not found (ANDROID_HOME/build-tools)" >&2; exit 1; }
-certs="$("$apksigner" verify --print-certs "$apk")"
-signer="$(printf '%s\n' "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest:[[:space:]]*//p' | head -1 | tr -d ':[:space:]' | tr 'A-F' 'a-f')"
+signers="$("$apksigner" verify --print-certs "$apk" | "$repo/.github/scripts/apk-signers.sh")"
 want="$(printf '%s' "$expected" | tr -d ':[:space:]' | tr 'A-F' 'a-f')"
+[ "$(printf '%s' "$signers" | grep -c .)" -le 1 ] ||
+  { echo "android-apk.sh: APK has more than one signer" >&2; exit 1; }
+signer="$signers"
 [ -n "$signer" ] && [ "$signer" = "$want" ] ||
   { echo "android-apk.sh: APK signer ${signer:-none} is not the distribution key $want" >&2; exit 1; }
-[ "$(printf '%s\n' "$certs" | grep -c '^Signer #')" -eq 1 ] ||
-  { echo "android-apk.sh: APK has more than one signer" >&2; exit 1; }
 
 # A universal APK: the Rust core for every ABI Play serves.
 entries="$(unzip -Z1 "$apk")"
