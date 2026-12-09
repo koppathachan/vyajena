@@ -2,7 +2,7 @@
 
 ### Requirement: Arcade motion
 Motion SHALL use stepped curves only. Hover and press SHALL take 200ms in 10
-steps; an entrance slide 800ms in 10 steps with a 120ms stagger; a float one
+steps; an entrance slide 800ms in 10 steps with a 60ms stagger; a float one
 3s loop of at most 8 frames, each a whole number of pixels high (a sprite's
 jump, never a glide). The Profile avatar, the chat list's row icons and the
 Contacts tab's icons float, each from its own point in the loop. The message list SHALL have no entrance or hover motion. Text scale SHALL
@@ -11,12 +11,12 @@ animation or transition of its own.
 
 #### Scenario: Chat list and screens slide in once
 - **WHEN** the chat list or the Profile, Contacts or join screen first appears
-- **THEN** its rows slide up into place in 10 steps, 120ms apart, and a row does not
+- **THEN** its rows slide up into place in 10 steps, 60ms apart, and a row does not
   slide in again when it is scrolled back or the list reloads
 
 #### Scenario: The chat list's first screen slides in evenly
 - **WHEN** the chat list first appears with more rows on screen than six
-- **THEN** every row on that screen starts its slide 120ms after the row above it,
+- **THEN** every row on that screen starts its slide 60ms after the row above it,
   down to the last one, rather than the later rows starting together; a row first
   scrolled into view afterwards slides in without waiting
 

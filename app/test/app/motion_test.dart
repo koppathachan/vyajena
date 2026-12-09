@@ -51,7 +51,7 @@ void main() {
   });
 
   // spec: app-ui/arcade-motion
-  testWidgets('every row on the chat list\'s first screen slides in 120ms after '
+  testWidgets('every row on the chat list\'s first screen slides in 60ms after '
       'the one above it, down to the last', (tester) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     final core = aliceInGroup()
@@ -90,7 +90,7 @@ void main() {
     for (var i = 1; i < onScreen.length; i++) {
       expect(
         onScreen[i] - onScreen[i - 1],
-        inInclusiveRange(100, 140),
+        inInclusiveRange(40, 80),
         reason: 'row ${i + 1} vs row $i: $onScreen',
       );
     }

@@ -15,9 +15,9 @@ class Steps extends Curve {
 const hoverDuration = Duration(milliseconds: 200);
 const hoverCurve = Steps(10);
 
-/// Entrance slide: 800ms in 10 steps, 120ms between siblings.
+/// Entrance slide: 800ms in 10 steps, 60ms between siblings.
 const entranceDuration = Duration(milliseconds: 800);
-const entranceStagger = Duration(milliseconds: 120);
+const entranceStagger = Duration(milliseconds: 60);
 const entranceCurve = Steps(10);
 
 /// Float: one 3s loop of whole-pixel frames (motion.dart, floatFrames).

@@ -39,9 +39,11 @@ and the entrance stagger bunches its last rows. Three causes, all measured:
 - **Concurrent list load (app).** `ChatListScreen._load` reads the flags, the DM
   peers' names and the previews at the same time, now that the core can serve
   them in parallel.
-- **Even stagger (app).** Every row on the Chats list's first screen slides in
-  120 ms after the one above it, with no cap; a row first built later (scrolled
-  into view) enters without a delay. Other screens keep their cap of six.
+- **Even, quicker stagger (app).** Every row on the Chats list's first screen
+  slides in 60 ms after the one above it, with no cap; a row first built later
+  (scrolled into view) enters without a delay. Other screens keep their cap of
+  six. The stagger drops from 120 ms to 60 ms everywhere (owner, 2026-12-09:
+  "a bit slow"), so a full first screen lands in about the time six rows took.
 
 No wire, proto, bridge-API or server change.
 

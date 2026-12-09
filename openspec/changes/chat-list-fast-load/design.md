@@ -71,9 +71,14 @@ more than it saves.
 `ArcadeEntrance` gains `maxIndex` (default 6, today's cap; null for none). The
 Chats list marks the frame that first builds rows as its first screen
 (`_firstScreen`, cleared in a post-frame callback). Rows built in that frame
-pass their index with no cap, so the delays run 0, 120, 240 … to the last
-visible row; rows built later pass index 0. This matches the spec's "120ms
-apart" — the cap of six was never specified.
+pass their index with no cap, so the delays run 0, 60, 120 … to the last
+visible row; rows built later pass index 0. The cap of six was never
+specified.
+
+The stagger itself drops from 120ms to 60ms (owner, after trying the even
+stagger on the phone: "a bit slow"). It is one constant (`entranceStagger`),
+so the Profile, Contacts and join screens get the quicker step too; the spec's
+Arcade motion requirement changes from 120ms to 60ms.
 
 ## Risks
 

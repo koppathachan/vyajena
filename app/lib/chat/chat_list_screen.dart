@@ -135,7 +135,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   /// Whether rows built now belong to the list's first screen (app-ui: Arcade
   /// motion). Null until the list first has rows; true for the frame that
-  /// builds them, so every row on that screen slides in evenly 120ms after the
+  /// builds them, so every row on that screen slides in evenly 60ms after the
   /// one above it, with no cap; false after, so a row first built later (scrolled
   /// into view) slides in without waiting behind rows that already landed.
   bool? _firstScreen;
@@ -746,7 +746,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 final i = hasBanner ? index - 1 : index;
                 final chat = _chats[i];
                 // Arcade motion: the first screen's rows slide in once, evenly
-                // 120ms apart down to the last one (no cap, so the end does not
+                // 60ms apart down to the last one (no cap, so the end does not
                 // bunch up); a row first built later enters without a delay.
                 return ArcadeEntrance(
                   id: 'chat-row-${chat.chatId}',

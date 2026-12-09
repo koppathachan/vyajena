@@ -17,7 +17,7 @@ final Set<Object> _entered = <Object>{};
 void resetArcadeEntrances() => _entered.clear();
 
 /// Slides [child] up into place once, when first shown: 800ms in 10 steps,
-/// after [index] times 120ms (capped at [maxIndex] siblings, six by default; a
+/// after [index] times 60ms (capped at [maxIndex] siblings, six by default; a
 /// list that staggers its whole first screen evenly passes no cap). With an
 /// [id] it slides in only the first time that id is shown in this run.
 class ArcadeEntrance extends StatefulWidget {

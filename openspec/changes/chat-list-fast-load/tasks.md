@@ -37,7 +37,7 @@
       the Chats list's first screen staggers every row with no cap, later rows
       enter without delay.
 - [x] 3.3 Test `app/test/app/motion_test.dart` (`// spec: app-ui/arcade-motion`):
-      every first-screen row starts 120ms after the one above it.
+      every first-screen row starts 60ms after the one above it.
 
 ## 4. Checks
 
