@@ -26,7 +26,10 @@ class UserNames {
 
   /// Fetches the names of [users] not cached yet. The uncached users are
   /// fetched concurrently, not one at a time, so a list with many users loads
-  /// in one round instead of 2×N serial bridge calls.
+  /// in one round instead of 2×N serial bridge calls. Each user's fetch is
+  /// caught on its own, so one flaky profile fetch leaves only that user
+  /// uncached (retried on the next load) instead of discarding every name
+  /// fetched this round and throwing out of a fire-and-forget reload.
   Future<void> load(Iterable<UserRef> users) async {
     // The uncached users, de-duplicated by key (keeping the first UserRef).
     final pending = <String, UserRef>{};
@@ -38,12 +41,26 @@ class UserNames {
     if (pending.isEmpty) return;
     final entries = pending.entries.toList();
     final fetched = await Future.wait([
-      for (final e in entries) (core.displayName(e.value), core.profile(e.value)).wait,
+      for (final e in entries)
+        () async {
+          try {
+            return await (
+              core.displayName(e.value),
+              core.profile(e.value),
+            ).wait;
+          } on Object {
+            // This user's fetch failed: leave it uncached so a later load
+            // tries again, without voiding the rest of this batch.
+            return null;
+          }
+        }(),
     ]);
     for (var i = 0; i < entries.length; i++) {
+      final result = fetched[i];
+      if (result == null) continue;
       final key = entries[i].key;
       final user = entries[i].value;
-      final (name, profile) = fetched[i];
+      final (name, profile) = result;
       _names[key] = name;
       final display = profile.displayName?.trim();
       final about = profile.about?.trim();
