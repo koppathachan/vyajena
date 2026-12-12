@@ -1,0 +1,14 @@
+# Written by `agent-tools standards`. Do not edit.
+version = "0.1.0"
+
+[bundles.rust.files]
+".claude/agents/rust-dev.md" = "a253816eb445df512b58d93285207509f88b45cf7838535fb4ed802650b1e312"
+".claude/rules/stds-rust/errors.md" = "35716a1521ec34fb7daa13eaa43a7847f128e930bf2c23a758efc1116915fbab"
+".claude/rules/stds-rust/logging.md" = "c94c11a3e37a2226b96f158d7b9b5732b7b751b967d3c8c80c02c9b1b04e5140"
+".claude/rules/stds-rust/testing.md" = "b0c020138b89db9fbcaa48ffe9aca2baf541a868a842a77515f3d49416fdfd51"
+".claude/rules/stds-rust/workspace.md" = "64ca7640a6438cfdd5225db9c0b86203c1945d1eb0e27655a8c7a8d36babaa61"
+".claude/skills/stds-rust/SKILL.md" = "81c23fe2189e0a8c5277bc94de5c624d7ec3e7373409f4e6b2af31b650e189aa"
+".claude/skills/stds-rust/build-ci.md" = "8918d76e3b708ff47f2af4153b802da5550c9307b64afcb5dfc13a830e462e0a"
+".claude/skills/stds-rust/layout.md" = "755e4a2315ff1bce8716059e1be7eb938b47fc3a6f2b6bc41492dd04cc9bd0bc"
+".claude/skills/stds-rust/templates.md" = "72fe0a7b8133706b900ccb8ebd6463075c91c2a3dd79d0ef706b55f66b5cc53a"
+".claude/skills/stds-rust/testing.md" = "9fcbb4382d441d29d4165f4e70712aa7edd7a91f440532b6587816892d69dceb"
