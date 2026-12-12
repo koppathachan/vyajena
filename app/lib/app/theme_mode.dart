@@ -11,6 +11,24 @@ import 'arcade/app_theme.dart';
 bool soundsEffectivelyOn({required bool on, required AppTheme theme}) =>
     on && theme == AppTheme.arcade;
 
+/// arcade-sounds: whether the notification sound should play now, read from the
+/// phone's store. The notification path (foreground and the headless Android
+/// wake, which has no live controller) reaches the preference only this way, so
+/// `shared_preferences` stays confined to this file (see the view-only
+/// allowlist in test/app/goes_through_core_test.dart). Defaults on.
+Future<bool> notificationSoundOn([
+  ThemeModeStore store = const DeviceThemeModeStore(),
+]) async {
+  try {
+    return soundsEffectivelyOn(
+      on: await store.loadSounds(),
+      theme: await store.loadTheme(),
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
 /// Keeps the appearance, theme and sound choices between runs.
 abstract class ThemeModeStore {
   const ThemeModeStore();

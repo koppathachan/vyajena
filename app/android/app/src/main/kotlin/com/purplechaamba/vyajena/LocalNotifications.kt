@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -25,6 +27,14 @@ import androidx.core.content.ContextCompat
  */
 object LocalNotifications {
     const val CHANNEL = "messages"
+
+    /**
+     * arcade-sounds: a second message channel carrying the arcade receive sound.
+     * A channel's sound is immutable after creation, so the custom sound needs
+     * its own channel; the toggle picks between this and [CHANNEL] (the default
+     * sound, used when sounds are off or on the Calm theme) per notification.
+     */
+    const val CHANNEL_ARCADE = "messages_arcade"
     private const val GROUP = "vyajena-messages"
     private const val PENDING_ID = 0
     private const val SUMMARY_ID = 1
@@ -48,6 +58,24 @@ object LocalNotifications {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Messages", NotificationManager.IMPORTANCE_HIGH),
+        )
+        // arcade-sounds: the sound-bearing channel. Same importance/visibility as
+        // the default one, with the bundled receive sound set at creation (the
+        // only time a channel's sound can be set).
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ARCADE,
+                "Messages (arcade sound)",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                setSound(
+                    Uri.parse("android.resource://${context.packageName}/raw/arcade_recv"),
+                    AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .build(),
+                )
+            },
         )
     }
 
@@ -85,8 +113,13 @@ object LocalNotifications {
     }
 
     /** What every notification of the app shares: the glyph, the brand, the tap. */
-    private fun styled(context: Context, text: String, tap: PendingIntent) =
-        NotificationCompat.Builder(context, CHANNEL)
+    private fun styled(
+        context: Context,
+        text: String,
+        tap: PendingIntent,
+        channel: String = CHANNEL,
+    ) =
+        NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(BRAND)
             .setLargeIcon(appIcon(context))
@@ -95,8 +128,12 @@ object LocalNotifications {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
 
-    private fun base(context: Context, text: String, tap: PendingIntent) =
-        styled(context, text, tap).setGroup(GROUP)
+    private fun base(
+        context: Context,
+        text: String,
+        tap: PendingIntent,
+        channel: String = CHANNEL,
+    ) = styled(context, text, tap, channel).setGroup(GROUP)
 
     /**
      * Shows [PENDING_TEXT] at once for a wake while the app is not in front; it
@@ -138,10 +175,19 @@ object LocalNotifications {
      * was showing (it already alerted for this wake). Does nothing without
      * notification permission.
      */
-    fun show(context: Context, lines: List<Line>, combined: String, singleChat: Int?) {
+    fun show(
+        context: Context,
+        lines: List<Line>,
+        combined: String,
+        singleChat: Int?,
+        sound: Boolean = false,
+    ) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (!manager.areNotificationsEnabled()) return
         ensureChannel(context)
+        // arcade-sounds: the sound-bearing channel when sounds are effectively
+        // on, else the default channel.
+        val channel = if (sound) CHANNEL_ARCADE else CHANNEL
         val ours = manager.activeNotifications.filter { it.packageName == context.packageName }
         // FCM's own notifications use id 0 with a tag; the pending one has none.
         val quiet = ours.any { it.id == PENDING_ID && it.tag == null }
@@ -153,14 +199,14 @@ object LocalNotifications {
             val id = idOf(line.key)
             manager.notify(
                 id,
-                base(context, line.text, opening(context, line.chatId, id))
+                base(context, line.text, opening(context, line.chatId, id), channel)
                     .setSilent(quiet)
                     .build(),
             )
         }
         manager.notify(
             SUMMARY_ID,
-            base(context, combined, opening(context, singleChat, SUMMARY_ID))
+            base(context, combined, opening(context, singleChat, SUMMARY_ID), channel)
                 .setGroupSummary(true)
                 .setSilent(quiet)
                 .build(),

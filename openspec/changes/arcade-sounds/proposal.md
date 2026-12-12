@@ -18,11 +18,12 @@ path, since `just_audio`/`audio_session` are already dependencies.
   existing theme choice; never synced, never content.
 - Both sounds **respect the OS silent/ringer switch** (no blip over a muted
   phone).
-- **BREAKING (Android, user-visible):** the custom notification sound requires a
-  **new notification channel id** — channel sound is immutable after creation —
-  so existing installs get a new "Messages" channel in system settings and the
-  old one is deleted. Must ship before the notification sound goes live; no
-  iOS-only asymmetry (owner, 2026-12-13).
+- **Android, user-visible:** the custom notification sound requires a **second
+  notification channel** — channel sound is immutable after creation — so
+  existing installs gain a new "Messages (arcade sound)" channel in system
+  settings alongside the default one; the toggle picks between them per
+  notification. Must ship before the notification sound goes live; no iOS-only
+  asymmetry (owner, 2026-12-13).
 - Ship the sound assets as **CC0**: send = freesound CC0 "Arcade Gameboy
   4_Dungeon Gamer" (id `862348`); receive = `recv_pingping`, self-generated at
   the send's measured fundamental (~135 Hz / C#3).

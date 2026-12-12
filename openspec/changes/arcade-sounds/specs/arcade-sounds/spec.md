@@ -70,18 +70,25 @@ for notification audio.
 - **WHEN** the device is in silent/muted mode and Alice sends a message
 - **THEN** no send blip is heard
 
-### Requirement: Android custom-sound channel migration
+### Requirement: Android custom-sound channel
 
-Delivering the custom notification sound on Android MUST create a new
-notification channel carrying the sound (channel sound being immutable after
-creation) and MUST migrate message notifications to it, deleting the superseded
-channel, while preserving the prior channel's importance and visibility.
+Delivering the custom notification sound on Android MUST create a second message
+channel carrying the arcade sound (channel sound being immutable after
+creation), with the same importance and visibility as the default channel, and
+MUST post each message notification to the sound channel when sounds are
+effectively on and to the default channel otherwise.
 
-#### Scenario: Upgrade migrates to the sound-bearing channel
+#### Scenario: Upgrade adds the sound-bearing channel
 
 - **WHEN** an existing install upgrades to the version with the custom sound
-- **THEN** a new message-notification channel with the arcade sound is created,
-  new notifications post to it, and the old channel is removed
+- **THEN** a second message-notification channel carrying the arcade sound is
+  created alongside the existing default channel
+
+#### Scenario: The toggle picks the channel per notification
+
+- **WHEN** a message notification is posted with sounds effectively on
+- **THEN** it posts to the arcade-sound channel, and otherwise to the default
+  channel
 
 ### Requirement: Sound assets are CC0 or self-generated
 

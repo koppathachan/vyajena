@@ -7,8 +7,11 @@ import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/theme_mode.dart';
 import 'package:vyajena/chat/send_sound.dart';
 
+import 'package:vyajena/push/notification_service.dart';
+
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
+import '../support/fake_push.dart';
 
 /// A send sound that counts plays instead of touching the audio stack.
 class FakeSendSound implements SendSound {
@@ -105,6 +108,28 @@ void main() {
       await _sendText(tester, 'calm');
       expect(sound.plays, 0);
       expect(find.text('calm'), findsOneWidget);
+    });
+  });
+
+  // spec: arcade-sounds/incoming-message-notification-sound
+  group('notification sound flag', () {
+    test('the gate result rides the posted notification and snapshot', () async {
+      final push = FakePush();
+      final on = NotificationService(
+        core: FakeCoreService(),
+        api: push,
+        soundEnabled: () async => true,
+      );
+      await on.refreshSnapshot();
+      expect(push.snapshotSound, [true]);
+
+      final off = NotificationService(
+        core: FakeCoreService(),
+        api: push,
+        soundEnabled: () async => false,
+      );
+      await off.refreshSnapshot();
+      expect(push.snapshotSound, [true, false]);
     });
   });
 }

@@ -71,10 +71,14 @@ the video/voice sessions. The gate (toggle AND Arcade theme) is applied by the
   do not control a custom sound there without shipping it in the payload; not
   worth it for the transient "New message" that the enriched notification
   immediately replaces).
-- Android: create a new channel id `messages_arcade` with the sound set at
-  creation (`res/raw/arcade_recv.ogg`, `AudioAttributes` USAGE_NOTIFICATION),
-  post all message notifications there, and **delete** the old `messages`
-  channel on upgrade. Document the user-visible new entry in system settings.
+- Android: keep the existing `messages` channel (default sound, the off/Calm
+  path) and **add** a second channel `messages_arcade` with the sound set at
+  creation (`res/raw/arcade_recv`, `AudioAttributes` USAGE_NOTIFICATION), copying
+  the default channel's importance/visibility. Each notification posts to the
+  sound channel when sounds are effectively on, else the default channel. Two
+  channels (not a delete-and-replace) because the toggle needs both a sound and a
+  no-sound path, and a channel's sound is immutable after creation. Users see the
+  new "Messages (arcade sound)" entry in system settings.
 
 **D6 — Silent/ringer respect.** Send uses the ambient `audio_session` category
 (muted → silent). Receive inherits the notification channel / iOS notification

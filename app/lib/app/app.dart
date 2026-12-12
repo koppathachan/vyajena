@@ -129,6 +129,9 @@ class _VyajenaAppState extends State<VyajenaApp> {
         api: api,
         onOpen: _open,
         storeReadable: widget.background?.protectedDataAvailable,
+        // arcade-sounds: the live toggle + theme in the foreground; the headless
+        // wake uses the default that reads the phone's store.
+        soundEnabled: () async => _theme.soundsEffective,
       )..start();
     }
     _shareIntake.start();
