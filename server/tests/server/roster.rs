@@ -13,9 +13,11 @@ use crate::support::clients::{TestDevice, TestUser};
 use crate::support::harness::authed;
 use crate::support::messaging::{GROUP_ID, World, offline, wait_offline, world};
 use crate::support::pb;
+use crate::support::server_external_sender;
 use server::membership::roster;
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
+const DM_ID: &[u8] = b"alice-and-bob-dm";
 
 /// Presents `device`'s per-group `member_ref` (derived from `user`'s identity
 /// secret, signed under the device auth key).
@@ -185,6 +187,61 @@ async fn the_reconciler_reports_a_missing_member_and_commits_nothing() {
     // the leaf we deleted by hand.
     assert_eq!(roster_entry(&w, &w.alice).await, Some(None));
     assert_eq!(tree_size(&w).await, before - 1);
+}
+
+// spec: group-roster/roster-of-record
+#[tokio::test]
+async fn opening_a_dm_records_the_callers_ref_at_open_time() {
+    let mut w = world().await;
+    w.laptop.upload_dm_key_packages(&w.conn, 10).await;
+    let server = server_external_sender(&w.conn).await;
+    let mut request = w.laptop.create_dm(
+        DM_ID,
+        &server,
+        ("alice@chat", "bob@chat"),
+        w.bob.pb_user_id(),
+    );
+    // Alice's laptop carries its own ref for the DM.
+    let reference = protocol::group_roster::member_ref(&w.alice.identity.to_bytes(), DM_ID);
+    request.member_ref_proof = Some(pb::MemberRefProof {
+        member_ref: reference.to_vec(),
+        group_id: DM_ID.to_vec(),
+        signature: protocol::group_roster::sign_member_ref_proof(&w.laptop.auth, &reference, DM_ID)
+            .to_vec(),
+    });
+    w.conn
+        .dms()
+        .create_dm(authed(w.laptop.token(), request))
+        .await
+        .check("CreateDm");
+
+    // The roster of record holds the caller's DM ref, active, with no second
+    // round-trip.
+    let needle = reference.to_vec();
+    let removed = w
+        .server
+        .query(move |db| {
+            db.query_row(
+                "SELECT removed_at FROM group_membership WHERE group_id = ?1 AND member_ref = ?2",
+                params![DM_ID, needle],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()
+        })
+        .await;
+    assert_eq!(removed, Some(None));
+    // alice@chat sorts first, so the ref lands in member_ref_a.
+    let slot_a = w
+        .server
+        .query(|db| {
+            db.query_row(
+                "SELECT member_ref_a FROM mls_groups WHERE group_id = ?1",
+                params![DM_ID],
+                |row| row.get::<_, Option<Vec<u8>>>(0),
+            )
+        })
+        .await;
+    assert_eq!(slot_a, Some(reference.to_vec()));
 }
 
 // spec: group-roster/reconciler-surfaces-drift

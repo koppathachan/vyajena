@@ -1542,14 +1542,24 @@ impl Engine {
         let group_info = group
             .export_group_info(self.store().mls().crypto(), &signer, false)
             .map_err(|e| crate::mls::MlsError::new("exporting the GroupInfo", e))?;
+        let group_id = group.group_id().as_slice().to_vec();
+        // group-roster: Pseudonymous member reference (change `roster-of-record`).
+        // Carry our own ref so the DM's roster entry is recorded at open time
+        // (design D7). Only the device holding the identity key derives it
+        // (Option A); a linked device omits it and presents later.
+        let member_ref_proof = self.identity.as_ref().map(|identity| {
+            let reference = protocol::group_roster::member_ref(&identity.to_bytes(), &group_id);
+            crate::membership::member_ref_proof(self.keys.auth(), &reference, &group_id)
+        });
         let request = pb::CreateDmRequest {
             peer: Some(peer.to_pb()),
-            group_id: group.group_id().as_slice().to_vec(),
+            group_id,
             group_info: mls_group::wire(&group_info)?,
             ratchet_tree: group
                 .export_ratchet_tree()
                 .tls_serialize_detached()
                 .map_err(|e| crate::mls::MlsError::new("serializing the ratchet tree", e))?,
+            member_ref_proof,
         };
         let answer = session
             .conn()

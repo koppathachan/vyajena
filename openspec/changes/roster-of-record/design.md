@@ -190,7 +190,14 @@ plain join raises no remove-prompt.
 - **Client core.** `protocol::group_roster` holds the shared derivation + proof;
   `client::membership::member_ref_proof` builds the proof; the engine's
   `present_member_ref` derives (first device only, per Option A) and calls the RPC. It is
-  wired best-effort into the main-group join (`on_welcome`); named-group and DM
-  presentation, and the Option A own-device distribution to linked devices, land with the
-  later sub-commits. Not presenting is safe: the reconciler treats an unpresented leaf as
-  pending, never as drift.
+  wired best-effort into the main-group join (`on_welcome`). Not presenting is safe: the
+  reconciler treats an unpresented leaf as pending, never as drift.
+- **DM by ref (sub-commit `roster: DM by ref`).** `CreateDmRequest` carries an optional
+  `member_ref_proof`; the server verifies it against the caller's certificate and records
+  the caller's DM ref in the roster at open time (D7), with no extra round-trip. Migration
+  `0016` adds nullable `member_ref_a`/`member_ref_b` to `mls_groups` beside the
+  transitional `dm_user_a`/`dm_user_b` (D5); the caller's ref fills the slot of its side of
+  the pair. `MemberRefProof` moved from `keys.proto` to `membership.proto` so both the
+  `Keys.PresentMemberRef` RPC and `CreateDm` share it. Named-group presentation and the
+  Option A own-device distribution to linked devices still land with the app-screen
+  sub-commit.

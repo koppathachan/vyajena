@@ -8,6 +8,7 @@ syntax = "proto3";
 package vyajena.v1;
 
 import "vyajena/v1/common.proto";
+import "vyajena/v1/membership.proto";
 
 // buf:lint:ignore SERVICE_SUFFIX
 // Service name as used in the specs and design D11.
@@ -285,17 +286,6 @@ enum ReaddOutcome {
   READD_OUTCOME_ALREADY_WAITING = 4;
   // The device asked too often in the last 24 hours. Nothing changed.
   READD_OUTCOME_LIMIT_REACHED = 5;
-}
-
-// group-roster: Pseudonymous member reference. A device's per-group pseudonym
-// and a signature binding it to the device. `member_ref` is 16 bytes
-// (`HMAC(user identity secret, group_id)` truncated); `signature` is over
-// `member_ref || group_id` under the device's auth key (device-identity:
-// Per-group member pseudonym).
-message MemberRefProof {
-  bytes member_ref = 1;
-  bytes group_id = 2;
-  bytes signature = 3;
 }
 
 message PresentMemberRefRequest {
