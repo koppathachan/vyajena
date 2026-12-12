@@ -102,6 +102,16 @@ class _PetCardState extends State<PetCard> {
           style: text.titleMedium,
           textAlign: TextAlign.center,
         ),
+        // The name sits where the user's avatar used to be, so mark it as the
+        // pet's — not the user's own name (users confused the two).
+        Text(
+          'your pet',
+          key: const Key('pet-caption'),
+          style: text.labelSmall?.copyWith(
+            color: Theme.of(context).colorScheme.outline,
+          ),
+          textAlign: TextAlign.center,
+        ),
         Text(
           _mood(animation),
           key: const Key('pet-mood'),

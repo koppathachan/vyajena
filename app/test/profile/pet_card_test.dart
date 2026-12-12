@@ -27,6 +27,9 @@ void main() {
     expect(find.byKey(const Key('pet-sprite')), findsOneWidget);
     expect(core.petSprites.last, (PetSpecies.axolotl, PetAnimation.idle));
     expect(find.text('Noodle'), findsOneWidget);
+    // The "your pet" caption marks the name as the pet's, not the user's own.
+    expect(find.byKey(const Key('pet-caption')), findsOneWidget);
+    expect(find.text('your pet'), findsOneWidget);
     expect(find.text('Doing fine'), findsOneWidget);
     expect(find.byKey(const Key('pet-species')), findsNothing);
     expect(find.byKey(const Key('pet-animation-sleeping')), findsNothing);
