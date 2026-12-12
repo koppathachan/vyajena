@@ -9,7 +9,9 @@ use std::time::Duration;
 use crate::support::Check;
 use crate::support::device::{self, Device, member, user};
 use crate::support::server::TestServer;
-use client::{ChatId, ClientError, Event, Message, MessageBody, MessageId, SendStatus};
+use client::{
+    ChatId, ClientError, ConnectionState, Event, Message, MessageBody, MessageId, SendStatus,
+};
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 
 /// The admin, Alice and Bob, all in the group and seeing each other.
@@ -96,7 +98,7 @@ fn picture(w: u32, h: u32) -> Vec<u8> {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_admin_delete_shows_a_tombstone_in_place_and_a_member_cannot_delete() {
     let server = TestServer::start().await;
-    let (mut admin, alice, mut bob) = group(&server).await;
+    let (mut admin, mut alice, mut bob) = group(&server).await;
 
     alice.client.send_text("before").check("send");
     let alice_middle = alice.client.send_text("middle").check("send");
@@ -107,7 +109,10 @@ async fn an_admin_delete_shows_a_tombstone_in_place_and_a_member_cannot_delete()
     wait_text(&mut bob, "after").await;
     let admin_middle = wait_text(&mut admin, "middle").await;
 
-    // A regular member cannot delete in a group, even their own message.
+    // A regular member cannot delete in a group, even their own DELIVERED
+    // message (an unsent one is a sender-only local clear; see
+    // a_member_clears_their_own_unsent_group_message).
+    wait_accepted(&mut alice, alice_middle).await;
     assert!(matches!(
         alice.client.delete_message(ChatId::MAIN, alice_middle),
         Err(ClientError::CannotDelete)
@@ -147,9 +152,10 @@ async fn an_admin_delete_shows_a_tombstone_in_place_and_a_member_cannot_delete()
 #[tokio::test(flavor = "multi_thread")]
 async fn an_admin_deleting_its_own_message_is_not_marked_by_the_admin() {
     let server = TestServer::start().await;
-    let (admin, _alice, mut bob) = group(&server).await;
+    let (mut admin, _alice, mut bob) = group(&server).await;
     let admins = admin.client.send_text("admin note").check("send");
     let bobs = wait_text(&mut bob, "admin note").await;
+    wait_accepted(&mut admin, admins).await;
     admin
         .client
         .delete_message(ChatId::MAIN, admins)
@@ -255,4 +261,70 @@ async fn a_reply_to_a_deleted_message_shows_a_deleted_quote() {
         .find(|m| m.body == MessageBody::Text("re: original".into()))
         .check("the reply");
     assert!(reply.reply.check("a reply reference").original_deleted);
+}
+
+// spec: message-deletion/sender-clears-their-own-unsent-message
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_clears_their_own_unsent_group_message() {
+    let server = TestServer::start().await;
+    let (_admin, mut alice, mut bob) = group(&server).await;
+
+    // Offline: Alice's lobby message is stored as unsent and goes nowhere.
+    server.relay.cut();
+    alice
+        .wait_event("the drop", |e| {
+            matches!(e, Event::Connection(ConnectionState::Connecting))
+        })
+        .await;
+    let stuck = alice.client.send_text("oops, unsent").check("send");
+    assert!(alice.client.has_unsent().check("unsent"), "waiting to send");
+
+    // A member clears their OWN unsent message even in the lobby (where a
+    // delivered message is admin-only): removed locally, no tombstone.
+    alice
+        .client
+        .delete_message(ChatId::MAIN, stuck)
+        .check("clear own unsent");
+    assert!(
+        !alice.client.has_unsent().check("cleared"),
+        "nothing left to send"
+    );
+    let after: Vec<MessageBody> = alice
+        .client
+        .history(10)
+        .check("history")
+        .into_iter()
+        .map(|m| m.body)
+        .collect();
+    assert!(
+        !after
+            .iter()
+            .any(|b| matches!(b, MessageBody::Text(t) if t == "oops, unsent")),
+        "the cleared message is gone"
+    );
+    assert!(
+        !after
+            .iter()
+            .any(|b| matches!(b, MessageBody::Deleted { .. })),
+        "a cleared unsent message leaves no tombstone"
+    );
+
+    // Back online: the cleared message never reaches anyone. A real one does,
+    // and Bob sees only that — proof the cleared one was never sent.
+    server.relay.restore();
+    let real = alice.client.send_text("hello for real").check("send");
+    wait_accepted(&mut alice, real).await;
+    wait_text(&mut bob, "hello for real").await;
+    let bob_texts: Vec<MessageBody> = bob
+        .client
+        .history(10)
+        .check("history")
+        .into_iter()
+        .map(|m| m.body)
+        .collect();
+    assert_eq!(
+        bob_texts,
+        vec![MessageBody::Text("hello for real".into())],
+        "Bob never received the cleared message"
+    );
 }

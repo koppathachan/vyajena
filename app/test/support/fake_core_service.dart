@@ -522,6 +522,18 @@ class FakeCoreService extends CoreService {
       );
     }
     final original = messages[index];
+    // A sender clearing their OWN unsent (sending/failed/out-of-sync) message:
+    // the real core removes it with no tombstone (message-deletion: a sender
+    // clears their own unsent message). The chat model reloads after the call.
+    final unsent =
+        original.outgoing &&
+        (original.status is SendState_Sending ||
+            original.status is SendState_Failed ||
+            original.status is SendState_OutOfSync);
+    if (unsent) {
+      messages.removeAt(index);
+      return _newId();
+    }
     // A DM (a non-main chat in the tests) keeps the original for Reveal.
     final isDm = chatId != 0;
     if (isDm) revealable[id] = original;
