@@ -5559,39 +5559,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           device: dco_decode_String(raw[3]),
         );
       case 10:
-        return CoreEvent_OutOfSync(chatId: dco_decode_i_64(raw[1]));
+        return CoreEvent_RemovePrompt(
+          chatId: dco_decode_i_64(raw[1]),
+          user: dco_decode_box_autoadd_user_ref(raw[2]),
+          device: dco_decode_String(raw[3]),
+        );
       case 11:
+        return CoreEvent_OutOfSync(chatId: dco_decode_i_64(raw[1]));
+      case 12:
         return CoreEvent_IdentityKeyChanged(
           user: dco_decode_box_autoadd_user_ref(raw[1]),
         );
-      case 12:
-        return CoreEvent_ServerIdentityError();
       case 13:
-        return CoreEvent_Removed();
+        return CoreEvent_ServerIdentityError();
       case 14:
-        return CoreEvent_JoinedGroup();
+        return CoreEvent_Removed();
       case 15:
+        return CoreEvent_JoinedGroup();
+      case 16:
         return CoreEvent_MembersChanged(
           added: dco_decode_list_member_device(raw[1]),
           removed: dco_decode_list_member_device(raw[2]),
           by: dco_decode_opt_box_autoadd_user_ref(raw[3]),
           automatic: dco_decode_list_member_device(raw[4]),
         );
-      case 16:
-        return CoreEvent_CommitRefused(reason: dco_decode_String(raw[1]));
       case 17:
+        return CoreEvent_CommitRefused(reason: dco_decode_String(raw[1]));
+      case 18:
         return CoreEvent_ReaddRequested(
           outcome: dco_decode_readd_answer(raw[1]),
         );
-      case 18:
+      case 19:
         return CoreEvent_Connection(
           status: dco_decode_connection_status(raw[1]),
         );
-      case 19:
+      case 20:
         return CoreEvent_PresenceChanged(
           user: dco_decode_opt_box_autoadd_user_ref(raw[1]),
         );
-      case 20:
+      case 21:
         return CoreEvent_Other();
       default:
         throw Exception("unreachable");
@@ -6559,17 +6565,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         );
       case 10:
         var var_chatId = sse_decode_i_64(deserializer);
-        return CoreEvent_OutOfSync(chatId: var_chatId);
+        var var_user = sse_decode_box_autoadd_user_ref(deserializer);
+        var var_device = sse_decode_String(deserializer);
+        return CoreEvent_RemovePrompt(
+          chatId: var_chatId,
+          user: var_user,
+          device: var_device,
+        );
       case 11:
+        var var_chatId = sse_decode_i_64(deserializer);
+        return CoreEvent_OutOfSync(chatId: var_chatId);
+      case 12:
         var var_user = sse_decode_box_autoadd_user_ref(deserializer);
         return CoreEvent_IdentityKeyChanged(user: var_user);
-      case 12:
-        return CoreEvent_ServerIdentityError();
       case 13:
-        return CoreEvent_Removed();
+        return CoreEvent_ServerIdentityError();
       case 14:
-        return CoreEvent_JoinedGroup();
+        return CoreEvent_Removed();
       case 15:
+        return CoreEvent_JoinedGroup();
+      case 16:
         var var_added = sse_decode_list_member_device(deserializer);
         var var_removed = sse_decode_list_member_device(deserializer);
         var var_by = sse_decode_opt_box_autoadd_user_ref(deserializer);
@@ -6580,19 +6595,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           by: var_by,
           automatic: var_automatic,
         );
-      case 16:
+      case 17:
         var var_reason = sse_decode_String(deserializer);
         return CoreEvent_CommitRefused(reason: var_reason);
-      case 17:
+      case 18:
         var var_outcome = sse_decode_readd_answer(deserializer);
         return CoreEvent_ReaddRequested(outcome: var_outcome);
-      case 18:
+      case 19:
         var var_status = sse_decode_connection_status(deserializer);
         return CoreEvent_Connection(status: var_status);
-      case 19:
+      case 20:
         var var_user = sse_decode_opt_box_autoadd_user_ref(deserializer);
         return CoreEvent_PresenceChanged(user: var_user);
-      case 20:
+      case 21:
         return CoreEvent_Other();
       default:
         throw UnimplementedError('');
@@ -7713,43 +7728,52 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_i_64(chatId, serializer);
         sse_encode_box_autoadd_user_ref(user, serializer);
         sse_encode_String(device, serializer);
-      case CoreEvent_OutOfSync(chatId: final chatId):
+      case CoreEvent_RemovePrompt(
+        chatId: final chatId,
+        user: final user,
+        device: final device,
+      ):
         sse_encode_i_32(10, serializer);
         sse_encode_i_64(chatId, serializer);
-      case CoreEvent_IdentityKeyChanged(user: final user):
+        sse_encode_box_autoadd_user_ref(user, serializer);
+        sse_encode_String(device, serializer);
+      case CoreEvent_OutOfSync(chatId: final chatId):
         sse_encode_i_32(11, serializer);
+        sse_encode_i_64(chatId, serializer);
+      case CoreEvent_IdentityKeyChanged(user: final user):
+        sse_encode_i_32(12, serializer);
         sse_encode_box_autoadd_user_ref(user, serializer);
       case CoreEvent_ServerIdentityError():
-        sse_encode_i_32(12, serializer);
-      case CoreEvent_Removed():
         sse_encode_i_32(13, serializer);
-      case CoreEvent_JoinedGroup():
+      case CoreEvent_Removed():
         sse_encode_i_32(14, serializer);
+      case CoreEvent_JoinedGroup():
+        sse_encode_i_32(15, serializer);
       case CoreEvent_MembersChanged(
         added: final added,
         removed: final removed,
         by: final by,
         automatic: final automatic,
       ):
-        sse_encode_i_32(15, serializer);
+        sse_encode_i_32(16, serializer);
         sse_encode_list_member_device(added, serializer);
         sse_encode_list_member_device(removed, serializer);
         sse_encode_opt_box_autoadd_user_ref(by, serializer);
         sse_encode_list_member_device(automatic, serializer);
       case CoreEvent_CommitRefused(reason: final reason):
-        sse_encode_i_32(16, serializer);
+        sse_encode_i_32(17, serializer);
         sse_encode_String(reason, serializer);
       case CoreEvent_ReaddRequested(outcome: final outcome):
-        sse_encode_i_32(17, serializer);
+        sse_encode_i_32(18, serializer);
         sse_encode_readd_answer(outcome, serializer);
       case CoreEvent_Connection(status: final status):
-        sse_encode_i_32(18, serializer);
+        sse_encode_i_32(19, serializer);
         sse_encode_connection_status(status, serializer);
       case CoreEvent_PresenceChanged(user: final user):
-        sse_encode_i_32(19, serializer);
+        sse_encode_i_32(20, serializer);
         sse_encode_opt_box_autoadd_user_ref(user, serializer);
       case CoreEvent_Other():
-        sse_encode_i_32(20, serializer);
+        sse_encode_i_32(21, serializer);
     }
   }
 

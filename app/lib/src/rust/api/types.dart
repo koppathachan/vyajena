@@ -485,6 +485,21 @@ sealed class CoreEvent with _$CoreEvent {
     required String device,
   }) = CoreEvent_ReaddPrompt;
 
+  /// group-roster: Reconciler surfaces drift (change `roster-of-record`). A
+  /// non-revoked device is in a group but its user is not a current member of
+  /// the roster of record. The app shows a prompt; the admin may remove it with
+  /// `remove_from_group`. Advisory: nothing changes until then.
+  const factory CoreEvent.removePrompt({
+    /// The chat the extra device is in (0 is the lobby).
+    required PlatformInt64 chatId,
+
+    /// The user whose device it is.
+    required UserRef user,
+
+    /// The extra device, hex.
+    required String device,
+  }) = CoreEvent_RemovePrompt;
+
   /// A chat is out of sync: this device is wedged behind the group's epoch
   /// and cannot self-recover, so the app shows an "out of sync — re-sync"
   /// affordance (app-ui: Out-of-sync re-sync affordance). Cleared on re-add

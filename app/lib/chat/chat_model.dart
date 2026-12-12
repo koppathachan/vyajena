@@ -648,11 +648,12 @@ class ChatModel extends ChangeNotifier {
           CoreEvent_MutePrefsChanged() ||
           CoreEvent_PresenceChanged() ||
           CoreEvent_ReaddPrompt() ||
+          CoreEvent_RemovePrompt() ||
           CoreEvent_Other():
         // Mute state and presence dots are tracked by their own widgets'
         // subscriptions (the conversation header's PresenceAvatar). The re-add
-        // prompt is a group-level dialog handled by the shell (ReaddPromptHost),
-        // not a per-chat notice.
+        // and remove prompts are group-level dialogs handled by the shell
+        // (ReaddPromptHost / RemovePromptHost), not per-chat notices.
         break;
     }
   }

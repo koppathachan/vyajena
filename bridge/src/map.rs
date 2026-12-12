@@ -388,6 +388,15 @@ pub(crate) fn event(event: Event) -> CoreEvent {
             user: user(&u),
             device: hex(&device),
         },
+        Event::RemovePrompt {
+            chat,
+            user: u,
+            device,
+        } => CoreEvent::RemovePrompt {
+            chat_id: chat.0,
+            user: user(&u),
+            device: hex(&device),
+        },
         Event::OutOfSync { chat } => CoreEvent::OutOfSync { chat_id: chat.0 },
         Event::IdentityKeyChanged { user: u } => CoreEvent::IdentityKeyChanged { user: user(&u) },
         Event::ServerIdentityError => CoreEvent::ServerIdentityError,

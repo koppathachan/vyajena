@@ -518,6 +518,18 @@ pub enum CoreEvent {
         /// The device to re-add, hex.
         device: String,
     },
+    /// group-roster: Reconciler surfaces drift (change `roster-of-record`). A
+    /// non-revoked device is in a group but its user is not a current member of
+    /// the roster of record. The app shows a prompt; the admin may remove it with
+    /// `remove_from_group`. Advisory: nothing changes until then.
+    RemovePrompt {
+        /// The chat the extra device is in (0 is the lobby).
+        chat_id: i64,
+        /// The user whose device it is.
+        user: UserRef,
+        /// The extra device, hex.
+        device: String,
+    },
     /// A chat is out of sync: this device is wedged behind the group's epoch
     /// and cannot self-recover, so the app shows an "out of sync — re-sync"
     /// affordance (app-ui: Out-of-sync re-sync affordance). Cleared on re-add

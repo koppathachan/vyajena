@@ -7177,24 +7177,34 @@ impl SseDecode for crate::api::types::CoreEvent {
             }
             10 => {
                 let mut var_chatId = <i64>::sse_decode(deserializer);
+                let mut var_user = <crate::api::types::UserRef>::sse_decode(deserializer);
+                let mut var_device = <String>::sse_decode(deserializer);
+                return crate::api::types::CoreEvent::RemovePrompt {
+                    chat_id: var_chatId,
+                    user: var_user,
+                    device: var_device,
+                };
+            }
+            11 => {
+                let mut var_chatId = <i64>::sse_decode(deserializer);
                 return crate::api::types::CoreEvent::OutOfSync {
                     chat_id: var_chatId,
                 };
             }
-            11 => {
+            12 => {
                 let mut var_user = <crate::api::types::UserRef>::sse_decode(deserializer);
                 return crate::api::types::CoreEvent::IdentityKeyChanged { user: var_user };
             }
-            12 => {
+            13 => {
                 return crate::api::types::CoreEvent::ServerIdentityError;
             }
-            13 => {
+            14 => {
                 return crate::api::types::CoreEvent::Removed;
             }
-            14 => {
+            15 => {
                 return crate::api::types::CoreEvent::JoinedGroup;
             }
-            15 => {
+            16 => {
                 let mut var_added =
                     <Vec<crate::api::types::MemberDevice>>::sse_decode(deserializer);
                 let mut var_removed =
@@ -7209,26 +7219,26 @@ impl SseDecode for crate::api::types::CoreEvent {
                     automatic: var_automatic,
                 };
             }
-            16 => {
+            17 => {
                 let mut var_reason = <String>::sse_decode(deserializer);
                 return crate::api::types::CoreEvent::CommitRefused { reason: var_reason };
             }
-            17 => {
+            18 => {
                 let mut var_outcome = <crate::api::types::ReaddAnswer>::sse_decode(deserializer);
                 return crate::api::types::CoreEvent::ReaddRequested {
                     outcome: var_outcome,
                 };
             }
-            18 => {
+            19 => {
                 let mut var_status =
                     <crate::api::types::ConnectionStatus>::sse_decode(deserializer);
                 return crate::api::types::CoreEvent::Connection { status: var_status };
             }
-            19 => {
+            20 => {
                 let mut var_user = <Option<crate::api::types::UserRef>>::sse_decode(deserializer);
                 return crate::api::types::CoreEvent::PresenceChanged { user: var_user };
             }
-            20 => {
+            21 => {
                 return crate::api::types::CoreEvent::Other;
             }
             _ => {
@@ -8750,22 +8760,33 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::CoreEvent {
                 device.into_into_dart().into_dart(),
             ]
             .into_dart(),
+            crate::api::types::CoreEvent::RemovePrompt {
+                chat_id,
+                user,
+                device,
+            } => [
+                10.into_dart(),
+                chat_id.into_into_dart().into_dart(),
+                user.into_into_dart().into_dart(),
+                device.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
             crate::api::types::CoreEvent::OutOfSync { chat_id } => {
-                [10.into_dart(), chat_id.into_into_dart().into_dart()].into_dart()
+                [11.into_dart(), chat_id.into_into_dart().into_dart()].into_dart()
             }
             crate::api::types::CoreEvent::IdentityKeyChanged { user } => {
-                [11.into_dart(), user.into_into_dart().into_dart()].into_dart()
+                [12.into_dart(), user.into_into_dart().into_dart()].into_dart()
             }
-            crate::api::types::CoreEvent::ServerIdentityError => [12.into_dart()].into_dart(),
-            crate::api::types::CoreEvent::Removed => [13.into_dart()].into_dart(),
-            crate::api::types::CoreEvent::JoinedGroup => [14.into_dart()].into_dart(),
+            crate::api::types::CoreEvent::ServerIdentityError => [13.into_dart()].into_dart(),
+            crate::api::types::CoreEvent::Removed => [14.into_dart()].into_dart(),
+            crate::api::types::CoreEvent::JoinedGroup => [15.into_dart()].into_dart(),
             crate::api::types::CoreEvent::MembersChanged {
                 added,
                 removed,
                 by,
                 automatic,
             } => [
-                15.into_dart(),
+                16.into_dart(),
                 added.into_into_dart().into_dart(),
                 removed.into_into_dart().into_dart(),
                 by.into_into_dart().into_dart(),
@@ -8773,18 +8794,18 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::CoreEvent {
             ]
             .into_dart(),
             crate::api::types::CoreEvent::CommitRefused { reason } => {
-                [16.into_dart(), reason.into_into_dart().into_dart()].into_dart()
+                [17.into_dart(), reason.into_into_dart().into_dart()].into_dart()
             }
             crate::api::types::CoreEvent::ReaddRequested { outcome } => {
-                [17.into_dart(), outcome.into_into_dart().into_dart()].into_dart()
+                [18.into_dart(), outcome.into_into_dart().into_dart()].into_dart()
             }
             crate::api::types::CoreEvent::Connection { status } => {
-                [18.into_dart(), status.into_into_dart().into_dart()].into_dart()
+                [19.into_dart(), status.into_into_dart().into_dart()].into_dart()
             }
             crate::api::types::CoreEvent::PresenceChanged { user } => {
-                [19.into_dart(), user.into_into_dart().into_dart()].into_dart()
+                [20.into_dart(), user.into_into_dart().into_dart()].into_dart()
             }
-            crate::api::types::CoreEvent::Other => [20.into_dart()].into_dart(),
+            crate::api::types::CoreEvent::Other => [21.into_dart()].into_dart(),
             _ => {
                 unimplemented!("");
             }
@@ -9862,22 +9883,32 @@ impl SseEncode for crate::api::types::CoreEvent {
                 <crate::api::types::UserRef>::sse_encode(user, serializer);
                 <String>::sse_encode(device, serializer);
             }
-            crate::api::types::CoreEvent::OutOfSync { chat_id } => {
+            crate::api::types::CoreEvent::RemovePrompt {
+                chat_id,
+                user,
+                device,
+            } => {
                 <i32>::sse_encode(10, serializer);
+                <i64>::sse_encode(chat_id, serializer);
+                <crate::api::types::UserRef>::sse_encode(user, serializer);
+                <String>::sse_encode(device, serializer);
+            }
+            crate::api::types::CoreEvent::OutOfSync { chat_id } => {
+                <i32>::sse_encode(11, serializer);
                 <i64>::sse_encode(chat_id, serializer);
             }
             crate::api::types::CoreEvent::IdentityKeyChanged { user } => {
-                <i32>::sse_encode(11, serializer);
+                <i32>::sse_encode(12, serializer);
                 <crate::api::types::UserRef>::sse_encode(user, serializer);
             }
             crate::api::types::CoreEvent::ServerIdentityError => {
-                <i32>::sse_encode(12, serializer);
-            }
-            crate::api::types::CoreEvent::Removed => {
                 <i32>::sse_encode(13, serializer);
             }
-            crate::api::types::CoreEvent::JoinedGroup => {
+            crate::api::types::CoreEvent::Removed => {
                 <i32>::sse_encode(14, serializer);
+            }
+            crate::api::types::CoreEvent::JoinedGroup => {
+                <i32>::sse_encode(15, serializer);
             }
             crate::api::types::CoreEvent::MembersChanged {
                 added,
@@ -9885,30 +9916,30 @@ impl SseEncode for crate::api::types::CoreEvent {
                 by,
                 automatic,
             } => {
-                <i32>::sse_encode(15, serializer);
+                <i32>::sse_encode(16, serializer);
                 <Vec<crate::api::types::MemberDevice>>::sse_encode(added, serializer);
                 <Vec<crate::api::types::MemberDevice>>::sse_encode(removed, serializer);
                 <Option<crate::api::types::UserRef>>::sse_encode(by, serializer);
                 <Vec<crate::api::types::MemberDevice>>::sse_encode(automatic, serializer);
             }
             crate::api::types::CoreEvent::CommitRefused { reason } => {
-                <i32>::sse_encode(16, serializer);
+                <i32>::sse_encode(17, serializer);
                 <String>::sse_encode(reason, serializer);
             }
             crate::api::types::CoreEvent::ReaddRequested { outcome } => {
-                <i32>::sse_encode(17, serializer);
+                <i32>::sse_encode(18, serializer);
                 <crate::api::types::ReaddAnswer>::sse_encode(outcome, serializer);
             }
             crate::api::types::CoreEvent::Connection { status } => {
-                <i32>::sse_encode(18, serializer);
+                <i32>::sse_encode(19, serializer);
                 <crate::api::types::ConnectionStatus>::sse_encode(status, serializer);
             }
             crate::api::types::CoreEvent::PresenceChanged { user } => {
-                <i32>::sse_encode(19, serializer);
+                <i32>::sse_encode(20, serializer);
                 <Option<crate::api::types::UserRef>>::sse_encode(user, serializer);
             }
             crate::api::types::CoreEvent::Other => {
-                <i32>::sse_encode(20, serializer);
+                <i32>::sse_encode(21, serializer);
             }
             _ => {
                 unimplemented!("");

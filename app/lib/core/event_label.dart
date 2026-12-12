@@ -21,6 +21,7 @@ String eventLabel(CoreEvent event) => switch (event) {
   CoreEvent_RemovedForInactivity() => 'removed-for-inactivity',
   CoreEvent_Rejoined() => 'rejoined',
   CoreEvent_ReaddPrompt(:final chatId) => 'readd-prompt chat=$chatId',
+  CoreEvent_RemovePrompt(:final chatId) => 'remove-prompt chat=$chatId',
   CoreEvent_OutOfSync(:final chatId) => 'out-of-sync chat=$chatId',
   CoreEvent_IdentityKeyChanged(:final user) =>
     'identity-key-changed ${user.username}@${user.serverId}',

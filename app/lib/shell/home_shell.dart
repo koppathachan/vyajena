@@ -16,6 +16,7 @@ import '../chat/chat_model.dart';
 import '../core/core_service.dart';
 import '../members/contacts_tab.dart';
 import '../members/readd_prompt.dart';
+import '../members/remove_prompt.dart';
 import '../pet/pet_picture.dart';
 import '../profile/profile_screen.dart';
 import 'avatars.dart';
@@ -139,66 +140,69 @@ class _HomeShellState extends State<HomeShell> {
         ),
       ],
     );
-    return ReaddPromptHost(
+    return RemovePromptHost(
       core: widget.core,
-      child: Scaffold(
-        body: IndexedStack(
-          index: _tab.index,
-          children: [
-            ChatListScreen(
-              core: widget.core,
-              chat: widget.chat,
-              admin: widget.admin,
-            ),
-            ContactsTab(
-              core: widget.core,
-              admin: widget.admin,
-              onOpenProfile: () => setState(() => _tab = ShellTab.profile),
-            ),
-            ProfileScreen(
-              core: widget.core,
-              embedded: true,
-              admin: widget.admin,
-            ),
-          ],
-        ),
-        bottomNavigationBar: DecoratedBox(
-          // Hand-drawn lines: the bar's top edge is drawn, not ruled (in front,
-          // or the bar's own fill would hide it).
-          position: DecorationPosition.foreground,
-          decoration: ShapeDecoration(
-            shape: SketchEdgeBorder(
-              color: Theme.of(context).colorScheme.outline,
-              top: true,
-              seed: 9,
-              rough: context.arcade.rough,
-            ),
-          ),
-          child: NavigationBar(
-            key: const Key('bottom-nav'),
-            selectedIndex: _tab.index,
-            onDestinationSelected: (i) =>
-                setState(() => _tab = ShellTab.values[i]),
-            destinations: [
-              const NavigationDestination(
-                key: Key('tab-chats'),
-                icon: Icon(Icons.chat_bubble_outline),
-                selectedIcon: Icon(Icons.chat_bubble),
-                label: 'Chats',
+      child: ReaddPromptHost(
+        core: widget.core,
+        child: Scaffold(
+          body: IndexedStack(
+            index: _tab.index,
+            children: [
+              ChatListScreen(
+                core: widget.core,
+                chat: widget.chat,
+                admin: widget.admin,
               ),
-              const NavigationDestination(
-                key: Key('tab-contacts'),
-                icon: Icon(Icons.people_outline),
-                selectedIcon: Icon(Icons.people),
-                label: 'Contacts',
+              ContactsTab(
+                core: widget.core,
+                admin: widget.admin,
+                onOpenProfile: () => setState(() => _tab = ShellTab.profile),
               ),
-              NavigationDestination(
-                key: const Key('tab-profile'),
-                icon: avatar(selected: false),
-                selectedIcon: avatar(selected: true),
-                label: 'Profile',
+              ProfileScreen(
+                core: widget.core,
+                embedded: true,
+                admin: widget.admin,
               ),
             ],
+          ),
+          bottomNavigationBar: DecoratedBox(
+            // Hand-drawn lines: the bar's top edge is drawn, not ruled (in front,
+            // or the bar's own fill would hide it).
+            position: DecorationPosition.foreground,
+            decoration: ShapeDecoration(
+              shape: SketchEdgeBorder(
+                color: Theme.of(context).colorScheme.outline,
+                top: true,
+                seed: 9,
+                rough: context.arcade.rough,
+              ),
+            ),
+            child: NavigationBar(
+              key: const Key('bottom-nav'),
+              selectedIndex: _tab.index,
+              onDestinationSelected: (i) =>
+                  setState(() => _tab = ShellTab.values[i]),
+              destinations: [
+                const NavigationDestination(
+                  key: Key('tab-chats'),
+                  icon: Icon(Icons.chat_bubble_outline),
+                  selectedIcon: Icon(Icons.chat_bubble),
+                  label: 'Chats',
+                ),
+                const NavigationDestination(
+                  key: Key('tab-contacts'),
+                  icon: Icon(Icons.people_outline),
+                  selectedIcon: Icon(Icons.people),
+                  label: 'Contacts',
+                ),
+                NavigationDestination(
+                  key: const Key('tab-profile'),
+                  icon: avatar(selected: false),
+                  selectedIcon: avatar(selected: true),
+                  label: 'Profile',
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -476,6 +476,19 @@ pub enum Event {
         /// The device to re-add.
         device: DeviceId,
     },
+    /// group-roster: Reconciler surfaces drift (change `roster-of-record`). The
+    /// server reported a non-revoked device in the group's tree whose user is not
+    /// a current member of the roster of record — an admin device (lobby or named
+    /// group) is prompted to remove it. Advisory only: nothing changes until the
+    /// admin acts (e.g. [`crate::Client::remove_from_group`]).
+    RemovePrompt {
+        /// The chat the extra device is in.
+        chat: ChatId,
+        /// The user whose device it is.
+        user: UserId,
+        /// The extra device.
+        device: DeviceId,
+    },
     /// A chat is out of sync: this device is wedged behind the group's epoch
     /// and cannot self-recover (no device able to re-add it is online, or the
     /// re-add daily limit is reached), so the app shows an "out of sync —

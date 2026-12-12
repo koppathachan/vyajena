@@ -1410,15 +1410,7 @@ impl Engine {
                 Ok(())
             }
             Some(In::RemovePrompt(prompt)) => {
-                // group-roster: Reconciler surfaces drift (change
-                // `roster-of-record`). An extra non-roster leaf the admin may
-                // remove. The membership screen acts on it; here the core only
-                // records that the server flagged it.
-                if let Some(device) = prompt.device.as_ref()
-                    && let Some(user) = device.user_id.as_ref()
-                {
-                    tracing::info!(user = %user.username, "remove prompt for an extra device");
-                }
+                self.on_remove_prompt(prompt);
                 Ok(())
             }
             Some(In::JoinNotice(notice)) => {
@@ -1506,6 +1498,46 @@ impl Engine {
         self.readd_prompts
             .insert((notice.group_id, device_id), user.clone());
         self.emit(Event::ReaddPrompt {
+            chat,
+            user,
+            device: device_id,
+        });
+    }
+
+    /// group-roster: Reconciler surfaces drift (change `roster-of-record`). The
+    /// server reported an extra non-roster device; raise an advisory prompt on
+    /// this admin (or DM peer) device so a person may remove it. The group is
+    /// unchanged until the admin acts.
+    fn on_remove_prompt(&mut self, prompt: pb::RemovePrompt) {
+        let Some(device) = prompt.device else {
+            return;
+        };
+        let Some(user) = device.user_id.as_ref().map(UserId::from_pb) else {
+            return;
+        };
+        let Ok(device_id) = DeviceId::try_from(device.device_id.as_slice()) else {
+            return;
+        };
+        if device_id == self.account.device_id {
+            return;
+        }
+        // Only an admin removes in the lobby or a named group; a DM peer removes
+        // in a DM. The server sends the prompt only to a device that may.
+        let is_dm = self
+            .store()
+            .dm_by_group(&prompt.group_id)
+            .ok()
+            .flatten()
+            .is_some();
+        if !is_dm && !self.account.is_admin {
+            return;
+        }
+        let chat = match self.chat_of(&prompt.group_id) {
+            Ok(Some(chat)) => chat,
+            _ => return,
+        };
+        tracing::info!(user = %user, "remove prompt; an extra device is not a roster member");
+        self.emit(Event::RemovePrompt {
             chat,
             user,
             device: device_id,

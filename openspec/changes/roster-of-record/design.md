@@ -198,6 +198,11 @@ plain join raises no remove-prompt.
   `0016` adds nullable `member_ref_a`/`member_ref_b` to `mls_groups` beside the
   transitional `dm_user_a`/`dm_user_b` (D5); the caller's ref fills the slot of its side of
   the pair. `MemberRefProof` moved from `keys.proto` to `membership.proto` so both the
-  `Keys.PresentMemberRef` RPC and `CreateDm` share it. Named-group presentation and the
-  Option A own-device distribution to linked devices still land with the app-screen
-  sub-commit.
+  `Keys.PresentMemberRef` RPC and `CreateDm` share it.
+- **App screen (sub-commit `roster: app screen`).** The reconciler's `RemovePrompt` frame
+  now reaches the app: the core emits `Event::RemovePrompt`, the bridge maps it to
+  `CoreEvent::RemovePrompt`, and a `RemovePromptHost` (beside `ReaddPromptHost` in the
+  shell) shows an advisory dialog an admin confirms, calling the existing
+  `remove_from_group`. Nothing changes until the admin acts. Named-group auto-presentation
+  on join and the Option A own-device ref distribution to linked devices remain follow-ups
+  (safe to defer: the reconciler treats an unpresented leaf as pending).
