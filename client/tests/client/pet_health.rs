@@ -443,9 +443,23 @@ async fn removed_for_inactivity_the_pet_starves_and_she_picks_again_after_the_re
         .await;
     admin.wait_connected().await;
     server.sweep().await;
-    admin.wait_members(&[member(&admin)]).await;
+    // Liveness never shrinks a group: Bob stays a member. The admin is prompted
+    // and confirms the re-add (membership-liveness-split).
+    let prompt = admin
+        .wait_event("a re-add prompt", |e| {
+            matches!(e, Event::ReaddPrompt { .. })
+        })
+        .await;
+    let Event::ReaddPrompt { chat, device, .. } = prompt else {
+        unreachable!()
+    };
+    admin
+        .client
+        .confirm_readd(chat, device)
+        .check("confirm re-add");
 
-    // Bob's clock moves too; he reconnects, hears of the removal and is re-added.
+    // Bob's clock moves too; he reconnects, hears he was undeliverable (which
+    // starves the pet) and is re-added.
     bob.clock.advance(Duration::from_secs(10 * 86_400));
     bob.client.start().await.check("start bob");
     bob.wait_event("removed for inactivity", |e| {

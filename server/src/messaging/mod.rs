@@ -25,7 +25,9 @@ pub(crate) use log::group_row;
 pub use stream::IDLE_CHECK_INTERVAL;
 pub(crate) use stream::{can_readd, device_ref, rejoin_notice};
 pub use sweep::{SWEEP_INTERVAL, sweep};
-pub(crate) use write::{Context, mark_inactive, propose_remove_in, propose_removes_of_revoked};
+pub(crate) use write::{
+    Context, evict_revoked, mark_undeliverable, propose_remove_in, propose_removes_of_revoked,
+};
 
 use crate::auth::caller;
 use crate::pb;

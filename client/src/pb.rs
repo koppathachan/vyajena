@@ -153,6 +153,81 @@ impl RejectionReason {
         }
     }
 }
+/// group-roster: Pseudonymous member reference. A device's per-group pseudonym
+/// and a signature binding it to the device. `member_ref` is 16 bytes
+/// (`HMAC(user identity secret, group_id)` truncated); `signature` is over
+/// `member_ref || group_id` under the device's auth key (device-identity:
+/// Per-group member pseudonym).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct MemberRefProof {
+    #[prost(bytes = "vec", tag = "1")]
+    pub member_ref: ::prost::alloc::vec::Vec<u8>,
+    #[prost(bytes = "vec", tag = "2")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    #[prost(bytes = "vec", tag = "3")]
+    pub signature: ::prost::alloc::vec::Vec<u8>,
+}
+/// group-roster: Roster of record. One group's intended-membership entry, keyed
+/// by the member's per-group `member_ref`. A set `removed_at` marks a tombstone:
+/// the entry is kept, not deleted, so the record shows who was removed and when.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RosterEntry {
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    #[prost(bytes = "vec", tag = "2")]
+    pub member_ref: ::prost::alloc::vec::Vec<u8>,
+    #[prost(enumeration = "Role", tag = "3")]
+    pub role: i32,
+    #[prost(message, optional, tag = "4")]
+    pub added_at: ::core::option::Option<::prost_types::Timestamp>,
+    #[prost(message, optional, tag = "5")]
+    pub removed_at: ::core::option::Option<::prost_types::Timestamp>,
+}
+/// group-roster: Reconciler surfaces drift. The difference between a group's
+/// roster of record and its MLS tree, reported to an admin or DM-peer device so
+/// a person can act. `missing_refs` are active roster members with no leaf (a
+/// re-add is offered via `RejoinNotice`); `extra_devices` are non-revoked leaves
+/// whose user is not a current roster member (a remove is offered via
+/// `RemovePrompt`). The reconciler commits nothing itself.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct MembershipDrift {
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    #[prost(bytes = "vec", repeated, tag = "2")]
+    pub missing_refs: ::prost::alloc::vec::Vec<::prost::alloc::vec::Vec<u8>>,
+    #[prost(message, repeated, tag = "3")]
+    pub extra_devices: ::prost::alloc::vec::Vec<DeviceRef>,
+}
+/// A member's role in a group's roster of record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum Role {
+    Unspecified = 0,
+    Member = 1,
+    Admin = 2,
+}
+impl Role {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "ROLE_UNSPECIFIED",
+            Self::Member => "ROLE_MEMBER",
+            Self::Admin => "ROLE_ADMIN",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "ROLE_UNSPECIFIED" => Some(Self::Unspecified),
+            "ROLE_MEMBER" => Some(Self::Member),
+            "ROLE_ADMIN" => Some(Self::Admin),
+            _ => None,
+        }
+    }
+}
 /// invite-verified-identity: Attestation format and signing. A record the
 /// signer's identity key signs over the protocol context string
 /// `vyajena2-attestation-v1` (vyajena_proto::ATTESTATION_CONTEXT) binding the
@@ -381,6 +456,13 @@ pub struct RequestReaddResponse {
     #[prost(enumeration = "ReaddOutcome", tag = "1")]
     pub outcome: i32,
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PresentMemberRefRequest {
+    #[prost(message, optional, tag = "1")]
+    pub proof: ::core::option::Option<MemberRefProof>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PresentMemberRefResponse {}
 /// invite-verified-identity: Attestation format and signing. The kind of a
 /// user-level attestation an admin signs with its identity key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
@@ -761,6 +843,36 @@ pub mod keys_client {
             let mut req = request.into_request();
             req.extensions_mut()
                 .insert(GrpcMethod::new("vyajena.v1.Keys", "PutChallengeProof"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// group-roster: Pseudonymous member reference (change `roster-of-record`). A
+        /// device presents its per-group `member_ref` with a signature under its own
+        /// device key; the server verifies it against the calling device's pinned
+        /// certificate and records the ref in the group's roster of record. Idempotent;
+        /// called per group on join and after a re-key (design D7). The server never
+        /// derives or inverts the ref.
+        pub async fn present_member_ref(
+            &mut self,
+            request: impl tonic::IntoRequest<super::PresentMemberRefRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::PresentMemberRefResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Keys/PresentMemberRef",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Keys", "PresentMemberRef"));
             self.inner.unary(req, path, codec).await
         }
     }
@@ -2529,6 +2641,13 @@ pub struct CreateDmRequest {
     /// TLS-serialized MLS ratchet tree (RFC 9420 section 12.4.3.3).
     #[prost(bytes = "vec", tag = "4")]
     pub ratchet_tree: ::prost::alloc::vec::Vec<u8>,
+    /// group-roster: Pseudonymous member reference (change `roster-of-record`). The
+    /// caller's own `member_ref` for this DM, signed under its device auth key, so
+    /// the roster of record holds the DM's first ref at open time without a second
+    /// round-trip (design D7). Optional and transitional: an older core omits it and
+    /// the DM still opens, addressed by `peer`.
+    #[prost(message, optional, tag = "5")]
+    pub member_ref_proof: ::core::option::Option<MemberRefProof>,
 }
 /// When an open DM already exists for the pair (both opened it at once),
 /// `created` is false and `group_id` is that DM's: the caller drops its own
@@ -2729,7 +2848,7 @@ pub mod client_frame {
 pub struct ServerFrame {
     #[prost(
         oneof = "server_frame::Frame",
-        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"
+        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16"
     )]
     pub frame: ::core::option::Option<server_frame::Frame>,
 }
@@ -2781,6 +2900,11 @@ pub mod server_frame {
         /// device; `source` is server-filled.
         #[prost(message, tag = "15")]
         HistoryBundle(super::HistoryBundle),
+        /// group-roster: Reconciler surfaces drift (change `roster-of-record`). An
+        /// extra non-revoked leaf — a device in the tree whose user is not a current
+        /// roster member — that an admin (or DM peer) is prompted to remove.
+        #[prost(message, tag = "16")]
+        RemovePrompt(super::RemovePrompt),
     }
 }
 /// wire-transport: Protocol version negotiation.
@@ -3085,6 +3209,21 @@ pub struct RejoinNotice {
     #[prost(bytes = "vec", tag = "1")]
     pub group_id: ::prost::alloc::vec::Vec<u8>,
     /// The returning device.
+    #[prost(message, optional, tag = "2")]
+    pub device: ::core::option::Option<DeviceRef>,
+}
+/// group-roster: Reconciler surfaces drift (change `roster-of-record`). Sent to
+/// an admin's (or DM peer's) connected member devices for a non-revoked leaf
+/// present in the MLS tree but whose user is not a current member of the group's
+/// roster of record. The person decides whether to remove it; the server commits
+/// nothing. Idempotent: one standing prompt per drifting device, not one per
+/// sweep. A revoked leaf is not surfaced this way — it stays on the eviction path
+/// (group-membership: Revoked devices leave every group).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RemovePrompt {
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// The extra device the admin/peer is prompted to remove.
     #[prost(message, optional, tag = "2")]
     pub device: ::core::option::Option<DeviceRef>,
 }

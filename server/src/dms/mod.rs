@@ -96,6 +96,49 @@ fn create(
     }
     let row = group::row(tx, &request.group_id)?
         .ok_or_else(|| StoreError::Inconsistent("a new DM without its row".into()))?;
+    // group-roster: Pseudonymous member reference (change `roster-of-record`).
+    // The caller may carry its own ref for this DM; record it in the roster of
+    // record at open time (design D7). Transitional: without a proof the DM still
+    // opens, addressed by `peer`.
+    if let Some(proof) = request.member_ref_proof.as_ref() {
+        let device = records::device(tx, caller.device_id.as_slice())?
+            .ok_or_else(|| StoreError::Inconsistent("caller's device is missing".into()))?;
+        if protocol::group_roster::verify_member_ref_proof(
+            &device.auth_public_key,
+            &proof.member_ref,
+            &request.group_id,
+            &proof.signature,
+        )
+        .is_err()
+        {
+            return Ok(Err(Status::invalid_argument(
+                "the member_ref proof does not verify",
+            )));
+        }
+        crate::membership::roster::present(
+            tx,
+            &request.group_id,
+            &caller.device_id,
+            &proof.member_ref,
+            crate::membership::roster::ROLE_MEMBER,
+            now,
+        )?;
+        // The ref goes in the slot of the caller's side of the pair (member_ref_a
+        // is dm_user_a's, the lower username).
+        let is_a = matches!(&row.kind,
+            group::GroupKind::Dm { users, .. } if users.0 == caller.username);
+        if is_a {
+            tx.execute(
+                "UPDATE mls_groups SET member_ref_a = ?2 WHERE group_id = ?1",
+                params![request.group_id, proof.member_ref],
+            )?;
+        } else {
+            tx.execute(
+                "UPDATE mls_groups SET member_ref_b = ?2 WHERE group_id = ?1",
+                params![request.group_id, proof.member_ref],
+            )?;
+        }
+    }
     // direct-messages: DM members kept complete. The new DM needs the peer's
     // devices and the caller's other devices at once.
     Ok(Ok(Created::New(joins::dm_notices(tx, &row, server_id)?)))

@@ -624,43 +624,35 @@ async fn an_inactive_phone_leaves_every_group_and_hears_of_each() {
     w.server.clock.advance(3 * DAY + Duration::from_secs(60));
     w.server.sweep().await;
 
-    // The server proposed removing it in both groups.
+    // Liveness never shrinks a group: the phone is marked undeliverable in both
+    // groups (its queue dropped) but removed from neither, so there is no
+    // `pi_removes` row in either group (membership-liveness-split).
     let phone = w.phone.device_id.to_vec();
-    let groups: Vec<Vec<u8>> = w
+    let removes: i64 = w
         .server
         .query(move |db| {
-            let mut stmt =
-                db.prepare("SELECT group_id FROM pi_removes WHERE device_id = ?1 ORDER BY 1")?;
-            let rows = stmt.query_map([phone], |r| r.get(0))?;
-            rows.collect()
+            db.query_row(
+                "SELECT count(*) FROM pi_removes WHERE device_id = ?1",
+                [phone],
+                |r| r.get(0),
+            )
         })
         .await;
-    assert_eq!(groups.len(), 2, "main group and DM");
-    assert!(groups.iter().any(|g| g == DM_ID));
-    // Alice's laptop, in both, got a PROPOSAL in the DM.
-    let mut saw_dm_proposal = false;
-    for _ in 0..4 {
-        let got = w.laptop_stream.envelope().await;
-        if got.kind == Kind::Proposal as i32 && got.group_id == DM_ID {
-            saw_dm_proposal = true;
-            break;
-        }
-        w.laptop_stream.ack_in(&got.group_id, got.server_seq).await;
-    }
-    assert!(saw_dm_proposal);
+    assert_eq!(removes, 0, "inactivity removes the phone from no group");
 
-    // Bob's phone comes back: it hears of its removal from each group.
+    // Bob's phone comes back: it is still a member of both, and it hears it was
+    // undeliverable in each.
     w.phone.authenticate(&w.conn).await;
     let mut stream = Stream::open(&w.conn, &w.phone).await;
-    let mut removed = Vec::new();
-    while removed.len() < 2 {
+    let mut heard = Vec::new();
+    while heard.len() < 2 {
         if let Out::RemovedNotice(notice) = stream.next().await {
-            removed.push(notice.group_id);
+            heard.push(notice.group_id);
         }
     }
-    assert!(removed.iter().any(|g| g == DM_ID));
+    assert!(heard.iter().any(|g| g == DM_ID));
     assert!(
-        removed
+        heard
             .iter()
             .any(|g| g == crate::support::messaging::GROUP_ID)
     );

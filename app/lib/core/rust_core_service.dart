@@ -99,6 +99,11 @@ class RustCoreService extends CoreService {
   }
 
   @override
+  Future<void> confirmReadd(int chatId, String device) async {
+    await _core?.confirmReadd(chatId: chatId, device: device);
+  }
+
+  @override
   Future<void> dispose() async {
     await _subscription?.cancel();
     await super.dispose();

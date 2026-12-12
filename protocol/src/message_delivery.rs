@@ -14,6 +14,13 @@ pub const QUEUE_CAP: usize = 1_000;
 /// (Expiry and gap notice).
 pub const QUEUE_ENTRY_TTL: Duration = Duration::from_secs(7 * DAY);
 
+/// Commit-log entries (`COMMIT` / `PROPOSAL` / `WELCOME`) are kept until every
+/// device that must receive them acknowledges, or this long after `accepted_at`,
+/// whichever comes first (Commit log). The default; an operator may raise it in
+/// config and SHALL keep it `>= QUEUE_ENTRY_TTL`, so a device is never behind on
+/// commits while still within its application window.
+pub const COMMIT_LOG_TTL: Duration = Duration::from_secs(30 * DAY);
+
 /// The server deduplicates accepted envelopes on (sender device, `msg_id`) for at
 /// least this long (Idempotent sends).
 pub const DEDUP_MIN_RETENTION: Duration = Duration::from_secs(7 * DAY);

@@ -269,6 +269,15 @@ impl Core {
         self.client.request_resync();
     }
 
+    /// Confirm an advisory re-add prompt (`CoreEvent::ReaddPrompt`): verify the
+    /// device's certificate and commit its re-add to the chat (group-membership:
+    /// Manual re-add by explicit action). A no-op if no matching prompt is
+    /// pending.
+    pub fn confirm_readd(&self, chat_id: i64, device: String) -> Result<(), CoreError> {
+        let device = map::device_id(&device)?;
+        forward(self.client.confirm_readd(ChatId(chat_id), device))
+    }
+
     // --- Push (app-ui: Push notifications) ---
 
     /// Registers or replaces this device's push token on the server (needs a

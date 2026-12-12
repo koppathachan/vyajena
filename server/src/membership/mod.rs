@@ -10,6 +10,7 @@ pub mod inactivity;
 pub mod joins;
 pub mod named;
 pub mod readd;
+pub mod roster;
 
 pub use group::{
     AcceptedCommit, CIPHERSUITE, CreateGroupError, GroupState, HandshakeRejection, MemberDevice,

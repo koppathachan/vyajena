@@ -958,6 +958,22 @@ impl Client {
         }
     }
 
+    /// group-membership: Manual re-add by explicit action. The user confirmed a
+    /// re-add prompt ([`crate::Event::ReaddPrompt`]): re-add `device` to `chat`.
+    /// The core verifies the device's certificate against its user's pinned
+    /// identity key before committing the Add (and the Remove of any stale old
+    /// leaf) with its Welcome. A no-op before [`Client::start`], and when no such
+    /// prompt is pending — the app cannot drive an arbitrary add.
+    pub fn confirm_readd(&self, chat: ChatId, device: DeviceId) -> Result<(), ClientError> {
+        let group_id = self.chat_group_id(chat)?;
+        if let Some(running) = self.running.lock().as_ref() {
+            let _ = running
+                .commands
+                .try_send(Command::ConfirmReadd { group_id, device });
+        }
+        Ok(())
+    }
+
     fn session(&self) -> Result<Session, ClientError> {
         self.shared
             .session

@@ -140,6 +140,12 @@ pub fn revoke_device(
         "DELETE FROM key_packages WHERE device_id = ?1",
         params![device_id.as_slice()],
     )?;
+    // group-roster: Roster of record. Revoking a device is the explicit-remove
+    // chokepoint (Admin.RemoveUser, account deletion, a single-device revoke).
+    // Tombstone the member's roster entry wherever this was the last live device
+    // holding the ref; a ref shared by another live device stays active (change
+    // `roster-of-record`).
+    crate::membership::roster::tombstone_device_everywhere(tx, device_id, now)?;
     Ok(changed > 0)
 }
 

@@ -200,11 +200,13 @@ pub fn stale_members(
 
 /// Devices still in `group_id`'s tree that the server owes a Remove and whose
 /// latest server Remove there is not for `epoch` (or that have none): the server
-/// reissues for them in each new epoch. Owed one are the inactive devices and the
-/// revoked ones (group-membership: Revoked devices leave every group) — a revoked
-/// device never comes back, and after a re-invite re-key its leaf no longer
-/// verifies against its user's identity key, so every Welcome built on a tree that
-/// still holds it is refused.
+/// reissues for them in each new epoch. Owed one are the revoked devices only
+/// (group-membership: Revoked devices leave every group; Liveness never shrinks a
+/// group) — a revoked device never comes back, and after a re-invite re-key its
+/// leaf no longer verifies against its user's identity key, so every Welcome built
+/// on a tree that still holds it is refused. Inactivity (a deliverability fact)
+/// never owes a Remove: an offline or backlogged device keeps its leaf (change
+/// `membership-liveness-split`).
 pub fn needing_proposal(
     conn: &Connection,
     group_id: &[u8],
@@ -215,8 +217,7 @@ pub fn needing_proposal(
          JOIN devices d ON d.device_id = m.device_id
          LEFT JOIN pi_removes r ON r.device_id = m.device_id AND r.group_id = ?1
          WHERE m.group_id = ?1
-           AND (d.revoked_at IS NOT NULL
-                OR m.device_id IN (SELECT device_id FROM inactive_devices))
+           AND d.revoked_at IS NOT NULL
            AND (r.proposed_epoch IS NULL OR r.proposed_epoch != ?2)
          ORDER BY m.leaf_index",
     )?;
@@ -230,16 +231,27 @@ pub fn needing_proposal(
     Ok(ids)
 }
 
-/// Inactive devices of non-revoked users that have reconnected and wait to be
-/// re-added, with their usernames (group-membership: Automatic re-add).
-pub fn waiting(conn: &Connection) -> Result<Vec<(DeviceId, String)>, StoreError> {
+/// Devices with the server's Remove pending in `group_id` that are not revoked
+/// and still hold a leaf there: they asked to be re-added (`Keys.RequestReadd`)
+/// into that DM or named group and a peer or admin must commit their Add, so a
+/// confirming device that reconnects is prompted again (group-membership: Re-add
+/// into a DM or named group; Manual re-add by explicit action). Revoked devices
+/// are excluded — their Remove is committed on its own and they are never
+/// re-added (Liveness never shrinks a group). A device whose leaf is already gone
+/// (removed without a re-add, or re-added, which clears the row) is excluded too,
+/// so a stale ask cannot re-prompt forever.
+pub fn awaiting_readd(
+    conn: &Connection,
+    group_id: &[u8],
+) -> Result<Vec<(DeviceId, String)>, StoreError> {
     let mut stmt = conn.prepare(
-        "SELECT i.device_id, d.username FROM inactive_devices i
-         JOIN devices d ON d.device_id = i.device_id
-         WHERE i.returned_at IS NOT NULL AND d.revoked_at IS NULL
-         ORDER BY i.returned_at, i.device_id",
+        "SELECT r.device_id, d.username FROM pi_removes r
+         JOIN devices d ON d.device_id = r.device_id
+         JOIN mls_members m ON m.device_id = r.device_id AND m.group_id = r.group_id
+         WHERE r.group_id = ?1 AND d.revoked_at IS NULL
+         ORDER BY r.device_id",
     )?;
-    let rows = stmt.query_map([], |row| {
+    let rows = stmt.query_map(params![group_id], |row| {
         Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, String>(1)?))
     })?;
     let mut ids = Vec::new();
@@ -263,6 +275,41 @@ pub fn active_members(
          WHERE m.group_id = ?1
            AND d.revoked_at IS NULL
            AND m.device_id NOT IN (SELECT device_id FROM inactive_devices)
+         ORDER BY m.leaf_index",
+    )?;
+    let rows = stmt.query_map(params![group_id], |row| {
+        Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, String>(1)?))
+    })?;
+    let mut ids = Vec::new();
+    for r in rows {
+        let (id, username) = r?;
+        ids.push((device_id(&id)?, username));
+    }
+    Ok(ids)
+}
+
+/// Members of `group_id` merely marked undeliverable (still a member, leaf
+/// intact, not revoked) that have NOT asked to be re-added: the admin learns of
+/// these and may re-add one it judges gone (group-membership: Admin is told when
+/// a member goes inactive). The prompt is durable — a device drops out the
+/// moment it reconnects (its mark is cleared) or is re-added, so a member that
+/// came back on its own is never offered for re-add. A device that explicitly
+/// asked (it has a pending `pi_removes` row) is surfaced through `awaiting_readd`
+/// instead, so the two sets are disjoint and the admin is never prompted twice.
+pub fn undeliverable(
+    conn: &Connection,
+    group_id: &[u8],
+) -> Result<Vec<(DeviceId, String)>, StoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT m.device_id, d.username FROM mls_members m
+         JOIN devices d ON d.device_id = m.device_id
+         WHERE m.group_id = ?1
+           AND d.revoked_at IS NULL
+           AND m.device_id IN (SELECT device_id FROM inactive_devices)
+           AND NOT EXISTS (
+             SELECT 1 FROM pi_removes p
+             WHERE p.device_id = m.device_id AND p.group_id = m.group_id
+           )
          ORDER BY m.leaf_index",
     )?;
     let rows = stmt.query_map(params![group_id], |row| {

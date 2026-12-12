@@ -28,12 +28,15 @@ A roster entry SHALL identify its member by a per-group pseudonym, `member_ref`,
 never by a username. The `member_ref` SHALL be derived by the member's device from the
 user's identity secret key and the `group_id` (device-identity: Per-group member
 pseudonym), so that the same user's refs in two different groups cannot be linked and
-no `member_ref` can be mapped to a username by the server. A device SHALL present its
-`member_ref` with a `MemberRefProof` — a signature over the `member_ref` and
-`group_id` under the device's identity key — and the server SHALL record a ref only
-after that signature verifies against the device's pinned identity certificate. The
-server SHALL NOT compute or invert a `member_ref`. The client derives and proves it;
-the server verifies the proof and stores only the opaque value.
+no `member_ref` can be mapped to a username by the server. The user's first device
+derives the ref and distributes it to the user's other devices over the encrypted
+own-device channel (design D2a); a device that lacks the identity key presents a ref it
+was given, not one it derived. A device SHALL present its `member_ref` with a
+`MemberRefProof` — a signature over the `member_ref` and `group_id` under the device's
+own auth key — and the server SHALL record a ref only after that signature verifies
+against the device's pinned certificate. The server SHALL NOT compute or invert a
+`member_ref`. The client derives and proves it; the server verifies the proof and
+stores only the opaque value.
 
 #### Scenario: Unlinkable across groups
 - **WHEN** one user is a member of both a named group and a DM

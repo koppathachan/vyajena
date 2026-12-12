@@ -113,9 +113,12 @@ pub(crate) fn application_queue_len(
     Ok(usize::try_from(n).unwrap_or(usize::MAX))
 }
 
-/// Deletes everything queued for `device_id`, in every group, and returns the
-/// `accepted_at` of the oldest application entry among it.
-pub(crate) fn delete_all_deliveries(
+/// Deletes the `APPLICATION` deliveries queued for `device_id`, in every group,
+/// and returns the `accepted_at` of the oldest among them. Commit-log entries
+/// (`COMMIT` / `PROPOSAL` / `WELCOME`) are KEPT, so a device marked undeliverable
+/// can still catch up on return (message-delivery: Commit log); they are bounded
+/// instead by [`expire_commit_log`].
+pub(crate) fn delete_application_deliveries(
     conn: &Connection,
     device_id: &DeviceId,
 ) -> Result<Option<SystemTime>, StoreError> {
@@ -127,10 +130,26 @@ pub(crate) fn delete_all_deliveries(
         |row| row.get(0),
     )?;
     conn.execute(
+        "DELETE FROM deliveries WHERE device_id = ?1 AND server_seq IN
+             (SELECT server_seq FROM envelopes WHERE kind = ?2)",
+        params![device_id.as_slice(), Kind::Application as i32],
+    )?;
+    Ok(oldest.map(from_unix_millis))
+}
+
+/// Deletes every delivery queued for `device_id`, of all kinds, in every group.
+/// For a revoked device being evicted ([`super::write::evict_revoked`]): it never
+/// returns, so nothing it has not yet received needs keeping — unlike the merely
+/// undeliverable path, which keeps commit-log entries ([`delete_application_deliveries`]).
+pub(crate) fn delete_all_deliveries(
+    conn: &Connection,
+    device_id: &DeviceId,
+) -> Result<(), StoreError> {
+    conn.execute(
         "DELETE FROM deliveries WHERE device_id = ?1",
         params![device_id.as_slice()],
     )?;
-    Ok(oldest.map(from_unix_millis))
+    Ok(())
 }
 
 /// Whether `device_id` still has any undelivered queued entry, of any kind
@@ -531,6 +550,28 @@ pub(crate) fn expire(conn: &Connection, cutoff: SystemTime) -> Result<Vec<Device
         params![Kind::Application as i32, cutoff],
     )?;
     Ok(expired)
+}
+
+/// Drops commit-log deliveries (`COMMIT` / `PROPOSAL` / `WELCOME`) older than
+/// `cutoff`, the explicit retention bound that replaces inactivity removal
+/// (message-delivery: Commit log). Membership is untouched: a device behind a
+/// dropped commit stays a member and is restored through manual re-add
+/// (group-membership: Liveness never shrinks a group). The orphaned envelope is
+/// reclaimed by [`collect_garbage`] once no device still needs it.
+pub(crate) fn expire_commit_log(conn: &Connection, cutoff: SystemTime) -> Result<(), StoreError> {
+    let cutoff = unix_millis(cutoff);
+    conn.execute(
+        "DELETE FROM deliveries WHERE server_seq IN
+             (SELECT server_seq FROM envelopes
+               WHERE kind IN (?1, ?2, ?3) AND accepted_at <= ?4)",
+        params![
+            Kind::Commit as i32,
+            Kind::Proposal as i32,
+            Kind::Welcome as i32,
+            cutoff
+        ],
+    )?;
+    Ok(())
 }
 
 /// The unreported newest expired entry of `device_id` in each group, if any.

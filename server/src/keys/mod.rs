@@ -17,7 +17,7 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use tonic::{Request, Response, Status};
 
 use crate::auth::caller;
-use crate::membership::{CIPHERSUITE, certificate, group, inactivity, joins, readd};
+use crate::membership::{CIPHERSUITE, certificate, group, inactivity, joins, readd, roster};
 use crate::messaging;
 use crate::pb;
 use crate::pb::keys_server::{Keys, KeysServer};
@@ -321,15 +321,15 @@ impl Keys for KeysService {
                     Some((gid, _)) => readd::is_member(&tx, &caller.device_id, gid)?,
                     None => false,
                 };
-                // The lobby's "already waiting" is the global inactive flag; a
-                // DM/named group's is the re-add's own Welcome being queued (a
-                // pending pi_removes row would latch after the re-add), bounded by
-                // the daily limit.
-                let already = lobby && inactivity::is_inactive(&tx, &caller.device_id)?;
+                // group-membership: Manual re-add by explicit action. A stuck
+                // device may ask; nothing is added until an admin or the DM peer
+                // confirms. The only guards are a re-add's own Welcome already
+                // being queued (process that first) and the per-group daily limit.
+                // Inactivity no longer latches an "already waiting" state — a
+                // merely undeliverable device keeps its leaf (change
+                // `membership-liveness-split`).
                 let outcome = if !member {
                     pb::ReaddOutcome::NotAMember
-                } else if already {
-                    pb::ReaddOutcome::AlreadyWaiting
                 } else if readd::welcome_queued(&tx, &caller.device_id, refused_seq)? {
                     pb::ReaddOutcome::WelcomeQueued
                 } else if limited {
@@ -355,17 +355,26 @@ impl Keys for KeysService {
                 )?;
                 let ctx = messaging::Context {
                     server_id: &server_id,
+                    admin_username: &admin,
                     keys: &keys,
                     now,
                     limits,
                 };
-                // The lobby marks the device inactive across all its groups (its
-                // DMs follow); a DM/named re-add proposes the Remove in that group
-                // only, leaving the device active in the lobby.
+                // The server never commits a membership change itself. In the
+                // lobby the admin re-adds by its own authority and removes the
+                // stale leaf by value, so the server proposes no Remove; it marks
+                // the wedged device undeliverable (dropping its dead queue) and
+                // returned, so an admin that is offline now is re-prompted on its
+                // next connect (connect_info re-raises for a returned inactive
+                // device). In a DM or named group the re-adding peer cannot remove
+                // the other user's stale leaf, so the server proposes its external
+                // Remove of it there, to be committed with the Add
+                // (group-membership: Manual re-add by explicit action; Re-add into
+                // a DM or named group).
                 let notify = if lobby {
-                    let n = messaging::mark_inactive(&tx, &ctx, &caller.device_id)?;
+                    messaging::mark_undeliverable(&tx, &ctx, &caller.device_id)?;
                     inactivity::mark_returned(&tx, &caller.device_id, now)?;
-                    n
+                    Vec::new()
                 } else {
                     messaging::propose_remove_in(&tx, &ctx, &group_id, &caller.device_id)?
                 };
@@ -693,5 +702,68 @@ impl Keys for KeysService {
             ));
         }
         Ok(Response::new(pb::PutChallengeProofResponse {}))
+    }
+
+    async fn present_member_ref(
+        &self,
+        request: Request<pb::PresentMemberRefRequest>,
+    ) -> Result<Response<pb::PresentMemberRefResponse>, Status> {
+        let caller = caller(&request)?.clone();
+        let proof = request
+            .into_inner()
+            .proof
+            .ok_or_else(|| Status::invalid_argument("a member_ref proof is required"))?;
+        if proof.group_id.is_empty() {
+            return Err(Status::invalid_argument("the group id is required"));
+        }
+        let now = self.state.clock.now();
+        let admin = self.state.config.admin_username.clone();
+        self.state
+            .store
+            .call(move |conn| {
+                let tx = conn.transaction()?;
+                let device = records::device(&tx, &caller.device_id)?
+                    .ok_or_else(|| StoreError::Inconsistent("caller's device is missing".into()))?;
+                // group-roster: Roster of record. A device presents its ref only
+                // after it has been added to the group's tree (the add precedes
+                // the presentation; design D8).
+                if !readd::is_member(&tx, &caller.device_id, &proof.group_id)? {
+                    return Ok(Err(Status::failed_precondition(
+                        "the device is not a member of this group",
+                    )));
+                }
+                // group-roster: Pseudonymous member reference. The ref is bound to
+                // the device's own auth key, checked against its pinned certificate
+                // (design D2a, Option A).
+                if protocol::group_roster::verify_member_ref_proof(
+                    &device.auth_public_key,
+                    &proof.member_ref,
+                    &proof.group_id,
+                    &proof.signature,
+                )
+                .is_err()
+                {
+                    return Ok(Err(Status::invalid_argument(
+                        "the member_ref proof does not verify",
+                    )));
+                }
+                let role = if device.username == admin {
+                    roster::ROLE_ADMIN
+                } else {
+                    roster::ROLE_MEMBER
+                };
+                roster::present(
+                    &tx,
+                    &proof.group_id,
+                    &caller.device_id,
+                    &proof.member_ref,
+                    role,
+                    now,
+                )?;
+                tx.commit()?;
+                Ok(Ok(()))
+            })
+            .await??;
+        Ok(Response::new(pb::PresentMemberRefResponse {}))
     }
 }

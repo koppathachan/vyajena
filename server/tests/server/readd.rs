@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::support::clients::{TestDevice, TestUser};
 use crate::support::harness::{Conn, TestServer, authed};
-use crate::support::messaging::{Stream, World, commit_envelope, receive, say, world};
+use crate::support::messaging::{Stream, World, commit_envelope, world};
 use crate::support::pb::envelope::Kind;
 use crate::support::pb::server_frame::Frame as Out;
 use crate::support::{Check, create_invite, pb, register};
@@ -107,60 +107,23 @@ async fn fetch_one(
     devices.remove(0).key_package
 }
 
-/// The next two frames on the admin's stream after an ask: the server's external
-/// Remove of the phone's leaf (applied to the admin's group) and the
-/// `RejoinNotice` for the phone, in either order.
-async fn admin_hears(w: &mut World) -> pb::DeviceRef {
-    let mut rejoin = None;
-    let mut proposal = false;
-    while rejoin.is_none() || !proposal {
+/// Drains the admin's stream until the advisory `RejoinNotice` for the phone,
+/// failing if a server Remove PROPOSAL arrives — the lobby re-add is the admin's
+/// own commit (it removes the stale leaf by value), so the server proposes
+/// nothing there (group-membership: Manual re-add by explicit action).
+async fn admin_prompted(w: &mut World) -> pb::DeviceRef {
+    loop {
         match w.admin_stream.next().await {
             Out::RejoinNotice(notice) => {
                 assert_eq!(notice.group_id, crate::support::messaging::GROUP_ID);
-                rejoin = notice.device;
+                return notice.device.check("rejoin device");
             }
-            Out::Envelope(envelope) => {
-                assert_eq!(envelope.kind, Kind::Proposal as i32);
-                assert_eq!(envelope.sender, None);
-                w.admin.receive_proposal(&envelope.ciphertext);
-                w.admin_stream.ack(envelope.server_seq).await;
-                proposal = true;
+            Out::Envelope(envelope) if envelope.kind == Kind::Proposal as i32 => {
+                panic!("the server proposed a Remove for a lobby re-add");
             }
-            other => panic!("expected a proposal and a rejoin notice, got {other:?}"),
+            _ => {}
         }
     }
-    rejoin.check("rejoin device")
-}
-
-/// The admin's device re-adds Bob's phone after an ask: Remove (the server's
-/// pending proposal) + Add from one of `asked`, the Welcome in the same
-/// COMMIT; the phone joins from it. Returns the commit's `server_seq`.
-async fn admin_readds_phone(w: &mut World, asked: &[Vec<u8>]) -> u64 {
-    assert_eq!(admin_hears(w).await, w.phone.device_ref());
-    let key_package = fetch_one(&w.conn, &w.admin, &w.bob, &w.phone).await;
-    assert!(
-        asked.contains(&key_package),
-        "the re-add uses a new KeyPackage"
-    );
-    let epoch = w.admin.epoch();
-    let (commit, welcome) = w.admin.add(&[key_package]);
-    let seq = w
-        .admin_stream
-        .accepted(commit_envelope(epoch, commit, Some((welcome, &[&w.phone]))))
-        .await;
-    w.admin.confirm();
-    receive(&mut w.laptop_stream, &mut w.laptop).await;
-    loop {
-        let got = w.phone_stream.envelope().await;
-        w.phone_stream.ack(got.server_seq).await;
-        if got.kind == Kind::Welcome as i32 {
-            assert_eq!(got.server_seq, seq);
-            w.phone.join(&got.ciphertext);
-            break;
-        }
-    }
-    assert_eq!(inactive_count(&w.server).await, 0);
-    seq
 }
 
 /// Bob's phone has read everything queued for it (as a core that refused
@@ -170,8 +133,9 @@ async fn phone_catches_up(w: &mut World) {
 }
 
 // spec: group-membership/re-add-after-an-unusable-welcome
+// spec: group-membership/manual-re-add-by-explicit-action
 #[tokio::test]
-async fn bobs_phone_refuses_its_welcome_and_is_re_added() {
+async fn bobs_phone_asks_and_the_admin_is_prompted() {
     let mut w = world().await;
     phone_catches_up(&mut w).await;
     let before = stored_key_packages(&w.server, &w.phone).await;
@@ -182,23 +146,37 @@ async fn bobs_phone_refuses_its_welcome_and_is_re_added() {
     let stored = stored_key_packages(&w.server, &w.phone).await;
     assert_eq!(stored, asked);
     assert!(before.iter().all(|kp| !stored.contains(kp)));
+    // The ask changes no membership: the server issues no Remove and the phone
+    // stays a member. A wedged device that asks is marked undeliverable (its
+    // dead queue dropped) so the admin is re-prompted on its next connect.
     assert_eq!(inactive_count(&w.server).await, 1);
 
-    admin_readds_phone(&mut w, &asked).await;
-    // The phone follows the group again.
-    say(&mut w.admin, &mut w.admin_stream, b"welcome, again").await;
-    let got = w.phone_stream.envelope().await;
-    assert_eq!(w.phone.read_message(&got.ciphertext), b"welcome, again");
+    // The admin's device is prompted to re-add the phone; nothing is committed
+    // until the admin acts (that end-to-end re-add is client/tests/manual_readd).
+    assert_eq!(admin_prompted(&mut w).await, w.phone.device_ref());
+    let phone = w.phone.device_id.to_vec();
+    let proposed: i64 = w
+        .server
+        .query(move |db| {
+            db.query_row(
+                "SELECT count(*) FROM pi_removes WHERE device_id = ?1",
+                [phone],
+                |r| r.get(0),
+            )
+        })
+        .await;
+    assert_eq!(proposed, 0);
 }
 
 // spec: group-membership/re-add-after-an-unusable-welcome
+// spec: group-membership/manual-re-add-by-explicit-action
 #[tokio::test]
 async fn stuck_from_an_older_build_asks_with_seq_zero() {
     let mut w = world().await;
     phone_catches_up(&mut w).await;
-    let (asked, outcome) = ask(&w.conn, &w.phone, 0).await;
+    let (_asked, outcome) = ask(&w.conn, &w.phone, 0).await;
     assert_eq!(outcome, pb::ReaddOutcome::Asked);
-    admin_readds_phone(&mut w, &asked).await;
+    assert_eq!(admin_prompted(&mut w).await, w.phone.device_ref());
 }
 
 // spec: group-membership/re-add-after-an-unusable-welcome
@@ -254,10 +232,11 @@ async fn welcome_on_its_way_changes_nothing_but_the_refused_one_does_not_count()
     let (asked, outcome) = ask(&w.conn, &phone, seq).await;
     assert_eq!(outcome, pb::ReaddOutcome::Asked);
     assert_eq!(stored_key_packages(&w.server, &phone).await, asked);
-    // And asking again while waiting changes nothing.
-    let (_, outcome) = ask(&w.conn, &phone, seq).await;
-    assert_eq!(outcome, pb::ReaddOutcome::AlreadyWaiting);
-    assert_eq!(stored_key_packages(&w.server, &phone).await, asked);
+    // Asking again (still under the daily limit) is accepted and re-stores the
+    // fresh KeyPackages; the ask alone commits nothing.
+    let (asked_again, outcome) = ask(&w.conn, &phone, seq).await;
+    assert_eq!(outcome, pb::ReaddOutcome::Asked);
+    assert_eq!(stored_key_packages(&w.server, &phone).await, asked_again);
     // The admin's device hears about Carol's phone (it may re-add it).
     let mut stream = Stream::open(&w.conn, &w.admin).await;
     loop {
@@ -273,18 +252,15 @@ async fn welcome_on_its_way_changes_nothing_but_the_refused_one_does_not_count()
 async fn welcome_refused_again_and_again_hits_the_daily_limit() {
     let mut w = world().await;
     for _ in 0..MAX_READD_REQUESTS_PER_DAY {
-        phone_catches_up(&mut w).await;
-        let (asked, outcome) = ask(&w.conn, &w.phone, 0).await;
+        let (_asked, outcome) = ask(&w.conn, &w.phone, 0).await;
         assert_eq!(outcome, pb::ReaddOutcome::Asked);
-        admin_readds_phone(&mut w, &asked).await;
         w.server.clock.advance(Duration::from_secs(60));
     }
-    phone_catches_up(&mut w).await;
     let before = stored_key_packages(&w.server, &w.phone).await;
     let (_, outcome) = ask(&w.conn, &w.phone, 0).await;
     assert_eq!(outcome, pb::ReaddOutcome::LimitReached);
     assert_eq!(stored_key_packages(&w.server, &w.phone).await, before);
-    assert_eq!(inactive_count(&w.server).await, 0);
+    assert_eq!(inactive_count(&w.server).await, 1);
 
     // A day after the first ask, it may ask again.
     w.server.clock.advance(DAY);

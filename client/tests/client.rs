@@ -56,6 +56,8 @@ mod local_notifications;
 mod local_store;
 #[path = "client/logout.rs"]
 mod logout;
+#[path = "client/manual_readd.rs"]
+mod manual_readd;
 #[path = "client/media_cache.rs"]
 mod media_cache;
 #[path = "client/mentions.rs"]

@@ -95,6 +95,10 @@ message ServerFrame {
     // (change `device-history-sync`). The sealed history bundle addressed to this
     // device; `source` is server-filled.
     HistoryBundle history_bundle = 15;
+    // group-roster: Reconciler surfaces drift (change `roster-of-record`). An
+    // extra non-revoked leaf — a device in the tree whose user is not a current
+    // roster member — that an admin (or DM peer) is prompted to remove.
+    RemovePrompt remove_prompt = 16;
   }
 }
 
@@ -333,6 +337,19 @@ message RemovedNotice {
 message RejoinNotice {
   bytes group_id = 1;
   // The returning device.
+  DeviceRef device = 2;
+}
+
+// group-roster: Reconciler surfaces drift (change `roster-of-record`). Sent to
+// an admin's (or DM peer's) connected member devices for a non-revoked leaf
+// present in the MLS tree but whose user is not a current member of the group's
+// roster of record. The person decides whether to remove it; the server commits
+// nothing. Idempotent: one standing prompt per drifting device, not one per
+// sweep. A revoked leaf is not surfaced this way — it stays on the eviction path
+// (group-membership: Revoked devices leave every group).
+message RemovePrompt {
+  bytes group_id = 1;
+  // The extra device the admin/peer is prompted to remove.
   DeviceRef device = 2;
 }
 

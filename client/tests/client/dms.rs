@@ -365,6 +365,7 @@ fn asked(outcome: ReaddOutcome) -> impl Fn(&Event) -> bool {
 }
 
 // spec: group-membership/re-add-into-a-dm-or-named-group
+// spec: group-membership/manual-re-add-by-explicit-action
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stuck_dm_member_is_re_added_by_the_peer() {
     let server = TestServer::start().await;
@@ -385,8 +386,25 @@ async fn a_stuck_dm_member_is_re_added_by_the_peer() {
     bob.wait_event("the refusal ask", asked(ReaddOutcome::Asked))
         .await;
 
-    // Alice — the peer, not an admin — re-adds Bob's phone into the DM with no one
-    // tapping, and they chat there.
+    // Alice — the peer, not an admin — is prompted and confirms the DM re-add;
+    // only then does her device add Bob's phone back, and they chat there.
+    let prompt = alice
+        .wait_event("a re-add prompt for the DM", |e| {
+            matches!(e, Event::ReaddPrompt { .. })
+        })
+        .await;
+    let Event::ReaddPrompt {
+        chat: dm_chat,
+        device,
+        ..
+    } = prompt
+    else {
+        unreachable!()
+    };
+    alice
+        .client
+        .confirm_readd(dm_chat, device)
+        .check("confirm re-add");
     let bobs_dm = wait_dm_ready(&bob, "alice").await;
     let id = alice
         .client
@@ -397,8 +415,9 @@ async fn a_stuck_dm_member_is_re_added_by_the_peer() {
 }
 
 // spec: direct-messages/inactivity-across-groups
+// spec: group-membership/liveness-never-shrinks-a-group
 #[tokio::test(flavor = "multi_thread")]
-async fn bob_back_from_holiday_is_re_added_to_the_dm_too() {
+async fn bob_back_from_holiday_is_still_in_the_dm_and_reads_on() {
     let server = TestServer::start().await;
     let (mut admin, mut alice, mut bob) = group(&server).await;
     let chat = alice.client.open_dm(&user("bob")).await.check("open");
@@ -428,29 +447,29 @@ async fn bob_back_from_holiday_is_re_added_to_the_dm_too() {
         device.wait_connected().await;
     }
     server.sweep().await;
-    // The admin commits the server's Remove in the group, Alice in the DM.
-    admin.wait_members(&[member(&admin), member(&alice)]).await;
-    alice
-        .wait_until("Bob's phone out of the DM", |c| {
-            c.chats().is_ok_and(|chats| {
-                chats
-                    .iter()
-                    .any(|chat| matches!(chat.kind, ChatKind::Dm { waiting: true, .. }))
-            })
-        })
-        .await;
-
-    // Bob's phone is back: re-added to the group, then to the DM.
+    // Liveness never shrinks a group: inactivity drops Bob's queue in every
+    // group but removes him from none, so his leaf stays in the lobby AND the
+    // DM (membership-liveness-split). When he reconnects he is told he was
+    // undeliverable but is NOT stalled — he is still a DM member, so Alice's
+    // next message reaches him with no re-add.
     bob.client.start().await.check("start bob");
-    bob.wait_event("rejoined", |e| matches!(e, Event::Rejoined))
-        .await;
-    wait_dm_ready(&alice, "bob").await;
+    bob.wait_event("told it was undeliverable", |e| {
+        matches!(e, Event::RemovedForInactivity { .. })
+    })
+    .await;
     let id = alice
         .client
         .send_message_in(chat, "welcome back", &[], None)
         .check("send");
     wait_accepted(&mut alice, id).await;
     assert_eq!(wait_text(&mut bob, "welcome back").await.chat, bobs_chat);
+    assert!(
+        !bob.events()
+            .iter()
+            .any(|e| matches!(e, Event::Rejoined | Event::OutOfSync { .. })),
+        "Bob was never removed from the DM, so he does not rejoin it: {:?}",
+        bob.events()
+    );
 }
 
 /// Waits until `device` no longer lists a DM with `peer`.

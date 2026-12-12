@@ -186,9 +186,7 @@ abstract class CoreService {
   /// status): updates [myPresence] at once and tells the core, which sends it to
   /// the server now if connected, or on the next connect.
   Future<void> setMyPresence(bool online) async {
-    _myPresence.value = online
-        ? PresenceStatus.online
-        : PresenceStatus.offline;
+    _myPresence.value = online ? PresenceStatus.online : PresenceStatus.offline;
     await setPresence(online);
   }
 
@@ -355,6 +353,12 @@ abstract class CoreService {
   /// re-add this wedged device (app-ui: Out-of-sync re-sync affordance). The
   /// held message keeps its place and is sent once the device re-syncs.
   Future<void> requestResync();
+
+  /// Confirm an advisory re-add prompt (`CoreEvent_ReaddPrompt`): verify the
+  /// device's certificate and commit its re-add to the chat (group-membership:
+  /// Manual re-add by explicit action). A no-op if no matching prompt is
+  /// pending.
+  Future<void> confirmReadd(int chatId, String device);
 
   /// This device's user, once registered or linked.
   Future<UserRef?> userId();
