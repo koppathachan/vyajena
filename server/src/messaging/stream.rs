@@ -142,9 +142,6 @@ impl Session {
             })
             .await?;
         }
-        for (target, notice) in info.rejoin {
-            self.state.hub.send_frame(&target, notice);
-        }
         Ok(())
     }
 
@@ -292,12 +289,14 @@ impl Session {
                 let caller = self.caller.clone();
                 let keys = self.state.keys.clone();
                 let server_id = self.state.config.server_id.clone();
+                let admin_username = self.state.config.admin_username.clone();
                 let now = self.state.clock.now();
                 let limits = self.state.config.limits;
                 self.store(move |conn| {
                     let tx = conn.transaction()?;
                     let ctx = Context {
                         server_id: &server_id,
+                        admin_username: &admin_username,
                         keys: &keys,
                         now,
                         limits,
@@ -383,8 +382,6 @@ struct ConnectInfo {
     frames: Vec<pb::ServerFrame>,
     /// The groups whose gap notice `frames` carries.
     gaps_sent: Vec<Vec<u8>>,
-    /// Rejoin notices for other devices, about this one.
-    rejoin: Vec<(DeviceId, pb::ServerFrame)>,
 }
 
 pub(crate) fn device_ref(device_id: &DeviceId, username: &str, server_id: &str) -> pb::DeviceRef {
@@ -434,15 +431,16 @@ fn connect_info(
     inactivity::touch(conn, &device_id, now)?;
     let cursor = log::cursor(conn, &device_id)?;
     let mut frames = Vec::new();
-    let mut rejoin = Vec::new();
     let mut gaps_sent = Vec::new();
     if let Some((group_id, _)) = log::group_row(conn)? {
         if let Some(inactive) = inactivity::get(conn, &device_id)? {
-            // group-membership: Automatic re-add. It was removed; the devices
-            // that can re-add it hear that it is back. Its DMs follow once
-            // the main group has it again (direct-messages: Inactivity across
-            // groups), so it hears of its removal from each of them now.
-            inactivity::mark_returned(conn, &device_id, now)?;
+            // It was undeliverable while away. Liveness never shrinks a group,
+            // so it never left: tell it once it was unreachable and since when
+            // (per group and DM), then — if it only went quiet — clear the mark
+            // so the server queues for it again and it resumes as a full member.
+            // A device that explicitly asked to be re-added (returned_at set, a
+            // wedged device: Re-add into a DM or named group) stays marked until
+            // a human commits its Add; it is not silently made deliverable.
             let removed = |group_id: &[u8]| {
                 frame(Out::RemovedNotice(pb::RemovedNotice {
                     group_id: group_id.to_vec(),
@@ -457,20 +455,11 @@ fn connect_info(
                     frames.push(removed(&dm.group_id));
                 }
             }
-            let me = device_ref(&device_id, &caller.username, server_id);
-            for (helper, helper_user) in inactivity::active_members(conn, &group_id)? {
-                if can_readd(
-                    &helper,
-                    &helper_user,
-                    &device_id,
-                    &caller.username,
-                    admin,
-                    false,
-                ) {
-                    rejoin.push((helper, rejoin_notice(&group_id, me.clone())));
-                }
+            if inactive.returned_at.is_none() {
+                inactivity::clear(conn, &device_id, now)?;
             }
-        } else if inactivity::active_members(conn, &group_id)?
+        }
+        if inactivity::active_members(conn, &group_id)?
             .iter()
             .any(|(id, _)| *id == device_id)
         {
@@ -482,19 +471,41 @@ fn connect_info(
                     frames.push(joins::notice(&group_id, &waiting, &user, server_id));
                 }
             }
-            // This device can re-add devices that came back while nobody
-            // able to re-add them was online.
-            for (waiting, user) in inactivity::waiting(conn)? {
-                if can_readd(&device_id, &caller.username, &waiting, &user, admin, false) {
+            // group-membership: Admin is told when a member goes inactive. The
+            // admin learns of every member of this group still undeliverable and
+            // may re-add one it judges gone — durable, so an admin that was
+            // offline at the sweep still hears. A member that came back on its
+            // own was already cleared and is not offered.
+            for (down, user) in inactivity::undeliverable(conn, &group_id)? {
+                if can_readd(&device_id, &caller.username, &down, &user, admin, false) {
                     frames.push(rejoin_notice(
                         &group_id,
-                        device_ref(&waiting, &user, server_id),
+                        device_ref(&down, &user, server_id),
                     ));
                 }
             }
             // direct-messages: DM members kept complete. The devices its DMs
             // still need.
             frames.extend(joins::dm_notices_for(conn, &device_id, server_id)?);
+            // group-membership: Re-add into a DM or named group. A device that
+            // asked to be re-added while nobody who could add it was online is
+            // re-prompted now: for each group this device may re-add into, every
+            // member there awaiting re-add is surfaced again, so the ask is not
+            // lost when the confirming device was offline at the time.
+            for row in group::groups_of(conn, &device_id)? {
+                if row.kind.is_closed() {
+                    continue;
+                }
+                let is_dm = row.kind.is_dm();
+                for (waiting, user) in inactivity::awaiting_readd(conn, &row.group_id)? {
+                    if can_readd(&device_id, &caller.username, &waiting, &user, admin, is_dm) {
+                        frames.push(rejoin_notice(
+                            &row.group_id,
+                            device_ref(&waiting, &user, server_id),
+                        ));
+                    }
+                }
+            }
         }
         for (group_id, at) in log::gaps(conn, &device_id)? {
             frames.push(frame(Out::GapNotice(pb::GapNotice {
@@ -532,7 +543,6 @@ fn connect_info(
         cursor,
         frames,
         gaps_sent,
-        rejoin,
     })
 }
 

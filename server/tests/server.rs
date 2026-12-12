@@ -53,6 +53,8 @@ mod invite_verified_identity;
 mod invites;
 #[path = "server/key_packages.rs"]
 mod key_packages;
+#[path = "server/liveness_membership.rs"]
+mod liveness_membership;
 #[path = "server/log_filter.rs"]
 mod log_filter;
 #[path = "server/message_deletion.rs"]

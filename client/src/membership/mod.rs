@@ -161,6 +161,25 @@ pub fn pending_removals(group: &MlsGroup) -> Vec<LeafNodeIndex> {
         .collect()
 }
 
+/// group-membership: Liveness never shrinks a group. The leaves the server's
+/// pending Remove proposals target in `group` (external sender `server`). With
+/// inactivity issuing no proposal, every such Remove is of a revoked or re-keyed
+/// leaf and any member commits it; the caller uses this only to spare its own
+/// leaf, so a server cannot trick a device into evicting itself.
+pub fn server_removed_leaves(group: &MlsGroup, server: Option<u32>) -> Vec<LeafNodeIndex> {
+    group
+        .pending_proposals()
+        .filter(|queued| {
+            matches!(queued.sender(), Sender::External(index)
+                if server.is_some_and(|server| *index == SenderExtensionIndex::new(server)))
+        })
+        .filter_map(|queued| match queued.proposal() {
+            Proposal::Remove(remove) => Some(remove.removed()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Whether the server (external sender `server`) has pending Remove proposals.
 pub fn has_pending_server_removes(group: &MlsGroup, server: Option<u32>) -> bool {
     group.pending_proposals().any(|queued| {

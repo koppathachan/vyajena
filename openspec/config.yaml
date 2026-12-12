@@ -22,9 +22,14 @@ context: |
   - Strict epoch rule; OpenMLS max_past_epochs = 0.
   - Commit authority: in the lobby and in a named group admin devices commit anything; other
     devices only their own leaf update, adding or removing their own user's
-    devices, and server-issued inactivity Removes. In a DM every member device
+    devices, and server-issued Removes of revoked or re-keyed leaves. Liveness
+    never shrinks a group: an inactive (undeliverable) device is NOT a server
+    Remove — every client refuses to commit a server Remove whose target leaf's
+    certificate still verifies, except as part of an explicit admin/peer re-add
+    (change `membership-liveness-split`, owner 2026-12-12). In a DM every member device
     commits only its own leaf update, Adds of either user's devices, Removes of
-    its own user's devices and server-issued Removes; no admin, never a third user
+    its own user's devices and server-issued Removes of revoked or re-keyed leaves;
+    no admin, never a third user
     (change `dms`, owner 2026-11-17); a named group uses the admin rule above
     (change `lobby-multi-group`, owner 2026-11-20). The server and every client both
     check it.

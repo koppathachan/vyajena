@@ -321,15 +321,15 @@ impl Keys for KeysService {
                     Some((gid, _)) => readd::is_member(&tx, &caller.device_id, gid)?,
                     None => false,
                 };
-                // The lobby's "already waiting" is the global inactive flag; a
-                // DM/named group's is the re-add's own Welcome being queued (a
-                // pending pi_removes row would latch after the re-add), bounded by
-                // the daily limit.
-                let already = lobby && inactivity::is_inactive(&tx, &caller.device_id)?;
+                // group-membership: Manual re-add by explicit action. A stuck
+                // device may ask; nothing is added until an admin or the DM peer
+                // confirms. The only guards are a re-add's own Welcome already
+                // being queued (process that first) and the per-group daily limit.
+                // Inactivity no longer latches an "already waiting" state — a
+                // merely undeliverable device keeps its leaf (change
+                // `membership-liveness-split`).
                 let outcome = if !member {
                     pb::ReaddOutcome::NotAMember
-                } else if already {
-                    pb::ReaddOutcome::AlreadyWaiting
                 } else if readd::welcome_queued(&tx, &caller.device_id, refused_seq)? {
                     pb::ReaddOutcome::WelcomeQueued
                 } else if limited {
@@ -355,17 +355,26 @@ impl Keys for KeysService {
                 )?;
                 let ctx = messaging::Context {
                     server_id: &server_id,
+                    admin_username: &admin,
                     keys: &keys,
                     now,
                     limits,
                 };
-                // The lobby marks the device inactive across all its groups (its
-                // DMs follow); a DM/named re-add proposes the Remove in that group
-                // only, leaving the device active in the lobby.
+                // The server never commits a membership change itself. In the
+                // lobby the admin re-adds by its own authority and removes the
+                // stale leaf by value, so the server proposes no Remove; it marks
+                // the wedged device undeliverable (dropping its dead queue) and
+                // returned, so an admin that is offline now is re-prompted on its
+                // next connect (connect_info re-raises for a returned inactive
+                // device). In a DM or named group the re-adding peer cannot remove
+                // the other user's stale leaf, so the server proposes its external
+                // Remove of it there, to be committed with the Add
+                // (group-membership: Manual re-add by explicit action; Re-add into
+                // a DM or named group).
                 let notify = if lobby {
-                    let n = messaging::mark_inactive(&tx, &ctx, &caller.device_id)?;
+                    messaging::mark_undeliverable(&tx, &ctx, &caller.device_id)?;
                     inactivity::mark_returned(&tx, &caller.device_id, now)?;
-                    n
+                    Vec::new()
                 } else {
                     messaging::propose_remove_in(&tx, &ctx, &group_id, &caller.device_id)?
                 };

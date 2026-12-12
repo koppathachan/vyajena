@@ -23,6 +23,10 @@ pub const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
 struct Swept {
     notify: Vec<DeviceId>,
     gaps: Vec<(DeviceId, SystemTime, Vec<u8>)>,
+    /// Advisory re-add prompts to admin/peer devices for members marked
+    /// undeliverable this sweep (group-membership: Admin is told when a member
+    /// goes inactive).
+    rejoin: Vec<(DeviceId, pb::ServerFrame)>,
 }
 
 fn before(now: SystemTime, by: Duration) -> SystemTime {
@@ -42,10 +46,11 @@ fn sweep_in(
     }
     let mut notify = Vec::new();
     let mut gaps = Vec::new();
+    let mut rejoin = Vec::new();
     let stale =
         inactivity::stale_members(conn, before(now, ctx.limits.inactivity_timeout), connected)?;
     for device_id in &stale {
-        notify.extend(write::mark_inactive(conn, ctx, device_id)?);
+        rejoin.extend(write::mark_undeliverable(conn, ctx, device_id)?);
     }
     for row in group::open_groups(conn)? {
         if inactivity::needing_proposal(conn, &row.group_id, row.epoch)?.is_empty() {
@@ -88,7 +93,11 @@ fn sweep_in(
     }
     notify.sort_unstable();
     notify.dedup();
-    Ok(Swept { notify, gaps })
+    Ok(Swept {
+        notify,
+        gaps,
+        rejoin,
+    })
 }
 
 /// Runs one sweep at the clock's current time: marks devices inactive that
@@ -105,6 +114,7 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
     let now = state.clock.now();
     let keys = state.keys.clone();
     let server_id = state.config.server_id.clone();
+    let admin_username = state.config.admin_username.clone();
     let limits = state.config.limits;
     let swept = state
         .store
@@ -112,6 +122,7 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
             let tx = conn.transaction()?;
             let ctx = Context {
                 server_id: &server_id,
+                admin_username: &admin_username,
                 keys: &keys,
                 now,
                 limits,
@@ -134,6 +145,11 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
                 .call(move |conn| log::clear_gap(conn, &device_id, &group_id))
                 .await?;
         }
+    }
+    // group-membership: Admin is told when a member goes inactive. The group is
+    // unchanged; this only prompts the admin/peer to re-add if they choose to.
+    for (device, notice) in swept.rejoin {
+        state.hub.send_frame(&device, notice);
     }
     super::notify(state, swept.notify, crate::push::PingClass::Nudge);
     Ok(())

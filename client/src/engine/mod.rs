@@ -102,10 +102,6 @@ pub(crate) const WEDGE_GRACE: Duration = Duration::from_secs(5);
 /// group and recovers it with a re-add.
 pub(crate) const MAX_COMMIT_APPLY_FAILURES: u32 = 3;
 
-/// Why a DM is stalled after the server removed this device for inactivity: the
-/// server's automatic re-add brings it back, so it is not a wedge.
-pub(crate) const STALLED_INACTIVE: &str = "removed for inactivity";
-
 /// The longest a TCP + TLS + HTTP/2 connect may take.
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -127,6 +123,16 @@ pub(crate) enum Command {
     /// app-ui: Out-of-sync re-sync affordance. The user asked to re-sync: ask
     /// again to be re-added to every wedged group.
     Resync,
+    /// group-membership: Manual re-add by explicit action. The user confirmed a
+    /// re-add prompt: re-add `device` of its user to the group with id
+    /// `group_id`, after verifying its certificate. Honoured only when a prompt
+    /// for that device in that group is pending.
+    ConfirmReadd {
+        /// The group to re-add into (empty is never used; the lobby's real id).
+        group_id: Vec<u8>,
+        /// The device to re-add.
+        device: crate::events::DeviceId,
+    },
     /// manual-presence: Setting your status. The user set their own manual flag;
     /// persist it and send it to the server (now if connected, else on the next
     /// connect).
@@ -262,11 +268,6 @@ pub(crate) struct Engine {
     last_rotation_check: Option<SystemTime>,
     rotation_at: Option<SystemTime>,
     last_link_poll: Instant,
-    /// Groups this device was told (`RemovedNotice`) it was removed from for
-    /// inactivity while it still holds the group locally: it is wedged behind
-    /// the epoch (group-membership: Orphaned device self-recovery). Cleared on
-    /// re-add.
-    removed_inactive: std::collections::BTreeSet<Vec<u8>>,
     /// Groups the core has already surfaced as out of sync (so it emits the
     /// event once, not every tick). Cleared on re-add.
     out_of_sync: std::collections::BTreeSet<Vec<u8>>,
@@ -295,6 +296,11 @@ pub(crate) struct Engine {
     /// answer is complete.
     history_requests:
         BTreeMap<[u8; protocol::device_history_sync::REQUEST_ID_LEN], history::PendingHistory>,
+    /// group-membership: Manual re-add by explicit action. Re-add prompts this
+    /// device raised to its user and is waiting for an explicit confirmation of,
+    /// keyed by (group id, device) with the device's user. A `ConfirmReadd` is
+    /// honoured only for a pending one, so the app cannot drive an arbitrary add.
+    readd_prompts: BTreeMap<(Vec<u8>, DeviceId), UserId>,
 }
 
 fn random_msg_id() -> Result<[u8; 16], MlsError> {
@@ -419,13 +425,13 @@ impl Engine {
             last_rotation_check: None,
             rotation_at: None,
             last_link_poll: Instant::now(),
-            removed_inactive: std::collections::BTreeSet::new(),
             out_of_sync: std::collections::BTreeSet::new(),
             out_of_sync_msgs: std::collections::BTreeSet::new(),
             wedged_readd_asked: std::collections::BTreeSet::new(),
             wedged: BTreeMap::new(),
             apply_failures: BTreeMap::new(),
             history_requests: BTreeMap::new(),
+            readd_prompts: BTreeMap::new(),
         };
         if let Some(row) = engine.shared.store.outgoing_commit()? {
             let group_id = pb::Envelope::decode(row.envelope.as_slice())
@@ -659,6 +665,9 @@ impl Engine {
                         if let Err(error) = self.resync() {
                             self.on_error(error);
                         }
+                    }
+                    Some(Command::ConfirmReadd { group_id, device }) => {
+                        self.confirm_readd(&group_id, &device);
                     }
                     Some(Command::SetPresence(status)) => {
                         if let Err(error) = self.on_set_presence(status).await {
@@ -937,8 +946,7 @@ impl Engine {
         self.apps_in_flight.clear();
         // Each new link re-detects the wedge and re-asks, so a restart does not
         // dead-end a stale group (group-membership: Orphaned device
-        // self-recovery). The RemovedNotice is redelivered on the next connect.
-        self.removed_inactive.clear();
+        // self-recovery).
         self.wedged_readd_asked.clear();
         if let Some(inflight) = self.inflight.as_mut() {
             inflight.sent = false;
@@ -1171,35 +1179,21 @@ impl Engine {
     }
 
     /// Every group this device holds but cannot follow, with why: the sticky
-    /// wedges, groups stalled on a refused or unappliable commit (not on an
-    /// inactivity removal, which the server's automatic re-add handles), and the
-    /// lobby after an inactivity removal while an own message waits there.
+    /// wedges and groups stalled on a refused or unappliable commit. Inactivity
+    /// no longer wedges a group (Liveness never shrinks a group): an
+    /// undeliverable device keeps its leaf and follows the group once it is
+    /// back.
     fn wedged_groups(&self) -> Result<Vec<(Vec<u8>, String)>, EngineError> {
         let mut groups: BTreeMap<Vec<u8>, String> = self.wedged.clone();
-        if let Some(row) = self.store().group()? {
-            match row.stalled {
-                Some(why) => {
-                    groups.entry(row.group_id).or_insert(why);
-                }
-                None if self.removed_inactive.contains(&row.group_id) => {
-                    let held = self.store().outgoing_in_flight()?.into_iter().any(|m| {
-                        m.chat == crate::store::MAIN_CHAT
-                            && !self.apps_in_flight.contains_key(&m.msg_id)
-                    });
-                    if held {
-                        groups
-                            .entry(row.group_id)
-                            .or_insert_with(|| "behind epoch".into());
-                    }
-                }
-                None => {}
-            }
+        if let Some(row) = self.store().group()?
+            && let Some(why) = row.stalled
+        {
+            groups.entry(row.group_id).or_insert(why);
         }
         for dm in self.store().dms()? {
             if let Some(why) = dm.state.stalled
                 && dm.joined
                 && dm.closed_at.is_none()
-                && why != STALLED_INACTIVE
             {
                 groups.entry(dm.group_id).or_insert(why);
             }
@@ -1287,7 +1281,6 @@ impl Engine {
     fn rejoined(&mut self, group_id: &[u8]) -> bool {
         self.wedged.remove(group_id);
         self.server_epochs.remove(group_id);
-        self.removed_inactive.remove(group_id);
         self.wedged_readd_asked.remove(group_id);
         self.apply_failures.retain(|(g, _), _| g != group_id);
         let was = self.out_of_sync.remove(group_id);
@@ -1307,13 +1300,12 @@ impl Engine {
             return false;
         }
         // After STALE_EPOCH, wait for the commits that moved each group on
-        // (unless this device stopped following it). A group this device was
-        // removed from for inactivity never catches up, so it does not block
-        // the queue — otherwise the wedged device's own re-add could never run
+        // (unless this device stopped following it). A group this device is
+        // wedged behind never catches up, so it does not block the queue —
+        // otherwise the wedged device's own re-add could never run
         // (group-membership: Orphaned device self-recovery).
         self.server_epochs.iter().all(|(group_id, hint)| {
-            self.removed_inactive.contains(group_id)
-                || self.wedged.contains_key(group_id)
+            self.wedged.contains_key(group_id)
                 || self
                     .group_ref(group_id)
                     .is_none_or(|g| g.epoch().as_u64() >= *hint)
@@ -1375,30 +1367,25 @@ impl Engine {
                 Ok(())
             }
             Some(In::RemovedNotice(notice)) => {
-                // direct-messages: Inactivity across groups. Its leaf in the
-                // DM is stale: it stops following the DM until the Welcome
-                // that re-adds it (a fresh start), and sends nothing there.
-                if let Some(dm) = self.store().dm_by_group(&notice.group_id)? {
-                    if dm.joined && dm.closed_at.is_none() {
-                        self.store()
-                            .set_stalled_in(&dm.group_id, STALLED_INACTIVE)?;
-                    }
+                // group-membership: Inactive devices are kept out; Liveness
+                // never shrinks a group (change `membership-liveness-split`).
+                // Being marked undeliverable does NOT remove this device: its
+                // leaf stays in the tree. The notice is a durable "you were
+                // unreachable since X", not a removal — the device is still a
+                // member and keeps following the group once it is back, so
+                // nothing is stalled or wedged here. A genuine epoch-behind
+                // wedge (a commit pruned while away) is caught by the sync
+                // check (Orphaned device self-recovery), not by this notice.
+                if self.store().dm_by_group(&notice.group_id)?.is_some() {
                     return Ok(());
                 }
-                // group-membership: Automatic re-add. This device waits on
-                // the stream for the Welcome that re-adds it. A device in no
-                // group (it asked to be re-added after an unusable Welcome)
-                // was removed from nothing it knows: no notice.
-                let Some(row) = self.store().group()? else {
+                // A device in no group (it asked to be re-added after an
+                // unusable Welcome) was told of nothing it holds.
+                if self.store().group()?.is_none() {
                     return Ok(());
-                };
-                // group-membership: Orphaned device self-recovery. This device
-                // still holds the main group but was removed from it for
-                // inactivity: it is wedged behind the epoch. Remember so the
-                // wedge check can self-request re-add and surface out of sync.
-                self.removed_inactive.insert(row.group_id);
-                // activity-pet: The pet can die and be chosen again. The
-                // removal of the main group for inactivity kills the pet.
+                }
+                // activity-pet: The pet can die and be chosen again. Being
+                // unreachable for the inactivity window starves the pet.
                 let now_ms = crate::pet::ms(self.now());
                 let missed_ms = notice.missed_since.as_ref().map_or(now_ms, |at| {
                     crate::pet::ms(crate::identity::certificate::from_timestamp(at))
@@ -1467,8 +1454,12 @@ impl Engine {
         }
     }
 
-    /// group-membership: Automatic re-add. A device of this user (or, on
-    /// admin devices, of anyone) is back: re-add it with no user action.
+    /// group-membership: Manual re-add by explicit action. A device of this
+    /// user (or, on admin devices, of anyone; in a DM, the peer) may be
+    /// re-added. The server's rejoin notice is advisory: it raises a prompt on
+    /// this device and NOTHING is committed without an explicit
+    /// [`Command::ConfirmReadd`]. The old auto-commit is gone — a returning or
+    /// stuck device never rejoins a group without a person confirming it.
     fn on_rejoin_notice(&mut self, notice: pb::RejoinNotice) {
         let Some(device) = notice.device else {
             return;
@@ -1482,34 +1473,89 @@ impl Engine {
         if device_id == self.account.device_id {
             return;
         }
-        // A DM or named group re-add: route it to the DM-add path, which stages the
-        // server's pending Remove of the stuck leaf together with the Add + Welcome.
-        // In a DM either member may re-add (the server only sends this notice to a
-        // device that may); so there is no own-user/admin gate here, unlike the
-        // lobby (change `dm-welcome-recovery`).
-        if self.dms.contains_key(&notice.group_id) {
-            tracing::info!(user = %user, "DM rejoin notice; re-adding the device");
-            self.push_job(Job::AddToDm {
-                group_id: notice.group_id,
-                user,
-                device: device_id,
-            });
+        // In a DM either member may re-add the other's device (the server only
+        // sends the notice to a device that may). In the lobby and named groups
+        // only an admin may — an admin owns lobby and named membership, and there
+        // is no own-device-adds-own shortcut (design D3).
+        let is_dm = self
+            .store()
+            .dm_by_group(&notice.group_id)
+            .ok()
+            .flatten()
+            .is_some();
+        if !is_dm && !self.account.is_admin {
             return;
         }
-        if user != self.user() && !self.account.is_admin {
+        let chat = match self.chat_of(&notice.group_id) {
+            Ok(Some(chat)) => chat,
+            _ => return,
+        };
+        tracing::info!(user = %user, "rejoin notice; prompting to re-add the device");
+        self.readd_prompts
+            .insert((notice.group_id, device_id), user.clone());
+        self.emit(Event::ReaddPrompt {
+            chat,
+            user,
+            device: device_id,
+        });
+    }
+
+    /// The [`ChatId`] of a group this device holds, or `None` if it holds no
+    /// chat for it.
+    fn chat_of(&self, group_id: &[u8]) -> Result<Option<crate::events::ChatId>, EngineError> {
+        if self.store().is_main(group_id)? {
+            return Ok(Some(crate::events::ChatId::MAIN));
+        }
+        Ok(self
+            .store()
+            .chat_of(group_id)
+            .ok()
+            .map(crate::events::ChatId))
+    }
+
+    /// group-membership: Manual re-add by explicit action. The user confirmed a
+    /// re-add prompt: re-add `device` to the group with id `group_id`. Honoured
+    /// only for a pending prompt. The queued job verifies the device's
+    /// certificate against the user's pinned identity key before committing the
+    /// Add (and the Remove of any stale old leaf) with its Welcome.
+    fn confirm_readd(&mut self, group_id: &[u8], device: &DeviceId) {
+        let Some(user) = self.readd_prompts.remove(&(group_id.to_vec(), *device)) else {
+            tracing::debug!("a re-add was confirmed but no prompt is pending");
+            return;
+        };
+        if self.dms.contains_key(group_id) {
+            tracing::info!(user = %user, "re-add confirmed; adding the device to the conversation");
+            self.push_job(Job::AddToDm {
+                group_id: group_id.to_vec(),
+                user,
+                device: *device,
+            });
             return;
         }
         let seen = self
             .group
             .as_ref()
-            .and_then(|g| crate::membership::leaf_fingerprint(g, &device_id))
+            .and_then(|g| crate::membership::leaf_fingerprint(g, device))
             .map(|(_, key)| key);
-        tracing::info!(user = %user, "rejoin notice; re-adding the device");
+        tracing::info!(user = %user, "re-add confirmed; re-adding the device to the lobby");
         self.push_job(Job::Readd {
             user,
-            device: device_id,
+            device: *device,
             seen,
         });
+    }
+
+    /// group-membership: Liveness never shrinks a group. Whether the server's
+    /// pending Removes in `group` (external sender `server`) target this device's
+    /// own leaf. With inactivity issuing no proposal, every server Remove is of a
+    /// revoked or re-keyed leaf and any member commits it (Revoked devices leave
+    /// every group) — a still-valid certificate is no proof a leaf was not
+    /// revoked, so the client does not re-verify each. The one Remove it refuses
+    /// is of its own leaf: a device leaves only by its own leaf rotation or a
+    /// deliberate leave, so a server can never trick it into evicting itself.
+    pub(super) fn server_removes_own_leaf(&self, group: &MlsGroup, server: Option<u32>) -> bool {
+        let own = group.own_leaf_index();
+        crate::membership::server_removed_leaves(group, server).contains(&own)
     }
 
     /// group-membership: Automatic add of new users. On admin devices: a new

@@ -507,6 +507,17 @@ pub enum CoreEvent {
     },
     /// This device was re-added after a removal.
     Rejoined,
+    /// A device may be re-added to a chat, pending an explicit human action
+    /// (group-membership: Manual re-add by explicit action). The app shows a
+    /// prompt; nothing is added until `confirm_readd` is called.
+    ReaddPrompt {
+        /// The chat the device would be re-added to (0 is the lobby).
+        chat_id: i64,
+        /// The user whose device it is.
+        user: UserRef,
+        /// The device to re-add, hex.
+        device: String,
+    },
     /// A chat is out of sync: this device is wedged behind the group's epoch
     /// and cannot self-recover, so the app shows an "out of sync — re-sync"
     /// affordance (app-ui: Out-of-sync re-sync affordance). Cleared on re-add

@@ -471,17 +471,18 @@ async fn after_a_network_drop_messages_arrive_in_order() {
 }
 
 // spec: client-runtime/events-in-order
-// spec: group-membership/automatic-re-add
+// spec: group-membership/manual-re-add-by-explicit-action
 #[tokio::test(flavor = "multi_thread")]
 async fn back_from_holiday_the_ui_hears_of_the_removal_then_newer_messages() {
     let server = TestServer::start().await;
     let (mut admin, _alice, mut bob) = chat(&server).await;
     go_offline(&server, &bob).await;
 
-    // Ten days away: the server marks Bob's laptop inactive and the admin
-    // commits its Remove. Cut the relay to drop the online stream determin-
-    // istically rather than relying on the idle timeout (see
-    // `inactivity::advance_server` for why that races the heartbeat under load).
+    // Ten days away: the server marks Bob's laptop undeliverable but removes it
+    // from no group (Liveness never shrinks a group). Cut the relay to drop the
+    // online stream deterministically rather than relying on the idle timeout
+    // (see `inactivity::advance_server` for why that races the heartbeat under
+    // load).
     server.clock.advance(10 * DAY);
     server.relay.cut();
     server.relay.restore();
@@ -492,12 +493,20 @@ async fn back_from_holiday_the_ui_hears_of_the_removal_then_newer_messages() {
         .await;
     admin.wait_connected().await;
     server.sweep().await;
-    admin
-        .wait_until("Bob's laptop removed", |c| {
-            c.members()
-                .is_ok_and(|m| !m.iter().any(|m| m.user == user("bob")))
+
+    // Bob is still a member; the admin is prompted and confirms the re-add.
+    let prompt = admin
+        .wait_event("a re-add prompt", |e| {
+            matches!(e, Event::ReaddPrompt { .. })
         })
         .await;
+    let Event::ReaddPrompt { chat, device, .. } = prompt else {
+        unreachable!()
+    };
+    admin
+        .client
+        .confirm_readd(chat, device)
+        .check("confirm re-add");
 
     bob.client.start().await.check("start bob");
     bob.wait_event("rejoined", |e| matches!(e, Event::Rejoined))
@@ -615,32 +624,20 @@ async fn a_message_whose_mls_sender_is_not_the_named_device_is_shown_as_unreadab
 
 // spec: client-runtime/send-status
 // spec: group-membership/commit-authority
-// spec: group-membership/inactive-devices-are-kept-out
+// spec: group-membership/revoked-devices-leave-every-group
 #[tokio::test(flavor = "multi_thread")]
 async fn a_member_commits_pending_server_removes_before_sending() {
     let server = TestServer::start().await;
     let (mut admin, mut alice, bob) = chat(&server).await;
     let epoch = alice.epoch().check("epoch");
-    go_offline(&server, &bob).await;
 
-    // Ten days pass on the server (Alice and the admin stay online), then the
-    // admin's device goes away just before the server removes Bob's laptop, so
-    // nobody commits the server's Remove proposal at once. Cut the relay to drop
-    // the online streams deterministically rather than relying on the idle
-    // timeout (see `inactivity::advance_server`).
-    server.clock.advance(10 * DAY);
-    server.relay.cut();
-    server.relay.restore();
-    for device in [&mut admin, &mut alice] {
-        device
-            .wait_event("the stream to be closed", |e| {
-                matches!(e, Event::Connection(ConnectionState::Connecting))
-            })
-            .await;
-        device.wait_connected().await;
-    }
+    // The admin's device goes away, then Bob deletes his account: his device is
+    // revoked and the server proposes its external Remove (the only server
+    // Remove that shrinks a group — inactivity proposes none). No admin is
+    // online to commit it, and Alice, a plain member, does not commit a lobby
+    // Remove on her own.
     go_offline(&server, &admin).await;
-    server.sweep().await;
+    bob.client.delete_account().await.check("delete account");
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(alice.epoch(), Some(epoch), "the Remove is only proposed");
 

@@ -389,6 +389,16 @@ class FakeCoreService extends CoreService {
   @override
   Future<void> requestResync() async => calls.add('requestResync');
 
+  /// Set to throw from [confirmReadd], to exercise the prompt's error path.
+  Object? confirmReaddError;
+
+  @override
+  Future<void> confirmReadd(int chatId, String device) async {
+    calls.add('confirmReadd chat=$chatId device=$device');
+    final error = confirmReaddError;
+    if (error != null) throw error;
+  }
+
   @override
   Future<UserRef?> userId() async => storedUser;
 

@@ -460,6 +460,22 @@ pub enum Event {
     },
     /// This device was re-added to the group after a removal.
     Rejoined,
+    /// A device may be re-added to a group, on an explicit human action
+    /// (group-membership: Manual re-add by explicit action). The server raised
+    /// an advisory prompt on this device — an admin device in the lobby or a
+    /// named group, or the peer in a DM — because `device` asked to be re-added
+    /// or was reported undeliverable. Nothing is added until
+    /// [`crate::Client::confirm_readd`] is called; the group is unchanged
+    /// meanwhile. Change `roster-of-record` raises the same prompt from its
+    /// reconciler.
+    ReaddPrompt {
+        /// The chat the device would be re-added to.
+        chat: ChatId,
+        /// The user whose device it is.
+        user: UserId,
+        /// The device to re-add.
+        device: DeviceId,
+    },
     /// A chat is out of sync: this device is wedged behind the group's epoch
     /// and cannot self-recover (no device able to re-add it is online, or the
     /// re-add daily limit is reached), so the app shows an "out of sync —

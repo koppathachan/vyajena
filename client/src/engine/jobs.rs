@@ -1105,8 +1105,17 @@ impl Engine {
             }
             Job::CommitServerRemoves => {
                 self.usable_group()?;
+                let server = self.server_index();
                 let group = self.group.as_ref().ok_or(ClientError::NoGroup)?;
-                if !membership::has_pending_server_removes(group, self.server_index()) {
+                if !membership::has_pending_server_removes(group, server) {
+                    return Ok(Prepared::Nothing);
+                }
+                // group-membership: Liveness never shrinks a group. Every server
+                // Remove is of a revoked / re-keyed leaf (inactivity issues
+                // none), so any member commits it; the one it refuses is of its
+                // own leaf, so a server cannot trick it into evicting itself.
+                if self.server_removes_own_leaf(group, server) {
+                    tracing::warn!("refusing to commit a server Remove of our own leaf");
                     return Ok(Prepared::Nothing);
                 }
                 let staged = self.stage(CommitPlan::default())?;
@@ -1180,6 +1189,16 @@ impl Engine {
                     return Ok(Prepared::Nothing);
                 };
                 if !membership::has_pending_server_removes(group, server) {
+                    return Ok(Prepared::Nothing);
+                }
+                // group-membership: Liveness never shrinks a group. As in the
+                // lobby: every server Remove here is of a revoked / re-keyed leaf
+                // and any member commits it; the one it refuses is of its own
+                // leaf, so a server cannot trick it into evicting itself.
+                if self.server_removes_own_leaf(group, server) {
+                    tracing::warn!(
+                        "refusing to commit a server Remove of our own leaf in a conversation"
+                    );
                     return Ok(Prepared::Nothing);
                 }
                 let staged = self.stage_in(group_id, CommitPlan::default())?;
