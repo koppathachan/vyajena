@@ -14,9 +14,9 @@ import '../app/theme.dart';
 /// from every per-user hashed avatar colour.
 const lobbyTileColor = Color(0xFFE0675A);
 
-/// The fixed subtitle of the lobby row (it shows no last-message preview).
-// TODO(owner): the final wording is the owner's; this is the demo placeholder.
-const lobbySubtitle = 'Everyone in the group';
+/// The fixed subtitle of the lobby row (it shows no last-message preview). The
+/// lobby is everyone on the server, not one named group, so the wording says so.
+const lobbySubtitle = 'Everyone on this server';
 
 /// The `#` hash tile that replaces the lobby's plain avatar: a bordered coral
 /// square with a big hash and a drop-shadow, as wide as a [NameAvatar] of
@@ -55,7 +55,3 @@ class LobbyHashTile extends StatelessWidget {
     );
   }
 }
-
-/// The faint accent tint behind the lobby row.
-Color lobbyRowTint(BuildContext context) =>
-    Theme.of(context).colorScheme.primary.withValues(alpha: 0.18);

@@ -604,10 +604,26 @@ class _ChatScreenState extends State<ChatScreen> {
   /// delete): an admin in the lobby or a named group (`isGroup`), or the user's
   /// own message in a DM. Never a tombstone, and never once this device is
   /// removed.
+  /// Whether [message] is the user's own message the server never accepted —
+  /// still sending, failed, or out of sync. Its sender may always clear such a
+  /// message (cancel-send + remove) in any chat, the lobby and named groups
+  /// included (message-deletion: a sender clears their own unsent message).
+  static bool _isUnsent(ChatMessage message) =>
+      message.outgoing &&
+      switch (message.status) {
+        SendState_Sending() ||
+        SendState_Failed() ||
+        SendState_OutOfSync() => true,
+        _ => false,
+      };
+
   bool _canDelete(ChatMessage message, bool isGroup) {
     if (widget.core.removed.value || message.body is ChatBody_Deleted) {
       return false;
     }
+    // A sender may always clear their own unsent message, even in a group
+    // where a delivered message is admin-only.
+    if (_isUnsent(message)) return true;
     return isGroup ? widget.admin : message.ownUser;
   }
 

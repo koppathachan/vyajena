@@ -63,11 +63,16 @@ void main() {
   });
 
   // spec: app-ui/deleting-a-message
-  testWidgets('a non-admin member sees no Delete in a group', (tester) async {
+  testWidgets('a non-admin member sees no Delete on a delivered group message', (
+    tester,
+  ) async {
     final core = group()..admin = false;
     await openApp(tester, core);
     final id = await sendIn(tester, core, 'mine');
     expect(id, greaterThan(0));
+    // Once delivered, a member cannot delete their own group message.
+    core.setStatus(id, const SendState.accepted());
+    await settle(tester);
 
     await tester.longPress(find.text('mine'));
     await settle(tester);
@@ -76,9 +81,33 @@ void main() {
   });
 
   // spec: app-ui/deleting-a-message
-  testWidgets('deleting an own DM message leaves a reveal-able tombstone', (
+  testWidgets('a member clears their own unsent group message (no tombstone)', (
     tester,
   ) async {
+    final core = group()..admin = false;
+    await openApp(tester, core);
+    // A just-sent message is unsent (sending) until the server accepts it.
+    final id = await sendIn(tester, core, 'oops');
+    expect(id, greaterThan(0));
+
+    // Even in a group (delete is admin-only for delivered messages), the
+    // sender may clear their own unsent message.
+    await tester.longPress(find.text('oops'));
+    await settle(tester);
+    expect(find.text(deleteLabel), findsOneWidget);
+    await tap(tester, find.text(deleteLabel));
+    await settle(tester);
+
+    // It is gone, with no tombstone.
+    expect(find.text('oops'), findsNothing);
+    expect(find.text(deletedText), findsNothing);
+    expect(find.text(deletedByAdminText), findsNothing);
+    expect(core.calls, contains('deleteMessage'));
+  });
+
+  // spec: app-ui/deleting-a-message
+  testWidgets('deleting a delivered own DM message leaves a reveal-able '
+      'tombstone', (tester) async {
     final core = group()
       ..admin = false
       ..dmChats = [dmWithBob()];
@@ -87,6 +116,9 @@ void main() {
 
     final id = await sendIn(tester, core, 'secret');
     expect(id, greaterThan(0));
+    // Delivered: deleting it leaves a tombstone, not a local clear.
+    core.setStatus(id, const SendState.accepted());
+    await settle(tester);
 
     // The sender may delete their own DM message.
     await tester.longPress(find.text('secret'));
@@ -104,5 +136,29 @@ void main() {
     await settle(tester);
     expect(find.text('secret'), findsOneWidget);
     expect(core.calls, contains('reveal'));
+  });
+
+  // spec: app-ui/deleting-a-message
+  testWidgets('clearing an own unsent DM message removes it (no tombstone)', (
+    tester,
+  ) async {
+    final core = group()
+      ..admin = false
+      ..dmChats = [dmWithBob()];
+    await openHome(tester, core);
+    await tap(tester, find.byKey(const ValueKey('chat-1')));
+
+    final id = await sendIn(tester, core, 'nvm');
+    expect(id, greaterThan(0));
+
+    await tester.longPress(find.text('nvm'));
+    await settle(tester);
+    expect(find.text(deleteLabel), findsOneWidget);
+    await tap(tester, find.text(deleteLabel));
+    await settle(tester);
+
+    expect(find.text('nvm'), findsNothing);
+    expect(find.text(deletedText), findsNothing);
+    expect(find.byKey(const Key('reveal')), findsNothing);
   });
 }

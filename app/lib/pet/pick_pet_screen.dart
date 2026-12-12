@@ -90,8 +90,8 @@ class _PickPetScreenState extends State<PickPetScreen> {
               const SizedBox(height: 8),
             ],
             const Text(
-              'It shows how you use the chat: not too quiet, not too chatty. '
-              'You choose once, and again only if it dies.',
+              'They show how you use the chat: not too quiet, not too chatty. '
+              'You choose once, and again only if they die.',
             ),
             const SizedBox(height: 16),
             Row(
