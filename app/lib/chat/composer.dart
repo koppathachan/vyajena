@@ -146,6 +146,7 @@ class Composer extends StatefulWidget {
     this.pickVideos,
     this.sendVideo,
     this.onRecordingStarted,
+    this.playSend,
   });
 
   final CoreService core;
@@ -212,6 +213,10 @@ class Composer extends StatefulWidget {
 
   /// A recording began: the chat stops any clip that is playing.
   final VoidCallback? onRecordingStarted;
+
+  /// arcade-sounds: plays the outgoing send sound (already gated on the toggle
+  /// and the Arcade theme). Fired once per successful send; unset = silent.
+  final VoidCallback? playSend;
 
   /// What the mention picker offers; no picker when unset.
   final List<MentionChoice> Function()? choices;
@@ -1051,6 +1056,13 @@ class _ComposerState extends State<Composer> {
     });
   }
 
+  /// arcade-sounds: felt + heard feedback the instant a message goes. Like the
+  /// voice haptics, fire-and-forget: never gates, delays or alters the send.
+  void _sentFeedback() {
+    widget.playSend?.call();
+    _haptic(HapticFeedback.selectionClick);
+  }
+
   Future<void> _send() async {
     final text = _text.text;
     final hasText = text.trim().isNotEmpty;
@@ -1069,6 +1081,7 @@ class _ComposerState extends State<Composer> {
         await _sendTray(hasText ? text : null);
       } else {
         await widget.send(text, _mentions.spans);
+        _sentFeedback();
         _text.clear();
         _mentions.clear();
         if (mounted) setState(() => _query = null);
@@ -1105,6 +1118,7 @@ class _ComposerState extends State<Composer> {
         }
         sent++;
       }
+      if (sent > 0) _sentFeedback();
       _text.clear();
       _mentions.clear();
       if (mounted) {

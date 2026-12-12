@@ -27,6 +27,7 @@ import 'routes.dart';
 import 'share_intake.dart';
 import 'shell_app_bar.dart';
 import 'arcade/tokens.dart';
+import '../chat/send_sound.dart';
 import 'theme.dart';
 import 'theme_mode.dart';
 
@@ -44,6 +45,7 @@ class VyajenaApp extends StatefulWidget {
     this.segmenter = const DeviceSegmenter(),
     this.video = const DeviceVideoSource(),
     this.themeStore = const DeviceThemeModeStore(),
+    this.sendSound,
   });
 
   final CoreService core;
@@ -68,6 +70,10 @@ class VyajenaApp extends StatefulWidget {
   /// video); the phone's camera/gallery and native plugin, or a fake in tests.
   final VideoSource video;
 
+  /// arcade-sounds: the outgoing send sound; the phone's speaker by default, a
+  /// fake in widget tests. When null the app uses [DeviceSendSound].
+  final SendSound? sendSound;
+
   /// The phone's network changes (see [CoreLifecycle.networkChanges]).
   final Stream<bool>? networkChanges;
 
@@ -89,6 +95,14 @@ class _VyajenaAppState extends State<VyajenaApp> {
   late final ThemeModeController _theme = ThemeModeController(
     widget.themeStore,
   );
+  late final SendSound _sendSound = widget.sendSound ?? DeviceSendSound();
+
+  /// arcade-sounds: play the send sound if sounds are effectively on (the
+  /// toggle on and the Arcade theme active); otherwise a no-op.
+  void _playSend() {
+    if (_theme.soundsEffective) _sendSound.playSend();
+  }
+
   PushService? _push;
   NotificationService? _notifications;
 
@@ -152,6 +166,7 @@ class _VyajenaAppState extends State<VyajenaApp> {
     _push?.dispose();
     _chat.dispose();
     _theme.dispose();
+    unawaited(_sendSound.dispose());
     super.dispose();
   }
 
@@ -173,41 +188,44 @@ class _VyajenaAppState extends State<VyajenaApp> {
               library: _stickerLibrary,
               child: ThemeModeScope(
                 controller: _theme,
-                // app-ui: Theme choice. The theme gives both palettes; the
-                // Auto/Light/Dark choice picks between them.
-                child: ListenableBuilder(
-                  listenable: Listenable.merge([_theme, _theme.theme]),
-                  builder: (context, _) => MaterialApp(
-                    title: 'Vyajena',
-                    navigatorKey: _navigatorKey,
-                    scaffoldMessengerKey: _messengerKey,
-                    // Never the debug banner, also in profile builds and screenshots
-                    // (app-release design D7).
-                    debugShowCheckedModeBanner: false,
-                    theme: themeFor(_theme.theme.value, Brightness.light),
-                    darkTheme: themeFor(_theme.theme.value, Brightness.dark),
-                    themeMode: _theme.value,
-                    // The text scale is capped (app-ui: Arcade motion).
-                    builder: (context, child) => MediaQuery(
-                      data: MediaQuery.of(context).copyWith(
-                        textScaler: MediaQuery.textScalerOf(
-                          context,
-                        ).clamp(maxScaleFactor: maxTextScale),
+                child: SendSoundScope(
+                  play: _playSend,
+                  // app-ui: Theme choice. The theme gives both palettes; the
+                  // Auto/Light/Dark choice picks between them.
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([_theme, _theme.theme]),
+                    builder: (context, _) => MaterialApp(
+                      title: 'Vyajena',
+                      navigatorKey: _navigatorKey,
+                      scaffoldMessengerKey: _messengerKey,
+                      // Never the debug banner, also in profile builds and screenshots
+                      // (app-release design D7).
+                      debugShowCheckedModeBanner: false,
+                      theme: themeFor(_theme.theme.value, Brightness.light),
+                      darkTheme: themeFor(_theme.theme.value, Brightness.dark),
+                      themeMode: _theme.value,
+                      // The text scale is capped (app-ui: Arcade motion).
+                      builder: (context, child) => MediaQuery(
+                        data: MediaQuery.of(context).copyWith(
+                          textScaler: MediaQuery.textScalerOf(
+                            context,
+                          ).clamp(maxScaleFactor: maxTextScale),
+                        ),
+                        child: child!,
                       ),
-                      child: child!,
-                    ),
-                    // app-ui: Update nudge. The gate overlays a blocking
-                    // "please update" screen or a dismissible banner on top of
-                    // the home, from the core's update-nudge state.
-                    home: UpdateGate(
-                      core: widget.core,
-                      child: HomeScreen(
+                      // app-ui: Update nudge. The gate overlays a blocking
+                      // "please update" screen or a dismissible banner on top of
+                      // the home, from the core's update-nudge state.
+                      home: UpdateGate(
                         core: widget.core,
-                        chat: _chat,
-                        push: widget.push,
+                        child: HomeScreen(
+                          core: widget.core,
+                          chat: _chat,
+                          push: widget.push,
+                        ),
                       ),
+                      routes: appRoutes(widget.core),
                     ),
-                    routes: appRoutes(widget.core),
                   ),
                 ),
               ),
@@ -218,7 +236,8 @@ class _VyajenaAppState extends State<VyajenaApp> {
     ),
   );
   // Scopes (outer→inner): CoreLifecycle > PicturePicker > Voice > Segmenter >
-  // Video > StickerLibrary > ThemeMode > ListenableBuilder > MaterialApp.
+  // Video > StickerLibrary > ThemeMode > SendSound > ListenableBuilder >
+  // MaterialApp.
 }
 
 /// The first screen: what the core's state allows.

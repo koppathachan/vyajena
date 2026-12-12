@@ -51,12 +51,17 @@ store mirroring `DeviceThemeModeStore` (key `arcade-sounds`, default true).
 Effective-on = `toggle == true AND theme == Arcade`. Calm theme is silent even
 with the toggle on. One flag, not two, keeps the settings surface minimal.
 
-**D4 — Send sound playback.** A thin `SoundService` wrapping a preloaded
-`just_audio` player, fired fire-and-forget from the composer's send path beside
-the existing haptic. Configure the `audio_session` category to **ambient**
-(obeys the silent switch, mixes with others) so the blip never ducks or stops
-other audio and stays silent when muted. Pair with
-`HapticFeedback.selectionClick` (none today).
+**D4 — Send sound playback.** A thin `SendSound` service wrapping a preloaded
+`just_audio` player (`lib/chat/send_sound.dart`), fired fire-and-forget from the
+composer's send path beside the existing haptic, paired with
+`HapticFeedback.selectionClick` (none today). It does **not** reconfigure the
+shared `audio_session`, so it leaves the iOS default category in place (which
+obeys the hardware silent switch — a muted phone plays no blip) and never stomps
+the video/voice sessions. The gate (toggle AND Arcade theme) is applied by the
+`SendSoundScope` the app provides, so the composer just fires it.
+`send_sound.dart` joins `voice_plugins.dart` on the view-only allowlist in
+`test/app/goes_through_core_test.dart` as a file that may use `just_audio`
+(speaker only, no network) — the no-network invariant is unchanged.
 
 **D5 — Receive sound delivery, per platform.**
 - iOS: swap `.default` → `UNNotificationSound(named: "arcade_recv.caf")` at the

@@ -6,7 +6,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'arcade/app_theme.dart';
 
-/// Keeps the appearance and theme choices between runs.
+/// arcade-sounds: sounds are heard only on the Arcade theme and only when the
+/// toggle is on. The Calm theme is silent regardless of the toggle.
+bool soundsEffectivelyOn({required bool on, required AppTheme theme}) =>
+    on && theme == AppTheme.arcade;
+
+/// Keeps the appearance, theme and sound choices between runs.
 abstract class ThemeModeStore {
   const ThemeModeStore();
 
@@ -17,6 +22,11 @@ abstract class ThemeModeStore {
   Future<AppTheme> loadTheme();
 
   Future<void> saveTheme(AppTheme theme);
+
+  /// arcade-sounds: whether arcade feedback sounds are on (default true).
+  Future<bool> loadSounds();
+
+  Future<void> saveSounds(bool on);
 }
 
 /// The phone's own small key-value store (the choice only, never content).
@@ -25,6 +35,26 @@ class DeviceThemeModeStore extends ThemeModeStore {
 
   static const _key = 'theme-mode';
   static const _themeKey = 'app-theme';
+  static const _soundsKey = 'arcade-sounds';
+
+  @override
+  Future<bool> loadSounds() async {
+    try {
+      return (await SharedPreferences.getInstance()).getBool(_soundsKey) ??
+          true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  @override
+  Future<void> saveSounds(bool on) async {
+    try {
+      await (await SharedPreferences.getInstance()).setBool(_soundsKey, on);
+    } catch (_) {
+      // Not kept this time; the choice still applies until the app closes.
+    }
+  }
 
   @override
   Future<AppTheme> loadTheme() async {
@@ -72,10 +102,15 @@ class DeviceThemeModeStore extends ThemeModeStore {
 
 /// Holds the choice in memory only (widget tests).
 class MemoryThemeModeStore extends ThemeModeStore {
-  MemoryThemeModeStore([this.mode = ThemeMode.system, this.theme = AppTheme.arcade]);
+  MemoryThemeModeStore([
+    this.mode = ThemeMode.system,
+    this.theme = AppTheme.arcade,
+    this.sounds = true,
+  ]);
 
   ThemeMode mode;
   AppTheme theme;
+  bool sounds;
 
   @override
   Future<AppTheme> loadTheme() async => theme;
@@ -88,6 +123,12 @@ class MemoryThemeModeStore extends ThemeModeStore {
 
   @override
   Future<void> save(ThemeMode mode) async => this.mode = mode;
+
+  @override
+  Future<bool> loadSounds() async => sounds;
+
+  @override
+  Future<void> saveSounds(bool on) async => sounds = on;
 }
 
 /// The live theme choice, shared with the screens through [ThemeModeScope].
@@ -99,9 +140,18 @@ class ThemeModeController extends ValueNotifier<ThemeMode> {
   /// The chosen theme (app-ui: Theme choice).
   final ValueNotifier<AppTheme> theme = ValueNotifier(AppTheme.arcade);
 
+  /// arcade-sounds: whether arcade feedback sounds are on (default true).
+  final ValueNotifier<bool> soundsOn = ValueNotifier(true);
+
+  /// arcade-sounds: whether sounds should actually play right now — the toggle
+  /// on AND the Arcade theme active.
+  bool get soundsEffective =>
+      soundsEffectivelyOn(on: soundsOn.value, theme: theme.value);
+
   Future<void> restore() async {
     value = await _store.load();
     theme.value = await _store.loadTheme();
+    soundsOn.value = await _store.loadSounds();
   }
 
   Future<void> choose(ThemeMode mode) async {
@@ -114,9 +164,15 @@ class ThemeModeController extends ValueNotifier<ThemeMode> {
     await _store.saveTheme(chosen);
   }
 
+  Future<void> chooseSounds(bool on) async {
+    soundsOn.value = on;
+    await _store.saveSounds(on);
+  }
+
   @override
   void dispose() {
     theme.dispose();
+    soundsOn.dispose();
     super.dispose();
   }
 }
