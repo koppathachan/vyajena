@@ -578,7 +578,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
       dense: true,
       visualDensity: compactRowDensity,
       minVerticalPadding: compactRowPadding,
-      tileColor: lobby ? lobbyRowTint(context) : null,
       title: InlineTitle(
         name: title,
         nameStyle: closed
