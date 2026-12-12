@@ -349,6 +349,7 @@ class VideoViewer extends StatefulWidget {
     super.key,
     required this.path,
     this.configureAudio = configureVideoPlaybackSession,
+    this.releaseAudio = releaseVideoPlaybackSession,
   });
 
   final String path;
@@ -357,6 +358,11 @@ class VideoViewer extends StatefulWidget {
   /// (video-audio-playback). Defaults to the iOS playback-session setup; a test
   /// injects a spy.
   final Future<void> Function() configureAudio;
+
+  /// Releases the audio session when the viewer closes, so the `.playback`
+  /// category is scoped to the viewer and the user's other audio can resume
+  /// (video-audio-playback). Defaults to the iOS teardown; a test injects a spy.
+  final Future<void> Function() releaseAudio;
 
   @override
   State<VideoViewer> createState() => _VideoViewerState();
@@ -369,20 +375,37 @@ class _VideoViewerState extends State<VideoViewer> {
   @override
   void initState() {
     super.initState();
-    // video-audio-playback: make the clip's audio audible through the iOS
-    // silent switch before it starts; best-effort and does not block playback.
-    unawaited(widget.configureAudio());
-    _controller = VideoPlayerController.file(File(widget.path))
-      ..initialize().then((_) {
-        if (!mounted) return;
-        setState(() => _ready = true);
-        _controller.play();
-      });
+    _controller = VideoPlayerController.file(File(widget.path));
+    unawaited(_start());
+  }
+
+  /// video-audio-playback: apply the iOS playback session, then start the clip.
+  /// The first `play()` waits for `configureAudio()` to COMPLETE — not merely
+  /// for the controller to initialize — so a fast-initializing cached clip
+  /// cannot start before the `.playback` category takes effect and open muted.
+  /// The session setup and the controller's initialize run concurrently; play
+  /// waits on both. Both are best-effort and do not block the viewer from
+  /// showing the clip.
+  Future<void> _start() async {
+    final configured = widget.configureAudio();
+    try {
+      await _controller.initialize();
+    } finally {
+      await configured;
+    }
+    if (!mounted) return;
+    setState(() => _ready = true);
+    _controller.play();
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    // video-audio-playback: scope the `.playback` category to the viewer —
+    // deactivate the session (notifying other apps) so the user's music or
+    // podcast can resume and the shared session is not left stomped at
+    // `.playback` after the viewer closes.
+    unawaited(widget.releaseAudio());
     super.dispose();
   }
 

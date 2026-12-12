@@ -31,6 +31,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0020_attestations.sql"),
     include_str!("migrations/0021_pet_feed_cooldown.sql"),
     include_str!("migrations/0022_chat_list_indexes.sql"),
+    include_str!("migrations/0023_pet_overfeed_clear.sql"),
 ];
 
 /// The schema version this library writes.

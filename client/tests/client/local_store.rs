@@ -318,6 +318,44 @@ fn a_database_from_a_newer_version_is_refused() {
     assert!(matches!(error, StoreError::NewerSchema { .. }), "{error:?}");
 }
 
+// spec: activity-pet/a-stale-overfeed-is-cleared-on-the-feed-cadence-upgrade
+#[test]
+fn the_feed_cadence_upgrade_clears_a_stale_overfeed() {
+    // A heavy pre-upgrade user whose bucket was pinned above the overfeed cap,
+    // with an overfeed start stamped days ago. Simulate the pre-upgrade row and
+    // roll the schema version back to just before the clearing migration, so
+    // reopening the store re-applies it.
+    let dir = crate::support::temp_dir();
+    let keys = MemoryKeyStore::new();
+    let path = dir.path().join("local.sqlite");
+    drop(crate::support::open_store(dir.path(), &keys));
+    {
+        let conn = rusqlite::Connection::open(&path).check("raw open");
+        conn.execute(
+            "INSERT INTO pet_state (id, fullness, updated_at, overfed_since) \
+             VALUES (1, 1.0, 1000, 1000)",
+            [],
+        )
+        .check("seed pinned pet_state");
+        conn.pragma_update(None, "user_version", SCHEMA_VERSION - 1)
+            .check("roll back one migration");
+    }
+    drop(crate::support::open_store(dir.path(), &keys));
+    let conn = rusqlite::Connection::open(&path).check("raw reopen");
+    let (overfed_since, fullness): (Option<i64>, f64) = conn
+        .query_row(
+            "SELECT overfed_since, fullness FROM pet_state WHERE id = 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .check("read pet_state");
+    assert_eq!(overfed_since, None, "the stale overfeed start is cleared");
+    assert!(
+        fullness <= 0.95,
+        "fullness is clamped to the overfeed cap, not left pinned above it: {fullness}",
+    );
+}
+
 // spec: client-runtime/key-storage
 #[test]
 fn copied_database_shows_messages_but_not_group_state() {

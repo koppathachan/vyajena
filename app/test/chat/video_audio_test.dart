@@ -9,6 +9,7 @@ void main() {
   tearDown(() {
     debugDefaultTargetPlatformOverride = null;
     applyPlaybackSession = defaultApplyPlaybackSession;
+    releasePlaybackSession = defaultReleasePlaybackSession;
   });
 
   // spec: app-ui/video-bubble-and-player
@@ -40,5 +41,36 @@ void main() {
 
     // Must complete normally — a session failure never blocks playback.
     await configureVideoPlaybackSession();
+  });
+
+  // spec: app-ui/video-bubble-and-player
+  test('releases the playback session on iOS', () async {
+    var calls = 0;
+    releasePlaybackSession = () async => calls++;
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+
+    await releaseVideoPlaybackSession();
+
+    expect(calls, 1, reason: 'the session is deactivated on iOS so audio resumes');
+  });
+
+  // spec: app-ui/video-bubble-and-player
+  test('does not release the session off iOS', () async {
+    var calls = 0;
+    releasePlaybackSession = () async => calls++;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+
+    await releaseVideoPlaybackSession();
+
+    expect(calls, 0, reason: 'Android never applied the category, so nothing to release');
+  });
+
+  // spec: app-ui/video-bubble-and-player
+  test('a failure releasing the session never throws out of disposal', () async {
+    releasePlaybackSession = () async => throw StateError('session busy');
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+
+    // Must complete normally — the viewer is going away regardless.
+    await releaseVideoPlaybackSession();
   });
 }

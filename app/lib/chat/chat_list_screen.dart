@@ -1,11 +1,14 @@
 // app-shell: Chats list (the Chats tab); app-ui: Chat list (changes `dms`,
 // `lobby-multi-group`, `chat-list-activity-order`). One unified list ordered by
 // last activity (`lastMessageAtMs`, newest first; the lobby is not pinned),
-// closed chats last and greyed. Each row is ONE compact line: an avatar, the
-// name and — inline beside it, muted — a subtitle (the newest message's preview;
-// for an open DM whose peer set an `about`, a rotation of the preview and the
-// `about`; for the lobby a fixed label), then its time, an unread count and the
-// count of unseen mentions of this user.
+// closed chats last and greyed. Each row is one compact tile: an avatar, the
+// name on its own line and — on its own line under the name, muted — a subtitle
+// (the newest message's preview; for an open DM whose peer set an `about`, a
+// rotation of the preview and the `about`; for the lobby a fixed label), then
+// its time, an unread count and the count of unseen mentions of this user. The
+// under-name subtitle is the conventional chat-list layout (change
+// `contact-about-visibility`, superseding the earlier inline-beside-the-name
+// placement).
 //
 // app-ui: Create affordance (change `create-affordance`). A `+` button opens a
 // menu to start a new conversation: New DM (everyone, when the server offers DMs)
@@ -104,6 +107,16 @@ class _ChatListScreenState extends State<ChatListScreen> {
       switch (event) {
         case CoreEvent_ProfileChanged(:final user):
           _names.forget(user);
+          // A profile change (e.g. a rename) does not move any chat's
+          // `lastMessageAtMs` and marks no chat dirty, so the
+          // `(chatId, lastMessageAtMs)` preview cache would keep serving a
+          // group/lobby preview with the renamed sender's OLD name baked into
+          // its text. Drop the whole preview cache so the next load re-reads
+          // every chat's newest message with the fresh name — profile changes
+          // are rare, so re-reading all of them is acceptable. (DM row titles
+          // already update live through `_names`, which `forget` refreshes.)
+          _previews = const {};
+          _previewAt = const {};
           _reload();
         case CoreEvent_Message(:final message):
           // Only this chat's newest message changed (a new message, or an
@@ -748,7 +761,20 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 // Arcade motion: the first screen's rows slide in once, evenly
                 // 60ms apart down to the last one (no cap, so the end does not
                 // bunch up); a row first built later enters without a delay.
+                //
+                // The top-level builder item carries a stable per-chat key so
+                // the element survives cross-slot reconciliation: when the
+                // mute banner appears or disappears at index 0 every row's
+                // slot shifts by one, and when chats reorder their slots
+                // change — without a key here Flutter would match by position
+                // and tear down each row (its presence-avatar subscription,
+                // rotating-subtitle timer and entrance animation) only to
+                // rebuild it one slot over. (The `ValueKey('chat-<id>')` on the
+                // ListTile is one level down and does not survive that; the key
+                // here is a distinct `chat-row-<id>` so it does not duplicate
+                // that one.)
                 return ArcadeEntrance(
+                  key: ValueKey('chat-row-${chat.chatId}'),
                   id: 'chat-row-${chat.chatId}',
                   index: _firstScreen == true ? i : 0,
                   maxIndex: null,
