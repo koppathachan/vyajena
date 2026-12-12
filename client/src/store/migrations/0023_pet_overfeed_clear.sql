@@ -1,0 +1,14 @@
+-- Change `pet-feed-cadence` (review fix): migration 0021 added the feed cooldown
+-- but left any pre-existing `overfed_since` in place. A heavy pre-upgrade user
+-- whose leaky bucket was pinned at the overfeed cap carried an `overfed_since`
+-- stamped days ago. After the upgrade the bucket drains back below the cap
+-- within ~an hour, but until it does `Bucket::overfeed_death_due` still sees
+-- that stale, days-old `overfed_since` and would report an overfeed death in
+-- that self-healing window — contrary to the owner's decision that overfeeding
+-- never kills the pet through normal use (2026-12-08).
+--
+-- Clear the stale overfeed start once, so the next settle re-stamps it at ~now
+-- (not days ago) if fullness is still at the cap, and clamp fullness down to
+-- the cap (0.95 = OVERFEED_CAP) so the bucket is not left pinned above it. A
+-- genuinely overfed pet then simply reads `Overfed` and drains, never dead.
+UPDATE pet_state SET overfed_since = NULL, fullness = MIN(fullness, 0.95);

@@ -1,7 +1,9 @@
-// app-shell: Contacts tab. The server's members, each one compact line: an
+// app-shell: Contacts tab. The server's members, each one compact tile: an
 // avatar (a "YOU" tag at its top-left, an "ADMIN" tag at its bottom-right), the
-// name and — inline beside it, muted — the member's `about` (blank when none;
-// never the device count, which is on the member profile); tapping another member opens that member's
+// name on its own line and — on its own line under the name, muted — the
+// member's `about` (omitted when none; never the device count, which is on the
+// member profile; under-name layout per change `contact-about-visibility`,
+// superseding the earlier inline-beside-the-name placement); tapping another member opens that member's
 // profile (app-shell: Member profile), from which Message opens or starts the DM,
 // and tapping yourself opens Profile — so a tap never does nothing (app-ui: Contact
 // tap). The admin's device also offers Invite, New group and the other admin
@@ -302,7 +304,7 @@ class _ContactsTabState extends State<ContactsTab> {
           ),
         ),
       ),
-      // The `about` inline beside the name; blank when there is none.
+      // The `about` on its own line under the name; omitted when there is none.
       title: InlineTitle(
         name: name,
         subtitle: about == null ? null : InlineAbout(about),
