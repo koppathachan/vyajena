@@ -1706,6 +1706,30 @@ impl Engine {
     /// group-membership: Re-add after an unusable Welcome. Asks the server with
     /// fresh KeyPackages, which replace the device's stored ones only if the
     /// Server answers `ASKED` (welcome-recovery design D2, D3).
+    /// group-roster: Pseudonymous member reference (change `roster-of-record`).
+    /// Presents this device's per-group `member_ref` for `group_id` so the server
+    /// records it in the roster of record. Only a device holding the user
+    /// identity key derives the ref (Option A, design D2a); a linked device has
+    /// nothing to present until the first device distributes it, so this is a
+    /// no-op there.
+    pub(crate) async fn present_member_ref(&mut self, group_id: &[u8]) -> Result<(), ClientError> {
+        let Some(identity) = self.identity.as_ref() else {
+            return Ok(());
+        };
+        let member_ref = protocol::group_roster::member_ref(&identity.to_bytes(), group_id);
+        let proof = crate::membership::member_ref_proof(self.keys.auth(), &member_ref, group_id);
+        let session = self.session().map_err(ClientError::from)?;
+        session
+            .conn()
+            .keys()
+            .present_member_ref(
+                session.request(pb::PresentMemberRefRequest { proof: Some(proof) })?,
+            )
+            .await
+            .map_err(NetError::from)?;
+        Ok(())
+    }
+
     async fn request_readd(
         &mut self,
         refused_seq: u64,

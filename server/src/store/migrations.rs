@@ -23,6 +23,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0012_reusable_invites.sql"),
     include_str!("migrations/0013_silent_envelopes.sql"),
     include_str!("migrations/0014_invite_verified_identity.sql"),
+    include_str!("migrations/0015_roster.sql"),
 ];
 
 /// The schema version this binary writes.

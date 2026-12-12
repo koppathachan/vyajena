@@ -44,6 +44,14 @@ service Keys {
   // from the agreed answer with Argon2id; the server stores only the proof.
   // Additive.
   rpc PutChallengeProof(PutChallengeProofRequest) returns (PutChallengeProofResponse);
+
+  // group-roster: Pseudonymous member reference (change `roster-of-record`). A
+  // device presents its per-group `member_ref` with a signature under its own
+  // device key; the server verifies it against the calling device's pinned
+  // certificate and records the ref in the group's roster of record. Idempotent;
+  // called per group on join and after a re-key (design D7). The server never
+  // derives or inverts the ref.
+  rpc PresentMemberRef(PresentMemberRefRequest) returns (PresentMemberRefResponse);
 }
 
 // invite-verified-identity: Attestation format and signing. The kind of a
@@ -278,3 +286,20 @@ enum ReaddOutcome {
   // The device asked too often in the last 24 hours. Nothing changed.
   READD_OUTCOME_LIMIT_REACHED = 5;
 }
+
+// group-roster: Pseudonymous member reference. A device's per-group pseudonym
+// and a signature binding it to the device. `member_ref` is 16 bytes
+// (`HMAC(user identity secret, group_id)` truncated); `signature` is over
+// `member_ref || group_id` under the device's auth key (device-identity:
+// Per-group member pseudonym).
+message MemberRefProof {
+  bytes member_ref = 1;
+  bytes group_id = 2;
+  bytes signature = 3;
+}
+
+message PresentMemberRefRequest {
+  MemberRefProof proof = 1;
+}
+
+message PresentMemberRefResponse {}

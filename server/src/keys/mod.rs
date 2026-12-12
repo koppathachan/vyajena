@@ -17,7 +17,7 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use tonic::{Request, Response, Status};
 
 use crate::auth::caller;
-use crate::membership::{CIPHERSUITE, certificate, group, inactivity, joins, readd};
+use crate::membership::{CIPHERSUITE, certificate, group, inactivity, joins, readd, roster};
 use crate::messaging;
 use crate::pb;
 use crate::pb::keys_server::{Keys, KeysServer};
@@ -702,5 +702,68 @@ impl Keys for KeysService {
             ));
         }
         Ok(Response::new(pb::PutChallengeProofResponse {}))
+    }
+
+    async fn present_member_ref(
+        &self,
+        request: Request<pb::PresentMemberRefRequest>,
+    ) -> Result<Response<pb::PresentMemberRefResponse>, Status> {
+        let caller = caller(&request)?.clone();
+        let proof = request
+            .into_inner()
+            .proof
+            .ok_or_else(|| Status::invalid_argument("a member_ref proof is required"))?;
+        if proof.group_id.is_empty() {
+            return Err(Status::invalid_argument("the group id is required"));
+        }
+        let now = self.state.clock.now();
+        let admin = self.state.config.admin_username.clone();
+        self.state
+            .store
+            .call(move |conn| {
+                let tx = conn.transaction()?;
+                let device = records::device(&tx, &caller.device_id)?
+                    .ok_or_else(|| StoreError::Inconsistent("caller's device is missing".into()))?;
+                // group-roster: Roster of record. A device presents its ref only
+                // after it has been added to the group's tree (the add precedes
+                // the presentation; design D8).
+                if !readd::is_member(&tx, &caller.device_id, &proof.group_id)? {
+                    return Ok(Err(Status::failed_precondition(
+                        "the device is not a member of this group",
+                    )));
+                }
+                // group-roster: Pseudonymous member reference. The ref is bound to
+                // the device's own auth key, checked against its pinned certificate
+                // (design D2a, Option A).
+                if protocol::group_roster::verify_member_ref_proof(
+                    &device.auth_public_key,
+                    &proof.member_ref,
+                    &proof.group_id,
+                    &proof.signature,
+                )
+                .is_err()
+                {
+                    return Ok(Err(Status::invalid_argument(
+                        "the member_ref proof does not verify",
+                    )));
+                }
+                let role = if device.username == admin {
+                    roster::ROLE_ADMIN
+                } else {
+                    roster::ROLE_MEMBER
+                };
+                roster::present(
+                    &tx,
+                    &proof.group_id,
+                    &caller.device_id,
+                    &proof.member_ref,
+                    role,
+                    now,
+                )?;
+                tx.commit()?;
+                Ok(Ok(()))
+            })
+            .await??;
+        Ok(Response::new(pb::PresentMemberRefResponse {}))
     }
 }

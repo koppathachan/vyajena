@@ -1409,6 +1409,18 @@ impl Engine {
                 self.on_rejoin_notice(notice);
                 Ok(())
             }
+            Some(In::RemovePrompt(prompt)) => {
+                // group-roster: Reconciler surfaces drift (change
+                // `roster-of-record`). An extra non-roster leaf the admin may
+                // remove. The membership screen acts on it; here the core only
+                // records that the server flagged it.
+                if let Some(device) = prompt.device.as_ref()
+                    && let Some(user) = device.user_id.as_ref()
+                {
+                    tracing::info!(user = %user.username, "remove prompt for an extra device");
+                }
+                Ok(())
+            }
             Some(In::JoinNotice(notice)) => {
                 if self.dms.contains_key(&notice.group_id) {
                     self.on_dm_join_notice(notice);
@@ -2210,6 +2222,12 @@ impl Engine {
                 // epoch and go to accepted.
                 self.rejoined(&envelope.group_id);
                 self.out_of_sync_msgs.clear();
+                // group-roster: Pseudonymous member reference (change
+                // `roster-of-record`). Record this device's ref in the roster of
+                // record; advisory, so a failure must not wedge the join.
+                if let Err(error) = self.present_member_ref(&envelope.group_id).await {
+                    tracing::warn!(%error, "could not present the member_ref");
+                }
             }
             Err(error) => {
                 self.reload_group()?;

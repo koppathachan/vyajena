@@ -559,6 +559,56 @@ fn readd_prompts(
     Ok(prompts)
 }
 
+/// group-roster: Reconciler surfaces drift (change `roster-of-record`). For each
+/// open lobby or named group, compares the roster of record with the MLS tree
+/// and builds advisory frames to the admin's (and members' own) devices: a
+/// `RejoinNotice` for each active member missing from the tree (anti-collapse),
+/// a `RemovePrompt` for each non-revoked leaf that is not a roster member. The
+/// group is unchanged; the server commits nothing, a person decides. DMs are
+/// left out here, as in `readd_prompts`.
+pub(crate) fn reconcile_prompts(
+    conn: &Transaction<'_>,
+    ctx: &Context<'_>,
+) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
+    let mut prompts = Vec::new();
+    for row in group::open_groups(conn)? {
+        if row.kind.is_dm() || row.kind.is_closed() {
+            continue;
+        }
+        let drift = crate::membership::roster::reconcile(conn, &row.group_id)?;
+        let helpers = inactivity::active_members(conn, &row.group_id)?;
+        for (device_id, frame_for) in drift
+            .missing
+            .iter()
+            .map(|d| (d, true))
+            .chain(drift.extra.iter().map(|d| (d, false)))
+        {
+            let Some(device) = crate::store::records::device(conn, device_id.as_slice())? else {
+                continue;
+            };
+            let target = super::stream::device_ref(device_id, &device.username, ctx.server_id);
+            for (helper, helper_user) in &helpers {
+                if super::stream::can_readd(
+                    helper,
+                    helper_user,
+                    device_id,
+                    &device.username,
+                    ctx.admin_username,
+                    false,
+                ) {
+                    let frame = if frame_for {
+                        super::stream::rejoin_notice(&row.group_id, target.clone())
+                    } else {
+                        super::stream::remove_prompt(&row.group_id, target.clone())
+                    };
+                    prompts.push((*helper, frame));
+                }
+            }
+        }
+    }
+    Ok(prompts)
+}
+
 /// Issues (or reissues) the server's external Remove of `device_id`'s leaf in the
 /// current epoch of `state`'s group as a `PROPOSAL` envelope to every active
 /// member of that group.

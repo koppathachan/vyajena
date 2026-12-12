@@ -401,6 +401,15 @@ pub(crate) fn rejoin_notice(group_id: &[u8], device: pb::DeviceRef) -> pb::Serve
     }))
 }
 
+/// group-roster: Reconciler surfaces drift (change `roster-of-record`). An
+/// advisory prompt to remove a non-revoked leaf that is not a roster member.
+pub(crate) fn remove_prompt(group_id: &[u8], device: pb::DeviceRef) -> pb::ServerFrame {
+    frame(Out::RemovePrompt(pb::RemovePrompt {
+        group_id: group_id.to_vec(),
+        device: Some(device),
+    }))
+}
+
 /// Whether `helper` (of `helper_user`) may re-add a device of `user`: one of
 /// the user's own other devices, or an admin device (group-membership:
 /// Automatic re-add).

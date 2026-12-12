@@ -68,6 +68,9 @@ fn sweep_in(
             }
         }
     }
+    // group-roster: Reconciler surfaces drift (change `roster-of-record`). The
+    // group is unchanged; these only prompt the admin/peer to act.
+    rejoin.extend(write::reconcile_prompts(conn, ctx)?);
     log::expire_commit_log(conn, before(now, ctx.limits.commit_log_ttl))?;
     log::dedup_prune(conn, before(now, ctx.limits.dedup_min_retention))?;
     log::collect_garbage(conn)?;

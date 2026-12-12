@@ -99,6 +99,8 @@ mod reinvite;
 mod review_admin_invite;
 #[path = "server/revoked_leaves.rs"]
 mod revoked_leaves;
+#[path = "server/roster.rs"]
+mod roster;
 #[path = "server/running_locally.rs"]
 mod running_locally;
 #[path = "server/server_info.rs"]

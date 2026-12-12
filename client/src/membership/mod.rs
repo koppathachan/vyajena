@@ -226,3 +226,21 @@ pub fn device_ref(user: &UserId, device: &DeviceId) -> pb::DeviceRef {
         device_id: device.to_vec(),
     }
 }
+
+/// group-roster: Pseudonymous member reference (change `roster-of-record`). The
+/// `MemberRefProof` a device presents for `group_id`: the per-group `member_ref`
+/// (derived with `protocol::group_roster::member_ref` from the user identity
+/// secret, design D2) signed under the device auth key, which the server checks
+/// against the device's pinned certificate.
+pub fn member_ref_proof(
+    device_auth: &ed25519_dalek::SigningKey,
+    member_ref: &[u8],
+    group_id: &[u8],
+) -> pb::MemberRefProof {
+    pb::MemberRefProof {
+        member_ref: member_ref.to_vec(),
+        group_id: group_id.to_vec(),
+        signature: protocol::group_roster::sign_member_ref_proof(device_auth, member_ref, group_id)
+            .to_vec(),
+    }
+}
