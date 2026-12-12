@@ -248,7 +248,11 @@ impl Engine {
                     let reason = format!("the server is not storing {noun}s right now");
                     tracing::warn!(id = id.0, %reason, "a blob upload gave up after UNAVAILABLE");
                     self.uploads.remove(&id);
-                    self.fail(id, &reason)?;
+                    // delete-unsent: the user may have cleared the message while
+                    // its blob was uploading; only fail a row that still exists.
+                    if self.store().message(id)?.is_some() {
+                        self.fail(id, &reason)?;
+                    }
                 } else {
                     tracing::debug!(
                         id = id.0,

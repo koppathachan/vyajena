@@ -299,6 +299,23 @@ impl Store {
         Ok(removed > 0)
     }
 
+    /// Clears an own message the server never accepted — a `sending` or
+    /// `failed` row (message-deletion: a sender clears their own unsent
+    /// message). Returns whether a row was removed. Never touches an accepted
+    /// (delivered) row. The message was never accepted by the server, so this
+    /// is local only; the outbox only sends rows still in the store, so this
+    /// also cancels a pending send.
+    pub fn delete_unsent_own(&self, id: MessageId) -> Result<bool, StoreError> {
+        let removed = self.db.with(|conn| {
+            conn.execute(
+                "DELETE FROM messages
+                 WHERE local_id = ?1 AND outgoing = 1 AND status IN ('sending', 'failed')",
+                params![id.0],
+            )
+        })?;
+        Ok(removed > 0)
+    }
+
     /// Marks an own message failed with `reason` (client-runtime: Send
     /// status).
     pub fn mark_failed(&self, id: MessageId, reason: &str) -> Result<(), StoreError> {

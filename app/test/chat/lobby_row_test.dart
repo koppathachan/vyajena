@@ -12,8 +12,8 @@ import '../support/app.dart';
 void main() {
   // spec: app-ui/lobby-row-in-the-arcade-look
   // spec: app-ui/lobby-row-styling
-  testWidgets('the lobby row has the coral hash tile, an italic name and a '
-      'tint (no system pill)', (tester) async {
+  testWidgets('the lobby row has the coral hash tile and an italic name '
+      '(no system pill, no selected-looking tint)', (tester) async {
     await openHome(tester, aliceWithEverything());
     final tiles = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
     expect(tileTitle(tiles.first), '#lobby');
@@ -21,7 +21,9 @@ void main() {
     // chat-list-activity-order: the "system" pill is gone.
     expect(find.byKey(const Key('lobby-system-pill')), findsNothing);
     expect(find.text('system'), findsNothing);
-    expect(tiles.first.tileColor, isNotNull);
+    // The permanent tint was removed: it read as an always-selected row. The
+    // row stays distinct via the coral hash tile and the italic name.
+    expect(tiles.first.tileColor, isNull);
     final name = tester.widget<Text>(find.text('#lobby'));
     expect(name.style?.fontStyle, FontStyle.italic);
     // The hash tile is a hand-drawn square with the 2px border.
