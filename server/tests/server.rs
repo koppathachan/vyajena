@@ -23,6 +23,8 @@ mod blobs;
 mod bootstrap_admin;
 #[path = "server/clock.rs"]
 mod clock;
+#[path = "server/commit_retention.rs"]
+mod commit_retention;
 #[path = "server/configuration.rs"]
 mod configuration;
 #[path = "server/deploy_files.rs"]
@@ -53,6 +55,8 @@ mod invite_verified_identity;
 mod invites;
 #[path = "server/key_packages.rs"]
 mod key_packages;
+#[path = "server/liveness_membership.rs"]
+mod liveness_membership;
 #[path = "server/log_filter.rs"]
 mod log_filter;
 #[path = "server/message_deletion.rs"]
@@ -95,6 +99,8 @@ mod reinvite;
 mod review_admin_invite;
 #[path = "server/revoked_leaves.rs"]
 mod revoked_leaves;
+#[path = "server/roster.rs"]
+mod roster;
 #[path = "server/running_locally.rs"]
 mod running_locally;
 #[path = "server/server_info.rs"]

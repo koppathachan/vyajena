@@ -49,6 +49,12 @@
 //!                                        #   messages newer than this; raise it with
 //!                                        #   inactivity_timeout to keep more, at the
 //!                                        #   cost of server storage.
+//! commit_log_ttl = 2592000               # 30 days: how long a commit (COMMIT /
+//!                                        #   PROPOSAL / WELCOME) is kept for a device
+//!                                        #   that has not acked it, so a returning
+//!                                        #   device catches up instead of wedging.
+//!                                        #   Must be >= queue_entry_ttl; past it the
+//!                                        #   device falls back to manual re-add.
 //! queue_cap = 1000                       # per-device queue before marked inactive.
 //! stream_idle_timeout = 90               # seconds idle before a stream is reaped.
 //! http2_keepalive_interval = 30          # seconds between HTTP/2 keepalive PINGs.
@@ -154,6 +160,11 @@ pub struct Limits {
     pub inactivity_timeout: Duration,
     /// How long an undelivered queued entry is kept (`QUEUE_ENTRY_TTL`).
     pub queue_entry_ttl: Duration,
+    /// How long a commit-log entry (`COMMIT` / `PROPOSAL` / `WELCOME`) is kept for
+    /// a device that has not acknowledged it (`COMMIT_LOG_TTL`). The explicit
+    /// bound on commit-log growth now that inactivity no longer removes devices;
+    /// SHALL be `>= queue_entry_ttl`.
+    pub commit_log_ttl: Duration,
     /// Per-device queue length before the device is marked inactive (`QUEUE_CAP`).
     pub queue_cap: usize,
     /// Idle before a `Connect` stream is reaped (`STREAM_IDLE_TIMEOUT`).
@@ -204,6 +215,7 @@ impl Default for Limits {
         Self {
             inactivity_timeout: protocol::group_membership::INACTIVITY_TIMEOUT,
             queue_entry_ttl: protocol::message_delivery::QUEUE_ENTRY_TTL,
+            commit_log_ttl: protocol::message_delivery::COMMIT_LOG_TTL,
             queue_cap: protocol::message_delivery::QUEUE_CAP,
             stream_idle_timeout: protocol::wire_transport::STREAM_IDLE_TIMEOUT,
             http2_keepalive_interval: protocol::wire_transport::HTTP2_KEEPALIVE_INTERVAL,
@@ -290,6 +302,7 @@ pub mod field {
     pub(super) const LIMITS_FIELDS: &[&str] = &[
         "inactivity_timeout",
         "queue_entry_ttl",
+        "commit_log_ttl",
         "queue_cap",
         "stream_idle_timeout",
         "http2_keepalive_interval",
@@ -493,6 +506,9 @@ fn limits(table: &toml::Table) -> Result<Limits, ConfigError> {
     if let Some(n) = pos_int(sub, "queue_entry_ttl")? {
         limits.queue_entry_ttl = Duration::from_secs(n);
     }
+    if let Some(n) = pos_int(sub, "commit_log_ttl")? {
+        limits.commit_log_ttl = Duration::from_secs(n);
+    }
     if let Some(n) = pos_int(sub, "queue_cap")? {
         limits.queue_cap = usize::try_from(n).unwrap_or(usize::MAX);
     }
@@ -548,6 +564,19 @@ fn limits(table: &toml::Table) -> Result<Limits, ConfigError> {
     // config still starts the server.
     if let Some(n) = pos_int(sub, protocol::video::CONFIG_KEY)? {
         limits.max_video_blob_bytes = protocol::video::clamp_max_blob_bytes(Some(n));
+    }
+    // server-runtime: commit_log_ttl SHALL be >= queue_entry_ttl, so a device is
+    // never behind on commits while still within its application window. Refuse
+    // to start, naming the field, if it is shorter.
+    if limits.commit_log_ttl < limits.queue_entry_ttl {
+        return Err(ConfigError::Invalid {
+            field: "commit_log_ttl",
+            reason: format!(
+                "must be >= queue_entry_ttl ({}s), is {}s",
+                limits.queue_entry_ttl.as_secs(),
+                limits.commit_log_ttl.as_secs()
+            ),
+        });
     }
     Ok(limits)
 }

@@ -282,6 +282,7 @@ impl TestDevice {
             group_id: state.group_id,
             group_info: state.group_info,
             ratchet_tree: state.ratchet_tree,
+            member_ref_proof: None,
         }
     }
 

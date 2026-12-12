@@ -20,6 +20,8 @@ mod device_identity;
 mod dms;
 #[path = "protocol/group_membership.rs"]
 mod group_membership;
+#[path = "protocol/group_roster.rs"]
+mod group_roster;
 #[path = "protocol/invite_verified_identity.rs"]
 mod invite_verified_identity;
 #[path = "protocol/key_directory.rs"]

@@ -6,9 +6,14 @@ because it is inactive, offline, or has a full queue. A device's deliverability
 state SHALL NOT change the group's membership. The only Removes that may shrink a
 group's tree are the server's external Remove of a revoked or re-keyed leaf (Revoked
 devices leave every group) and a device's own leaf rotation (Own leaf rotation). The
-server enforces this by issuing no inactivity proposal; every client enforces it by
-refusing to commit a Remove that is not for a revoked leaf, its own leaf, or an
-explicit admin/peer removal.
+server enforces this by issuing no inactivity proposal. A client does not re-derive
+membership from deliverability either: the external Removes it sees are then only ever
+of revoked or re-keyed leaves (Revoked devices leave every group), and it commits them
+as any member may, without re-verifying each against the user's pinned key — a
+still-valid certificate is no proof a device was not revoked, and the server has
+already issued the Remove only for a revoked leaf. The one server Remove a client
+SHALL refuse is one of its own still-valid leaf, so no server can trick a device into
+evicting itself; a device leaves only by its own leaf rotation or deliberate leave.
 
 #### Scenario: Offline peer is not removed
 - **WHEN** the only other device in `vyajan`'s named group goes offline and the
@@ -17,15 +22,16 @@ explicit admin/peer removal.
 - **THEN** the group's `mls_members` still holds both devices and the server has no
   `pi_removes` row for the offline device
 
-#### Scenario: Client refuses an inactivity Remove
-- **WHEN** a client is asked to commit a Remove of a valid member device that is
-  merely inactive
+#### Scenario: Client refuses to evict its own valid leaf
+- **WHEN** a client is asked to commit a server Remove that targets its own
+  still-valid leaf
 - **THEN** the client refuses and commits nothing
 
 ### Requirement: Manual re-add by explicit action
 A device SHALL be re-added to a group only by an explicit human action: an admin
-device confirming it in the lobby or a named group, or the DM peer's device
-confirming it in a DM. The server SHALL NOT commit any membership change and SHALL
+device confirming it in the lobby or a named group, or, in a DM, the peer's device or
+the user's own other device confirming it. The server SHALL NOT commit any membership
+change and SHALL
 NOT send a rejoin notice that a device acts on without a person. A stuck or returning
 device MAY ask with `Keys.RequestReadd` naming the `group_id`, and the server MAY
 raise the matching admin-facing or peer-facing re-add prompt, but the Add SHALL be
@@ -45,7 +51,8 @@ action and the certificate check; the server enforces that it commits nothing it
 - **WHEN** a device of `thalasserykalaapam` is a member of its DM with `vyajan` on the
   server but holds no usable local group, and asks to be re-added
 - **THEN** `vyajan`'s app prompts and, on `vyajan`'s confirmation, re-adds the device
-  with a fresh Welcome
+  with a fresh Welcome; a device of `thalasserykalaapam`'s own user may confirm it the
+  same way (there is no own-device shortcut only in the lobby and named groups)
 
 #### Scenario: Nothing is re-added without a person
 - **WHEN** a rejoin notice reaches an admin or peer device but the user does not act
@@ -117,12 +124,15 @@ NOT trigger this. `RequestReaddRequest` SHALL carry the `group_id` (empty meanin
 lobby, so an older core still works); the server SHALL check membership, the
 queued-Welcome guard and the pending Remove against that group, and SHALL raise the
 re-add prompt on the devices that may re-add into that group — in a DM the other
-member's connected devices, in the lobby and named groups the admin's devices. The
-Add SHALL be committed only after that device's user confirms (Manual re-add by
-explicit action); the re-adding device SHALL verify the stuck device's certificate
-against the user's pinned identity key and commit the server's Remove of any old leaf
-together with a fresh Add and Welcome. The client requests, confirms and re-adds; the
-server scopes membership and the prompt to the group and commits nothing itself.
+member's connected devices and the stuck device's own other connected devices, in the
+lobby and named groups the admin's devices. A device that may re-add the stuck device
+but was offline when it asked SHALL be prompted again on its next connect, until the
+Add is committed, so an ask whose confirmer was away is never lost. The Add SHALL be
+committed only after that device's user confirms (Manual re-add by explicit action);
+the re-adding device SHALL verify the stuck device's certificate against the user's
+pinned identity key and commit the server's Remove of any old leaf together with a
+fresh Add and Welcome. The client requests, confirms and re-adds; the server scopes
+membership and the prompt to the group and commits nothing itself.
 
 #### Scenario: Stuck DM device is re-added by the peer
 - **WHEN** `thalasserykalaapam`'s replacement phone is a member of its DM with

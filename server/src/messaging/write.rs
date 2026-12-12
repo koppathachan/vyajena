@@ -40,6 +40,9 @@ use crate::store::StoreError;
 /// What the write path needs besides the database.
 pub(crate) struct Context<'a> {
     pub server_id: &'a str,
+    /// The admin's username, to tell which device may re-add another
+    /// (group-membership: Manual re-add by explicit action).
+    pub admin_username: &'a str,
     pub keys: &'a ServerKeys,
     pub now: SystemTime,
     /// The effective, operator-tunable limits (server-runtime: Configuration).
@@ -331,7 +334,9 @@ pub(crate) fn submit(
     match kind {
         Kind::Application => {
             // message-delivery: Per-device queues. A full queue never fails
-            // the send; that device is marked inactive instead.
+            // the send; that device is marked undeliverable instead — its
+            // queue dropped, its leaf left in the tree (group-membership:
+            // Liveness never shrinks a group).
             let mut full = Vec::new();
             for recipient in &recipients {
                 if log::application_queue_len(conn, recipient)? >= ctx.limits.queue_cap {
@@ -342,7 +347,7 @@ pub(crate) fn submit(
                 }
             }
             for device_id in &full {
-                notify.extend(mark_inactive(conn, ctx, device_id)?);
+                notices.extend(mark_undeliverable(conn, ctx, device_id)?);
             }
             // message-deletion: Deletion retracts undelivered copies. After
             // queuing the authorised Delete, drop the target's still-queued
@@ -487,33 +492,121 @@ fn own_access_changes(
     Ok(wake)
 }
 
-/// group-membership: Inactive devices are kept out. Marks `device_id`
-/// inactive: deletes everything queued for it, in every group, and issues
-/// the server's external Remove proposal for its leaf in every group it is in
-/// (direct-messages: Inactivity across groups). Saves each group. Returns
-/// the devices that got a proposal.
-pub(crate) fn mark_inactive(
+/// group-membership: Inactive devices are kept out; Liveness never shrinks a
+/// group; Admin is told when a member goes inactive (change
+/// `membership-liveness-split`). Marks `device_id` undeliverable: deletes
+/// everything queued for it, in every group, and leaves its leaf in every tree.
+/// It issues NO MLS Remove and writes NO `pi_removes` row — a device that is
+/// merely offline or backlogged stays a member. It tells the devices that could
+/// re-add it (the admin in the lobby and named groups, the peer in a DM) that the
+/// member is undeliverable, as an advisory re-add prompt that changes nothing
+/// until a person acts. Returns those admin/peer notices.
+pub(crate) fn mark_undeliverable(
     conn: &Transaction<'_>,
     ctx: &Context<'_>,
     device_id: &DeviceId,
-) -> Result<Vec<DeviceId>, StoreError> {
+) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
     if inactivity::is_inactive(conn, device_id)? {
         return Ok(Vec::new());
     }
-    let oldest = log::delete_all_deliveries(conn, device_id)?;
+    let oldest = log::delete_application_deliveries(conn, device_id)?;
     inactivity::mark(conn, device_id, ctx.now, oldest.unwrap_or(ctx.now))?;
     tracing::info!(
         device = %crate::runtime::redact(device_id),
-        "marked a device inactive"
+        "marked a device undeliverable"
     );
-    let mut notify = Vec::new();
+    readd_prompts(conn, ctx, device_id)
+}
+
+/// group-membership: Admin is told when a member goes inactive. The advisory
+/// re-add prompt for a device just marked undeliverable: one `RejoinNotice` to
+/// each admin device in the lobby and in each named group the device is in. The
+/// device is not removed (Liveness never shrinks a group); the prompt only lets
+/// the admin re-key it if they judge it gone. DMs are left out — a DM peer is
+/// prompted only when the device itself asks (Re-add into a DM or named group),
+/// not merely because it went quiet. The group is unchanged until a person
+/// confirms, and the server commits nothing itself.
+fn readd_prompts(
+    conn: &Transaction<'_>,
+    ctx: &Context<'_>,
+    device_id: &DeviceId,
+) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
+    let Some(device) = crate::store::records::device(conn, device_id.as_slice())? else {
+        return Ok(Vec::new());
+    };
+    let me = super::stream::device_ref(device_id, &device.username, ctx.server_id);
+    let mut prompts = Vec::new();
     for row in group::groups_of(conn, device_id)? {
-        let mut state = GroupState::load(conn, &row.group_id)?
-            .ok_or_else(|| StoreError::Inconsistent("group row without state".into()))?;
-        notify.extend(propose_remove(conn, ctx, &mut state, device_id)?);
-        state.save(conn)?;
+        if row.kind.is_closed() || row.kind.is_dm() {
+            continue;
+        }
+        for (helper, helper_user) in inactivity::active_members(conn, &row.group_id)? {
+            if super::stream::can_readd(
+                &helper,
+                &helper_user,
+                device_id,
+                &device.username,
+                ctx.admin_username,
+                false,
+            ) {
+                prompts.push((
+                    helper,
+                    super::stream::rejoin_notice(&row.group_id, me.clone()),
+                ));
+            }
+        }
     }
-    Ok(notify)
+    Ok(prompts)
+}
+
+/// group-roster: Reconciler surfaces drift (change `roster-of-record`). For each
+/// open lobby or named group, compares the roster of record with the MLS tree
+/// and builds advisory frames to the admin's (and members' own) devices: a
+/// `RejoinNotice` for each active member missing from the tree (anti-collapse),
+/// a `RemovePrompt` for each non-revoked leaf that is not a roster member. The
+/// group is unchanged; the server commits nothing, a person decides. DMs are
+/// left out here, as in `readd_prompts`.
+pub(crate) fn reconcile_prompts(
+    conn: &Transaction<'_>,
+    ctx: &Context<'_>,
+) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
+    let mut prompts = Vec::new();
+    for row in group::open_groups(conn)? {
+        if row.kind.is_dm() || row.kind.is_closed() {
+            continue;
+        }
+        let drift = crate::membership::roster::reconcile(conn, &row.group_id)?;
+        let helpers = inactivity::active_members(conn, &row.group_id)?;
+        for (device_id, frame_for) in drift
+            .missing
+            .iter()
+            .map(|d| (d, true))
+            .chain(drift.extra.iter().map(|d| (d, false)))
+        {
+            let Some(device) = crate::store::records::device(conn, device_id.as_slice())? else {
+                continue;
+            };
+            let target = super::stream::device_ref(device_id, &device.username, ctx.server_id);
+            for (helper, helper_user) in &helpers {
+                if super::stream::can_readd(
+                    helper,
+                    helper_user,
+                    device_id,
+                    &device.username,
+                    ctx.admin_username,
+                    false,
+                ) {
+                    let frame = if frame_for {
+                        super::stream::rejoin_notice(&row.group_id, target.clone())
+                    } else {
+                        super::stream::remove_prompt(&row.group_id, target.clone())
+                    };
+                    prompts.push((*helper, frame));
+                }
+            }
+        }
+    }
+    Ok(prompts)
 }
 
 /// Issues (or reissues) the server's external Remove of `device_id`'s leaf in the
@@ -603,7 +696,22 @@ pub(crate) fn propose_removes_of_revoked(
     Ok(notify)
 }
 
-/// Reissues the server's Remove for every inactive or revoked device still in the
+/// account-deletion: Deletion evicts the user from every group. Drops a revoked
+/// `device_id`'s queued entries and issues the server's external Remove of its
+/// (revoked) leaf in every group, owed to the remaining members
+/// (group-membership: Revoked devices leave every group). The device is already
+/// revoked, so this shrinks the tree legitimately — unlike inactivity, which only
+/// marks a device undeliverable ([`mark_undeliverable`]).
+pub(crate) fn evict_revoked(
+    conn: &Transaction<'_>,
+    ctx: &Context<'_>,
+    device_id: &DeviceId,
+) -> Result<Vec<DeviceId>, StoreError> {
+    log::delete_all_deliveries(conn, device_id)?;
+    propose_removes_of_revoked(conn, ctx, device_id)
+}
+
+/// Reissues the server's Remove for every revoked device still in the
 /// tree that has none for the current epoch. Persist `state` afterwards.
 pub(crate) fn reissue_removes(
     conn: &Transaction<'_>,

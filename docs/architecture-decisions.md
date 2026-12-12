@@ -133,16 +133,16 @@ flowchart TB
 - **Devices:** every MLS member is a device. Each user has one Ed25519 identity key, held by their first device, which signs a certificate for each device; the certificate is the device's MLS credential. Losing the first device means an admin-driven reset (remove the user, new invite).
 - **Credentials:** OpenMLS does not check credentials, so the core verifies every new or changed leaf's certificate against the user's pinned identity key, and that the certificate's MLS key equals the leaf's signature key.
 - **Handshakes in the clear:** Commits and Proposals are MLS `PublicMessage`, so the server can check them with OpenMLS `PublicGroup` (signature, sender, commit rule) without any group secret. Application messages stay `PrivateMessage`.
-- **Commit rule:** in the lobby and in a named group (change `lobby-multi-group`, owner-approved 2026-11-20), admin devices may commit anything. Other devices may commit only their own leaf update, adding or removing their own user's devices, and the server's inactivity Removes.
+- **Commit rule:** in the lobby and in a named group (change `lobby-multi-group`, owner-approved 2026-11-20), admin devices may commit anything. Other devices may commit only their own leaf update, adding or removing their own user's devices, and the server's Removes of revoked or re-keyed leaves (never inactivity Removes — see "Membership, deliverability and validity" below).
   - **In a DM** (change `dms`, owner-approved 2026-11-17):
-    - any member device may commit its own leaf update, an Add of a device of either of the two users, a Remove of its own user's devices, and the server's Removes
+    - any member device may commit its own leaf update, an Add of a device of either of the two users, a Remove of its own user's devices, and the server's Removes of revoked or re-keyed leaves
     - nobody has more: there is no admin, and never a third user
   - The server and every client check the same rules.
 - **Named groups (change `lobby-multi-group`):**
   - **Group context:** `0xF0A1` names the admin (so the admin commit rule applies unchanged) and `0xF0A3` marks a named group. The lobby is the old main group, relabelled `system` on the server, with no re-key.
   - **Old apps kept out:** protocol version 3, and a version 3 core lists `0xF0A3` in every KeyPackage and leaf. OpenMLS refuses to add a leaf without it to a named group, at the committer (spike S1), so a version 1 or 2 core never gets a named group's Welcome; the server also hands out only such KeyPackages for a named group.
   - **Closing:** `Admin.CloseGroup` mirrors the DM close: `closed_at`, no more routing, a `GroupClosed` notice until acknowledged.
-  - **Known gap:** a device that was inactive and is back is re-added to the lobby and its DMs automatically; the admin re-adds it to a named group by hand.
+  - **Re-add is manual (change `membership-liveness-split`):** a device that was undeliverable and is back is not re-added automatically. It may *ask* (`Keys.RequestReadd`), and the server raises an advisory prompt, but nothing is added to the lobby, a named group or a DM until a person confirms — an admin in the lobby and named groups, the peer in a DM. On confirm the core verifies the device's certificate against the user's pinned identity key, then commits Add + Welcome.
 - **DMs (change `dms`):**
   - **Group id:** random, and the server keeps one open DM per pair. It is not a hash of the pair: after a user reset, the new DM needs a new id.
   - **Group context:** the DM extension `0xF0A2` names the two users; a DM has no admin extension.
@@ -152,6 +152,35 @@ flowchart TB
 - **Names:** the admin picks each username at invite time; it is the local part of `user@<server>` and users cannot change it. Display name and "about" travel as an encrypted `Profile`, set only by that user's devices. When a user's identity key changes (a reset), members drop the stored profile, so the new identity shows the username until it sets one.
 - **Residual risk:** the server could hand out a fake identity key and KeyPackage the first time a client sees a user (keys are pinned on first sight) and read new messages. Verified-identity attestations (below) and question-and-answer verification (decision #2, its own `qa-verification` change) narrow this; absent a verified badge the core still pins keys on first sight and warns when one changes.
 - **Residual risk:** the server cannot check membership tags, confirmation tags or encrypted path secrets. A dishonest member with a valid leaf can get a commit sequenced that honest clients reject, which stalls the group. Any MLS delivery service has this gap; there is no recovery flow yet.
+
+### Membership, deliverability and validity (change `membership-liveness-split`, owner 2026-12-12)
+
+Three facts about a device were once conflated; they are now kept apart, each with its own table and its own trigger.
+
+| Concept | Means | Lives in | Changed by |
+|---|---|---|---|
+| **Membership** | the device is in the group | MLS tree (`mls_members`) | explicit add / remove / re-key only |
+| **Deliverability** | the server can reach it now | `inactive_devices`, queue state | liveness (connect, queue fullness) |
+| **Validity** | its leaf certificate still verifies | `devices.revoked_at` | revoke / re-key |
+
+**Why this matters.** Inactivity is a deliverability fact; it used to drive a Remove (a membership change). When a member's only device went offline, the server proposed cross-group Removes that a lone active co-member committed, so a small named group could collapse to its owner alone. Deliverability must never shrink the tree. Only validity (revoke / re-key) and a device's own-leaf rotation may.
+
+- **Inactive = undeliverable, still a member.** The 7-day sweep and a full queue mark the device undeliverable: the server stops queueing for it and drops its queued entries. It writes no `pi_removes` row, proposes no Remove, and leaves `mls_members` unchanged.
+- **Only revoked/re-keyed leaves are server-removed.** `inactivity::needing_proposal` returns revoked devices only. A revoked device (account deletion, device revoke) is still removed from every group; its certificate no longer verifies against the user's pinned key, which is the signal every client checks.
+- **Every client enforces it.** A client refuses to commit a standalone server Remove whose target leaf's certificate still verifies against the pinned identity key — a still-valid member — except as part of an explicit admin/peer re-add. So even a buggy or hostile server cannot drive a liveness Remove through an honest client.
+- **Forward secrecy of a lingering leaf (owner, D4).** A leaf that stays while its device is gone means new epochs still encrypt to a key that device holds (`max_past_epochs = 0` already bars past epochs). Accepted: the device is a legitimate member who was merely offline; no new policy.
+
+```mermaid
+flowchart TD
+  A[device stops connecting] --> B{why?}
+  B -->|offline / full queue| C[mark undeliverable]
+  C --> C1[stop queueing, drop queued entries]
+  C --> C2[leaf STAYS in tree]
+  C --> C3[tell admin: member undeliverable, offer re-add]
+  B -->|revoked / re-keyed| D[external Remove in every group]
+  C2 -.returns.-> E[admin / peer CONFIRMS re-add]
+  E --> F[commit Add + Welcome]
+```
 
 ### Verified identity — attestations (change `invite-verified-identity`, owner 2026-12-07)
 
@@ -171,7 +200,7 @@ The server is the single authority for routing, ordering and membership, and nev
 - **Invites:** admin creates single-use invite codes, each for a username; signup = code + user identity key + device certificate.
 - **Auth:** each device holds an Ed25519 auth key and signs a server challenge, bound to the TLS connection, for a session token of at most 6 hours (change `resume-across-restart`). The core saves the latest token in the OS key store, so a reopen (`stop()` then `start()`) within its life opens `Connect` with it and skips `GetChallenge` and `Authenticate`; device removal deletes the server's sessions and the saved token. A revoked device with a valid signature gets `PERMISSION_DENIED` (its open stream is closed the same way); the core then stops connecting and the app says the device was removed (qa-fixes). A bad signature stays `UNAUTHENTICATED`, so nobody learns whether a device is revoked without its key.
 - **Key directory:** stores and hands out each device's MLS KeyPackages with its certificate.
-- **Membership:** tracks the group's public state with OpenMLS `PublicGroup`, checks every Commit, and as an MLS external sender proposes the removal of inactive devices.
+- **Membership:** tracks the group's public state with OpenMLS `PublicGroup`, checks every Commit, and as an MLS external sender proposes the removal of **revoked or re-keyed** leaves only. Inactivity does not remove a device (change `membership-liveness-split`; see "Membership, deliverability and validity").
 - **New users join on their own (flutter-app, owner 2026-11-12):** the admin inviting a user is the consent, so nobody taps "add". Once a new user's device uploads its first KeyPackages, the server sends a `JoinNotice` to the admin's connected devices, and again on every admin connect until that device is a member. The first admin device fetches that device's KeyPackage, checks its certificate (pinning the user's key on first sight) and commits the Add with its Welcome; a race loser gets `STALE_EPOCH` and does nothing. A changed identity key waits for the admin to accept it, and the accept is the add.
 - **Admin recovery — break-glass (change `admin-recovery`, owner 2026-11-25):** a single-device admin that loses its key store is otherwise locked out, because only the admin can mint invites and bootstrap fires only on an empty database. Since the admin owns the box, **host/operator access is the recovery authority**: `server admin-reset --config <toml>`, run locally on the server (never a network RPC — there is no way to reset the admin over the wire), opens the server's own SQLite directly, marks the admin removed and revokes the admin's devices and unused invites, and touches nothing else (other users, groups, DMs, TLS/server keys and stored envelopes are left intact). It is **not** the whole-server `deploy.sh --reset`, which wipes everything. An optional `[recovery] passphrase` adds a defense-in-depth secret on top of host access. Bootstrap then re-fires for a removed admin (it now gates on "no **active** admin", not "no users"), the admin re-registers a new device through the existing removed-user re-key path (a **new** identity key; old devices stay revoked), and because the admin re-keys, **every member sees a "⚠️ `<admin>`'s safety number changed — re-trust?" prompt** and must acknowledge before the admin is trusted again; the client never silently auto-accepts a changed key. Richer trust recovery (same-key recovery phrase, quorum vouches, badges) is the deferred `trust-verification` change.
 - **Review server exception — reusable admin invite (change `review-admin-invite`, owner 2026-11-27):** the store reviewers' server (change `review-server`) holds no real data, and reviewers must be able to join as its admin and re-join any number of times without the owner resetting anything. A server whose config sets `[review] reusable_admin_invite = true` keeps **one** admin invite that never expires and is never used up; each `Devices.Register` with it takes over the admin seat in one transaction, running the same steps as `server admin-reset` (revoke the admin's devices and single-use invites, re-seed the lobby) and then re-keying the admin. **Last join wins**: the previous reviewer's device is revoked. This is the one exception to "no network path re-seats the admin": setting the flag is the operator's consent, given with host access, and without it a reusable invite row is unknown. The invite comes only from the host-only `server review-invite` subcommand (`deploy.sh --review-invite` saves it to an owner-only file), never from a log line or an RPC. The real server must never set `[review]`; `check.sh` fails if it does. No proto, app or core change: it is an ordinary `InvitePayload`. Replaces the open-mode onboarding of PR koppathachan/vyajena#71, which could not re-join an existing admin and left the app without a server address.
@@ -197,11 +226,11 @@ stateDiagram-v2
   Queued --> Delivered: device online, or woken by push
   Delivered --> Queued: disconnects before acking
   Delivered --> Deleted: device acks
-  Queued --> Dropped: device inactive, 7 days offline or queue at 1,000
+  Queued --> Dropped: device undeliverable, 7 days offline or queue at 1,000
   Queued --> Expired: connected 7 days without an ack
   Rejected --> [*]: sender is told
   Deleted --> [*]
-  Dropped --> [*]: device removed, re-added on return
+  Dropped --> [*]: device still a member, re-added on manual confirm
   Expired --> [*]: device shows messages before X expired
 ```
 
@@ -209,7 +238,7 @@ stateDiagram-v2
 | --- | --- |
 | Message expiry | 7 days, a backstop for a device that connects but never acks |
 | Queue cap | 1,000 application messages per recipient device |
-| Inactivity | A device offline 7 days, or whose queue reaches 1,000, is removed and re-added automatically when it returns |
+| Inactivity | A device offline 7 days, or whose queue reaches 1,000, is marked **undeliverable**: the server stops queueing and drops its queue. It stays a member; it is re-added only when a person confirms on its return (change `membership-liveness-split`) |
 | Max message size | 64 KB of application ciphertext |
 | Picture | At most 2048 px on the long edge, at most 2 MB of WebP; its blob is at most that plus 40 bytes |
 | Video | MP4 (H.264 + AAC), 480p/~1 Mbps, ≤ 30 s; its blob is capped by the server's configured `max_video_blob_bytes` (video-messages) |
@@ -220,8 +249,9 @@ stateDiagram-v2
 
 - **Accepted** = the server has durably written the envelope and all its queue and log entries before it acknowledges.
 - **Idempotent sends:** each envelope carries a client-generated id; the server deduplicates on (sender device, id) for 7 days, so retries never create duplicates.
-- **Never blocked by one device:** a send is never rejected because of another device's queue. The full device is marked inactive instead.
-- **Inactive devices:** the server stops queueing for the device, deletes its queue and sends an MLS external Remove proposal, reissued each epoch until committed. When the device returns, the server tells it so and sends a rejoin notice to the user's other devices and the admin's devices; the first one online re-adds it in one commit with no user action. The app shows "messages since X were not kept".
+- **Never blocked by one device:** a send is never rejected because of another device's queue. The full device is marked undeliverable instead.
+- **Undeliverable devices (change `membership-liveness-split`):** the server stops queueing for the device and drops its queued application messages, but keeps its commit-log entries and leaves it a member — no Remove, no `pi_removes` row, `mls_members` unchanged. A device back within `commit_log_ttl` catches up from its kept commits with no re-add. Past that bound its commits are dropped and it falls back to the manual re-add prompt (admin in the lobby and named groups, the peer in a DM), which verifies the device's certificate before Add + Welcome. The app shows "messages since X were not kept".
+- **Commit-log retention (change `commit-log-retention`):** inactivity no longer removes a device, so it no longer bounds commit-log growth; `commit_log_ttl` (default 30 days, `>= queue_entry_ttl`) is the explicit bound. A commit-log entry is kept until every device that must receive it acks it, or until the TTL after its `accepted_at`, whichever comes first; then the lagging device's delivery is dropped without touching its membership, and the envelope is reclaimed once no device needs it.
 - **Catch-up:** a returning device gets everything after its cursor, commits, Welcomes and queued messages merged in `server_seq` order, before live traffic. (Replaying all commits first would leave older-epoch messages undecryptable, since `max_past_epochs = 0`.)
 - **Expired gap:** messages that expired before a connected device acked them are lost; the app shows "messages before X expired".
 

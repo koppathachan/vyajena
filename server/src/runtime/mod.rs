@@ -376,6 +376,7 @@ fn log_config(config: &Config) {
         blob_store = config.blob_store.is_some(),
         inactivity_timeout_secs = l.inactivity_timeout.as_secs(),
         queue_entry_ttl_secs = l.queue_entry_ttl.as_secs(),
+        commit_log_ttl_secs = l.commit_log_ttl.as_secs(),
         queue_cap = l.queue_cap as u64,
         stream_idle_timeout_secs = l.stream_idle_timeout.as_secs(),
         http2_keepalive_interval_secs = l.http2_keepalive_interval.as_secs(),

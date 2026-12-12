@@ -526,8 +526,9 @@ async fn fill_queue(server: &TestServer, device: DeviceId, n: i64) {
 
 // spec: message-delivery/per-device-queues
 // spec: group-membership/inactive-devices-are-kept-out
+// spec: group-membership/liveness-never-shrinks-a-group
 #[tokio::test]
-async fn full_queue_accepts_for_everyone_else_and_marks_the_device_inactive() {
+async fn full_queue_accepts_for_everyone_else_and_marks_the_device_undeliverable() {
     let mut w = world().await;
     drop(w.phone_stream);
     fill_queue(&w.server, w.phone.device_id, 1_000).await;
@@ -536,7 +537,7 @@ async fn full_queue_accepts_for_everyone_else_and_marks_the_device_inactive() {
     let got = w.laptop_stream.envelope().await;
     assert_eq!(got.server_seq, seq);
     assert_eq!(w.laptop.read_message(&got.ciphertext), b"one too many");
-    // Not queued for the phone, whose queue is gone: it is inactive.
+    // Not queued for the phone, whose queue is gone: it is undeliverable.
     assert!(queued(&w.server, &w.phone).await.is_empty());
     let inactive: i64 = w
         .server
@@ -544,21 +545,20 @@ async fn full_queue_accepts_for_everyone_else_and_marks_the_device_inactive() {
         .await;
     assert_eq!(inactive, 1);
 
-    // The server proposes removing the phone; any member may commit it.
-    for (device, stream) in [
-        (&mut w.laptop, &mut w.laptop_stream),
-        (&mut w.admin, &mut w.admin_stream),
-    ] {
-        let proposal = receive(stream, device).await;
-        assert_eq!(proposal.kind, Kind::Proposal as i32);
-        assert_eq!(proposal.sender, None);
-    }
-    let epoch = w.laptop.epoch();
-    let commit = w.laptop.commit_pending();
-    w.laptop_stream
-        .accepted(commit_envelope(epoch, commit, None))
+    // Liveness never shrinks a group: undeliverability issues no Remove, writes
+    // no `pi_removes` row, and leaves the phone a member.
+    let phone = w.phone.device_id.to_vec();
+    let proposed: i64 = w
+        .server
+        .query(move |db| {
+            db.query_row(
+                "SELECT count(*) FROM pi_removes WHERE device_id = ?1",
+                [phone],
+                |r| r.get(0),
+            )
+        })
         .await;
-    w.laptop.confirm();
+    assert_eq!(proposed, 0);
     let members = w
         .server
         .state
@@ -566,10 +566,9 @@ async fn full_queue_accepts_for_everyone_else_and_marks_the_device_inactive() {
         .call(|db| server::membership::GroupState::main_members(db))
         .await
         .check("members");
-    assert!(members.iter().all(|m| m.device_id != w.phone.device_id));
+    assert!(members.iter().any(|m| m.device_id == w.phone.device_id));
 
     // Later messages are not queued for it either.
-    receive(&mut w.admin_stream, &mut w.admin).await;
     say(&mut w.admin, &mut w.admin_stream, b"after").await;
     assert!(queued(&w.server, &w.phone).await.is_empty());
 }

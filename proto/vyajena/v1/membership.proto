@@ -1,0 +1,51 @@
+// Roster-of-record types (group-roster, change `roster-of-record`). The
+// server's per-group roster of record and the drift the reconciler reports.
+// A member is identified by its per-group `member_ref`, never a username
+// (group-roster: Pseudonymous member reference).
+syntax = "proto3";
+
+package vyajena.v1;
+
+import "google/protobuf/timestamp.proto";
+import "vyajena/v1/common.proto";
+
+// group-roster: Pseudonymous member reference. A device's per-group pseudonym
+// and a signature binding it to the device. `member_ref` is 16 bytes
+// (`HMAC(user identity secret, group_id)` truncated); `signature` is over
+// `member_ref || group_id` under the device's auth key (device-identity:
+// Per-group member pseudonym).
+message MemberRefProof {
+  bytes member_ref = 1;
+  bytes group_id = 2;
+  bytes signature = 3;
+}
+
+// A member's role in a group's roster of record.
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_MEMBER = 1;
+  ROLE_ADMIN = 2;
+}
+
+// group-roster: Roster of record. One group's intended-membership entry, keyed
+// by the member's per-group `member_ref`. A set `removed_at` marks a tombstone:
+// the entry is kept, not deleted, so the record shows who was removed and when.
+message RosterEntry {
+  bytes group_id = 1;
+  bytes member_ref = 2;
+  Role role = 3;
+  google.protobuf.Timestamp added_at = 4;
+  google.protobuf.Timestamp removed_at = 5;
+}
+
+// group-roster: Reconciler surfaces drift. The difference between a group's
+// roster of record and its MLS tree, reported to an admin or DM-peer device so
+// a person can act. `missing_refs` are active roster members with no leaf (a
+// re-add is offered via `RejoinNotice`); `extra_devices` are non-revoked leaves
+// whose user is not a current roster member (a remove is offered via
+// `RemovePrompt`). The reconciler commits nothing itself.
+message MembershipDrift {
+  bytes group_id = 1;
+  repeated bytes missing_refs = 2;
+  repeated DeviceRef extra_devices = 3;
+}

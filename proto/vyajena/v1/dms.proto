@@ -9,6 +9,7 @@ syntax = "proto3";
 package vyajena.v1;
 
 import "vyajena/v1/common.proto";
+import "vyajena/v1/membership.proto";
 
 // buf:lint:ignore SERVICE_SUFFIX
 // Service name as used in the specs.
@@ -42,6 +43,12 @@ message CreateDmRequest {
   bytes group_info = 3;
   // TLS-serialized MLS ratchet tree (RFC 9420 section 12.4.3.3).
   bytes ratchet_tree = 4;
+  // group-roster: Pseudonymous member reference (change `roster-of-record`). The
+  // caller's own `member_ref` for this DM, signed under its device auth key, so
+  // the roster of record holds the DM's first ref at open time without a second
+  // round-trip (design D7). Optional and transitional: an older core omits it and
+  // the DM still opens, addressed by `peer`.
+  MemberRefProof member_ref_proof = 5;
 }
 
 // When an open DM already exists for the pair (both opened it at once),

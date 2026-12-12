@@ -1105,8 +1105,17 @@ impl Engine {
             }
             Job::CommitServerRemoves => {
                 self.usable_group()?;
+                let server = self.server_index();
                 let group = self.group.as_ref().ok_or(ClientError::NoGroup)?;
-                if !membership::has_pending_server_removes(group, self.server_index()) {
+                if !membership::has_pending_server_removes(group, server) {
+                    return Ok(Prepared::Nothing);
+                }
+                // group-membership: Liveness never shrinks a group. Every server
+                // Remove is of a revoked / re-keyed leaf (inactivity issues
+                // none), so any member commits it; the one it refuses is of its
+                // own leaf, so a server cannot trick it into evicting itself.
+                if self.server_removes_own_leaf(group, server) {
+                    tracing::warn!("refusing to commit a server Remove of our own leaf");
                     return Ok(Prepared::Nothing);
                 }
                 let staged = self.stage(CommitPlan::default())?;
@@ -1180,6 +1189,16 @@ impl Engine {
                     return Ok(Prepared::Nothing);
                 };
                 if !membership::has_pending_server_removes(group, server) {
+                    return Ok(Prepared::Nothing);
+                }
+                // group-membership: Liveness never shrinks a group. As in the
+                // lobby: every server Remove here is of a revoked / re-keyed leaf
+                // and any member commits it; the one it refuses is of its own
+                // leaf, so a server cannot trick it into evicting itself.
+                if self.server_removes_own_leaf(group, server) {
+                    tracing::warn!(
+                        "refusing to commit a server Remove of our own leaf in a conversation"
+                    );
                     return Ok(Prepared::Nothing);
                 }
                 let staged = self.stage_in(group_id, CommitPlan::default())?;
@@ -1523,14 +1542,24 @@ impl Engine {
         let group_info = group
             .export_group_info(self.store().mls().crypto(), &signer, false)
             .map_err(|e| crate::mls::MlsError::new("exporting the GroupInfo", e))?;
+        let group_id = group.group_id().as_slice().to_vec();
+        // group-roster: Pseudonymous member reference (change `roster-of-record`).
+        // Carry our own ref so the DM's roster entry is recorded at open time
+        // (design D7). Only the device holding the identity key derives it
+        // (Option A); a linked device omits it and presents later.
+        let member_ref_proof = self.identity.as_ref().map(|identity| {
+            let reference = protocol::group_roster::member_ref(&identity.to_bytes(), &group_id);
+            crate::membership::member_ref_proof(self.keys.auth(), &reference, &group_id)
+        });
         let request = pb::CreateDmRequest {
             peer: Some(peer.to_pb()),
-            group_id: group.group_id().as_slice().to_vec(),
+            group_id,
             group_info: mls_group::wire(&group_info)?,
             ratchet_tree: group
                 .export_ratchet_tree()
                 .tls_serialize_detached()
                 .map_err(|e| crate::mls::MlsError::new("serializing the ratchet tree", e))?,
+            member_ref_proof,
         };
         let answer = session
             .conn()
@@ -1687,6 +1716,30 @@ impl Engine {
     /// group-membership: Re-add after an unusable Welcome. Asks the server with
     /// fresh KeyPackages, which replace the device's stored ones only if the
     /// Server answers `ASKED` (welcome-recovery design D2, D3).
+    /// group-roster: Pseudonymous member reference (change `roster-of-record`).
+    /// Presents this device's per-group `member_ref` for `group_id` so the server
+    /// records it in the roster of record. Only a device holding the user
+    /// identity key derives the ref (Option A, design D2a); a linked device has
+    /// nothing to present until the first device distributes it, so this is a
+    /// no-op there.
+    pub(crate) async fn present_member_ref(&mut self, group_id: &[u8]) -> Result<(), ClientError> {
+        let Some(identity) = self.identity.as_ref() else {
+            return Ok(());
+        };
+        let member_ref = protocol::group_roster::member_ref(&identity.to_bytes(), group_id);
+        let proof = crate::membership::member_ref_proof(self.keys.auth(), &member_ref, group_id);
+        let session = self.session().map_err(ClientError::from)?;
+        session
+            .conn()
+            .keys()
+            .present_member_ref(
+                session.request(pb::PresentMemberRefRequest { proof: Some(proof) })?,
+            )
+            .await
+            .map_err(NetError::from)?;
+        Ok(())
+    }
+
     async fn request_readd(
         &mut self,
         refused_seq: u64,

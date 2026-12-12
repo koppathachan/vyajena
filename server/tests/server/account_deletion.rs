@@ -277,7 +277,13 @@ async fn deletion_evicts_from_the_group_and_closes_the_dm() {
         removes >= 1,
         "an external Remove was issued for alice in the main group"
     );
-    assert_eq!(inactive, 1, "alice's device is marked inactive");
+    // A deleted account's device is revoked and evicted, not merely marked
+    // undeliverable: inactivity is for members who are only offline
+    // (membership-liveness-split).
+    assert_eq!(
+        inactive, 0,
+        "alice's revoked device is not kept as inactive"
+    );
     assert_eq!(deliveries, 0, "alice's queued entries are deleted");
     assert_eq!(dm_notices, 1, "bob is owed a DmClosed for the closed DM");
 }

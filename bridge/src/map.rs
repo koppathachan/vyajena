@@ -379,6 +379,24 @@ pub(crate) fn event(event: Event) -> CoreEvent {
             missed_since_ms: millis(missed_since),
         },
         Event::Rejoined => CoreEvent::Rejoined,
+        Event::ReaddPrompt {
+            chat,
+            user: u,
+            device,
+        } => CoreEvent::ReaddPrompt {
+            chat_id: chat.0,
+            user: user(&u),
+            device: hex(&device),
+        },
+        Event::RemovePrompt {
+            chat,
+            user: u,
+            device,
+        } => CoreEvent::RemovePrompt {
+            chat_id: chat.0,
+            user: user(&u),
+            device: hex(&device),
+        },
         Event::OutOfSync { chat } => CoreEvent::OutOfSync { chat_id: chat.0 },
         Event::IdentityKeyChanged { user: u } => CoreEvent::IdentityKeyChanged { user: user(&u) },
         Event::ServerIdentityError => CoreEvent::ServerIdentityError,
