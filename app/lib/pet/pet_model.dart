@@ -145,7 +145,7 @@ class PetModel extends ChangeNotifier {
       PetAnimation.hungry => '$name is getting hungry.',
       PetAnimation.weak => '$name is weak. Say hello soon.',
       PetAnimation.critical => '$name is in danger. Say hello now.',
-      PetAnimation.overfed => '$name is overfed. Give it a rest.',
+      PetAnimation.overfed => '$name is overfed. Give them a rest.',
       _ => null,
     };
     if (text != null) unawaited(api.showPetNudge(text));

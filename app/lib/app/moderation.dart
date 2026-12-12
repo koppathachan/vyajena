@@ -18,7 +18,7 @@ const safetyContactPlaceholder = 'support@purplechaamba.com';
 /// moderation policy; design.md). The contact line carries the
 /// [safetyContactPlaceholder] token until the owner supplies the real address.
 const moderationPolicy =
-    'vyajena2 is an invite-only, end-to-end encrypted chat. Messages are '
+    'vyajena is an invite-only, end-to-end encrypted chat. Messages are '
     'encrypted on your device; we (the operators) cannot read them.\n\n'
     'Block. You can block any user from a message or from their profile. '
     'Blocking hides that user’s messages and direct messages in the app on '

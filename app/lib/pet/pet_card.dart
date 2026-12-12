@@ -30,7 +30,7 @@ class _PetCardState extends State<PetCard> {
     PetAnimation.idle => 'Doing fine',
     PetAnimation.happy => 'Happy',
     PetAnimation.hungry => 'Hungry: say something',
-    PetAnimation.weak => 'Weak: it has been quiet',
+    PetAnimation.weak => 'Weak: they have been quiet',
     PetAnimation.critical => 'In danger: say hello now',
     PetAnimation.overfed => 'Overfed: ease off',
     PetAnimation.sleeping => 'Sleeping',
@@ -102,6 +102,16 @@ class _PetCardState extends State<PetCard> {
           style: text.titleMedium,
           textAlign: TextAlign.center,
         ),
+        // The name sits where the user's avatar used to be, so mark it as the
+        // pet's — not the user's own name (users confused the two).
+        Text(
+          'your pet',
+          key: const Key('pet-caption'),
+          style: text.labelSmall?.copyWith(
+            color: Theme.of(context).colorScheme.outline,
+          ),
+          textAlign: TextAlign.center,
+        ),
         Text(
           _mood(animation),
           key: const Key('pet-mood'),
@@ -115,7 +125,7 @@ class _PetCardState extends State<PetCard> {
         key: const Key('pet-nudges'),
         contentPadding: EdgeInsets.zero,
         title: const Text('Nudges'),
-        subtitle: const Text('Remind me when it needs me'),
+        subtitle: const Text('Remind me when they need me'),
         value: model.nudgesOn,
         onChanged: (on) => model.setNudges(on),
       ),

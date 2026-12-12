@@ -720,9 +720,11 @@ class ChatModel extends ChangeNotifier {
     await _reload();
   }
 
-  /// Deletes the message [id] in this chat for everyone (message-deletion:
-  /// Who may delete). Throws if this device may not delete it; the tombstone
-  /// arrives as a message event.
+  /// Deletes the message [id] in this chat (message-deletion: Who may delete).
+  /// An own message the server never accepted is cleared locally with no
+  /// tombstone; a delivered one is deleted for everyone and its tombstone
+  /// arrives as a message event. Either way the reload below reflects it.
+  /// Throws if this device may not delete it.
   Future<void> deleteMessage(int id) async {
     await core.deleteMessage(chatId, id);
     await _reload();

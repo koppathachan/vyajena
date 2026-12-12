@@ -24,7 +24,7 @@ use crate::engine::{Command, Engine, Job, Shared};
 use crate::events::{
     self, Chat, ChatId, ChatKind, DeviceId, Event, EventStream, InviteInfo, Member, Message,
     MessageId, MutePrefs, MuteTarget, Presence, Profile, PushPlatform, PushToken,
-    ReplyOriginalKind, ReportTarget, UserId,
+    ReplyOriginalKind, ReportTarget, SendStatus, UserId,
 };
 use crate::identity::certificate::{self, from_timestamp};
 use crate::identity::keys::{create_identity_key, identity_key};
@@ -2252,7 +2252,10 @@ impl Client {
     // --- Deleting (message-deletion) ---
 
     /// Deletes the stored chat message `id` in chat `chat` for everyone
-    /// (message-deletion: Who may delete). In the lobby and named groups only an
+    /// (message-deletion: Who may delete). An own message the server never
+    /// accepted (still `sending` or `failed`) is cleared locally in any chat —
+    /// a cancel-send + remove with no tombstone, since no peer ever saw it. For
+    /// a delivered (accepted) message: in the lobby and named groups only an
     /// admin device may delete, any message; in a DM only the user's own
     /// message. It queues a superseding `Content.Delete`, sent like any message;
     /// clients show a tombstone, and the server drops the target's undelivered
@@ -2278,6 +2281,21 @@ impl Client {
             Decoded::Profile(_) | Decoded::GroupSettings { .. } | Decoded::Delete(_)
         ) {
             return Err(ClientError::NoSuchMessage);
+        }
+        // delete-unsent: the sender may always clear their OWN message that the
+        // server never accepted (status `sending` or `failed`) — a local
+        // cancel-send + remove, with no tombstone and no admin gate, since no
+        // peer ever saw it. The outbox only ever sends rows that are still in
+        // the store, so removing the row cancels the pending send. A delivered
+        // (accepted) message still takes the coordinated tombstone path below.
+        if stored.outgoing
+            && matches!(
+                stored.status,
+                Some(SendStatus::Sending) | Some(SendStatus::Failed { .. })
+            )
+        {
+            self.shared.store.delete_unsent_own(id)?;
+            return Ok(id);
         }
         let own_user = UserId::new(account.username.clone(), account.server_id.clone());
         // Who may delete: an admin in the lobby/named groups; the sender in a DM.

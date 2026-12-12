@@ -336,6 +336,12 @@ impl Engine {
         let Some(id) = self.apps_in_flight.remove(&msg_id) else {
             return Ok(false);
         };
+        // delete-unsent: the user may have cleared this message while its
+        // envelope was in flight; its row is gone, so there is nothing to
+        // record (accept or reject). It was never shown as delivered.
+        if self.store().message(id)?.is_none() {
+            return Ok(true);
+        }
         match &result.result {
             Some(pb::send_result::Result::Accepted(accepted)) => {
                 let at = accepted

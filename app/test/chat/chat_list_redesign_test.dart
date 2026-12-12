@@ -89,7 +89,7 @@ void main() {
     final tiles = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
     expect(tiles.map(tileTitle), ['Bobby', '#lobby']);
     expect(tiles[0].tileColor, isNull);
-    expect(tiles[1].tileColor, isNotNull);
+    expect(tiles[1].tileColor, isNull);
     expect(
       tester.widget<Text>(find.text('#lobby')).style?.fontStyle,
       FontStyle.italic,
