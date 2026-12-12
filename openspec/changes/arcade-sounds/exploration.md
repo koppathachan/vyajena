@@ -214,10 +214,13 @@ this doc only identifies the path.
    obey silent mode — a UI blip over a muted phone annoys.)*
 5. **Distinct send vs receive**, or one shared arcade sound? *(Recommendation:
    distinct — send is short/dry, receive is a brighter chirp.)*
-6. **Android migration appetite.** Accept a new notification channel (and the new
-   entry users see in system settings) for a custom notification sound? If not,
-   notification sound stays default on Android and only iOS gets the custom alert
-   — an asymmetry to approve or reject.
+6. ~~**Android migration appetite.**~~ **RESOLVED (owner, 2026-12-13):** the
+   Android channel migration is **required before the notification sound goes
+   live** — no iOS-only asymmetry is acceptable. So whenever the notification
+   sound ships, slice 2 must include the new sound-bearing channel id + migration
+   (new entry in system settings, old `messages` channel deleted). This does not
+   force both events into one slice; it fixes that the *notification* sound can't
+   launch iOS-only.
 7. **Haptic pairing.** Pair the send sound with a `HapticFeedback.selectionClick`
    on send (none today), matching the existing voice-record haptics?
 
@@ -254,6 +257,6 @@ this doc only identifies the path.
 3. Gate on Arcade theme    vs  independent setting        → gate on Arcade (rec)
 4. Respect silent switch   vs  always play                → respect (rec)
 5. Distinct send/receive   vs  one sound                  → distinct (rec)
-6. Android: accept new channel for custom sound?          → owner call
+6. Android new-channel migration for notif sound          → REQUIRED pre-launch (owner 2026-12-13)
 7. Pair send sound with a haptic?                         → yes (rec)
 ```
