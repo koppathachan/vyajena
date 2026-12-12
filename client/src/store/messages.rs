@@ -486,30 +486,22 @@ impl Store {
     /// message-deletion: Tombstone, not erasure. Marks the stored chat message
     /// `(sender_device, msg_id)` a tombstone: `deleted = 1`, with
     /// `deleted_by_admin` set when an admin deleted another user's message, and
-    /// — for a lobby or named-group delete — its plaintext replaced by
-    /// `replacement` (the Delete body) so there is nothing to reveal. For a DM
-    /// the original is kept (`replacement` `None`) so the receiver may reveal it.
-    /// Returns the target's local id if this device holds it, else `None`.
+    /// its plaintext replaced by `replacement` (the Delete body) so there is
+    /// nothing to reveal — in a DM as in the lobby and named groups. Returns the
+    /// target's local id if this device holds it, else `None`.
     pub fn mark_deleted_by_ref(
         &self,
         sender_device: &DeviceId,
         msg_id: &[u8; MSG_ID_LEN],
         by_admin: bool,
-        replacement: Option<&[u8]>,
+        replacement: &[u8],
     ) -> Result<Option<MessageId>, StoreError> {
         self.db.with(|conn| {
-            let changed = match replacement {
-                Some(content) => conn.execute(
-                    "UPDATE messages SET deleted = 1, deleted_by_admin = ?3, content = ?4
-                     WHERE sender_device = ?1 AND msg_id = ?2 AND kind = 'chat'",
-                    params![sender_device, msg_id, by_admin, content],
-                )?,
-                None => conn.execute(
-                    "UPDATE messages SET deleted = 1, deleted_by_admin = ?3
-                     WHERE sender_device = ?1 AND msg_id = ?2 AND kind = 'chat'",
-                    params![sender_device, msg_id, by_admin],
-                )?,
-            };
+            let changed = conn.execute(
+                "UPDATE messages SET deleted = 1, deleted_by_admin = ?3, content = ?4
+                 WHERE sender_device = ?1 AND msg_id = ?2 AND kind = 'chat'",
+                params![sender_device, msg_id, by_admin, replacement],
+            )?;
             if changed == 0 {
                 return Ok(None);
             }

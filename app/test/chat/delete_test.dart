@@ -1,6 +1,7 @@
 // app-ui: Deleting a message (change `delete-messages`): the long-press Delete
-// action (admin-only in a group, own-only in a DM), the tombstone, and the DM
-// Reveal affordance.
+// action (admin-only in a group, own-only in a DM) and the tombstone. A delete
+// is final, DMs included (change `delete-wipes-local-media`), so there is no
+// reveal.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/chat/message_tile.dart';
@@ -106,8 +107,8 @@ void main() {
   });
 
   // spec: app-ui/deleting-a-message
-  testWidgets('deleting a delivered own DM message leaves a reveal-able '
-      'tombstone', (tester) async {
+  testWidgets('deleting a delivered own DM message shows a tombstone with no '
+      'reveal', (tester) async {
     final core = group()
       ..admin = false
       ..dmChats = [dmWithBob()];
@@ -127,15 +128,10 @@ void main() {
     await tap(tester, find.text(deleteLabel));
     await settle(tester);
 
+    // A delete is final, DMs included: the tombstone shows, with no reveal.
     expect(find.text('secret'), findsNothing);
     expect(find.text(deletedText), findsOneWidget);
-
-    // Reveal shows the original back.
-    expect(find.byKey(const Key('reveal')), findsOneWidget);
-    await tap(tester, find.byKey(const Key('reveal')));
-    await settle(tester);
-    expect(find.text('secret'), findsOneWidget);
-    expect(core.calls, contains('reveal'));
+    expect(find.byKey(const Key('reveal')), findsNothing);
   });
 
   // spec: app-ui/deleting-a-message

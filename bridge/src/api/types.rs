@@ -159,15 +159,13 @@ pub enum ChatBody {
         video: Box<VideoView>,
     },
     /// A deleted message, shown as a tombstone "This message was deleted"
-    /// (message-deletion: Tombstone, not erasure).
+    /// (message-deletion: Tombstone, not erasure). A delete is final: the
+    /// plaintext is dropped everywhere, DMs included, so there is nothing to
+    /// reveal.
     Deleted {
         /// An admin deleted another user's message in the lobby or a named
         /// group: the tombstone reads "by the admin".
         by_admin: bool,
-        /// A DM tombstone whose original this device still holds: the app offers
-        /// Reveal (message-deletion: Receiver may reveal in a DM). Always
-        /// `false` in the lobby and named groups.
-        revealable: bool,
     },
     /// A body this version does not know: shown as a placeholder saying the
     /// app needs an update (app-ui: Chat screen).

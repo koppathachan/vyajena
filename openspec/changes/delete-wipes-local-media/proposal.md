@@ -24,24 +24,28 @@ local decrypted copy and shows a clear "sender deleted this" tombstone.
   plaintext in its media cache SHALL erase it, so the image can no longer be shown as a
   normal image. The ThumbHash placeholder (which lives in the message, not the blob)
   MAY remain under the tombstone to keep layout.
-- **DM reveal still works, by gating not by keeping it shown** (`message-deletion:
-  Receiver may reveal in a DM`, modified). In a DM the receiver may still reveal the
-  original they kept; the change is that the cached image is hidden behind the existing
-  Reveal gate rather than shown by default. In the lobby and named groups there is no
-  reveal, so the cached plaintext is erased outright.
+- **A delete is final everywhere — DM Reveal is removed** (`message-deletion: Receiver
+  may reveal in a DM`, removed; `Tombstone, not erasure`, modified). Owner decision
+  (2026-12-13): the DM Reveal affordance is dropped. A deleted message — text or image —
+  shows only the tombstone, in a DM as in the lobby and named groups; the target's
+  plaintext is replaced by the `Delete` body and any cached media is erased. DMs now
+  behave exactly like groups, which removes the whole DM special-case.
 - **A purged blob is not resurrected by a backup** (`blob-store: Delete a blob`,
   modified). The server's purge SHALL also ensure a restore of a server backup does not
   bring the blob back — backups taken before the delete SHALL NOT be a path by which a
   purged blob returns to service.
 
-## Open decisions (owner)
+## Owner decisions (resolved 2026-12-13)
 
-- **Hard delete in a DM?** Drafted: keep the DM Reveal (hide-not-erase) as today, and
-  erase only when the receiver dismisses/declines. Alternative: a sender "delete for
-  everyone, no reveal" that erases even in a DM. One bit, owner's call.
-- **Backup mechanics.** Whether to exclude the blob directory from
-  `deploy/server/backup.sh` entirely, or to reconcile a restore against the live
-  `blobs` table and drop orphans. Drafted: reconcile on restore.
+- **Hard delete in a DM? Yes — no reveal.** The DM Reveal is removed: a delete is final
+  in every chat, so a deleted message shows only the tombstone and any cached media is
+  erased, DMs included. (Drafted default was to keep the DM Reveal; the owner rejected
+  it as confusing. This drops the DM special-case entirely — DMs behave like groups.)
+- **Backup mechanics: exclude, not reconcile.** Image blobs are never copied into a
+  backup (`server-deployment: Backup to the Mac`, already merged), so a restored
+  pre-delete database has a stale metadata row but no bytes and `DownloadBlob` answers
+  `NOT_FOUND`. The drafted "reconcile on restore" presupposed blobs are in the backup;
+  they are not, so it would be a no-op. No server code change (design D1).
 
 ## Proto
 
@@ -50,12 +54,14 @@ local decrypted copy and shows a clear "sender deleted this" tombstone.
 
 ## Impact
 
-- Affected specs: `message-deletion` (Deleting media and replies; Receiver may reveal
-  in a DM; Deleted media leaves no readable local copy → new), `client-runtime`
-  (Deleted media is wiped from the cache → new), `blob-store` (Delete a blob).
-- Affected code: `client/src/messaging/` and the media cache in `client/src/store/`
-  (erase on delete; gate on reveal in a DM); app media rendering (tombstone over
-  ThumbHash); `deploy/server/backup.sh` and the restore path for the backup guarantee.
+- Affected specs: `message-deletion` (Tombstone, not erasure → modified; Deleting media
+  and replies → modified; Receiver may reveal in a DM → **removed**; Deleted media
+  leaves no readable local copy → new), `client-runtime` (Deleted media is wiped from
+  the cache → new), `blob-store` (Delete a blob → modified).
+- Affected code: `client/src/messaging/`, `client/src/engine/` and the media cache
+  (erase on delete in every chat); `client/src/client.rs` (`reveal` removed);
+  `bridge/src/api/` (`reveal` and the `revealable` field removed; frb regen); the app
+  (tombstone; Reveal affordance removed); `deploy/server/backup.sh` (restore guarantee).
 - No DB-schema change, no proto change. A server deploy only for the backup guarantee;
   an app release for the cache wipe.
 - Independent of the two membership changes.

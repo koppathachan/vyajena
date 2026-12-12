@@ -216,13 +216,7 @@ pub(crate) fn message(message: Message) -> ChatMessage {
                     }),
                 }
             }
-            MessageBody::Deleted {
-                by_admin,
-                revealable,
-            } => ChatBody::Deleted {
-                by_admin,
-                revealable,
-            },
+            MessageBody::Deleted { by_admin } => ChatBody::Deleted { by_admin },
             _ => ChatBody::Unsupported,
         },
         sent_at_ms: message.sent_at.map(millis),

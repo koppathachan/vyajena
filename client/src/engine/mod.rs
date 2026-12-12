@@ -204,6 +204,8 @@ pub(crate) enum EngineError {
     Mls(#[from] MlsError),
     #[error(transparent)]
     Net(#[from] NetError),
+    #[error(transparent)]
+    Media(#[from] crate::media::MediaError),
     /// The link broke while sending.
     #[error("the connection broke")]
     LinkLost,
@@ -215,6 +217,7 @@ impl From<EngineError> for ClientError {
             EngineError::Store(e) => ClientError::Store(e),
             EngineError::Mls(e) => ClientError::Mls(e),
             EngineError::Net(e) => ClientError::Net(e),
+            EngineError::Media(e) => ClientError::Media(e),
             EngineError::LinkLost => ClientError::Offline,
         }
     }
@@ -514,6 +517,18 @@ impl Engine {
 
     fn store(&self) -> &Store {
         &self.shared.store
+    }
+
+    /// client-runtime: Deleted media is wiped from the cache. Erases the
+    /// decrypted plaintext of `blob_id` (its cache file and index entry) so a
+    /// deleted image can no longer be re-shown; a no-op when nothing is cached.
+    /// Called for a honoured media delete in any chat, DMs included.
+    fn wipe_cached_media(&self, store: &Store, blob_id: &[u8]) -> Result<(), EngineError> {
+        let Ok(id) = crate::media::BlobId::try_from(blob_id) else {
+            return Ok(());
+        };
+        self.shared.media.remove(store, &id)?;
+        Ok(())
     }
 
     // --- Groups (change `dms`: the main group and the DMs) ---
@@ -2094,6 +2109,11 @@ impl Engine {
         let local_epoch = group.epoch().as_u64();
         let wrong_epoch = envelope.epoch != local_epoch;
         let admin = mls_group::admin_user_id(group.extensions());
+        // client-runtime: Deleted media is wiped from the cache. A group/lobby
+        // media delete sets this to the blob to erase; the wipe runs after the
+        // transaction commits (the media cache takes the store's writer lock,
+        // which the transaction already holds).
+        let mut wipe_media: Option<Vec<u8>> = None;
         let result = store.transaction(|| -> Result<_, EngineError> {
             let received = crate::messaging::receive_application(
                 &store,
@@ -2102,6 +2122,7 @@ impl Engine {
                 admin.as_deref(),
                 &own_user,
                 now,
+                &mut wipe_media,
             )?;
             store.set_processed_seq_in(&envelope.group_id, seq)?;
             Ok(received)
@@ -2113,6 +2134,9 @@ impl Engine {
                 return Err(error);
             }
         };
+        if let Some(blob_id) = wipe_media {
+            self.wipe_cached_media(&store, &blob_id)?;
+        }
         if wrong_epoch {
             self.mark_wedged(
                 &envelope.group_id,

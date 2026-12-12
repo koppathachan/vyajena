@@ -12,6 +12,14 @@
 # encrypted, live 7 days and can be sent again. They sit outside
 # /var/lib/vyajena, the only folder this copies (deploy refuses a BLOB_DIR
 # inside it).
+#
+# This is also the deletion guarantee (blob-store: Delete a blob): because no
+# blob file is ever in a backup, restoring a snapshot taken before a delete
+# cannot resurrect a purged blob. The restored database may still hold the
+# blob's metadata row, but its bytes are gone, so DownloadBlob answers
+# NOT_FOUND. To restore: install the snapshot as the database and the keys, and
+# leave the live blob directory untouched (do NOT repopulate it from any older
+# copy).
 set -euo pipefail
 
 # shellcheck source=../network.sh

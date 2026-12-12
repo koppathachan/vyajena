@@ -90,9 +90,6 @@ class _ChatScreenState extends State<ChatScreen> {
   final _list = GlobalKey();
   final Map<int, GlobalKey> _tiles = {};
 
-  /// Deleted DM messages the user revealed, shown in place (message-deletion:
-  /// Receiver may reveal in a DM).
-  final Map<int, ChatMessage> _revealed = {};
   ReplyDraft? _reply;
 
   /// The chat's one voice player: one clip plays at a time, and it stops when
@@ -627,17 +624,6 @@ class _ChatScreenState extends State<ChatScreen> {
     return isGroup ? widget.admin : message.ownUser;
   }
 
-  /// Reveals the original of a DM tombstone and shows it in place.
-  Future<void> _reveal(ChatMessage message) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final original = await _model.reveal(message.id);
-      if (mounted) setState(() => _revealed[message.id] = original);
-    } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
-    }
-  }
-
   Future<void> _resendVideo(ChatMessage message) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -931,10 +917,6 @@ class _ChatScreenState extends State<ChatScreen> {
                                                 null)
                                         ? () => _saveReceivedSticker(message)
                                         : null,
-                                    onReveal: message.body is ChatBody_Deleted
-                                        ? () => _reveal(message)
-                                        : null,
-                                    revealed: _revealed[message.id],
                                     onQuoteTap: switch (message.reply) {
                                       final ReplyQuote r => () => _openOriginal(
                                         r,
