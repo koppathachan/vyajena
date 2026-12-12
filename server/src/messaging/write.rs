@@ -509,7 +509,7 @@ pub(crate) fn mark_undeliverable(
     if inactivity::is_inactive(conn, device_id)? {
         return Ok(Vec::new());
     }
-    let oldest = log::delete_all_deliveries(conn, device_id)?;
+    let oldest = log::delete_application_deliveries(conn, device_id)?;
     inactivity::mark(conn, device_id, ctx.now, oldest.unwrap_or(ctx.now))?;
     tracing::info!(
         device = %crate::runtime::redact(device_id),

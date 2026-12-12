@@ -68,6 +68,7 @@ fn sweep_in(
             }
         }
     }
+    log::expire_commit_log(conn, before(now, ctx.limits.commit_log_ttl))?;
     log::dedup_prune(conn, before(now, ctx.limits.dedup_min_retention))?;
     log::collect_garbage(conn)?;
     // notification-reliability: Sweep catch-up wake ping (D2) with the durable

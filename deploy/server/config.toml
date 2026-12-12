@@ -22,6 +22,12 @@ key_dir = "/var/lib/vyajena/keys"
 # the built-in value, so an absent [limits] table keeps today's behaviour; edit a
 # value and restart the service, no rebuild.
 # [limits]
+# commit_log_ttl = 2592000  # 30 days (default): how long a commit (COMMIT / PROPOSAL
+#                           # / WELCOME) is kept for a device that has not acked it, so
+#                           # a returning device catches up instead of wedging. Must be
+#                           # >= queue_entry_ttl; past it the device falls back to
+#                           # manual re-add. Needs a server restart.
+#
 # video-messages: Config-driven limit. The one maximum blob ciphertext size the
 # server enforces on every upload and advertises to clients; it governs image and
 # video blobs alike. Clamped into [the image cap, 8 MiB]; absent, it is 5 MiB. A

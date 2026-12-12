@@ -23,6 +23,8 @@ mod blobs;
 mod bootstrap_admin;
 #[path = "server/clock.rs"]
 mod clock;
+#[path = "server/commit_retention.rs"]
+mod commit_retention;
 #[path = "server/configuration.rs"]
 mod configuration;
 #[path = "server/deploy_files.rs"]
