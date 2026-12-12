@@ -730,10 +730,6 @@ class ChatModel extends ChangeNotifier {
     await _reload();
   }
 
-  /// The original of the deleted DM message [id], if this device still holds it
-  /// (message-deletion: Receiver may reveal in a DM).
-  Future<ChatMessage> reveal(int id) => core.reveal(chatId, id);
-
   /// Reports message [id] to the admin (moderation: Report a message; Report a
   /// DM message). The core composes the report and sends it over a DM.
   Future<void> report(int id, String reason) => core.reportMessage(id, reason);

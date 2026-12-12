@@ -131,14 +131,14 @@ return unsupported(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String text)?  text,TResult Function( ImageView image)?  image,TResult Function( AudioView audio)?  audio,TResult Function( VideoView video)?  video,TResult Function( bool byAdmin,  bool revealable)?  deleted,TResult Function()?  unsupported,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String text)?  text,TResult Function( ImageView image)?  image,TResult Function( AudioView audio)?  audio,TResult Function( VideoView video)?  video,TResult Function( bool byAdmin)?  deleted,TResult Function()?  unsupported,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case ChatBody_Text() when text != null:
 return text(_that.text);case ChatBody_Image() when image != null:
 return image(_that.image);case ChatBody_Audio() when audio != null:
 return audio(_that.audio);case ChatBody_Video() when video != null:
 return video(_that.video);case ChatBody_Deleted() when deleted != null:
-return deleted(_that.byAdmin,_that.revealable);case ChatBody_Unsupported() when unsupported != null:
+return deleted(_that.byAdmin);case ChatBody_Unsupported() when unsupported != null:
 return unsupported();case _:
   return orElse();
 
@@ -157,14 +157,14 @@ return unsupported();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String text)  text,required TResult Function( ImageView image)  image,required TResult Function( AudioView audio)  audio,required TResult Function( VideoView video)  video,required TResult Function( bool byAdmin,  bool revealable)  deleted,required TResult Function()  unsupported,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String text)  text,required TResult Function( ImageView image)  image,required TResult Function( AudioView audio)  audio,required TResult Function( VideoView video)  video,required TResult Function( bool byAdmin)  deleted,required TResult Function()  unsupported,}) {final _that = this;
 switch (_that) {
 case ChatBody_Text():
 return text(_that.text);case ChatBody_Image():
 return image(_that.image);case ChatBody_Audio():
 return audio(_that.audio);case ChatBody_Video():
 return video(_that.video);case ChatBody_Deleted():
-return deleted(_that.byAdmin,_that.revealable);case ChatBody_Unsupported():
+return deleted(_that.byAdmin);case ChatBody_Unsupported():
 return unsupported();}
 }
 /// A variant of `when` that fallback to returning `null`
@@ -179,14 +179,14 @@ return unsupported();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String text)?  text,TResult? Function( ImageView image)?  image,TResult? Function( AudioView audio)?  audio,TResult? Function( VideoView video)?  video,TResult? Function( bool byAdmin,  bool revealable)?  deleted,TResult? Function()?  unsupported,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String text)?  text,TResult? Function( ImageView image)?  image,TResult? Function( AudioView audio)?  audio,TResult? Function( VideoView video)?  video,TResult? Function( bool byAdmin)?  deleted,TResult? Function()?  unsupported,}) {final _that = this;
 switch (_that) {
 case ChatBody_Text() when text != null:
 return text(_that.text);case ChatBody_Image() when image != null:
 return image(_that.image);case ChatBody_Audio() when audio != null:
 return audio(_that.audio);case ChatBody_Video() when video != null:
 return video(_that.video);case ChatBody_Deleted() when deleted != null:
-return deleted(_that.byAdmin,_that.revealable);case ChatBody_Unsupported() when unsupported != null:
+return deleted(_that.byAdmin);case ChatBody_Unsupported() when unsupported != null:
 return unsupported();case _:
   return null;
 
@@ -468,16 +468,12 @@ as VideoView,
 
 
 class ChatBody_Deleted extends ChatBody {
-  const ChatBody_Deleted({required this.byAdmin, required this.revealable}): super._();
+  const ChatBody_Deleted({required this.byAdmin}): super._();
   
 
 /// An admin deleted another user's message in the lobby or a named
 /// group: the tombstone reads "by the admin".
  final  bool byAdmin;
-/// A DM tombstone whose original this device still holds: the app offers
-/// Reveal (message-deletion: Receiver may reveal in a DM). Always
-/// `false` in the lobby and named groups.
- final  bool revealable;
 
 /// Create a copy of ChatBody
 /// with the given fields replaced by the non-null parameter values.
@@ -489,16 +485,16 @@ $ChatBody_DeletedCopyWith<ChatBody_Deleted> get copyWith => _$ChatBody_DeletedCo
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatBody_Deleted&&(identical(other.byAdmin, byAdmin) || other.byAdmin == byAdmin)&&(identical(other.revealable, revealable) || other.revealable == revealable));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatBody_Deleted&&(identical(other.byAdmin, byAdmin) || other.byAdmin == byAdmin));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,byAdmin,revealable);
+int get hashCode => Object.hash(runtimeType,byAdmin);
 
 @override
 String toString() {
-  return 'ChatBody.deleted(byAdmin: $byAdmin, revealable: $revealable)';
+  return 'ChatBody.deleted(byAdmin: $byAdmin)';
 }
 
 
@@ -509,7 +505,7 @@ abstract mixin class $ChatBody_DeletedCopyWith<$Res> implements $ChatBodyCopyWit
   factory $ChatBody_DeletedCopyWith(ChatBody_Deleted value, $Res Function(ChatBody_Deleted) _then) = _$ChatBody_DeletedCopyWithImpl;
 @useResult
 $Res call({
- bool byAdmin, bool revealable
+ bool byAdmin
 });
 
 
@@ -526,10 +522,9 @@ class _$ChatBody_DeletedCopyWithImpl<$Res>
 
 /// Create a copy of ChatBody
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? byAdmin = null,Object? revealable = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? byAdmin = null,}) {
   return _then(ChatBody_Deleted(
 byAdmin: null == byAdmin ? _self.byAdmin : byAdmin // ignore: cast_nullable_to_non_nullable
-as bool,revealable: null == revealable ? _self.revealable : revealable // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
 }

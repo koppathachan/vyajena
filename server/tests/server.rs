@@ -15,6 +15,8 @@ mod admin_recovery;
 mod automatic_add;
 #[path = "server/backup.rs"]
 mod backup;
+#[path = "server/blob_backup.rs"]
+mod blob_backup;
 #[path = "server/blob_filesystem_store.rs"]
 mod blob_filesystem_store;
 #[path = "server/blobs.rs"]

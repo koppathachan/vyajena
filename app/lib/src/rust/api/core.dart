@@ -424,13 +424,6 @@ abstract class Core implements RustOpaqueInterface {
   /// the new message's local id.
   Future<PlatformInt64> resendVideo({required PlatformInt64 id});
 
-  /// message-deletion: Receiver may reveal in a DM. The original of the deleted
-  /// DM message `id` in chat `chat_id`, if this device still holds it.
-  Future<ChatMessage> reveal({
-    required PlatformInt64 chatId,
-    required PlatformInt64 id,
-  });
-
   /// Admin: revokes `user`'s verified badge.
   Future<void> revokeBadge({required UserRef user});
 

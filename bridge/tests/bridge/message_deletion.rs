@@ -1,6 +1,7 @@
 //! Deleting through the bridge (change `delete-messages`): an admin delete in
-//! the group shows a tombstone "by the admin", and a DM delete leaves a
-//! reveal-able tombstone (message-deletion).
+//! the group shows a tombstone "by the admin", and a DM delete is final too —
+//! a tombstone with no reveal (message-deletion; change
+//! `delete-wipes-local-media`).
 
 use crate::support::Check;
 use crate::support::device::{self, Device, user};
@@ -20,7 +21,7 @@ async fn wait_text(device: &mut Device, text: &str) -> ChatMessage {
     }
 }
 
-async fn wait_deleted(device: &mut Device, id: i64) -> (bool, bool) {
+async fn wait_deleted(device: &mut Device, id: i64) -> bool {
     let event = device
         .wait_event("a tombstone", |e| {
             matches!(e, CoreEvent::Message { message }
@@ -29,10 +30,7 @@ async fn wait_deleted(device: &mut Device, id: i64) -> (bool, bool) {
         .await;
     match event {
         CoreEvent::Message { message } => match message.body {
-            ChatBody::Deleted {
-                by_admin,
-                revealable,
-            } => (by_admin, revealable),
+            ChatBody::Deleted { by_admin } => by_admin,
             _ => unreachable!(),
         },
         _ => unreachable!(),
@@ -76,14 +74,13 @@ async fn an_admin_delete_tombstones_by_the_admin_through_the_bridge() {
         .core
         .delete_message(0, admin_msg.id)
         .check("admin delete");
-    let (by_admin, revealable) = wait_deleted(&mut bob, bob_msg.id).await;
+    let by_admin = wait_deleted(&mut bob, bob_msg.id).await;
     assert!(by_admin);
-    assert!(!revealable);
 }
 
 // spec: app-ui/deleting-a-message
 #[tokio::test(flavor = "multi_thread")]
-async fn a_dm_delete_reveals_through_the_bridge() {
+async fn a_dm_delete_is_final_through_the_bridge() {
     let server = TestServer::start().await;
     let (_admin, mut alice, mut bob) = trio(&server).await;
 
@@ -96,10 +93,7 @@ async fn a_dm_delete_reveals_through_the_bridge() {
     let bob_msg = wait_text(&mut bob, "secret").await;
 
     alice.core.delete_message(chat, id).check("delete own");
-    let (by_admin, revealable) = wait_deleted(&mut bob, bob_msg.id).await;
+    // A delete is final, DMs included: a bare tombstone, nothing to reveal.
+    let by_admin = wait_deleted(&mut bob, bob_msg.id).await;
     assert!(!by_admin);
-    assert!(revealable);
-
-    let revealed = bob.core.reveal(bob_msg.chat_id, bob_msg.id).check("reveal");
-    assert!(matches!(&revealed.body, ChatBody::Text { text } if text == "secret"));
 }

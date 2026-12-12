@@ -2,19 +2,25 @@
 
 ### Requirement: Deleted media leaves no readable local copy
 After a honoured media delete, an honest client SHALL hold no readable copy of the
-deleted picture: the decrypted plaintext SHALL be erased from the media cache so the
-app can no longer show it as a normal image. The client MAY keep the message's
-ThumbHash placeholder (message-content), which lives in the message and not the blob,
-to render under the tombstone. This guarantee SHALL be stated as covering the server
-copy and honest clients only: a client the user does not control may retain the bytes,
-and plaintext already decrypted on a device cannot be reclaimed by any protocol means
-(forward secrecy protects future epoch keys, not past plaintext). The client enforces
-the local wipe; the server enforces the server-copy purge (blob-store: Delete a blob).
+deleted picture, in every chat including a DM: the decrypted plaintext SHALL be erased
+from the media cache so the app can no longer show it as a normal image. The client MAY
+keep the message's ThumbHash placeholder (message-content), which lives in the message
+and not the blob, to render under the tombstone. This guarantee SHALL be stated as
+covering the server copy and honest clients only: a client the user does not control may
+retain the bytes, and plaintext already decrypted on a device cannot be reclaimed by any
+protocol means (forward secrecy protects future epoch keys, not past plaintext). The
+client enforces the local wipe; the server enforces the server-copy purge (blob-store:
+Delete a blob).
 
 #### Scenario: Receiver cannot re-view a deleted image
 - **WHEN** Bob has opened an image in a named group and the sender deletes it
 - **THEN** Bob's media cache holds no plaintext for that `blob_id` and the app shows a
-  "sender deleted this" tombstone over the ThumbHash, not the image
+  "sender deleted this" tombstone, not the image
+
+#### Scenario: A DM image is erased too
+- **WHEN** Alice deletes an image she sent Bob in their DM
+- **THEN** Bob's media cache holds no plaintext for it and the tombstone offers no
+  reveal — a delete is final in a DM as in a group
 
 #### Scenario: Guarantee boundary is honest
 - **WHEN** the image is deleted
@@ -23,6 +29,30 @@ the local wipe; the server enforces the server-copy purge (blob-store: Delete a 
   to be prevented
 
 ## MODIFIED Requirements
+
+### Requirement: Tombstone, not erasure
+A honoured delete SHALL leave the message in place as a tombstone, never erase it
+from history. Clients SHALL show "This message was deleted" (and "by the admin" when
+an admin device deleted another user's message) in the message's position, keeping
+its order and any reply thread. A delete is final in every chat, DMs included: the
+target's plaintext SHALL be dropped (replaced by the `Delete` body) so there is
+nothing to reveal anywhere. The delete SHALL be a durable message like any other; a
+client that predates the `Delete` body SHALL show the unknown-body placeholder
+(message-content: Inner content format). The client enforces this.
+
+#### Scenario: Deleted message keeps its place
+- **WHEN** Alice deletes a message between two others
+- **THEN** clients show a "This message was deleted" row in the same position, with
+  the surrounding messages unmoved
+
+#### Scenario: A DM delete is final
+- **WHEN** Alice deletes a message she sent Bob in their DM
+- **THEN** Bob sees a tombstone in its place with no reveal, and the original plaintext
+  is gone
+
+#### Scenario: Old app sees a delete
+- **WHEN** a client that predates the `Delete` body receives one
+- **THEN** it shows the "needs a newer app version" placeholder and does not fail
 
 ### Requirement: Deleting media and replies
 Deleting a media message SHALL send the `Delete` body, SHALL immediately purge the
@@ -50,29 +80,16 @@ copy; the client erases its local copy.
 - **WHEN** Bob replied quoting Alice's message and Alice then deletes it
 - **THEN** a device holding the delete shows Bob's reply with a "deleted message" quote
 
+## REMOVED Requirements
+
 ### Requirement: Receiver may reveal in a DM
-In a DM, a device that still holds the original of a deleted message SHALL show the
-tombstone with a Reveal affordance that shows the original it kept; the message is
-hidden by default and the receiver chooses whether to look. For deleted media in a DM
-the kept picture SHALL be held behind this Reveal gate rather than erased, so the
-default view shows only the tombstone and the picture is shown solely when the receiver
-reveals it; this is the one case where a deleted picture's plaintext is kept on an
-honest client (Deleted media leaves no readable local copy applies in the lobby and
-named groups, where there is no reveal and the plaintext is erased). In the lobby and
-named groups a tombstone SHALL offer no reveal. A device that never received the
-original SHALL show the tombstone with nothing to reveal. The client enforces this.
-
-#### Scenario: Bob reveals a deleted DM image
-- **WHEN** Alice deletes a DM image Bob's phone already received, and Bob taps Reveal
-- **THEN** Bob's phone shows the picture it kept behind the gate, which was not shown
-  by default
-
-#### Scenario: No reveal in a group
-- **WHEN** an image is deleted in a named group
-- **THEN** the tombstone offers no reveal and the cached plaintext is erased on every
-  device
-
-#### Scenario: Nothing to reveal
-- **WHEN** Carol was offline, the message was deleted before delivery, and Carol
-  reconnects
-- **THEN** Carol's phone shows the tombstone and offers no reveal
+**Reason**: The owner found the DM Reveal affordance confusing and asked that a delete
+be final everywhere: a deleted message — text or image — shows only the tombstone, in a
+DM as in the lobby and named groups. Keeping an original the receiver can un-hide
+undercuts "deleted means deleted" and is the one case that kept a decrypted picture on
+an honest device. Removing it also makes DMs behave exactly like groups (content
+replaced by the `Delete` body, media cache erased), dropping the whole DM special-case.
+**Migration**: None. Clients drop the Reveal affordance and the kept original; a DM
+delete now replaces the target's plaintext like a group delete, so there is nothing to
+reveal. The behaviour is covered by `Tombstone, not erasure` (a delete is final in
+every chat) and `Deleted media leaves no readable local copy`.

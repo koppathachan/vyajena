@@ -508,9 +508,6 @@ class FakeCoreService extends CoreService {
   /// for an admin deleting another user's message in a group.
   bool deleteByAdmin = false;
 
-  /// Originals kept so a DM [reveal] can return them.
-  final Map<int, ChatMessage> revealable = {};
-
   @override
   Future<int> deleteMessage(int chatId, int id) async {
     _call('deleteMessage', (chatId: chatId, id: id));
@@ -534,9 +531,8 @@ class FakeCoreService extends CoreService {
       messages.removeAt(index);
       return _newId();
     }
-    // A DM (a non-main chat in the tests) keeps the original for Reveal.
-    final isDm = chatId != 0;
-    if (isDm) revealable[id] = original;
+    // A delete is final, DMs included: the message becomes a tombstone, with
+    // nothing kept to reveal.
     messages[index] = ChatMessage(
       id: original.id,
       chatId: original.chatId,
@@ -544,7 +540,7 @@ class FakeCoreService extends CoreService {
       senderDevice: original.senderDevice,
       outgoing: original.outgoing,
       ownUser: original.ownUser,
-      body: ChatBody.deleted(byAdmin: deleteByAdmin, revealable: isDm),
+      body: ChatBody.deleted(byAdmin: deleteByAdmin),
       mentions: const [],
       mentionsMe: false,
       reply: null,
@@ -554,19 +550,6 @@ class FakeCoreService extends CoreService {
     );
     emit(CoreEvent.message(message: messages[index]));
     return _newId();
-  }
-
-  @override
-  Future<ChatMessage> reveal(int chatId, int id) async {
-    _call('reveal', (chatId: chatId, id: id));
-    final original = revealable[id];
-    if (original == null) {
-      throw const CoreError(
-        kind: CoreErrorKind.noSuchMessage,
-        message: 'no such message',
-      );
-    }
-    return original;
   }
 
   @override

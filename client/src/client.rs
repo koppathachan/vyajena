@@ -2332,36 +2332,6 @@ impl Client {
         self.queue_content(chat.0, &content)
     }
 
-    /// message-deletion: Receiver may reveal in a DM. The original of the
-    /// deleted DM message `id` in chat `chat`, if this device still holds it.
-    /// Only a DM tombstone can be revealed; the lobby and named groups offer no
-    /// reveal. Fails with [`ClientError::NoSuchMessage`] when `id` is not a
-    /// revealable DM tombstone in `chat`.
-    pub fn reveal(&self, chat: ChatId, id: MessageId) -> Result<Message, ClientError> {
-        let account = self.account()?;
-        let stored = self
-            .shared
-            .store
-            .message(id)?
-            .ok_or(ClientError::NoSuchMessage)?;
-        if stored.chat != chat.0 || !stored.deleted {
-            return Err(ClientError::NoSuchMessage);
-        }
-        let is_dm = !chat.is_main()
-            && self
-                .shared
-                .store
-                .dm_by_chat(chat.0)?
-                .map(|dm| !dm.named)
-                .unwrap_or(false);
-        if !is_dm {
-            return Err(ClientError::NoSuchMessage);
-        }
-        let own_user = UserId::new(account.username, account.server_id);
-        crate::messaging::revealed_message(&self.shared.store, &stored, &own_user)
-            .ok_or(ClientError::NoSuchMessage)
-    }
-
     // --- Images (message-content: Image messages; client-runtime: Image
     // encode pipeline, Blob crypto and send order, Image download and cache,
     // Expired media) ---

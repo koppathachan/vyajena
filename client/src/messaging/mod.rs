@@ -673,8 +673,8 @@ pub(crate) fn delete_target(content: &[u8]) -> Option<pb::DeleteTarget> {
 /// the sender SHALL mark its envelope `silent` and the server SHALL NOT fire a
 /// visible wake push for it. True for a profile update, a group-settings change
 /// and a message-deletion tombstone — each is applied silently by the receiver
-/// (`Decoded::Profile`/`GroupSettings` render no message; `Decoded::Delete` is a
-/// non-revealable tombstone). False for a text, image, audio or video message.
+/// (`Decoded::Profile`/`GroupSettings` render no message; `Decoded::Delete`
+/// shows a tombstone). False for a text, image, audio or video message.
 pub(crate) fn is_silent_content(content: &[u8]) -> bool {
     matches!(
         decode(content).body,
@@ -745,14 +745,7 @@ fn chat_parts(store: &Store, body: Decoded) -> Option<(MessageBody, Vec<Mention>
         // held, or it has not been applied yet) is a bare tombstone with no
         // reveal; an applied delete is rendered from the target row's `deleted`
         // flag instead (see `to_message`).
-        Decoded::Delete(_) => Some((
-            MessageBody::Deleted {
-                by_admin: false,
-                revealable: false,
-            },
-            Vec::new(),
-            None,
-        )),
+        Decoded::Delete(_) => Some((MessageBody::Deleted { by_admin: false }, Vec::new(), None)),
         Decoded::Unsupported => Some((MessageBody::Unsupported, Vec::new(), None)),
         Decoded::Profile(_) | Decoded::GroupSettings { .. } => None,
     }
@@ -817,6 +810,17 @@ pub(crate) fn video_body(store: &Store, video: &VideoContent) -> crate::events::
     }
 }
 
+/// The blob id of an image or voice message, for a media delete to purge on
+/// the server and erase from the local media cache.
+pub(crate) fn blob_of(content: &[u8]) -> Option<Vec<u8>> {
+    match decode(content).body {
+        Decoded::Image(image) => Some(image.blob_id.to_vec()),
+        Decoded::Audio(audio) => Some(audio.blob_id.to_vec()),
+        Decoded::Video(video) => Some(video.blob_id.to_vec()),
+        _ => None,
+    }
+}
+
 /// Whether a message from `sender` with `mentions` mentions `own_user`
 /// (message-content: Mentions): never for the user's own messages.
 pub(crate) fn mentions_user(sender: &UserId, mentions: &[Mention], own_user: &UserId) -> bool {
@@ -844,15 +848,12 @@ pub(crate) fn to_message(
     let sender = UserId::parse(&stored.sender_user)?;
     let own = stored.outgoing || sender == *own_user;
     let (body, mentions, reply) = if stored.deleted {
-        // message-deletion: Tombstone, not erasure; Receiver may reveal in a DM.
-        // A DM keeps the original plaintext (the body still decodes), so Reveal
-        // can show it; a lobby or named-group tombstone replaced it with the
-        // Delete body, so there is nothing to reveal.
-        let revealable = !matches!(decoded.body, Decoded::Delete(_) | Decoded::Unsupported);
+        // message-deletion: Tombstone, not erasure. A delete drops the
+        // plaintext everywhere, DMs included, so a tombstone shows only "This
+        // message was deleted" (and "by the admin") with nothing to reveal.
         (
             MessageBody::Deleted {
                 by_admin: stored.deleted_by_admin,
-                revealable,
             },
             Vec::new(),
             None,
@@ -860,36 +861,6 @@ pub(crate) fn to_message(
     } else {
         chat_parts(store, decoded.body)?
     };
-    Some(Message {
-        id: stored.id,
-        chat: crate::events::ChatId(stored.chat),
-        own_user: own,
-        mentions_me: !own && mentions_user(&sender, &mentions, own_user),
-        sender,
-        sender_device: stored.sender_device,
-        outgoing: stored.outgoing,
-        body,
-        mentions,
-        reply: reply.map(Box::new),
-        sent_at: decoded.sent_at,
-        accepted_at: stored.accepted_at,
-        status: stored.status.clone(),
-    })
-}
-
-/// message-deletion: Receiver may reveal in a DM. The original of a deleted
-/// message as the UI sees it, rendered from the plaintext this device kept
-/// (a DM tombstone only), ignoring the tombstone. `None` if the original body
-/// is not a chat body this version can show.
-pub(crate) fn revealed_message(
-    store: &Store,
-    stored: &StoredMessage,
-    own_user: &UserId,
-) -> Option<Message> {
-    let decoded = decode(&stored.content);
-    let (body, mentions, reply) = chat_parts(store, decoded.body)?;
-    let sender = UserId::parse(&stored.sender_user)?;
-    let own = stored.outgoing || sender == *own_user;
     Some(Message {
         id: stored.id,
         chat: crate::events::ChatId(stored.chat),
@@ -950,6 +921,7 @@ pub(crate) fn receive_application(
     admin: Option<&str>,
     own_user: &UserId,
     now: SystemTime,
+    wipe_media: &mut Option<Vec<u8>>,
 ) -> Result<Received, EngineError> {
     // change `dms`: the chat the envelope's group is (0 for the main group).
     let chat = store.chat_of(&envelope.group_id)?;
@@ -1064,14 +1036,24 @@ pub(crate) fn receive_application(
             // "by the admin" only when an admin deleted another user's message.
             let by_admin = admin.is_some()
                 && (sender_user != del.target_user || sender_device != del.target_device);
-            // A DM keeps the original plaintext for Reveal; the lobby and named
-            // groups drop it, replaced by the Delete body (no reveal).
-            let replacement = admin.map(|_| content.as_slice());
+            // client-runtime: Deleted media is wiped from the cache. Capture the
+            // target's blob before its content is replaced, so the engine can
+            // erase its decrypted copy from the media cache after the
+            // transaction commits. A delete is final everywhere, DMs included.
+            if let Some(target_id) =
+                store.chat_message_by_ref(&del.target_device, &del.target_msg_id)?
+                && let Some(target) = store.message(target_id)?
+            {
+                *wipe_media = blob_of(&target.content);
+            }
+            // The target's plaintext is dropped, replaced by the Delete body, so
+            // there is nothing to reveal — in a DM as in the lobby and named
+            // groups (message-deletion: Tombstone, not erasure).
             let tombstone_id = match store.mark_deleted_by_ref(
                 &del.target_device,
                 &del.target_msg_id,
                 by_admin,
-                replacement,
+                content.as_slice(),
             )? {
                 // The target row carries the tombstone in place; hide this
                 // delete row.
