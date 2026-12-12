@@ -430,10 +430,10 @@ impl Engine {
     }
 
     /// message-deletion: applies this device's own accepted delete — marks the
-    /// target a tombstone (keeping the original for a DM reveal, dropping it for
-    /// the lobby or a named group), emits the tombstone, and purges the blob of
-    /// a deleted media message at once with `Blobs.DeleteBlob` (Deleting media
-    /// and replies).
+    /// target a tombstone (dropping its plaintext everywhere, DMs included, so
+    /// there is nothing to reveal), emits the tombstone, erases any decrypted
+    /// media copy from the cache, and purges the blob of a deleted media message
+    /// at once with `Blobs.DeleteBlob` (Deleting media and replies).
     fn apply_own_delete(
         &mut self,
         stored: &StoredMessage,
@@ -449,7 +449,7 @@ impl Engine {
         };
         let by_admin = is_group
             && (del.target_user != self.user() || del.target_device != self.account.device_id);
-        // Capture the target's blob before its plaintext may be replaced.
+        // Capture the target's blob before its plaintext is replaced.
         let target_blob = match self
             .store()
             .chat_message_by_ref(&del.target_device, &del.target_msg_id)?
@@ -457,15 +457,14 @@ impl Engine {
             Some(target_id) => self
                 .store()
                 .message(target_id)?
-                .and_then(|m| blob_of(&m.content)),
+                .and_then(|m| crate::messaging::blob_of(&m.content)),
             None => None,
         };
-        let replacement = is_group.then(|| stored.content.clone());
         let tombstone_id = match self.store().mark_deleted_by_ref(
             &del.target_device,
             &del.target_msg_id,
             by_admin,
-            replacement.as_deref(),
+            &stored.content,
         )? {
             Some(target_id) => {
                 self.store().hide_message(stored.id)?;
@@ -487,10 +486,16 @@ impl Engine {
         }
         // message-deletion: Deleting media and replies. Purge the one stored
         // blob at once; a no-op when it already expired.
-        if let Some(blob_id) = target_blob
-            && let Some(group_id) = self.group_id_of_chat(stored.chat)?
-        {
-            self.push_job(Job::PurgeBlob { group_id, blob_id });
+        if let Some(blob_id) = &target_blob {
+            // client-runtime: Deleted media is wiped from the cache. Erase this
+            // device's own decrypted copy everywhere, DMs included.
+            self.wipe_cached_media(self.store(), blob_id)?;
+            if let Some(group_id) = self.group_id_of_chat(stored.chat)? {
+                self.push_job(Job::PurgeBlob {
+                    group_id,
+                    blob_id: blob_id.clone(),
+                });
+            }
         }
         Ok(())
     }
@@ -502,15 +507,5 @@ impl Engine {
         } else {
             Ok(self.store().dm_by_chat(chat)?.map(|dm| dm.group_id))
         }
-    }
-}
-
-/// The blob id of an image or voice message, for a media delete to purge.
-fn blob_of(content: &[u8]) -> Option<Vec<u8>> {
-    match crate::messaging::decode(content).body {
-        Decoded::Image(image) => Some(image.blob_id.to_vec()),
-        Decoded::Audio(audio) => Some(audio.blob_id.to_vec()),
-        Decoded::Video(video) => Some(video.blob_id.to_vec()),
-        _ => None,
     }
 }

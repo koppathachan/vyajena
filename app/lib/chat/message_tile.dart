@@ -99,10 +99,6 @@ const deletedByAdminText = 'This message was deleted by the admin';
 /// and replies).
 const deletedQuote = 'deleted message';
 
-/// What the Reveal affordance on a DM tombstone says (message-deletion:
-/// Receiver may reveal in a DM).
-const revealLabel = 'Reveal';
-
 /// How close in time, in ms, two messages from one sender must be to share a
 /// run (app-ui: Compact message runs).
 const runGapMs = 2 * 60 * 1000;
@@ -138,8 +134,6 @@ class MessageTile extends StatelessWidget {
     this.onReport,
     this.onBlock,
     this.onSaveSticker,
-    this.onReveal,
-    this.revealed,
     this.playback,
     this.showSender = true,
     this.firstInRun = true,
@@ -220,14 +214,6 @@ class MessageTile extends StatelessWidget {
   /// to my stickers"), for an image from another user. The sheet shows it only
   /// when this is set (sticker-library: Save a sticker).
   final VoidCallback? onSaveSticker;
-
-  /// Reveals the original of a DM tombstone this device still holds (the Reveal
-  /// affordance; message-deletion: Receiver may reveal in a DM).
-  final VoidCallback? onReveal;
-
-  /// The revealed original of a deleted message, once the user tapped Reveal:
-  /// its body is shown in place of the tombstone.
-  final ChatMessage? revealed;
 
   /// The chat's one player, which a voice message plays through.
   final VoicePlayback? playback;
@@ -367,36 +353,16 @@ class MessageTile extends StatelessWidget {
 
   /// A tombstone for a deleted message (message-deletion: Tombstone, not
   /// erasure): the italic "This message was deleted" (with "by the admin" for a
-  /// moderator delete), and in a DM, when this device still holds the original,
-  /// a Reveal affordance (Receiver may reveal in a DM).
-  Widget _tombstone(BuildContext context, bool byAdmin, bool revealable) {
+  /// moderator delete). A delete is final, DMs included, so there is nothing to
+  /// reveal.
+  Widget _tombstone(BuildContext context, bool byAdmin) {
     final scheme = Theme.of(context).colorScheme;
-    final label = Text(
+    return Text(
       byAdmin ? deletedByAdminText : deletedText,
       style: TextStyle(
         fontStyle: FontStyle.italic,
         color: scheme.onSurfaceVariant,
       ),
-    );
-    if (!revealable || onReveal == null) {
-      return label;
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        label,
-        TextButton(
-          key: const Key('reveal'),
-          onPressed: onReveal,
-          style: TextButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: const Size(0, 0),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: const Text(revealLabel),
-        ),
-      ],
     );
   }
 
@@ -618,10 +584,7 @@ class MessageTile extends StatelessWidget {
     final showMeta = lastInRun
         ? (sentMs != null || status != null)
         : (status != null && status is! SendState_Accepted);
-    // A revealed tombstone shows the original body in place of the tombstone.
-    final displayBody = message.body is ChatBody_Deleted && revealed != null
-        ? revealed!.body
-        : message.body;
+    final displayBody = message.body;
     // A transparent image — a sticker — with no caption and no reply is drawn
     // without an opaque bubble fill, so its transparency reads against the
     // chat (photo-sticker: Sticker is an image; app-ui: Create a sticker). A
@@ -639,11 +602,7 @@ class MessageTile extends StatelessWidget {
       ChatBody_Image(:final image) => _image(context, image),
       ChatBody_Audio(:final audio) => _audio(context, audio),
       ChatBody_Video(:final video) => _video(context, video),
-      ChatBody_Deleted(:final byAdmin, :final revealable) => _tombstone(
-        context,
-        byAdmin,
-        revealable,
-      ),
+      ChatBody_Deleted(:final byAdmin) => _tombstone(context, byAdmin),
       ChatBody_Unsupported() => Text(
         unsupportedText,
         style: TextStyle(

@@ -53,8 +53,8 @@ async fn wait_image(device: &mut Device) -> Message {
     }
 }
 
-/// Waits for `id` to become a tombstone on `device`.
-async fn wait_tombstone(device: &mut Device, id: MessageId) -> (bool, bool) {
+/// Waits for `id` to become a tombstone on `device`; returns `by_admin`.
+async fn wait_tombstone(device: &mut Device, id: MessageId) -> bool {
     let message = match device
         .wait_event("a tombstone", |e| {
             matches!(e, Event::Message(m)
@@ -66,10 +66,7 @@ async fn wait_tombstone(device: &mut Device, id: MessageId) -> (bool, bool) {
         _ => unreachable!(),
     };
     match message.body {
-        MessageBody::Deleted {
-            by_admin,
-            revealable,
-        } => (by_admin, revealable),
+        MessageBody::Deleted { by_admin } => by_admin,
         _ => unreachable!(),
     }
 }
@@ -123,9 +120,8 @@ async fn an_admin_delete_shows_a_tombstone_in_place_and_a_member_cannot_delete()
         .client
         .delete_message(ChatId::MAIN, admin_middle.id)
         .check("admin delete");
-    let (by_admin, revealable) = wait_tombstone(&mut bob, bob_middle.id).await;
+    let by_admin = wait_tombstone(&mut bob, bob_middle.id).await;
     assert!(by_admin);
-    assert!(!revealable);
 
     // The tombstone keeps its place; the others are unmoved.
     let bodies: Vec<MessageBody> = bob
@@ -139,10 +135,7 @@ async fn an_admin_delete_shows_a_tombstone_in_place_and_a_member_cannot_delete()
         bodies,
         vec![
             MessageBody::Text("before".into()),
-            MessageBody::Deleted {
-                by_admin: true,
-                revealable: false,
-            },
+            MessageBody::Deleted { by_admin: true },
             MessageBody::Text("after".into()),
         ]
     );
@@ -160,14 +153,13 @@ async fn an_admin_deleting_its_own_message_is_not_marked_by_the_admin() {
         .client
         .delete_message(ChatId::MAIN, admins)
         .check("delete own");
-    let (by_admin, revealable) = wait_tombstone(&mut bob, bobs.id).await;
+    let by_admin = wait_tombstone(&mut bob, bobs.id).await;
     assert!(!by_admin);
-    assert!(!revealable);
 }
 
-// spec: message-deletion/receiver-may-reveal-in-a-dm
+// spec: message-deletion/deleting-a-message-in-a-dm
 #[tokio::test(flavor = "multi_thread")]
-async fn a_dm_delete_leaves_a_reveal_able_tombstone() {
+async fn a_dm_delete_is_final_with_no_reveal() {
     let server = TestServer::start().await;
     let (_admin, mut alice, mut bob) = group(&server).await;
 
@@ -185,15 +177,18 @@ async fn a_dm_delete_leaves_a_reveal_able_tombstone() {
         .delete_message(chat, secret)
         .check("delete own DM message");
 
-    // Bob's tombstone offers Reveal, and Reveal shows the original he kept.
-    let (by_admin, revealable) = wait_tombstone(&mut bob, bob_secret.id).await;
+    // Bob's tombstone is final: the plaintext is gone, not hidden — the history
+    // shows a tombstone in place of "secret".
+    let by_admin = wait_tombstone(&mut bob, bob_secret.id).await;
     assert!(!by_admin);
-    assert!(revealable);
-    let revealed = bob
+    let bodies: Vec<MessageBody> = bob
         .client
-        .reveal(bob_secret.chat, bob_secret.id)
-        .check("reveal");
-    assert_eq!(revealed.body, MessageBody::Text("secret".into()));
+        .history_in(bob_secret.chat, 10)
+        .check("history")
+        .into_iter()
+        .map(|m| m.body)
+        .collect();
+    assert_eq!(bodies, vec![MessageBody::Deleted { by_admin: false }]);
 }
 
 // spec: message-deletion/deleting-media-and-replies

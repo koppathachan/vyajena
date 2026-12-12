@@ -9,10 +9,11 @@ uploading device per blob so a DM purge can be authorised, and SHALL reject an
 unauthorised call with `PERMISSION_DENIED`, purging nothing. The server SHALL hold one
 copy per `blob_id`, SHALL delete it, and SHALL answer `NOT_FOUND` for it thereafter. A
 purged `blob_id` SHALL NOT be resurrected by restoring a server backup taken before the
-delete: the restore path SHALL reconcile blob files against the live `blobs` table and
-drop any file with no row, so a deleted blob never returns to service. A `DeleteBlob`
-for an expired, already-deleted or unknown blob SHALL succeed as a no-op. The server
-enforces this.
+delete: image blobs are not copied into backups (server-deployment: Backup to the Mac),
+so a restore brings back no blob files, and a restored metadata row whose bytes are
+absent from the blob store SHALL answer `NOT_FOUND`. A deleted blob never returns to
+service. A `DeleteBlob` for an expired, already-deleted or unknown blob SHALL succeed as
+a no-op. The server enforces this.
 
 #### Scenario: Admin purges a group blob
 - **WHEN** the admin deletes a media message in a named group and the client calls
@@ -26,9 +27,10 @@ enforces this.
 - **THEN** the server removes the one stored copy
 
 #### Scenario: Restore does not resurrect a purged blob
-- **WHEN** a blob is purged after a backup was taken, and that backup is later restored
-- **THEN** the restore reconciles files against the live `blobs` table, the purged blob
-  has no row, its file is dropped, and `Blobs.DownloadBlob` still answers `NOT_FOUND`
+- **WHEN** a blob is purged after a backup was taken, and that backup (the database,
+  which carries no blob files) is later restored
+- **THEN** the restored `blobs` row has no bytes behind it in the blob store, so
+  `Blobs.DownloadBlob` still answers `NOT_FOUND`
 
 #### Scenario: Unauthorised purge refused
 - **WHEN** a non-admin device calls `Blobs.DeleteBlob` for a blob in a named group

@@ -155,16 +155,13 @@ sealed class ChatBody with _$ChatBody {
   }) = ChatBody_Video;
 
   /// A deleted message, shown as a tombstone "This message was deleted"
-  /// (message-deletion: Tombstone, not erasure).
+  /// (message-deletion: Tombstone, not erasure). A delete is final: the
+  /// plaintext is dropped everywhere, DMs included, so there is nothing to
+  /// reveal.
   const factory ChatBody.deleted({
     /// An admin deleted another user's message in the lobby or a named
     /// group: the tombstone reads "by the admin".
     required bool byAdmin,
-
-    /// A DM tombstone whose original this device still holds: the app offers
-    /// Reveal (message-deletion: Receiver may reveal in a DM). Always
-    /// `false` in the lobby and named groups.
-    required bool revealable,
   }) = ChatBody_Deleted;
 
   /// A body this version does not know: shown as a placeholder saying the
