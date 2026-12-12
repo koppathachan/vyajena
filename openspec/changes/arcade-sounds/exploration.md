@@ -41,6 +41,25 @@ incoming NOTIF → OS notification sound. foreground=we control it; background=O
 
 ---
 
+## 0b. Chosen sounds (owner, 2026-12-13)
+
+- **Send** = the freesound CC0 sound **"Arcade Gameboy 4_Dungeon Gamer"**
+  (id `862348`, CAT-FOX_ALEX, CC0 / public domain, no attribution) — a single-cycle
+  gameboy pulse, ~46 ms. Ship the real downloaded WAV.
+- **Receive** = **`recv_pingping`** — that send blip played **twice** (two short
+  square blips, ~60 ms gap), at the **same measured fundamental ≈135 Hz (C#3)**.
+  Self-generated → CC0.
+- Measured: the Dungeon Gamer send tone's fundamental is ~135 Hz (DFT peak;
+  C#3), so the receive sits in the same low register — a deliberate match.
+- **Receive synth recipe** (reproducible, stdlib Python, `scratchpad/recv.py`):
+  square wave, 22050 Hz mono, duty 0.5, base 135 Hz; `blip(0.07s) + silence(0.06s)
+  + blip(0.09s)`, 4 ms attack + linear decay per blip.
+- **Follow-up for the formal change:** regenerate the final receive from the
+  *real* downloaded WAV's own waveform (the measurement used the lossy mp3
+  preview), so send and receive share an identical timbre, not just pitch.
+
+---
+
 ## 1. How audio/sound works today
 
 ### In-app audio
@@ -212,8 +231,9 @@ this doc only identifies the path.
 4. **Silent mode / ringer respect.** Should the send sound obey the iOS silent
    switch (via `audio_session` category) or play regardless? *(Recommendation:
    obey silent mode — a UI blip over a muted phone annoys.)*
-5. **Distinct send vs receive**, or one shared arcade sound? *(Recommendation:
-   distinct — send is short/dry, receive is a brighter chirp.)*
+5. ~~**Distinct send vs receive?**~~ **RESOLVED (owner, 2026-12-13):** distinct.
+   Send = Dungeon Gamer (freesound CC0 `862348`); receive = `recv_pingping`
+   (that blip ×2) at the same ~135 Hz. See §0b.
 6. ~~**Android migration appetite.**~~ **RESOLVED (owner, 2026-12-13):** the
    Android channel migration is **required before the notification sound goes
    live** — no iOS-only asymmetry is acceptable. So whenever the notification
@@ -256,7 +276,7 @@ this doc only identifies the path.
 2. Toggle on/off           vs  always-on                 → toggle, default on (rec)
 3. Gate on Arcade theme    vs  independent setting        → gate on Arcade (rec)
 4. Respect silent switch   vs  always play                → respect (rec)
-5. Distinct send/receive   vs  one sound                  → distinct (rec)
+5. Distinct send/receive                                  → RESOLVED: Dungeon Gamer send + pingping receive (owner 2026-12-13)
 6. Android new-channel migration for notif sound          → REQUIRED pre-launch (owner 2026-12-13)
 7. Pair send sound with a haptic?                         → yes (rec)
 ```
