@@ -325,6 +325,10 @@ enum Push {
   /// the one line the app saves for the extension (see NotificationService).
   static let group = "group.com.purplechaamba.vyajena"
   static let snapshotKey = "wakeSnapshot"
+  /// arcade-sounds: the bundled receive sound (CAF, < 30 s), in the app bundle
+  /// and the App Group's Library/Sounds so the extension can play it too. Added
+  /// to the Runner and NotificationService targets' bundle resources in Xcode.
+  static let receiveSound = "arcade_recv.caf"
   /// The id of the app's own local notification; a newer one replaces it.
   static let localIdentifier = "vyajena.local"
   /// The tap that launched the app, until Dart asks; after that taps go straight
@@ -481,7 +485,12 @@ enum Push {
     guard !combined.isEmpty else { return }
     let content = UNMutableNotificationContent()
     content.body = combined
-    content.sound = .default
+    // arcade-sounds: the arcade receive sound when sounds are effectively on,
+    // else the system default.
+    content.sound =
+      (arguments?["sound"] as? Bool ?? false)
+      ? UNNotificationSound(named: UNNotificationSoundName(receiveSound))
+      : .default
     if let badge = arguments?["badge"] as? Int { content.badge = NSNumber(value: badge) }
     if let chat = arguments?["singleChatId"] as? Int {
       content.userInfo["chatId"] = chat
@@ -503,6 +512,7 @@ enum Push {
       } else {
         var line: [String: Any] = ["combined": combined]
         if let chat = arguments?["singleChatId"] as? Int { line["singleChatId"] = chat }
+        if (arguments?["sound"] as? Bool) == true { line["sound"] = true }
         if let data = try? JSONSerialization.data(withJSONObject: line),
           let text = String(data: data, encoding: .utf8)
         {

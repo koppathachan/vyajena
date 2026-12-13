@@ -85,8 +85,12 @@ abstract class PushPlatformApi {
   /// no-op on iOS, where the system shows the server's alert and the
   /// Notification Service Extension rewrites it). The same words on both
   /// platforms (local-notifications: The device builds the notification
-  /// locally).
-  Future<void> showNotifications(RenderedNotifications notifications);
+  /// locally). [sound] plays the arcade receive sound (arcade-sounds);
+  /// otherwise the channel's/system default.
+  Future<void> showNotifications(
+    RenderedNotifications notifications, {
+    bool sound = false,
+  });
 
   /// Posts one local pet nudge now (change `activity-pet-health`; app-ui: Pet
   /// nudges are opt-in): a few words, no server push.
@@ -100,8 +104,13 @@ abstract class PushPlatformApi {
 
   /// Saves what the Notification Service Extension shows when a wake arrives
   /// (iOS: the App Group; a no-op on Android), and sets the app-icon badge.
-  /// Called with [RenderedNotifications.empty] when nothing is unread.
-  Future<void> saveSnapshot(RenderedNotifications notifications);
+  /// Called with [RenderedNotifications.empty] when nothing is unread. [sound]
+  /// records whether the extension's rewritten alert plays the arcade receive
+  /// sound (arcade-sounds).
+  Future<void> saveSnapshot(
+    RenderedNotifications notifications, {
+    bool sound = false,
+  });
 
   /// A notification was tapped while the app runs.
   Stream<NotificationTap> get taps;
@@ -184,8 +193,11 @@ class MethodChannelPush implements PushPlatformApi {
   Future<void> clearConversation(int chatId) =>
       _channel.invokeMethod<void>('clearConversation', chatId);
 
-  /// What crosses the channel: the words and ids only.
-  static Map<String, Object?> _encode(RenderedNotifications n) => {
+  /// What crosses the channel: the words and ids only (and the sound flag).
+  static Map<String, Object?> _encode(
+    RenderedNotifications n, {
+    bool sound = false,
+  }) => {
     'lines': [
       for (final l in n.lines)
         {'key': l.key, 'text': l.text, 'chatId': l.chatId},
@@ -193,11 +205,17 @@ class MethodChannelPush implements PushPlatformApi {
     'combined': n.combined,
     'badge': n.badge,
     'singleChatId': n.singleChatId,
+    'sound': sound,
   };
 
   @override
-  Future<void> showNotifications(RenderedNotifications notifications) =>
-      _channel.invokeMethod<void>('showNotifications', _encode(notifications));
+  Future<void> showNotifications(
+    RenderedNotifications notifications, {
+    bool sound = false,
+  }) => _channel.invokeMethod<void>(
+    'showNotifications',
+    _encode(notifications, sound: sound),
+  );
 
   @override
   Future<void> showPetNudge(String text) =>
@@ -215,8 +233,13 @@ class MethodChannelPush implements PushPlatformApi {
       _channel.invokeMethod<void>('cancelPetNudge');
 
   @override
-  Future<void> saveSnapshot(RenderedNotifications notifications) =>
-      _channel.invokeMethod<void>('saveSnapshot', _encode(notifications));
+  Future<void> saveSnapshot(
+    RenderedNotifications notifications, {
+    bool sound = false,
+  }) => _channel.invokeMethod<void>(
+    'saveSnapshot',
+    _encode(notifications, sound: sound),
+  );
 
   @override
   Stream<NotificationTap> get taps => _taps.stream;

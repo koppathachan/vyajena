@@ -91,10 +91,11 @@ flutter:
       fonts:
         - asset: assets/fonts/PressStart2P-Regular.ttf
 
-  # To add assets to your application, add an assets section, like this:
-  # assets:
-  #   - images/a_dot_burr.jpeg
-  #   - images/a_dot_ham.jpeg
+  # arcade-sounds: short CC0/self-generated 8-bit feedback sounds — a send blip
+  # and a receive "ping ping". Licence + provenance in assets/sounds/LICENSE.
+  assets:
+    - assets/sounds/send.wav
+    - assets/sounds/recv.wav
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

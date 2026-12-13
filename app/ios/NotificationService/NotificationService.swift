@@ -19,8 +19,10 @@ import UserNotifications
 class NotificationService: UNNotificationServiceExtension {
   /// The App Group both the app and this extension belong to.
   static let group = "group.com.purplechaamba.vyajena"
-  /// What the app saved: `{ "combined": String, "singleChatId": Int? }`.
+  /// What the app saved: `{ "combined": String, "singleChatId": Int?, "sound": Bool? }`.
   static let snapshotKey = "wakeSnapshot"
+  /// arcade-sounds: the bundled receive sound, added to this extension's target.
+  static let receiveSound = "arcade_recv.caf"
 
   var contentHandler: ((UNNotificationContent) -> Void)?
   var bestAttempt: UNMutableNotificationContent?
@@ -42,6 +44,11 @@ class NotificationService: UNNotificationServiceExtension {
         content.threadIdentifier = "chat-\(chat)"
         content.userInfo["chatId"] = chat
       }
+      // arcade-sounds: play the arcade receive sound when the app marked the
+      // snapshot for it; otherwise leave the server alert's default sound.
+      if saved.sound {
+        content.sound = UNNotificationSound(named: UNNotificationSoundName(Self.receiveSound))
+      }
     }
     contentHandler(content)
   }
@@ -54,6 +61,7 @@ class NotificationService: UNNotificationServiceExtension {
   private struct Saved {
     let combined: String
     let singleChatId: Int?
+    let sound: Bool
   }
 
   private static func saved() -> Saved? {
@@ -64,6 +72,10 @@ class NotificationService: UNNotificationServiceExtension {
       let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       let combined = object["combined"] as? String
     else { return nil }
-    return Saved(combined: combined, singleChatId: (object["singleChatId"] as? NSNumber)?.intValue)
+    return Saved(
+      combined: combined,
+      singleChatId: (object["singleChatId"] as? NSNumber)?.intValue,
+      sound: (object["sound"] as? Bool) ?? false
+    )
   }
 }

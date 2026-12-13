@@ -17,6 +17,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../app/theme_mode.dart';
 import '../core/core_service.dart';
 import 'notification_text.dart';
 import 'push_platform.dart';
@@ -51,6 +52,7 @@ class NotificationService {
     this.limit = kWakeLimit,
     this.backgroundDelay = kBackgroundNotifyDelay,
     this.storeReadable,
+    this.soundEnabled = notificationSoundOn,
   });
 
   final CoreService core;
@@ -75,6 +77,11 @@ class NotificationService {
   /// Whether the core's database may be read now (iOS: protected data is
   /// available, the phone is unlocked). Null: only while the core runs.
   final Future<bool> Function()? storeReadable;
+
+  /// arcade-sounds: whether the notification sound should play (the toggle on
+  /// and the Arcade theme). Read from the phone's store by default so the
+  /// headless wake can reach it; a fake in tests.
+  final Future<bool> Function() soundEnabled;
 
   StreamSubscription<NotificationTap>? _taps;
   AppLifecycleListener? _lifecycle;
@@ -187,7 +194,7 @@ class NotificationService {
   Future<void> refreshSnapshot() {
     final step = _queue.then((_) async {
       try {
-        await api.saveSnapshot(await render());
+        await api.saveSnapshot(await render(), sound: await soundEnabled());
       } on Object {
         // The extension keeps the generic alert.
       }
@@ -272,6 +279,7 @@ class NotificationService {
     if (watch != _watch) return;
     final chats = Set.of(_arrivedChats);
     _arrivedChats.clear();
+    final sound = await soundEnabled();
     final NotificationSummaryView summary;
     try {
       summary = await core.notificationSummary();
@@ -283,7 +291,7 @@ class NotificationService {
     final rendered = renderNotifications(summary);
     if (rendered.isEmpty) return;
     try {
-      await api.showNotifications(rendered);
+      await api.showNotifications(rendered, sound: sound);
     } on Object {
       // Nothing to post with: the next open shows the unread chats.
     }
@@ -336,7 +344,7 @@ class NotificationService {
       if (rendered.isEmpty) {
         return const WakeOutcome(caughtUp: true, shown: false);
       }
-      await api.showNotifications(rendered);
+      await api.showNotifications(rendered, sound: await soundEnabled());
       if (summary.adminEvents.isNotEmpty) {
         await core.clearAdminEvents(
           summary.adminEvents.map((e) => e.id).reduce(_max),
