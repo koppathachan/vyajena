@@ -7,6 +7,12 @@
 #   deploy/relay/render.sh server-tunnel       deploy/server/tunnel.toml
 #   deploy/relay/render.sh server-config       deploy/server/config.toml
 #   deploy/relay/render.sh server-review-config deploy/server/review.toml
+#   deploy/relay/render.sh instance-config <name> a new instance's config, from
+#                                          deploy/server/instance.toml and the
+#                                          INSTANCE_SERVER_ID / INSTANCE_ADMIN /
+#                                          INSTANCE_LOOPBACK_PORT /
+#                                          INSTANCE_PUBLIC_PORT environment
+#                                          (set by deploy/server/provision.sh)
 #   deploy/relay/render.sh server-tunnel-unit  deploy/server/vyajena-tunnel.service
 #   deploy/relay/render.sh server-file <name>  harden.sh, nftables.conf, push.toml or
 #                                          vyajena-egress.service, with the network settings
@@ -110,6 +116,24 @@ case "${1:-}" in
     render "$HERE/../server/review.toml" RELAY_HOST "$RELAY_HOST" REVIEW_PORT "$REVIEW_PORT" \
       REVIEW_SERVER_PORT "$REVIEW_SERVER_PORT"
     ;;
+  instance-config)
+    # A new named instance's config (multi-server-instances design D2). The
+    # server_id, admin and ports come from the environment, set by provision.sh;
+    # the instance is NEVER a [review] server (the template has no such table).
+    name="${2:-}"
+    [ -n "$name" ] || die "instance-config needs an instance name"
+    [[ "$name" =~ ^[a-z][a-z0-9-]*$ ]] || die "instance name '$name' is not lowercase [a-z][a-z0-9-]*"
+    [[ "$RELAY_HOST" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die "RELAY_HOST in relay.conf is not a DNS name"
+    server_id="${INSTANCE_SERVER_ID:?instance-config needs INSTANCE_SERVER_ID}"
+    [[ "$server_id" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die "INSTANCE_SERVER_ID '$server_id' is not a DNS name"
+    admin="${INSTANCE_ADMIN:?instance-config needs INSTANCE_ADMIN}"
+    [[ "$admin" =~ ^[a-zA-Z0-9_]+$ ]] || die "INSTANCE_ADMIN '$admin' is not a plain username"
+    loopback="${INSTANCE_LOOPBACK_PORT:?instance-config needs INSTANCE_LOOPBACK_PORT}"
+    public="${INSTANCE_PUBLIC_PORT:?instance-config needs INSTANCE_PUBLIC_PORT}"
+    render "$HERE/../server/instance.toml" NAME "$name" SERVER_ID "$server_id" \
+      ADMIN_USERNAME "$admin" LOOPBACK_PORT "$loopback" RELAY_HOST "$RELAY_HOST" \
+      PUBLIC_PORT "$public"
+    ;;
   server-tunnel-unit)
     ip="$(relay_ip)"
     render "$HERE/../server/vyajena-tunnel.service" RELAY_IP "$ip"
@@ -124,5 +148,5 @@ case "${1:-}" in
     render "$HERE/../server/$2" ADDRESS "$SERVER_ADDRESS" HOME_LAN "$HOME_LAN" ROUTER "$ROUTER" \
       EGRESS_PORT "$EGRESS_PORT"
     ;;
-  *) die "usage: render.sh relay-server | server-tunnel | server-config | server-review-config | server-tunnel-unit | server-file <template>" ;;
+  *) die "usage: render.sh relay-server | server-tunnel | server-config | server-review-config | instance-config <name> | server-tunnel-unit | server-file <template>" ;;
 esac

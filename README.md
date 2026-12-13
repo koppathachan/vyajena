@@ -333,6 +333,47 @@ check       deploy/server/check.sh                    covers both servers; fails
 - `deploy/server/deploy.sh` installs and upgrades both servers; `backup.sh` skips
   the review server (no real data).
 
+## Server instances
+
+One host can run **several independent server instances**, each with its own admin
+— so a friend can be the sole admin of their own server on the owner's box. The
+real and review servers are the first two such instances; new ones are added with
+the template unit. Change `multi-server-instances` (the prerequisite for
+`server-federation`).
+
+Each instance is fully isolated: its own `server_id`, SQLite database, keys,
+config, system user `vyajena-<name>`, state dir `/var/lib/vyajena-<name>` (mode
+0700) and the `vyajena@.service` sandbox. A crash or process-level compromise
+stays contained to one instance; no instance's user can read or write another's
+state.
+
+```
+provision   deploy/server/provision.sh <name> <server_id> [admin_username]
+            creates the user, /var/lib/vyajena-<name>, /etc/vyajena/<name>/config.toml
+            and vyajena@<name>.service, starts it, and saves the bootstrap invite to
+            ~/vyajena-server-backups/instance-bootstrap-invite-<name>-<UTC>.txt (owner
+            only). Records the instance in ~/.vyajena-relay/network.conf (INSTANCES).
+deploy      deploy/server/deploy.sh                   upgrades the real, review and
+            every configured instance (they share the one binary)
+check       deploy/server/check.sh                    covers every instance; fails if
+            two instances share a TLS key or an instance sets [review]
+```
+
+- **Host access is the only authority.** There is no network, API or RPC path to
+  create an instance — exactly like `admin-reset` and `--review-invite`. A new
+  instance is never a review server (`provision.sh` and `check.sh` both refuse a
+  `[review]` table).
+- **One box is one host trust domain.** Isolation covers crash and process-level
+  compromise between instances, not the host's root: root can read any co-located
+  instance's database (metadata) and keys, and could impersonate or deny it
+  service, but never read message content (end-to-end encrypted, keys never leave
+  client cores). Co-locating several admins' instances assumes they trust the host;
+  mutually-distrusting operators use separate boxes and federation, not
+  co-location.
+- **Relay routing is owner-gated.** `provision.sh` assigns the instance's relay
+  port and records it, then prints the owner-run steps to wire the relay (adding a
+  rathole service and a GCP firewall rule touches GCP, so it is never automated).
+
 ## Release
 
 The app ships privately for now: Play internal testing, and TestFlight

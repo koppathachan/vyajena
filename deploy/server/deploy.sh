@@ -414,7 +414,7 @@ remote_rename_legacy_database() {
 remote_install() {
   set -euo pipefail
   local staging="$1" reset="$2" reset_review="$3" blob_dir="${4:-}"
-  local server_port="$5" review_port="$6" egress_port="$7"
+  local server_port="$5" review_port="$6" egress_port="$7" instances="${8:-}"
   local bin=/usr/local/bin/vyajena-server first=no review_first=no since
   [ -e "$bin" ] || first=yes
   [ -e /var/lib/vyajena-review/keys ] || review_first=yes
@@ -438,6 +438,10 @@ remote_install() {
   install -m 0755 -o root -g root "$staging/rathole" /usr/local/bin/rathole
   install -m 0644 -o root -g root "$staging/vyajena.service" /etc/systemd/system/vyajena.service
   remote_blob_store "$blob_dir"
+  # The instance template (multi-server-instances design D3): additive, so the
+  # legacy real and review units above are untouched. Per-instance configs and
+  # users are written by provision.sh, not here; upgrades reuse them.
+  install -m 0644 -o root -g root "$staging/vyajena@.service" /etc/systemd/system/vyajena@.service
   install -m 0755 -o root -g root "$staging/vyajena-server" "$bin.new"
   if [ "$first" = yes ]; then
     mv "$bin.new" "$bin"
@@ -462,6 +466,21 @@ remote_install() {
   remote_wait_tunnel
   remote_report "$since" "$first"
   remote_report "$since" "$review_first" vyajena-review.service review
+  # Each extra instance (multi-server-instances design D4): share the one binary,
+  # so an upgrade restarts them too. Their configs and users were made by
+  # provision.sh; a missing config means the instance was never provisioned.
+  local row name port
+  for row in $instances; do
+    name="${row%%:*}"
+    port="${row##*:}"
+    if [ -e "/etc/vyajena/$name/config.toml" ]; then
+      systemctl enable --quiet "vyajena@$name.service"
+      systemctl restart "vyajena@$name.service"
+      remote_wait_ready "vyajena@$name.service" "$port"
+    else
+      echo "WARN instance $name: no /etc/vyajena/$name/config.toml; run deploy/server/provision.sh $name <server_id>" >&2
+    fi
+  done
 }
 
 remote_rollback() {
@@ -658,7 +677,7 @@ main() {
   local staging
   staging="$(server mktemp -d /tmp/vyajena-deploy.XXXXXX)"
   scp -q -o ControlPath="$CONTROL" "$BINARY" "$RATHOLE" \
-    "$HERE/vyajena.service" "$HERE/vyajena-review.service" \
+    "$HERE/vyajena.service" "$HERE/vyajena-review.service" "$HERE/vyajena@.service" \
     "$HERE/vyajena-status" "$HERE/vyajena-status.service" "$SERVER:$staging/"
   # The files that name addresses and ports are rendered from network.conf.
   local f
@@ -689,8 +708,15 @@ main() {
   else
     say "installing and restarting vyajena.service and vyajena-tunnel.service"
   fi
+  # The extra instances (multi-server-instances design D4), "name:loopback" rows.
+  local instances="" i
+  if [ "${#INSTANCE_NAMES[@]}" -gt 0 ]; then
+    for i in "${!INSTANCE_NAMES[@]}"; do
+      instances="$instances${INSTANCE_NAMES[$i]}:${INSTANCE_LOOPBACKS[$i]} "
+    done
+  fi
   run_remote remote_install "$staging" "$reset" "$reset_review" "${BLOB_DIR:-}" \
-    "$SERVER_PORT" "$REVIEW_SERVER_PORT" "$EGRESS_PORT" | divert_invite
+    "$SERVER_PORT" "$REVIEW_SERVER_PORT" "$EGRESS_PORT" "$instances" | divert_invite
   say "status display"
   run_remote remote_status_display "$staging" "${STATUS_DISPLAY:-}" "${BLOB_DIR:-}"
   server rm -rf "$staging"

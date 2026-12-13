@@ -1,0 +1,27 @@
+# A templated server-instance config (multi-server-instances design D2): rendered
+# by deploy/server/provision.sh and installed as /etc/vyajena/<name>/config.toml
+# for the instance vyajena@<name>.service. No secrets: the keys and the database
+# live in /var/lib/vyajena-<name> (the service's StateDirectory, mode 0700).
+#
+# The legacy real server keeps its own /etc/vyajena/config.toml and the review
+# server its /etc/vyajena/review.toml (design D2); this template is only for new
+# named instances.
+
+# The part after "@" in every user id, fixed at the first start (in the
+# database, device certificates and the server's MLS credential). Operator-chosen
+# and globally unique by DNS convention (design D6), so it stays unique if servers
+# ever federate. provision.sh refuses a value another local instance already uses.
+server_id = "@SERVER_ID@"
+# The instance admin is admin_username@server_id; the bootstrap invite creates
+# that user at first start.
+admin_username = "@ADMIN_USERNAME@"
+# Loopback only: devices reach it through the relay and vyajena-tunnel.service.
+listen_address = "127.0.0.1:@LOOPBACK_PORT@"
+# What invites tell devices to dial: the relay's DNS name and this instance's
+# public port on the relay.
+public_address = "@RELAY_HOST@:@PUBLIC_PORT@"
+database_path = "/var/lib/vyajena-@NAME@/server.sqlite"
+key_dir = "/var/lib/vyajena-@NAME@/keys"
+
+# A new instance NEVER sets [review]: that reusable-admin-invite flag is only for
+# the store reviewers' server. provision.sh and check.sh both refuse it here.
