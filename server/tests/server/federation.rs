@@ -712,6 +712,143 @@ async fn an_ordered_message_reaches_the_peer_over_the_live_link() {
     assert_eq!(forward.recipients[0].device_id, bob.device_id.to_vec());
 }
 
+// spec: server-federation/cross-server-join-without-a-direct-device-connection
+#[tokio::test]
+async fn adding_a_peer_member_forwards_its_welcome_over_the_link() {
+    use crate::support::clients::TestDevice;
+
+    // The home adds a @peer member to a shared group; its Welcome must reach that
+    // member over the link, with the roster stripped to the member's own server.
+    let peer = peer_identity();
+    let server = TestServer::start_with_blobs_and_config(Blobs::Off, &link_config(&peer.pin)).await;
+    let mut w = world_on(server).await;
+    create_fed_named(&mut w).await;
+
+    let bob_identity = new_key();
+    let bob = TestDevice::new_on_server("bob", &bob_identity, "game");
+    let bob_identity_public = bob_identity.verifying_key().to_bytes().to_vec();
+    let now = w.server.clock_now();
+    w.server
+        .state
+        .store
+        .call(move |conn| {
+            server::federation::identities::vouch(conn, "bob", "game", &bob_identity_public, now)
+        })
+        .await
+        .check("vouch bob@game");
+
+    // Bring the link up as peer "game" and read the server's hello.
+    let mut client = peer_client(&w.server, &peer).await;
+    let (tx, rx) = mpsc::channel(8);
+    let mut inbound = client
+        .link(ReceiverStream::new(rx))
+        .await
+        .check("open link")
+        .into_inner();
+    tx.send(hello("game", vec![1, 2, 3, 4]))
+        .await
+        .check("send hello");
+    let server_hello = inbound.message().await.check("read").expect("a frame");
+    assert!(matches!(
+        server_hello.frame,
+        Some(pb::link_frame::Frame::Hello(_))
+    ));
+
+    // Now the home admin adds bob@game.
+    let bob_key_package = bob.named_key_package();
+    let epoch = w.admin.epoch();
+    let (commit, welcome) = w.admin.add(&[bob_key_package]);
+    w.admin_stream
+        .accepted(commit_envelope_in(
+            FED_NAMED,
+            epoch,
+            commit,
+            Some((welcome, &[&bob])),
+        ))
+        .await;
+    w.admin.confirm();
+
+    // The commit reaches the peer carrying the Welcome, addressed to bob, with the
+    // bundle's roster stripped to "game".
+    let frame = inbound
+        .message()
+        .await
+        .check("read forward")
+        .expect("a frame");
+    let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame else {
+        panic!("expected a ForwardFromHome");
+    };
+    let envelope = forward.envelope.expect("an envelope");
+    assert_eq!(envelope.kind, pb::envelope::Kind::Commit as i32);
+    let bundle = envelope.welcome.expect("a Welcome bundle rides the commit");
+    assert_eq!(bundle.recipients.len(), 1, "roster stripped to the peer");
+    let r = &bundle.recipients[0];
+    assert_eq!(r.device_id, bob.device_id.to_vec());
+    assert_eq!(
+        r.user_id.as_ref().expect("a user id").server_id,
+        "game",
+        "only the peer's own member in the forwarded roster"
+    );
+    assert_eq!(forward.recipients[0].device_id, bob.device_id.to_vec());
+}
+
+// spec: server-federation/cross-server-join-without-a-direct-device-connection
+#[tokio::test]
+async fn a_forwarded_welcome_is_delivered_as_a_welcome_to_the_added_device() {
+    // On the forwarder, a recipient named in the forwarded Welcome bundle is
+    // delivered a Welcome (welcome=1), not the opaque commit it cannot read.
+    let w = world().await;
+    let device = w.admin.device_id;
+    let recipient = server::pb::DeviceRef {
+        user_id: Some(server::pb::UserId {
+            username: w.admin.username.clone(),
+            server_id: "chat".to_owned(),
+        }),
+        device_id: device.to_vec(),
+    };
+    let envelope = server::pb::Envelope {
+        msg_id: vec![9u8; 16],
+        group_id: FED_NAMED.to_vec(),
+        epoch: 1,
+        kind: server::pb::envelope::Kind::Commit as i32,
+        ciphertext: b"opaque-commit".to_vec(),
+        server_seq: 7,
+        welcome: Some(server::pb::WelcomeBundle {
+            welcome: b"opaque-welcome".to_vec(),
+            recipients: vec![recipient.clone()],
+        }),
+        ..Default::default()
+    };
+    let frame = server::pb::ForwardFromHome {
+        home_server_id: "chat".to_owned(),
+        group_id: FED_NAMED.to_vec(),
+        envelope: Some(envelope),
+        recipients: vec![recipient],
+    };
+    server::federation::forward::on_forward_from_home(&w.server.state, frame).await;
+
+    let welcome: i64 = w
+        .server
+        .state
+        .store
+        .call(move |conn| {
+            let flag = conn.query_row(
+                "SELECT d.welcome FROM deliveries d \
+                 JOIN envelopes e ON e.server_seq = d.server_seq \
+                 WHERE d.device_id = ?1 AND e.kind = ?2",
+                (device.as_slice(), server::pb::envelope::Kind::Commit as i32),
+                |row| row.get(0),
+            )?;
+            Ok(flag)
+        })
+        .await
+        .check("welcome flag");
+    assert_eq!(
+        welcome, 1,
+        "the added device gets a Welcome, not the commit"
+    );
+}
+
 // spec: server-federation/cross-server-identity-vouching-with-tofu
 #[tokio::test]
 async fn a_peer_reporting_our_own_server_id_is_refused() {

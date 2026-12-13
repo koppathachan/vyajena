@@ -521,12 +521,24 @@ fn forward_plans(
             });
     }
     Ok(by_peer
-        .into_values()
-        .map(|recipients| pb::ForwardFromHome {
-            home_server_id: server_id.to_owned(),
-            group_id: group_id.to_vec(),
-            envelope: Some(ordered.clone()),
-            recipients,
+        .into_iter()
+        .map(|(peer, recipients)| {
+            // D9: strip the Welcome bundle's recipient roster to this peer's own
+            // members, so a forwarder never learns the home-side roster. The MLS
+            // Welcome blob itself is opaque (each member decrypts only its own
+            // secret); the peer's member finds its entry and is delivered a Welcome.
+            let mut envelope = ordered.clone();
+            if let Some(bundle) = envelope.welcome.as_mut() {
+                bundle
+                    .recipients
+                    .retain(|r| r.user_id.as_ref().is_some_and(|u| u.server_id == peer));
+            }
+            pb::ForwardFromHome {
+                home_server_id: server_id.to_owned(),
+                group_id: group_id.to_vec(),
+                envelope: Some(envelope),
+                recipients,
+            }
         })
         .collect())
 }

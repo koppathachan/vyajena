@@ -66,10 +66,24 @@ pub fn receive_from_home(
             accepted_at: now,
         },
     )?;
+    // A Welcome rides its commit: a recipient named in the envelope's Welcome
+    // bundle is a member this commit adds, so it is delivered the Welcome (as the
+    // home delivers a local added member), not the opaque commit it cannot read.
+    let welcomed: std::collections::HashSet<&[u8]> = envelope
+        .welcome
+        .as_ref()
+        .map(|b| {
+            b.recipients
+                .iter()
+                .map(|r| r.device_id.as_slice())
+                .collect()
+        })
+        .unwrap_or_default();
     let mut woken = Vec::new();
     for recipient in recipients {
         if let Some(device) = device_id_from(&recipient.device_id) {
-            log::insert_delivery(tx, &device, local_seq, false)?;
+            let is_welcome = welcomed.contains(recipient.device_id.as_slice());
+            log::insert_delivery(tx, &device, local_seq, is_welcome)?;
             woken.push(device);
         }
     }
