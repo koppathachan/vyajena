@@ -18,13 +18,16 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
 - [ ] 1.2 Regenerate `server/src/pb.rs`, `server/tests/support/pb.rs` and
   `client/src/pb.rs` with `cargo run -p pbgen`; commit the result with the proto
   change. `buf lint` clean.
-- [ ] 1.3 Add a `protocol::games` module with `GAME_ID_LEN`, `MIN_BOX_ROWS/COLS`,
-  `MAX_BOX_ROWS/COLS` and `MAX_PLAYERS`, with a test asserting the agreed bounds
-  (`protocol/tests/`).
+- [ ] 1.3 Add a `protocol::games` module with `GAME_ID_LEN`, per-side rectangular
+  bounds `MIN_BOX_ROWS`/`MIN_BOX_COLS` (= 2) and `MAX_BOX_ROWS`/`MAX_BOX_COLS`
+  (provisional 12 — OD6 max not yet owner-confirmed; keep as named constants so the
+  value is a one-line change) and `MAX_PLAYERS` (8), with a test asserting the
+  bounds (`protocol/tests/`).
 
 ## 2. The engine (pure, deterministic)
 
-- [ ] 2.1 Implement a pure box-capture engine in the core's `games` feature:
+- [ ] 2.1 Implement a pure box-capture engine in the core's `games` feature,
+  generic over a rectangular `box_cols`×`box_rows` board (never a single `N`):
   board representation, apply-one-event with the D4 legality/turn/capture rules
   (including Begin closing the roster with the ≥2 floor and Timeout resigning the
   on-turn player under the server-time condition), and a `legal_moves(player)`
@@ -80,9 +83,11 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
 
 ## 6. App (Flutter)
 
-- [ ] 6.1 A board widget rendering the dot grid, drawn/undrawn edges, captured
-  boxes with owner colour, scores and whose turn; tap an edge to move when it is
-  your turn. A **read-only** mode for spectators and when it is not your turn.
+- [ ] 6.1 A board widget rendering a rectangular (W×H) dot grid, drawn/undrawn
+  edges, captured boxes with owner colour, scores and whose turn; **pan and zoom**
+  (fit-to-view by default, zoom in to tap individual edges) so a large board isn't
+  screen-capped; tap an edge to move when it is your turn. A **read-only** mode for
+  spectators and when it is not your turn.
 - [ ] 6.2 A game card in the chat view (waiting / active / finished / spectating
   states) and a "new game" entry point (DM, named group or lobby) that picks board
   size, a roster — named invitees and/or open seats (open seats disabled in a DM) —
@@ -94,9 +99,9 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
 - [ ] 6.3 Widget tests on the fake core (`app/test/`, tagged
   `// spec: la-pipopipette/*`): start flow, named-invite join, open-seat first-come
   claim, starter start-now closes seats, per-move countdown + timeout resign, a
-  capturing move earns another turn, turn passes, a non-player sees a
-  read-only board (no move control), finished card shows winner, older-client
-  placeholder collapse.
+  capturing move earns another turn, turn passes, a rectangular (non-square) board
+  renders and a large board pans/zooms, a non-player sees a read-only board (no
+  move control), finished card shows winner, older-client placeholder collapse.
 
 ## 7. Integration and validation
 

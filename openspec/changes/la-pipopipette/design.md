@@ -219,6 +219,15 @@ everyone on the server. There is **no** global "who is playing" signal — that 
 put activity outside the conversation and break the content-stays-encrypted and
 server-blind invariants; vyajena presence stays online/offline only.
 
+**D10 — Rectangular boards; the widget pans and zooms.** The board is width×height
+of boxes chosen independently (not square-only), so the engine and all state are
+generic over `box_cols` (width) and `box_rows` (height); nothing assumes a single
+`N`. The minimum is 2 boxes per side. The Flutter board widget **pans and zooms**
+so a large board is navigable on a small screen — screen size is a usability
+factor, not the hard cap; the hard cap is the per-side maximum in
+`protocol::games` (OD6, max still being confirmed). This keeps the board model and
+the on-screen rendering decoupled.
+
 ## Decisions — owner review 2026-12-13
 
 These were the policy calls (CLAUDE.md §5). All are owner-decided as of 2026-12-13
@@ -237,12 +246,13 @@ D1b above; its O3 (silent) as D6/OD8.
 - **OD1 — Concurrent games per conversation.** *Rec: many.* Each `game_id` is
   independent; a conversation may host several at once; the UI lists the active
   ones. (Alternative: at most one active game per conversation.)
-- **OD2 — Lobby eligibility. DECIDED (owner, 2026-12-13): allow the lobby.** A game
-  is playable in a DM, a named group **or** the system lobby. The lobby is not
+- **OD2 — Lobby eligibility. CONFIRMED (owner, 2026-12-13): allow the lobby.** A
+  game is playable in a DM, a named group **or** the system lobby. The lobby is not
   special transport — it is just the group everyone is in — and the invite/seat
-  model (OD3) bounds who actually plays, so "everyone on the server" only widens
-  the audience, not the player set. A lobby game is therefore watchable by the
-  whole server (see D9); the UI should make that audience clear when starting one.
+  model (OD3) bounds who actually plays: a lobby game's players are capped at
+  `MAX_PLAYERS` (OD6) seats/invitees, and everyone else on the server may watch
+  (D9). So "everyone on the server" only widens the audience, not the player set;
+  the UI should make that audience clear when starting a lobby game.
 - **OD3 — Invite / join flow. DECIDED (owner, 2026-12-13): named invitees AND open
   seats, with an early start.** A `GameStart` may name invited players, declare a
   count of open seats, or both. A named invitee confirms with a `GameJoin`; an open
@@ -272,11 +282,14 @@ D1b above; its O3 (silent) as D6/OD8.
   Remove of a player, or a DM close all drop that player from their games
   (client-derived for the last two — no extra message); a game ends when fewer
   than two active players remain.*
-- **OD6 — Board and player bounds. STILL OPEN (owner has not answered).**
-  Provisional at boxes `MIN 2×2` … `MAX 8×8`; players `2..=8`. This requirement is
-  **not final** until the owner confirms the bounds. 8×8 keeps the move count
-  (~144) and the on-phone grid
-  reasonable.
+- **OD6 — Board and player bounds. PARTLY OPEN.** DECIDED (owner, 2026-12-13): the
+  board is **rectangular** — box columns (width) and box rows (height) are chosen
+  independently, not square-only — with a **minimum of 2 boxes per side**, and the
+  board view **pans and zooms** so screen size is not the hard cap (D10). Players
+  `2..=8` (also the lobby seat cap, OD2). **STILL OPEN:** the **maximum boxes per
+  side** — provisional at **12** (owner confirming; `MAX_BOX_ROWS = MAX_BOX_COLS =
+  12` provisionally). That one value is **not final** until the owner confirms it;
+  everything else in OD6 is decided.
 - **OD7 — Finished-game display.** *Rec: a finished game stays in the chat history
   as a card showing the final board, each player's box count and the winner (or a
   tie); it replays on a new device like any message.*

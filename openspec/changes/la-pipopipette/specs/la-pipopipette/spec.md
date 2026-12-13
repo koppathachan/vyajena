@@ -266,21 +266,42 @@ history window.
 
 ### Requirement: Board-size and player-count bounds
 
-`GameStart` SHALL be composed and validated against shared bounds in
-`protocol::games`: the box grid at least `MIN_BOX_ROWS`×`MIN_BOX_COLS` and at most
-`MAX_BOX_ROWS`×`MAX_BOX_COLS`, and the player count between 2 and `MAX_PLAYERS`
-inclusive. A `GameStart` outside these bounds SHALL be ignored by receiving
-clients, and the composing client SHALL refuse to send one.
+The board SHALL be rectangular: the box columns (width) and box rows (height) are
+chosen independently and are not required to be equal. `GameStart` SHALL be
+composed and validated against shared bounds in `protocol::games`: each side at
+least `MIN_BOX_COLS` / `MIN_BOX_ROWS` (2) and at most `MAX_BOX_COLS` /
+`MAX_BOX_ROWS`, and the player count between 2 and `MAX_PLAYERS` inclusive. A
+`GameStart` outside these bounds SHALL be ignored by receiving clients, and the
+composing client SHALL refuse to send one.
+
+#### Scenario: A non-square board is allowed
+
+- **WHEN** a user starts a game with a 3×7 box grid within the per-side bounds
+- **THEN** the game is created with that rectangular board
 
 #### Scenario: Oversized board is refused
 
-- **WHEN** a user tries to start a game larger than the maximum box grid
+- **WHEN** a user tries to start a game with a side larger than its maximum
 - **THEN** the app refuses to compose the start
 
 #### Scenario: Out-of-bounds start is ignored on receipt
 
 - **WHEN** a `GameStart` naming more than `MAX_PLAYERS` players is received
 - **THEN** receiving clients ignore it and create no game
+
+### Requirement: The board view pans and zooms
+
+The board widget SHALL let the player pan and zoom the grid so that a board larger
+than the screen can be read and played in full; screen size SHALL NOT be the limit
+on board size (the per-side maximum in `protocol::games` is). The widget SHALL fit
+the whole board to the view by default and allow zooming in to interact with
+individual edges.
+
+#### Scenario: A large board is navigable on a small screen
+
+- **WHEN** a board is larger than fits legibly on the screen
+- **THEN** the player can pan and zoom to see and play every edge, rather than the
+  board being capped to the screen
 
 ### Requirement: Non-player members may spectate
 
