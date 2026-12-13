@@ -125,18 +125,17 @@ message GameMove {
   DotsAndBoxesEdge claimed_edge = 2; // the single delta, validated by present peers
   GameState        snapshot     = 3; // full board state AFTER this move (D1b)
 }
-message GameState {                 // tiny, self-contained; lets a late device rebuild
-  uint32              box_rows       = 1;
-  uint32              box_cols       = 2;
-  repeated UserId     players        = 3; // turn order (echoes GameStart)
-  repeated DotsAndBoxesEdge drawn    = 4; // all claimed edges
-  repeated BoxOwner   boxes          = 5; // claimed boxes and their owner
-  repeated UserId     resigned       = 6;
-  UserId              player_on_turn = 7; // unset when finished
-  bool                finished       = 8;
+message GameState {                 // compact, self-contained; lets a late device rebuild
+  uint32          box_rows       = 1;
+  uint32          box_cols       = 2;
+  repeated UserId players        = 3; // turn order (echoes GameStart); the indices below point here
+  bytes           drawn_edges    = 4; // bitmap: 1 bit per edge in canonical order, LSB-first (D12)
+  bytes           box_owners     = 5; // 1 byte per box, row-major: 0 = unclaimed, else player index + 1 (D12)
+  uint32          resigned_mask  = 6; // bit i set = players[i] resigned
+  uint32          player_on_turn = 7; // index into players; ignored when finished
+  bool            finished       = 8;
 }
-message BoxOwner { uint32 row = 1; uint32 col = 2; UserId owner = 3; }
-message DotsAndBoxesEdge {
+message DotsAndBoxesEdge {          // the single delta carried on a GameMove
   enum Orientation { ORIENTATION_UNSPECIFIED = 0; HORIZONTAL = 1; VERTICAL = 2; }
   Orientation orientation = 1;
   uint32      row = 2;              // edge coordinate, bounded by the board
@@ -224,9 +223,56 @@ of boxes chosen independently (not square-only), so the engine and all state are
 generic over `box_cols` (width) and `box_rows` (height); nothing assumes a single
 `N`. The minimum is 2 boxes per side. The Flutter board widget **pans and zooms**
 so a large board is navigable on a small screen — screen size is a usability
-factor, not the hard cap; the hard cap is the per-side maximum in
-`protocol::games` (OD6, 2..=16 boxes per side). This keeps the board model and
-the on-screen rendering decoupled.
+factor, not the hard cap; the hard cap is the per-side maximum the server
+advertises (D11), itself bounded by `protocol::games` (OD6). This keeps the board
+model and the on-screen rendering decoupled.
+
+**D11 — The server advertises the board maximum; the server stays blind.** The
+per-side maximum is server config, advertised to clients, exactly like the video
+blob cap: new `ServerInfo.Limits` fields `max_game_box_rows` and
+`max_game_box_cols` (uint32), read from the operator's config at startup and each
+**clamped to `[2, protocol::games::MAX_BOX_SIDE]`** (`MAX_BOX_SIDE = 25`, the hard
+ceiling that caps any board and keeps the compact snapshot small). Clients fetch
+them in `GetServerInfo` and enforce them: the starter may choose width and height
+each in `[2, advertised]`, and a receiving client ignores a `GameStart` whose
+either side exceeds `min(advertised, MAX_BOX_SIDE)`. An older client that does not
+read the fields falls back to `MAX_BOX_SIDE`. **This does not weaken the
+server-blind invariant:** the server publishes a configuration number, the same as
+`max_video_blob_bytes`; it still never sees a game, a move or any game content —
+games remain encrypted `GameEvent` bodies the server cannot read. The wire-transport
+"Size limits" requirement is modified to cover these two fields.
+
+**D12 — Compact snapshot encoding (scales to a 25×25 board).** Because every
+`GameMove` carries a full `GameState` (D1b) and a near-maximum board has hundreds
+of edges and boxes, the snapshot encodes them as fixed-size blobs rather than
+repeated messages:
+- `drawn_edges` is a **bitmap**, one bit per edge, LSB-first within each byte, in a
+  canonical order: all horizontal edges first — `(box_rows + 1)` rows ×
+  `box_cols` columns, row-major — then all vertical edges — `box_rows` rows ×
+  `(box_cols + 1)` columns, row-major. Edge count =
+  `(box_rows + 1) * box_cols + box_rows * (box_cols + 1)`; byte length =
+  `ceil(edge_count / 8)`. A 25×25 board is 1300 edges ≈ 163 bytes.
+- `box_owners` is **one byte per box**, row-major: `0` = unclaimed, otherwise the
+  owning player's index into `players` **plus one** (so ≤ 255 players; we cap at 8).
+  A 25×25 board is 625 bytes.
+- `resigned_mask` is a bitmask over the `players` list; `player_on_turn` is an index
+  into it. No `UserId` is repeated per edge or per box.
+The engine serialises/deserialises this canonical form deterministically; a
+malformed or wrong-length blob makes the event illegal and it is ignored (D4).
+
+**D13 — Active games live in a pinned bar; tapping opens a full-screen board.**
+A game does **not** repost a message bubble per move (that would flood the
+conversation and re-sort it on every turn). Instead:
+- Active games in a conversation surface as a slim **pinned bar of chips** at the
+  top of the conversation — one chip per active game, showing opponent(s), whose
+  turn it is and (if set) the move clock. The bar updates in place as events
+  arrive; it is purely a view over the game logs already delivered, no new message
+  kind and no extra fan-out.
+- Tapping a chip opens the game **full-screen** (the pan/zoom board of D10,
+  interactive on your turn, read-only otherwise — spectators included).
+- A **finished** game leaves the pinned bar and drops a single summary **card** into
+  the chat history (OD7: final board, per-player box counts, winner/tie), which
+  replays on a new device like any message.
 
 ## Decisions — owner review 2026-12-13
 
@@ -235,7 +281,8 @@ These were the policy calls (CLAUDE.md §5). **All eight are owner-decided as of
 described above; OD2 (allow the lobby) was re-confirmed by the owner directly
 against a conflicting relay. OD3 and OD4 were refined in the review (seat model +
 early start; an optional per-move clock), and OD6 was finalized as rectangular
-boards up to 16×16 (below).
+rectangular boards whose per-side maximum the server advertises, hard-capped at
+25×25 (below).
 
 The exploration recommended a narrower v1 (2-player-in-a-DM, one fixed 5×5 board —
 its O2/O6). The **owner has already decided the broader scope** (2+ players, DMs
@@ -286,15 +333,17 @@ D1b above; its O3 (silent) as D6/OD8.
   **rectangular** and **the game starter chooses its width and height at creation**
   (carried on `GameStart` as `box_cols` and `box_rows`, alongside OD3's seats and
   OD4's optional clock) — the two sides are chosen **independently** and there is
-  **no default size**. Each side is at least **2** and at most **16** boxes
-  (`MIN_BOX_ROWS = MIN_BOX_COLS = 2`, `MAX_BOX_ROWS = MAX_BOX_COLS = 16`; 16 is the
-  cap, not a fixed size — so anything from 2×2 up to 16×16 = 256 boxes). Players
-  `2..=8` (also the lobby seat cap, OD2). The board view **pans and zooms** so
-  screen size is not the hard cap (D10). A near-maximum board (approaching 16×16) is
-  a **very long, multi-sitting asynchronous game** — hundreds of moves over days —
-  which is acceptable precisely because the event log is durable and every move
-  snapshot lets any device resume (D1b); the game simply persists as a chat card
-  until finished or abandoned.
+  **no default size**. Each side is at least **2** boxes
+  (`MIN_BOX_ROWS = MIN_BOX_COLS = 2`) and at most the per-side maximum the **server
+  advertises** (D11), which the server clamps to the `protocol::games` hard ceiling
+  `MAX_BOX_SIDE = 25`. So the largest possible board is 25×25 = 625 boxes; an
+  operator may advertise a smaller cap. Players `2..=8` (also the lobby seat cap,
+  OD2). The board view **pans and zooms** so screen size is not the hard cap (D10),
+  and the snapshot is encoded compactly so even a 25×25 board stays small (D12). A
+  near-maximum board is a **very long, multi-sitting asynchronous game** — hundreds
+  of moves over days — which is acceptable precisely because the event log is
+  durable and every move snapshot lets any device resume (D1b); the game surfaces as
+  a chip in the conversation's pinned active-games bar until finished (D13).
 - **OD7 — Finished-game display.** *Rec: a finished game stays in the chat history
   as a card showing the final board, each player's box count and the winner (or a
   tie); it replays on a new device like any message.*

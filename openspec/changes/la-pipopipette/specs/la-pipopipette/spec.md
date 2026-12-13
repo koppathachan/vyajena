@@ -41,13 +41,19 @@ use) without itself choosing a move.
 
 Every `GameMove` SHALL carry a full board snapshot after the move: dimensions, the
 player list, all drawn edges, box owners, resigned players, whose turn it is and
-whether the game is finished. A device that holds the game's prior events SHALL
-validate the move's single-edge delta against its own replay and MAY ignore the
-snapshot; a device that does NOT hold the prior events (newly linked, or re-added
-after inactivity) SHALL rebuild and continue the game from the most recent
-`GameMove`'s snapshot alone, without depending on a complete log or on
-device-history-sync. Reconstruction from a snapshot MUST NOT require the game's
-`GameStart`.
+whether the game is finished. The snapshot SHALL be encoded **compactly** and
+deterministically so that even a maximum-size board stays small: drawn edges as a
+fixed-order **bitmap** (one bit per edge), box owners as **one byte per box** (0 =
+unclaimed, else the owning player's index into the player list plus one), resigned
+players as a bitmask and whose-turn as a player index — no per-edge or per-box
+`UserId`. A device that holds the game's prior events SHALL validate the move's
+single-edge delta against its own replay and MAY ignore the snapshot; a device that
+does NOT hold the prior events (newly linked, or re-added after inactivity) SHALL
+rebuild and continue the game from the most recent `GameMove`'s snapshot alone,
+without depending on a complete log or on device-history-sync. Reconstruction from a
+snapshot MUST NOT require the game's `GameStart`. A snapshot whose encoded length or
+contents are inconsistent with the dimensions SHALL make the event illegal (ignored,
+per the illegal-events rule).
 
 #### Scenario: Newly linked device rebuilds from one move
 
@@ -60,6 +66,18 @@ device-history-sync. Reconstruction from a snapshot MUST NOT require the game's
 
 - **WHEN** an earlier `GameMove` is deleted and a later `GameMove` is present
 - **THEN** the board still reconstructs correctly from the later move's snapshot
+
+#### Scenario: The snapshot round-trips on a large board
+
+- **WHEN** a maximum-size board's state is encoded into a snapshot and decoded again
+- **THEN** the decoded board, scores and turn match exactly, and the encoded
+  snapshot is far smaller than one carrying a `UserId` per box
+
+#### Scenario: A malformed snapshot is ignored
+
+- **WHEN** a `GameMove` carries a snapshot whose encoded length does not match its
+  stated dimensions
+- **THEN** the move is treated as illegal and ignored, not applied
 
 ### Requirement: Starting a game
 
@@ -267,21 +285,30 @@ history window.
 ### Requirement: Board-size and player-count bounds
 
 The board SHALL be rectangular: the box columns (width) and box rows (height) are
-chosen independently and are not required to be equal. `GameStart` SHALL be
-composed and validated against shared bounds in `protocol::games`: each side at
-least `MIN_BOX_COLS` / `MIN_BOX_ROWS` (2) and at most `MAX_BOX_COLS` /
-`MAX_BOX_ROWS`, and the player count between 2 and `MAX_PLAYERS` inclusive. A
-`GameStart` outside these bounds SHALL be ignored by receiving clients, and the
-composing client SHALL refuse to send one.
+chosen independently by the starter at creation and are not required to be equal.
+Each side SHALL be at least `MIN_BOX_SIDE` (2) and at most the per-side maximum the
+**server advertises** in `ServerInfo.Limits` (`max_game_box_rows` /
+`max_game_box_cols`), which SHALL itself be no greater than the `protocol::games`
+hard ceiling `MAX_BOX_SIDE`. The player count SHALL be between 2 and `MAX_PLAYERS`
+inclusive. A `GameStart` outside these bounds SHALL be ignored by receiving
+clients, and the composing client SHALL refuse to send one. A client that cannot
+read the advertised fields (older server) SHALL fall back to `MAX_BOX_SIDE`.
 
 #### Scenario: A non-square board is allowed
 
 - **WHEN** a user starts a game with a 3×7 box grid within the per-side bounds
 - **THEN** the game is created with that rectangular board
 
+#### Scenario: The cap follows the server's advertised limit
+
+- **WHEN** the server advertises a per-side maximum smaller than `MAX_BOX_SIDE`
+- **THEN** the app refuses to compose, and receiving clients ignore, a `GameStart`
+  whose width or height exceeds the advertised maximum
+
 #### Scenario: Oversized board is refused
 
-- **WHEN** a user tries to start a game with a side larger than its maximum
+- **WHEN** a user tries to start a game with a side larger than the effective
+  maximum
 - **THEN** the app refuses to compose the start
 
 #### Scenario: Out-of-bounds start is ignored on receipt
@@ -293,7 +320,7 @@ composing client SHALL refuse to send one.
 
 The board widget SHALL let the player pan and zoom the grid so that a board larger
 than the screen can be read and played in full; screen size SHALL NOT be the limit
-on board size (the per-side maximum in `protocol::games` is). The widget SHALL fit
+on board size (the server-advertised per-side maximum is). The widget SHALL fit
 the whole board to the view by default and allow zooming in to interact with
 individual edges.
 
@@ -302,6 +329,28 @@ individual edges.
 - **WHEN** a board is larger than fits legibly on the screen
 - **THEN** the player can pan and zoom to see and play every edge, rather than the
   board being capped to the screen
+
+### Requirement: Active games appear in a pinned bar and open full-screen
+
+An active game SHALL NOT post a message bubble per move. A conversation with one or
+more active games SHALL show a slim **pinned bar** of chips at the top, one chip per
+active game, each showing the opponent(s), whose turn it is and the move clock if
+set, updating in place as events arrive. The bar SHALL be a view over the already
+delivered game events — no new message kind and no extra fan-out. Tapping a chip
+SHALL open the game **full-screen** (the pan/zoom board, interactive on the viewer's
+turn and read-only otherwise). When a game finishes it SHALL leave the pinned bar.
+
+#### Scenario: A move updates the chip without reposting
+
+- **WHEN** a player makes a move in an active game
+- **THEN** the game's chip in the pinned bar updates in place (turn, score) and no
+  new message bubble is posted to the conversation
+
+#### Scenario: Tapping a chip opens the full-screen board
+
+- **WHEN** a member taps an active game's chip
+- **THEN** the full-screen board opens, interactive if it is their turn and
+  read-only otherwise
 
 ### Requirement: Non-player members may spectate
 
