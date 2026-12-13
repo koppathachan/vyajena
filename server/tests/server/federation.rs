@@ -851,6 +851,78 @@ async fn a_forwarded_welcome_is_delivered_as_a_welcome_to_the_added_device() {
     );
 }
 
+// spec: server-federation/cross-server-join-without-a-direct-device-connection
+#[tokio::test]
+async fn the_owning_peer_claims_and_returns_a_key_package_over_the_link() {
+    // D13: the home relays a KeyPackage fetch; the owning peer claims one of its
+    // own user's KeyPackages and sends it back over the link. A request for a
+    // user this server does not own is answered not_found (D5).
+    let w = world().await;
+    let (dave, dave_device) = crate::support::invite_user(&w.conn, &w.admin, "dave").await;
+    dave_device.upload_named_key_packages(&w.conn, 3).await;
+
+    let (peer_tx, mut peer_rx) = mpsc::channel::<server::pb::LinkFrame>(8);
+    w.server
+        .state
+        .federation_links
+        .register("home1".to_owned(), peer_tx);
+
+    server::federation::join::on_key_package_request(
+        &w.server.state,
+        "home1".to_owned(),
+        server::pb::KeyPackageRequest {
+            request_id: 77,
+            user_id: Some(server::pb::UserId {
+                username: "dave".to_owned(),
+                server_id: "chat".to_owned(),
+            }),
+            device_ids: vec![],
+        },
+    )
+    .await;
+
+    let frame = peer_rx
+        .recv()
+        .await
+        .expect("a KeyPackageResponse reaches the link");
+    let server::pb::link_frame::Frame::KeyPackageResponse(response) = frame.frame.expect("a frame")
+    else {
+        panic!("expected a KeyPackageResponse");
+    };
+    assert_eq!(response.request_id, 77, "it echoes the request id");
+    assert!(!response.not_found, "dave is a local user of this server");
+    assert_eq!(
+        response.identity_public_key,
+        dave.identity_public_key(),
+        "the owning server vouches dave's identity key"
+    );
+    assert_eq!(response.devices.len(), 1, "dave's one device");
+    assert!(response.devices[0].certificate.is_some());
+    assert!(!response.devices[0].key_package.is_empty());
+
+    server::federation::join::on_key_package_request(
+        &w.server.state,
+        "home1".to_owned(),
+        server::pb::KeyPackageRequest {
+            request_id: 78,
+            user_id: Some(server::pb::UserId {
+                username: "bob".to_owned(),
+                server_id: "game".to_owned(),
+            }),
+            device_ids: vec![],
+        },
+    )
+    .await;
+    let frame = peer_rx.recv().await.expect("a KeyPackageResponse");
+    let server::pb::link_frame::Frame::KeyPackageResponse(response) = frame.frame.expect("a frame")
+    else {
+        panic!("expected a KeyPackageResponse");
+    };
+    assert_eq!(response.request_id, 78);
+    assert!(response.not_found, "this server does not own a @game user");
+    assert!(response.devices.is_empty());
+}
+
 // spec: server-federation/cross-server-identity-vouching-with-tofu
 #[tokio::test]
 async fn the_forwarder_attributes_a_home_senders_forwarded_message() {

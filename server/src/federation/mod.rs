@@ -19,6 +19,7 @@ pub mod envelope_senders;
 pub mod forward;
 pub mod homes;
 pub mod identities;
+pub mod join;
 pub mod members;
 pub mod registry;
 
@@ -233,6 +234,9 @@ async fn handle_link_frame(state: &State, peer_server_id: &str, frame: pb::LinkF
         }
         Some(pb::link_frame::Frame::ForwardToHome(forward)) => {
             forward::on_forward_to_home(state, peer_server_id.to_owned(), forward).await;
+        }
+        Some(pb::link_frame::Frame::KeyPackageRequest(request)) => {
+            join::on_key_package_request(state, peer_server_id.to_owned(), request).await;
         }
         _ => {}
     }

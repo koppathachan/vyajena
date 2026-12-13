@@ -103,7 +103,7 @@ struct Caps {
 /// Which capability a fetch for a group needs (key-directory: KeyPackage fetch).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i64)]
-enum Needs {
+pub(crate) enum Needs {
     Nothing = 0,
     Dm = 1,
     Named = 2,
@@ -167,6 +167,62 @@ fn store_key_packages(
 /// deleted, or else the last-resort one, which stays. With `needs`, only one
 /// that lists the extension of a DM or named group (key-directory: KeyPackage
 /// fetch).
+/// What a KeyPackage claim yields: the user's identity key, a `DeviceKeyPackage`
+/// per device with usable key material, and the low-water replenishment signals.
+type ClaimedKeyPackages = (Vec<u8>, Vec<pb::DeviceKeyPackage>, Vec<KeyPackagesLow>);
+
+/// key-directory + server-federation (D13): claims and consumes one KeyPackage
+/// per non-revoked device of `username`, exactly as `FetchKeyPackages` does, and
+/// returns the user's identity key, a `DeviceKeyPackage` for each device that has
+/// usable key material, and the low-water signals. `wanted` empty means every
+/// non-revoked device; non-empty restricts to those (16-byte ids). Returns `None`
+/// when the user is unknown or a listed device is not a non-revoked device of the
+/// user (the caller maps that to `NOT_FOUND`). Runs in the caller's transaction.
+pub(crate) fn claim_key_packages(
+    tx: &Transaction<'_>,
+    username: &str,
+    wanted: &[DeviceId],
+    needs: Needs,
+) -> Result<Option<ClaimedKeyPackages>, StoreError> {
+    let Some(user) = records::user(tx, username)? else {
+        return Ok(None);
+    };
+    let mut devices = records::active_devices(tx, &user.username)?;
+    if !wanted.is_empty() {
+        if wanted
+            .iter()
+            .any(|id| !devices.iter().any(|d| d.device_id == *id))
+        {
+            return Ok(None);
+        }
+        devices.retain(|d| wanted.contains(&d.device_id));
+    }
+    let mut entries = Vec::with_capacity(devices.len());
+    let mut low = Vec::new();
+    for device in devices {
+        let before = records::one_time_key_packages(tx, &device.device_id)?;
+        // A device that never uploaded KeyPackages cannot be added yet and is
+        // left out.
+        if let Some(key_package) = take_key_package(tx, &device.device_id, needs)? {
+            let remaining = before.saturating_sub(1);
+            if before > 0 && (remaining as usize) < KEY_PACKAGES_LOW_WATER_MARK {
+                low.push(KeyPackagesLow {
+                    device_id: device.device_id,
+                    remaining,
+                });
+            }
+            entries.push(pb::DeviceKeyPackage {
+                certificate: Some(pb::SignedDeviceCertificate {
+                    certificate: device.certificate,
+                    signature: device.certificate_signature,
+                }),
+                key_package,
+            });
+        }
+    }
+    Ok(Some((user.identity_public_key, entries, low)))
+}
+
 fn take_key_package(
     tx: &Transaction<'_>,
     device_id: &DeviceId,
@@ -500,45 +556,17 @@ impl Keys for KeysService {
                         None => return Ok(Err(Status::not_found("unknown group"))),
                     }
                 }
-                let mut devices = records::active_devices(&tx, &user.username)?;
-                if !wanted.is_empty() {
-                    if wanted
-                        .iter()
-                        .any(|id| !devices.iter().any(|d| d.device_id == *id))
-                    {
-                        return Ok(Err(Status::not_found(
-                            "a listed device is not a non-revoked device of this user",
-                        )));
-                    }
-                    devices.retain(|d| wanted.contains(&d.device_id));
-                }
-                let mut entries = Vec::with_capacity(devices.len());
-                let mut low = Vec::new();
-                for device in devices {
-                    let before = records::one_time_key_packages(&tx, &device.device_id)?;
-                    // A device that never uploaded KeyPackages cannot be added
-                    // yet and is left out.
-                    if let Some(key_package) = take_key_package(&tx, &device.device_id, needs)? {
-                        let remaining = before.saturating_sub(1);
-                        if before > 0 && (remaining as usize) < KEY_PACKAGES_LOW_WATER_MARK {
-                            low.push(KeyPackagesLow {
-                                device_id: device.device_id,
-                                remaining,
-                            });
-                        }
-                        entries.push(pb::DeviceKeyPackage {
-                            certificate: Some(pb::SignedDeviceCertificate {
-                                certificate: device.certificate,
-                                signature: device.certificate_signature,
-                            }),
-                            key_package,
-                        });
-                    }
-                }
+                let Some((identity_public_key, entries, low)) =
+                    claim_key_packages(&tx, &user.username, &wanted, needs)?
+                else {
+                    return Ok(Err(Status::not_found(
+                        "a listed device is not a non-revoked device of this user",
+                    )));
+                };
                 tx.commit()?;
                 Ok(Ok((
                     pb::FetchKeyPackagesResponse {
-                        identity_public_key: user.identity_public_key,
+                        identity_public_key,
                         devices: entries,
                     },
                     low,
