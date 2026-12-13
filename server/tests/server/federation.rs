@@ -853,6 +853,91 @@ async fn a_forwarded_welcome_is_delivered_as_a_welcome_to_the_added_device() {
 
 // spec: server-federation/cross-server-join-without-a-direct-device-connection
 #[tokio::test]
+async fn the_home_relays_a_key_package_fetch_to_the_owning_peer() {
+    // D13: the home admin fetches a @peer user's KeyPackage. The home relays the
+    // fetch to the owning peer over the link, pins the vouched identity (D5), and
+    // returns what the peer sends — the device never talks to the home (D4).
+    use crate::support::clients::TestDevice;
+    let w = world().await;
+    let bob_identity = new_key();
+    let bob = TestDevice::new_on_server("bob", &bob_identity, "game");
+    let bob_key_package = bob.named_key_package();
+    let bob_identity_public = bob_identity.verifying_key().to_bytes().to_vec();
+
+    let (peer_tx, mut peer_rx) = mpsc::channel::<server::pb::LinkFrame>(8);
+    w.server
+        .state
+        .federation_links
+        .register("game".to_owned(), peer_tx);
+    // Stand in for server "game": answer the home's KeyPackageRequest with bob's
+    // KeyPackage, exactly as the owning peer's `on_key_package_request` would.
+    let state = w.server.state.clone();
+    let answer_identity = bob_identity_public.clone();
+    let answer_cert = server::pb::SignedDeviceCertificate {
+        certificate: bob.certificate.certificate.clone(),
+        signature: bob.certificate.signature.clone(),
+    };
+    tokio::spawn(async move {
+        let Some(frame) = peer_rx.recv().await else {
+            return;
+        };
+        let Some(server::pb::link_frame::Frame::KeyPackageRequest(request)) = frame.frame else {
+            return;
+        };
+        state
+            .federation_key_packages
+            .resolve(server::pb::KeyPackageResponse {
+                request_id: request.request_id,
+                not_found: false,
+                identity_public_key: answer_identity,
+                devices: vec![server::pb::DeviceKeyPackage {
+                    certificate: Some(answer_cert),
+                    key_package: bob_key_package,
+                }],
+            });
+    });
+
+    let response = w
+        .conn
+        .keys()
+        .fetch_key_packages(authed(
+            w.admin.token(),
+            pb::FetchKeyPackagesRequest {
+                user_id: Some(pb::UserId {
+                    username: "bob".to_owned(),
+                    server_id: "game".to_owned(),
+                }),
+                device_ids: vec![],
+                group_id: vec![],
+            },
+        ))
+        .await
+        .check("FetchKeyPackages across servers")
+        .into_inner();
+
+    assert_eq!(
+        response.identity_public_key, bob_identity_public,
+        "bob@game's identity key is relayed to the home admin"
+    );
+    assert_eq!(response.devices.len(), 1, "bob's one device");
+    assert!(!response.devices[0].key_package.is_empty());
+
+    let pinned = w
+        .server
+        .state
+        .store
+        .call(move |conn| server::federation::identities::identity(conn, "bob", "game"))
+        .await
+        .check("read the vouch");
+    assert_eq!(
+        pinned,
+        Some(bob_identity_public),
+        "the home pinned bob@game so a later Add verifies against it"
+    );
+}
+
+// spec: server-federation/cross-server-join-without-a-direct-device-connection
+#[tokio::test]
 async fn the_owning_peer_claims_and_returns_a_key_package_over_the_link() {
     // D13: the home relays a KeyPackage fetch; the owning peer claims one of its
     // own user's KeyPackages and sends it back over the link. A request for a

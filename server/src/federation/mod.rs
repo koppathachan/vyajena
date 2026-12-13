@@ -238,6 +238,9 @@ async fn handle_link_frame(state: &State, peer_server_id: &str, frame: pb::LinkF
         Some(pb::link_frame::Frame::KeyPackageRequest(request)) => {
             join::on_key_package_request(state, peer_server_id.to_owned(), request).await;
         }
+        Some(pb::link_frame::Frame::KeyPackageResponse(response)) => {
+            state.federation_key_packages.resolve(response);
+        }
         _ => {}
     }
 }

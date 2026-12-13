@@ -486,7 +486,43 @@ impl Keys for KeysService {
             .user_id
             .ok_or_else(|| Status::invalid_argument("user_id is required"))?;
         if user_id.server_id != self.state.config.server_id {
-            return Err(Status::not_found("unknown user"));
+            // server-federation (D13): a `@peer` user. The device only ever talks
+            // to its own server (D4), so the home relays the fetch to the owning
+            // peer over the link, pins the peer's vouched identity key (D5) so the
+            // later Add's leaf verifies against it, and returns what comes back.
+            let response = crate::federation::join::fetch_from_peer(
+                &self.state,
+                user_id.clone(),
+                request.device_ids.clone(),
+            )
+            .await?;
+            let username = user_id.username.clone();
+            let server_id = user_id.server_id.clone();
+            let identity_public_key = response.identity_public_key.clone();
+            let vouched = self
+                .state
+                .store
+                .call(move |conn| {
+                    // The reply came over the link from the server that owns the
+                    // user, so the vouch is accepted (D5).
+                    crate::federation::identities::vouch(
+                        conn,
+                        &username,
+                        &server_id,
+                        &identity_public_key,
+                        SystemTime::now(),
+                    )
+                })
+                .await?;
+            if vouched == crate::federation::identities::Vouched::Conflict {
+                return Err(Status::failed_precondition(
+                    "the peer presented a different identity key for this user",
+                ));
+            }
+            return Ok(Response::new(pb::FetchKeyPackagesResponse {
+                identity_public_key: response.identity_public_key,
+                devices: response.devices,
+            }));
         }
         let mut wanted = Vec::with_capacity(request.device_ids.len());
         for id in &request.device_ids {

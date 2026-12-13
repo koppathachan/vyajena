@@ -123,6 +123,7 @@ pub struct State {
     /// server-federation: live federation links, keyed by peer `server_id`. The
     /// F1 ordering layer pushes `ForwardFromHome`/`ForwardToHome` frames through it.
     pub federation_links: crate::federation::registry::FederationLinks,
+    pub federation_key_packages: crate::federation::join::PendingKeyPackages,
 }
 
 /// A started server: keys loaded, database open, port bound.
@@ -206,6 +207,7 @@ impl Server {
                 readd_asks: Arc::new(ReaddAsks::default()),
                 blobs,
                 federation_links: crate::federation::registry::FederationLinks::new(),
+                federation_key_packages: crate::federation::join::PendingKeyPackages::new(),
             },
             listener,
             local_addr,
