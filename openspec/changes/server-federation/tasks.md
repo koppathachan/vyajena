@@ -20,9 +20,14 @@ instances on the host). Best run as its own focused build session.
   (`src/federation/`) refuses a peer whose SPKI no `[[federation_link]]` pins
   (PERMISSION_DENIED), including one presenting no client certificate. Store = config
   (host access is the create/revoke authority, as for `[review]`).
-- [ ] 2.2 One bidi link, linker dials the peer relay's public port; reconnect/keepalive;
-  no new relay/inbound port. (Partial: accept side + heartbeat done; the dial-out side
-  and its reconnect/keepalive + one-link dedup (tie-break) are the remaining piece.)
+- [x] 2.2 One bidi link, linker dials the peer relay's public port; reconnect/keepalive;
+  no new relay/inbound port. Dial-out (`src/federation/dial.rs`): pinned mutual-TLS
+  channel presenting this server's cert, opens `Link`, sends/negotiates `LinkHello`,
+  then heartbeat keepalive with reconnect backoff; one reconnecting task per configured
+  link, aborted at shutdown. One-link control = the per-link `dial` config flag (an
+  operator sets `dial = false` on one side so only the other dials; both send over the
+  one link). An automatic post-hello tie-break (dedup without the flag) is a future
+  nicety, not required for a correct single link.
 - [x] 2.3 Config: FederationLinks in `runtime/config.rs` (`[[federation_link]]`:
   peer relay, base64url TLS pin, scope; host access is the authority). Shared rules
   in `protocol::server_federation` (link token + pin match, home-server role,

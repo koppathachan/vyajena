@@ -13,7 +13,9 @@
 //! ordering/forwarding over an established link are built separately; this module
 //! establishes and authenticates the link.
 
-use protocol::server_federation::{FederationLink, LinkError, negotiate_link};
+pub mod dial;
+
+use protocol::server_federation::{LinkError, negotiate_link};
 use protocol::wire_transport::SUPPORTED_PROTOCOL_VERSIONS;
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
@@ -21,6 +23,7 @@ use tonic::{Request, Response, Status, Streaming};
 
 use crate::pb;
 use crate::pb::federation_server::{Federation, FederationServer};
+use crate::runtime::config::ConfiguredLink;
 use crate::runtime::{State, TlsConnectInfo};
 
 /// Frames buffered towards the peer before the link waits for it.
@@ -28,12 +31,15 @@ const OUTGOING_BUFFER: usize = 64;
 
 /// The configured link, if any, that pins the peer presenting `peer_spki`
 /// (server-federation: Unpinned peer refused). `None` means no link pins it, so
-/// the peer is refused (D1).
+/// the peer is refused (D1). The accept side pins a peer regardless of whether
+/// this server also dials it (the `dial` flag is only about who opens the link).
 pub fn link_for_peer_spki<'a>(
-    links: &'a [FederationLink],
+    links: &'a [ConfiguredLink],
     peer_spki: &[u8],
-) -> Option<&'a FederationLink> {
-    links.iter().find(|link| link.pins(peer_spki))
+) -> Option<&'a ConfiguredLink> {
+    links
+        .iter()
+        .find(|configured| configured.link.pins(peer_spki))
 }
 
 /// The gRPC service.

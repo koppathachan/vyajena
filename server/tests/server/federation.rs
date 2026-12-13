@@ -4,6 +4,7 @@
 //! `server_id` clash closes the link (change `server-federation`).
 
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use base64::Engine as _;
 use hyper_util::rt::TokioIo;
@@ -95,6 +96,62 @@ fn heartbeat() -> pb::LinkFrame {
     pb::LinkFrame {
         frame: Some(pb::link_frame::Frame::Heartbeat(pb::LinkHeartbeat {})),
     }
+}
+
+// spec: server-federation/one-bidirectional-link-reusing-existing-relays
+#[tokio::test]
+async fn the_server_dials_a_pinned_peer_and_negotiates() {
+    // The acceptor (server_id "chat") pins the dialing peer and does not dial back
+    // (dial = false), so there is exactly one link; the dialer plays peer "game".
+    let dialer = peer_identity();
+    let config = format!("{}dial = false\n", link_config(&dialer.pin));
+    let acceptor = TestServer::start_with_blobs_and_config(Blobs::Off, &config).await;
+
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let addr = acceptor.addr.to_string();
+    let cert = dialer.cert.clone();
+    let key = dialer.key.clone_key();
+    let pin = acceptor.pin;
+    let handle = tokio::spawn(async move {
+        server::federation::dial::dial_and_run(&addr, pin, cert, key, "game", Some(tx)).await
+    });
+
+    let version = tokio::time::timeout(Duration::from_secs(5), rx)
+        .await
+        .check("dial handshake timed out")
+        .check("link established");
+    assert!(
+        protocol::wire_transport::SUPPORTED_PROTOCOL_VERSIONS.contains(&version),
+        "negotiated a supported version, got {version}"
+    );
+    handle.abort();
+}
+
+// spec: server-federation/admin-to-admin-federation-link
+#[tokio::test]
+async fn the_server_refuses_to_dial_a_peer_with_the_wrong_pin() {
+    // The acceptor pins the dialer, but the dialer pins the wrong server key, so
+    // the mutual-TLS handshake fails and no link is established.
+    let dialer = peer_identity();
+    let config = format!("{}dial = false\n", link_config(&dialer.pin));
+    let acceptor = TestServer::start_with_blobs_and_config(Blobs::Off, &config).await;
+
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let addr = acceptor.addr.to_string();
+    let cert = dialer.cert.clone();
+    let key = dialer.key.clone_key();
+    let wrong_pin = [0xFFu8; 32];
+    let handle = tokio::spawn(async move {
+        server::federation::dial::dial_and_run(&addr, wrong_pin, cert, key, "game", Some(tx)).await
+    });
+
+    // The handshake never completes, so the established signal never fires.
+    let established = tokio::time::timeout(Duration::from_secs(2), rx).await;
+    assert!(
+        established.is_err() || established.is_ok_and(|r| r.is_err()),
+        "a wrong peer pin must not establish a link"
+    );
+    handle.abort();
 }
 
 // spec: server-federation/one-bidirectional-link-reusing-existing-relays

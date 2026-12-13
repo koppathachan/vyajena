@@ -40,6 +40,13 @@
 //!                                        #   same value a client pins).
 //! scope = "games"                        # optional operator label; empty is
 //!                                        #   unrestricted.
+//! dial = true                            # optional, default true: whether this
+//!                                        #   server dials the peer. The two
+//!                                        #   servers keep ONE link (D2); set
+//!                                        #   dial = false on exactly one side so
+//!                                        #   only the other dials and this side
+//!                                        #   only accepts. Both still send over
+//!                                        #   the one link once it is up.
 //!
 //! [review]                               # optional: ONLY on the store reviewers'
 //! reusable_admin_invite = true           #   server. One admin invite that never
@@ -136,7 +143,21 @@ pub struct Config {
     /// operator with host access, the authority to add or remove a link (as for
     /// `[recovery]`/`[review]`); an absent `[[federation_link]]` means this server
     /// federates with no peer.
-    pub federation_links: Vec<protocol::server_federation::FederationLink>,
+    pub federation_links: Vec<ConfiguredLink>,
+}
+
+/// One `[[federation_link]]` entry: the shared [`protocol::server_federation::FederationLink`]
+/// token (peer relay, TLS pin, scope) plus this server's local operational choice
+/// of whether to dial the peer. The token mirrors the client invite and is the
+/// same on both sides; `dial` is local and is how an operator keeps the pair to
+/// one link (D2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfiguredLink {
+    /// The shared federation-link token.
+    pub link: protocol::server_federation::FederationLink,
+    /// Whether this server dials the peer (default `true`). Set `false` on one
+    /// side so only the other dials; both still send over the one link.
+    pub dial: bool,
 }
 
 /// The optional app-version advisories (change `update-nudge`). Each is an
@@ -327,6 +348,8 @@ pub mod field {
     pub const FEDERATION_LINK_PEER_TLS_SPKI_SHA256: &str = "federation_link.peer_tls_spki_sha256";
     /// `federation_link.scope`
     pub const FEDERATION_LINK_SCOPE: &str = "federation_link.scope";
+    /// `federation_link.dial`
+    pub const FEDERATION_LINK_DIAL: &str = "federation_link.dial";
 
     pub(super) const ALL: &[&str] = &[
         SERVER_ID,
@@ -744,9 +767,7 @@ fn app(table: &toml::Table) -> Result<App, ConfigError> {
 /// padding, the same value a client pins), and an optional `scope` label. An
 /// absent array means this server federates with no peer. Host access is the
 /// authority to add or remove a link (D1).
-fn federation_links(
-    table: &toml::Table,
-) -> Result<Vec<protocol::server_federation::FederationLink>, ConfigError> {
+fn federation_links(table: &toml::Table) -> Result<Vec<ConfiguredLink>, ConfigError> {
     use base64::Engine as _;
     use protocol::server_federation::{FederationLink, TLS_SPKI_SHA256_LEN};
 
@@ -762,7 +783,12 @@ fn federation_links(
             ),
         });
     };
-    const KNOWN: &[&str] = &["peer_relay_address", "peer_tls_spki_sha256", "scope"];
+    const KNOWN: &[&str] = &[
+        "peer_relay_address",
+        "peer_tls_spki_sha256",
+        "scope",
+        "dial",
+    ];
     let mut links = Vec::with_capacity(entries.len());
     for entry in entries {
         let toml::Value::Table(sub) = entry else {
@@ -817,10 +843,24 @@ fn federation_links(
             }
         };
 
-        links.push(FederationLink {
-            peer_relay_address,
-            peer_tls_spki_sha256,
-            scope,
+        let dial = match sub.get("dial") {
+            None => true,
+            Some(toml::Value::Boolean(value)) => *value,
+            Some(other) => {
+                return Err(ConfigError::Invalid {
+                    field: field::FEDERATION_LINK_DIAL,
+                    reason: format!("must be true or false, found {}", other.type_str()),
+                });
+            }
+        };
+
+        links.push(ConfiguredLink {
+            link: FederationLink {
+                peer_relay_address,
+                peer_tls_spki_sha256,
+                scope,
+            },
+            dial,
         });
     }
     Ok(links)

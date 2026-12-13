@@ -239,6 +239,10 @@ impl Server {
         );
         let mut background = crate::messaging::background(&self.state);
         background.extend(crate::blobs::background(&self.state));
+        // server-federation: the dial-out side of each federated link (D2). One
+        // reconnecting task per `[[federation_link]]` whose `dial` is true;
+        // aborted at shutdown with the rest.
+        background.extend(crate::federation::dial::spawn_dialers(&self.state));
         let hub = self.state.hub.clone();
         let shutdown = async move {
             shutdown.await;

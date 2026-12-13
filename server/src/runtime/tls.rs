@@ -59,9 +59,7 @@ pub enum TlsError {
 /// read its SPKI ([`TlsConnectInfo::peer_client_spki_sha256`]) and later match it
 /// against a configured FederationLink pin in the `Federation` service.
 pub fn server_config(keys: &ServerKeys) -> Result<ServerConfig, TlsError> {
-    let params = rcgen::CertificateParams::new(vec![CERT_SUBJECT.to_owned()])?;
-    let cert = params.self_signed(keys.tls_key())?;
-    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(keys.tls_key().serialize_der()));
+    let (cert, key) = self_signed_cert(keys)?;
 
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let verifier = Arc::new(FederationClientCertVerifier {
@@ -70,10 +68,28 @@ pub fn server_config(keys: &ServerKeys) -> Result<ServerConfig, TlsError> {
     let mut config = ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_client_cert_verifier(verifier)
-        .with_single_cert(vec![cert.der().clone()], key)?;
+        .with_single_cert(vec![cert], key)?;
     config.alpn_protocols = vec![b"h2".to_vec()];
     Ok(config)
 }
+
+/// The server's self-signed certificate and TLS private key, rebuilt from
+/// `keys` (clients and peers pin only the SPKI, so rebuilding changes nothing).
+/// Used both for the listener and, in federation dial-out, as the client
+/// certificate this server presents to a peer (server-federation: Admin-to-admin
+/// federation link).
+pub(crate) fn self_signed_cert(
+    keys: &ServerKeys,
+) -> Result<(CertificateDer<'static>, PrivateKeyDer<'static>), TlsError> {
+    let params = rcgen::CertificateParams::new(vec![CERT_SUBJECT.to_owned()])?;
+    let cert = params.self_signed(keys.tls_key())?;
+    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(keys.tls_key().serialize_der()));
+    Ok((cert.der().clone(), key))
+}
+
+/// The subject name used in the self-signed certificate, for the dial-out
+/// client's (ignored) server-name field.
+pub(crate) const SERVER_CERT_SUBJECT: &str = CERT_SUBJECT;
 
 /// server-federation: Admin-to-admin federation link. A client-certificate
 /// verifier that OFFERS but does not REQUIRE a client certificate, so ordinary

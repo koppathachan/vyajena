@@ -458,11 +458,24 @@ fn a_federation_link_is_read_with_its_relay_pin_and_scope() {
     ));
     let config = parse(&text).expect("valid config with a federation link");
     assert_eq!(config.federation_links.len(), 1);
-    let link = &config.federation_links[0];
-    assert_eq!(link.peer_relay_address, "peer.example:443");
-    assert_eq!(link.peer_tls_spki_sha256, [0xABu8; 32]);
-    assert_eq!(link.scope, "games");
-    assert_eq!(link.problem(), None);
+    let configured = &config.federation_links[0];
+    assert_eq!(configured.link.peer_relay_address, "peer.example:443");
+    assert_eq!(configured.link.peer_tls_spki_sha256, [0xABu8; 32]);
+    assert_eq!(configured.link.scope, "games");
+    assert_eq!(configured.link.problem(), None);
+    // `dial` defaults to true when absent.
+    assert!(configured.dial);
+}
+
+// spec: server-federation/one-bidirectional-link-reusing-existing-relays
+#[test]
+fn a_federation_link_dial_flag_is_read() {
+    let text = with_federation_link(&format!(
+        "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{}\"\ndial = false",
+        pin_b64(0xAB)
+    ));
+    let config = parse(&text).expect("valid config with dial = false");
+    assert!(!config.federation_links[0].dial);
 }
 
 // spec: server-federation/admin-to-admin-federation-link
@@ -477,10 +490,16 @@ fn several_federation_links_are_all_read() {
     );
     let config = parse(&text).expect("valid config with two federation links");
     assert_eq!(config.federation_links.len(), 2);
-    assert_eq!(config.federation_links[0].peer_tls_spki_sha256, [1u8; 32]);
-    assert_eq!(config.federation_links[1].peer_tls_spki_sha256, [2u8; 32]);
+    assert_eq!(
+        config.federation_links[0].link.peer_tls_spki_sha256,
+        [1u8; 32]
+    );
+    assert_eq!(
+        config.federation_links[1].link.peer_tls_spki_sha256,
+        [2u8; 32]
+    );
     // scope defaults to unrestricted (empty) when absent.
-    assert!(config.federation_links[0].scope.is_empty());
+    assert!(config.federation_links[0].link.scope.is_empty());
 }
 
 // spec: server-federation/admin-to-admin-federation-link
