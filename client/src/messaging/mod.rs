@@ -168,6 +168,9 @@ pub enum Decoded {
     },
     /// `Profile`: the sender's own profile.
     Profile(ProfileRow),
+    /// A La Pipopipette game action (change `la-pipopipette`): start, join,
+    /// move or resign, carrying the `game_id`. The acting player is the sender.
+    GameEvent(crate::games::content::DecodedGameEvent),
     /// A body this version does not know (the oneof decodes as unset), or
     /// bytes that do not decode at all: shown as "needs a newer app
     /// version", never an error (message-content: Inner content format).
@@ -219,6 +222,10 @@ pub fn decode(content: &[u8]) -> DecodedContent {
         Some(Body::Delete(delete)) => {
             decode_delete(delete).map_or(Decoded::Unsupported, Decoded::Delete)
         }
+        // la-pipopipette: a game action. A malformed one (bad id, no action, a
+        // move with no valid edge) shows the unknown-body placeholder.
+        Some(Body::GameEvent(event)) => crate::games::content::decode_game_event(event)
+            .map_or(Decoded::Unsupported, Decoded::GameEvent),
         None => Decoded::Unsupported,
     };
     DecodedContent {
@@ -341,6 +348,19 @@ pub fn encode_delete(delete: &DeleteContent, sent_at: SystemTime) -> Result<Vec<
             }),
             target_msg_id: delete.target_msg_id.to_vec(),
         }),
+        sent_at,
+    )
+}
+
+/// A `GameEvent` body (change `la-pipopipette`): one game action wrapped in a
+/// `Content`. A board is a few hundred bytes, well under the content cap, but
+/// the cap is still checked so an absurd board never slips past.
+pub fn encode_game(
+    event: &crate::games::content::DecodedGameEvent,
+    sent_at: SystemTime,
+) -> Result<Vec<u8>, ContentError> {
+    encode(
+        Body::GameEvent(crate::games::content::encode_game_event(event)),
         sent_at,
     )
 }
@@ -678,7 +698,10 @@ pub(crate) fn delete_target(content: &[u8]) -> Option<pb::DeleteTarget> {
 pub(crate) fn is_silent_content(content: &[u8]) -> bool {
     matches!(
         decode(content).body,
-        Decoded::Profile(_) | Decoded::GroupSettings { .. } | Decoded::Delete(_)
+        Decoded::Profile(_)
+            | Decoded::GroupSettings { .. }
+            | Decoded::Delete(_)
+            | Decoded::GameEvent(_)
     )
 }
 
@@ -746,6 +769,19 @@ fn chat_parts(store: &Store, body: Decoded) -> Option<(MessageBody, Vec<Mention>
         // reveal; an applied delete is rendered from the target row's `deleted`
         // flag instead (see `to_message`).
         Decoded::Delete(_) => Some((MessageBody::Deleted { by_admin: false }, Vec::new(), None)),
+        // la-pipopipette: a game surfaces as one card anchored at its `GameStart`
+        // message; join/move/resign events update that card from the game store
+        // rather than adding tiles, so they render no message of their own.
+        Decoded::GameEvent(ev) => match ev.action {
+            crate::games::content::GameAction::Start { .. } => Some((
+                MessageBody::Game {
+                    game_id: ev.game_id,
+                },
+                Vec::new(),
+                None,
+            )),
+            _ => None,
+        },
         Decoded::Unsupported => Some((MessageBody::Unsupported, Vec::new(), None)),
         Decoded::Profile(_) | Decoded::GroupSettings { .. } => None,
     }
@@ -893,6 +929,15 @@ pub(crate) enum Received {
     },
     /// The admin renamed a named group; the chat list shows the new name.
     ChatRenamed,
+    /// A La Pipopipette game's board moved (a join, move or resign was applied):
+    /// the chat view re-reads the board for `game_id` (change `la-pipopipette`).
+    /// A `GameStart` instead surfaces as a [`Received::Message`] card anchor.
+    GameUpdated {
+        /// The chat the game is in.
+        chat: crate::events::ChatId,
+        /// The game whose board changed.
+        game_id: [u8; crate::games::content::GAME_ID_LEN],
+    },
     /// Stored but nothing for the UI: a redelivery, `GroupSettings` from a
     /// non-admin device (which clients ignore), or a profile or group name
     /// equal to the stored one (a re-send after an add, qa-fixes D2).
@@ -1074,6 +1119,27 @@ pub(crate) fn receive_application(
                     None => Received::Nothing,
                 },
                 None => Received::Nothing,
+            }
+        }
+        Decoded::GameEvent(ev) => {
+            // la-pipopipette: a game is its encrypted event log. Record this
+            // event for the (chat, game_id) fold; the board is derived, never
+            // stored. A GameStart shows as a card anchor in the chat; join, move
+            // and resign update that card via the game store and a reload.
+            store.record_game_event(chat, seq, &sender_text, &ev)?;
+            if matches!(ev.action, crate::games::content::GameAction::Start { .. }) {
+                match store.message(id)? {
+                    Some(stored) => match to_message(store, &stored, own_user) {
+                        Some(message) => Received::Message(message),
+                        None => Received::Nothing,
+                    },
+                    None => Received::Nothing,
+                }
+            } else {
+                Received::GameUpdated {
+                    chat: crate::events::ChatId(chat),
+                    game_id: ev.game_id,
+                }
             }
         }
         Decoded::Profile(profile) => {

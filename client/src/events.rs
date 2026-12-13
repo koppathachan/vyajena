@@ -184,6 +184,14 @@ pub enum MessageBody {
         /// group, so the tombstone reads "by the admin".
         by_admin: bool,
     },
+    /// A La Pipopipette game, shown as a board card that the chat view fills
+    /// from the game store and updates as moves stream in (change
+    /// `la-pipopipette`). The anchor is the `GameStart` message; join, move and
+    /// resign events update the same card rather than adding tiles.
+    Game {
+        /// The 16-byte game id, the handle the UI reads the board with.
+        game_id: [u8; 16],
+    },
     /// A body this version does not know: shown as "needs a newer app
     /// version" (message-content: Inner content format).
     Unsupported,
@@ -554,6 +562,16 @@ pub enum Event {
     /// mute/unmute took effect. The UI re-reads [`crate::Client::mute_prefs`]
     /// and the chats' `muted` flags.
     MutePrefsChanged,
+    /// A La Pipopipette game changed in a chat (change `la-pipopipette`): a
+    /// start, join, move or resign was applied, so the chat view re-reads the
+    /// board for `game_id` from the game store. The game events ride the normal
+    /// message/stream path; this is the signal that the derived board moved.
+    GameChanged {
+        /// The chat the game is in.
+        chat: ChatId,
+        /// The game whose board changed.
+        game_id: [u8; 16],
+    },
     /// A manual presence flag changed (manual-presence: change `manual-presence`).
     /// `user` is `None` when this device's own flag changed (the user toggled it),
     /// and `Some(user)` when a `PresenceUpdate` for that peer was applied. The UI

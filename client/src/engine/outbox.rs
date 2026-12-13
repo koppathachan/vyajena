@@ -58,6 +58,9 @@ impl Engine {
                 about: profile.about,
             }),
             Received::ChatRenamed => self.emit(Event::ChatsChanged),
+            Received::GameUpdated { chat, game_id } => {
+                self.emit(Event::GameChanged { chat, game_id })
+            }
             Received::Unreadable {
                 sender,
                 accepted_at,
@@ -422,6 +425,24 @@ impl Engine {
                     && self.store().set_named_name(&group_id, &name)?
                 {
                     self.emit(Event::ChatsChanged);
+                }
+            }
+            Decoded::GameEvent(ev) => {
+                // la-pipopipette: this device's own accepted game event folds in
+                // locally too, at the server_seq the server assigned it, so the
+                // sender's board matches every peer's. The GameStart tile shows
+                // from the message list; join/move/resign refresh the open card.
+                if let Some(seq) = stored.server_seq {
+                    self.store().record_game_event(
+                        stored.chat,
+                        seq,
+                        &self.user().to_string(),
+                        &ev,
+                    )?;
+                    self.emit(Event::GameChanged {
+                        chat: crate::events::ChatId(stored.chat),
+                        game_id: ev.game_id,
+                    });
                 }
             }
             _ => {}

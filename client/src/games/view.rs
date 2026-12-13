@@ -1,0 +1,107 @@
+//! la-pipopipette: the game state a UI sees (change `la-pipopipette`). A plain,
+//! protobuf-free view the bridge wraps unchanged, built from the engine's
+//! derived board. The board itself is authority; this is a read model.
+
+use crate::events::UserId;
+use crate::games::engine::{Edge, Game, GameResult};
+
+/// One player's box count.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameScore {
+    /// The player.
+    pub user: UserId,
+    /// How many boxes they own.
+    pub boxes: u32,
+}
+
+/// The outcome of a finished game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GameOutcome {
+    /// One player had the most boxes.
+    Winner(UserId),
+    /// Two or more players shared the top box count.
+    Tie(Vec<UserId>),
+    /// The game ended before a move was played (cancelled).
+    NoContest,
+}
+
+impl From<GameResult> for GameOutcome {
+    fn from(result: GameResult) -> Self {
+        match result {
+            GameResult::Winner(user) => GameOutcome::Winner(user),
+            GameResult::Tie(users) => GameOutcome::Tie(users),
+            GameResult::NoContest => GameOutcome::NoContest,
+        }
+    }
+}
+
+/// The full state of one game as the UI renders it: the board, the roster and
+/// scores, whose turn it is, whether this user is a player and may move now, and
+/// the result once finished (la-pipopipette: Non-player members may spectate —
+/// `you_are_player` is false for a spectator and `your_turn` is never true).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameView {
+    /// The 16-byte game id.
+    pub game_id: [u8; 16],
+    /// Boxes vertically.
+    pub box_rows: u32,
+    /// Boxes horizontally.
+    pub box_cols: u32,
+    /// The resolved turn order.
+    pub players: Vec<UserId>,
+    /// Every drawn edge.
+    pub drawn: Vec<Edge>,
+    /// Every claimed box: `(row, col, owner)`.
+    pub boxes: Vec<(u32, u32, UserId)>,
+    /// Players who resigned or dropped out.
+    pub resigned: Vec<UserId>,
+    /// Each player's box count, in turn order.
+    pub scores: Vec<GameScore>,
+    /// Whose turn it is; `None` when finished or not yet active.
+    pub player_on_turn: Option<UserId>,
+    /// Whether this user is one of the players (false for a spectator).
+    pub you_are_player: bool,
+    /// Whether it is this user's turn to move now.
+    pub your_turn: bool,
+    /// Whether the roster is full and play has begun.
+    pub active: bool,
+    /// Whether the game is over.
+    pub finished: bool,
+    /// The result, once finished.
+    pub outcome: Option<GameOutcome>,
+    /// The legal moves for the player on turn (the seam for a future AI, and the
+    /// set a board widget may hint); empty when not active or finished.
+    pub legal_moves: Vec<Edge>,
+}
+
+impl GameView {
+    /// Builds the view of `game` for the viewing user `you`.
+    pub fn from_game(game_id: [u8; 16], game: &Game, you: &UserId) -> Self {
+        let view = game.view();
+        let player_on_turn = game.player_on_turn();
+        let you_are_player = view.players.iter().any(|p| p == you);
+        let your_turn = player_on_turn.as_ref().is_some_and(|p| p == you);
+        let scores = game
+            .scores()
+            .into_iter()
+            .map(|(user, boxes)| GameScore { user, boxes })
+            .collect();
+        GameView {
+            game_id,
+            box_rows: view.box_rows,
+            box_cols: view.box_cols,
+            players: view.players,
+            drawn: view.drawn,
+            boxes: view.boxes,
+            resigned: view.resigned,
+            scores,
+            player_on_turn,
+            you_are_player,
+            your_turn,
+            active: game.is_active(),
+            finished: view.finished,
+            outcome: game.result().map(GameOutcome::from),
+            legal_moves: game.legal_moves(),
+        }
+    }
+}

@@ -32,6 +32,7 @@ mod client;
 pub mod clock;
 mod engine;
 mod events;
+pub mod games;
 pub mod identity;
 pub mod keys;
 pub mod keystore;

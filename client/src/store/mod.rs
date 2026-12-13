@@ -36,6 +36,7 @@ mod blocked;
 mod content_state;
 mod device_state;
 mod dms;
+mod games;
 mod identity_keys;
 mod media;
 mod messages;
