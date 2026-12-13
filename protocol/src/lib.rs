@@ -16,6 +16,7 @@ pub mod audio;
 pub mod blob_store;
 pub mod device_history_sync;
 pub mod device_identity;
+pub mod games;
 pub mod group_membership;
 pub mod group_roster;
 pub mod invite_verified_identity;

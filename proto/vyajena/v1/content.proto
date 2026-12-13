@@ -30,6 +30,11 @@ message Content {
     // message-content: Video messages (change `video-messages`). Field 8 is the
     // one video takes; `audio-calls` takes the next free number after it.
     Video video = 8;
+    // la-pipopipette: Game events (change `la-pipopipette`). Field 9 is reserved
+    // for the pending `audio-calls` `CallSignal`; this body takes the next free
+    // number, 10, so no two bodies collide (message-content: Inner content
+    // format coordinates the oneof field numbers across pending changes).
+    GameEvent game_event = 10;
   }
 }
 
@@ -159,6 +164,132 @@ message Video {
   // The mentions in `caption`, under the same rules as `Text.mentions`
   // (message-content: Video caption and mentions).
   repeated Mention caption_mentions = 9;
+}
+
+// la-pipopipette: A game action travels as one encrypted content body (change
+// `la-pipopipette`). One end-to-end-encrypted action in a La Pipopipette (Dots
+// and Boxes) game: start, join, move or resign. A game is identified by a
+// 16-byte client-generated `game_id` (`protocol::games::GAME_ID_LEN`) and is the
+// ordered list of its `GameEvent` messages; the board, turn and result are the
+// deterministic fold of that log in `server_seq` order. The server routes a
+// `GameEvent` as opaque content and holds no game state or logic. A client that
+// predates this body decodes it as unset and shows the "needs a newer app
+// version" placeholder. Only the Rust core reads it; the server never sees it.
+// The event's player is the sending device's user; a move names no player.
+message GameEvent {
+  // The game this action belongs to: 16 random bytes, unique per game.
+  bytes game_id = 1;
+  // Which game; `GAME_KIND_DOTS_AND_BOXES` for now.
+  GameKind kind = 2;
+  oneof event {
+    // The first valid `GameStart` for a `game_id` defines the board and roster.
+    GameStart start = 3;
+    // The sender's user confirms it is playing, or claims an open seat.
+    GameJoin join = 4;
+    // The player on turn draws one edge.
+    GameMove move = 5;
+    // The sender's user forfeits the game.
+    GameResign resign = 6;
+  }
+}
+
+// la-pipopipette: The game kind inside a `GameEvent` (change `la-pipopipette`).
+enum GameKind {
+  GAME_KIND_UNSPECIFIED = 0;
+  GAME_KIND_DOTS_AND_BOXES = 1;
+}
+
+// la-pipopipette: Start a game (change `la-pipopipette`). Carries the board size
+// and the roster. The box grid is bounded by `protocol::games`
+// (`MIN_BOX_ROWS/COLS` .. `MAX_BOX_ROWS/COLS`); the dot grid is
+// `(box_rows+1) x (box_cols+1)`. The roster is named invitees in turn order
+// (the starter first) and/or a count of open seats any conversation member may
+// claim; the total player count is `2 ..= protocol::games::MAX_PLAYERS`. A
+// receiving client ignores a start outside these bounds and creates no game.
+message GameStart {
+  // Boxes vertically.
+  uint32 box_rows = 1;
+  // Boxes horizontally.
+  uint32 box_cols = 2;
+  // Named invited players in turn order, the starter first; may be empty when
+  // the game is filled only by open seats.
+  repeated UserId players = 3;
+  // Seats any conversation member may claim via `GameJoin` (0 = none).
+  uint32 open_seats = 4;
+}
+
+// la-pipopipette: Join a game (change `la-pipopipette`). The sender's user
+// confirms it is playing `game_id`: a named invitee accepting, or any member
+// claiming an open seat first-come. A join for a full roster is ignored.
+message GameJoin {}
+
+// la-pipopipette: Resign a game (change `la-pipopipette`). The sender's user
+// forfeits `game_id`; its turns are skipped thereafter. A game with fewer than
+// two active players ends.
+message GameResign {}
+
+// la-pipopipette: Make a move (change `la-pipopipette`). The player on turn
+// draws one undrawn, in-bounds edge. `move_number` is the game's next expected
+// number (monotonic per game), for ordering and idempotence. Besides the single
+// `claimed_edge`, every move carries the full board `snapshot` after the move so
+// a device that lacks the prior log can rebuild and continue from one move alone
+// (la-pipopipette: Late and re-added devices reconstruct from a snapshot). A
+// device that holds the prior events validates the delta against its own replay
+// and may ignore the snapshot.
+message GameMove {
+  // The game's next expected move number, monotonic from 0.
+  uint32 move_number = 1;
+  // The single edge this move claims.
+  DotsAndBoxesEdge claimed_edge = 2;
+  // The full board state after the move (reconstruction and display aid, never
+  // an authority: a device with the log trusts its own validated replay).
+  GameState snapshot = 3;
+}
+
+// la-pipopipette: A self-contained board snapshot (change `la-pipopipette`).
+// Tiny and fully public, it lets a late or re-added device rebuild a game from a
+// single `GameMove` without the `GameStart` or any earlier event.
+message GameState {
+  // Boxes vertically.
+  uint32 box_rows = 1;
+  // Boxes horizontally.
+  uint32 box_cols = 2;
+  // The resolved turn order (echoes the resolved roster).
+  repeated UserId players = 3;
+  // Every claimed edge.
+  repeated DotsAndBoxesEdge drawn = 4;
+  // Every claimed box and its owner.
+  repeated BoxOwner boxes = 5;
+  // Players who have resigned or dropped out.
+  repeated UserId resigned = 6;
+  // Whose turn it is; unset when the game is finished.
+  UserId player_on_turn = 7;
+  // Whether the game is over.
+  bool finished = 8;
+}
+
+// la-pipopipette: A claimed box and its owner (change `la-pipopipette`). `row`
+// and `col` index the box, each bounded by the board.
+message BoxOwner {
+  uint32 row = 1;
+  uint32 col = 2;
+  UserId owner = 3;
+}
+
+// la-pipopipette: One edge of the dots grid (change `la-pipopipette`). An edge
+// is a horizontal or vertical segment between two adjacent dots, named by its
+// orientation and the (row, col) of its top-left dot, bounded by the board.
+message DotsAndBoxesEdge {
+  enum Orientation {
+    ORIENTATION_UNSPECIFIED = 0;
+    ORIENTATION_HORIZONTAL = 1;
+    ORIENTATION_VERTICAL = 2;
+  }
+  Orientation orientation = 1;
+  // The dot row of the edge's top/left endpoint.
+  uint32 row = 2;
+  // The dot column of the edge's top/left endpoint.
+  uint32 col = 3;
 }
 
 // message-content: Reply quote describes the original's kind (change

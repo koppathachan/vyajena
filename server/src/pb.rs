@@ -2265,7 +2265,7 @@ pub struct Content {
     /// The sender's clock when the user sent the message.
     #[prost(message, optional, tag = "1")]
     pub sent_at: ::core::option::Option<::prost_types::Timestamp>,
-    #[prost(oneof = "content::Body", tags = "2, 3, 4, 5, 6, 7, 8")]
+    #[prost(oneof = "content::Body", tags = "2, 3, 4, 5, 6, 7, 8, 10")]
     pub body: ::core::option::Option<content::Body>,
 }
 /// Nested message and enum types in `Content`.
@@ -2291,6 +2291,12 @@ pub mod content {
         /// one video takes; `audio-calls` takes the next free number after it.
         #[prost(message, tag = "8")]
         Video(super::Video),
+        /// la-pipopipette: Game events (change `la-pipopipette`). Field 9 is reserved
+        /// for the pending `audio-calls` `CallSignal`; this body takes the next free
+        /// number, 10, so no two bodies collide (message-content: Inner content
+        /// format coordinates the oneof field numbers across pending changes).
+        #[prost(message, tag = "10")]
+        GameEvent(super::GameEvent),
     }
 }
 /// message-deletion: Who may delete; Tombstone, not erasure. A superseding
@@ -2445,6 +2451,196 @@ pub struct Video {
     /// (message-content: Video caption and mentions).
     #[prost(message, repeated, tag = "9")]
     pub caption_mentions: ::prost::alloc::vec::Vec<Mention>,
+}
+/// la-pipopipette: A game action travels as one encrypted content body (change
+/// `la-pipopipette`). One end-to-end-encrypted action in a La Pipopipette (Dots
+/// and Boxes) game: start, join, move or resign. A game is identified by a
+/// 16-byte client-generated `game_id` (`protocol::games::GAME_ID_LEN`) and is the
+/// ordered list of its `GameEvent` messages; the board, turn and result are the
+/// deterministic fold of that log in `server_seq` order. The server routes a
+/// `GameEvent` as opaque content and holds no game state or logic. A client that
+/// predates this body decodes it as unset and shows the "needs a newer app
+/// version" placeholder. Only the Rust core reads it; the server never sees it.
+/// The event's player is the sending device's user; a move names no player.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GameEvent {
+    /// The game this action belongs to: 16 random bytes, unique per game.
+    #[prost(bytes = "vec", tag = "1")]
+    pub game_id: ::prost::alloc::vec::Vec<u8>,
+    /// Which game; `GAME_KIND_DOTS_AND_BOXES` for now.
+    #[prost(enumeration = "GameKind", tag = "2")]
+    pub kind: i32,
+    #[prost(oneof = "game_event::Event", tags = "3, 4, 5, 6")]
+    pub event: ::core::option::Option<game_event::Event>,
+}
+/// Nested message and enum types in `GameEvent`.
+pub mod game_event {
+    #[derive(Clone, PartialEq, ::prost::Oneof)]
+    pub enum Event {
+        /// The first valid `GameStart` for a `game_id` defines the board and roster.
+        #[prost(message, tag = "3")]
+        Start(super::GameStart),
+        /// The sender's user confirms it is playing, or claims an open seat.
+        #[prost(message, tag = "4")]
+        Join(super::GameJoin),
+        /// The player on turn draws one edge.
+        #[prost(message, tag = "5")]
+        Move(super::GameMove),
+        /// The sender's user forfeits the game.
+        #[prost(message, tag = "6")]
+        Resign(super::GameResign),
+    }
+}
+/// la-pipopipette: Start a game (change `la-pipopipette`). Carries the board size
+/// and the roster. The box grid is bounded by `protocol::games`
+/// (`MIN_BOX_ROWS/COLS` .. `MAX_BOX_ROWS/COLS`); the dot grid is
+/// `(box_rows+1) x (box_cols+1)`. The roster is named invitees in turn order
+/// (the starter first) and/or a count of open seats any conversation member may
+/// claim; the total player count is `2 ..= protocol::games::MAX_PLAYERS`. A
+/// receiving client ignores a start outside these bounds and creates no game.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GameStart {
+    /// Boxes vertically.
+    #[prost(uint32, tag = "1")]
+    pub box_rows: u32,
+    /// Boxes horizontally.
+    #[prost(uint32, tag = "2")]
+    pub box_cols: u32,
+    /// Named invited players in turn order, the starter first; may be empty when
+    /// the game is filled only by open seats.
+    #[prost(message, repeated, tag = "3")]
+    pub players: ::prost::alloc::vec::Vec<UserId>,
+    /// Seats any conversation member may claim via `GameJoin` (0 = none).
+    #[prost(uint32, tag = "4")]
+    pub open_seats: u32,
+}
+/// la-pipopipette: Join a game (change `la-pipopipette`). The sender's user
+/// confirms it is playing `game_id`: a named invitee accepting, or any member
+/// claiming an open seat first-come. A join for a full roster is ignored.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GameJoin {}
+/// la-pipopipette: Resign a game (change `la-pipopipette`). The sender's user
+/// forfeits `game_id`; its turns are skipped thereafter. A game with fewer than
+/// two active players ends.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GameResign {}
+/// la-pipopipette: Make a move (change `la-pipopipette`). The player on turn
+/// draws one undrawn, in-bounds edge. `move_number` is the game's next expected
+/// number (monotonic per game), for ordering and idempotence. Besides the single
+/// `claimed_edge`, every move carries the full board `snapshot` after the move so
+/// a device that lacks the prior log can rebuild and continue from one move alone
+/// (la-pipopipette: Late and re-added devices reconstruct from a snapshot). A
+/// device that holds the prior events validates the delta against its own replay
+/// and may ignore the snapshot.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GameMove {
+    /// The game's next expected move number, monotonic from 0.
+    #[prost(uint32, tag = "1")]
+    pub move_number: u32,
+    /// The single edge this move claims.
+    #[prost(message, optional, tag = "2")]
+    pub claimed_edge: ::core::option::Option<DotsAndBoxesEdge>,
+    /// The full board state after the move (reconstruction and display aid, never
+    /// an authority: a device with the log trusts its own validated replay).
+    #[prost(message, optional, tag = "3")]
+    pub snapshot: ::core::option::Option<GameState>,
+}
+/// la-pipopipette: A self-contained board snapshot (change `la-pipopipette`).
+/// Tiny and fully public, it lets a late or re-added device rebuild a game from a
+/// single `GameMove` without the `GameStart` or any earlier event.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GameState {
+    /// Boxes vertically.
+    #[prost(uint32, tag = "1")]
+    pub box_rows: u32,
+    /// Boxes horizontally.
+    #[prost(uint32, tag = "2")]
+    pub box_cols: u32,
+    /// The resolved turn order (echoes the resolved roster).
+    #[prost(message, repeated, tag = "3")]
+    pub players: ::prost::alloc::vec::Vec<UserId>,
+    /// Every claimed edge.
+    #[prost(message, repeated, tag = "4")]
+    pub drawn: ::prost::alloc::vec::Vec<DotsAndBoxesEdge>,
+    /// Every claimed box and its owner.
+    #[prost(message, repeated, tag = "5")]
+    pub boxes: ::prost::alloc::vec::Vec<BoxOwner>,
+    /// Players who have resigned or dropped out.
+    #[prost(message, repeated, tag = "6")]
+    pub resigned: ::prost::alloc::vec::Vec<UserId>,
+    /// Whose turn it is; unset when the game is finished.
+    #[prost(message, optional, tag = "7")]
+    pub player_on_turn: ::core::option::Option<UserId>,
+    /// Whether the game is over.
+    #[prost(bool, tag = "8")]
+    pub finished: bool,
+}
+/// la-pipopipette: A claimed box and its owner (change `la-pipopipette`). `row`
+/// and `col` index the box, each bounded by the board.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct BoxOwner {
+    #[prost(uint32, tag = "1")]
+    pub row: u32,
+    #[prost(uint32, tag = "2")]
+    pub col: u32,
+    #[prost(message, optional, tag = "3")]
+    pub owner: ::core::option::Option<UserId>,
+}
+/// la-pipopipette: One edge of the dots grid (change `la-pipopipette`). An edge
+/// is a horizontal or vertical segment between two adjacent dots, named by its
+/// orientation and the (row, col) of its top-left dot, bounded by the board.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DotsAndBoxesEdge {
+    #[prost(enumeration = "dots_and_boxes_edge::Orientation", tag = "1")]
+    pub orientation: i32,
+    /// The dot row of the edge's top/left endpoint.
+    #[prost(uint32, tag = "2")]
+    pub row: u32,
+    /// The dot column of the edge's top/left endpoint.
+    #[prost(uint32, tag = "3")]
+    pub col: u32,
+}
+/// Nested message and enum types in `DotsAndBoxesEdge`.
+pub mod dots_and_boxes_edge {
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        PartialEq,
+        Eq,
+        Hash,
+        PartialOrd,
+        Ord,
+        ::prost::Enumeration
+    )]
+    #[repr(i32)]
+    pub enum Orientation {
+        Unspecified = 0,
+        Horizontal = 1,
+        Vertical = 2,
+    }
+    impl Orientation {
+        /// String value of the enum field names used in the ProtoBuf definition.
+        ///
+        /// The values are not transformed in any way and thus are considered stable
+        /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+        pub fn as_str_name(&self) -> &'static str {
+            match self {
+                Self::Unspecified => "ORIENTATION_UNSPECIFIED",
+                Self::Horizontal => "ORIENTATION_HORIZONTAL",
+                Self::Vertical => "ORIENTATION_VERTICAL",
+            }
+        }
+        /// Creates an enum from field names used in the ProtoBuf definition.
+        pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+            match value {
+                "ORIENTATION_UNSPECIFIED" => Some(Self::Unspecified),
+                "ORIENTATION_HORIZONTAL" => Some(Self::Horizontal),
+                "ORIENTATION_VERTICAL" => Some(Self::Vertical),
+                _ => None,
+            }
+        }
+    }
 }
 /// message-content: Text only. UTF-8 text, optional mentions and one optional
 /// reply reference, and nothing else: no attachments, link previews or rich
@@ -2630,6 +2826,33 @@ pub struct SealedBundle {
     /// this request and recipient key so it cannot be replayed or redirected.
     #[prost(bytes = "vec", tag = "3")]
     pub sender_signature: ::prost::alloc::vec::Vec<u8>,
+}
+/// la-pipopipette: The game kind inside a `GameEvent` (change `la-pipopipette`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum GameKind {
+    Unspecified = 0,
+    DotsAndBoxes = 1,
+}
+impl GameKind {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "GAME_KIND_UNSPECIFIED",
+            Self::DotsAndBoxes => "GAME_KIND_DOTS_AND_BOXES",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "GAME_KIND_UNSPECIFIED" => Some(Self::Unspecified),
+            "GAME_KIND_DOTS_AND_BOXES" => Some(Self::DotsAndBoxes),
+            _ => None,
+        }
+    }
 }
 /// message-content: Reply quote describes the original's kind (change
 /// `voice-replies`). What the answered message was, so a receiver that does not

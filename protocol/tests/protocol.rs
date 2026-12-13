@@ -18,6 +18,8 @@ mod device_history_sync;
 mod device_identity;
 #[path = "protocol/dms.rs"]
 mod dms;
+#[path = "protocol/games.rs"]
+mod games;
 #[path = "protocol/group_membership.rs"]
 mod group_membership;
 #[path = "protocol/group_roster.rs"]
