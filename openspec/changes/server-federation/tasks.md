@@ -54,7 +54,7 @@ instances on the host). Best run as its own focused build session.
 
 ## 4. Server/client — cross-server identity
 - [ ] 4.1 A server vouches only for its own users; reject foreign vouching.
-- [ ] 4.2 Client: accept `@peer` identities over the link, pin remote identity keys on
+- [x] 4.2 Client: accept `@peer` identities over the link, pin remote identity keys on
   first sight (TOFU), verify remote device certs against the pin.
 - [ ] 4.3 `server_id` global-uniqueness-by-convention; clash surfaced + link refused.
 

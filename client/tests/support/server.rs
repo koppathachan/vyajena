@@ -10,7 +10,6 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
-use base64::Engine as _;
 use prost::Message as _;
 use server::push::{PushProvider, WakeOutcome};
 use server::runtime::{Bootstrap, Clock as _, Config, ManualClock, Server, ServerKeys, State};
@@ -161,6 +160,27 @@ path = "blobs"
     Config::from_toml(&text, dir).check("test config")
 }
 
+/// base64url without padding, as `[[federation_link]]`'s `peer_tls_spki_sha256`
+/// wants a TLS SPKI pin (the server config decodes it the same way). Done by
+/// hand so this shared support file needs no base64 dependency — the `bot`
+/// crate shares it and has none.
+fn b64url_no_pad(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = chunk.get(1).copied().map_or(0, u32::from);
+        let b2 = chunk.get(2).copied().map_or(0, u32::from);
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        // A 3-byte chunk makes 4 chars, a 2-byte 3, a 1-byte 2 (no padding).
+        for i in 0..=chunk.len() {
+            let sextet = (n >> (18 - 6 * i)) & 0x3f;
+            out.push(ALPHABET[sextet as usize] as char);
+        }
+    }
+    out
+}
+
 async fn serve(server: Server) -> oneshot::Sender<()> {
     let (stop, stopped) = oneshot::channel::<()>();
     tokio::spawn(server.serve(async {
@@ -238,12 +258,11 @@ impl TestServer {
         let pin_peer = ServerKeys::load_or_create(&dir_peer.path().join("keys"))
             .check("peer keys")
             .tls_spki_sha256();
-        let b64 = |pin: [u8; 32]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(pin);
         let link = |peer_relay: SocketAddr, pin: [u8; 32], dial: bool| {
             format!(
                 "[[federation_link]]\npeer_relay_address = \"{peer_relay}\"\n\
                  peer_tls_spki_sha256 = \"{}\"\ndial = {dial}\n",
-                b64(pin)
+                b64url_no_pad(&pin)
             )
         };
 
