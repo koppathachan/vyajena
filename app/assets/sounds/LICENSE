@@ -1,0 +1,21 @@
+Arcade sound assets — provenance and licence
+=============================================
+
+The repository is public. Every sound here is CC0 / public domain or original
+self-generated work. No attribution-required, share-alike or copyrighted audio.
+
+send.wav
+  PLACEHOLDER (self-generated, CC0). A short 8-bit square-wave blip produced by a
+  pure-Python stdlib synth (see the arcade-sounds change notes). To be replaced
+  before release by the chosen send sound: freesound.org id 862348 "Arcade
+  Gameboy 4_Dungeon Gamer" by CAT-FOX_ALEX, released under CC0
+  (https://creativecommons.org/publicdomain/zero/1.0/). That file is CC0 and
+  needs no attribution; this line records its origin only.
+
+recv.wav
+  Self-generated, CC0. "recv_pingping": two short square-wave blips at ~135 Hz
+  (C#3) — the measured fundamental of the send sound — produced by the same
+  Python synth so send and receive share a register. To be regenerated from the
+  final send sound's own waveform so the timbres match exactly.
+
+CC0 full text: https://creativecommons.org/publicdomain/zero/1.0/legalcode

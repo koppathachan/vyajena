@@ -36,6 +36,7 @@ import 'message_tile.dart';
 import 'notice_tile.dart';
 import 'picture_picker.dart';
 import 'report_tile.dart';
+import 'send_sound.dart';
 import 'time_text.dart';
 import 'sticker_library.dart';
 import 'sticker_plugins.dart';
@@ -1021,6 +1022,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 choices: _choices,
                 reply: _reply,
                 onCancelReply: () => setState(() => _reply = null),
+                playSend: SendSoundScope.maybeOf(context),
               ),
             ],
           ],

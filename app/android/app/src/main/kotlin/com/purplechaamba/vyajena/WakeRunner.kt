@@ -239,6 +239,7 @@ object WakeRunner {
             lines,
             arguments["combined"] as? String ?: "",
             (arguments["singleChatId"] as? Number)?.toInt(),
+            arguments["sound"] as? Boolean ?: false,
         )
     }
 }

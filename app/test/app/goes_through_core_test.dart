@@ -89,6 +89,15 @@ const voiceOnly = {
   'package:just_audio/just_audio.dart',
 };
 
+/// The files that may use the speaker via `just_audio`: the voice plugins (play
+/// a voice message) and the send sound (arcade-sounds: the outgoing send blip).
+/// Both only play a local asset/file through the speaker; no socket, HTTP
+/// client or network.
+const justAudioFiles = {
+  'lib/chat/voice_plugins.dart',
+  'lib/chat/send_sound.dart',
+};
+
 /// What only the video audio-session file may import: `audio_session`, to set
 /// the iOS audio-session category to playback so a video is heard through the
 /// ringer/silent switch (video-audio-playback). It configures a category over a
@@ -161,6 +170,8 @@ void main() {
           // dart:io, image_picker and video_player overlap across the voice and
           // video files, so these are matched by uri before the set arms below.
           'dart:io' => ioFiles.contains(file.path.replaceAll(r'\', '/')),
+          'package:just_audio/just_audio.dart' =>
+            justAudioFiles.contains(file.path.replaceAll(r'\', '/')),
           'package:image_picker/image_picker.dart' =>
             pickerFiles.contains(file.path.replaceAll(r'\', '/')),
           'package:video_player/video_player.dart' =>

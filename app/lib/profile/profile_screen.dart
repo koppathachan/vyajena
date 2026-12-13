@@ -386,6 +386,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
               unawaited(theme.chooseTheme(picked.first)),
         ),
       ),
+      const SizedBox(height: 8),
+      // arcade-sounds: heard only on the Arcade theme; the Calm theme is silent.
+      ValueListenableBuilder<AppTheme>(
+        valueListenable: theme.theme,
+        builder: (context, chosen, _) => ValueListenableBuilder<bool>(
+          valueListenable: theme.soundsOn,
+          builder: (context, on, _) => SwitchListTile(
+            key: const Key('arcade-sounds'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Arcade sounds'),
+            subtitle: Text(
+              chosen == AppTheme.arcade
+                  ? 'Send and receive blips'
+                  : 'On with the Arcade theme',
+            ),
+            value: on,
+            onChanged: chosen == AppTheme.arcade
+                ? (value) => unawaited(theme.chooseSounds(value))
+                : null,
+          ),
+        ),
+      ),
       const SizedBox(height: 16),
     ];
   }
@@ -485,8 +507,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         subtitle: const Text(
           'Answer the admin\'s shared-secret question for a stronger badge.',
         ),
-        onTap: () =>
-            Navigator.of(context).pushNamed(Routes.challengeAnswer),
+        onTap: () => Navigator.of(context).pushNamed(Routes.challengeAnswer),
       ),
     ListTile(
       key: const Key('settings-link-device'),
