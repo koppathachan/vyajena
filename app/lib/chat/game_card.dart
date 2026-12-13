@@ -180,7 +180,7 @@ String gameShortStatus(GameView view) {
 /// `joined/seats` (e.g. "3/4"); otherwise the turn. Short so several chips fit.
 String gameChipStatus(GameView view) {
   if (view.finished) return gameOutcomeText(view);
-  if (view.waiting) return '${view.joined}/${view.joined + view.openSeats}';
+  if (view.waiting) return '${view.joined}/${view.joined + view.openSeats} waiting';
   if (view.yourTurn) return 'Your turn';
   return "${view.playerOnTurn?.username ?? '—'}'s turn";
 }
@@ -251,11 +251,11 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
           if (!view.finished) (id, view),
     ];
     if (live.isEmpty) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme;
     return Container(
       key: const Key('game-pinned-bar'),
       width: double.infinity,
-      color: scheme.surfaceContainer,
+      // Transparent so the chips float over the conversation background.
+      color: Colors.transparent,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
