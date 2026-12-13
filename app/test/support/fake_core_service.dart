@@ -1753,4 +1753,213 @@ class FakeCoreService extends CoreService {
     _call('identityRetrustPending');
     return retrustPending;
   }
+
+  // --- la-pipopipette (change `la-pipopipette`) ---
+
+  /// The games, by chat id then 16-byte game id (hex). Widget tests install a
+  /// board with [setGame] or [receiveGame] and read it through [gameState].
+  final Map<int, Map<String, GameView>> games = {};
+
+  int _gameSeq = 0;
+
+  static String _gameKey(Uint8List id) =>
+      id.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+
+  Uint8List _newGameId() {
+    _gameSeq++;
+    final id = Uint8List(16);
+    id[0] = _gameSeq & 0xff;
+    id[1] = (_gameSeq >> 8) & 0xff;
+    return id;
+  }
+
+  /// Builds a [GameView] for a test with sensible defaults, so a test sets only
+  /// the fields it cares about. [gameId] defaults to a fresh id.
+  GameView gameView({
+    Uint8List? gameId,
+    int boxRows = 2,
+    int boxCols = 2,
+    List<UserRef> players = const [],
+    List<GameEdgeView> drawn = const [],
+    List<GameBoxView> boxes = const [],
+    List<UserRef> resigned = const [],
+    List<GameScoreView>? scores,
+    UserRef? playerOnTurn,
+    bool youArePlayer = false,
+    bool yourTurn = false,
+    bool waiting = false,
+    bool youCanJoin = false,
+    bool youCanBegin = false,
+    UserRef? starter,
+    int? joined,
+    int openSeats = 0,
+    int? moveTimeoutMs,
+    int? turnDeadlineMs,
+    bool active = false,
+    bool finished = false,
+    GameOutcomeView? outcome,
+    List<GameEdgeView> legalMoves = const [],
+  }) => GameView(
+    gameId: gameId ?? _newGameId(),
+    boxRows: boxRows,
+    boxCols: boxCols,
+    players: players,
+    drawn: drawn,
+    boxes: boxes,
+    resigned: resigned,
+    scores:
+        scores ?? [for (final p in players) GameScoreView(user: p, boxes: 0)],
+    playerOnTurn: playerOnTurn,
+    youArePlayer: youArePlayer,
+    yourTurn: yourTurn,
+    waiting: waiting,
+    youCanJoin: youCanJoin,
+    youCanBegin: youCanBegin,
+    starter: starter ?? (players.isEmpty ? null : players.first),
+    joined: joined ?? players.length,
+    openSeats: openSeats,
+    moveTimeoutMs: moveTimeoutMs,
+    turnDeadlineMs: turnDeadlineMs,
+    active: active,
+    finished: finished,
+    outcome: outcome,
+    legalMoves: legalMoves,
+  );
+
+  /// Installs [view] as the game `view.gameId` in [chatId] and emits the
+  /// change, as the core does when a game event is applied.
+  void setGame(int chatId, GameView view) {
+    (games[chatId] ??= {})[_gameKey(view.gameId)] = view;
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: view.gameId));
+  }
+
+  /// A game-start card received in [chatId] from [sender], with [view] as its
+  /// state. Appends the card message so the chat renders it, stores the view,
+  /// and emits the message as the core would.
+  ChatMessage receiveGame(UserRef sender, GameView view, {int chatId = 0}) {
+    final message = ChatMessage(
+      id: _newId(),
+      chatId: chatId,
+      sender: sender,
+      senderDevice: 'cd34',
+      outgoing: false,
+      ownUser: false,
+      body: ChatBody.game(gameId: view.gameId),
+      mentions: const [],
+      mentionsMe: false,
+      acceptedAtMs: 1,
+    );
+    messages.add(message);
+    (games[chatId] ??= {})[_gameKey(view.gameId)] = view;
+    emit(CoreEvent.message(message: message));
+    return message;
+  }
+
+  @override
+  Future<Uint8List> startGame(
+    int chatId,
+    int boxRows,
+    int boxCols,
+    List<UserRef> invitees,
+    int openSeats,
+    int moveTimeoutMs,
+  ) async {
+    _call('startGame', (
+      chatId: chatId,
+      boxRows: boxRows,
+      boxCols: boxCols,
+      invitees: invitees,
+      openSeats: openSeats,
+      moveTimeoutMs: moveTimeoutMs,
+    ));
+    final id = _newGameId();
+    final me = storedUser ?? newUser;
+    final players = [me, ...invitees];
+    // A game with only the starter (no invitees, no seats) is active at once;
+    // otherwise it waits for the roster.
+    final active = invitees.isEmpty && openSeats == 0;
+    final view = gameView(
+      gameId: id,
+      boxRows: boxRows,
+      boxCols: boxCols,
+      players: players,
+      youArePlayer: true,
+      waiting: !active,
+      youCanBegin: !active && players.length >= 2,
+      starter: me,
+      joined: players.length,
+      openSeats: openSeats,
+      moveTimeoutMs: moveTimeoutMs > 0 ? moveTimeoutMs : null,
+      active: active,
+    );
+    final message = ChatMessage(
+      id: _newId(),
+      chatId: chatId,
+      sender: me,
+      senderDevice: 'ab12',
+      outgoing: true,
+      ownUser: true,
+      body: ChatBody.game(gameId: id),
+      mentions: const [],
+      mentionsMe: false,
+      sentAtMs: 1,
+      status: const SendState.sending(),
+    );
+    messages.add(message);
+    (games[chatId] ??= {})[_gameKey(id)] = view;
+    emit(CoreEvent.message(message: message));
+    return id;
+  }
+
+  @override
+  Future<void> joinGame(int chatId, Uint8List gameId) async {
+    _call('joinGame', (chatId: chatId, gameId: _gameKey(gameId)));
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<void> beginGame(int chatId, Uint8List gameId) async {
+    _call('beginGame', (chatId: chatId, gameId: _gameKey(gameId)));
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<void> claimTimeout(int chatId, Uint8List gameId) async {
+    _call('claimTimeout', (chatId: chatId, gameId: _gameKey(gameId)));
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<void> resignGame(int chatId, Uint8List gameId) async {
+    _call('resignGame', (chatId: chatId, gameId: _gameKey(gameId)));
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<void> playMove(
+    int chatId,
+    Uint8List gameId,
+    GameOrientation orientation,
+    int row,
+    int col,
+  ) async {
+    _call('playMove', (
+      chatId: chatId,
+      gameId: _gameKey(gameId),
+      orientation: orientation,
+      row: row,
+      col: col,
+    ));
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<GameView?> gameState(int chatId, Uint8List gameId) async =>
+      games[chatId]?[_gameKey(gameId)];
+
+  @override
+  Future<List<Uint8List>> gamesInChat(int chatId) async => [
+    for (final v in (games[chatId] ?? const <String, GameView>{}).values)
+      v.gameId,
+  ];
 }

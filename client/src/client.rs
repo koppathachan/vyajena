@@ -3474,6 +3474,7 @@ impl Client {
         box_cols: u32,
         invitees: &[UserId],
         open_seats: u32,
+        move_timeout_ms: u32,
     ) -> Result<[u8; 16], ClientError> {
         use crate::games::content::{DecodedGameEvent, GameAction};
         let me = self.user_id()?.ok_or(ClientError::NotRegistered)?;
@@ -3501,6 +3502,7 @@ impl Client {
                 box_cols,
                 players,
                 open_seats,
+                move_timeout_ms,
             },
         };
         let content = crate::messaging::encode_game(&event, self.now()).map_err(too_long)?;
@@ -3512,6 +3514,31 @@ impl Client {
     /// an open seat first-come (la-pipopipette: Joining and activation).
     pub fn join_game(&self, chat: ChatId, game_id: [u8; 16]) -> Result<(), ClientError> {
         self.send_game_action(chat, game_id, crate::games::content::GameAction::Join)
+    }
+
+    /// Begins the game `game_id` in `chat` early (la-pipopipette: Joining and
+    /// activation). Only the starter may, and only once at least two players have
+    /// joined; it closes the remaining invites and open seats. Validated locally
+    /// first so a disallowed begin is refused rather than sent and dropped.
+    pub fn begin_game(&self, chat: ChatId, game_id: [u8; 16]) -> Result<(), ClientError> {
+        let me = self.user_id()?.ok_or(ClientError::NotRegistered)?;
+        let game = self
+            .shared
+            .store
+            .game(chat.0, &game_id)?
+            .ok_or(ClientError::InvalidGame("no such game"))?;
+        if !game.can_begin(&me) {
+            return Err(ClientError::InvalidGame("cannot begin the game yet"));
+        }
+        self.send_game_action(chat, game_id, crate::games::content::GameAction::Begin)
+    }
+
+    /// Reports that the on-turn player's move clock has expired for game
+    /// `game_id` in `chat` (la-pipopipette: Optional per-move clock). Sent by a
+    /// player once the deadline has passed by server accept times; every client
+    /// re-validates it, so a premature report is harmless.
+    pub fn claim_timeout(&self, chat: ChatId, game_id: [u8; 16]) -> Result<(), ClientError> {
+        self.send_game_action(chat, game_id, crate::games::content::GameAction::Timeout)
     }
 
     /// Resigns the game `game_id` in `chat` (la-pipopipette: Resigning). Before a
@@ -3560,6 +3587,7 @@ impl Client {
         let applied = game.apply(&Event {
             actor: me,
             kind: EventKind::Move { move_number, edge },
+            accepted_at_ms: crate::clock::unix_millis(self.now()),
         });
         if !applied {
             return Err(ClientError::InvalidGame("illegal move"));

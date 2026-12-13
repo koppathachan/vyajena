@@ -33,9 +33,13 @@ pub enum GameAction {
         players: Vec<UserId>,
         /// Open seats to be claimed.
         open_seats: u32,
+        /// Optional per-move clock in milliseconds (0 = no timeout).
+        move_timeout_ms: u32,
     },
     /// Confirm participation / claim an open seat.
     Join,
+    /// The starter begins the game early, closing the remaining seats.
+    Begin,
     /// Draw one edge; `snapshot` is the full board after the move, used only to
     /// reconstruct on a device that lacks the prior log.
     Move {
@@ -48,6 +52,8 @@ pub enum GameAction {
     },
     /// Forfeit the game.
     Resign,
+    /// Report the on-turn player's move-clock expiry.
+    Timeout,
 }
 
 impl GameAction {
@@ -60,13 +66,16 @@ impl GameAction {
                 box_cols,
                 players,
                 open_seats,
+                move_timeout_ms,
             } => EventKind::Start {
                 box_rows: *box_rows,
                 box_cols: *box_cols,
                 players: players.clone(),
                 open_seats: *open_seats,
+                move_timeout_ms: *move_timeout_ms,
             },
             GameAction::Join => EventKind::Join,
+            GameAction::Begin => EventKind::Begin,
             GameAction::Move {
                 move_number, edge, ..
             } => EventKind::Move {
@@ -74,6 +83,7 @@ impl GameAction {
                 edge: *edge,
             },
             GameAction::Resign => EventKind::Resign,
+            GameAction::Timeout => EventKind::Timeout,
         }
     }
 }
@@ -91,9 +101,12 @@ pub fn decode_game_event(event: pb::GameEvent) -> Option<DecodedGameEvent> {
             box_cols: start.box_cols,
             players: start.players.iter().map(UserId::from_pb).collect(),
             open_seats: start.open_seats,
+            move_timeout_ms: start.move_timeout_ms,
         },
         pb::game_event::Event::Join(_) => GameAction::Join,
+        pb::game_event::Event::Begin(_) => GameAction::Begin,
         pb::game_event::Event::Resign(_) => GameAction::Resign,
+        pb::game_event::Event::Timeout(_) => GameAction::Timeout,
         pb::game_event::Event::Move(mv) => {
             let edge = decode_edge(mv.claimed_edge?)?;
             GameAction::Move {
@@ -114,14 +127,18 @@ pub fn encode_game_event(event: &DecodedGameEvent) -> pb::GameEvent {
             box_cols,
             players,
             open_seats,
+            move_timeout_ms,
         } => pb::game_event::Event::Start(pb::GameStart {
             box_rows: *box_rows,
             box_cols: *box_cols,
             players: players.iter().map(UserId::to_pb).collect(),
             open_seats: *open_seats,
+            move_timeout_ms: *move_timeout_ms,
         }),
         GameAction::Join => pb::game_event::Event::Join(pb::GameJoin {}),
+        GameAction::Begin => pb::game_event::Event::Begin(pb::GameBegin {}),
         GameAction::Resign => pb::game_event::Event::Resign(pb::GameResign {}),
+        GameAction::Timeout => pb::game_event::Event::Timeout(pb::GameTimeout {}),
         GameAction::Move {
             move_number,
             edge,

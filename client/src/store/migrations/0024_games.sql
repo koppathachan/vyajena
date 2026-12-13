@@ -4,12 +4,16 @@
 -- no derived state is stored, so there is nothing to migrate when the engine
 -- changes. The event bytes are the decrypted `vyajena.v1.GameEvent`; only the
 -- core reads them.
+-- `accepted_at_ms` is the server-assigned accept time (Unix ms); it drives only
+-- the optional per-move clock (la-pipopipette: Optional per-move clock), so the
+-- fold stays wall-clock-free otherwise.
 CREATE TABLE game_events (
-    chat        INTEGER NOT NULL,
-    game_id     BLOB    NOT NULL,
-    server_seq  INTEGER NOT NULL,
-    sender_user TEXT    NOT NULL,
-    event       BLOB    NOT NULL,
+    chat            INTEGER NOT NULL,
+    game_id         BLOB    NOT NULL,
+    server_seq      INTEGER NOT NULL,
+    sender_user     TEXT    NOT NULL,
+    accepted_at_ms  INTEGER NOT NULL DEFAULT 0,
+    event           BLOB    NOT NULL,
     PRIMARY KEY (chat, game_id, server_seq)
 ) WITHOUT ROWID;
 

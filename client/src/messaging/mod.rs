@@ -1126,7 +1126,13 @@ pub(crate) fn receive_application(
             // event for the (chat, game_id) fold; the board is derived, never
             // stored. A GameStart shows as a card anchor in the chat; join, move
             // and resign update that card via the game store and a reload.
-            store.record_game_event(chat, seq, &sender_text, &ev)?;
+            store.record_game_event(
+                chat,
+                seq,
+                &sender_text,
+                crate::clock::unix_millis(accepted_at.unwrap_or(now)),
+                &ev,
+            )?;
             if matches!(ev.action, crate::games::content::GameAction::Start { .. }) {
                 match store.message(id)? {
                     Some(stored) => match to_message(store, &stored, own_user) {

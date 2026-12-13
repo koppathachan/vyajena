@@ -75,10 +75,15 @@ pub enum EventKind {
         players: Vec<UserId>,
         /// Open seats any conversation member may claim.
         open_seats: u32,
+        /// Optional per-move clock in milliseconds (0 = no timeout).
+        move_timeout_ms: u32,
     },
     /// The actor confirms participation: a named invitee accepting, or any member
     /// claiming an open seat first-come (la-pipopipette: Joining and activation).
     Join,
+    /// The starter begins the game early, closing the remaining seats
+    /// (la-pipopipette: Joining and activation).
+    Begin,
     /// The actor, who must be the player on turn, draws one edge
     /// (la-pipopipette: Making a move and capturing boxes).
     Move {
@@ -91,15 +96,24 @@ pub enum EventKind {
     /// store also synthesizes this for a member removed from the group or a closed
     /// DM, with no message sent.
     Resign,
+    /// Any player reports that the on-turn player's move clock expired; the
+    /// on-turn player is then treated as resigned (la-pipopipette: Optional
+    /// per-move clock). Validated against the event's server-accept time.
+    Timeout,
 }
 
-/// One resolved game event: who did it and what.
+/// One resolved game event: who did it, what, and when the server accepted it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
     /// The sending device's user.
     pub actor: UserId,
     /// The action.
     pub kind: EventKind,
+    /// The server-assigned accept time in Unix milliseconds. Drives the optional
+    /// per-move clock only (la-pipopipette: Optional per-move clock); the rest of
+    /// the fold ignores it, so the engine stays wall-clock-free. Synthetic events
+    /// (membership drop-out) pass 0.
+    pub accepted_at_ms: i64,
 }
 
 /// The outcome of a finished game.
@@ -150,9 +164,19 @@ pub struct Game {
     seat_claimers: Vec<UserId>,
     /// Open seats still unclaimed.
     open_seats_remaining: u32,
+    /// The resolved turn order, fixed at activation (named joiners in start
+    /// order, then open-seat claimers). Empty until the game is active.
+    resolved_order: Vec<UserId>,
+    /// The per-move clock in milliseconds, or `None` for no timeout
+    /// (la-pipopipette: Optional per-move clock).
+    move_timeout_ms: Option<u32>,
+    /// The server-accept time of the last game event while active, from which the
+    /// move clock is measured.
+    clock_anchor_ms: i64,
     /// Whether a valid Start has defined this game.
     defined: bool,
-    /// Whether every named invitee has joined and every open seat is claimed.
+    /// Whether every named invitee has joined and every open seat is claimed, or
+    /// the starter began early.
     active: bool,
     /// Whether the game ever became active. A game that finishes without ever
     /// activating was cancelled (a pre-active resign) and has no contest.
@@ -182,6 +206,9 @@ impl Game {
             named_joined: Vec::new(),
             seat_claimers: Vec::new(),
             open_seats_remaining: 0,
+            resolved_order: Vec::new(),
+            move_timeout_ms: None,
+            clock_anchor_ms: 0,
             defined: false,
             active: false,
             activated_ever: false,
@@ -213,19 +240,37 @@ impl Game {
         if self.finished {
             return false;
         }
-        match &event.kind {
+        let changed = match &event.kind {
             EventKind::Start {
                 box_rows,
                 box_cols,
                 players,
                 open_seats,
-            } => self.apply_start(&event.actor, *box_rows, *box_cols, players, *open_seats),
+                move_timeout_ms,
+            } => self.apply_start(
+                &event.actor,
+                *box_rows,
+                *box_cols,
+                players,
+                *open_seats,
+                *move_timeout_ms,
+            ),
             EventKind::Join => self.apply_join(&event.actor),
+            EventKind::Begin => self.apply_begin(&event.actor),
             EventKind::Move { move_number, edge } => {
                 self.apply_move(&event.actor, *move_number, *edge)
             }
             EventKind::Resign => self.apply_resign(&event.actor),
+            EventKind::Timeout => self.apply_timeout(&event.actor, event.accepted_at_ms),
+        };
+        // The move clock is measured from the last game event while the game is
+        // live: any event that takes effect while (or that makes the game) active
+        // resets the anchor to its server-accept time (la-pipopipette: Optional
+        // per-move clock). The fold ignores the time otherwise.
+        if changed && self.active && !self.finished {
+            self.clock_anchor_ms = event.accepted_at_ms;
         }
+        changed
     }
 
     fn apply_start(
@@ -235,6 +280,7 @@ impl Game {
         box_cols: u32,
         players: &[UserId],
         open_seats: u32,
+        move_timeout_ms: u32,
     ) -> bool {
         // Only the first valid Start defines the game.
         if self.defined {
@@ -268,6 +314,7 @@ impl Game {
             *first = true; // the starter is joined by sending Start.
         }
         self.open_seats_remaining = open_seats;
+        self.move_timeout_ms = (move_timeout_ms > 0).then_some(move_timeout_ms);
         self.defined = true;
         self.recompute_activation();
         true
@@ -296,6 +343,29 @@ impl Game {
         self.seat_claimers.push(actor.clone());
         self.open_seats_remaining -= 1;
         self.recompute_activation();
+        true
+    }
+
+    /// The starter begins the game early (la-pipopipette: Starter starts early
+    /// and closes the seats). Ignored unless the actor is the starter and at
+    /// least two players have joined; it closes every remaining invite and open
+    /// seat and activates the game with the players present.
+    fn apply_begin(&mut self, actor: &UserId) -> bool {
+        if !self.defined || self.active || self.finished {
+            return false;
+        }
+        if self.named.first().is_none_or(|starter| starter != actor) {
+            return false; // only the starter may begin.
+        }
+        let order = self.joined_order();
+        if order.len() < 2 {
+            return false; // below the two-player floor.
+        }
+        self.open_seats_remaining = 0;
+        self.resolved_order = order;
+        self.active = true;
+        self.activated_ever = true;
+        self.turn_index = 0;
         true
     }
 
@@ -359,9 +429,63 @@ impl Game {
         true
     }
 
-    /// The resolved turn order: named invitees in start order, then open-seat
-    /// claimers in claim order (la-pipopipette: Joining and activation).
+    /// Reports the on-turn player's move-clock expiry (la-pipopipette: Optional
+    /// per-move clock). Valid only while active, with a clock set, once the
+    /// server-accept interval since the last game event meets it; the on-turn
+    /// player is then treated as resigned. A premature claim is ignored, so no
+    /// device resigns a player on its local clock alone.
+    fn apply_timeout(&mut self, actor: &UserId, at: i64) -> bool {
+        if !self.active || self.finished {
+            return false;
+        }
+        let Some(timeout) = self.move_timeout_ms else {
+            return false; // no clock set.
+        };
+        let order = self.turn_order();
+        // Any player may report it, but a non-player (spectator) may not.
+        if !order
+            .iter()
+            .any(|p| p == actor && !self.resigned.contains(p))
+        {
+            return false;
+        }
+        if at.saturating_sub(self.clock_anchor_ms) < i64::from(timeout) {
+            return false; // before the deadline by server accept times.
+        }
+        let Some(on_turn) = order.get(self.turn_index).cloned() else {
+            return false;
+        };
+        self.resigned.insert(on_turn);
+        if self.active_player_count() < 2 {
+            self.finish();
+        } else {
+            self.advance_turn();
+        }
+        true
+    }
+
+    /// The players who have joined, in turn order: named invitees who joined in
+    /// start order, then open-seat claimers in claim order. This is the resolved
+    /// roster at activation; an un-joined named invitee is excluded (it matters
+    /// only for an early `Begin`, since a full-roster activation has them all).
+    fn joined_order(&self) -> Vec<UserId> {
+        let mut order: Vec<UserId> = self
+            .named
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| self.named_joined.get(*i).copied().unwrap_or(false))
+            .map(|(_, p)| p.clone())
+            .collect();
+        order.extend(self.seat_claimers.iter().cloned());
+        order
+    }
+
+    /// The resolved turn order: the fixed roster once active, else the
+    /// provisional named-plus-claimers list while the roster is assembling.
     fn turn_order(&self) -> Vec<UserId> {
+        if self.active {
+            return self.resolved_order.clone();
+        }
         let mut order = self.named.clone();
         order.extend(self.seat_claimers.iter().cloned());
         order
@@ -374,9 +498,11 @@ impl Game {
         let all_named_joined = self.named_joined.iter().all(|joined| *joined);
         let seats_full = self.open_seats_remaining == 0;
         if all_named_joined && seats_full {
+            let order = self.joined_order();
             // The resolved roster must still be a valid player count.
-            let count = u32::try_from(self.turn_order().len()).unwrap_or(u32::MAX);
+            let count = u32::try_from(order.len()).unwrap_or(u32::MAX);
             if protocol::games::player_count_in_bounds(count) {
+                self.resolved_order = order;
                 self.active = true;
                 self.activated_ever = true;
                 self.turn_index = 0;
@@ -472,11 +598,11 @@ impl Game {
         let mut i = self.turn_index;
         for _ in 0..n {
             i = (i + 1) % n;
-            if let Some(player) = order.get(i) {
-                if !self.resigned.contains(player) {
-                    self.turn_index = i;
-                    return;
-                }
+            if let Some(player) = order.get(i)
+                && !self.resigned.contains(player)
+            {
+                self.turn_index = i;
+                return;
             }
         }
     }
@@ -507,6 +633,66 @@ impl Game {
     /// Whether a valid Start has defined this game.
     pub fn is_defined(&self) -> bool {
         self.defined
+    }
+
+    /// Whether the game is defined, not yet active and not finished: it is still
+    /// gathering its roster.
+    pub fn is_waiting(&self) -> bool {
+        self.defined && !self.active && !self.finished
+    }
+
+    /// The starter (the first named player), or `None` before any Start.
+    pub fn starter(&self) -> Option<UserId> {
+        self.named.first().cloned()
+    }
+
+    /// How many players have joined so far (the starter, joined invitees and
+    /// open-seat claimers).
+    pub fn joined_count(&self) -> usize {
+        self.joined_order().len()
+    }
+
+    /// Open seats still unclaimed.
+    pub fn open_seats_remaining(&self) -> u32 {
+        self.open_seats_remaining
+    }
+
+    /// Whether `user` may still join this game: a named invitee who has not yet
+    /// joined, or any member not already in the roster while an open seat remains
+    /// (la-pipopipette: Joining and activation). Never once active or finished.
+    pub fn can_join(&self, user: &UserId) -> bool {
+        if !self.is_waiting() {
+            return false;
+        }
+        if let Some(idx) = self.named.iter().position(|p| p == user) {
+            return !self.named_joined.get(idx).copied().unwrap_or(true);
+        }
+        self.open_seats_remaining > 0 && !self.seat_claimers.iter().any(|p| p == user)
+    }
+
+    /// Whether `user` may begin the game early now: the starter, while waiting,
+    /// with at least two players joined (la-pipopipette: Joining and activation).
+    pub fn can_begin(&self, user: &UserId) -> bool {
+        self.is_waiting()
+            && self.named.first().is_some_and(|starter| starter == user)
+            && self.joined_count() >= 2
+    }
+
+    /// The per-move clock in milliseconds, or `None` when the game has no timeout.
+    pub fn move_timeout_ms(&self) -> Option<u32> {
+        self.move_timeout_ms
+    }
+
+    /// The server-accept-time deadline (Unix ms) for the current move when a
+    /// clock is set and the game is live, else `None`. A UI counts down to it for
+    /// display and may report a `Timeout` once past; the fold still validates the
+    /// timeout by accept times, never a local clock.
+    pub fn turn_deadline_ms(&self) -> Option<i64> {
+        if !self.active || self.finished {
+            return None;
+        }
+        self.move_timeout_ms
+            .map(|t| self.clock_anchor_ms.saturating_add(i64::from(t)))
     }
 
     /// The next move number the game expects.
@@ -629,7 +815,12 @@ impl Game {
         game.box_cols = view.box_cols;
         game.named = view.players.clone();
         game.named_joined = vec![true; view.players.len()];
+        game.resolved_order = view.players.clone();
         game.open_seats_remaining = 0;
+        // The snapshot carries no clock (la-pipopipette: the reconstruction
+        // snapshot lists no timeout), so a device rebuilt from one move does not
+        // originate or confirm a timeout; it still folds moves and resigns.
+        game.move_timeout_ms = None;
         game.defined = true;
         game.active = true;
         game.activated_ever = true;

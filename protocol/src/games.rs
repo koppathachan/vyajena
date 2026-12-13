@@ -16,11 +16,12 @@ pub const MIN_BOX_ROWS: u32 = 2;
 /// The fewest boxes on the horizontal axis; see [`MIN_BOX_ROWS`].
 pub const MIN_BOX_COLS: u32 = 2;
 
-/// The most boxes a board may have on each axis (owner, 2026-12-13): an 8×8 box
-/// grid. 8×8 keeps the move count (~144 edges) and the on-phone grid reasonable.
-pub const MAX_BOX_ROWS: u32 = 8;
+/// The most boxes a board may have on each axis (owner OD6, 2026-12-13): 16, so
+/// anything from 2×2 up to 16×16 (256 boxes). 16 is the cap, not a fixed size;
+/// the Flutter board pans and zooms so a large grid stays navigable on a phone.
+pub const MAX_BOX_ROWS: u32 = 16;
 /// The most boxes on the horizontal axis; see [`MAX_BOX_ROWS`].
-pub const MAX_BOX_COLS: u32 = 8;
+pub const MAX_BOX_COLS: u32 = 16;
 
 /// The most players a single game may have (owner, 2026-12-13): 8. The fewest is
 /// always 2 (a game needs an opponent); the named-player count plus the open-seat

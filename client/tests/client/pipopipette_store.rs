@@ -22,6 +22,20 @@ fn start(players: &[&str], open_seats: u32) -> DecodedGameEvent {
             box_cols: 2,
             players: players.iter().map(|p| u(p)).collect(),
             open_seats,
+            move_timeout_ms: 0,
+        },
+    }
+}
+
+fn start_timed(players: &[&str], open_seats: u32, move_timeout_ms: u32) -> DecodedGameEvent {
+    DecodedGameEvent {
+        game_id: GAME,
+        action: GameAction::Start {
+            box_rows: 2,
+            box_cols: 2,
+            players: players.iter().map(|p| u(p)).collect(),
+            open_seats,
+            move_timeout_ms,
         },
     }
 }
@@ -33,10 +47,10 @@ fn join() -> DecodedGameEvent {
     }
 }
 
-fn resign() -> DecodedGameEvent {
+fn timeout() -> DecodedGameEvent {
     DecodedGameEvent {
         game_id: GAME,
-        action: GameAction::Resign,
+        action: GameAction::Timeout,
     }
 }
 
@@ -63,6 +77,7 @@ fn board_after(events: &[(&str, EventKind)]) -> Game {
         .map(|(actor, kind)| Event {
             actor: u(actor),
             kind: kind.clone(),
+            accepted_at_ms: 0,
         })
         .collect();
     Game::fold(&folded)
@@ -79,12 +94,12 @@ fn a_game_activates_only_after_all_joins() {
     let dir = crate::support::temp_dir();
     let store = open(dir.path(), &keys);
     store
-        .record_game_event(CHAT, 1, "a@s", &start(&["a", "b"], 0))
+        .record_game_event(CHAT, 1, "a@s", 0, &start(&["a", "b"], 0))
         .expect("start");
     let before = store.game(CHAT, &GAME).expect("read").expect("game");
     assert!(!before.is_active(), "not active until B joins");
     store
-        .record_game_event(CHAT, 2, "b@s", &join())
+        .record_game_event(CHAT, 2, "b@s", 0, &join())
         .expect("join");
     let after = store.game(CHAT, &GAME).expect("read").expect("game");
     assert!(after.is_active());
@@ -98,13 +113,13 @@ fn start_join_and_moves_fold_from_the_log() {
     let dir = crate::support::temp_dir();
     let store = open(dir.path(), &keys);
     store
-        .record_game_event(CHAT, 1, "a@s", &start(&["a", "b"], 0))
+        .record_game_event(CHAT, 1, "a@s", 0, &start(&["a", "b"], 0))
         .expect("start");
     store
-        .record_game_event(CHAT, 2, "b@s", &join())
+        .record_game_event(CHAT, 2, "b@s", 0, &join())
         .expect("join");
     store
-        .record_game_event(CHAT, 3, "a@s", &mv(0, Edge::horizontal(0, 0), None))
+        .record_game_event(CHAT, 3, "a@s", 0, &mv(0, Edge::horizontal(0, 0), None))
         .expect("m0");
     let game = store.game(CHAT, &GAME).expect("read").expect("game");
     assert_eq!(
@@ -122,10 +137,10 @@ fn a_dropped_member_ends_the_game() {
     let dir = crate::support::temp_dir();
     let store = open(dir.path(), &keys);
     store
-        .record_game_event(CHAT, 1, "a@s", &start(&["a", "b"], 0))
+        .record_game_event(CHAT, 1, "a@s", 0, &start(&["a", "b"], 0))
         .expect("start");
     store
-        .record_game_event(CHAT, 2, "b@s", &join())
+        .record_game_event(CHAT, 2, "b@s", 0, &join())
         .expect("join");
     // B is removed from the conversation: derived drop-out, no message.
     store.mark_game_dropout(CHAT, "b@s").expect("dropout");
@@ -149,6 +164,7 @@ fn a_device_rebuilds_from_the_latest_snapshot_without_the_start() {
                 box_cols: 2,
                 players: vec![u("a"), u("b")],
                 open_seats: 0,
+                move_timeout_ms: 0,
             },
         ),
         ("b", EventKind::Join),
@@ -173,6 +189,7 @@ fn a_device_rebuilds_from_the_latest_snapshot_without_the_start() {
             CHAT,
             50,
             "b@s",
+            0,
             &mv(1, Edge::vertical(0, 0), Some(snap.view())),
         )
         .expect("move");
@@ -204,6 +221,7 @@ fn a_deleted_middle_move_is_superseded_by_a_later_snapshot() {
                 box_cols: 2,
                 players: vec![u("a"), u("b")],
                 open_seats: 0,
+                move_timeout_ms: 0,
             },
         ),
         ("b", EventKind::Join),
@@ -232,19 +250,20 @@ fn a_deleted_middle_move_is_superseded_by_a_later_snapshot() {
     // We hold the Start and join, move 0, and move 2 (its snapshot) — move 1 was
     // deleted. The delta fold stalls at the gap, so the latest snapshot wins.
     store
-        .record_game_event(CHAT, 1, "a@s", &start(&["a", "b"], 0))
+        .record_game_event(CHAT, 1, "a@s", 0, &start(&["a", "b"], 0))
         .expect("start");
     store
-        .record_game_event(CHAT, 2, "b@s", &join())
+        .record_game_event(CHAT, 2, "b@s", 0, &join())
         .expect("join");
     store
-        .record_game_event(CHAT, 3, "a@s", &mv(0, Edge::horizontal(0, 0), None))
+        .record_game_event(CHAT, 3, "a@s", 0, &mv(0, Edge::horizontal(0, 0), None))
         .expect("m0");
     store
         .record_game_event(
             CHAT,
             5,
             "a@s",
+            0,
             &mv(2, Edge::horizontal(2, 0), Some(snap.view())),
         )
         .expect("m2");
@@ -261,7 +280,7 @@ fn a_zero_move_game_without_its_start_does_not_appear() {
     let store = open(dir.path(), &keys);
     // Only a join survived the history window; no Start, no move with a snapshot.
     store
-        .record_game_event(CHAT, 9, "b@s", &join())
+        .record_game_event(CHAT, 9, "b@s", 0, &join())
         .expect("join");
     assert!(store.game(CHAT, &GAME).expect("read").is_none());
 }
@@ -273,10 +292,10 @@ fn games_in_chat_lists_each_game_once() {
     let dir = crate::support::temp_dir();
     let store = open(dir.path(), &keys);
     store
-        .record_game_event(CHAT, 1, "a@s", &start(&["a", "b"], 0))
+        .record_game_event(CHAT, 1, "a@s", 0, &start(&["a", "b"], 0))
         .expect("start");
     store
-        .record_game_event(CHAT, 2, "b@s", &join())
+        .record_game_event(CHAT, 2, "b@s", 0, &join())
         .expect("join");
     let other = DecodedGameEvent {
         game_id: [9; 16],
@@ -285,13 +304,46 @@ fn games_in_chat_lists_each_game_once() {
             box_cols: 2,
             players: vec![u("a"), u("b")],
             open_seats: 0,
+            move_timeout_ms: 0,
         },
     };
     store
-        .record_game_event(CHAT, 3, "a@s", &other)
+        .record_game_event(CHAT, 3, "a@s", 0, &other)
         .expect("other start");
     let ids = store.games_in_chat(CHAT).expect("list");
     assert_eq!(ids.len(), 2);
     assert!(ids.contains(&GAME));
     assert!(ids.contains(&[9; 16]));
+}
+
+// spec: la-pipopipette/optional-per-move-clock
+#[test]
+fn stored_accept_times_drive_a_move_timeout() {
+    let keys = MemoryKeyStore::new();
+    let dir = crate::support::temp_dir();
+    let store = open(dir.path(), &keys);
+    // A three-player game with a 1000 ms clock, activated at accept time 1000.
+    store
+        .record_game_event(CHAT, 1, "a@s", 500, &start_timed(&["a", "b", "c"], 0, 1000))
+        .expect("start");
+    store
+        .record_game_event(CHAT, 2, "b@s", 800, &join())
+        .expect("join b");
+    store
+        .record_game_event(CHAT, 3, "c@s", 1000, &join())
+        .expect("join c");
+    // A premature timeout (accept time 1500, only 500 ms after activation) is
+    // dropped by the fold.
+    store
+        .record_game_event(CHAT, 4, "b@s", 1500, &timeout())
+        .expect("early timeout");
+    let early = store.game(CHAT, &GAME).expect("read").expect("game");
+    assert_eq!(early.player_on_turn(), Some(u("a")), "A not yet timed out");
+    // At accept time 2000 (1000 ms after activation) the on-turn player resigns.
+    store
+        .record_game_event(CHAT, 5, "b@s", 2000, &timeout())
+        .expect("timeout");
+    let game = store.game(CHAT, &GAME).expect("read").expect("game");
+    assert!(game.view().resigned.contains(&u("a")), "A auto-resigned");
+    assert_eq!(game.player_on_turn(), Some(u("b")), "turn passed to B");
 }

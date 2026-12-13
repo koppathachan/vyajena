@@ -55,7 +55,7 @@ extension ChatBodyPatterns on ChatBody {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ChatBody_Text value)?  text,TResult Function( ChatBody_Image value)?  image,TResult Function( ChatBody_Audio value)?  audio,TResult Function( ChatBody_Video value)?  video,TResult Function( ChatBody_Deleted value)?  deleted,TResult Function( ChatBody_Unsupported value)?  unsupported,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ChatBody_Text value)?  text,TResult Function( ChatBody_Image value)?  image,TResult Function( ChatBody_Audio value)?  audio,TResult Function( ChatBody_Video value)?  video,TResult Function( ChatBody_Deleted value)?  deleted,TResult Function( ChatBody_Game value)?  game,TResult Function( ChatBody_Unsupported value)?  unsupported,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case ChatBody_Text() when text != null:
@@ -63,7 +63,8 @@ return text(_that);case ChatBody_Image() when image != null:
 return image(_that);case ChatBody_Audio() when audio != null:
 return audio(_that);case ChatBody_Video() when video != null:
 return video(_that);case ChatBody_Deleted() when deleted != null:
-return deleted(_that);case ChatBody_Unsupported() when unsupported != null:
+return deleted(_that);case ChatBody_Game() when game != null:
+return game(_that);case ChatBody_Unsupported() when unsupported != null:
 return unsupported(_that);case _:
   return orElse();
 
@@ -82,7 +83,7 @@ return unsupported(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ChatBody_Text value)  text,required TResult Function( ChatBody_Image value)  image,required TResult Function( ChatBody_Audio value)  audio,required TResult Function( ChatBody_Video value)  video,required TResult Function( ChatBody_Deleted value)  deleted,required TResult Function( ChatBody_Unsupported value)  unsupported,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ChatBody_Text value)  text,required TResult Function( ChatBody_Image value)  image,required TResult Function( ChatBody_Audio value)  audio,required TResult Function( ChatBody_Video value)  video,required TResult Function( ChatBody_Deleted value)  deleted,required TResult Function( ChatBody_Game value)  game,required TResult Function( ChatBody_Unsupported value)  unsupported,}){
 final _that = this;
 switch (_that) {
 case ChatBody_Text():
@@ -90,7 +91,8 @@ return text(_that);case ChatBody_Image():
 return image(_that);case ChatBody_Audio():
 return audio(_that);case ChatBody_Video():
 return video(_that);case ChatBody_Deleted():
-return deleted(_that);case ChatBody_Unsupported():
+return deleted(_that);case ChatBody_Game():
+return game(_that);case ChatBody_Unsupported():
 return unsupported(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
@@ -105,7 +107,7 @@ return unsupported(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ChatBody_Text value)?  text,TResult? Function( ChatBody_Image value)?  image,TResult? Function( ChatBody_Audio value)?  audio,TResult? Function( ChatBody_Video value)?  video,TResult? Function( ChatBody_Deleted value)?  deleted,TResult? Function( ChatBody_Unsupported value)?  unsupported,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ChatBody_Text value)?  text,TResult? Function( ChatBody_Image value)?  image,TResult? Function( ChatBody_Audio value)?  audio,TResult? Function( ChatBody_Video value)?  video,TResult? Function( ChatBody_Deleted value)?  deleted,TResult? Function( ChatBody_Game value)?  game,TResult? Function( ChatBody_Unsupported value)?  unsupported,}){
 final _that = this;
 switch (_that) {
 case ChatBody_Text() when text != null:
@@ -113,7 +115,8 @@ return text(_that);case ChatBody_Image() when image != null:
 return image(_that);case ChatBody_Audio() when audio != null:
 return audio(_that);case ChatBody_Video() when video != null:
 return video(_that);case ChatBody_Deleted() when deleted != null:
-return deleted(_that);case ChatBody_Unsupported() when unsupported != null:
+return deleted(_that);case ChatBody_Game() when game != null:
+return game(_that);case ChatBody_Unsupported() when unsupported != null:
 return unsupported(_that);case _:
   return null;
 
@@ -131,14 +134,15 @@ return unsupported(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String text)?  text,TResult Function( ImageView image)?  image,TResult Function( AudioView audio)?  audio,TResult Function( VideoView video)?  video,TResult Function( bool byAdmin)?  deleted,TResult Function()?  unsupported,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String text)?  text,TResult Function( ImageView image)?  image,TResult Function( AudioView audio)?  audio,TResult Function( VideoView video)?  video,TResult Function( bool byAdmin)?  deleted,TResult Function( Uint8List gameId)?  game,TResult Function()?  unsupported,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case ChatBody_Text() when text != null:
 return text(_that.text);case ChatBody_Image() when image != null:
 return image(_that.image);case ChatBody_Audio() when audio != null:
 return audio(_that.audio);case ChatBody_Video() when video != null:
 return video(_that.video);case ChatBody_Deleted() when deleted != null:
-return deleted(_that.byAdmin);case ChatBody_Unsupported() when unsupported != null:
+return deleted(_that.byAdmin);case ChatBody_Game() when game != null:
+return game(_that.gameId);case ChatBody_Unsupported() when unsupported != null:
 return unsupported();case _:
   return orElse();
 
@@ -157,14 +161,15 @@ return unsupported();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String text)  text,required TResult Function( ImageView image)  image,required TResult Function( AudioView audio)  audio,required TResult Function( VideoView video)  video,required TResult Function( bool byAdmin)  deleted,required TResult Function()  unsupported,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String text)  text,required TResult Function( ImageView image)  image,required TResult Function( AudioView audio)  audio,required TResult Function( VideoView video)  video,required TResult Function( bool byAdmin)  deleted,required TResult Function( Uint8List gameId)  game,required TResult Function()  unsupported,}) {final _that = this;
 switch (_that) {
 case ChatBody_Text():
 return text(_that.text);case ChatBody_Image():
 return image(_that.image);case ChatBody_Audio():
 return audio(_that.audio);case ChatBody_Video():
 return video(_that.video);case ChatBody_Deleted():
-return deleted(_that.byAdmin);case ChatBody_Unsupported():
+return deleted(_that.byAdmin);case ChatBody_Game():
+return game(_that.gameId);case ChatBody_Unsupported():
 return unsupported();}
 }
 /// A variant of `when` that fallback to returning `null`
@@ -179,14 +184,15 @@ return unsupported();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String text)?  text,TResult? Function( ImageView image)?  image,TResult? Function( AudioView audio)?  audio,TResult? Function( VideoView video)?  video,TResult? Function( bool byAdmin)?  deleted,TResult? Function()?  unsupported,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String text)?  text,TResult? Function( ImageView image)?  image,TResult? Function( AudioView audio)?  audio,TResult? Function( VideoView video)?  video,TResult? Function( bool byAdmin)?  deleted,TResult? Function( Uint8List gameId)?  game,TResult? Function()?  unsupported,}) {final _that = this;
 switch (_that) {
 case ChatBody_Text() when text != null:
 return text(_that.text);case ChatBody_Image() when image != null:
 return image(_that.image);case ChatBody_Audio() when audio != null:
 return audio(_that.audio);case ChatBody_Video() when video != null:
 return video(_that.video);case ChatBody_Deleted() when deleted != null:
-return deleted(_that.byAdmin);case ChatBody_Unsupported() when unsupported != null:
+return deleted(_that.byAdmin);case ChatBody_Game() when game != null:
+return game(_that.gameId);case ChatBody_Unsupported() when unsupported != null:
 return unsupported();case _:
   return null;
 
@@ -526,6 +532,73 @@ class _$ChatBody_DeletedCopyWithImpl<$Res>
   return _then(ChatBody_Deleted(
 byAdmin: null == byAdmin ? _self.byAdmin : byAdmin // ignore: cast_nullable_to_non_nullable
 as bool,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class ChatBody_Game extends ChatBody {
+  const ChatBody_Game({required this.gameId}): super._();
+  
+
+/// The 16-byte game id.
+ final  Uint8List gameId;
+
+/// Create a copy of ChatBody
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ChatBody_GameCopyWith<ChatBody_Game> get copyWith => _$ChatBody_GameCopyWithImpl<ChatBody_Game>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatBody_Game&&const DeepCollectionEquality().equals(other.gameId, gameId));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(gameId));
+
+@override
+String toString() {
+  return 'ChatBody.game(gameId: $gameId)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ChatBody_GameCopyWith<$Res> implements $ChatBodyCopyWith<$Res> {
+  factory $ChatBody_GameCopyWith(ChatBody_Game value, $Res Function(ChatBody_Game) _then) = _$ChatBody_GameCopyWithImpl;
+@useResult
+$Res call({
+ Uint8List gameId
+});
+
+
+
+
+}
+/// @nodoc
+class _$ChatBody_GameCopyWithImpl<$Res>
+    implements $ChatBody_GameCopyWith<$Res> {
+  _$ChatBody_GameCopyWithImpl(this._self, this._then);
+
+  final ChatBody_Game _self;
+  final $Res Function(ChatBody_Game) _then;
+
+/// Create a copy of ChatBody
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? gameId = null,}) {
+  return _then(ChatBody_Game(
+gameId: null == gameId ? _self.gameId : gameId // ignore: cast_nullable_to_non_nullable
+as Uint8List,
   ));
 }
 
@@ -950,7 +1023,7 @@ extension CoreEventPatterns on CoreEvent {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( CoreEvent_Message value)?  message,TResult Function( CoreEvent_SendStatus value)?  sendStatus,TResult Function( CoreEvent_ProfileChanged value)?  profileChanged,TResult Function( CoreEvent_Unreadable value)?  unreadable,TResult Function( CoreEvent_Gap value)?  gap,TResult Function( CoreEvent_ChatsChanged value)?  chatsChanged,TResult Function( CoreEvent_MutePrefsChanged value)?  mutePrefsChanged,TResult Function( CoreEvent_RemovedForInactivity value)?  removedForInactivity,TResult Function( CoreEvent_Rejoined value)?  rejoined,TResult Function( CoreEvent_ReaddPrompt value)?  readdPrompt,TResult Function( CoreEvent_RemovePrompt value)?  removePrompt,TResult Function( CoreEvent_OutOfSync value)?  outOfSync,TResult Function( CoreEvent_IdentityKeyChanged value)?  identityKeyChanged,TResult Function( CoreEvent_ServerIdentityError value)?  serverIdentityError,TResult Function( CoreEvent_Removed value)?  removed,TResult Function( CoreEvent_JoinedGroup value)?  joinedGroup,TResult Function( CoreEvent_MembersChanged value)?  membersChanged,TResult Function( CoreEvent_CommitRefused value)?  commitRefused,TResult Function( CoreEvent_ReaddRequested value)?  readdRequested,TResult Function( CoreEvent_Connection value)?  connection,TResult Function( CoreEvent_PresenceChanged value)?  presenceChanged,TResult Function( CoreEvent_Other value)?  other,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( CoreEvent_Message value)?  message,TResult Function( CoreEvent_SendStatus value)?  sendStatus,TResult Function( CoreEvent_ProfileChanged value)?  profileChanged,TResult Function( CoreEvent_Unreadable value)?  unreadable,TResult Function( CoreEvent_Gap value)?  gap,TResult Function( CoreEvent_ChatsChanged value)?  chatsChanged,TResult Function( CoreEvent_GameChanged value)?  gameChanged,TResult Function( CoreEvent_MutePrefsChanged value)?  mutePrefsChanged,TResult Function( CoreEvent_RemovedForInactivity value)?  removedForInactivity,TResult Function( CoreEvent_Rejoined value)?  rejoined,TResult Function( CoreEvent_ReaddPrompt value)?  readdPrompt,TResult Function( CoreEvent_RemovePrompt value)?  removePrompt,TResult Function( CoreEvent_OutOfSync value)?  outOfSync,TResult Function( CoreEvent_IdentityKeyChanged value)?  identityKeyChanged,TResult Function( CoreEvent_ServerIdentityError value)?  serverIdentityError,TResult Function( CoreEvent_Removed value)?  removed,TResult Function( CoreEvent_JoinedGroup value)?  joinedGroup,TResult Function( CoreEvent_MembersChanged value)?  membersChanged,TResult Function( CoreEvent_CommitRefused value)?  commitRefused,TResult Function( CoreEvent_ReaddRequested value)?  readdRequested,TResult Function( CoreEvent_Connection value)?  connection,TResult Function( CoreEvent_PresenceChanged value)?  presenceChanged,TResult Function( CoreEvent_Other value)?  other,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case CoreEvent_Message() when message != null:
@@ -959,7 +1032,8 @@ return sendStatus(_that);case CoreEvent_ProfileChanged() when profileChanged != 
 return profileChanged(_that);case CoreEvent_Unreadable() when unreadable != null:
 return unreadable(_that);case CoreEvent_Gap() when gap != null:
 return gap(_that);case CoreEvent_ChatsChanged() when chatsChanged != null:
-return chatsChanged(_that);case CoreEvent_MutePrefsChanged() when mutePrefsChanged != null:
+return chatsChanged(_that);case CoreEvent_GameChanged() when gameChanged != null:
+return gameChanged(_that);case CoreEvent_MutePrefsChanged() when mutePrefsChanged != null:
 return mutePrefsChanged(_that);case CoreEvent_RemovedForInactivity() when removedForInactivity != null:
 return removedForInactivity(_that);case CoreEvent_Rejoined() when rejoined != null:
 return rejoined(_that);case CoreEvent_ReaddPrompt() when readdPrompt != null:
@@ -993,7 +1067,7 @@ return other(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( CoreEvent_Message value)  message,required TResult Function( CoreEvent_SendStatus value)  sendStatus,required TResult Function( CoreEvent_ProfileChanged value)  profileChanged,required TResult Function( CoreEvent_Unreadable value)  unreadable,required TResult Function( CoreEvent_Gap value)  gap,required TResult Function( CoreEvent_ChatsChanged value)  chatsChanged,required TResult Function( CoreEvent_MutePrefsChanged value)  mutePrefsChanged,required TResult Function( CoreEvent_RemovedForInactivity value)  removedForInactivity,required TResult Function( CoreEvent_Rejoined value)  rejoined,required TResult Function( CoreEvent_ReaddPrompt value)  readdPrompt,required TResult Function( CoreEvent_RemovePrompt value)  removePrompt,required TResult Function( CoreEvent_OutOfSync value)  outOfSync,required TResult Function( CoreEvent_IdentityKeyChanged value)  identityKeyChanged,required TResult Function( CoreEvent_ServerIdentityError value)  serverIdentityError,required TResult Function( CoreEvent_Removed value)  removed,required TResult Function( CoreEvent_JoinedGroup value)  joinedGroup,required TResult Function( CoreEvent_MembersChanged value)  membersChanged,required TResult Function( CoreEvent_CommitRefused value)  commitRefused,required TResult Function( CoreEvent_ReaddRequested value)  readdRequested,required TResult Function( CoreEvent_Connection value)  connection,required TResult Function( CoreEvent_PresenceChanged value)  presenceChanged,required TResult Function( CoreEvent_Other value)  other,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( CoreEvent_Message value)  message,required TResult Function( CoreEvent_SendStatus value)  sendStatus,required TResult Function( CoreEvent_ProfileChanged value)  profileChanged,required TResult Function( CoreEvent_Unreadable value)  unreadable,required TResult Function( CoreEvent_Gap value)  gap,required TResult Function( CoreEvent_ChatsChanged value)  chatsChanged,required TResult Function( CoreEvent_GameChanged value)  gameChanged,required TResult Function( CoreEvent_MutePrefsChanged value)  mutePrefsChanged,required TResult Function( CoreEvent_RemovedForInactivity value)  removedForInactivity,required TResult Function( CoreEvent_Rejoined value)  rejoined,required TResult Function( CoreEvent_ReaddPrompt value)  readdPrompt,required TResult Function( CoreEvent_RemovePrompt value)  removePrompt,required TResult Function( CoreEvent_OutOfSync value)  outOfSync,required TResult Function( CoreEvent_IdentityKeyChanged value)  identityKeyChanged,required TResult Function( CoreEvent_ServerIdentityError value)  serverIdentityError,required TResult Function( CoreEvent_Removed value)  removed,required TResult Function( CoreEvent_JoinedGroup value)  joinedGroup,required TResult Function( CoreEvent_MembersChanged value)  membersChanged,required TResult Function( CoreEvent_CommitRefused value)  commitRefused,required TResult Function( CoreEvent_ReaddRequested value)  readdRequested,required TResult Function( CoreEvent_Connection value)  connection,required TResult Function( CoreEvent_PresenceChanged value)  presenceChanged,required TResult Function( CoreEvent_Other value)  other,}){
 final _that = this;
 switch (_that) {
 case CoreEvent_Message():
@@ -1002,7 +1076,8 @@ return sendStatus(_that);case CoreEvent_ProfileChanged():
 return profileChanged(_that);case CoreEvent_Unreadable():
 return unreadable(_that);case CoreEvent_Gap():
 return gap(_that);case CoreEvent_ChatsChanged():
-return chatsChanged(_that);case CoreEvent_MutePrefsChanged():
+return chatsChanged(_that);case CoreEvent_GameChanged():
+return gameChanged(_that);case CoreEvent_MutePrefsChanged():
 return mutePrefsChanged(_that);case CoreEvent_RemovedForInactivity():
 return removedForInactivity(_that);case CoreEvent_Rejoined():
 return rejoined(_that);case CoreEvent_ReaddPrompt():
@@ -1032,7 +1107,7 @@ return other(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( CoreEvent_Message value)?  message,TResult? Function( CoreEvent_SendStatus value)?  sendStatus,TResult? Function( CoreEvent_ProfileChanged value)?  profileChanged,TResult? Function( CoreEvent_Unreadable value)?  unreadable,TResult? Function( CoreEvent_Gap value)?  gap,TResult? Function( CoreEvent_ChatsChanged value)?  chatsChanged,TResult? Function( CoreEvent_MutePrefsChanged value)?  mutePrefsChanged,TResult? Function( CoreEvent_RemovedForInactivity value)?  removedForInactivity,TResult? Function( CoreEvent_Rejoined value)?  rejoined,TResult? Function( CoreEvent_ReaddPrompt value)?  readdPrompt,TResult? Function( CoreEvent_RemovePrompt value)?  removePrompt,TResult? Function( CoreEvent_OutOfSync value)?  outOfSync,TResult? Function( CoreEvent_IdentityKeyChanged value)?  identityKeyChanged,TResult? Function( CoreEvent_ServerIdentityError value)?  serverIdentityError,TResult? Function( CoreEvent_Removed value)?  removed,TResult? Function( CoreEvent_JoinedGroup value)?  joinedGroup,TResult? Function( CoreEvent_MembersChanged value)?  membersChanged,TResult? Function( CoreEvent_CommitRefused value)?  commitRefused,TResult? Function( CoreEvent_ReaddRequested value)?  readdRequested,TResult? Function( CoreEvent_Connection value)?  connection,TResult? Function( CoreEvent_PresenceChanged value)?  presenceChanged,TResult? Function( CoreEvent_Other value)?  other,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( CoreEvent_Message value)?  message,TResult? Function( CoreEvent_SendStatus value)?  sendStatus,TResult? Function( CoreEvent_ProfileChanged value)?  profileChanged,TResult? Function( CoreEvent_Unreadable value)?  unreadable,TResult? Function( CoreEvent_Gap value)?  gap,TResult? Function( CoreEvent_ChatsChanged value)?  chatsChanged,TResult? Function( CoreEvent_GameChanged value)?  gameChanged,TResult? Function( CoreEvent_MutePrefsChanged value)?  mutePrefsChanged,TResult? Function( CoreEvent_RemovedForInactivity value)?  removedForInactivity,TResult? Function( CoreEvent_Rejoined value)?  rejoined,TResult? Function( CoreEvent_ReaddPrompt value)?  readdPrompt,TResult? Function( CoreEvent_RemovePrompt value)?  removePrompt,TResult? Function( CoreEvent_OutOfSync value)?  outOfSync,TResult? Function( CoreEvent_IdentityKeyChanged value)?  identityKeyChanged,TResult? Function( CoreEvent_ServerIdentityError value)?  serverIdentityError,TResult? Function( CoreEvent_Removed value)?  removed,TResult? Function( CoreEvent_JoinedGroup value)?  joinedGroup,TResult? Function( CoreEvent_MembersChanged value)?  membersChanged,TResult? Function( CoreEvent_CommitRefused value)?  commitRefused,TResult? Function( CoreEvent_ReaddRequested value)?  readdRequested,TResult? Function( CoreEvent_Connection value)?  connection,TResult? Function( CoreEvent_PresenceChanged value)?  presenceChanged,TResult? Function( CoreEvent_Other value)?  other,}){
 final _that = this;
 switch (_that) {
 case CoreEvent_Message() when message != null:
@@ -1041,7 +1116,8 @@ return sendStatus(_that);case CoreEvent_ProfileChanged() when profileChanged != 
 return profileChanged(_that);case CoreEvent_Unreadable() when unreadable != null:
 return unreadable(_that);case CoreEvent_Gap() when gap != null:
 return gap(_that);case CoreEvent_ChatsChanged() when chatsChanged != null:
-return chatsChanged(_that);case CoreEvent_MutePrefsChanged() when mutePrefsChanged != null:
+return chatsChanged(_that);case CoreEvent_GameChanged() when gameChanged != null:
+return gameChanged(_that);case CoreEvent_MutePrefsChanged() when mutePrefsChanged != null:
 return mutePrefsChanged(_that);case CoreEvent_RemovedForInactivity() when removedForInactivity != null:
 return removedForInactivity(_that);case CoreEvent_Rejoined() when rejoined != null:
 return rejoined(_that);case CoreEvent_ReaddPrompt() when readdPrompt != null:
@@ -1074,7 +1150,7 @@ return other(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( ChatMessage message)?  message,TResult Function( PlatformInt64 id,  SendState status)?  sendStatus,TResult Function( UserRef user,  String? displayName,  String? about)?  profileChanged,TResult Function( UserRef? sender,  PlatformInt64? acceptedAtMs,  PlatformInt64 chatId)?  unreadable,TResult Function( PlatformInt64 newestExpiredAtMs,  PlatformInt64 chatId)?  gap,TResult Function()?  chatsChanged,TResult Function()?  mutePrefsChanged,TResult Function( PlatformInt64 missedSinceMs)?  removedForInactivity,TResult Function()?  rejoined,TResult Function( PlatformInt64 chatId,  UserRef user,  String device)?  readdPrompt,TResult Function( PlatformInt64 chatId,  UserRef user,  String device)?  removePrompt,TResult Function( PlatformInt64 chatId)?  outOfSync,TResult Function( UserRef user)?  identityKeyChanged,TResult Function()?  serverIdentityError,TResult Function()?  removed,TResult Function()?  joinedGroup,TResult Function( List<MemberDevice> added,  List<MemberDevice> removed,  UserRef? by,  List<MemberDevice> automatic)?  membersChanged,TResult Function( String reason)?  commitRefused,TResult Function( ReaddAnswer outcome)?  readdRequested,TResult Function( ConnectionStatus status)?  connection,TResult Function( UserRef? user)?  presenceChanged,TResult Function()?  other,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( ChatMessage message)?  message,TResult Function( PlatformInt64 id,  SendState status)?  sendStatus,TResult Function( UserRef user,  String? displayName,  String? about)?  profileChanged,TResult Function( UserRef? sender,  PlatformInt64? acceptedAtMs,  PlatformInt64 chatId)?  unreadable,TResult Function( PlatformInt64 newestExpiredAtMs,  PlatformInt64 chatId)?  gap,TResult Function()?  chatsChanged,TResult Function( PlatformInt64 chatId,  Uint8List gameId)?  gameChanged,TResult Function()?  mutePrefsChanged,TResult Function( PlatformInt64 missedSinceMs)?  removedForInactivity,TResult Function()?  rejoined,TResult Function( PlatformInt64 chatId,  UserRef user,  String device)?  readdPrompt,TResult Function( PlatformInt64 chatId,  UserRef user,  String device)?  removePrompt,TResult Function( PlatformInt64 chatId)?  outOfSync,TResult Function( UserRef user)?  identityKeyChanged,TResult Function()?  serverIdentityError,TResult Function()?  removed,TResult Function()?  joinedGroup,TResult Function( List<MemberDevice> added,  List<MemberDevice> removed,  UserRef? by,  List<MemberDevice> automatic)?  membersChanged,TResult Function( String reason)?  commitRefused,TResult Function( ReaddAnswer outcome)?  readdRequested,TResult Function( ConnectionStatus status)?  connection,TResult Function( UserRef? user)?  presenceChanged,TResult Function()?  other,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case CoreEvent_Message() when message != null:
 return message(_that.message);case CoreEvent_SendStatus() when sendStatus != null:
@@ -1082,7 +1158,8 @@ return sendStatus(_that.id,_that.status);case CoreEvent_ProfileChanged() when pr
 return profileChanged(_that.user,_that.displayName,_that.about);case CoreEvent_Unreadable() when unreadable != null:
 return unreadable(_that.sender,_that.acceptedAtMs,_that.chatId);case CoreEvent_Gap() when gap != null:
 return gap(_that.newestExpiredAtMs,_that.chatId);case CoreEvent_ChatsChanged() when chatsChanged != null:
-return chatsChanged();case CoreEvent_MutePrefsChanged() when mutePrefsChanged != null:
+return chatsChanged();case CoreEvent_GameChanged() when gameChanged != null:
+return gameChanged(_that.chatId,_that.gameId);case CoreEvent_MutePrefsChanged() when mutePrefsChanged != null:
 return mutePrefsChanged();case CoreEvent_RemovedForInactivity() when removedForInactivity != null:
 return removedForInactivity(_that.missedSinceMs);case CoreEvent_Rejoined() when rejoined != null:
 return rejoined();case CoreEvent_ReaddPrompt() when readdPrompt != null:
@@ -1116,7 +1193,7 @@ return other();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( ChatMessage message)  message,required TResult Function( PlatformInt64 id,  SendState status)  sendStatus,required TResult Function( UserRef user,  String? displayName,  String? about)  profileChanged,required TResult Function( UserRef? sender,  PlatformInt64? acceptedAtMs,  PlatformInt64 chatId)  unreadable,required TResult Function( PlatformInt64 newestExpiredAtMs,  PlatformInt64 chatId)  gap,required TResult Function()  chatsChanged,required TResult Function()  mutePrefsChanged,required TResult Function( PlatformInt64 missedSinceMs)  removedForInactivity,required TResult Function()  rejoined,required TResult Function( PlatformInt64 chatId,  UserRef user,  String device)  readdPrompt,required TResult Function( PlatformInt64 chatId,  UserRef user,  String device)  removePrompt,required TResult Function( PlatformInt64 chatId)  outOfSync,required TResult Function( UserRef user)  identityKeyChanged,required TResult Function()  serverIdentityError,required TResult Function()  removed,required TResult Function()  joinedGroup,required TResult Function( List<MemberDevice> added,  List<MemberDevice> removed,  UserRef? by,  List<MemberDevice> automatic)  membersChanged,required TResult Function( String reason)  commitRefused,required TResult Function( ReaddAnswer outcome)  readdRequested,required TResult Function( ConnectionStatus status)  connection,required TResult Function( UserRef? user)  presenceChanged,required TResult Function()  other,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( ChatMessage message)  message,required TResult Function( PlatformInt64 id,  SendState status)  sendStatus,required TResult Function( UserRef user,  String? displayName,  String? about)  profileChanged,required TResult Function( UserRef? sender,  PlatformInt64? acceptedAtMs,  PlatformInt64 chatId)  unreadable,required TResult Function( PlatformInt64 newestExpiredAtMs,  PlatformInt64 chatId)  gap,required TResult Function()  chatsChanged,required TResult Function( PlatformInt64 chatId,  Uint8List gameId)  gameChanged,required TResult Function()  mutePrefsChanged,required TResult Function( PlatformInt64 missedSinceMs)  removedForInactivity,required TResult Function()  rejoined,required TResult Function( PlatformInt64 chatId,  UserRef user,  String device)  readdPrompt,required TResult Function( PlatformInt64 chatId,  UserRef user,  String device)  removePrompt,required TResult Function( PlatformInt64 chatId)  outOfSync,required TResult Function( UserRef user)  identityKeyChanged,required TResult Function()  serverIdentityError,required TResult Function()  removed,required TResult Function()  joinedGroup,required TResult Function( List<MemberDevice> added,  List<MemberDevice> removed,  UserRef? by,  List<MemberDevice> automatic)  membersChanged,required TResult Function( String reason)  commitRefused,required TResult Function( ReaddAnswer outcome)  readdRequested,required TResult Function( ConnectionStatus status)  connection,required TResult Function( UserRef? user)  presenceChanged,required TResult Function()  other,}) {final _that = this;
 switch (_that) {
 case CoreEvent_Message():
 return message(_that.message);case CoreEvent_SendStatus():
@@ -1124,7 +1201,8 @@ return sendStatus(_that.id,_that.status);case CoreEvent_ProfileChanged():
 return profileChanged(_that.user,_that.displayName,_that.about);case CoreEvent_Unreadable():
 return unreadable(_that.sender,_that.acceptedAtMs,_that.chatId);case CoreEvent_Gap():
 return gap(_that.newestExpiredAtMs,_that.chatId);case CoreEvent_ChatsChanged():
-return chatsChanged();case CoreEvent_MutePrefsChanged():
+return chatsChanged();case CoreEvent_GameChanged():
+return gameChanged(_that.chatId,_that.gameId);case CoreEvent_MutePrefsChanged():
 return mutePrefsChanged();case CoreEvent_RemovedForInactivity():
 return removedForInactivity(_that.missedSinceMs);case CoreEvent_Rejoined():
 return rejoined();case CoreEvent_ReaddPrompt():
@@ -1154,7 +1232,7 @@ return other();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( ChatMessage message)?  message,TResult? Function( PlatformInt64 id,  SendState status)?  sendStatus,TResult? Function( UserRef user,  String? displayName,  String? about)?  profileChanged,TResult? Function( UserRef? sender,  PlatformInt64? acceptedAtMs,  PlatformInt64 chatId)?  unreadable,TResult? Function( PlatformInt64 newestExpiredAtMs,  PlatformInt64 chatId)?  gap,TResult? Function()?  chatsChanged,TResult? Function()?  mutePrefsChanged,TResult? Function( PlatformInt64 missedSinceMs)?  removedForInactivity,TResult? Function()?  rejoined,TResult? Function( PlatformInt64 chatId,  UserRef user,  String device)?  readdPrompt,TResult? Function( PlatformInt64 chatId,  UserRef user,  String device)?  removePrompt,TResult? Function( PlatformInt64 chatId)?  outOfSync,TResult? Function( UserRef user)?  identityKeyChanged,TResult? Function()?  serverIdentityError,TResult? Function()?  removed,TResult? Function()?  joinedGroup,TResult? Function( List<MemberDevice> added,  List<MemberDevice> removed,  UserRef? by,  List<MemberDevice> automatic)?  membersChanged,TResult? Function( String reason)?  commitRefused,TResult? Function( ReaddAnswer outcome)?  readdRequested,TResult? Function( ConnectionStatus status)?  connection,TResult? Function( UserRef? user)?  presenceChanged,TResult? Function()?  other,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( ChatMessage message)?  message,TResult? Function( PlatformInt64 id,  SendState status)?  sendStatus,TResult? Function( UserRef user,  String? displayName,  String? about)?  profileChanged,TResult? Function( UserRef? sender,  PlatformInt64? acceptedAtMs,  PlatformInt64 chatId)?  unreadable,TResult? Function( PlatformInt64 newestExpiredAtMs,  PlatformInt64 chatId)?  gap,TResult? Function()?  chatsChanged,TResult? Function( PlatformInt64 chatId,  Uint8List gameId)?  gameChanged,TResult? Function()?  mutePrefsChanged,TResult? Function( PlatformInt64 missedSinceMs)?  removedForInactivity,TResult? Function()?  rejoined,TResult? Function( PlatformInt64 chatId,  UserRef user,  String device)?  readdPrompt,TResult? Function( PlatformInt64 chatId,  UserRef user,  String device)?  removePrompt,TResult? Function( PlatformInt64 chatId)?  outOfSync,TResult? Function( UserRef user)?  identityKeyChanged,TResult? Function()?  serverIdentityError,TResult? Function()?  removed,TResult? Function()?  joinedGroup,TResult? Function( List<MemberDevice> added,  List<MemberDevice> removed,  UserRef? by,  List<MemberDevice> automatic)?  membersChanged,TResult? Function( String reason)?  commitRefused,TResult? Function( ReaddAnswer outcome)?  readdRequested,TResult? Function( ConnectionStatus status)?  connection,TResult? Function( UserRef? user)?  presenceChanged,TResult? Function()?  other,}) {final _that = this;
 switch (_that) {
 case CoreEvent_Message() when message != null:
 return message(_that.message);case CoreEvent_SendStatus() when sendStatus != null:
@@ -1162,7 +1240,8 @@ return sendStatus(_that.id,_that.status);case CoreEvent_ProfileChanged() when pr
 return profileChanged(_that.user,_that.displayName,_that.about);case CoreEvent_Unreadable() when unreadable != null:
 return unreadable(_that.sender,_that.acceptedAtMs,_that.chatId);case CoreEvent_Gap() when gap != null:
 return gap(_that.newestExpiredAtMs,_that.chatId);case CoreEvent_ChatsChanged() when chatsChanged != null:
-return chatsChanged();case CoreEvent_MutePrefsChanged() when mutePrefsChanged != null:
+return chatsChanged();case CoreEvent_GameChanged() when gameChanged != null:
+return gameChanged(_that.chatId,_that.gameId);case CoreEvent_MutePrefsChanged() when mutePrefsChanged != null:
 return mutePrefsChanged();case CoreEvent_RemovedForInactivity() when removedForInactivity != null:
 return removedForInactivity(_that.missedSinceMs);case CoreEvent_Rejoined() when rejoined != null:
 return rejoined();case CoreEvent_ReaddPrompt() when readdPrompt != null:
@@ -1579,6 +1658,76 @@ String toString() {
 
 
 
+
+/// @nodoc
+
+
+class CoreEvent_GameChanged extends CoreEvent {
+  const CoreEvent_GameChanged({required this.chatId, required this.gameId}): super._();
+  
+
+/// The chat the game is in (0 is the lobby).
+ final  PlatformInt64 chatId;
+/// The 16-byte game id.
+ final  Uint8List gameId;
+
+/// Create a copy of CoreEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$CoreEvent_GameChangedCopyWith<CoreEvent_GameChanged> get copyWith => _$CoreEvent_GameChangedCopyWithImpl<CoreEvent_GameChanged>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CoreEvent_GameChanged&&(identical(other.chatId, chatId) || other.chatId == chatId)&&const DeepCollectionEquality().equals(other.gameId, gameId));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,chatId,const DeepCollectionEquality().hash(gameId));
+
+@override
+String toString() {
+  return 'CoreEvent.gameChanged(chatId: $chatId, gameId: $gameId)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $CoreEvent_GameChangedCopyWith<$Res> implements $CoreEventCopyWith<$Res> {
+  factory $CoreEvent_GameChangedCopyWith(CoreEvent_GameChanged value, $Res Function(CoreEvent_GameChanged) _then) = _$CoreEvent_GameChangedCopyWithImpl;
+@useResult
+$Res call({
+ PlatformInt64 chatId, Uint8List gameId
+});
+
+
+
+
+}
+/// @nodoc
+class _$CoreEvent_GameChangedCopyWithImpl<$Res>
+    implements $CoreEvent_GameChangedCopyWith<$Res> {
+  _$CoreEvent_GameChangedCopyWithImpl(this._self, this._then);
+
+  final CoreEvent_GameChanged _self;
+  final $Res Function(CoreEvent_GameChanged) _then;
+
+/// Create a copy of CoreEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? chatId = null,Object? gameId = null,}) {
+  return _then(CoreEvent_GameChanged(
+chatId: null == chatId ? _self.chatId : chatId // ignore: cast_nullable_to_non_nullable
+as PlatformInt64,gameId: null == gameId ? _self.gameId : gameId // ignore: cast_nullable_to_non_nullable
+as Uint8List,
+  ));
+}
+
+
+}
 
 /// @nodoc
 
@@ -2478,6 +2627,345 @@ int get hashCode => runtimeType.hashCode;
 @override
 String toString() {
   return 'CoreEvent.other()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+mixin _$GameOutcomeView {
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is GameOutcomeView);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'GameOutcomeView()';
+}
+
+
+}
+
+/// @nodoc
+class $GameOutcomeViewCopyWith<$Res>  {
+$GameOutcomeViewCopyWith(GameOutcomeView _, $Res Function(GameOutcomeView) __);
+}
+
+
+/// Adds pattern-matching-related methods to [GameOutcomeView].
+extension GameOutcomeViewPatterns on GameOutcomeView {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( GameOutcomeView_Winner value)?  winner,TResult Function( GameOutcomeView_Tie value)?  tie,TResult Function( GameOutcomeView_NoContest value)?  noContest,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case GameOutcomeView_Winner() when winner != null:
+return winner(_that);case GameOutcomeView_Tie() when tie != null:
+return tie(_that);case GameOutcomeView_NoContest() when noContest != null:
+return noContest(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( GameOutcomeView_Winner value)  winner,required TResult Function( GameOutcomeView_Tie value)  tie,required TResult Function( GameOutcomeView_NoContest value)  noContest,}){
+final _that = this;
+switch (_that) {
+case GameOutcomeView_Winner():
+return winner(_that);case GameOutcomeView_Tie():
+return tie(_that);case GameOutcomeView_NoContest():
+return noContest(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( GameOutcomeView_Winner value)?  winner,TResult? Function( GameOutcomeView_Tie value)?  tie,TResult? Function( GameOutcomeView_NoContest value)?  noContest,}){
+final _that = this;
+switch (_that) {
+case GameOutcomeView_Winner() when winner != null:
+return winner(_that);case GameOutcomeView_Tie() when tie != null:
+return tie(_that);case GameOutcomeView_NoContest() when noContest != null:
+return noContest(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( UserRef user)?  winner,TResult Function( List<UserRef> users)?  tie,TResult Function()?  noContest,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case GameOutcomeView_Winner() when winner != null:
+return winner(_that.user);case GameOutcomeView_Tie() when tie != null:
+return tie(_that.users);case GameOutcomeView_NoContest() when noContest != null:
+return noContest();case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( UserRef user)  winner,required TResult Function( List<UserRef> users)  tie,required TResult Function()  noContest,}) {final _that = this;
+switch (_that) {
+case GameOutcomeView_Winner():
+return winner(_that.user);case GameOutcomeView_Tie():
+return tie(_that.users);case GameOutcomeView_NoContest():
+return noContest();}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( UserRef user)?  winner,TResult? Function( List<UserRef> users)?  tie,TResult? Function()?  noContest,}) {final _that = this;
+switch (_that) {
+case GameOutcomeView_Winner() when winner != null:
+return winner(_that.user);case GameOutcomeView_Tie() when tie != null:
+return tie(_that.users);case GameOutcomeView_NoContest() when noContest != null:
+return noContest();case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class GameOutcomeView_Winner extends GameOutcomeView {
+  const GameOutcomeView_Winner({required this.user}): super._();
+  
+
+/// The winner.
+ final  UserRef user;
+
+/// Create a copy of GameOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$GameOutcomeView_WinnerCopyWith<GameOutcomeView_Winner> get copyWith => _$GameOutcomeView_WinnerCopyWithImpl<GameOutcomeView_Winner>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is GameOutcomeView_Winner&&(identical(other.user, user) || other.user == user));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,user);
+
+@override
+String toString() {
+  return 'GameOutcomeView.winner(user: $user)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $GameOutcomeView_WinnerCopyWith<$Res> implements $GameOutcomeViewCopyWith<$Res> {
+  factory $GameOutcomeView_WinnerCopyWith(GameOutcomeView_Winner value, $Res Function(GameOutcomeView_Winner) _then) = _$GameOutcomeView_WinnerCopyWithImpl;
+@useResult
+$Res call({
+ UserRef user
+});
+
+
+
+
+}
+/// @nodoc
+class _$GameOutcomeView_WinnerCopyWithImpl<$Res>
+    implements $GameOutcomeView_WinnerCopyWith<$Res> {
+  _$GameOutcomeView_WinnerCopyWithImpl(this._self, this._then);
+
+  final GameOutcomeView_Winner _self;
+  final $Res Function(GameOutcomeView_Winner) _then;
+
+/// Create a copy of GameOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? user = null,}) {
+  return _then(GameOutcomeView_Winner(
+user: null == user ? _self.user : user // ignore: cast_nullable_to_non_nullable
+as UserRef,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class GameOutcomeView_Tie extends GameOutcomeView {
+  const GameOutcomeView_Tie({required final  List<UserRef> users}): _users = users,super._();
+  
+
+/// The tied players.
+ final  List<UserRef> _users;
+/// The tied players.
+ List<UserRef> get users {
+  if (_users is EqualUnmodifiableListView) return _users;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_users);
+}
+
+
+/// Create a copy of GameOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$GameOutcomeView_TieCopyWith<GameOutcomeView_Tie> get copyWith => _$GameOutcomeView_TieCopyWithImpl<GameOutcomeView_Tie>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is GameOutcomeView_Tie&&const DeepCollectionEquality().equals(other._users, _users));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(_users));
+
+@override
+String toString() {
+  return 'GameOutcomeView.tie(users: $users)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $GameOutcomeView_TieCopyWith<$Res> implements $GameOutcomeViewCopyWith<$Res> {
+  factory $GameOutcomeView_TieCopyWith(GameOutcomeView_Tie value, $Res Function(GameOutcomeView_Tie) _then) = _$GameOutcomeView_TieCopyWithImpl;
+@useResult
+$Res call({
+ List<UserRef> users
+});
+
+
+
+
+}
+/// @nodoc
+class _$GameOutcomeView_TieCopyWithImpl<$Res>
+    implements $GameOutcomeView_TieCopyWith<$Res> {
+  _$GameOutcomeView_TieCopyWithImpl(this._self, this._then);
+
+  final GameOutcomeView_Tie _self;
+  final $Res Function(GameOutcomeView_Tie) _then;
+
+/// Create a copy of GameOutcomeView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? users = null,}) {
+  return _then(GameOutcomeView_Tie(
+users: null == users ? _self._users : users // ignore: cast_nullable_to_non_nullable
+as List<UserRef>,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class GameOutcomeView_NoContest extends GameOutcomeView {
+  const GameOutcomeView_NoContest(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is GameOutcomeView_NoContest);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'GameOutcomeView.noContest()';
 }
 
 

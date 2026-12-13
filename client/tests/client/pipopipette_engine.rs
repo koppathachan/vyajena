@@ -9,6 +9,17 @@ fn u(name: &str) -> UserId {
 }
 
 fn start(actor: &str, box_rows: u32, box_cols: u32, players: &[&str], open_seats: u32) -> Event {
+    start_timed(actor, box_rows, box_cols, players, open_seats, 0)
+}
+
+fn start_timed(
+    actor: &str,
+    box_rows: u32,
+    box_cols: u32,
+    players: &[&str],
+    open_seats: u32,
+    move_timeout_ms: u32,
+) -> Event {
     Event {
         actor: u(actor),
         kind: EventKind::Start {
@@ -16,28 +27,49 @@ fn start(actor: &str, box_rows: u32, box_cols: u32, players: &[&str], open_seats
             box_cols,
             players: players.iter().map(|p| u(p)).collect(),
             open_seats,
+            move_timeout_ms,
         },
+        accepted_at_ms: 0,
     }
 }
 
 fn join(actor: &str) -> Event {
-    Event {
-        actor: u(actor),
-        kind: EventKind::Join,
-    }
+    at(actor, EventKind::Join, 0)
+}
+
+fn join_at(actor: &str, accepted_at_ms: i64) -> Event {
+    at(actor, EventKind::Join, accepted_at_ms)
+}
+
+fn begin(actor: &str) -> Event {
+    at(actor, EventKind::Begin, 0)
 }
 
 fn resign(actor: &str) -> Event {
+    at(actor, EventKind::Resign, 0)
+}
+
+fn timeout_at(actor: &str, accepted_at_ms: i64) -> Event {
+    at(actor, EventKind::Timeout, accepted_at_ms)
+}
+
+fn at(actor: &str, kind: EventKind, accepted_at_ms: i64) -> Event {
     Event {
         actor: u(actor),
-        kind: EventKind::Resign,
+        kind,
+        accepted_at_ms,
     }
 }
 
 fn mv(actor: &str, move_number: u32, edge: Edge) -> Event {
+    mv_at(actor, move_number, edge, 0)
+}
+
+fn mv_at(actor: &str, move_number: u32, edge: Edge, accepted_at_ms: i64) -> Event {
     Event {
         actor: u(actor),
         kind: EventKind::Move { move_number, edge },
+        accepted_at_ms,
     }
 }
 
@@ -313,8 +345,8 @@ fn out_of_bounds_start_is_ignored_on_receipt() {
         0,
     )]);
     assert!(!big.is_defined(), "9 named players exceeds MAX_PLAYERS");
-    let oversized = Game::fold(&[start("a", 9, 9, &["a", "b"], 0)]);
-    assert!(!oversized.is_defined(), "9×9 exceeds the box grid max");
+    let oversized = Game::fold(&[start("a", 17, 17, &["a", "b"], 0)]);
+    assert!(!oversized.is_defined(), "17×17 exceeds the box grid max");
 }
 
 // spec: la-pipopipette/game-engine-is-pure-and-deterministic
@@ -349,4 +381,105 @@ fn a_game_rebuilds_from_one_snapshot() {
         2,
         Edge::horizontal(2, 0)
     )));
+}
+
+// spec: la-pipopipette/joining-and-activation
+#[test]
+fn game_activates_when_roster_is_full() {
+    // Three named players; the game waits until both invitees join.
+    let waiting = Game::fold(&[start("a", 2, 2, &["a", "b", "c"], 0), join("b")]);
+    assert!(waiting.is_waiting() && !waiting.is_active());
+    let active = Game::fold(&[start("a", 2, 2, &["a", "b", "c"], 0), join("b"), join("c")]);
+    assert!(active.is_active());
+    assert_eq!(
+        active.player_on_turn(),
+        Some(u("a")),
+        "the first player starts"
+    );
+}
+
+// spec: la-pipopipette/joining-and-activation
+#[test]
+fn starter_starts_early_and_closes_the_seats() {
+    // Six seats (starter + five open); four players present when the starter begins.
+    let events = vec![
+        start("a", 2, 2, &["a"], 5),
+        join("b"),
+        join("c"),
+        join("d"),
+        begin("a"),
+    ];
+    let game = Game::fold(&events);
+    assert!(game.is_active());
+    assert_eq!(game.view().players, vec![u("a"), u("b"), u("c"), u("d")]);
+    assert_eq!(
+        game.open_seats_remaining(),
+        0,
+        "the two unfilled seats are closed"
+    );
+    assert!(!game.can_join(&u("e")), "no one else may join a begun game");
+}
+
+// spec: la-pipopipette/joining-and-activation
+#[test]
+fn early_start_below_the_floor_is_ignored() {
+    // Only the starter has joined: a begin is ignored and the game keeps waiting.
+    let game = Game::fold(&[start("a", 2, 2, &["a"], 5), begin("a")]);
+    assert!(game.is_waiting() && !game.is_active());
+}
+
+// spec: la-pipopipette/joining-and-activation
+#[test]
+fn begin_from_a_non_starter_is_ignored() {
+    let mut game = Game::fold(&[start("a", 2, 2, &["a", "b"], 1), join("b")]);
+    assert!(!game.is_active(), "an open seat is still unclaimed");
+    assert!(!game.apply(&begin("b")), "only the starter may begin");
+    assert!(!game.is_active());
+    assert!(
+        game.apply(&begin("a")),
+        "the starter begins with two joined"
+    );
+    assert!(game.is_active());
+    assert_eq!(game.view().players, vec![u("a"), u("b")]);
+}
+
+// spec: la-pipopipette/optional-per-move-clock
+#[test]
+fn a_game_with_no_clock_never_times_out() {
+    // No per-move clock: a timeout claim far in the future is ignored.
+    let mut game = Game::fold(&[start("a", 2, 2, &["a", "b"], 0), join("b")]);
+    assert!(!game.apply(&timeout_at("b", 10_000_000)));
+    assert_eq!(game.player_on_turn(), Some(u("a")), "A is still on turn");
+    assert!(game.view().resigned.is_empty());
+}
+
+// spec: la-pipopipette/optional-per-move-clock
+#[test]
+fn expiry_auto_resigns_the_on_turn_player() {
+    // A three-player game with a 1000 ms clock, activated at t=0.
+    let mut game = Game::fold(&[
+        start_timed("a", 2, 2, &["a", "b", "c"], 0, 1000),
+        join_at("b", 0),
+        join_at("c", 0),
+    ]);
+    assert_eq!(game.player_on_turn(), Some(u("a")));
+    // 1000 ms later with no move: any player reports the expiry.
+    assert!(game.apply(&timeout_at("b", 1000)));
+    assert!(game.view().resigned.contains(&u("a")), "A auto-resigns");
+    assert!(!game.is_finished(), "two players remain, play continues");
+    assert_eq!(game.player_on_turn(), Some(u("b")), "the turn passes on");
+}
+
+// spec: la-pipopipette/optional-per-move-clock
+#[test]
+fn timeout_before_the_deadline_is_rejected() {
+    let mut game = Game::fold(&[
+        start_timed("a", 2, 2, &["a", "b", "c"], 0, 1000),
+        join_at("b", 0),
+        join_at("c", 0),
+    ]);
+    // Only 500 ms have elapsed by server accept times: the claim is dropped.
+    assert!(!game.apply(&timeout_at("b", 500)));
+    assert_eq!(game.player_on_turn(), Some(u("a")), "A is not resigned");
+    assert!(game.view().resigned.is_empty());
 }

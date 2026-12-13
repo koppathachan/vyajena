@@ -190,6 +190,10 @@ message GameEvent {
     GameMove move = 5;
     // The sender's user forfeits the game.
     GameResign resign = 6;
+    // The starter begins the game early, closing the remaining seats.
+    GameBegin begin = 7;
+    // Any player reports that the on-turn player's move clock expired.
+    GameTimeout timeout = 8;
   }
 }
 
@@ -216,6 +220,10 @@ message GameStart {
   repeated UserId players = 3;
   // Seats any conversation member may claim via `GameJoin` (0 = none).
   uint32 open_seats = 4;
+  // Optional per-move clock in milliseconds (0 = no timeout). When set, the
+  // on-turn player auto-resigns once the server-accepted interval since the
+  // last game event exceeds it (la-pipopipette: Optional per-move clock).
+  uint32 move_timeout_ms = 5;
 }
 
 // la-pipopipette: Join a game (change `la-pipopipette`). The sender's user
@@ -227,6 +235,20 @@ message GameJoin {}
 // forfeits `game_id`; its turns are skipped thereafter. A game with fewer than
 // two active players ends.
 message GameResign {}
+
+// la-pipopipette: Begin a game early (change `la-pipopipette`). Only the
+// starter may send it, and only once at least two players have joined; it
+// activates the game with the players present and closes every remaining named
+// invite and open seat. A begin from a non-starter, or below the two-player
+// floor, is ignored.
+message GameBegin {}
+
+// la-pipopipette: Report a move-clock expiry (change `la-pipopipette`). Any
+// player may send it once the server-accepted interval since the last game
+// event meets the game's `move_timeout_ms`; the on-turn player is then treated
+// as resigned. A timeout before the deadline (by server accept times) is
+// ignored, so no device resigns a player on its local clock alone.
+message GameTimeout {}
 
 // la-pipopipette: Make a move (change `la-pipopipette`). The player on turn
 // draws one undrawn, in-bounds edge. `move_number` is the game's next expected

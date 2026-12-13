@@ -145,6 +145,7 @@ class Composer extends StatefulWidget {
     this.sendSticker,
     this.pickVideos,
     this.sendVideo,
+    this.onStartGame,
     this.onRecordingStarted,
     this.playSend,
   });
@@ -210,6 +211,11 @@ class Composer extends StatefulWidget {
     List<MentionSpan> mentions,
   )?
   sendVideo;
+
+  /// Opens the new-game flow (la-pipopipette: a "new game" entry point). The
+  /// chat screen owns the dialog and the core call, so the composer stays free
+  /// of game UI. No "Game" entry in the attachment sheet when unset.
+  final VoidCallback? onStartGame;
 
   /// A recording began: the chat stops any clip that is playing.
   final VoidCallback? onRecordingStarted;
@@ -656,6 +662,14 @@ class _ComposerState extends State<Composer> {
                 title: const Text('Video'),
                 onTap: () => Navigator.of(sheet).pop('video'),
               ),
+            if (widget.onStartGame != null)
+              ListTile(
+                key: const Key('attach-game'),
+                leading: const Icon(Icons.grid_4x4_outlined),
+                title: const Text('Game'),
+                subtitle: const Text('Start a game of Dots and Boxes'),
+                onTap: () => Navigator.of(sheet).pop('game'),
+              ),
           ],
         ),
       ),
@@ -664,6 +678,7 @@ class _ComposerState extends State<Composer> {
     if (choice == 'sticker') await _makeSticker();
     if (choice == 'saved-sticker') await _sendSavedSticker();
     if (choice == 'video') await _addVideos();
+    if (choice == 'game') widget.onStartGame?.call();
   }
 
   /// Opens the saved-sticker tray and sends the one the user taps into this
@@ -1185,7 +1200,9 @@ class _ComposerState extends State<Composer> {
             // The attach button stays while a reply is being written, so the
             // affordance never vanishes on swipe-to-reply. Picked media stage in
             // the tray; they do not become the reply itself.
-            if (widget.pickImage != null || widget.pickVideos != null)
+            if (widget.pickImage != null ||
+                widget.pickVideos != null ||
+                widget.onStartGame != null)
               IconButton(
                 key: const Key('attach-image'),
                 tooltip: 'Attach',

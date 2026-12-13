@@ -2470,7 +2470,7 @@ pub struct GameEvent {
     /// Which game; `GAME_KIND_DOTS_AND_BOXES` for now.
     #[prost(enumeration = "GameKind", tag = "2")]
     pub kind: i32,
-    #[prost(oneof = "game_event::Event", tags = "3, 4, 5, 6")]
+    #[prost(oneof = "game_event::Event", tags = "3, 4, 5, 6, 7, 8")]
     pub event: ::core::option::Option<game_event::Event>,
 }
 /// Nested message and enum types in `GameEvent`.
@@ -2489,6 +2489,12 @@ pub mod game_event {
         /// The sender's user forfeits the game.
         #[prost(message, tag = "6")]
         Resign(super::GameResign),
+        /// The starter begins the game early, closing the remaining seats.
+        #[prost(message, tag = "7")]
+        Begin(super::GameBegin),
+        /// Any player reports that the on-turn player's move clock expired.
+        #[prost(message, tag = "8")]
+        Timeout(super::GameTimeout),
     }
 }
 /// la-pipopipette: Start a game (change `la-pipopipette`). Carries the board size
@@ -2513,6 +2519,11 @@ pub struct GameStart {
     /// Seats any conversation member may claim via `GameJoin` (0 = none).
     #[prost(uint32, tag = "4")]
     pub open_seats: u32,
+    /// Optional per-move clock in milliseconds (0 = no timeout). When set, the
+    /// on-turn player auto-resigns once the server-accepted interval since the
+    /// last game event exceeds it (la-pipopipette: Optional per-move clock).
+    #[prost(uint32, tag = "5")]
+    pub move_timeout_ms: u32,
 }
 /// la-pipopipette: Join a game (change `la-pipopipette`). The sender's user
 /// confirms it is playing `game_id`: a named invitee accepting, or any member
@@ -2524,6 +2535,20 @@ pub struct GameJoin {}
 /// two active players ends.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GameResign {}
+/// la-pipopipette: Begin a game early (change `la-pipopipette`). Only the
+/// starter may send it, and only once at least two players have joined; it
+/// activates the game with the players present and closes every remaining named
+/// invite and open seat. A begin from a non-starter, or below the two-player
+/// floor, is ignored.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GameBegin {}
+/// la-pipopipette: Report a move-clock expiry (change `la-pipopipette`). Any
+/// player may send it once the server-accepted interval since the last game
+/// event meets the game's `move_timeout_ms`; the on-turn player is then treated
+/// as resigned. A timeout before the deadline (by server accept times) is
+/// ignored, so no device resigns a player on its local clock alone.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GameTimeout {}
 /// la-pipopipette: Make a move (change `la-pipopipette`). The player on turn
 /// draws one undrawn, in-bounds edge. `move_number` is the game's next expected
 /// number (monotonic per game), for ordering and idempotence. Besides the single

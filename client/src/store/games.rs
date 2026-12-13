@@ -25,6 +25,7 @@ use crate::pb;
 struct StoredGameEvent {
     server_seq: u64,
     sender: UserId,
+    accepted_at_ms: i64,
     action: GameAction,
 }
 
@@ -37,17 +38,20 @@ impl Store {
         chat: i64,
         server_seq: u64,
         sender_user: &str,
+        accepted_at_ms: i64,
         event: &DecodedGameEvent,
     ) -> Result<(), StoreError> {
         let bytes = content::encode_game_event(event).encode_to_vec();
         let seq = i64::try_from(server_seq).unwrap_or(i64::MAX);
         self.db.with(|conn| {
             conn.execute(
-                "INSERT INTO game_events (chat, game_id, server_seq, sender_user, event)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
+                "INSERT INTO game_events (chat, game_id, server_seq, sender_user, accepted_at_ms, event)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                  ON CONFLICT (chat, game_id, server_seq) DO UPDATE
-                 SET sender_user = excluded.sender_user, event = excluded.event",
-                params![chat, event.game_id.as_slice(), seq, sender_user, bytes],
+                 SET sender_user = excluded.sender_user,
+                     accepted_at_ms = excluded.accepted_at_ms,
+                     event = excluded.event",
+                params![chat, event.game_id.as_slice(), seq, sender_user, accepted_at_ms, bytes],
             )
         })?;
         Ok(())
@@ -103,19 +107,20 @@ impl Store {
     ) -> Result<Vec<StoredGameEvent>, StoreError> {
         let rows = self.db.with(|conn| {
             let mut stmt = conn.prepare(
-                "SELECT server_seq, sender_user, event FROM game_events
+                "SELECT server_seq, sender_user, accepted_at_ms, event FROM game_events
                  WHERE chat = ?1 AND game_id = ?2 ORDER BY server_seq",
             )?;
             let rows = stmt.query_map(params![chat, game_id], |row| {
                 let seq: i64 = row.get(0)?;
                 let sender: String = row.get(1)?;
-                let event: Vec<u8> = row.get(2)?;
-                Ok((seq, sender, event))
+                let accepted_at_ms: i64 = row.get(2)?;
+                let event: Vec<u8> = row.get(3)?;
+                Ok((seq, sender, accepted_at_ms, event))
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()
         })?;
         let mut events = Vec::with_capacity(rows.len());
-        for (seq, sender, bytes) in rows {
+        for (seq, sender, accepted_at_ms, bytes) in rows {
             let Some(sender) = UserId::parse(&sender) else {
                 continue;
             };
@@ -128,6 +133,7 @@ impl Store {
             events.push(StoredGameEvent {
                 server_seq: u64::try_from(seq).unwrap_or(0),
                 sender,
+                accepted_at_ms,
                 action: decoded.action,
             });
         }
@@ -153,6 +159,7 @@ fn fold_game(stored: &[StoredGameEvent], dropouts: &[UserId]) -> Option<Game> {
         .map(|event| Event {
             actor: event.sender.clone(),
             kind: event.action.to_event_kind(),
+            accepted_at_ms: event.accepted_at_ms,
         })
         .collect();
     let folded = Game::fold(&engine_events);
@@ -191,6 +198,9 @@ fn fold_game(stored: &[StoredGameEvent], dropouts: &[UserId]) -> Option<Game> {
         game.apply(&Event {
             actor: user.clone(),
             kind: crate::games::engine::EventKind::Resign,
+            // A synthetic drop-out carries no accept time; it never drives the
+            // move clock (it is a resignation, not a timeout).
+            accepted_at_ms: 0,
         });
     }
     Some(game)

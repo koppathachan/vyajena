@@ -63,6 +63,25 @@ pub struct GameView {
     pub you_are_player: bool,
     /// Whether it is this user's turn to move now.
     pub your_turn: bool,
+    /// Whether the game is still gathering its roster (defined, not active, not
+    /// finished).
+    pub waiting: bool,
+    /// Whether this user may still join: a pending named invite, or an open seat.
+    pub you_can_join: bool,
+    /// Whether this user is the starter and may begin early now (≥2 joined).
+    pub you_can_begin: bool,
+    /// The starter, once a Start has defined the game.
+    pub starter: Option<UserId>,
+    /// How many players have joined so far.
+    pub joined: u32,
+    /// Open seats still unclaimed.
+    pub open_seats: u32,
+    /// The per-move clock in milliseconds, or `None` for no timeout.
+    pub move_timeout_ms: Option<u32>,
+    /// The server-accept-time deadline (Unix ms) for the current move when a
+    /// clock is set and the game is live; a UI counts down to it and may report a
+    /// timeout once past.
+    pub turn_deadline_ms: Option<i64>,
     /// Whether the roster is full and play has begun.
     pub active: bool,
     /// Whether the game is over.
@@ -98,6 +117,14 @@ impl GameView {
             player_on_turn,
             you_are_player,
             your_turn,
+            waiting: game.is_waiting(),
+            you_can_join: game.can_join(you),
+            you_can_begin: game.can_begin(you),
+            starter: game.starter(),
+            joined: u32::try_from(game.joined_count()).unwrap_or(u32::MAX),
+            open_seats: game.open_seats_remaining(),
+            move_timeout_ms: game.move_timeout_ms(),
+            turn_deadline_ms: game.turn_deadline_ms(),
             active: game.is_active(),
             finished: view.finished,
             outcome: game.result().map(GameOutcome::from),

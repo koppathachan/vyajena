@@ -70,6 +70,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChatMessage dco_decode_box_autoadd_chat_message(dynamic raw);
 
   @protected
+  GameOutcomeView dco_decode_box_autoadd_game_outcome_view(dynamic raw);
+
+  @protected
+  GameView dco_decode_box_autoadd_game_view(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -89,6 +95,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SendState dco_decode_box_autoadd_send_state(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
@@ -136,6 +145,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_32(dynamic raw);
 
   @protected
+  GameBoxView dco_decode_game_box_view(dynamic raw);
+
+  @protected
+  GameEdgeView dco_decode_game_edge_view(dynamic raw);
+
+  @protected
+  GameOrientation dco_decode_game_orientation(dynamic raw);
+
+  @protected
+  GameOutcomeView dco_decode_game_outcome_view(dynamic raw);
+
+  @protected
+  GameScoreView dco_decode_game_score_view(dynamic raw);
+
+  @protected
+  GameView dco_decode_game_view(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -165,6 +192,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ConversationNotification> dco_decode_list_conversation_notification(
     dynamic raw,
   );
+
+  @protected
+  List<GameBoxView> dco_decode_list_game_box_view(dynamic raw);
+
+  @protected
+  List<GameEdgeView> dco_decode_list_game_edge_view(dynamic raw);
+
+  @protected
+  List<GameScoreView> dco_decode_list_game_score_view(dynamic raw);
 
   @protected
   List<InviteInfo> dco_decode_list_invite_info(dynamic raw);
@@ -223,6 +259,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChatMessage? dco_decode_opt_box_autoadd_chat_message(dynamic raw);
 
   @protected
+  GameOutcomeView? dco_decode_opt_box_autoadd_game_outcome_view(dynamic raw);
+
+  @protected
+  GameView? dco_decode_opt_box_autoadd_game_view(dynamic raw);
+
+  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -242,6 +284,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SendState? dco_decode_opt_box_autoadd_send_state(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
@@ -383,6 +428,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChatMessage sse_decode_box_autoadd_chat_message(SseDeserializer deserializer);
 
   @protected
+  GameOutcomeView sse_decode_box_autoadd_game_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  GameView sse_decode_box_autoadd_game_view(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -406,6 +459,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SendState sse_decode_box_autoadd_send_state(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
@@ -455,6 +511,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
+  GameBoxView sse_decode_game_box_view(SseDeserializer deserializer);
+
+  @protected
+  GameEdgeView sse_decode_game_edge_view(SseDeserializer deserializer);
+
+  @protected
+  GameOrientation sse_decode_game_orientation(SseDeserializer deserializer);
+
+  @protected
+  GameOutcomeView sse_decode_game_outcome_view(SseDeserializer deserializer);
+
+  @protected
+  GameScoreView sse_decode_game_score_view(SseDeserializer deserializer);
+
+  @protected
+  GameView sse_decode_game_view(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -482,6 +556,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ConversationNotification> sse_decode_list_conversation_notification(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GameBoxView> sse_decode_list_game_box_view(SseDeserializer deserializer);
+
+  @protected
+  List<GameEdgeView> sse_decode_list_game_edge_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GameScoreView> sse_decode_list_game_score_view(
     SseDeserializer deserializer,
   );
 
@@ -552,6 +639,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  GameOutcomeView? sse_decode_opt_box_autoadd_game_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  GameView? sse_decode_opt_box_autoadd_game_view(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -583,6 +678,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SendState? sse_decode_opt_box_autoadd_send_state(
     SseDeserializer deserializer,
   );
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
@@ -738,6 +836,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_game_outcome_view(
+    GameOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_game_view(
+    GameView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -778,6 +888,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     SendState self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
@@ -834,6 +947,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_game_box_view(GameBoxView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_game_edge_view(GameEdgeView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_game_orientation(
+    GameOrientation self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_game_outcome_view(
+    GameOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_game_score_view(GameScoreView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_game_view(GameView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -869,6 +1006,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_conversation_notification(
     List<ConversationNotification> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_game_box_view(
+    List<GameBoxView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_game_edge_view(
+    List<GameEdgeView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_game_score_view(
+    List<GameScoreView> self,
     SseSerializer serializer,
   );
 
@@ -960,6 +1115,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_game_outcome_view(
+    GameOutcomeView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_game_view(
+    GameView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
     SseSerializer serializer,
@@ -1000,6 +1167,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     SendState? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);

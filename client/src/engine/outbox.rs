@@ -433,10 +433,13 @@ impl Engine {
                 // sender's board matches every peer's. The GameStart tile shows
                 // from the message list; join/move/resign refresh the open card.
                 if let Some(seq) = stored.server_seq {
+                    let accepted_at_ms =
+                        crate::clock::unix_millis(stored.accepted_at.unwrap_or_else(|| self.now()));
                     self.store().record_game_event(
                         stored.chat,
                         seq,
                         &self.user().to_string(),
+                        accepted_at_ms,
                         &ev,
                     )?;
                     self.emit(Event::GameChanged {

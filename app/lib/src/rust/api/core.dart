@@ -79,6 +79,13 @@ abstract class Core implements RustOpaqueInterface {
   /// approval text to show back.
   Future<String> approveLink({required String requestText});
 
+  /// Begins the game `game_id` in `chat_id` early (starter only, once at least
+  /// two players have joined); closes the remaining invites and open seats.
+  Future<void> beginGame({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
+
   /// Blocks `user` on this device (moderation: Block a user): the display and
   /// notification paths skip their messages and DM. Local only — no RPC, no
   /// server marker, no sync to the user's other devices.
@@ -111,6 +118,14 @@ abstract class Core implements RustOpaqueInterface {
   /// The chats: the lobby first, then named groups and DMs, newest first,
   /// closed last.
   Future<List<ChatSummary>> chats();
+
+  /// Reports the on-turn player's move-clock expiry for game `game_id` in
+  /// `chat_id`. The app calls it once the per-move countdown reaches zero; every
+  /// client re-validates against server accept times.
+  Future<void> claimTimeout({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
 
   /// Forgets the pending admin-events up to `up_to` (the largest id the app
   /// notified for, or the user is looking at the app).
@@ -218,6 +233,16 @@ abstract class Core implements RustOpaqueInterface {
   /// [`CoreErrorKind::EventsTaken`].
   Stream<CoreEvent> events();
 
+  /// The current state of game `game_id` in `chat_id`, or `None` if unknown. A
+  /// viewer who is not a player gets a read-only view.
+  Future<GameView?> gameState({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
+
+  /// Every game id in `chat_id`, oldest first.
+  Future<List<Uint8List>> gamesInChat({required PlatformInt64 chatId});
+
   /// The member devices of the named group `chat_id`.
   Future<List<MemberDevice>> groupMembers({required PlatformInt64 chatId});
 
@@ -254,6 +279,13 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Whether this core is in desktop mode (see [`Core::set_desktop`]).
   bool isDesktop();
+
+  /// Joins the game `game_id` in `chat_id`: confirms an invitation or claims an
+  /// open seat first-come.
+  Future<void> joinGame({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
 
   /// New device, step 1: the link request text to show (app-ui: Link a
   /// device).
@@ -336,6 +368,16 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Picks the user's pet, once, until it dies: its species and a name.
   Future<void> pickPet({required PetSpecies species, required String name});
+
+  /// Plays one edge in the game `game_id` in `chat_id`. The core enforces turn
+  /// and legality and refuses an illegal move.
+  Future<void> playMove({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+    required GameOrientation orientation,
+    required int row,
+    required int col,
+  });
 
   /// The manual presence flag this device last learned for `user`, or `Unknown`
   /// when it has learned none — the app then shows no dot (manual-presence:
@@ -423,6 +465,13 @@ abstract class Core implements RustOpaqueInterface {
   /// blob, when the first one expired (client-runtime: Expired media); returns
   /// the new message's local id.
   Future<PlatformInt64> resendVideo({required PlatformInt64 id});
+
+  /// Resigns the game `game_id` in `chat_id` (cancels it if the starter resigns
+  /// before it is active).
+  Future<void> resignGame({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
 
   /// Admin: revokes `user`'s verified badge.
   Future<void> revokeBadge({required UserRef user});
@@ -641,6 +690,19 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Starts (or restarts) the engine: connect, catch up, stay connected.
   Future<void> start();
+
+  /// Starts a game in `chat_id` on a `box_rows`×`box_cols` board. `invitees`
+  /// are the other named players in turn order; this device's user starts and
+  /// goes first. `open_seats` are seats any member may claim. Returns the new
+  /// 16-byte game id. Playable in a DM, a named group or the lobby.
+  Future<Uint8List> startGame({
+    required PlatformInt64 chatId,
+    required int boxRows,
+    required int boxCols,
+    required List<UserRef> invitees,
+    required int openSeats,
+    required int moveTimeoutMs,
+  });
 
   /// Stops the engine and closes the connection.
   Future<void> stop();
