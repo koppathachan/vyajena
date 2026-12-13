@@ -17,6 +17,7 @@ fn text_of(message: &ChatMessage) -> &str {
         ChatBody::Audio { .. } => "<audio>",
         ChatBody::Video { .. } => "<video>",
         ChatBody::Deleted { .. } => "<deleted>",
+        ChatBody::Game { .. } => "<game>",
         ChatBody::Unsupported => "<unsupported>",
     }
 }

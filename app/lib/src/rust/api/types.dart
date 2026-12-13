@@ -9,7 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `to_core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `hash`, `hash`
 
 /// One pending admin-event.
 class AdminEventNotification {
@@ -163,6 +163,14 @@ sealed class ChatBody with _$ChatBody {
     /// group: the tombstone reads "by the admin".
     required bool byAdmin,
   }) = ChatBody_Deleted;
+
+  /// A La Pipopipette game, shown as a board card the chat fills from the game
+  /// store and updates as moves stream in (change `la-pipopipette`). The app
+  /// reads the board with `game_state(chat_id, game_id)`.
+  const factory ChatBody.game({
+    /// The 16-byte game id.
+    required Uint8List gameId,
+  }) = ChatBody_Game;
 
   /// A body this version does not know: shown as a placeholder saying the
   /// app needs an update (app-ui: Chat screen).
@@ -453,6 +461,17 @@ sealed class CoreEvent with _$CoreEvent {
   /// device, or was closed (change `dms`).
   const factory CoreEvent.chatsChanged() = CoreEvent_ChatsChanged;
 
+  /// A La Pipopipette game changed in a chat (change `la-pipopipette`): a
+  /// start, join, move or resign was applied. The app re-reads the board with
+  /// `game_state(chat_id, game_id)`.
+  const factory CoreEvent.gameChanged({
+    /// The chat the game is in (0 is the lobby).
+    required PlatformInt64 chatId,
+
+    /// The 16-byte game id.
+    required Uint8List gameId,
+  }) = CoreEvent_GameChanged;
+
   /// The user's mute set changed (notification-prefs: Mute preference sync): a
   /// snapshot was adopted from the server, or this device's own mute/unmute
   /// took effect. The app re-reads the chats' `muted` flags and `app_muted`.
@@ -570,6 +589,299 @@ sealed class CoreEvent with _$CoreEvent {
 
   /// An event this bridge version does not know yet.
   const factory CoreEvent.other() = CoreEvent_Other;
+}
+
+/// la-pipopipette: the largest board a game may use, advertised by the server
+/// (`ServerInfo.Limits`). The new-game picker bounds its width and height by it.
+class GameBoardMax {
+  /// The most boxes vertically.
+  final int boxRows;
+
+  /// The most boxes horizontally.
+  final int boxCols;
+
+  const GameBoardMax({required this.boxRows, required this.boxCols});
+
+  @override
+  int get hashCode => boxRows.hashCode ^ boxCols.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GameBoardMax &&
+          runtimeType == other.runtimeType &&
+          boxRows == other.boxRows &&
+          boxCols == other.boxCols;
+}
+
+/// la-pipopipette: a captured box and its owner.
+class GameBoxView {
+  /// The box row.
+  final int row;
+
+  /// The box column.
+  final int col;
+
+  /// Who owns it.
+  final UserRef owner;
+
+  const GameBoxView({
+    required this.row,
+    required this.col,
+    required this.owner,
+  });
+
+  @override
+  int get hashCode => row.hashCode ^ col.hashCode ^ owner.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GameBoxView &&
+          runtimeType == other.runtimeType &&
+          row == other.row &&
+          col == other.col &&
+          owner == other.owner;
+}
+
+/// la-pipopipette: an edge of the dots grid as the app draws it (change
+/// `la-pipopipette`).
+class GameEdgeView {
+  /// Horizontal or vertical.
+  final GameOrientation orientation;
+
+  /// The dot row of the top/left endpoint.
+  final int row;
+
+  /// The dot column of the top/left endpoint.
+  final int col;
+
+  const GameEdgeView({
+    required this.orientation,
+    required this.row,
+    required this.col,
+  });
+
+  @override
+  int get hashCode => orientation.hashCode ^ row.hashCode ^ col.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GameEdgeView &&
+          runtimeType == other.runtimeType &&
+          orientation == other.orientation &&
+          row == other.row &&
+          col == other.col;
+}
+
+/// la-pipopipette: an edge orientation.
+enum GameOrientation {
+  /// Between a dot and the dot to its right.
+  horizontal,
+
+  /// Between a dot and the dot below it.
+  vertical,
+}
+
+@freezed
+sealed class GameOutcomeView with _$GameOutcomeView {
+  const GameOutcomeView._();
+
+  /// One player had the most boxes, or outlasted the rest.
+  const factory GameOutcomeView.winner({
+    /// The winner.
+    required UserRef user,
+  }) = GameOutcomeView_Winner;
+
+  /// The top box count was shared.
+  const factory GameOutcomeView.tie({
+    /// The tied players.
+    required List<UserRef> users,
+  }) = GameOutcomeView_Tie;
+
+  /// Cancelled before a move was played.
+  const factory GameOutcomeView.noContest() = GameOutcomeView_NoContest;
+}
+
+/// la-pipopipette: one player's box count.
+class GameScoreView {
+  /// The player.
+  final UserRef user;
+
+  /// Their box count.
+  final int boxes;
+
+  const GameScoreView({required this.user, required this.boxes});
+
+  @override
+  int get hashCode => user.hashCode ^ boxes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GameScoreView &&
+          runtimeType == other.runtimeType &&
+          user == other.user &&
+          boxes == other.boxes;
+}
+
+/// la-pipopipette: the full state of one game as the app renders it (change
+/// `la-pipopipette`). A spectator has `you_are_player` false and never
+/// `your_turn`, so the board is read-only for them.
+class GameView {
+  /// The 16-byte game id.
+  final Uint8List gameId;
+
+  /// Boxes vertically.
+  final int boxRows;
+
+  /// Boxes horizontally.
+  final int boxCols;
+
+  /// The resolved turn order.
+  final List<UserRef> players;
+
+  /// Every drawn edge.
+  final List<GameEdgeView> drawn;
+
+  /// Every captured box.
+  final List<GameBoxView> boxes;
+
+  /// Players who resigned or dropped out.
+  final List<UserRef> resigned;
+
+  /// Each player's box count, in turn order.
+  final List<GameScoreView> scores;
+
+  /// Whose turn it is; unset when finished or not yet active.
+  final UserRef? playerOnTurn;
+
+  /// Whether this user is a player (false for a spectator).
+  final bool youArePlayer;
+
+  /// Whether it is this user's turn now.
+  final bool yourTurn;
+
+  /// Whether the game is still gathering its roster (defined, not active, not
+  /// finished).
+  final bool waiting;
+
+  /// Whether this user may still join: a pending named invite, or an open seat.
+  final bool youCanJoin;
+
+  /// Whether this user is the starter and may begin early now (≥2 joined).
+  final bool youCanBegin;
+
+  /// The starter, once a game is defined.
+  final UserRef? starter;
+
+  /// How many players have joined so far.
+  final int joined;
+
+  /// Open seats still unclaimed.
+  final int openSeats;
+
+  /// The per-move clock in milliseconds, or null for no timeout.
+  final int? moveTimeoutMs;
+
+  /// The server-accept-time deadline (Unix ms) for the current move when a
+  /// clock is set and the game is live; the app counts down to it and reports a
+  /// timeout once past.
+  final PlatformInt64? turnDeadlineMs;
+
+  /// Whether the roster is full and play has begun.
+  final bool active;
+
+  /// Whether the game is over.
+  final bool finished;
+
+  /// The result, once finished.
+  final GameOutcomeView? outcome;
+
+  /// The legal moves for the player on turn (a board widget may hint these).
+  final List<GameEdgeView> legalMoves;
+
+  const GameView({
+    required this.gameId,
+    required this.boxRows,
+    required this.boxCols,
+    required this.players,
+    required this.drawn,
+    required this.boxes,
+    required this.resigned,
+    required this.scores,
+    this.playerOnTurn,
+    required this.youArePlayer,
+    required this.yourTurn,
+    required this.waiting,
+    required this.youCanJoin,
+    required this.youCanBegin,
+    this.starter,
+    required this.joined,
+    required this.openSeats,
+    this.moveTimeoutMs,
+    this.turnDeadlineMs,
+    required this.active,
+    required this.finished,
+    this.outcome,
+    required this.legalMoves,
+  });
+
+  @override
+  int get hashCode =>
+      gameId.hashCode ^
+      boxRows.hashCode ^
+      boxCols.hashCode ^
+      players.hashCode ^
+      drawn.hashCode ^
+      boxes.hashCode ^
+      resigned.hashCode ^
+      scores.hashCode ^
+      playerOnTurn.hashCode ^
+      youArePlayer.hashCode ^
+      yourTurn.hashCode ^
+      waiting.hashCode ^
+      youCanJoin.hashCode ^
+      youCanBegin.hashCode ^
+      starter.hashCode ^
+      joined.hashCode ^
+      openSeats.hashCode ^
+      moveTimeoutMs.hashCode ^
+      turnDeadlineMs.hashCode ^
+      active.hashCode ^
+      finished.hashCode ^
+      outcome.hashCode ^
+      legalMoves.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GameView &&
+          runtimeType == other.runtimeType &&
+          gameId == other.gameId &&
+          boxRows == other.boxRows &&
+          boxCols == other.boxCols &&
+          players == other.players &&
+          drawn == other.drawn &&
+          boxes == other.boxes &&
+          resigned == other.resigned &&
+          scores == other.scores &&
+          playerOnTurn == other.playerOnTurn &&
+          youArePlayer == other.youArePlayer &&
+          yourTurn == other.yourTurn &&
+          waiting == other.waiting &&
+          youCanJoin == other.youCanJoin &&
+          youCanBegin == other.youCanBegin &&
+          starter == other.starter &&
+          joined == other.joined &&
+          openSeats == other.openSeats &&
+          moveTimeoutMs == other.moveTimeoutMs &&
+          turnDeadlineMs == other.turnDeadlineMs &&
+          active == other.active &&
+          finished == other.finished &&
+          outcome == other.outcome &&
+          legalMoves == other.legalMoves;
 }
 
 /// An image message (message-content: Image messages). No key and no blob id:

@@ -68,6 +68,32 @@ async fn server_info_advertises_both_size_limits() {
         limits.max_video_blob_bytes,
         protocol::video::DEFAULT_MAX_VIDEO_BYTES as u64
     );
+    // la-pipopipette: no config means the hard ceiling on each board side.
+    assert_eq!(limits.max_game_box_rows, protocol::games::MAX_BOX_SIDE);
+    assert_eq!(limits.max_game_box_cols, protocol::games::MAX_BOX_SIDE);
+}
+
+// spec: la-pipopipette/board-size-and-player-count-bounds
+#[tokio::test]
+async fn server_info_advertises_the_configured_game_board_cap() {
+    // The operator sets a smaller board cap; GetServerInfo advertises it as-is
+    // (within the hard bounds), and a value above the ceiling is clamped down.
+    let extra = "[limits]\nmax_game_box_rows = 6\nmax_game_box_cols = 99\n";
+    let server =
+        TestServer::start_with_blobs_and_config(crate::support::harness::Blobs::Off, extra).await;
+    let conn = server.connect().await;
+    let limits = conn
+        .devices()
+        .get_server_info(pb::GetServerInfoRequest {})
+        .await
+        .check("GetServerInfo")
+        .into_inner()
+        .server_info
+        .check("server_info")
+        .limits
+        .check("limits");
+    assert_eq!(limits.max_game_box_rows, 6);
+    assert_eq!(limits.max_game_box_cols, protocol::games::MAX_BOX_SIDE);
 }
 
 // spec: wire-transport/size-limits

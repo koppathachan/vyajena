@@ -25,6 +25,7 @@ import '../app/arcade/tokens.dart';
 import '../core/core_service.dart';
 import 'audio_bubble.dart';
 import 'emoji.dart';
+import 'game_card.dart';
 import 'image_bubble.dart';
 import 'links.dart';
 import 'mentions.dart';
@@ -366,6 +367,21 @@ class MessageTile extends StatelessWidget {
     );
   }
 
+  /// la-pipopipette: the game card for a `GameStart` anchor message. The card
+  /// loads and watches the board from the core; without a core (some previews)
+  /// it shows a bare label.
+  Widget _game(BuildContext context, Uint8List gameId) {
+    final core = this.core;
+    if (core == null) {
+      final scheme = Theme.of(context).colorScheme;
+      return Text(
+        'Dots and Boxes',
+        style: TextStyle(color: scheme.onSurfaceVariant),
+      );
+    }
+    return GameCard(core: core, chatId: message.chatId.toInt(), gameId: gameId);
+  }
+
   /// [text] with this message's mentions and its links drawn in it.
   Widget _withMentions(BuildContext context, String text) => _MessageText(
     text: text,
@@ -603,6 +619,7 @@ class MessageTile extends StatelessWidget {
       ChatBody_Audio(:final audio) => _audio(context, audio),
       ChatBody_Video(:final video) => _video(context, video),
       ChatBody_Deleted(:final byAdmin) => _tombstone(context, byAdmin),
+      ChatBody_Game(:final gameId) => _game(context, gameId),
       ChatBody_Unsupported() => Text(
         unsupportedText,
         style: TextStyle(

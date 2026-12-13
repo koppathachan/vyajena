@@ -324,7 +324,10 @@ fn the_feed_cadence_upgrade_clears_a_stale_overfeed() {
     // A heavy pre-upgrade user whose bucket was pinned above the overfeed cap,
     // with an overfeed start stamped days ago. Simulate the pre-upgrade row and
     // roll the schema version back to just before the clearing migration, so
-    // reopening the store re-applies it.
+    // reopening the store re-applies it. The clearing migration is
+    // 0023_pet_overfeed_clear (the 23rd), so roll back to 22; migrations after
+    // it re-run idempotently on reopen.
+    const OVERFEED_CLEAR_MIGRATION: i64 = 23;
     let dir = crate::support::temp_dir();
     let keys = MemoryKeyStore::new();
     let path = dir.path().join("local.sqlite");
@@ -337,8 +340,8 @@ fn the_feed_cadence_upgrade_clears_a_stale_overfeed() {
             [],
         )
         .check("seed pinned pet_state");
-        conn.pragma_update(None, "user_version", SCHEMA_VERSION - 1)
-            .check("roll back one migration");
+        conn.pragma_update(None, "user_version", OVERFEED_CLEAR_MIGRATION - 1)
+            .check("roll back to before the overfeed-clear migration");
     }
     drop(crate::support::open_store(dir.path(), &keys));
     let conn = rusqlite::Connection::open(&path).check("raw reopen");

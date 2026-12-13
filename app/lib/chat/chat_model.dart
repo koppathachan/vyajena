@@ -649,11 +649,14 @@ class ChatModel extends ChangeNotifier {
           CoreEvent_PresenceChanged() ||
           CoreEvent_ReaddPrompt() ||
           CoreEvent_RemovePrompt() ||
+          CoreEvent_GameChanged() ||
           CoreEvent_Other():
         // Mute state and presence dots are tracked by their own widgets'
         // subscriptions (the conversation header's PresenceAvatar). The re-add
         // and remove prompts are group-level dialogs handled by the shell
-        // (ReaddPromptHost / RemovePromptHost), not per-chat notices.
+        // (ReaddPromptHost / RemovePromptHost). A game's join/move/resign
+        // (la-pipopipette: GameChanged) is watched by the game card itself; its
+        // GameStart arrives as a Message, which refreshes the list.
         break;
     }
   }

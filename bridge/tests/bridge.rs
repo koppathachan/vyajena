@@ -38,6 +38,8 @@ mod notices;
 mod notifications;
 #[path = "bridge/pet.rs"]
 mod pet;
+#[path = "bridge/pipopipette.rs"]
+mod pipopipette;
 #[path = "bridge/push.rs"]
 mod push;
 #[path = "bridge/review_admin_invite.rs"]

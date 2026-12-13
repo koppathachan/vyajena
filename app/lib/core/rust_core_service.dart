@@ -104,6 +104,67 @@ class RustCoreService extends CoreService {
   }
 
   @override
+  Future<Uint8List> startGame(
+    int chatId,
+    int boxRows,
+    int boxCols,
+    List<UserRef> invitees,
+    int openSeats,
+    int moveTimeoutMs,
+  ) =>
+      _c.startGame(
+        chatId: chatId,
+        boxRows: boxRows,
+        boxCols: boxCols,
+        invitees: invitees,
+        openSeats: openSeats,
+        moveTimeoutMs: moveTimeoutMs,
+      );
+
+  @override
+  Future<void> joinGame(int chatId, Uint8List gameId) =>
+      _c.joinGame(chatId: chatId, gameId: gameId);
+
+  @override
+  Future<void> beginGame(int chatId, Uint8List gameId) =>
+      _c.beginGame(chatId: chatId, gameId: gameId);
+
+  @override
+  Future<void> claimTimeout(int chatId, Uint8List gameId) =>
+      _c.claimTimeout(chatId: chatId, gameId: gameId);
+
+  @override
+  Future<void> resignGame(int chatId, Uint8List gameId) =>
+      _c.resignGame(chatId: chatId, gameId: gameId);
+
+  @override
+  Future<void> playMove(
+    int chatId,
+    Uint8List gameId,
+    GameOrientation orientation,
+    int row,
+    int col,
+  ) =>
+      _c.playMove(
+        chatId: chatId,
+        gameId: gameId,
+        orientation: orientation,
+        row: row,
+        col: col,
+      );
+
+  @override
+  Future<GameView?> gameState(int chatId, Uint8List gameId) =>
+      _c.gameState(chatId: chatId, gameId: gameId);
+
+  @override
+  Future<List<Uint8List>> gamesInChat(int chatId) =>
+      _c.gamesInChat(chatId: chatId);
+
+  @override
+  Future<GameBoardMax> gameBoardMax() => _c.gameBoardMax();
+
+  @override
   Future<void> dispose() async {
     await _subscription?.cancel();
     await super.dispose();

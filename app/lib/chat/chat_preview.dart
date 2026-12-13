@@ -42,6 +42,10 @@ ChatPreview previewOf(ChatMessage message, {String? from}) {
       '${lead}This message was deleted',
       icon: Icons.block,
     ),
+    ChatBody_Game() => ChatPreview(
+      '${lead}Game',
+      icon: Icons.grid_4x4_outlined,
+    ),
     ChatBody_Unsupported() => ChatPreview('${lead}Unsupported message'),
   };
 }
