@@ -124,6 +124,7 @@ pub struct State {
     /// F1 ordering layer pushes `ForwardFromHome`/`ForwardToHome` frames through it.
     pub federation_links: crate::federation::registry::FederationLinks,
     pub federation_key_packages: crate::federation::join::PendingKeyPackages,
+    pub federation_identities: crate::federation::identities::PendingIdentities,
 }
 
 /// A started server: keys loaded, database open, port bound.
@@ -208,6 +209,7 @@ impl Server {
                 blobs,
                 federation_links: crate::federation::registry::FederationLinks::new(),
                 federation_key_packages: crate::federation::join::PendingKeyPackages::new(),
+                federation_identities: crate::federation::identities::PendingIdentities::new(),
             },
             listener,
             local_addr,

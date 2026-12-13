@@ -73,22 +73,18 @@ async fn the_home_admin_adds_a_peer_user_over_the_link_and_pins_its_identity() {
 }
 
 // spec: server-federation/a-forwarder-relays-its-own-users-traffic-to-the-home
+// spec: server-federation/cross-server-identity-vouching-with-tofu
 //
-// KNOWN GAP (ignored, like 6.3): a `@peer` member cannot complete a cross-server
-// join. The home forwards the Welcome to the peer, but bob@game's client then has
-// to verify the home-side members' leaves (akhil@chat) against their pinned
-// identity keys — and his server (`game`) has never vouched them. Vouching is
-// one-directional today: the ONLY `identities::vouch` call (keys/mod.rs) fires
-// when a server fetches a `@peer` user's KeyPackage, pinning the *fetched* user
-// for the *fetcher* (home learns bob@game). The reverse — the home's members
-// vouched to the peer — never happens, and `GetIdentityKeys` does not relay
-// cross-server, so bob cannot resolve akhil@chat and refuses the Welcome (his
-// client loops on re-add). Unblocking this is an owner design decision (relay
-// GetIdentityKeys + vouch, or vouch home members on forward, or carry them in the
-// forwarded frame). The remaining 6.1 scenarios (cross-server DM ordering,
-// remote-member send, compromised-peer containment) all depend on this and are
-// blocked behind it. See side-session notes.
-#[ignore = "blocked by the reverse-direction identity vouch gap; owner design decision"]
+// KNOWN GAP (ignored, like 6.3). The symmetric identity relay (A) + its exposure
+// gate are in place and verified: bob@game's server fetches + TOFU-pins akhil@chat
+// over the link, and the Welcome is forwarded and delivered to bob as a Welcome.
+// bob's client DOES process it — and refuses it with "the server is not an external
+// sender": a shared group's MLS external sender is the HOME server's key (chat),
+// but a @peer member verifies the external sender against its OWN server's key
+// (game), so bob rejects the group. Completing the join needs a cross-server
+// server-trust decision (how a @peer member trusts the home server's external-sender
+// key) — surfaced to the owner. The remaining 6.1 scenarios depend on this.
+#[ignore = "A done; cross-server JOIN blocked on how a @peer member trusts the home server's external sender — owner decision"]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_peer_user_joins_a_shared_group_over_the_link() {
     let (home, peer) = TestServer::start_federated_pair().await;

@@ -632,17 +632,17 @@ impl Keys for KeysService {
             }
         }
         let server_id = self.state.config.server_id.clone();
-        let keys = self
+        // Pass 1 (sync, in the store): serve every own user and every @peer user
+        // whose identity is already pinned. Collect the @peer users this server has
+        // not pinned yet; those are fetched over the link in pass 2.
+        let (mut keys, to_relay) = self
             .state
             .store
             .call(move |conn| {
                 let mut keys = Vec::with_capacity(wanted.len());
+                let mut to_relay: Vec<pb::UserId> = Vec::new();
                 for user_id in wanted {
-                    // server-federation: Cross-server identity vouching with TOFU — a
-                    // server serves its own clients the pinned identity of a @peer user
-                    // (vouched over the link, D5), not just its local users. The client
-                    // pins it on first sight independently.
-                    let identity_public_key = if user_id.server_id == server_id {
+                    if user_id.server_id == server_id {
                         let Some(user) = records::user(conn, &user_id.username)? else {
                             return Ok(Err(Status::not_found("unknown user")));
                         };
@@ -651,25 +651,66 @@ impl Keys for KeysService {
                                 "a listed user has no non-revoked device",
                             )));
                         }
-                        user.identity_public_key
+                        keys.push(pb::UserIdentityKey {
+                            user_id: Some(user_id),
+                            identity_public_key: user.identity_public_key,
+                        });
                     } else {
+                        // server-federation: Cross-server identity vouching with TOFU —
+                        // a server serves its own clients the pinned identity of a @peer
+                        // user (D5). A pinned one is served straight away; an unpinned
+                        // one is fetched from the owning peer below.
                         match crate::federation::identities::identity(
                             conn,
                             &user_id.username,
                             &user_id.server_id,
                         )? {
-                            Some(key) => key,
-                            None => return Ok(Err(Status::not_found("unknown user"))),
+                            Some(identity_public_key) => keys.push(pb::UserIdentityKey {
+                                user_id: Some(user_id),
+                                identity_public_key,
+                            }),
+                            None => to_relay.push(user_id),
                         }
-                    };
-                    keys.push(pb::UserIdentityKey {
-                        user_id: Some(user_id),
-                        identity_public_key,
-                    });
+                    }
                 }
-                Ok(Ok(keys))
+                Ok(Ok((keys, to_relay)))
             })
             .await??;
+        // Pass 2 (async): pull each unpinned @peer identity from the owning peer
+        // over the link, TOFU-vouch it, and serve it — symmetric to how the home
+        // learns a @peer user it Adds, so a joining @peer member can resolve the
+        // home-side members just as the home resolves the member (A). No link or an
+        // unknown user maps to NOT_FOUND, exactly like a local miss.
+        for user_id in to_relay {
+            let identity_public_key =
+                crate::federation::identities::fetch_from_peer(&self.state, user_id.clone())
+                    .await?;
+            let username = user_id.username.clone();
+            let peer_server_id = user_id.server_id.clone();
+            let pinned = identity_public_key.clone();
+            let vouched = self
+                .state
+                .store
+                .call(move |conn| {
+                    crate::federation::identities::vouch(
+                        conn,
+                        &username,
+                        &peer_server_id,
+                        &pinned,
+                        SystemTime::now(),
+                    )
+                })
+                .await?;
+            if vouched == crate::federation::identities::Vouched::Conflict {
+                return Err(Status::failed_precondition(
+                    "the peer presented a different identity key for this user",
+                ));
+            }
+            keys.push(pb::UserIdentityKey {
+                user_id: Some(user_id),
+                identity_public_key,
+            });
+        }
         Ok(Response::new(pb::GetIdentityKeysResponse { keys }))
     }
 
