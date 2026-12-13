@@ -6355,7 +6355,7 @@ pub mod messaging_server {
 /// the forwarder for the group a frame names (F1, D3).
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct LinkFrame {
-    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 4, 5, 6")]
+    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7, 8")]
     pub frame: ::core::option::Option<link_frame::Frame>,
 }
 /// Nested message and enum types in `LinkFrame`.
@@ -6383,6 +6383,13 @@ pub mod link_frame {
         /// Keeps the otherwise-idle link alive; the peer replies with its own.
         #[prost(message, tag = "6")]
         Heartbeat(super::LinkHeartbeat),
+        /// Home to owning server: fetch a KeyPackage for one of the peer's users, to
+        /// Add that `@peer` device to a shared group (D13).
+        #[prost(message, tag = "7")]
+        KeyPackageRequest(super::KeyPackageRequest),
+        /// Owning server to home: the requested KeyPackage(s), or not-found.
+        #[prost(message, tag = "8")]
+        KeyPackageResponse(super::KeyPackageResponse),
     }
 }
 /// server-federation: Link protocol-version negotiation. The opening frame each
@@ -6484,6 +6491,46 @@ pub struct FederationAck {
 /// mirroring the device `Heartbeat` on the messaging stream.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct LinkHeartbeat {}
+/// server-federation: Cross-server JOIN without a direct device connection (D13).
+/// The home relays the existing KeyPackage fetch to the peer that owns the user,
+/// since a `@peer` device only ever talks to its own server (D4). The owning
+/// server claims and consumes the KeyPackage(s) exactly as its `Keys.FetchKeyPackages`
+/// does, and the home drives the Add with what comes back.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct KeyPackageRequest {
+    /// Correlates the response on the one bidirectional link.
+    #[prost(uint64, tag = "1")]
+    pub request_id: u64,
+    /// The owning peer's user whose KeyPackage(s) the home needs. Its `server_id`
+    /// must be the receiving peer's own; a request for a `@other` user is refused.
+    #[prost(message, optional, tag = "2")]
+    pub user_id: ::core::option::Option<UserId>,
+    /// Optional: specific devices (16-byte ids), mirroring
+    /// `FetchKeyPackagesRequest.device_ids`. Empty means every non-revoked device.
+    #[prost(bytes = "vec", repeated, tag = "3")]
+    pub device_ids: ::prost::alloc::vec::Vec<::prost::alloc::vec::Vec<u8>>,
+}
+/// server-federation: Cross-server JOIN without a direct device connection (D13).
+/// The owning server's reply to a `KeyPackageRequest`, mirroring
+/// `FetchKeyPackagesResponse` so the home can Add the `@peer` device and vouch its
+/// identity (D5).
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct KeyPackageResponse {
+    /// Echoes the request's `request_id`.
+    #[prost(uint64, tag = "1")]
+    pub request_id: u64,
+    /// Set when the user is unknown on the owning server (mirrors `NOT_FOUND`);
+    /// `devices` is then empty.
+    #[prost(bool, tag = "2")]
+    pub not_found: bool,
+    /// The user's identity public key (Ed25519, 32 bytes), so the home vouches it
+    /// and verifies the device certificates against it (D5).
+    #[prost(bytes = "vec", tag = "3")]
+    pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
+    /// One entry per device, as `FetchKeyPackagesResponse.devices`.
+    #[prost(message, repeated, tag = "4")]
+    pub devices: ::prost::alloc::vec::Vec<DeviceKeyPackage>,
+}
 /// Generated client implementations.
 pub mod federation_client {
     #![allow(

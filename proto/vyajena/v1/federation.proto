@@ -72,6 +72,11 @@ message LinkFrame {
     FederationAck ack = 5;
     // Keeps the otherwise-idle link alive; the peer replies with its own.
     LinkHeartbeat heartbeat = 6;
+    // Home to owning server: fetch a KeyPackage for one of the peer's users, to
+    // Add that `@peer` device to a shared group (D13).
+    KeyPackageRequest key_package_request = 7;
+    // Owning server to home: the requested KeyPackage(s), or not-found.
+    KeyPackageResponse key_package_response = 8;
   }
 }
 
@@ -161,3 +166,36 @@ message FederationAck {
 // Keeps the otherwise-idle link alive; sent by either side and answered in kind,
 // mirroring the device `Heartbeat` on the messaging stream.
 message LinkHeartbeat {}
+
+// server-federation: Cross-server JOIN without a direct device connection (D13).
+// The home relays the existing KeyPackage fetch to the peer that owns the user,
+// since a `@peer` device only ever talks to its own server (D4). The owning
+// server claims and consumes the KeyPackage(s) exactly as its `Keys.FetchKeyPackages`
+// does, and the home drives the Add with what comes back.
+message KeyPackageRequest {
+  // Correlates the response on the one bidirectional link.
+  uint64 request_id = 1;
+  // The owning peer's user whose KeyPackage(s) the home needs. Its `server_id`
+  // must be the receiving peer's own; a request for a `@other` user is refused.
+  UserId user_id = 2;
+  // Optional: specific devices (16-byte ids), mirroring
+  // `FetchKeyPackagesRequest.device_ids`. Empty means every non-revoked device.
+  repeated bytes device_ids = 3;
+}
+
+// server-federation: Cross-server JOIN without a direct device connection (D13).
+// The owning server's reply to a `KeyPackageRequest`, mirroring
+// `FetchKeyPackagesResponse` so the home can Add the `@peer` device and vouch its
+// identity (D5).
+message KeyPackageResponse {
+  // Echoes the request's `request_id`.
+  uint64 request_id = 1;
+  // Set when the user is unknown on the owning server (mirrors `NOT_FOUND`);
+  // `devices` is then empty.
+  bool not_found = 2;
+  // The user's identity public key (Ed25519, 32 bytes), so the home vouches it
+  // and verifies the device certificates against it (D5).
+  bytes identity_public_key = 3;
+  // One entry per device, as `FetchKeyPackagesResponse.devices`.
+  repeated DeviceKeyPackage devices = 4;
+}
