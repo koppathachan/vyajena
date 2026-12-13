@@ -12,7 +12,7 @@ use protocol::device_identity::DeviceId;
 use protocol::server_federation::{ForwardAdmit, HomeSequenceCursor};
 use rusqlite::Connection;
 
-use super::{cursors, homes, members};
+use super::{cursors, envelope_senders, homes, members};
 use crate::auth::Caller;
 use crate::messaging::log::{self, NewEnvelope};
 use crate::messaging::write;
@@ -47,10 +47,19 @@ pub fn receive_from_home(
     let Ok(kind) = write::precheck(envelope) else {
         return Ok(Vec::new());
     };
+    // The home's sender has no local `devices` row on this forwarder, so store the
+    // envelope with a NULL sender and keep the `username@server_id` identity
+    // separately for the delivery read (D3/D5); a sender that is in fact local
+    // (the forwarder's own user, e.g. the ordered copy of its member's own send)
+    // keeps its local sender row.
     let sender = envelope
         .sender
         .as_ref()
         .and_then(|r| device_id_from(&r.device_id));
+    let sender_is_local = match sender.as_ref() {
+        Some(device) => crate::store::records::device(tx, device.as_slice())?.is_some(),
+        None => false,
+    };
     let local_seq = log::next_seq(tx)?;
     log::insert_envelope(
         tx,
@@ -58,7 +67,11 @@ pub fn receive_from_home(
             server_seq: local_seq,
             group_id,
             msg_id: &envelope.msg_id,
-            sender: sender.as_ref(),
+            sender: if sender_is_local {
+                sender.as_ref()
+            } else {
+                None
+            },
             kind,
             epoch: envelope.epoch,
             ciphertext: &envelope.ciphertext,
@@ -67,6 +80,14 @@ pub fn receive_from_home(
             accepted_at: now,
         },
     )?;
+    if !sender_is_local
+        && let (Some(device), Some(user)) = (
+            sender.as_ref(),
+            envelope.sender.as_ref().and_then(|r| r.user_id.as_ref()),
+        )
+    {
+        envelope_senders::record(tx, local_seq, device, &user.username, &user.server_id)?;
+    }
     // A Welcome rides its commit: a recipient named in the envelope's Welcome
     // bundle is a member this commit adds, so it is delivered the Welcome (as the
     // home delivers a local added member), not the opaque commit it cannot read.

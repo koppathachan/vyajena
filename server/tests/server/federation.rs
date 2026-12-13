@@ -853,6 +853,124 @@ async fn a_forwarded_welcome_is_delivered_as_a_welcome_to_the_added_device() {
 
 // spec: server-federation/a-user-talks-only-to-their-own-server
 #[tokio::test]
+async fn the_home_orders_a_peer_members_forwarded_send() {
+    // End to end: a @peer member's application message, relayed to its home as a
+    // ForwardToHome, is ordered there and the ordered copy is forwarded back for
+    // the member's own device.
+    let peer = peer_identity();
+    let server = TestServer::start_with_blobs_and_config(Blobs::Off, &link_config(&peer.pin)).await;
+    let mut w = world_on(server).await;
+    create_fed_named(&mut w).await;
+    let mut bob = join_bob_at_game(&mut w).await;
+
+    let mut client = peer_client(&w.server, &peer).await;
+    let (tx, rx) = mpsc::channel(8);
+    let mut inbound = client
+        .link(ReceiverStream::new(rx))
+        .await
+        .check("open link")
+        .into_inner();
+    tx.send(hello("game", vec![1, 2, 3, 4]))
+        .await
+        .check("send hello");
+    let server_hello = inbound.message().await.check("read").expect("a frame");
+    assert!(matches!(
+        server_hello.frame,
+        Some(pb::link_frame::Frame::Hello(_))
+    ));
+
+    // bob, a @peer member, sends an application; its own server relays it home.
+    let epoch = bob.epoch();
+    let ciphertext = bob.message(b"hi from bob across servers");
+    let mut envelope = envelope_in(
+        FED_NAMED,
+        pb::envelope::Kind::Application,
+        epoch,
+        ciphertext,
+    );
+    envelope.sender = Some(bob.device_ref());
+    tx.send(pb::LinkFrame {
+        frame: Some(pb::link_frame::Frame::ForwardToHome(pb::ForwardToHome {
+            group_id: FED_NAMED.to_vec(),
+            envelope: Some(envelope),
+        })),
+    })
+    .await
+    .check("send ForwardToHome");
+
+    // The home orders it and forwards the ordered copy back for bob's device.
+    let frame = inbound.message().await.check("read echo").expect("a frame");
+    let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame else {
+        panic!("expected a ForwardFromHome echo");
+    };
+    assert_eq!(forward.home_server_id, "chat");
+    let ordered = forward.envelope.expect("an ordered envelope");
+    assert!(ordered.server_seq > 0, "the home assigned a global order");
+    assert_eq!(ordered.kind, pb::envelope::Kind::Application as i32);
+    assert_eq!(forward.recipients.len(), 1);
+    assert_eq!(forward.recipients[0].device_id, bob.device_id.to_vec());
+}
+
+// spec: server-federation/cross-server-identity-vouching-with-tofu
+#[tokio::test]
+async fn a_local_member_sees_a_forwarded_messages_peer_sender() {
+    // The delivery read resolves a cross-server sender from its recorded identity,
+    // so a local recipient sees `bob@game` (not this server) and the client's
+    // MLS-leaf cross-check can hold.
+    let mut w = world().await;
+    create_fed_named(&mut w).await;
+    let mut bob = join_bob_at_game(&mut w).await;
+    let epoch = bob.epoch();
+    let ciphertext = bob.message(b"hi local members");
+    let msg_id = vec![6u8; 16];
+    let envelope = server::pb::Envelope {
+        msg_id: msg_id.clone(),
+        group_id: FED_NAMED.to_vec(),
+        epoch,
+        kind: server::pb::envelope::Kind::Application as i32,
+        ciphertext,
+        sender: Some(server::pb::DeviceRef {
+            user_id: Some(server::pb::UserId {
+                username: "bob".to_owned(),
+                server_id: "game".to_owned(),
+            }),
+            device_id: bob.device_id.to_vec(),
+        }),
+        ..Default::default()
+    };
+    server::federation::forward::on_forward_to_home(
+        &w.server.state,
+        "game".to_owned(),
+        server::pb::ForwardToHome {
+            group_id: FED_NAMED.to_vec(),
+            envelope: Some(envelope),
+        },
+    )
+    .await;
+
+    // The admin, a local member, is delivered bob's message; scan past any other
+    // frames to the one we sent.
+    let delivered = loop {
+        if let pb::server_frame::Frame::Envelope(e) = w.admin_stream.next().await
+            && e.msg_id == msg_id
+        {
+            break e;
+        }
+    };
+    let sender = delivered
+        .sender
+        .expect("a sender")
+        .user_id
+        .expect("user id");
+    assert_eq!(sender.username, "bob");
+    assert_eq!(
+        sender.server_id, "game",
+        "the local member sees bob's own server, not this one"
+    );
+}
+
+// spec: server-federation/a-user-talks-only-to-their-own-server
+#[tokio::test]
 async fn the_forwarder_records_and_reads_a_groups_home() {
     let w = world().await;
     let home = w

@@ -15,6 +15,7 @@
 
 pub mod cursors;
 pub mod dial;
+pub mod envelope_senders;
 pub mod forward;
 pub mod homes;
 pub mod identities;

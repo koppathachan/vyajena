@@ -335,13 +335,18 @@ pub(crate) fn submit(
     // Accepted: write everything in this transaction.
     let server_seq = log::next_seq(conn)?;
     let accepted_at = ctx.now;
+    // server-federation (D3/D5): a @peer member's device has no local `devices`
+    // row, so the envelope's `sender_device_id` is left NULL and the sender's
+    // `username@server_id` identity is recorded separately for the delivery read.
+    let sender_is_local =
+        crate::store::records::device(conn, caller.device_id.as_slice())?.is_some();
     log::insert_envelope(
         conn,
         &NewEnvelope {
             server_seq,
             group_id: &group_id,
             msg_id: &envelope.msg_id,
-            sender: Some(&caller.device_id),
+            sender: sender_is_local.then_some(&caller.device_id),
             kind,
             epoch,
             ciphertext: &envelope.ciphertext,
@@ -352,6 +357,16 @@ pub(crate) fn submit(
             accepted_at,
         },
     )?;
+    if !sender_is_local {
+        let server_id = caller.user_id.rsplit('@').next().unwrap_or_default();
+        crate::federation::envelope_senders::record(
+            conn,
+            server_seq,
+            &caller.device_id,
+            &caller.username,
+            server_id,
+        )?;
+    }
     log::dedup_insert(
         conn,
         &caller.device_id,
