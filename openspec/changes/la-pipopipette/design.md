@@ -204,11 +204,12 @@ everyone on the server. There is **no** global "who is playing" signal — that 
 put activity outside the conversation and break the content-stays-encrypted and
 server-blind invariants; vyajena presence stays online/offline only.
 
-## Open Decisions — pending owner confirmation
+## Decisions — all owner-confirmed 2026-12-13
 
-These are policy, not mine to settle (CLAUDE.md §5). The spec is written against
-the **recommended** answer in each case so it validates; a different answer means
-revising the requirement before apply. **None is final until the owner signs off.**
+These were the policy calls (CLAUDE.md §5). The **owner accepted every recommended
+answer below on 2026-12-13**, so each is now a decision, not a proposal; OD2, OD3
+and OD9 were decided with the broader model described above. The spec is written to
+these answers and is ready to implement.
 
 The exploration recommended a narrower v1 (2-player-in-a-DM, one fixed 5×5 board —
 its O2/O6). The **owner has already decided the broader scope** (2+ players, DMs
@@ -241,9 +242,9 @@ D1b above; its O3 (silent) as D6/OD8.
   Remove of a player, or a DM close all drop that player from their games
   (client-derived for the last two — no extra message); a game ends when fewer
   than two active players remain.*
-- **OD6 — Board and player bounds.** *Rec: boxes `MIN 2×2` … `MAX 8×8`; players
-  `2..=8`.* 8×8 keeps the move count (~144) and the on-phone grid reasonable.
-  Owner to confirm the maximums.
+- **OD6 — Board and player bounds. CONFIRMED:** boxes `MIN 2×2` … `MAX 8×8`;
+  players `2..=8`. 8×8 keeps the move count (~144) and the on-phone grid
+  reasonable.
 - **OD7 — Finished-game display.** *Rec: a finished game stays in the chat history
   as a card showing the final board, each player's box count and the winner (or a
   tie); it replays on a new device like any message.*
