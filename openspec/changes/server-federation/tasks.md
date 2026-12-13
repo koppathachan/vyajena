@@ -37,10 +37,8 @@ instances on the host). Best run as its own focused build session.
 
 > Prerequisite (designed 2026-12-13, design.md D10–D13): the cross-server **membership
 > model**. Forwarding a shared group needs the home to represent and deliver to remote
-> `@peer` members. Decisions: ONE `server_id`-keyed `mls_members` representation for every
-> member, local and `@peer` (unified, D10, owner 2026-12-14 — superseded the additive
-> `federation_members`/`federation_envelope_senders` side-tables; `users`/`devices` stay
-> `username`-keyed and local-only); verify a `@peer` leaf against its vouched TOFU identity key (D11,
+> `@peer` members. Decisions: represent `@peer` members additively (no core re-key, D10);
+> verify a `@peer` leaf against its vouched TOFU identity key (D11,
 > `federation_identities` + `federation::identities` landed); fan-out splits local-queue
 > vs. forward-to-peer (D12); cross-server JOIN = relay the existing join RPCs over the link
 > (D13, DECIDED by the owner 2026-12-13; option B rejected). D10–D12 (already-shared-group

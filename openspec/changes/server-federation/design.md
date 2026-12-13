@@ -61,32 +61,29 @@ to **represent and deliver to remote `@peer` members**, but the server's identit
 username-only and single-server. The decisions below define that model. No core code lands
 until the owner approves D13.
 
-- **D10 — ONE `server_id`-keyed membership/sender representation (UNIFIED; DECIDED by the
-  owner 2026-12-14, superseding the earlier additive side-tables).** The core `mls_members`
-  table carries `username` + `server_id` on every leaf, and its `device_id` no longer
-  references `devices`. A member is **local** when its `server_id` equals this server's id
-  and **`@peer`** otherwise — one concept told apart by origin, not two tables. The tree
-  realization writes every leaf (local and `@peer`) to `mls_members`, reading
-  `username@server_id` from the leaf certificate (`claimed_user`); delivery fan-out (D12),
-  commit authority, the `@peer`-leaf gate (D11) and the `envelopes` sender all key off this
-  single row. The `envelopes.sender_device_id` foreign key to `devices` is dropped and the
-  sender is validated by **group membership at submit** (a `@peer` sender has no `devices`
-  row); the delivery read resolves `username@server_id` for any sender from its `mls_members`
-  row, not a side-table. Truly-local device state — push tokens, KeyPackage inbox, TLS
-  registration — stays in `devices` with local rows only; **no nullable local-only column is
-  added to `@peer` rows** (that would be the two-table split in disguise).
-  **Superseded:** the additive `federation_members` table and the `federation_envelope_senders`
-  side-table (the interim "C" sender fix) are removed and folded onto `mls_members`.
-  **Rationale (owner, pre-release):** the server is private with a handful of users and the
-  Android app is unreleased, so there is no backward-compatibility or live-migration risk — a
-  reseed is free — and one representation removes the "local-or-peer?" branching that the
-  two-table split spread across fan-out, ordering and sender attribution. The re-key
-  alternative (`users` PK `username` → `username@server_id`) still stands REJECTED:
-  unification is confined to the membership/sender notion, not the whole identity model —
-  `users`/`devices` stay `username`-keyed and local-only.
-  **Tradeoff:** past-message sender attribution is resolved from a member's live `mls_members`
-  row, so a member that later leaves the group loses attribution on its old messages —
-  accepted pre-release (reseed is free; durable history is not a requirement yet).
+- **D10 — Represent `@peer` members ADDITIVELY; do NOT re-key core identity.** The core
+  `users`/`devices`/`mls_members` tables stay keyed by `username` (every row is a local
+  `@self` user). A `@peer` user never gets a `users` row. Instead, federation state lives
+  in additive tables: `federation_identities` (vouched `@peer` identity keys, landed) and a
+  `federation_members` representation of each `@peer` member's participation in a shared
+  group (full user id + its leaf). A member's `server_id` is read from its **leaf device
+  certificate** (`VerifiedCertificate.server_id`); "local" = this server's `server_id`,
+  "remote" = a peer's.
+  Alternative (re-key `users` PK from `username` to `username@server_id`) REJECTED:
+  it ripples through `devices`/`mls_members`/DMs/certs/auth — a large, high-risk change to
+  every single-server path for no benefit the additive tables don't give. (The tracker's
+  scope allowed "server_id on the core tables OR an equivalent `@peer` representation"; this
+  is the equivalent representation, chosen for that risk reason.)
+  Alternative (ONE unified `server_id`-keyed `mls_members` holding `username` + `server_id`
+  on every leaf, local and `@peer`, so fan-out/ordering/sender attribution all key off one
+  table) EVALUATED and REJECTED (owner, 2026-12-14): it forces `username` into the core
+  `mls_members` table, which **violates the `group-membership/membership-state-on-the-server`
+  invariant** — the blind server stores no usernames in core group-state (test
+  `server_stores_only_ids_epoch_leaves_tree_context_and_no_names`). It also cannot represent
+  a forwarded sender on a forwarder, which has no MLS tree for a forwarded group (no
+  `mls_groups` row, D9 minimized view) and so no leaf to resolve from. The additive
+  federation tables exist precisely to keep `@peer` names OUT of the core group-state tables.
+  That privacy invariant is **canon**: do not re-propose a unified representation.
 - **D11 — Verify a `@peer` leaf against its vouched TOFU identity key.** When the home
   processes a commit that Adds or carries a `@peer` member's leaf, it verifies that leaf's
   device certificate against the `@peer` user's identity key pinned from an `IdentityVouch`
@@ -137,12 +134,7 @@ until the owner approves D13.
 
 ## Open Questions
 
-None open. Resolved 2026-12-14 (owner): `@peer` membership + sender = ONE `server_id`-keyed
-`mls_members` representation (D10, unified), superseding the additive `federation_members`
-and `federation_envelope_senders` side-tables; `envelopes.sender_device_id` FK dropped,
-sender validated by membership at submit. Pre-release, so a reseed replaces live migration.
-
-Resolved 2026-12-13 (owner): cross-server JOIN = relay the existing join RPCs
+None open. Resolved 2026-12-13 (owner): cross-server JOIN = relay the existing join RPCs
 (KeyPackage fetch + Add) as link frames (D13, option A); KeyPackage-on-`IdentityVouch`
 (option B) rejected (couples identity + key material).
 
