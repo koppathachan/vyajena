@@ -120,6 +120,9 @@ pub struct State {
     /// Where image blobs are kept; `None` when the server stores none
     /// (blob-store: Pluggable storage backend).
     pub blobs: Option<Arc<dyn BlobStore>>,
+    /// server-federation: live federation links, keyed by peer `server_id`. The
+    /// F1 ordering layer pushes `ForwardFromHome`/`ForwardToHome` frames through it.
+    pub federation_links: crate::federation::registry::FederationLinks,
 }
 
 /// A started server: keys loaded, database open, port bound.
@@ -202,6 +205,7 @@ impl Server {
                 push,
                 readd_asks: Arc::new(ReaddAsks::default()),
                 blobs,
+                federation_links: crate::federation::registry::FederationLinks::new(),
             },
             listener,
             local_addr,

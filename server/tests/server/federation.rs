@@ -188,7 +188,7 @@ async fn the_server_dials_a_pinned_peer_and_negotiates() {
     let key = dialer.key.clone_key();
     let pin = acceptor.pin;
     let handle = tokio::spawn(async move {
-        server::federation::dial::dial_and_run(&addr, pin, cert, key, "game", Some(tx)).await
+        server::federation::dial::dial_and_run(&addr, pin, cert, key, "game", Some(tx), None).await
     });
 
     let version = tokio::time::timeout(Duration::from_secs(5), rx)
@@ -217,7 +217,8 @@ async fn the_server_refuses_to_dial_a_peer_with_the_wrong_pin() {
     let key = dialer.key.clone_key();
     let wrong_pin = [0xFFu8; 32];
     let handle = tokio::spawn(async move {
-        server::federation::dial::dial_and_run(&addr, wrong_pin, cert, key, "game", Some(tx)).await
+        server::federation::dial::dial_and_run(&addr, wrong_pin, cert, key, "game", Some(tx), None)
+            .await
     });
 
     // The handshake never completes, so the established signal never fires.

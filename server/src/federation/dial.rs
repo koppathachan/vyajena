@@ -82,10 +82,9 @@ pub fn spawn_dialers(state: &State) -> Vec<JoinHandle<()>> {
         .filter(|configured| configured.dial)
         .map(|configured| {
             let link = configured.link.clone();
-            let local_server_id = state.config.server_id.clone();
-            let keys = state.keys.clone();
+            let state = state.clone();
             tokio::spawn(async move {
-                dial_forever(&link, &local_server_id, &keys).await;
+                dial_forever(&link, state).await;
             })
         })
         .collect()
@@ -93,13 +92,10 @@ pub fn spawn_dialers(state: &State) -> Vec<JoinHandle<()>> {
 
 /// Dials `link` and runs it, reconnecting with backoff forever (until the task is
 /// aborted at shutdown).
-async fn dial_forever(
-    link: &FederationLink,
-    local_server_id: &str,
-    keys: &crate::runtime::ServerKeys,
-) {
+async fn dial_forever(link: &FederationLink, state: State) {
+    let local_server_id = state.config.server_id.clone();
     loop {
-        let (cert, key) = match tls::self_signed_cert(keys) {
+        let (cert, key) = match tls::self_signed_cert(&state.keys) {
             Ok(pair) => pair,
             Err(error) => {
                 tracing::warn!(%error, "federation dial-out: cannot build this server's certificate");
@@ -112,8 +108,9 @@ async fn dial_forever(
             link.peer_tls_spki_sha256,
             cert,
             key,
-            local_server_id,
+            &local_server_id,
             None,
+            Some(state.clone()),
         )
         .await
         {
@@ -144,6 +141,7 @@ pub async fn dial_and_run(
     key: PrivateKeyDer<'static>,
     local_server_id: &str,
     on_established: Option<oneshot::Sender<u32>>,
+    state: Option<State>,
 ) -> Result<(), DialError> {
     let config = client_config(cert, key, peer_pin)?;
     let channel = connect(peer_relay_address, config).await?;
@@ -177,28 +175,49 @@ pub async fn dial_and_run(
         let _ = signal.send(version);
     }
 
-    // Keepalive: the dialer sends heartbeats; the peer echoes them, which we read
-    // and ignore. Forwarding frames are handled by the F1 ordering layer, built
-    // separately; here they keep the link alive.
+    // The link is up: register its outbound channel so the F1 ordering layer can
+    // push frames to this peer over the dialed link.
+    if let Some(state) = &state {
+        state
+            .federation_links
+            .register(peer_hello.server_id.clone(), tx.clone());
+    }
+
+    // Keepalive: the dialer sends heartbeats; the peer echoes them. Inbound
+    // forwarding frames are dispatched to the F1 ordering layer.
     let mut ticker = tokio::time::interval(HEARTBEAT_INTERVAL);
     ticker.tick().await; // the first tick is immediate.
     loop {
         tokio::select! {
             _ = ticker.tick() => {
                 if tx.send(heartbeat_frame()).await.is_err() {
-                    return Ok(());
+                    break;
                 }
             }
             frame = inbound.message() => match frame {
-                Ok(Some(_)) => {}
-                Ok(None) => return Ok(()),
+                Ok(Some(pb::LinkFrame {
+                    frame: Some(pb::link_frame::Frame::Heartbeat(_)),
+                })) => {}
+                Ok(Some(frame)) => {
+                    if let Some(state) = &state {
+                        super::handle_link_frame(state, &peer_hello.server_id, frame).await;
+                    }
+                }
+                Ok(None) => break,
                 Err(status) => {
                     tracing::debug!(%status, "federation link (dial-out) closed");
-                    return Ok(());
+                    break;
                 }
             },
         }
     }
+
+    if let Some(state) = &state {
+        state
+            .federation_links
+            .unregister(&peer_hello.server_id, &tx);
+    }
+    Ok(())
 }
 
 /// Builds the rustls client configuration for a dial-out: TLS 1.3 only, ALPN

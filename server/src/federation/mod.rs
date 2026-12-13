@@ -16,6 +16,7 @@
 pub mod dial;
 pub mod identities;
 pub mod members;
+pub mod registry;
 
 use protocol::server_federation::{LinkError, negotiate_link};
 use protocol::wire_transport::SUPPORTED_PROTOCOL_VERSIONS;
@@ -82,8 +83,7 @@ impl Federation for FederationService {
 
         let inbound = request.into_inner();
         let (out, receiver) = mpsc::channel(OUTGOING_BUFFER);
-        let local_server_id = self.state.config.server_id.clone();
-        tokio::spawn(run_accept_link(local_server_id, inbound, out));
+        tokio::spawn(run_accept_link(self.state.clone(), inbound, out));
         Ok(Response::new(ReceiverStream::new(receiver)))
     }
 }
@@ -118,10 +118,11 @@ fn heartbeat_frame() -> pb::LinkFrame {
 /// ordering layer, built separately; here they are read and ignored so the link
 /// stays alive.
 async fn run_accept_link(
-    local_server_id: String,
+    state: State,
     mut inbound: Streaming<pb::LinkFrame>,
     out: mpsc::Sender<Result<pb::LinkFrame, Status>>,
 ) {
+    let local_server_id = state.config.server_id.clone();
     if out.send(Ok(hello_frame(&local_server_id))).await.is_err() {
         return;
     }
@@ -175,23 +176,50 @@ async fn run_accept_link(
         }
     }
 
+    // The link is up: register an outbound channel so the F1 ordering layer can
+    // push frames to this peer, and relay them onto the gRPC stream.
+    let (link_tx, mut link_rx) = mpsc::channel::<pb::LinkFrame>(OUTGOING_BUFFER);
+    state
+        .federation_links
+        .register(peer_hello.server_id.clone(), link_tx.clone());
+
     loop {
-        match inbound.message().await {
-            Ok(Some(pb::LinkFrame {
-                frame: Some(pb::link_frame::Frame::Heartbeat(_)),
-            })) => {
-                if out.send(Ok(heartbeat_frame())).await.is_err() {
-                    return;
+        tokio::select! {
+            outgoing = link_rx.recv() => match outgoing {
+                Some(frame) => {
+                    if out.send(Ok(frame)).await.is_err() {
+                        break;
+                    }
                 }
-            }
-            // Forwarding, vouch and ack frames are handled by the F1 ordering layer,
-            // built separately; ignore them here so the link stays open.
-            Ok(Some(_)) => {}
-            Ok(None) => return,
-            Err(error) => {
-                tracing::debug!(%error, "federation link closed");
-                return;
-            }
+                None => break,
+            },
+            incoming = inbound.message() => match incoming {
+                Ok(Some(pb::LinkFrame {
+                    frame: Some(pb::link_frame::Frame::Heartbeat(_)),
+                })) => {
+                    if out.send(Ok(heartbeat_frame())).await.is_err() {
+                        break;
+                    }
+                }
+                Ok(Some(frame)) => {
+                    handle_link_frame(&state, &peer_hello.server_id, frame).await;
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    tracing::debug!(%error, "federation link closed");
+                    break;
+                }
+            },
         }
     }
+
+    state
+        .federation_links
+        .unregister(&peer_hello.server_id, &link_tx);
 }
+
+/// Handles one inbound link frame other than `Hello`/`Heartbeat` (the F1 ordering
+/// and forwarding frames). ForwardToHome / ForwardFromHome / IdentityVouch /
+/// FederationAck handlers are wired in the forwarding slices; until then an inbound
+/// frame is ignored so the link stays open.
+async fn handle_link_frame(_state: &State, _peer_server_id: &str, _frame: pb::LinkFrame) {}
