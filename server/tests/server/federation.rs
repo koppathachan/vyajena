@@ -19,7 +19,7 @@ use tonic::transport::{Channel, Endpoint};
 
 use crate::support::clients::new_key;
 use crate::support::harness::{Blobs, TestServer, authed};
-use crate::support::messaging::{World, commit_envelope_in, envelope_in, world};
+use crate::support::messaging::{World, commit_envelope_in, envelope_in, world, world_on};
 use crate::support::pb::federation_client::FederationClient;
 use crate::support::{Check, pb, server_external_sender, tls_client};
 
@@ -649,6 +649,67 @@ async fn the_forwarder_queues_a_forward_from_home_once_and_drops_a_replay() {
         .check("queue len after");
     assert_eq!(after, before + 1, "the forward is queued exactly once");
     assert_eq!(mark, Some(home_seq), "the delivery cursor advanced");
+}
+
+// spec: server-federation/one-home-server-owns-each-shared-group-f1
+#[tokio::test]
+async fn an_ordered_message_reaches_the_peer_over_the_live_link() {
+    // End to end through the real Federation service: the home orders a message in
+    // a shared group and it arrives at the peer as a ForwardFromHome over the link.
+    let peer = peer_identity();
+    let server = TestServer::start_with_blobs_and_config(Blobs::Off, &link_config(&peer.pin)).await;
+    let mut w = world_on(server).await;
+    create_fed_named(&mut w).await;
+    let bob = join_bob_at_game(&mut w).await;
+
+    // Establish the federation link as peer "game" and read the server's hello.
+    let mut client = peer_client(&w.server, &peer).await;
+    let (tx, rx) = mpsc::channel(8);
+    let mut inbound = client
+        .link(ReceiverStream::new(rx))
+        .await
+        .check("open link")
+        .into_inner();
+    tx.send(hello("game", vec![1, 2, 3, 4]))
+        .await
+        .check("send hello");
+    let server_hello = inbound.message().await.check("read").expect("a frame");
+    assert!(
+        matches!(server_hello.frame, Some(pb::link_frame::Frame::Hello(_))),
+        "the server greets first"
+    );
+
+    // The home admin sends an application message in the shared group.
+    let epoch = w.admin.epoch();
+    let ciphertext = w.admin.message(b"hello over the link");
+    let server_seq = w
+        .admin_stream
+        .accepted(envelope_in(
+            FED_NAMED,
+            pb::envelope::Kind::Application,
+            epoch,
+            ciphertext,
+        ))
+        .await;
+
+    // It arrives over the live link, ordered, addressed to bob on "game".
+    let frame = inbound
+        .message()
+        .await
+        .check("read forward")
+        .expect("a frame");
+    let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame else {
+        panic!("expected a ForwardFromHome");
+    };
+    assert_eq!(forward.home_server_id, "chat");
+    assert_eq!(forward.group_id, FED_NAMED);
+    assert_eq!(
+        forward.envelope.expect("an envelope").server_seq,
+        server_seq,
+        "the home's order rides the forward"
+    );
+    assert_eq!(forward.recipients.len(), 1);
+    assert_eq!(forward.recipients[0].device_id, bob.device_id.to_vec());
 }
 
 // spec: server-federation/cross-server-identity-vouching-with-tofu
