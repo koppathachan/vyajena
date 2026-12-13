@@ -37,6 +37,10 @@ pub const UNAUTHENTICATED_PATHS: &[&str] = &[
     "/vyajena.v1.Devices/Register",
     "/vyajena.v1.Devices/GetChallenge",
     "/vyajena.v1.Devices/Authenticate",
+    // server-federation: Admin-to-admin federation link. The server-to-server link
+    // is authenticated by mutual TLS-key pinning, not a device session token (D1);
+    // the Federation service checks the peer's pinned certificate itself.
+    "/vyajena.v1.Federation/Link",
 ];
 
 /// Random bytes in a session token (256 bits).

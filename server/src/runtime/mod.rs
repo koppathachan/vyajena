@@ -283,6 +283,7 @@ pub fn routes(state: &State) -> Routes {
         .add_service(crate::prefs::service(state).max_decoding_message_size(cap))
         .add_service(crate::blobs::service(state))
         .add_service(crate::messaging::service(state).max_decoding_message_size(cap))
+        .add_service(crate::federation::service(state).max_decoding_message_size(cap))
 }
 
 /// Records the server id on first start and refuses a different one later.

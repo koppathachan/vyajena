@@ -14,10 +14,15 @@ instances on the host). Best run as its own focused build session.
 - [x] 1.3 `buf lint` + `buf breaking --against main`; regenerate `cargo run -p pbgen`.
 
 ## 2. Server — link + transport
-- [ ] 2.1 FederationLink store + TLS-key pinning of peers; owner-admin-only create/
-  revoke; refuse unpinned peers.
+- [x] 2.1 FederationLink store + TLS-key pinning of peers; owner-admin-only create/
+  revoke; refuse unpinned peers. Accept side: optional mutual-TLS on the shared
+  listener captures the peer cert SPKI (`runtime/tls.rs`); the `Federation` service
+  (`src/federation/`) refuses a peer whose SPKI no `[[federation_link]]` pins
+  (PERMISSION_DENIED), including one presenting no client certificate. Store = config
+  (host access is the create/revoke authority, as for `[review]`).
 - [ ] 2.2 One bidi link, linker dials the peer relay's public port; reconnect/keepalive;
-  no new relay/inbound port.
+  no new relay/inbound port. (Partial: accept side + heartbeat done; the dial-out side
+  and its reconnect/keepalive + one-link dedup (tie-break) are the remaining piece.)
 - [x] 2.3 Config: FederationLinks in `runtime/config.rs` (`[[federation_link]]`:
   peer relay, base64url TLS pin, scope; host access is the authority). Shared rules
   in `protocol::server_federation` (link token + pin match, home-server role,
@@ -40,7 +45,7 @@ instances on the host). Best run as its own focused build session.
 - [ ] 4.3 `server_id` global-uniqueness-by-convention; clash surfaced + link refused.
 
 ## 5. Interop
-- [ ] 5.1 Link protocol-version negotiation (reuse `negotiate_protocol_version` +
+- [x] 5.1 Link protocol-version negotiation (reuse `negotiate_protocol_version` +
   capability gates); refuse on no common version.
 - [ ] 5.2 Confirm ceilings are enforced identically (fixed `protocol/` constants).
 

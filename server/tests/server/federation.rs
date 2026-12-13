@@ -1,0 +1,219 @@
+//! server-federation: the Federation link transport. A TLS-pinned peer server
+//! establishes the link and the two negotiate a protocol version; an unpinned peer
+//! (or one presenting no client certificate) is refused; no common version or a
+//! `server_id` clash closes the link (change `server-federation`).
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use base64::Engine as _;
+use hyper_util::rt::TokioIo;
+use rcgen::PublicKeyData as _;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+use sha2::{Digest, Sha256};
+use tokio::net::TcpStream;
+use tokio::sync::mpsc;
+use tokio_rustls::client::TlsStream;
+use tokio_stream::wrappers::ReceiverStream;
+use tonic::transport::{Channel, Endpoint};
+
+use crate::support::harness::{Blobs, TestServer};
+use crate::support::pb::federation_client::FederationClient;
+use crate::support::{Check, pb, tls_client};
+
+/// A federated peer's TLS identity: a self-signed certificate (as the server makes
+/// its own) and the 32-byte SPKI pin a FederationLink would carry.
+struct PeerIdentity {
+    cert: CertificateDer<'static>,
+    key: PrivateKeyDer<'static>,
+    pin: [u8; 32],
+}
+
+fn peer_identity() -> PeerIdentity {
+    let keypair = rcgen::KeyPair::generate().expect("keypair");
+    let params =
+        rcgen::CertificateParams::new(vec!["vyajena2-server".to_owned()]).expect("cert params");
+    let cert = params.self_signed(&keypair).expect("self-signed cert");
+    let pin: [u8; 32] = Sha256::digest(keypair.subject_public_key_info()).into();
+    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(keypair.serialize_der()));
+    PeerIdentity {
+        cert: cert.der().clone(),
+        key,
+        pin,
+    }
+}
+
+/// The `[[federation_link]]` config that pins `pin`.
+fn link_config(pin: &[u8; 32]) -> String {
+    let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(pin);
+    format!(
+        "[[federation_link]]\npeer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{b64}\"\n"
+    )
+}
+
+/// Wraps a connected TLS stream in a gRPC channel, as the harness does for a
+/// device connection.
+async fn channel_over(tls: TlsStream<TcpStream>) -> Channel {
+    let slot = Arc::new(Mutex::new(Some(tls)));
+    Endpoint::from_static("http://vyajena2-server")
+        .connect_with_connector(tower::service_fn(move |_| {
+            let stream = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
+            async move {
+                stream
+                    .map(TokioIo::new)
+                    .ok_or_else(|| std::io::Error::other("test connection already used"))
+            }
+        }))
+        .await
+        .check("gRPC channel")
+}
+
+/// A `Federation` client over an mTLS connection presenting `peer` as the client
+/// certificate, pinned to the server's key (a federated peer server).
+async fn peer_client(server: &TestServer, peer: &PeerIdentity) -> FederationClient<Channel> {
+    let tls = tls_client::connect_pinned_mtls(
+        server.addr,
+        server.pin,
+        peer.cert.clone(),
+        peer.key.clone_key(),
+    )
+    .await
+    .check("mTLS connection");
+    FederationClient::new(channel_over(tls).await)
+}
+
+fn hello(server_id: &str, supported: Vec<u32>) -> pb::LinkFrame {
+    pb::LinkFrame {
+        frame: Some(pb::link_frame::Frame::Hello(pb::LinkHello {
+            protocol_version: supported.iter().copied().max().unwrap_or(0),
+            supported_protocol_versions: supported,
+            server_id: server_id.to_owned(),
+        })),
+    }
+}
+
+fn heartbeat() -> pb::LinkFrame {
+    pb::LinkFrame {
+        frame: Some(pb::link_frame::Frame::Heartbeat(pb::LinkHeartbeat {})),
+    }
+}
+
+// spec: server-federation/one-bidirectional-link-reusing-existing-relays
+#[tokio::test]
+async fn a_pinned_peer_establishes_the_link_and_negotiates() {
+    let peer = peer_identity();
+    let server = TestServer::start_with_blobs_and_config(Blobs::Off, &link_config(&peer.pin)).await;
+    let mut client = peer_client(&server, &peer).await;
+
+    let (tx, rx) = mpsc::channel(8);
+    let mut inbound = client
+        .link(ReceiverStream::new(rx))
+        .await
+        .check("open link")
+        .into_inner();
+    tx.send(hello("game", vec![1, 2, 3, 4]))
+        .await
+        .check("send hello");
+
+    // The server sends its own LinkHello.
+    let frame = inbound.message().await.check("read").expect("a frame");
+    match frame.frame {
+        Some(pb::link_frame::Frame::Hello(h)) => {
+            assert_eq!(h.server_id, "chat");
+            assert!(h.supported_protocol_versions.contains(&4));
+        }
+        other => panic!("expected a LinkHello, got {other:?}"),
+    }
+
+    // A heartbeat round-trips: the link is live.
+    tx.send(heartbeat()).await.check("send heartbeat");
+    let frame = inbound.message().await.check("read").expect("a frame");
+    assert!(
+        matches!(frame.frame, Some(pb::link_frame::Frame::Heartbeat(_))),
+        "expected a heartbeat"
+    );
+}
+
+/// The permission-denied status a federation call surfaces, whether on the initial
+/// response or on the first stream read.
+async fn link_rejected(client: &mut FederationClient<Channel>) -> tonic::Status {
+    let (_tx, rx) = mpsc::channel(8);
+    match client.link(ReceiverStream::new(rx)).await {
+        Err(status) => status,
+        Ok(response) => response
+            .into_inner()
+            .message()
+            .await
+            .expect_err("the link should be refused"),
+    }
+}
+
+// spec: server-federation/admin-to-admin-federation-link
+#[tokio::test]
+async fn an_unpinned_peer_is_refused() {
+    let peer = peer_identity();
+    // The server pins a different key than the one this peer presents.
+    let other = peer_identity();
+    let server =
+        TestServer::start_with_blobs_and_config(Blobs::Off, &link_config(&other.pin)).await;
+    let mut client = peer_client(&server, &peer).await;
+    let status = link_rejected(&mut client).await;
+    assert_eq!(status.code(), tonic::Code::PermissionDenied, "{status:?}");
+}
+
+// spec: server-federation/admin-to-admin-federation-link
+#[tokio::test]
+async fn a_peer_presenting_no_client_certificate_is_refused() {
+    let peer = peer_identity();
+    let server = TestServer::start_with_blobs_and_config(Blobs::Off, &link_config(&peer.pin)).await;
+    // Connect with no client certificate, as an ordinary device does.
+    let tls = tls_client::connect_pinned(server.addr, server.pin)
+        .await
+        .check("tls connection");
+    let mut client = FederationClient::new(channel_over(tls).await);
+    let status = link_rejected(&mut client).await;
+    assert_eq!(status.code(), tonic::Code::PermissionDenied, "{status:?}");
+}
+
+/// After the peer's opening hello, the server closes the link with the status
+/// `read_status` returns, skipping the server's own hello.
+async fn link_status_after_hello(
+    client: &mut FederationClient<Channel>,
+    peer_hello: pb::LinkFrame,
+) -> tonic::Status {
+    let (tx, rx) = mpsc::channel(8);
+    let mut inbound = client
+        .link(ReceiverStream::new(rx))
+        .await
+        .check("open link")
+        .into_inner();
+    tx.send(peer_hello).await.check("send hello");
+    loop {
+        match inbound.message().await {
+            // The server's own hello arrives first; keep reading for the close.
+            Ok(Some(_)) => {}
+            Ok(None) => panic!("link closed without a status"),
+            Err(status) => return status,
+        }
+    }
+}
+
+// spec: server-federation/link-protocol-version-negotiation
+#[tokio::test]
+async fn no_common_version_closes_the_link() {
+    let peer = peer_identity();
+    let server = TestServer::start_with_blobs_and_config(Blobs::Off, &link_config(&peer.pin)).await;
+    let mut client = peer_client(&server, &peer).await;
+    let status = link_status_after_hello(&mut client, hello("game", vec![99])).await;
+    assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
+}
+
+// spec: server-federation/cross-server-identity-vouching-with-tofu
+#[tokio::test]
+async fn a_peer_reporting_our_own_server_id_is_refused() {
+    let peer = peer_identity();
+    let server = TestServer::start_with_blobs_and_config(Blobs::Off, &link_config(&peer.pin)).await;
+    let mut client = peer_client(&server, &peer).await;
+    // The peer claims "chat", this server's own id: server_id must be globally unique.
+    let status = link_status_after_hello(&mut client, hello("chat", vec![1, 2, 3, 4])).await;
+    assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
+}
