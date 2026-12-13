@@ -204,9 +204,10 @@ enum GameKind {
 }
 
 // la-pipopipette: Start a game (change `la-pipopipette`). Carries the board size
-// and the roster. The box grid is bounded by `protocol::games`
-// (`MIN_BOX_ROWS/COLS` .. `MAX_BOX_ROWS/COLS`); the dot grid is
-// `(box_rows+1) x (box_cols+1)`. The roster is named invitees in turn order
+// and the roster. Each box side is bounded by `protocol::games`
+// (`MIN_BOX_SIDE` .. `MAX_BOX_SIDE`), and the starter keeps each side within the
+// server-advertised `ServerInfo.Limits.max_game_box_rows` / `_cols`; the dot grid
+// is `(box_rows+1) x (box_cols+1)`. The roster is named invitees in turn order
 // (the starter first) and/or a count of open seats any conversation member may
 // claim; the total player count is `2 ..= protocol::games::MAX_PLAYERS`. A
 // receiving client ignores a start outside these bounds and creates no game.
@@ -268,34 +269,32 @@ message GameMove {
   GameState snapshot = 3;
 }
 
-// la-pipopipette: A self-contained board snapshot (change `la-pipopipette`).
-// Tiny and fully public, it lets a late or re-added device rebuild a game from a
-// single `GameMove` without the `GameStart` or any earlier event.
+// la-pipopipette: A compact, self-contained board snapshot (change
+// `la-pipopipette`). Tiny and fully public, it lets a late or re-added device
+// rebuild a game from a single `GameMove` without the `GameStart` or any earlier
+// event. Edges and box owners are packed by index into `players`, never a
+// per-edge or per-box `UserId`, so even a 25x25 board stays far under the content
+// size cap.
 message GameState {
   // Boxes vertically.
   uint32 box_rows = 1;
   // Boxes horizontally.
   uint32 box_cols = 2;
-  // The resolved turn order (echoes the resolved roster).
+  // The resolved turn order (echoes `GameStart`); every index below points here.
   repeated UserId players = 3;
-  // Every claimed edge.
-  repeated DotsAndBoxesEdge drawn = 4;
-  // Every claimed box and its owner.
-  repeated BoxOwner boxes = 5;
-  // Players who have resigned or dropped out.
-  repeated UserId resigned = 6;
-  // Whose turn it is; unset when the game is finished.
-  UserId player_on_turn = 7;
+  // Drawn edges as a bitmap in canonical order, LSB-first within each byte: the
+  // `(box_rows + 1) * box_cols` horizontal edges row-major first, then the
+  // `box_rows * (box_cols + 1)` vertical edges row-major. A set bit = drawn.
+  bytes drawn_edges = 4;
+  // One byte per box, row-major (`box_rows * box_cols` bytes): 0 = unclaimed,
+  // otherwise the owner's `players` index plus one.
+  bytes box_owners = 5;
+  // Bit `i` set = `players[i]` has resigned or dropped out.
+  uint32 resigned_mask = 6;
+  // The `players` index of whose turn it is; ignored when `finished`.
+  uint32 player_on_turn = 7;
   // Whether the game is over.
   bool finished = 8;
-}
-
-// la-pipopipette: A claimed box and its owner (change `la-pipopipette`). `row`
-// and `col` index the box, each bounded by the board.
-message BoxOwner {
-  uint32 row = 1;
-  uint32 col = 2;
-  UserId owner = 3;
 }
 
 // la-pipopipette: One edge of the dots grid (change `la-pipopipette`). An edge

@@ -3,7 +3,7 @@
 //! engine's plain types. Only the core touches these; the server never sees them.
 
 use crate::events::UserId;
-use crate::games::engine::{BoardView, Edge, EventKind, Orientation};
+use crate::games::engine::{BoardView, Edge, EventKind, Orientation, Snapshot};
 use crate::pb;
 
 /// The length of a `game_id` in bytes (`protocol::games::GAME_ID_LEN`).
@@ -182,43 +182,29 @@ fn encode_edge(edge: Edge) -> pb::DotsAndBoxesEdge {
 }
 
 fn decode_board(state: pb::GameState) -> Option<BoardView> {
-    let mut drawn = Vec::with_capacity(state.drawn.len());
-    for edge in state.drawn {
-        drawn.push(decode_edge(edge)?);
-    }
-    let mut boxes = Vec::with_capacity(state.boxes.len());
-    for b in state.boxes {
-        boxes.push((b.row, b.col, UserId::from_pb(b.owner.as_ref()?)));
-    }
-    Some(BoardView {
+    Snapshot {
         box_rows: state.box_rows,
         box_cols: state.box_cols,
         players: state.players.iter().map(UserId::from_pb).collect(),
-        drawn,
-        boxes,
-        resigned: state.resigned.iter().map(UserId::from_pb).collect(),
-        player_on_turn: state.player_on_turn.as_ref().map(UserId::from_pb),
+        drawn_edges: state.drawn_edges,
+        box_owners: state.box_owners,
+        resigned_mask: state.resigned_mask,
+        player_on_turn: state.player_on_turn,
         finished: state.finished,
-    })
+    }
+    .to_board()
 }
 
 fn encode_board(view: &BoardView) -> pb::GameState {
+    let snapshot = view.to_snapshot();
     pb::GameState {
-        box_rows: view.box_rows,
-        box_cols: view.box_cols,
-        players: view.players.iter().map(UserId::to_pb).collect(),
-        drawn: view.drawn.iter().map(|edge| encode_edge(*edge)).collect(),
-        boxes: view
-            .boxes
-            .iter()
-            .map(|(row, col, owner)| pb::BoxOwner {
-                row: *row,
-                col: *col,
-                owner: Some(owner.to_pb()),
-            })
-            .collect(),
-        resigned: view.resigned.iter().map(UserId::to_pb).collect(),
-        player_on_turn: view.player_on_turn.as_ref().map(UserId::to_pb),
-        finished: view.finished,
+        box_rows: snapshot.box_rows,
+        box_cols: snapshot.box_cols,
+        players: snapshot.players.iter().map(UserId::to_pb).collect(),
+        drawn_edges: snapshot.drawn_edges,
+        box_owners: snapshot.box_owners,
+        resigned_mask: snapshot.resigned_mask,
+        player_on_turn: snapshot.player_on_turn,
+        finished: snapshot.finished,
     }
 }

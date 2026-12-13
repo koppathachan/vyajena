@@ -150,6 +150,206 @@ pub struct BoardView {
     pub finished: bool,
 }
 
+/// The compact wire form of a [`BoardView`] (la-pipopipette: compact snapshot).
+/// Mirrors `vyajena.v1.GameState` field for field; the store maps it to and from
+/// the proto. Drawn edges are a canonical LSB-first bitmap and each box owner a
+/// one-byte player index (plus one), so even a 25×25 board stays far under the
+/// content size cap. A malformed or wrong-length snapshot decodes to `None` and
+/// is treated as illegal (la-pipopipette: Illegal and duplicate events are
+/// ignored).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snapshot {
+    /// Boxes vertically.
+    pub box_rows: u32,
+    /// Boxes horizontally.
+    pub box_cols: u32,
+    /// The resolved turn order; every index below points into this.
+    pub players: Vec<UserId>,
+    /// Drawn edges as a bitmap in canonical order, LSB-first within each byte:
+    /// the `(box_rows + 1) * box_cols` horizontal edges row-major first, then the
+    /// `box_rows * (box_cols + 1)` vertical edges row-major.
+    pub drawn_edges: Vec<u8>,
+    /// One byte per box, row-major: 0 = unclaimed, else the owner's `players`
+    /// index plus one.
+    pub box_owners: Vec<u8>,
+    /// Bit `i` set = `players[i]` has resigned or dropped out.
+    pub resigned_mask: u32,
+    /// The `players` index of whose turn it is; ignored when `finished`.
+    pub player_on_turn: u32,
+    /// Whether the game is over.
+    pub finished: bool,
+}
+
+/// The number of horizontal edges on a `box_rows`×`box_cols` board.
+fn horizontal_edge_count(box_rows: u32, box_cols: u32) -> usize {
+    (box_rows as usize + 1) * box_cols as usize
+}
+
+/// The total number of edges on a `box_rows`×`box_cols` board.
+fn total_edge_count(box_rows: u32, box_cols: u32) -> usize {
+    horizontal_edge_count(box_rows, box_cols) + box_rows as usize * (box_cols as usize + 1)
+}
+
+/// The canonical bitmap index of an edge, or `None` if it is out of range for the
+/// board.
+fn edge_index(box_rows: u32, box_cols: u32, edge: &Edge) -> Option<usize> {
+    match edge.orientation {
+        Orientation::Horizontal => {
+            if edge.row > box_rows || edge.col >= box_cols {
+                return None;
+            }
+            Some(edge.row as usize * box_cols as usize + edge.col as usize)
+        }
+        Orientation::Vertical => {
+            if edge.row >= box_rows || edge.col > box_cols {
+                return None;
+            }
+            let base = horizontal_edge_count(box_rows, box_cols);
+            Some(base + edge.row as usize * (box_cols as usize + 1) + edge.col as usize)
+        }
+    }
+}
+
+/// The edge at a canonical bitmap index, which must be `< total_edge_count`.
+fn edge_at(box_rows: u32, box_cols: u32, index: usize) -> Edge {
+    let base = horizontal_edge_count(box_rows, box_cols);
+    if index < base {
+        let cols = box_cols as usize;
+        Edge::horizontal((index / cols) as u32, (index % cols) as u32)
+    } else {
+        let cols = box_cols as usize + 1;
+        let offset = index - base;
+        Edge::vertical((offset / cols) as u32, (offset % cols) as u32)
+    }
+}
+
+impl BoardView {
+    /// Encodes this board into its compact [`Snapshot`] form (la-pipopipette:
+    /// compact snapshot). The drawn edges and box owners come out in canonical
+    /// order; `view()` already yields them canonically, so a round-trip is exact.
+    pub fn to_snapshot(&self) -> Snapshot {
+        let total = total_edge_count(self.box_rows, self.box_cols);
+        let mut drawn_edges = vec![0u8; total.div_ceil(8)];
+        for edge in &self.drawn {
+            if let Some(i) = edge_index(self.box_rows, self.box_cols, edge)
+                && let Some(byte) = drawn_edges.get_mut(i / 8)
+            {
+                *byte |= 1u8 << (i % 8);
+            }
+        }
+        let mut box_owners = vec![0u8; self.box_rows as usize * self.box_cols as usize];
+        for (row, col, owner) in &self.boxes {
+            if let Some(pos) = self.players.iter().position(|p| p == owner) {
+                let idx = *row as usize * self.box_cols as usize + *col as usize;
+                if let Some(byte) = box_owners.get_mut(idx) {
+                    *byte = (pos + 1) as u8;
+                }
+            }
+        }
+        let mut resigned_mask = 0u32;
+        for user in &self.resigned {
+            if let Some(pos) = self.players.iter().position(|p| p == user)
+                && pos < 32
+            {
+                resigned_mask |= 1u32 << pos;
+            }
+        }
+        let player_on_turn = match &self.player_on_turn {
+            Some(player) => self.players.iter().position(|p| p == player).unwrap_or(0) as u32,
+            None => 0,
+        };
+        Snapshot {
+            box_rows: self.box_rows,
+            box_cols: self.box_cols,
+            players: self.players.clone(),
+            drawn_edges,
+            box_owners,
+            resigned_mask,
+            player_on_turn,
+            finished: self.finished,
+        }
+    }
+}
+
+impl Snapshot {
+    /// Decodes this compact snapshot into a [`BoardView`], or `None` if it is
+    /// malformed: out-of-bounds board, a bad player count, a bitmap or owner array
+    /// of the wrong length, a set bit beyond the canonical edge range, an owner
+    /// byte or turn index past the player list, or a resigned bit for a
+    /// non-existent player (la-pipopipette: a malformed snapshot is illegal).
+    pub fn to_board(&self) -> Option<BoardView> {
+        if !protocol::games::box_grid_in_bounds(self.box_rows, self.box_cols) {
+            return None;
+        }
+        let player_count = u32::try_from(self.players.len()).ok()?;
+        if !protocol::games::player_count_in_bounds(player_count) {
+            return None;
+        }
+        let total = total_edge_count(self.box_rows, self.box_cols);
+        if self.drawn_edges.len() != total.div_ceil(8) {
+            return None;
+        }
+        if self.box_owners.len() != self.box_rows as usize * self.box_cols as usize {
+            return None;
+        }
+        // Resigned bits and the turn index must name real players.
+        if self.players.len() < 32 && (self.resigned_mask >> self.players.len()) != 0 {
+            return None;
+        }
+        if !self.finished && self.player_on_turn as usize >= self.players.len() {
+            return None;
+        }
+        // Drawn edges in canonical order; a set bit past the edge range is not
+        // canonical and rejects the snapshot.
+        let mut drawn = Vec::new();
+        for (byte_idx, byte) in self.drawn_edges.iter().enumerate() {
+            for bit in 0..8usize {
+                if byte & (1u8 << bit) == 0 {
+                    continue;
+                }
+                let i = byte_idx * 8 + bit;
+                if i >= total {
+                    return None;
+                }
+                drawn.push(edge_at(self.box_rows, self.box_cols, i));
+            }
+        }
+        // Box owners in row-major order; an owner byte past the player list rejects.
+        let mut boxes = Vec::new();
+        for (idx, byte) in self.box_owners.iter().enumerate() {
+            if *byte == 0 {
+                continue;
+            }
+            let owner = self.players.get((*byte - 1) as usize)?;
+            let row = (idx / self.box_cols as usize) as u32;
+            let col = (idx % self.box_cols as usize) as u32;
+            boxes.push((row, col, owner.clone()));
+        }
+        let resigned = self
+            .players
+            .iter()
+            .enumerate()
+            .filter(|(pos, _)| *pos < 32 && self.resigned_mask & (1u32 << pos) != 0)
+            .map(|(_, user)| user.clone())
+            .collect();
+        let player_on_turn = if self.finished {
+            None
+        } else {
+            self.players.get(self.player_on_turn as usize).cloned()
+        };
+        Some(BoardView {
+            box_rows: self.box_rows,
+            box_cols: self.box_cols,
+            players: self.players.clone(),
+            drawn,
+            boxes,
+            resigned,
+            player_on_turn,
+            finished: self.finished,
+        })
+    }
+}
+
 /// A Dots and Boxes game as the deterministic fold of its events.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Game {

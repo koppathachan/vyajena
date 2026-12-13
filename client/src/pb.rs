@@ -1810,9 +1810,10 @@ pub mod game_event {
     }
 }
 /// la-pipopipette: Start a game (change `la-pipopipette`). Carries the board size
-/// and the roster. The box grid is bounded by `protocol::games`
-/// (`MIN_BOX_ROWS/COLS` .. `MAX_BOX_ROWS/COLS`); the dot grid is
-/// `(box_rows+1) x (box_cols+1)`. The roster is named invitees in turn order
+/// and the roster. Each box side is bounded by `protocol::games`
+/// (`MIN_BOX_SIDE` .. `MAX_BOX_SIDE`), and the starter keeps each side within the
+/// server-advertised `ServerInfo.Limits.max_game_box_rows` / `_cols`; the dot grid
+/// is `(box_rows+1) x (box_cols+1)`. The roster is named invitees in turn order
 /// (the starter first) and/or a count of open seats any conversation member may
 /// claim; the total player count is `2 ..= protocol::games::MAX_PLAYERS`. A
 /// receiving client ignores a start outside these bounds and creates no game.
@@ -1882,9 +1883,12 @@ pub struct GameMove {
     #[prost(message, optional, tag = "3")]
     pub snapshot: ::core::option::Option<GameState>,
 }
-/// la-pipopipette: A self-contained board snapshot (change `la-pipopipette`).
-/// Tiny and fully public, it lets a late or re-added device rebuild a game from a
-/// single `GameMove` without the `GameStart` or any earlier event.
+/// la-pipopipette: A compact, self-contained board snapshot (change
+/// `la-pipopipette`). Tiny and fully public, it lets a late or re-added device
+/// rebuild a game from a single `GameMove` without the `GameStart` or any earlier
+/// event. Edges and box owners are packed by index into `players`, never a
+/// per-edge or per-box `UserId`, so even a 25x25 board stays far under the content
+/// size cap.
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct GameState {
     /// Boxes vertically.
@@ -1893,35 +1897,27 @@ pub struct GameState {
     /// Boxes horizontally.
     #[prost(uint32, tag = "2")]
     pub box_cols: u32,
-    /// The resolved turn order (echoes the resolved roster).
+    /// The resolved turn order (echoes `GameStart`); every index below points here.
     #[prost(message, repeated, tag = "3")]
     pub players: ::prost::alloc::vec::Vec<UserId>,
-    /// Every claimed edge.
-    #[prost(message, repeated, tag = "4")]
-    pub drawn: ::prost::alloc::vec::Vec<DotsAndBoxesEdge>,
-    /// Every claimed box and its owner.
-    #[prost(message, repeated, tag = "5")]
-    pub boxes: ::prost::alloc::vec::Vec<BoxOwner>,
-    /// Players who have resigned or dropped out.
-    #[prost(message, repeated, tag = "6")]
-    pub resigned: ::prost::alloc::vec::Vec<UserId>,
-    /// Whose turn it is; unset when the game is finished.
-    #[prost(message, optional, tag = "7")]
-    pub player_on_turn: ::core::option::Option<UserId>,
+    /// Drawn edges as a bitmap in canonical order, LSB-first within each byte: the
+    /// `(box_rows + 1) * box_cols` horizontal edges row-major first, then the
+    /// `box_rows * (box_cols + 1)` vertical edges row-major. A set bit = drawn.
+    #[prost(bytes = "vec", tag = "4")]
+    pub drawn_edges: ::prost::alloc::vec::Vec<u8>,
+    /// One byte per box, row-major (`box_rows * box_cols` bytes): 0 = unclaimed,
+    /// otherwise the owner's `players` index plus one.
+    #[prost(bytes = "vec", tag = "5")]
+    pub box_owners: ::prost::alloc::vec::Vec<u8>,
+    /// Bit `i` set = `players\[i\]` has resigned or dropped out.
+    #[prost(uint32, tag = "6")]
+    pub resigned_mask: u32,
+    /// The `players` index of whose turn it is; ignored when `finished`.
+    #[prost(uint32, tag = "7")]
+    pub player_on_turn: u32,
     /// Whether the game is over.
     #[prost(bool, tag = "8")]
     pub finished: bool,
-}
-/// la-pipopipette: A claimed box and its owner (change `la-pipopipette`). `row`
-/// and `col` index the box, each bounded by the board.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct BoxOwner {
-    #[prost(uint32, tag = "1")]
-    pub row: u32,
-    #[prost(uint32, tag = "2")]
-    pub col: u32,
-    #[prost(message, optional, tag = "3")]
-    pub owner: ::core::option::Option<UserId>,
 }
 /// la-pipopipette: One edge of the dots grid (change `la-pipopipette`). An edge
 /// is a horizontal or vertical segment between two adjacent dots, named by its
@@ -2364,6 +2360,16 @@ pub struct Limits {
     /// duration. An older client ignores this field.
     #[prost(uint64, tag = "3")]
     pub max_video_blob_bytes: u64,
+    /// la-pipopipette: Config-driven limit. The largest board side (in boxes) a
+    /// game may use, read from the server's config at startup and clamped to
+    /// `\[protocol::games::MIN_BOX_SIDE, protocol::games::MAX_BOX_SIDE\]`. The server
+    /// still never reads a game; this only lets clients bound the board a starter
+    /// can pick. A starter keeps each side within these, and a client falls back to
+    /// `protocol::games::MAX_BOX_SIDE` when an older server omits them.
+    #[prost(uint32, tag = "4")]
+    pub max_game_box_rows: u32,
+    #[prost(uint32, tag = "5")]
+    pub max_game_box_cols: u32,
 }
 /// An MLS ExternalSender (RFC 9420 section 12.1.8.1), split into its two parts.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

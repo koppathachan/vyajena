@@ -35,10 +35,9 @@ class NewGameChoice {
   final int moveTimeoutMs;
 }
 
-/// The smallest and largest box grid the UI offers per side, matching
-/// `protocol::games::MIN/MAX_BOX_*` (owner OD6: 2..=16, chosen per side).
+/// The smallest box side the UI offers, matching `protocol::games::MIN_BOX_SIDE`.
+/// The largest is the server-advertised maximum passed in per side.
 const _minBoxes = 2;
-const _maxBoxes = 16;
 
 /// The largest total player count the UI offers, matching
 /// `protocol::games::MAX_PLAYERS`.
@@ -62,6 +61,8 @@ Future<NewGameChoice?> showNewGameDialog(
   required UserNames names,
   required bool isDm,
   required bool isLobby,
+  required int maxBoxRows,
+  required int maxBoxCols,
 }) {
   return showDialog<NewGameChoice>(
     context: context,
@@ -70,6 +71,8 @@ Future<NewGameChoice?> showNewGameDialog(
       names: names,
       isDm: isDm,
       isLobby: isLobby,
+      maxBoxRows: maxBoxRows,
+      maxBoxCols: maxBoxCols,
     ),
   );
 }
@@ -80,6 +83,8 @@ class _NewGameDialog extends StatefulWidget {
     required this.names,
     required this.isDm,
     required this.isLobby,
+    required this.maxBoxRows,
+    required this.maxBoxCols,
   });
 
   final List<UserRef> candidates;
@@ -87,18 +92,26 @@ class _NewGameDialog extends StatefulWidget {
   final bool isDm;
   final bool isLobby;
 
+  /// The largest board side the server advertises, bounding each dropdown.
+  final int maxBoxRows;
+  final int maxBoxCols;
+
   @override
   State<_NewGameDialog> createState() => _NewGameDialogState();
 }
 
 class _NewGameDialogState extends State<_NewGameDialog> {
-  int _cols = 3;
-  int _rows = 3;
+  late int _cols = _clampSide(3, widget.maxBoxCols);
+  late int _rows = _clampSide(3, widget.maxBoxRows);
   int _openSeats = 0;
   int _clockMs = 0;
   final Set<String> _invited = {};
 
   static String _key(UserRef u) => '${u.username}@${u.serverId}';
+
+  /// A preferred side clamped into `[_minBoxes, advertised max]`.
+  static int _clampSide(int preferred, int max) =>
+      preferred.clamp(_minBoxes, max < _minBoxes ? _minBoxes : max);
 
   @override
   void initState() {
@@ -138,7 +151,7 @@ class _NewGameDialogState extends State<_NewGameDialog> {
                   key: const Key('new-game-cols'),
                   value: _cols,
                   items: [
-                    for (var n = _minBoxes; n <= _maxBoxes; n++)
+                    for (var n = _minBoxes; n <= widget.maxBoxCols; n++)
                       DropdownMenuItem(value: n, child: Text('$n')),
                   ],
                   onChanged: (v) => setState(() => _cols = v ?? _cols),
@@ -151,7 +164,7 @@ class _NewGameDialogState extends State<_NewGameDialog> {
                   key: const Key('new-game-rows'),
                   value: _rows,
                   items: [
-                    for (var n = _minBoxes; n <= _maxBoxes; n++)
+                    for (var n = _minBoxes; n <= widget.maxBoxRows; n++)
                       DropdownMenuItem(value: n, child: Text('$n')),
                   ],
                   onChanged: (v) => setState(() => _rows = v ?? _rows),

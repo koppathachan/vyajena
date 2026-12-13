@@ -1,11 +1,15 @@
-// la-pipopipette: the in-chat game card and board (change `la-pipopipette`).
+// la-pipopipette: the in-chat game surfaces and board (change `la-pipopipette`).
 //
-// A game surfaces as one card anchored at its `GameStart` message. The card
-// reads the board from the core with `gameState(chatId, gameId)` and refreshes
-// on every `CoreEvent.gameChanged` for this game, so it updates live as moves
-// stream in. The board is interactive only when it is this user's turn; a
-// spectator or a player waiting their turn sees it read-only (la-pipopipette:
-// Non-player members may spectate; A board widget is read-only off-turn).
+// A conversation shows its active games as a slim pinned bar of chips at the top
+// (GamePinnedBar); tapping a chip opens the full-screen board (GameBoardScreen),
+// where a player makes moves. A game leaves the bar when it finishes and drops a
+// single summary card into the history at its GameStart anchor (GameCard). Every
+// surface reads the board from the core with `gameState(chatId, gameId)` and
+// refreshes on each `CoreEvent.gameChanged` for its game, so they update live as
+// moves stream in with no per-move reposting. The board is interactive only on
+// this user's turn; a spectator or a player waiting their turn sees it read-only
+// (la-pipopipette: Non-player members may spectate; A board widget is read-only
+// off-turn).
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -24,36 +28,53 @@ bool sameGame(Uint8List a, Uint8List b) {
   return true;
 }
 
-/// The card shown in the chat for one game: it loads and watches the board.
-class GameCard extends StatefulWidget {
-  const GameCard({super.key, required this.core, required this.chatId, required this.gameId});
+/// A short hex of a game id, for widget keys.
+String gameHex(Uint8List id) =>
+    id.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
-  /// The core, for reading state and sending moves.
-  final CoreService core;
-
-  /// The chat the game is in.
-  final int chatId;
-
-  /// The 16-byte game id.
-  final Uint8List gameId;
-
-  @override
-  State<GameCard> createState() => _GameCardState();
+/// Opens the full-screen board for a game (la-pipopipette: tapping a pinned chip
+/// opens the full-screen board).
+void openGameBoard(BuildContext context, CoreService core, int chatId, Uint8List gameId) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => GameBoardScreen(core: core, chatId: chatId, gameId: gameId),
+    ),
+  );
 }
 
-class _GameCardState extends State<GameCard> {
+/// Watches one game: loads its board, reloads on every `gameChanged` for it, runs
+/// the per-move countdown ticker, and reports an expiry at most once per deadline.
+/// Rebuilds [builder] with the latest view (null until loaded, and `loaded` false
+/// until the first load completes).
+class GameWatcher extends StatefulWidget {
+  const GameWatcher({
+    super.key,
+    required this.core,
+    required this.chatId,
+    required this.gameId,
+    required this.builder,
+  });
+
+  final CoreService core;
+  final int chatId;
+  final Uint8List gameId;
+  final Widget Function(BuildContext context, GameView? view, bool loaded) builder;
+
+  @override
+  State<GameWatcher> createState() => _GameWatcherState();
+}
+
+class _GameWatcherState extends State<GameWatcher> {
   GameView? _view;
   bool _loaded = false;
-  late final Stream<CoreEvent> _events = widget.core.events;
-  late final _sub = _events.listen(_onEvent);
+  late final StreamSubscription<CoreEvent> _sub = widget.core.events.listen(_onEvent);
 
   /// Ticks the per-move countdown once a second while a clock is set
   /// (la-pipopipette: Optional per-move clock). Display only; the fold decides
   /// the real expiry by server accept times.
   Timer? _ticker;
 
-  /// The deadline this device has already reported a timeout for, so it reports
-  /// each expiry at most once.
+  /// The deadline this device has already reported a timeout for.
   int? _reportedDeadline;
 
   @override
@@ -80,31 +101,26 @@ class _GameCardState extends State<GameCard> {
 
   Future<void> _reload() async {
     final view = await widget.core.gameState(widget.chatId, widget.gameId);
-    if (mounted) {
-      setState(() {
-        _view = view;
-        _loaded = true;
-      });
-      _syncTicker(view);
-    }
+    if (!mounted) return;
+    setState(() {
+      _view = view;
+      _loaded = true;
+    });
+    _syncTicker(view);
   }
 
-  /// Runs the countdown ticker only while an active game has a clock set.
   void _syncTicker(GameView? view) {
-    final clockRunning =
-        view != null && view.active && !view.finished && view.turnDeadlineMs != null;
-    if (clockRunning && _ticker == null) {
+    final running = view != null && view.active && !view.finished && view.turnDeadlineMs != null;
+    if (running && _ticker == null) {
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted) setState(_checkDeadline);
       });
-    } else if (!clockRunning && _ticker != null) {
+    } else if (!running && _ticker != null) {
       _ticker!.cancel();
       _ticker = null;
     }
   }
 
-  /// When the countdown has passed and this user is a player, report the
-  /// expiry once; every client re-validates it against server accept times.
   void _checkDeadline() {
     final view = _view;
     final deadline = view?.turnDeadlineMs;
@@ -117,65 +133,251 @@ class _GameCardState extends State<GameCard> {
     }
   }
 
-  /// Seconds left on the current move, floored at zero.
-  int _secondsLeft(GameView view) {
-    final deadline = view.turnDeadlineMs;
-    if (deadline == null) return 0;
-    final remaining = deadline - DateTime.now().millisecondsSinceEpoch;
-    return remaining <= 0 ? 0 : (remaining / 1000).ceil();
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _view, _loaded);
+}
+
+/// Seconds left on the current move, floored at zero.
+int gameSecondsLeft(GameView view) {
+  final deadline = view.turnDeadlineMs;
+  if (deadline == null) return 0;
+  final remaining = deadline - DateTime.now().millisecondsSinceEpoch;
+  return remaining <= 0 ? 0 : (remaining / 1000).ceil();
+}
+
+int _scoreFor(GameView view, String username) {
+  for (final score in view.scores) {
+    if (score.user.username == username) return score.boxes;
+  }
+  return 0;
+}
+
+String gameOutcomeText(GameView view) {
+  final outcome = view.outcome;
+  return switch (outcome) {
+    GameOutcomeView_Winner(:final user) => '${user.username} wins',
+    GameOutcomeView_Tie(:final users) => 'Tie: ${users.map((u) => u.username).join(', ')}',
+    GameOutcomeView_NoContest() => 'Game cancelled',
+    null => 'Game over',
+  };
+}
+
+/// A one-line label for a game in the pinned bar or a history card.
+String gameShortStatus(GameView view) {
+  if (view.finished) return gameOutcomeText(view);
+  if (view.waiting) {
+    final seats = view.openSeats == 0
+        ? ''
+        : ' · ${view.openSeats} open seat${view.openSeats == 1 ? '' : 's'}';
+    return 'Waiting — ${view.joined} joined$seats';
+  }
+  if (view.yourTurn) return 'Your turn';
+  final turn = view.playerOnTurn?.username ?? '—';
+  return "$turn's turn";
+}
+
+/// la-pipopipette: the slim pinned bar of active games at the top of a
+/// conversation. One chip per game that is still going (waiting or active);
+/// tapping a chip opens the full-screen board. A finished game leaves the bar.
+/// The bar updates in place as games start, advance and finish — no reposting.
+class GamePinnedBar extends StatefulWidget {
+  const GamePinnedBar({super.key, required this.core, required this.chatId});
+
+  final CoreService core;
+  final int chatId;
+
+  @override
+  State<GamePinnedBar> createState() => _GamePinnedBarState();
+}
+
+class _GamePinnedBarState extends State<GamePinnedBar> {
+  final Map<String, GameView> _views = {};
+  List<Uint8List> _ids = const [];
+  late final StreamSubscription<CoreEvent> _sub = widget.core.events.listen(_onEvent);
+
+  @override
+  void initState() {
+    super.initState();
+    _sub;
+    _reload();
   }
 
-  Future<void> _move(GameEdgeView edge) async {
-    await widget.core.playMove(widget.chatId, widget.gameId, edge.orientation, edge.row, edge.col);
+  @override
+  void dispose() {
+    _sub.cancel();
+    super.dispose();
   }
 
-  Future<void> _join() async {
-    await widget.core.joinGame(widget.chatId, widget.gameId);
+  void _onEvent(CoreEvent event) {
+    final inChat = switch (event) {
+      CoreEvent_GameChanged(:final chatId) => chatId == widget.chatId,
+      CoreEvent_Message(:final message) =>
+        message.chatId == widget.chatId && message.body is ChatBody_Game,
+      _ => false,
+    };
+    if (inChat) _reload();
   }
 
-  Future<void> _begin() async {
-    await widget.core.beginGame(widget.chatId, widget.gameId);
+  Future<void> _reload() async {
+    final ids = await widget.core.gamesInChat(widget.chatId);
+    final views = <String, GameView>{};
+    for (final id in ids) {
+      final view = await widget.core.gameState(widget.chatId, id);
+      if (view != null) views[gameHex(id)] = view;
+    }
+    if (!mounted) return;
+    setState(() {
+      _ids = ids;
+      _views
+        ..clear()
+        ..addAll(views);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final live = [
+      for (final id in _ids)
+        if (_views[gameHex(id)] case final view?)
+          if (!view.finished) (id, view),
+    ];
+    if (live.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final view = _view;
-    if (!_loaded) {
-      return const SizedBox(
-        key: Key('game-card-loading'),
-        height: 48,
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-    if (view == null) {
-      return Text(
-        'This game is unavailable.',
-        key: const Key('game-card-missing'),
-        style: TextStyle(fontStyle: FontStyle.italic, color: scheme.onSurfaceVariant),
-      );
-    }
-    final canMove = view.yourTurn && !view.finished;
-    return Column(
-      key: const Key('game-card'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
+    return Container(
+      key: const Key('game-pinned-bar'),
+      width: double.infinity,
+      color: scheme.surfaceContainerHighest,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
           children: [
-            Icon(Icons.grid_4x4, size: 18, color: scheme.primary),
-            const SizedBox(width: 6),
-            Text('Dots and Boxes', style: text.labelLarge),
+            for (final (id, view) in live) ...[
+              _GameChip(
+                core: widget.core,
+                chatId: widget.chatId,
+                gameId: id,
+                view: view,
+              ),
+              const SizedBox(width: 8),
+            ],
           ],
         ),
-        const SizedBox(height: 6),
-        GameBoard(view: view, onMove: canMove ? _move : null),
-        const SizedBox(height: 8),
-        _scores(context, view),
-        const SizedBox(height: 4),
-        _status(context, view),
-      ],
+      ),
+    );
+  }
+}
+
+/// One game's chip in the pinned bar.
+class _GameChip extends StatelessWidget {
+  const _GameChip({
+    required this.core,
+    required this.chatId,
+    required this.gameId,
+    required this.view,
+  });
+
+  final CoreService core;
+  final int chatId;
+  final Uint8List gameId;
+  final GameView view;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final yourTurn = view.yourTurn && !view.finished;
+    final clock = view.active && !view.finished && view.moveTimeoutMs != null
+        ? ' · ${gameSecondsLeft(view)}s'
+        : '';
+    return ActionChip(
+      key: Key('game-chip-${gameHex(gameId)}'),
+      avatar: Icon(
+        Icons.grid_4x4,
+        size: 18,
+        color: yourTurn ? scheme.onPrimary : scheme.primary,
+      ),
+      backgroundColor: yourTurn ? scheme.primary : null,
+      labelStyle: yourTurn ? TextStyle(color: scheme.onPrimary) : null,
+      label: Text('${gameShortStatus(view)}$clock'),
+      onPressed: () => openGameBoard(context, core, chatId, gameId),
+    );
+  }
+}
+
+/// la-pipopipette: the full-screen board for one game. A player makes moves here;
+/// a spectator or a player off-turn sees it read-only. Reached by tapping a chip
+/// in the pinned bar or a history card.
+class GameBoardScreen extends StatelessWidget {
+  const GameBoardScreen({
+    super.key,
+    required this.core,
+    required this.chatId,
+    required this.gameId,
+  });
+
+  final CoreService core;
+  final int chatId;
+  final Uint8List gameId;
+
+  Future<void> _move(GameEdgeView edge) =>
+      core.playMove(chatId, gameId, edge.orientation, edge.row, edge.col);
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      key: const Key('game-screen'),
+      appBar: AppBar(title: const Text('Dots and Boxes')),
+      body: GameWatcher(
+        core: core,
+        chatId: chatId,
+        gameId: gameId,
+        builder: (context, view, loaded) {
+          if (!loaded) {
+            return const Center(
+              key: Key('game-screen-loading'),
+              child: CircularProgressIndicator(),
+            );
+          }
+          if (view == null) {
+            return Center(
+              child: Text(
+                'This game is unavailable.',
+                key: const Key('game-screen-missing'),
+                style: TextStyle(
+                  fontStyle: FontStyle.italic,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            );
+          }
+          final canMove = view.yourTurn && !view.finished;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Center(
+                        child: GameBoard(
+                          view: view,
+                          onMove: canMove ? _move : null,
+                          maxExtent: math.min(constraints.maxWidth, constraints.maxHeight),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _scores(context, view),
+                  const SizedBox(height: 8),
+                  _controls(context, view),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -200,8 +402,7 @@ class _GameCardState extends State<GameCard> {
               ),
               const SizedBox(width: 4),
               Text(
-                '${view.players[i].username}: '
-                '${_scoreFor(view, view.players[i].username)}',
+                '${view.players[i].username}: ${_scoreFor(view, view.players[i].username)}',
                 style: text.bodySmall,
               ),
             ],
@@ -210,34 +411,64 @@ class _GameCardState extends State<GameCard> {
     );
   }
 
-  int _scoreFor(GameView view, String username) {
-    for (final score in view.scores) {
-      if (score.user.username == username) return score.boxes;
-    }
-    return 0;
-  }
-
-  Widget _status(BuildContext context, GameView view) {
+  Widget _controls(BuildContext context, GameView view) {
     final text = Theme.of(context).textTheme;
     if (view.finished) {
       return Text(
         key: const Key('game-result'),
-        _outcomeText(view),
-        style: text.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+        gameOutcomeText(view),
+        style: text.titleMedium?.copyWith(fontWeight: FontWeight.bold),
       );
     }
-    if (view.waiting) return _waiting(context, view);
+    if (view.waiting) {
+      final seats = view.openSeats == 0
+          ? ''
+          : ' · ${view.openSeats} open seat${view.openSeats == 1 ? '' : 's'}';
+      return Column(
+        key: const Key('game-waiting'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Waiting for players — ${view.joined} joined$seats', style: text.bodyMedium),
+          Row(
+            children: [
+              if (view.youCanJoin)
+                FilledButton(
+                  key: const Key('game-join'),
+                  onPressed: () => core.joinGame(chatId, gameId),
+                  child: const Text('Join game'),
+                ),
+              if (view.youCanBegin) ...[
+                const SizedBox(width: 8),
+                FilledButton.tonal(
+                  key: const Key('game-begin'),
+                  onPressed: () => core.beginGame(chatId, gameId),
+                  child: const Text('Start now'),
+                ),
+              ],
+              const Spacer(),
+              if (view.youArePlayer)
+                TextButton(
+                  key: const Key('game-resign'),
+                  onPressed: () => core.resignGame(chatId, gameId),
+                  child: Text(view.youCanBegin ? 'Cancel' : 'Leave'),
+                ),
+            ],
+          ),
+        ],
+      );
+    }
     final turn = view.playerOnTurn?.username ?? '—';
     final label = view.yourTurn ? 'Your turn' : "$turn's turn";
     return Row(
       children: [
-        Text(key: const Key('game-turn'), label, style: text.bodySmall),
+        Text(key: const Key('game-turn'), label, style: text.titleMedium),
         if (view.moveTimeoutMs != null) ...[
           const SizedBox(width: 8),
           Text(
             key: const Key('game-countdown'),
-            '${_secondsLeft(view)}s',
-            style: text.bodySmall?.copyWith(
+            '${gameSecondsLeft(view)}s',
+            style: text.titleMedium?.copyWith(
               fontWeight: FontWeight.bold,
               color: Theme.of(context).colorScheme.primary,
             ),
@@ -247,65 +478,139 @@ class _GameCardState extends State<GameCard> {
         if (view.youArePlayer)
           TextButton(
             key: const Key('game-resign'),
-            onPressed: () => widget.core.resignGame(widget.chatId, widget.gameId),
+            onPressed: () => core.resignGame(chatId, gameId),
             child: const Text('Resign'),
           ),
       ],
     );
   }
+}
 
-  /// The pre-game state: how many have joined, a Join affordance (invitee or
-  /// open seat), and the starter's "Start now" control once two have joined
-  /// (la-pipopipette: Joining and activation).
-  Widget _waiting(BuildContext context, GameView view) {
-    final text = Theme.of(context).textTheme;
-    final seats = view.openSeats == 0
-        ? ''
-        : ' · ${view.openSeats} open seat${view.openSeats == 1 ? '' : 's'}';
-    return Column(
-      key: const Key('game-waiting'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'Waiting for players — ${view.joined} joined$seats',
-          style: text.bodySmall,
-        ),
-        Row(
-          children: [
-            if (view.youCanJoin)
-              TextButton(
-                key: const Key('game-join'),
-                onPressed: _join,
-                child: const Text('Join game'),
-              ),
-            if (view.youCanBegin)
-              TextButton(
-                key: const Key('game-begin'),
-                onPressed: _begin,
-                child: const Text('Start now'),
-              ),
-            const Spacer(),
-            if (view.youArePlayer)
-              TextButton(
-                key: const Key('game-resign'),
-                onPressed: () => widget.core.resignGame(widget.chatId, widget.gameId),
-                child: Text(view.youCanBegin ? 'Cancel' : 'Leave'),
-              ),
-          ],
-        ),
-      ],
+/// la-pipopipette: the game's entry in the chat history, anchored at its
+/// `GameStart`. While the game is live it is a slim line that opens the
+/// full-screen board (the pinned bar is the live surface); once finished it
+/// becomes a single summary card — final board, scores and winner.
+class GameCard extends StatelessWidget {
+  const GameCard({super.key, required this.core, required this.chatId, required this.gameId});
+
+  final CoreService core;
+  final int chatId;
+  final Uint8List gameId;
+
+  @override
+  Widget build(BuildContext context) {
+    return GameWatcher(
+      core: core,
+      chatId: chatId,
+      gameId: gameId,
+      builder: (context, view, loaded) {
+        final scheme = Theme.of(context).colorScheme;
+        if (!loaded) {
+          return const SizedBox(
+            key: Key('game-card-loading'),
+            height: 40,
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (view == null) {
+          return Text(
+            'This game is unavailable.',
+            key: const Key('game-card-missing'),
+            style: TextStyle(fontStyle: FontStyle.italic, color: scheme.onSurfaceVariant),
+          );
+        }
+        if (view.finished) return _summary(context, view);
+        return _liveLine(context, view);
+      },
     );
   }
 
-  String _outcomeText(GameView view) {
-    final outcome = view.outcome;
-    return switch (outcome) {
-      GameOutcomeView_Winner(:final user) => '${user.username} wins',
-      GameOutcomeView_Tie(:final users) => 'Tie: ${users.map((u) => u.username).join(', ')}',
-      GameOutcomeView_NoContest() => 'Game cancelled',
-      null => 'Game over',
-    };
+  /// A finished game's summary card: a small read-only board, scores and the
+  /// outcome. Tapping it reopens the full-screen final board.
+  Widget _summary(BuildContext context, GameView view) {
+    final text = Theme.of(context).textTheme;
+    return InkWell(
+      key: const Key('game-card'),
+      onTap: () => openGameBoard(context, core, chatId, gameId),
+      child: Column(
+        key: const Key('game-summary'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.grid_4x4, size: 18, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 6),
+              Text('Dots and Boxes', style: text.labelLarge),
+            ],
+          ),
+          const SizedBox(height: 6),
+          GameBoard(key: const Key('game-summary-board'), view: view, maxExtent: 180),
+          const SizedBox(height: 8),
+          _scores(context, view),
+          const SizedBox(height: 4),
+          Text(
+            key: const Key('game-result'),
+            gameOutcomeText(view),
+            style: text.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A live game's slim history line: title and status, tapping opens the board.
+  Widget _liveLine(BuildContext context, GameView view) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      key: const Key('game-card'),
+      onTap: () => openGameBoard(context, core, chatId, gameId),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          key: const Key('game-card-open'),
+          children: [
+            Icon(Icons.grid_4x4, size: 18, color: scheme.primary),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Dots and Boxes · ${gameShortStatus(view)}',
+                style: text.bodyMedium,
+              ),
+            ),
+            Icon(Icons.open_in_full, size: 16, color: scheme.onSurfaceVariant),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _scores(BuildContext context, GameView view) {
+    final text = Theme.of(context).textTheme;
+    return Wrap(
+      key: const Key('game-scores'),
+      spacing: 12,
+      runSpacing: 2,
+      children: [
+        for (var i = 0; i < view.players.length; i++)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(color: playerColor(context, i), shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '${view.players[i].username}: ${_scoreFor(view, view.players[i].username)}',
+                style: text.bodySmall,
+              ),
+            ],
+          ),
+      ],
+    );
   }
 }
 
@@ -325,9 +630,13 @@ Color playerColor(BuildContext context, int index) {
 }
 
 /// The dots-and-boxes board. Interactive when [onMove] is set (this user's
-/// turn): each undrawn edge is a tappable target. Read-only otherwise.
+/// turn): each undrawn edge is a tappable target. Read-only otherwise. The board
+/// is drawn at its natural size and fitted into a viewport of at most [maxExtent]
+/// on its longer side, so it has definite intrinsic dimensions; a board that
+/// overflows the viewport pans and zooms (la-pipopipette: the board widget pans
+/// and zooms; fit-to-view by default), so a large grid is never screen-capped.
 class GameBoard extends StatelessWidget {
-  const GameBoard({super.key, required this.view, this.onMove});
+  const GameBoard({super.key, required this.view, this.onMove, this.maxExtent = 280});
 
   /// The board to draw.
   final GameView view;
@@ -335,16 +644,11 @@ class GameBoard extends StatelessWidget {
   /// Called with the edge the user taps, or null for a read-only board.
   final void Function(GameEdgeView edge)? onMove;
 
+  /// The board viewport's largest side.
+  final double maxExtent;
+
   /// The drawn size of one box edge at natural scale.
   static const double _cell = 34;
-
-  /// The board viewport's largest side. The board is drawn at its natural size
-  /// and fitted into a viewport of at most this, so the widget has definite
-  /// intrinsic dimensions — the chat bubble measures its body's intrinsic width,
-  /// which a `LayoutBuilder` or a bare `InteractiveViewer` could not give. A
-  /// board that overflows the viewport pans and zooms (la-pipopipette: the board
-  /// widget pans and zooms; fit-to-view by default).
-  static const double _viewportMax = 280;
 
   @override
   Widget build(BuildContext context) {
@@ -361,7 +665,7 @@ class GameBoard extends StatelessWidget {
     };
     // Fit the whole board into the viewport by default; zoom in to reach
     // individual edges on a large grid.
-    final fit = math.min(1.0, math.min(_viewportMax / width, _viewportMax / height));
+    final fit = math.min(1.0, math.min(maxExtent / width, maxExtent / height));
     final board = SizedBox(
       width: width,
       height: height,
@@ -411,7 +715,8 @@ class GameBoard extends StatelessWidget {
           height: hit,
           child: _EdgeTarget(
             key: Key('edge-H-$r-$c'),
-            onTap: () => onMove!(GameEdgeView(orientation: GameOrientation.horizontal, row: r, col: c)),
+            onTap: () =>
+                onMove!(GameEdgeView(orientation: GameOrientation.horizontal, row: r, col: c)),
           ),
         ));
       }
@@ -427,7 +732,8 @@ class GameBoard extends StatelessWidget {
           height: cell,
           child: _EdgeTarget(
             key: Key('edge-V-$r-$c'),
-            onTap: () => onMove!(GameEdgeView(orientation: GameOrientation.vertical, row: r, col: c)),
+            onTap: () =>
+                onMove!(GameEdgeView(orientation: GameOrientation.vertical, row: r, col: c)),
           ),
         ));
       }
@@ -486,10 +792,7 @@ class _BoardPainter extends CustomPainter {
       final r = int.parse(parts[0]);
       final c = int.parse(parts[1]);
       final paint = Paint()..color = playerColor(context, entry.value).withValues(alpha: 0.25);
-      canvas.drawRect(
-        Rect.fromLTWH(c * cell + 2, r * cell + 2, cell - 4, cell - 4),
-        paint,
-      );
+      canvas.drawRect(Rect.fromLTWH(c * cell + 2, r * cell + 2, cell - 4, cell - 4), paint);
     }
     // Edges.
     for (var r = 0; r <= view.boxRows; r++) {

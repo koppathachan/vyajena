@@ -400,6 +400,11 @@ abstract class CoreService {
   /// la-pipopipette: the game ids in a chat, oldest first.
   Future<List<Uint8List>> gamesInChat(int chatId);
 
+  /// la-pipopipette: the largest board a game may use, advertised by the server
+  /// (or the protocol hard ceiling before the first connect). The new-game
+  /// picker bounds its width and height by this.
+  Future<GameBoardMax> gameBoardMax();
+
   /// This device's user, once registered or linked.
   Future<UserRef?> userId();
 

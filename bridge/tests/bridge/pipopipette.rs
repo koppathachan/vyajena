@@ -6,7 +6,7 @@
 use crate::support::Check;
 use crate::support::device::{self, Device, user};
 use crate::support::server::TestServer;
-use bridge::api::types::{ChatBody, CoreEvent, GameOrientation, GameOutcomeView};
+use bridge::api::types::{ChatBody, CoreEvent, GameOutcomeView};
 
 /// Plays the game to the finish through the bridge, one device per turn, folding
 /// each move everywhere before the next. `players` maps a username to its device
@@ -39,13 +39,8 @@ async fn play_to_finish(game_id: Vec<u8>, players: &[(&Device, i64, &str)]) {
             .check("turn state")
             .expect("the game exists");
         let edge = turn.legal_moves.first().expect("a legal move");
-        let orientation = match edge.orientation {
-            GameOrientation::Horizontal => GameOrientation::Horizontal,
-            GameOrientation::Vertical => GameOrientation::Vertical,
-        };
-        let (row, col) = (edge.row, edge.col);
         dev.core
-            .play_move(chat, game_id.clone(), orientation, row, col)
+            .play_move(chat, game_id.clone(), edge.orientation, edge.row, edge.col)
             .check("play move");
         for (d, c, _) in players {
             let game_id = game_id.clone();
@@ -67,7 +62,7 @@ async fn play_to_finish(game_id: Vec<u8>, players: &[(&Device, i64, &str)]) {
 async fn two_devices_play_a_full_game_through_the_bridge() {
     let server = TestServer::start().await;
     let admin = device::admin_with_group(&server).await;
-    let mut alice = device::member_of_group(&admin, "alice").await;
+    let alice = device::member_of_group(&admin, "alice").await;
     let mut bob = device::member_of_group(&admin, "bob").await;
 
     let a_chat = alice.core.open_dm(user("bob")).await.check("open dm");

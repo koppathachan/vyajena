@@ -16,10 +16,10 @@ use tokio::sync::Mutex;
 use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
-    ChallengeResult, ChatMessage, ChatSummary, CoreEvent, GameOrientation, GameView, InviteInfo,
-    MemberDevice, MentionSpan, NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies,
-    PetSprite, PetView, PresenceStatus, ProfileInfo, PushPlatform, ReportView, SavedStickerView,
-    StickerSource, UpdateAdvisory, UserRef, VerifiedStatus,
+    ChallengeResult, ChatMessage, ChatSummary, CoreEvent, GameBoardMax, GameOrientation, GameView,
+    InviteInfo, MemberDevice, MentionSpan, NotificationSummaryView, PaperInvite, PetAnimation,
+    PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo, PushPlatform, ReportView,
+    SavedStickerView, StickerSource, UpdateAdvisory, UserRef, VerifiedStatus,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -386,6 +386,14 @@ impl Core {
             .into_iter()
             .map(|id| id.to_vec())
             .collect())
+    }
+
+    /// The largest board a game may use on each side: the server-advertised
+    /// maximum (`ServerInfo.Limits`), or the protocol hard ceiling before the
+    /// first connect. The new-game picker bounds its width and height by this.
+    pub fn game_board_max(&self) -> GameBoardMax {
+        let (box_rows, box_cols) = self.client.max_game_box_sides();
+        GameBoardMax { box_rows, box_cols }
     }
 
     // --- Push (app-ui: Push notifications) ---

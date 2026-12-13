@@ -191,11 +191,21 @@ pub struct GameEdgeView {
 }
 
 /// la-pipopipette: an edge orientation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GameOrientation {
     /// Between a dot and the dot to its right.
     Horizontal,
     /// Between a dot and the dot below it.
     Vertical,
+}
+
+/// la-pipopipette: the largest board a game may use, advertised by the server
+/// (`ServerInfo.Limits`). The new-game picker bounds its width and height by it.
+pub struct GameBoardMax {
+    /// The most boxes vertically.
+    pub box_rows: u32,
+    /// The most boxes horizontally.
+    pub box_cols: u32,
 }
 
 /// la-pipopipette: a captured box and its owner.

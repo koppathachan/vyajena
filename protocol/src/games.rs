@@ -10,29 +10,43 @@
 /// unique per game (la-pipopipette: A game is its encrypted event log).
 pub const GAME_ID_LEN: usize = 16;
 
-/// The fewest boxes a board may have on each axis (owner, 2026-12-13): a 2×2
-/// box grid, the smallest game worth playing.
-pub const MIN_BOX_ROWS: u32 = 2;
-/// The fewest boxes on the horizontal axis; see [`MIN_BOX_ROWS`].
-pub const MIN_BOX_COLS: u32 = 2;
+/// The fewest boxes a board may have on each side (owner, 2026-12-13): a 2×2 box
+/// grid, the smallest game worth playing.
+pub const MIN_BOX_SIDE: u32 = 2;
 
-/// The most boxes a board may have on each axis (owner OD6, 2026-12-13): 16, so
-/// anything from 2×2 up to 16×16 (256 boxes). 16 is the cap, not a fixed size;
-/// the Flutter board pans and zooms so a large grid stays navigable on a phone.
-pub const MAX_BOX_ROWS: u32 = 16;
-/// The most boxes on the horizontal axis; see [`MAX_BOX_ROWS`].
-pub const MAX_BOX_COLS: u32 = 16;
+/// The absolute hard ceiling on each box side (owner, 2026-12-13): 25, so at most
+/// a 25×25 board (625 boxes). The *effective* per-side maximum is whatever the
+/// server advertises in `ServerInfo.Limits.max_game_box_rows` / `_cols`, always
+/// clamped into `[MIN_BOX_SIDE, MAX_BOX_SIDE]` (see [`clamp_box_side_max`]); a
+/// receiving client rejects any board beyond this hard ceiling regardless. The
+/// Flutter board pans and zooms so even a 25×25 grid stays navigable on a phone.
+pub const MAX_BOX_SIDE: u32 = 25;
 
 /// The most players a single game may have (owner, 2026-12-13): 8. The fewest is
 /// always 2 (a game needs an opponent); the named-player count plus the open-seat
 /// count must fall in `2 ..= MAX_PLAYERS`.
 pub const MAX_PLAYERS: u32 = 8;
 
-/// Whether a box-grid size is within bounds (la-pipopipette: Board-size and
-/// player-count bounds). Both axes must be in `[MIN, MAX]` inclusive.
+/// Clamp a config-supplied per-side maximum into `[MIN_BOX_SIDE, MAX_BOX_SIDE]`
+/// (la-pipopipette: Board-size and player-count bounds). The server reads its
+/// configured board max at startup and advertises the clamped value; a client
+/// that reads it never offers a side outside the hard bounds.
+pub fn clamp_box_side_max(side: u32) -> u32 {
+    side.clamp(MIN_BOX_SIDE, MAX_BOX_SIDE)
+}
+
+/// Whether a single box side is within the absolute hard bounds
+/// `[MIN_BOX_SIDE, MAX_BOX_SIDE]` inclusive.
+pub fn box_side_in_bounds(side: u32) -> bool {
+    (MIN_BOX_SIDE..=MAX_BOX_SIDE).contains(&side)
+}
+
+/// Whether a box-grid size is within the absolute hard bounds (la-pipopipette:
+/// Board-size and player-count bounds). Both sides must be in
+/// `[MIN_BOX_SIDE, MAX_BOX_SIDE]` inclusive. The server-advertised per-side max
+/// (never above `MAX_BOX_SIDE`) is enforced separately, by the composing client.
 pub fn box_grid_in_bounds(box_rows: u32, box_cols: u32) -> bool {
-    (MIN_BOX_ROWS..=MAX_BOX_ROWS).contains(&box_rows)
-        && (MIN_BOX_COLS..=MAX_BOX_COLS).contains(&box_cols)
+    box_side_in_bounds(box_rows) && box_side_in_bounds(box_cols)
 }
 
 /// Whether a resolved player count is within bounds (la-pipopipette: Board-size

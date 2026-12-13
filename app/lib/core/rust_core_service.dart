@@ -162,6 +162,9 @@ class RustCoreService extends CoreService {
       _c.gamesInChat(chatId: chatId);
 
   @override
+  Future<GameBoardMax> gameBoardMax() => _c.gameBoardMax();
+
+  @override
   Future<void> dispose() async {
     await _subscription?.cancel();
     await super.dispose();

@@ -1,6 +1,6 @@
 use protocol::games::{
-    GAME_ID_LEN, MAX_BOX_COLS, MAX_BOX_ROWS, MAX_PLAYERS, MIN_BOX_COLS, MIN_BOX_ROWS,
-    box_grid_in_bounds, player_count_in_bounds,
+    GAME_ID_LEN, MAX_BOX_SIDE, MAX_PLAYERS, MIN_BOX_SIDE, box_grid_in_bounds, box_side_in_bounds,
+    clamp_box_side_max, player_count_in_bounds,
 };
 
 // spec: la-pipopipette/board-size-and-player-count-bounds
@@ -8,9 +8,9 @@ use protocol::games::{
 fn the_game_bounds_are_the_owners() {
     // A game_id is 16 random bytes (la-pipopipette: A game is its encrypted event log).
     assert_eq!(GAME_ID_LEN, 16);
-    // Boxes 2×2 .. 16×16; players 2 ..= 8 (owner OD6, 2026-12-13).
-    assert_eq!((MIN_BOX_ROWS, MIN_BOX_COLS), (2, 2));
-    assert_eq!((MAX_BOX_ROWS, MAX_BOX_COLS), (16, 16));
+    // Each side 2 .. 25 (hard ceiling); players 2 ..= 8 (owner, 2026-12-13).
+    assert_eq!(MIN_BOX_SIDE, 2);
+    assert_eq!(MAX_BOX_SIDE, 25);
     assert_eq!(MAX_PLAYERS, 8);
 }
 
@@ -19,11 +19,27 @@ fn the_game_bounds_are_the_owners() {
 fn box_grid_bounds_reject_out_of_range() {
     assert!(box_grid_in_bounds(2, 2));
     assert!(box_grid_in_bounds(5, 7));
-    assert!(box_grid_in_bounds(16, 16));
+    assert!(box_grid_in_bounds(25, 25));
     assert!(!box_grid_in_bounds(1, 2));
     assert!(!box_grid_in_bounds(2, 1));
-    assert!(!box_grid_in_bounds(17, 16));
-    assert!(!box_grid_in_bounds(16, 17));
+    assert!(!box_grid_in_bounds(26, 25));
+    assert!(!box_grid_in_bounds(25, 26));
+    // The per-side helper agrees with the grid helper.
+    assert!(box_side_in_bounds(2) && box_side_in_bounds(25));
+    assert!(!box_side_in_bounds(1) && !box_side_in_bounds(26));
+}
+
+// spec: la-pipopipette/board-size-and-player-count-bounds
+#[test]
+fn a_config_box_max_is_clamped_into_the_hard_bounds() {
+    // Below the floor clamps up, above the ceiling clamps down, in range is kept.
+    assert_eq!(clamp_box_side_max(0), MIN_BOX_SIDE);
+    assert_eq!(clamp_box_side_max(1), MIN_BOX_SIDE);
+    assert_eq!(clamp_box_side_max(2), 2);
+    assert_eq!(clamp_box_side_max(10), 10);
+    assert_eq!(clamp_box_side_max(25), 25);
+    assert_eq!(clamp_box_side_max(26), MAX_BOX_SIDE);
+    assert_eq!(clamp_box_side_max(1000), MAX_BOX_SIDE);
 }
 
 // spec: la-pipopipette/board-size-and-player-count-bounds

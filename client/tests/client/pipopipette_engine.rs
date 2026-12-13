@@ -2,7 +2,7 @@
 //! `client::games::engine` as a pure fold — no server, no I/O.
 
 use client::UserId;
-use client::games::{Edge, Event, EventKind, Game, GameResult};
+use client::games::{BoardView, Edge, Event, EventKind, Game, GameResult};
 
 fn u(name: &str) -> UserId {
     UserId::new(name, "s")
@@ -345,8 +345,10 @@ fn out_of_bounds_start_is_ignored_on_receipt() {
         0,
     )]);
     assert!(!big.is_defined(), "9 named players exceeds MAX_PLAYERS");
-    let oversized = Game::fold(&[start("a", 17, 17, &["a", "b"], 0)]);
-    assert!(!oversized.is_defined(), "17×17 exceeds the box grid max");
+    let oversized = Game::fold(&[start("a", 26, 26, &["a", "b"], 0)]);
+    assert!(!oversized.is_defined(), "26×26 exceeds the box grid max");
+    let at_max = Game::fold(&[start("a", 25, 25, &["a", "b"], 0)]);
+    assert!(at_max.is_defined(), "25×25 is the hard ceiling and allowed");
 }
 
 // spec: la-pipopipette/game-engine-is-pure-and-deterministic
@@ -381,6 +383,77 @@ fn a_game_rebuilds_from_one_snapshot() {
         2,
         Edge::horizontal(2, 0)
     )));
+}
+
+// spec: la-pipopipette/late-and-re-added-devices-reconstruct-from-a-snapshot
+#[test]
+fn a_played_game_round_trips_through_its_compact_snapshot() {
+    let mut events = active_2x2_ab();
+    events.push(mv("a", 0, Edge::horizontal(0, 0))); // non-capturing -> B
+    events.push(mv("b", 1, Edge::vertical(0, 0))); // -> A
+    let view = Game::fold(&events).view();
+    // Encoding to the compact wire form and back is exact.
+    assert_eq!(view.to_snapshot().to_board(), Some(view.clone()));
+}
+
+// spec: la-pipopipette/late-and-re-added-devices-reconstruct-from-a-snapshot
+#[test]
+fn the_compact_snapshot_round_trips_on_a_max_board() {
+    // A 25×25 board (the hard ceiling) with edges on both sides of the H/V
+    // boundary, two boxes owned by different players, a resigned player and a
+    // live turn. Built canonically (H then V by (row, col); boxes row-major) so
+    // the decoded board compares equal.
+    let players = vec![u("a"), u("b"), u("c")];
+    let view = BoardView {
+        box_rows: 25,
+        box_cols: 25,
+        players,
+        drawn: vec![
+            Edge::horizontal(0, 0),
+            Edge::horizontal(25, 24),
+            Edge::vertical(0, 0),
+            Edge::vertical(24, 25),
+        ],
+        boxes: vec![(0, 0, u("a")), (24, 24, u("b"))],
+        resigned: vec![u("c")],
+        player_on_turn: Some(u("b")),
+        finished: false,
+    };
+    let snapshot = view.to_snapshot();
+    // Tiny on the wire: a 25×25 board packs into well under the content cap.
+    assert!(snapshot.drawn_edges.len() < 200);
+    assert_eq!(snapshot.box_owners.len(), 625);
+    assert_eq!(snapshot.to_board(), Some(view));
+}
+
+// spec: la-pipopipette/illegal-and-duplicate-events-are-ignored-not-fatal
+#[test]
+fn a_malformed_snapshot_decodes_to_none() {
+    let base = Game::fold(&active_2x2_ab()).view().to_snapshot();
+    // A wrong-length edge bitmap.
+    let mut bad = base.clone();
+    bad.drawn_edges.push(0);
+    assert_eq!(bad.to_board(), None, "wrong bitmap length");
+    // A set bit beyond the canonical edge range.
+    let mut bad = base.clone();
+    if let Some(last) = bad.drawn_edges.last_mut() {
+        *last |= 0b1000_0000;
+    }
+    assert_eq!(bad.to_board(), None, "non-canonical padding bit");
+    // A wrong-length box-owner array.
+    let mut bad = base.clone();
+    bad.box_owners.pop();
+    assert_eq!(bad.to_board(), None, "wrong owner-array length");
+    // An owner byte naming a non-existent player.
+    let mut bad = base.clone();
+    if let Some(first) = bad.box_owners.first_mut() {
+        *first = 9;
+    }
+    assert_eq!(bad.to_board(), None, "owner index past the player list");
+    // An out-of-bounds board.
+    let mut bad = base;
+    bad.box_cols = 99;
+    assert_eq!(bad.to_board(), None, "board side beyond the hard ceiling");
 }
 
 // spec: la-pipopipette/joining-and-activation

@@ -32,6 +32,7 @@ import 'composer.dart';
 import 'forward_picker.dart';
 import 'group_menu.dart';
 import 'mentions.dart';
+import 'game_card.dart';
 import 'message_tile.dart';
 import 'new_game_dialog.dart';
 import 'notice_tile.dart';
@@ -457,12 +458,16 @@ class _ChatScreenState extends State<ChatScreen> {
                   user.serverId != me.serverId)
                 user,
           ];
+    final boardMax = await widget.core.gameBoardMax();
+    if (!mounted) return;
     final choice = await showNewGameDialog(
       context,
       candidates: candidates,
       names: _model.names,
       isDm: peer != null,
       isLobby: _model.isMain,
+      maxBoxRows: boardMax.boxRows,
+      maxBoxCols: boardMax.boxCols,
     );
     if (choice == null || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -871,6 +876,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         body: Column(
           children: [
+            GamePinnedBar(core: widget.core, chatId: _model.chatId),
             Expanded(
               child: Stack(
                 children: [

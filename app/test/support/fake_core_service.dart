@@ -1962,4 +1962,13 @@ class FakeCoreService extends CoreService {
     for (final v in (games[chatId] ?? const <String, GameView>{}).values)
       v.gameId,
   ];
+
+  /// la-pipopipette: the advertised board cap this fake reports. Tests override
+  /// it to exercise the new-game picker's bounds.
+  int boardMaxRows = 25;
+  int boardMaxCols = 25;
+
+  @override
+  Future<GameBoardMax> gameBoardMax() async =>
+      GameBoardMax(boxRows: boardMaxRows, boxCols: boardMaxCols);
 }

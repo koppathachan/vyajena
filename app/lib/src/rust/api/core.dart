@@ -233,6 +233,11 @@ abstract class Core implements RustOpaqueInterface {
   /// [`CoreErrorKind::EventsTaken`].
   Stream<CoreEvent> events();
 
+  /// The largest board a game may use on each side: the server-advertised
+  /// maximum (`ServerInfo.Limits`), or the protocol hard ceiling before the
+  /// first connect. The new-game picker bounds its width and height by this.
+  Future<GameBoardMax> gameBoardMax();
+
   /// The current state of game `game_id` in `chat_id`, or `None` if unknown. A
   /// viewer who is not a player gets a read-only view.
   Future<GameView?> gameState({

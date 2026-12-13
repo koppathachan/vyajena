@@ -435,6 +435,8 @@ impl Client {
                 server_knows_named_groups: std::sync::atomic::AtomicBool::new(false),
                 server_knows_presence: std::sync::atomic::AtomicBool::new(false),
                 max_video_blob_bytes: std::sync::atomic::AtomicU64::new(0),
+                max_game_box_rows: std::sync::atomic::AtomicU32::new(0),
+                max_game_box_cols: std::sync::atomic::AtomicU32::new(0),
                 media,
             }),
             stream: Some(stream),
@@ -1464,6 +1466,8 @@ impl Client {
         self.shared.server_knows_named_groups.store(false, Relaxed);
         self.shared.server_knows_presence.store(false, Relaxed);
         self.shared.max_video_blob_bytes.store(0, Relaxed);
+        self.shared.max_game_box_rows.store(0, Relaxed);
+        self.shared.max_game_box_cols.store(0, Relaxed);
         let store = Arc::clone(&self.shared.store);
         let key_store = Arc::clone(&self.shared.key_store);
         let media = self.shared.media.clone();
@@ -2785,6 +2789,32 @@ impl Client {
         }
     }
 
+    /// The largest box-grid side a game may use as `(rows, cols)`: what the server
+    /// last advertised in `ServerInfo.Limits`, or [`protocol::games::MAX_BOX_SIDE`]
+    /// on each axis the server has not advertised yet (la-pipopipette: Board-size
+    /// and player-count bounds).
+    pub fn max_game_box_sides(&self) -> (u32, u32) {
+        let advertised = |value: u32| {
+            if value == 0 {
+                protocol::games::MAX_BOX_SIDE
+            } else {
+                value
+            }
+        };
+        (
+            advertised(
+                self.shared
+                    .max_game_box_rows
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            ),
+            advertised(
+                self.shared
+                    .max_game_box_cols
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            ),
+        )
+    }
+
     /// Sends a normalized video to the main group: [`Client::send_video_in`].
     #[allow(clippy::too_many_arguments)]
     pub async fn send_video(
@@ -3480,6 +3510,14 @@ impl Client {
         let me = self.user_id()?.ok_or(ClientError::NotRegistered)?;
         if !protocol::games::box_grid_in_bounds(box_rows, box_cols) {
             return Err(ClientError::InvalidGame("board size out of bounds"));
+        }
+        // la-pipopipette: keep each side within the server-advertised maximum,
+        // falling back to the hard ceiling when the server advertised none.
+        let (max_rows, max_cols) = self.max_game_box_sides();
+        if box_rows > max_rows || box_cols > max_cols {
+            return Err(ClientError::InvalidGame(
+                "board exceeds the server's advertised maximum",
+            ));
         }
         let mut players = vec![me];
         for user in invitees {
