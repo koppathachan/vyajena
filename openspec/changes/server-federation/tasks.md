@@ -41,8 +41,8 @@ instances on the host). Best run as its own focused build session.
 > verify a `@peer` leaf against its vouched TOFU identity key (D11,
 > `federation_identities` + `federation::identities` landed); fan-out splits local-queue
 > vs. forward-to-peer (D12); cross-server JOIN = relay the existing join RPCs over the link
-> (D13, RECOMMENDED — **pending owner approval before the JOIN link frames are added**).
-> D10–D12 (already-shared-group forwarding) proceed fixture-seeded; D13 waits.
+> (D13, DECIDED by the owner 2026-12-13; option B rejected). D10–D12 (already-shared-group
+> forwarding) are built fixture-seeded; the D13 JOIN link frames land alongside.
 - [ ] 3.1 Home-server role: order every commit + application message (incl. remote
   members' own), assign `server_seq`; owner of epoch/queue.
 - [ ] 3.2 Forwarder role: forward own users' traffic to the home server; queue + wake

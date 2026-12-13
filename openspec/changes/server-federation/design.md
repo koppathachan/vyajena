@@ -88,17 +88,16 @@ until the owner approves D13.
   to the home (D4), so a local queue entry would pile up forever. The existing
   `HomeSequenceCursor` + `forwarder_sees_member` primitives are the ordering/visibility core
   this sits on, unchanged.
-- **D13 — Cross-server JOIN = relay the existing join RPCs over the link (RECOMMENDED;
-  owner approval pending).** To Add a `@peer` device to a shared group the home needs that
+- **D13 — Cross-server JOIN = relay the existing join RPCs over the link (DECIDED by the
+  owner, 2026-12-13).** To Add a `@peer` device to a shared group the home needs that
   device's KeyPackage; it obtains it, and drives the Add, by relaying the existing
   KeyPackage-fetch and Add handshake as new `Federation` link frames — the `@peer` device
   only ever talks to its own server (D4). Alternative B (ship KeyPackage(s) inside
   `IdentityVouch`) REJECTED: it couples a long-lived, pinned identity assertion with
   short-lived, one-time, replenished key material — two different lifetimes on one frame —
-  and muddies the vouch's single responsibility. **This wire-contract choice is under owner
-  review; the JOIN link frames are not added until it is approved.** Forwarding of an
-  *already-shared* group (D10–D12) can be built and fixture-tested independently of D13 by
-  seeding the vouched identity and performing the Add with in-test MLS crypto.
+  and muddies the vouch's single responsibility. Forwarding of an *already-shared* group
+  (D10–D12) is built and fixture-tested independently of the JOIN frames by seeding the
+  vouched identity and performing the Add with in-test MLS crypto.
 
 ## Risks / Trade-offs
 
@@ -125,12 +124,9 @@ until the owner approves D13.
 
 ## Open Questions
 
-- **Cross-server JOIN wire contract (D13), pending owner approval (2026-12-13).** The
-  membership model recommends relaying the existing join RPCs (KeyPackage fetch + Add) as
-  link frames (option A), with KeyPackage-on-`IdentityVouch` (option B) rejected. The JOIN
-  link frames are not added until the owner approves, because they are a permanent wire
-  commitment that also touches the identity/keymat model. Forwarding of an already-shared
-  group (D10–D12) proceeds independently, fixture-seeded.
+None open. Resolved 2026-12-13 (owner): cross-server JOIN = relay the existing join RPCs
+(KeyPackage fetch + Add) as link frames (D13, option A); KeyPackage-on-`IdentityVouch`
+(option B) rejected (couples identity + key material).
 
 Resolved 2026-12-06 (owner): forwarded-frame shape = wrap the existing `Envelope` (D8);
 forwarder membership visibility = minimized to its own users' server-side participation
