@@ -627,30 +627,44 @@ impl Keys for KeysService {
         caller(&request)?;
         let mut wanted: Vec<pb::UserId> = Vec::new();
         for user_id in request.into_inner().user_ids {
-            if user_id.server_id != self.state.config.server_id {
-                return Err(Status::not_found("unknown user"));
-            }
             if !wanted.contains(&user_id) {
                 wanted.push(user_id);
             }
         }
+        let server_id = self.state.config.server_id.clone();
         let keys = self
             .state
             .store
             .call(move |conn| {
                 let mut keys = Vec::with_capacity(wanted.len());
                 for user_id in wanted {
-                    let Some(user) = records::user(conn, &user_id.username)? else {
-                        return Ok(Err(Status::not_found("unknown user")));
+                    // server-federation: Cross-server identity vouching with TOFU — a
+                    // server serves its own clients the pinned identity of a @peer user
+                    // (vouched over the link, D5), not just its local users. The client
+                    // pins it on first sight independently.
+                    let identity_public_key = if user_id.server_id == server_id {
+                        let Some(user) = records::user(conn, &user_id.username)? else {
+                            return Ok(Err(Status::not_found("unknown user")));
+                        };
+                        if records::active_devices(conn, &user.username)?.is_empty() {
+                            return Ok(Err(Status::not_found(
+                                "a listed user has no non-revoked device",
+                            )));
+                        }
+                        user.identity_public_key
+                    } else {
+                        match crate::federation::identities::identity(
+                            conn,
+                            &user_id.username,
+                            &user_id.server_id,
+                        )? {
+                            Some(key) => key,
+                            None => return Ok(Err(Status::not_found("unknown user"))),
+                        }
                     };
-                    if records::active_devices(conn, &user.username)?.is_empty() {
-                        return Ok(Err(Status::not_found(
-                            "a listed user has no non-revoked device",
-                        )));
-                    }
                     keys.push(pb::UserIdentityKey {
                         user_id: Some(user_id),
-                        identity_public_key: user.identity_public_key,
+                        identity_public_key,
                     });
                 }
                 Ok(Ok(keys))

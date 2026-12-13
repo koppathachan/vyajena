@@ -173,6 +173,69 @@ async fn a_vouched_peer_identity_is_pinned_on_first_sight_and_a_swap_is_refused(
     assert_eq!(none, None);
 }
 
+// spec: server-federation/cross-server-identity-vouching-with-tofu
+#[tokio::test]
+async fn a_server_serves_its_clients_a_vouched_peer_identity() {
+    let w = world().await;
+    let key = new_key().verifying_key().to_bytes().to_vec();
+    let now = w.server.clock_now();
+    let vouch_key = key.clone();
+    w.server
+        .state
+        .store
+        .call(move |conn| {
+            server::federation::identities::vouch(conn, "bob", "game", &vouch_key, now)
+        })
+        .await
+        .check("vouch bob@game");
+
+    // A local client asks its own server for a @peer user's identity; the server
+    // serves the pinned vouched key (D5), so the client pins it on first sight.
+    let served = w
+        .conn
+        .keys()
+        .get_identity_keys(authed(
+            w.admin.token(),
+            pb::GetIdentityKeysRequest {
+                user_ids: vec![pb::UserId {
+                    username: "bob".into(),
+                    server_id: "game".into(),
+                }],
+            },
+        ))
+        .await
+        .check("GetIdentityKeys @peer")
+        .into_inner();
+    assert_eq!(served.keys.len(), 1);
+    assert_eq!(
+        served.keys[0].identity_public_key, key,
+        "the server serves the vouched @peer key"
+    );
+    assert_eq!(
+        served.keys[0].user_id.as_ref().check("user id").server_id,
+        "game"
+    );
+
+    // A @peer user this server never vouched for is unknown.
+    let missing = w
+        .conn
+        .keys()
+        .get_identity_keys(authed(
+            w.admin.token(),
+            pb::GetIdentityKeysRequest {
+                user_ids: vec![pb::UserId {
+                    username: "mallory".into(),
+                    server_id: "game".into(),
+                }],
+            },
+        ))
+        .await;
+    assert_eq!(
+        missing.err().check("an unvouched @peer is refused").code(),
+        tonic::Code::NotFound,
+    );
+}
+
 // spec: server-federation/one-bidirectional-link-reusing-existing-relays
 #[tokio::test]
 async fn the_server_dials_a_pinned_peer_and_negotiates() {
