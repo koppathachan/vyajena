@@ -30,6 +30,17 @@
 //!                                        #   this passphrase (defense-in-depth on
 //!                                        #   top of host access; admin-recovery).
 //!
+//! [[federation_link]]                    # optional, repeatable: a peer server to
+//!                                        #   federate with (server-federation).
+//!                                        #   Host access is the authority to add
+//!                                        #   or remove one, as for [recovery].
+//! peer_relay_address = "peer.example:443" # the peer's relay, as host:port
+//! peer_tls_spki_sha256 = "..."           #   the peer's 32-byte TLS SPKI SHA-256
+//!                                        #   pin, base64url without padding (the
+//!                                        #   same value a client pins).
+//! scope = "games"                        # optional operator label; empty is
+//!                                        #   unrestricted.
+//!
 //! [review]                               # optional: ONLY on the store reviewers'
 //! reusable_admin_invite = true           #   server. One admin invite that never
 //!                                        #   expires; each use takes over the admin
@@ -120,6 +131,12 @@ pub struct Config {
     /// (app-ui: Update nudge). An absent `[app]` table, or an absent field,
     /// advertises the empty string and triggers no nudge.
     pub app: App,
+    /// server-federation: Admin-to-admin federation link. The peers this server
+    /// federates with, each pinning a peer's TLS key (D1). Declared by the
+    /// operator with host access, the authority to add or remove a link (as for
+    /// `[recovery]`/`[review]`); an absent `[[federation_link]]` means this server
+    /// federates with no peer.
+    pub federation_links: Vec<protocol::server_federation::FederationLink>,
 }
 
 /// The optional app-version advisories (change `update-nudge`). Each is an
@@ -302,6 +319,14 @@ pub mod field {
     pub const APP_LATEST_VERSION: &str = "app.latest_version";
     /// `app.min_version`
     pub const APP_MIN_VERSION: &str = "app.min_version";
+    /// `[[federation_link]]`
+    pub const FEDERATION_LINK: &str = "federation_link";
+    /// `federation_link.peer_relay_address`
+    pub const FEDERATION_LINK_PEER_RELAY_ADDRESS: &str = "federation_link.peer_relay_address";
+    /// `federation_link.peer_tls_spki_sha256`
+    pub const FEDERATION_LINK_PEER_TLS_SPKI_SHA256: &str = "federation_link.peer_tls_spki_sha256";
+    /// `federation_link.scope`
+    pub const FEDERATION_LINK_SCOPE: &str = "federation_link.scope";
 
     pub(super) const ALL: &[&str] = &[
         SERVER_ID,
@@ -315,6 +340,7 @@ pub mod field {
         RECOVERY,
         REVIEW,
         APP,
+        FEDERATION_LINK,
     ];
 
     /// The known fields inside the `[limits]` table.
@@ -436,6 +462,7 @@ impl Config {
         let recovery = recovery(&table)?;
         let review = review(&table)?;
         let app = app(&table)?;
+        let federation_links = federation_links(&table)?;
 
         Ok(Self {
             server_id,
@@ -449,6 +476,7 @@ impl Config {
             recovery,
             review,
             app,
+            federation_links,
         })
     }
 
@@ -708,6 +736,115 @@ fn app(table: &toml::Table) -> Result<App, ConfigError> {
         latest_version: version_field(sub, "latest_version", field::APP_LATEST_VERSION)?,
         min_version: version_field(sub, "min_version", field::APP_MIN_VERSION)?,
     })
+}
+
+/// The `[[federation_link]]` array, if any (server-federation: Admin-to-admin
+/// federation link). Each entry declares a peer to federate with: its relay
+/// address (`host:port`), its 32-byte TLS SPKI SHA-256 pin (base64url without
+/// padding, the same value a client pins), and an optional `scope` label. An
+/// absent array means this server federates with no peer. Host access is the
+/// authority to add or remove a link (D1).
+fn federation_links(
+    table: &toml::Table,
+) -> Result<Vec<protocol::server_federation::FederationLink>, ConfigError> {
+    use base64::Engine as _;
+    use protocol::server_federation::{FederationLink, TLS_SPKI_SHA256_LEN};
+
+    let Some(value) = table.get(field::FEDERATION_LINK) else {
+        return Ok(Vec::new());
+    };
+    let toml::Value::Array(entries) = value else {
+        return Err(ConfigError::Invalid {
+            field: field::FEDERATION_LINK,
+            reason: format!(
+                "must be an array of [[federation_link]] tables, found {}",
+                value.type_str()
+            ),
+        });
+    };
+    const KNOWN: &[&str] = &["peer_relay_address", "peer_tls_spki_sha256", "scope"];
+    let mut links = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let toml::Value::Table(sub) = entry else {
+            return Err(ConfigError::Invalid {
+                field: field::FEDERATION_LINK,
+                reason: format!("each entry must be a table, found {}", entry.type_str()),
+            });
+        };
+        if let Some(unknown) = sub.keys().find(|key| !KNOWN.contains(&key.as_str())) {
+            return Err(ConfigError::Unknown {
+                field: format!("{}.{unknown}", field::FEDERATION_LINK),
+            });
+        }
+
+        let peer_relay_address = required_sub_str(
+            sub,
+            "peer_relay_address",
+            field::FEDERATION_LINK_PEER_RELAY_ADDRESS,
+        )?;
+        check_host_port(
+            field::FEDERATION_LINK_PEER_RELAY_ADDRESS,
+            &peer_relay_address,
+        )?;
+
+        let pin_text = required_sub_str(
+            sub,
+            "peer_tls_spki_sha256",
+            field::FEDERATION_LINK_PEER_TLS_SPKI_SHA256,
+        )?;
+        let pin_bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(pin_text.as_bytes())
+            .map_err(|_| ConfigError::Invalid {
+                field: field::FEDERATION_LINK_PEER_TLS_SPKI_SHA256,
+                reason: "must be base64url (no padding) of the 32-byte TLS SPKI SHA-256".into(),
+            })?;
+        let peer_tls_spki_sha256: [u8; TLS_SPKI_SHA256_LEN] = pin_bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| ConfigError::Invalid {
+                field: field::FEDERATION_LINK_PEER_TLS_SPKI_SHA256,
+                reason: format!("must decode to exactly {TLS_SPKI_SHA256_LEN} bytes"),
+            })?;
+
+        let scope = match sub.get("scope") {
+            None => String::new(),
+            Some(toml::Value::String(value)) => value.clone(),
+            Some(other) => {
+                return Err(ConfigError::Invalid {
+                    field: field::FEDERATION_LINK_SCOPE,
+                    reason: format!("must be a string, found {}", other.type_str()),
+                });
+            }
+        };
+
+        links.push(FederationLink {
+            peer_relay_address,
+            peer_tls_spki_sha256,
+            scope,
+        });
+    }
+    Ok(links)
+}
+
+/// A required non-empty string field inside a sub-table, erroring (naming the
+/// field) when absent, empty or the wrong type.
+fn required_sub_str(
+    sub: &toml::Table,
+    key: &str,
+    name: &'static str,
+) -> Result<String, ConfigError> {
+    match sub.get(key) {
+        None => Err(ConfigError::Missing { field: name }),
+        Some(toml::Value::String(value)) if value.trim().is_empty() => Err(ConfigError::Invalid {
+            field: name,
+            reason: "must not be empty".into(),
+        }),
+        Some(toml::Value::String(value)) => Ok(value.clone()),
+        Some(other) => Err(ConfigError::Invalid {
+            field: name,
+            reason: format!("must be a string, found {}", other.type_str()),
+        }),
+    }
 }
 
 /// An optional `[app]` version field: absent is `None`; present must be a

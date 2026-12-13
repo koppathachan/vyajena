@@ -4988,6 +4988,349 @@ pub mod messaging_server {
         const NAME: &'static str = SERVICE_NAME;
     }
 }
+/// A frame in either direction on the federation link. The same type flows both
+/// ways; which `frame` a side may send depends on whether it is the home server or
+/// the forwarder for the group a frame names (F1, D3).
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct LinkFrame {
+    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 4, 5, 6")]
+    pub frame: ::core::option::Option<link_frame::Frame>,
+}
+/// Nested message and enum types in `LinkFrame`.
+pub mod link_frame {
+    #[derive(Clone, PartialEq, ::prost::Oneof)]
+    pub enum Frame {
+        /// Must be the first frame a side sends, and only the first.
+        #[prost(message, tag = "1")]
+        Hello(super::LinkHello),
+        /// Forwarder to home: a local user's outgoing envelope for the home to order.
+        #[prost(message, tag = "2")]
+        ForwardToHome(super::ForwardToHome),
+        /// Home to forwarder: ordered ciphertext to deliver to the forwarder's own
+        /// users (D8 thin shell wrapping the existing `Envelope`).
+        #[prost(message, tag = "3")]
+        ForwardFromHome(super::ForwardFromHome),
+        /// The owning server asserting one of its own users' identity keys, so the
+        /// peer's clients can trust-on-first-use the remote user (D5).
+        #[prost(message, tag = "4")]
+        IdentityVouch(super::IdentityVouch),
+        /// Forwarder to home: cumulative delivery ack for a group, so the home does
+        /// not re-forward what the forwarder has already queued for its own users.
+        #[prost(message, tag = "5")]
+        Ack(super::FederationAck),
+        /// Keeps the otherwise-idle link alive; the peer replies with its own.
+        #[prost(message, tag = "6")]
+        Heartbeat(super::LinkHeartbeat),
+    }
+}
+/// server-federation: Link protocol-version negotiation. The opening frame each
+/// side sends, naming the server and the versions it speaks (D6).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct LinkHello {
+    /// The protocol version this side proposes to run the link at: the highest it
+    /// shares with the peer. Each side computes it with `negotiate_protocol_version`
+    /// over the other's `supported_protocol_versions`; they must agree.
+    #[prost(uint32, tag = "1")]
+    pub protocol_version: u32,
+    /// Every protocol version this server supports, for negotiation and for the
+    /// no-common-version error (`SUPPORTED_PROTOCOL_VERSIONS`).
+    #[prost(uint32, repeated, tag = "2")]
+    pub supported_protocol_versions: ::prost::alloc::vec::Vec<u32>,
+    /// The sending server's `server_id`. server-federation: Cross-server identity
+    /// vouching with TOFU — `user@server_id` resolves globally, which requires
+    /// `server_id` to be globally unique (by DNS convention); a link whose two
+    /// servers report the same `server_id` is refused (D5, clash surfaced).
+    #[prost(string, tag = "3")]
+    pub server_id: ::prost::alloc::string::String,
+}
+/// server-federation: A user talks only to their own server. A forwarder sends its
+/// own user's outgoing envelope to the home server, which assigns `server_seq` and
+/// orders it exactly as it orders a local member's message (F1, D3). The member's
+/// device only ever talks to its own server; the forwarder relays on its behalf.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ForwardToHome {
+    /// The shared group the home server orders. The home rejects a frame for a group
+    /// it is not the home server of.
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// The member's envelope as the forwarder received it from its own authenticated
+    /// device, with `sender` set to that device. The home assigns `server_seq` and
+    /// `accepted_at`; it trusts `sender` only as a `@forwarder` device the forwarder
+    /// vouches for, and never as a device of any other server (D5). The home applies
+    /// the same framing, epoch, size and commit-authority checks it applies to a
+    /// local envelope.
+    #[prost(message, optional, tag = "2")]
+    pub envelope: ::core::option::Option<Envelope>,
+}
+/// server-federation: A user talks only to their own server; A forwarder sees only
+/// its own users' leaves. The home server forwards ordered ciphertext to the
+/// forwarder, which queues and wakes its own users from it (D4). The frame is a thin
+/// shell around the existing `Envelope`, so the home's ordering rides existing
+/// ciphertext unchanged (D8).
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ForwardFromHome {
+    /// The home server that ordered this message (its `server_id`). The forwarder
+    /// accepts a `ForwardFromHome` only from the server that is the group's home.
+    #[prost(string, tag = "1")]
+    pub home_server_id: ::prost::alloc::string::String,
+    /// The shared group.
+    #[prost(bytes = "vec", tag = "2")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// The ordered envelope: `server_seq`, `accepted_at` and `sender` already filled
+    /// by the home. Opaque ciphertext to the forwarder, which never holds the group's
+    /// MLS secrets.
+    #[prost(message, optional, tag = "3")]
+    pub envelope: ::core::option::Option<Envelope>,
+    /// server-federation: A forwarder sees only its own users' leaves. The devices
+    /// this copy is for: only the forwarder's own `@self` users' member devices
+    /// (enough to queue and wake them). The home never sends the home-side roster to
+    /// a forwarder, so cross-server membership visibility stays minimised to what the
+    /// forwarder needs to deliver to its own users (D9).
+    #[prost(message, repeated, tag = "4")]
+    pub recipients: ::prost::alloc::vec::Vec<DeviceRef>,
+}
+/// server-federation: Cross-server identity vouching with TOFU. The server that
+/// owns a user asserts that user's identity key over the link; the peer serves it
+/// to its own clients, which pin it on first sight and verify the user's device
+/// certificates against it thereafter (D5). A vouch is accepted only from the peer
+/// that owns the user — one whose `UserId.server_id` is the asserting peer's
+/// `server_id`; a server asserting an identity for a `@other` user is ignored, so a
+/// compromised peer can only lie about its own users.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IdentityVouch {
+    /// The owning server's own user and its identity public key (Ed25519, 32 bytes),
+    /// the same shape the in-server key directory serves (`Keys.GetIdentityKeys`).
+    #[prost(message, optional, tag = "1")]
+    pub key: ::core::option::Option<UserIdentityKey>,
+}
+/// server-federation: A user talks only to their own server. The forwarder's
+/// cumulative delivery ack for a group: the highest `server_seq` it has durably
+/// queued for its own users. The home advances its per-forwarder cursor and does
+/// not re-forward at or below it, mirroring the device-level `Ack` on the messaging
+/// stream.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FederationAck {
+    /// The shared group.
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// The highest `server_seq` the forwarder has durably queued for its own users;
+    /// cumulative.
+    #[prost(uint64, tag = "2")]
+    pub server_seq: u64,
+}
+/// Keeps the otherwise-idle link alive; sent by either side and answered in kind,
+/// mirroring the device `Heartbeat` on the messaging stream.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct LinkHeartbeat {}
+/// Generated server implementations.
+pub mod federation_server {
+    #![allow(
+        unused_variables,
+        dead_code,
+        missing_docs,
+        clippy::wildcard_imports,
+        clippy::let_unit_value,
+    )]
+    use tonic::codegen::*;
+    /// Generated trait containing gRPC methods that should be implemented for use with FederationServer.
+    #[async_trait]
+    pub trait Federation: std::marker::Send + std::marker::Sync + 'static {
+        /// Server streaming response type for the Link method.
+        type LinkStream: tonic::codegen::tokio_stream::Stream<
+                Item = std::result::Result<super::LinkFrame, tonic::Status>,
+            >
+            + std::marker::Send
+            + 'static;
+        /// server-federation: One bidirectional link reusing existing relays. One
+        /// long-lived bidirectional stream carries all server-to-server traffic between
+        /// two federated servers; the linking server dials the peer relay's public port
+        /// and both sides send over it (D2). No new relay or inbound port is opened.
+        ///
+        /// server-federation: Admin-to-admin federation link. The stream runs over the
+        /// peer's relay TLS; the dialer verifies the peer's TLS key against the pin in
+        /// its FederationLink and the accepting server verifies the dialer's key against
+        /// its own, refusing any peer presenting an unpinned key (D1). TLS pinning, not
+        /// a token on the stream, authenticates the peer.
+        ///
+        /// server-federation: Link protocol-version negotiation. The first frame each
+        /// side sends is a `LinkHello`. The link runs at the highest version both
+        /// servers support, reusing `negotiate_protocol_version`; if they share none the
+        /// stream is closed with `FAILED_PRECONDITION`, each side's
+        /// `supported_protocol_versions` in the status (D6).
+        ///
+        /// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
+        /// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+        /// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+        /// The link is symmetric — both sides push the same `LinkFrame`, and either may
+        /// be the home server or the forwarder for a given group — so one frame type
+        /// serves both directions.
+        async fn link(
+            &self,
+            request: tonic::Request<tonic::Streaming<super::LinkFrame>>,
+        ) -> std::result::Result<tonic::Response<Self::LinkStream>, tonic::Status>;
+    }
+    /// buf:lint:ignore SERVICE_SUFFIX
+    /// Service name as used in the server-federation design.
+    #[derive(Debug)]
+    pub struct FederationServer<T> {
+        inner: Arc<T>,
+        accept_compression_encodings: EnabledCompressionEncodings,
+        send_compression_encodings: EnabledCompressionEncodings,
+        max_decoding_message_size: Option<usize>,
+        max_encoding_message_size: Option<usize>,
+    }
+    impl<T> FederationServer<T> {
+        pub fn new(inner: T) -> Self {
+            Self::from_arc(Arc::new(inner))
+        }
+        pub fn from_arc(inner: Arc<T>) -> Self {
+            Self {
+                inner,
+                accept_compression_encodings: Default::default(),
+                send_compression_encodings: Default::default(),
+                max_decoding_message_size: None,
+                max_encoding_message_size: None,
+            }
+        }
+        pub fn with_interceptor<F>(
+            inner: T,
+            interceptor: F,
+        ) -> InterceptedService<Self, F>
+        where
+            F: tonic::service::Interceptor,
+        {
+            InterceptedService::new(Self::new(inner), interceptor)
+        }
+        /// Enable decompressing requests with the given encoding.
+        #[must_use]
+        pub fn accept_compressed(mut self, encoding: CompressionEncoding) -> Self {
+            self.accept_compression_encodings.enable(encoding);
+            self
+        }
+        /// Compress responses with the given encoding, if the client supports it.
+        #[must_use]
+        pub fn send_compressed(mut self, encoding: CompressionEncoding) -> Self {
+            self.send_compression_encodings.enable(encoding);
+            self
+        }
+        /// Limits the maximum size of a decoded message.
+        ///
+        /// Default: `4MB`
+        #[must_use]
+        pub fn max_decoding_message_size(mut self, limit: usize) -> Self {
+            self.max_decoding_message_size = Some(limit);
+            self
+        }
+        /// Limits the maximum size of an encoded message.
+        ///
+        /// Default: `usize::MAX`
+        #[must_use]
+        pub fn max_encoding_message_size(mut self, limit: usize) -> Self {
+            self.max_encoding_message_size = Some(limit);
+            self
+        }
+    }
+    impl<T, B> tonic::codegen::Service<http::Request<B>> for FederationServer<T>
+    where
+        T: Federation,
+        B: Body + std::marker::Send + 'static,
+        B::Error: Into<StdError> + std::marker::Send + 'static,
+    {
+        type Response = http::Response<tonic::body::Body>;
+        type Error = std::convert::Infallible;
+        type Future = BoxFuture<Self::Response, Self::Error>;
+        fn poll_ready(
+            &mut self,
+            _cx: &mut Context<'_>,
+        ) -> Poll<std::result::Result<(), Self::Error>> {
+            Poll::Ready(Ok(()))
+        }
+        fn call(&mut self, req: http::Request<B>) -> Self::Future {
+            match req.uri().path() {
+                "/vyajena.v1.Federation/Link" => {
+                    #[allow(non_camel_case_types)]
+                    struct LinkSvc<T: Federation>(pub Arc<T>);
+                    impl<T: Federation> tonic::server::StreamingService<super::LinkFrame>
+                    for LinkSvc<T> {
+                        type Response = super::LinkFrame;
+                        type ResponseStream = T::LinkStream;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::ResponseStream>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<tonic::Streaming<super::LinkFrame>>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as Federation>::link(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = LinkSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.streaming(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                _ => {
+                    Box::pin(async move {
+                        let mut response = http::Response::new(
+                            tonic::body::Body::default(),
+                        );
+                        let headers = response.headers_mut();
+                        headers
+                            .insert(
+                                tonic::Status::GRPC_STATUS,
+                                (tonic::Code::Unimplemented as i32).into(),
+                            );
+                        headers
+                            .insert(
+                                http::header::CONTENT_TYPE,
+                                tonic::metadata::GRPC_CONTENT_TYPE,
+                            );
+                        Ok(response)
+                    })
+                }
+            }
+        }
+    }
+    impl<T> Clone for FederationServer<T> {
+        fn clone(&self) -> Self {
+            let inner = self.inner.clone();
+            Self {
+                inner,
+                accept_compression_encodings: self.accept_compression_encodings,
+                send_compression_encodings: self.send_compression_encodings,
+                max_decoding_message_size: self.max_decoding_message_size,
+                max_encoding_message_size: self.max_encoding_message_size,
+            }
+        }
+    }
+    /// Generated gRPC service name
+    pub const SERVICE_NAME: &str = "vyajena.v1.Federation";
+    impl<T> tonic::server::NamedService for FederationServer<T> {
+        const NAME: &'static str = SERVICE_NAME;
+    }
+}
 /// notification-prefs: Mute a conversation; Mute the whole app. Idempotent.
 ///
 /// For `MUTE_SCOPE_CONVERSATION`, `group_id` adds (`muted = true`) or removes
