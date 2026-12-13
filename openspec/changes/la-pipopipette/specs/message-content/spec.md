@@ -15,10 +15,11 @@ across these pending changes so no two bodies share a number.
   its send time
 
 #### Scenario: Game event
-- **WHEN** a user starts, joins, moves in or resigns a La Pipopipette game
+- **WHEN** a user starts, joins, begins, moves in, resigns or times out a La
+  Pipopipette game
 - **THEN** the Rust core encrypts a `Content` with a `GameEvent` body carrying the
-  `game_id`, the `GameKind` and the matching `GameStart`, `GameJoin`, `GameMove`
-  or `GameResign`
+  `game_id`, the `GameKind` and the matching `GameStart`, `GameJoin`, `GameBegin`,
+  `GameMove`, `GameResign` or `GameTimeout`
 
 #### Scenario: Unknown body type
 - **WHEN** a client decrypts a `Content` with a body type it does not know

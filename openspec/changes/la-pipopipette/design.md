@@ -84,8 +84,9 @@ The snapshot is a reconstruction and display aid, **not** an authority: a device
 with the log still trusts its own validated replay over any peer's snapshot.
 
 **D2 — One new `Content` body, `GameEvent`, with an inner event oneof.** Rather
-than four new top-level bodies, a single `GameEvent` carries `game_id`, a
-`GameKind`, and a oneof of `GameStart | GameJoin | GameMove | GameResign`. This
+than many new top-level bodies, a single `GameEvent` carries `game_id`, a
+`GameKind`, and a oneof of the lifecycle events
+`GameStart | GameJoin | GameBegin | GameMove | GameResign | GameTimeout`. This
 costs one `Content` field number (scarce, and contended with the pending
 `audio-calls` `CallSignal`; the final number is assigned at apply time so no two
 bodies collide — the `message-content` "Inner content format" requirement owns
@@ -98,22 +99,27 @@ message GameEvent {
   bytes    game_id = 1;      // 16 bytes, client-generated, unique per game
   GameKind kind    = 2;      // GAME_KIND_DOTS_AND_BOXES for now
   oneof event {
-    GameStart  start  = 3;
-    GameJoin   join   = 4;
-    GameMove   move   = 5;
-    GameResign resign = 6;
+    GameStart   start   = 3;
+    GameJoin    join    = 4;
+    GameBegin   begin   = 5; // starter closes the roster and starts early (>=2 joined)
+    GameMove    move    = 6;
+    GameResign  resign  = 7;
+    GameTimeout timeout = 8; // move-clock expiry; resigns the on-turn player (OD4)
   }
 }
 enum GameKind { GAME_KIND_UNSPECIFIED = 0; GAME_KIND_DOTS_AND_BOXES = 1; }
 
-message GameStart {                 // the first Start for a game_id defines it
-  uint32          box_rows   = 1;   // boxes vertically; dots grid is (box_rows+1) x (box_cols+1)
-  uint32          box_cols   = 2;
-  repeated UserId players    = 3;   // named invitees in turn order, starter first (may be empty)
-  uint32          open_seats = 4;   // seats any member may claim via Join (0 = none)
-}                                   // named count + open_seats is 2..=MAX_PLAYERS
-message GameJoin   {}               // sender's user confirms it is playing game_id
-message GameResign {}               // sender's user leaves/forfeits game_id
+message GameStart {                   // the first Start for a game_id defines it
+  uint32          box_rows        = 1; // boxes vertically; dots grid is (box_rows+1) x (box_cols+1)
+  uint32          box_cols        = 2;
+  repeated UserId players         = 3; // named invitees in turn order, starter first (may be empty)
+  uint32          open_seats      = 4; // seats any member may claim via Join (0 = none); must be 0 in a DM
+  uint32          move_timeout_ms = 5; // optional per-move clock (OD4); 0 = no timeout
+}                                     // named count + open_seats is 2..=MAX_PLAYERS
+message GameJoin    {}                // sender's user confirms/claims a seat in game_id
+message GameBegin   {}                // starter only: close the roster and start now (>=2 joined)
+message GameResign  {}                // sender's user leaves/forfeits game_id
+message GameTimeout {}                // any player: the on-turn player's move clock expired (OD4)
 message GameMove {
   uint32           move_number  = 1; // monotonic per game, for ordering/idempotence
   DotsAndBoxesEdge claimed_edge = 2; // the single delta, validated by present peers
@@ -147,9 +153,18 @@ another user without their device key) for free from MLS authentication.
 order (strictly monotonic per group — a total order, no tiebreak):
 - *Start*: only the **first** valid Start defines the board and player list; later
   Starts for the same id are ignored. Turn pointer begins at `players[0]`.
-- *Join*: records a player present. The game becomes **active** when every player
-  named in Start has joined (the starter counts as joined by sending Start). Moves
-  before active are ignored.
+- *Join*: records a player present — a named invitee confirming, or any member
+  claiming an open seat first-come until the seats are full (a later claim for a
+  full roster is ignored). The game becomes **active** when the roster is full
+  (every named invitee joined and every open seat claimed); the starter counts as
+  joined by sending Start. Moves before active are ignored.
+- *Begin* (starter only): closes the roster and activates the game early, provided
+  at least two players have joined; remaining invites and open seats are dropped.
+  A Begin from a non-starter, or with fewer than two joined, is ignored.
+- *Timeout* (only when `move_timeout_ms` is set): resigns the on-turn player,
+  with the same effect as their own Resign, but only when the server-accepted
+  interval since the last game event is at least `move_timeout_ms` (read from
+  `accepted_at`, so every client agrees); otherwise ignored.
 - *Move*: legal iff the game is active, the sender is the player on turn, the
   `claimed_edge` is in bounds and not already drawn, and `move_number` is the
   game's next expected number. A device holding the prior state validates the
@@ -204,12 +219,14 @@ everyone on the server. There is **no** global "who is playing" signal — that 
 put activity outside the conversation and break the content-stays-encrypted and
 server-blind invariants; vyajena presence stays online/offline only.
 
-## Decisions — all owner-confirmed 2026-12-13
+## Decisions — owner review 2026-12-13
 
-These were the policy calls (CLAUDE.md §5). The **owner accepted every recommended
-answer below on 2026-12-13**, so each is now a decision, not a proposal; OD2, OD3
-and OD9 were decided with the broader model described above. The spec is written to
-these answers and is ready to implement.
+These were the policy calls (CLAUDE.md §5). All are owner-decided as of 2026-12-13
+**except OD6 (board/player bounds), which the owner has not yet answered** — it
+stays provisional at the recommended values and that one requirement is not final.
+OD2, OD3 and OD9 use the broader model described above; OD2 (allow the lobby) was
+re-confirmed by the owner directly against a conflicting relay. OD3 and OD4 were
+refined in the review (seat model + early start; an optional per-move clock).
 
 The exploration recommended a narrower v1 (2-player-in-a-DM, one fixed 5×5 board —
 its O2/O6). The **owner has already decided the broader scope** (2+ players, DMs
@@ -226,24 +243,39 @@ D1b above; its O3 (silent) as D6/OD8.
   model (OD3) bounds who actually plays, so "everyone on the server" only widens
   the audience, not the player set. A lobby game is therefore watchable by the
   whole server (see D9); the UI should make that audience clear when starting one.
-- **OD3 — Invite / join flow. DECIDED (owner, 2026-12-13): named invite AND open
-  seats.** A `GameStart` may name invited players, declare a number of open seats,
-  or both. A named invitee confirms with a `GameJoin`; an open seat is claimed,
-  first-come, by any member of the conversation sending a `GameJoin`. The game
-  becomes active when every named invitee has joined and every open seat is
-  claimed; the starter may Resign to cancel before it is active. Turn order is the
-  starter, then named invitees in start order, then open-seat claimers in
-  `server_seq` join order; the resolved order is recorded in each move's snapshot.
-  In a DM the single peer is the one invitee.
-- **OD4 — Move timeout.** *Rec: none in v1.* If it is an offline player's turn the
-  game simply waits; the log is durable and they move when back. (Alternative: an
-  optional per-move clock that auto-resigns on timeout.)
+- **OD3 — Invite / join flow. DECIDED (owner, 2026-12-13): named invitees AND open
+  seats, with an early start.** A `GameStart` may name invited players, declare a
+  count of open seats, or both. A named invitee confirms with a `GameJoin`; an open
+  seat is claimed, first-come, by any member of the conversation sending a
+  `GameJoin`. The game activates either when the roster is full (every named
+  invitee joined and every open seat claimed) **or** when the starter sends a
+  `GameBegin` — the starter may "start now / close seats" once **at least two
+  players** (the starter included) have joined, without waiting for the rest;
+  `GameBegin` closes all remaining invites and open seats. The starter may Resign to
+  cancel before activation. Turn order is the starter, then named invitees in start
+  order, then open-seat claimers in `server_seq` join order, limited to those
+  present at activation; the resolved order is recorded in each move's snapshot.
+  **In a DM: a named single invitee only — no open seats and no early start** (the
+  game activates when the peer joins).
+- **OD4 — Move timeout. DECIDED (owner, 2026-12-13): optional per-move clock,
+  auto-resign.** No timeout by default. The starter MAY set an optional per-move
+  clock (`GameStart.move_timeout_ms`) at creation; if set, when the on-turn player
+  has not moved within that interval the player **auto-resigns** (OD5's resign
+  effect). Realization (design, not owner policy): to stay deterministic without
+  relying on synchronized local clocks, expiry is driven by an explicit
+  `GameTimeout` event that any player MAY send once the server-accepted interval
+  since the last game event meets `move_timeout_ms` (both intervals read from
+  server-assigned `accepted_at`, so all clients agree); clients honour it only when
+  that server-time condition holds, then resign the on-turn player. (Skip-turn was
+  the alternative to auto-resign; auto-resign chosen — flagged to the owner.)
 - **OD5 — Leaving / removal / close.** *Rec: an explicit Resign, a membership
   Remove of a player, or a DM close all drop that player from their games
   (client-derived for the last two — no extra message); a game ends when fewer
   than two active players remain.*
-- **OD6 — Board and player bounds. CONFIRMED:** boxes `MIN 2×2` … `MAX 8×8`;
-  players `2..=8`. 8×8 keeps the move count (~144) and the on-phone grid
+- **OD6 — Board and player bounds. STILL OPEN (owner has not answered).**
+  Provisional at boxes `MIN 2×2` … `MAX 8×8`; players `2..=8`. This requirement is
+  **not final** until the owner confirms the bounds. 8×8 keeps the move count
+  (~144) and the on-phone grid
   reasonable.
 - **OD7 — Finished-game display.** *Rec: a finished game stays in the chat history
   as a card showing the final board, each player's box count and the winner (or a

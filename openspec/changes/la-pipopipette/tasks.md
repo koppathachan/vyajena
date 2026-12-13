@@ -7,13 +7,14 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
 
 ## 1. Proto and shared constants
 
-- [ ] 1.1 Add `GameEvent` (with `GameStart`, `GameJoin`, `GameMove`, `GameResign`),
-  `GameState`, `BoxOwner`, `DotsAndBoxesEdge` and the `GameKind` enum to
-  `proto/vyajena/v1/content.proto`; `GameMove` carries `move_number`,
-  `claimed_edge` and a full-board `snapshot` (D1b); `GameStart` carries named
-  `players` and an `open_seats` count. Add `GameEvent` to the `Content` oneof using
-  the field number agreed against any pending change that also takes one
-  (`audio-calls`). Update the file's message-content comments.
+- [ ] 1.1 Add `GameEvent` (with `GameStart`, `GameJoin`, `GameBegin`, `GameMove`,
+  `GameResign`, `GameTimeout`), `GameState`, `BoxOwner`, `DotsAndBoxesEdge` and the
+  `GameKind` enum to `proto/vyajena/v1/content.proto`; `GameMove` carries
+  `move_number`, `claimed_edge` and a full-board `snapshot` (D1b); `GameStart`
+  carries named `players`, an `open_seats` count and an optional `move_timeout_ms`.
+  Add `GameEvent` to the `Content` oneof using the field number agreed against any
+  pending change that also takes one (`audio-calls`). Update the file's
+  message-content comments.
 - [ ] 1.2 Regenerate `server/src/pb.rs`, `server/tests/support/pb.rs` and
   `client/src/pb.rs` with `cargo run -p pbgen`; commit the result with the proto
   change. `buf lint` clean.
@@ -24,13 +25,18 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
 ## 2. The engine (pure, deterministic)
 
 - [ ] 2.1 Implement a pure box-capture engine in the core's `games` feature:
-  board representation, apply-one-event with the D4 legality/turn/capture rules,
-  and a `legal_moves(player_on_turn)` accessor. No I/O, no clock, no RNG.
+  board representation, apply-one-event with the D4 legality/turn/capture rules
+  (including Begin closing the roster with the ≥2 floor and Timeout resigning the
+  on-turn player under the server-time condition), and a `legal_moves(player)`
+  accessor. No I/O, no clock, no RNG; timeout decisions take the server accept
+  times as inputs, never a local clock.
 - [ ] 2.2 Tests (`client/tests/pipopipette_engine.rs`, tagged
   `// spec: la-pipopipette/*`): box capture earns another turn; a non-capturing
   move passes the turn; one edge closing two boxes; N-player rotation; resigned
-  player skipped; full-board winner; tie; illegal/duplicate/out-of-turn/
-  out-of-order events ignored; replay idempotence.
+  player skipped; full-board winner; tie; early start via Begin (and ignored below
+  the floor / from a non-starter); timeout resign at/after the deadline and ignored
+  before it; illegal/duplicate/out-of-turn/out-of-order events ignored; replay
+  idempotence.
 
 ## 3. Core store and reduce-from-log
 
@@ -51,20 +57,25 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
 
 ## 4. Engine wiring (emit / apply)
 
-- [ ] 4.1 Core API to start, join, move and resign: compose and send the
-  `GameEvent` `Content`, setting `Envelope.silent`; enforce board/player bounds and
-  turn/legality before sending (never send a knowingly illegal move).
+- [ ] 4.1 Core API to start (with optional `move_timeout_ms`), join, begin, move,
+  resign and emit a timeout: compose and send the `GameEvent` `Content`, setting
+  `Envelope.silent`; enforce board/player bounds, the DM named-only rule, the Begin
+  ≥2 floor and turn/legality before sending (never send a knowingly illegal move);
+  emit a `GameTimeout` only when the server-time deadline has passed.
 - [ ] 4.2 Apply inbound `GameEvent`s through the store; surface game-state changes
   on the existing message/stream path so the chat view reloads.
 - [ ] 4.3 End-to-end tests (`client/tests/`, real server via `tests/support/`): a
   full two-player game between two devices; a three-player group game; a resign;
-  silent delivery (no visible wake push) for a move.
+  silent delivery (no visible wake push) for a move; an open-seat lobby game begun
+  early with `GameBegin`; a per-move clock expiring into an auto-resign.
 
 ## 5. Bridge
 
-- [ ] 5.1 Add bridge API in `bridge/src/api/` for start/join/move/resign and a
-  game-state view model (board, players, scores, whose turn, result); regenerate
-  Flutter bindings with `flutter_rust_bridge_codegen generate` and commit.
+- [ ] 5.1 Add bridge API in `bridge/src/api/` for start (with optional clock),
+  join, begin, move, resign and timeout, plus a game-state view model (board,
+  players, scores, whose turn, waiting/active/finished, seats open, per-move
+  deadline); regenerate Flutter bindings with `flutter_rust_bridge_codegen
+  generate` and commit.
 - [ ] 5.2 Bridge tests against the real server for one full game.
 
 ## 6. App (Flutter)
@@ -72,14 +83,18 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
 - [ ] 6.1 A board widget rendering the dot grid, drawn/undrawn edges, captured
   boxes with owner colour, scores and whose turn; tap an edge to move when it is
   your turn. A **read-only** mode for spectators and when it is not your turn.
-- [ ] 6.2 A game card in the chat view (active / finished / spectating states) and
-  a "new game" entry point (DM, named group or lobby) that picks board size and a
-  roster — named invitees and/or open seats — plus a Join affordance for an invitee
-  or an open seat; a start-in-lobby confirmation noting the whole server can watch.
-  Wired through the bridge view model and the existing reload/stream.
+- [ ] 6.2 A game card in the chat view (waiting / active / finished / spectating
+  states) and a "new game" entry point (DM, named group or lobby) that picks board
+  size, a roster — named invitees and/or open seats (open seats disabled in a DM) —
+  and an optional per-move clock; a Join affordance for an invitee or an open seat;
+  a starter "start now / close seats" control enabled once ≥2 have joined; a
+  per-move countdown when a clock is set; a start-in-lobby confirmation noting the
+  whole server can watch. Wired through the bridge view model and the existing
+  reload/stream.
 - [ ] 6.3 Widget tests on the fake core (`app/test/`, tagged
   `// spec: la-pipopipette/*`): start flow, named-invite join, open-seat first-come
-  claim, a capturing move earns another turn, turn passes, a non-player sees a
+  claim, starter start-now closes seats, per-move countdown + timeout resign, a
+  capturing move earns another turn, turn passes, a non-player sees a
   read-only board (no move control), finished card shows winner, older-client
   placeholder collapse.
 

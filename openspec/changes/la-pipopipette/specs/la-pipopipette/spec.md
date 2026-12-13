@@ -64,11 +64,12 @@ device-history-sync. Reconstruction from a snapshot MUST NOT require the game's
 ### Requirement: Starting a game
 
 A member of a DM, a named group or the system lobby SHALL start a game by sending
-a `GameStart` that carries the board size and the game's roster: an ordered list of
-named invited players (the starter included) and/or a count of open seats. The
-**first** valid `GameStart` for a `game_id` SHALL define the board and the roster;
-a later `GameStart` for the same id SHALL be ignored. Games SHALL be playable in
-DMs, named groups and the system lobby alike.
+a `GameStart` that carries the board size, the game's roster — an ordered list of
+named invited players (the starter included) and/or a count of open seats — and an
+optional per-move clock. The **first** valid `GameStart` for a `game_id` SHALL
+define the board, roster and clock; a later `GameStart` for the same id SHALL be
+ignored. Games SHALL be playable in DMs, named groups and the system lobby alike.
+In a DM a `GameStart` SHALL name a single invitee and SHALL declare no open seats.
 
 #### Scenario: A named-group member starts a game
 
@@ -93,16 +94,32 @@ A named invitee SHALL confirm participation by sending a `GameJoin` for the
 `game_id`; the starter counts as joined by sending the start. An open seat SHALL be
 claimed, first-come, by any member of the conversation sending a `GameJoin`, until
 the seats are full; a later claim for a full roster SHALL be ignored. A game SHALL
-become **active** only when every named invitee has joined and every open seat is
-claimed. Turn order SHALL be the starter, then named invitees in start order, then
-open-seat claimers in `server_seq` order. A `GameMove` received before the game is
-active SHALL be ignored. In a DM the single peer is the one invitee, so the game
-activates when that peer joins.
+become **active** either when the roster is full (every named invitee has joined
+and every open seat is claimed) **or** when the starter sends a `GameBegin`. The
+starter MAY send `GameBegin` to start early once at least two players have joined;
+it SHALL close all remaining invites and open seats, and a `GameBegin` from a
+non-starter or with fewer than two players joined SHALL be ignored. Turn order SHALL
+be the starter, then named invitees in start order, then open-seat claimers in
+`server_seq` order, limited to those present at activation. A `GameMove` received
+before the game is active SHALL be ignored. In a DM the single peer is the one
+invitee, so the game activates when that peer joins.
 
 #### Scenario: Game activates when the roster is full
 
 - **WHEN** every named invitee has joined and every open seat has been claimed
 - **THEN** the game becomes active and the first player's turn begins
+
+#### Scenario: Starter starts early and closes the seats
+
+- **WHEN** a game has six seats, four players have joined, and the starter sends a
+  `GameBegin`
+- **THEN** the game activates with those four players and the two unfilled seats are
+  closed
+
+#### Scenario: Early start below the floor is ignored
+
+- **WHEN** a starter sends `GameBegin` while only they have joined
+- **THEN** it is ignored and the game stays waiting
 
 #### Scenario: An open seat is claimed first-come
 
@@ -182,6 +199,32 @@ on the same correct board regardless of a misbehaving client.
   partition
 - **THEN** `server_seq` orders them, the first valid one applies and the other is
   ignored, and all devices converge on the same board
+
+### Requirement: Optional per-move clock
+
+A game SHALL have no move timeout unless the starter sets one in `GameStart`. When
+a per-move clock is set and the on-turn player has not moved within it, that player
+SHALL auto-resign (the same effect as their own resignation). The expiry SHALL be
+decided by the server-assigned accept times of the game's events, not by any
+device's local clock, so every client agrees on whether the deadline has passed; a
+device MUST NOT resign a player on its local clock alone.
+
+#### Scenario: A game with no clock never times out
+
+- **WHEN** a `GameStart` sets no per-move clock and the on-turn player is offline
+- **THEN** the game waits indefinitely and no player is resigned
+
+#### Scenario: Expiry auto-resigns the on-turn player
+
+- **WHEN** a per-move clock is set and the server-accepted interval since the last
+  game event exceeds it while the on-turn player has not moved
+- **THEN** that player is treated as resigned and play continues with the others
+
+#### Scenario: Timeout before the deadline is rejected
+
+- **WHEN** a timeout is claimed before the configured interval has elapsed by
+  server accept times
+- **THEN** every client ignores it and the on-turn player is not resigned
 
 ### Requirement: Resigning, removal and closed conversations
 
