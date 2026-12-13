@@ -116,3 +116,12 @@ pub fn claimed_device_id(signed: &pb::SignedDeviceCertificate) -> Option<DeviceI
     let cert = pb::DeviceCertificate::decode(signed.certificate.as_slice()).ok()?;
     cert.device?.device_id.as_slice().try_into().ok()
 }
+
+/// The `(username, server_id)` a signed certificate names, without checking the
+/// signature. Used when the certificate was already verified at join time and a
+/// later read only needs to tell a local leaf from a @peer one (server-federation).
+pub fn claimed_user(signed: &pb::SignedDeviceCertificate) -> Option<(String, String)> {
+    let cert = pb::DeviceCertificate::decode(signed.certificate.as_slice()).ok()?;
+    let user = cert.device?.user_id?;
+    Some((user.username, user.server_id))
+}

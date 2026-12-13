@@ -17,9 +17,28 @@ use tokio_rustls::client::TlsStream;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::transport::{Channel, Endpoint};
 
-use crate::support::harness::{Blobs, TestServer};
+use crate::support::clients::new_key;
+use crate::support::harness::{Blobs, TestServer, authed};
+use crate::support::messaging::{World, commit_envelope_in, world};
 use crate::support::pb::federation_client::FederationClient;
-use crate::support::{Check, pb, tls_client};
+use crate::support::{Check, pb, server_external_sender, tls_client};
+
+/// A 16-byte named-group id for the federation membership tests.
+const FED_NAMED: &[u8] = b"fed-named-group1";
+
+/// The admin creates a named group (server-federation membership tests reuse it
+/// as the shared group a @peer member joins).
+async fn create_fed_named(w: &mut World) {
+    let server = server_external_sender(&w.conn).await;
+    let request = w
+        .admin
+        .create_named_group(FED_NAMED, &server, "akhil@chat", true);
+    w.conn
+        .admin()
+        .create_named_group(authed(w.admin.token(), request))
+        .await
+        .check("CreateNamedGroup");
+}
 
 /// A federated peer's TLS identity: a self-signed certificate (as the server makes
 /// its own) and the 32-byte SPKI pin a FederationLink would carry.
@@ -373,6 +392,101 @@ async fn remote_members_are_recorded_and_rebuilt_without_a_local_devices_row() {
     assert_eq!(first[1].username, "carol");
     assert_eq!(after_rebuild.len(), 1, "a rebuild replaces the set");
     assert_eq!(after_rebuild[0].username, "bob");
+}
+
+// spec: server-federation/cross-server-members-are-represented-without-re-keying-local-identity
+#[tokio::test]
+async fn a_vouched_peer_member_joins_a_shared_group_and_is_recorded_remotely() {
+    use crate::support::clients::TestDevice;
+
+    let mut w = world().await;
+    create_fed_named(&mut w).await;
+
+    // Bob lives on the peer server "game": his identity is vouched (TOFU), and
+    // his device's leaf certificate names "game", not this home server "chat".
+    let bob_identity = new_key();
+    let bob_phone = TestDevice::new_on_server("bob", &bob_identity, "game");
+    let bob_key_package = bob_phone.named_key_package();
+    let bob_identity_public = bob_identity.verifying_key().to_bytes().to_vec();
+    let now = w.server.clock_now();
+    w.server
+        .state
+        .store
+        .call(move |conn| {
+            server::federation::identities::vouch(conn, "bob", "game", &bob_identity_public, now)
+        })
+        .await
+        .check("vouch bob@game");
+
+    // The home admin adds Bob@game. The commit is accepted — so the gate let the
+    // @peer leaf in (verified against the vouched key) AND save() routed it away
+    // from mls_members; otherwise save's device_id -> devices foreign key crashes.
+    let epoch = w.admin.epoch();
+    let (commit, welcome) = w.admin.add(&[bob_key_package]);
+    w.admin_stream
+        .accepted(commit_envelope_in(
+            FED_NAMED,
+            epoch,
+            commit,
+            Some((welcome, &[&bob_phone])),
+        ))
+        .await;
+    w.admin.confirm();
+
+    let bob_device = bob_phone.device_id;
+    let recorded = w
+        .server
+        .state
+        .store
+        .call(move |conn| server::federation::members::of_group(conn, FED_NAMED))
+        .await
+        .check("read remote members");
+    assert_eq!(recorded.len(), 1, "exactly the one @peer member recorded");
+    assert_eq!(recorded[0].username, "bob");
+    assert_eq!(recorded[0].server_id, "game");
+    assert_eq!(
+        recorded[0].device_id, bob_device,
+        "the @peer member's leaf device is recorded"
+    );
+}
+
+// spec: server-federation/compromise-of-a-peer-stays-contained
+#[tokio::test]
+async fn an_unvouched_peer_member_is_refused() {
+    use crate::support::clients::TestDevice;
+
+    let mut w = world().await;
+    create_fed_named(&mut w).await;
+
+    // No vouch for mallory@game: the home holds no identity to check her leaf
+    // against, so a peer cannot place a leaf for a user it has not vouched.
+    let mallory_identity = new_key();
+    let mallory = TestDevice::new_on_server("mallory", &mallory_identity, "game");
+    let epoch = w.admin.epoch();
+    let (commit, welcome) = w.admin.add(&[mallory.named_key_package()]);
+    let rejected = w
+        .admin_stream
+        .rejected(commit_envelope_in(
+            FED_NAMED,
+            epoch,
+            commit,
+            Some((welcome, &[&mallory])),
+        ))
+        .await;
+    assert_eq!(
+        rejected.reason,
+        pb::RejectionReason::PolicyViolation as i32,
+        "an unvouched @peer leaf is a policy violation"
+    );
+
+    let recorded = w
+        .server
+        .state
+        .store
+        .call(move |conn| server::federation::members::of_group(conn, FED_NAMED))
+        .await
+        .check("read remote members");
+    assert!(recorded.is_empty(), "nothing recorded for a refused Add");
 }
 
 // spec: server-federation/cross-server-identity-vouching-with-tofu

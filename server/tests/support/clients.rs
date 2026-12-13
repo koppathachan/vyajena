@@ -130,6 +130,10 @@ impl TestUser {
 pub struct TestDevice {
     /// Its user's username.
     pub username: String,
+    /// The server that owns the user. `chat` ([`SERVER_ID`]) for a local device;
+    /// another id for a @peer device minted with [`TestDevice::new_on_server`]
+    /// (server-federation).
+    pub server_id: String,
     /// The device auth key.
     pub auth: SigningKey,
     /// The device id derived from the auth key.
@@ -177,8 +181,16 @@ pub fn sign_certificate(
 }
 
 impl TestDevice {
-    /// A device of `username` whose certificate `identity` signs.
+    /// A local device of `username` (server `chat`) whose certificate `identity`
+    /// signs.
     pub fn new(username: &str, identity: &SigningKey) -> Self {
+        Self::new_on_server(username, identity, SERVER_ID)
+    }
+
+    /// A device of `username@server_id` whose certificate `identity` signs. With
+    /// a `server_id` other than [`SERVER_ID`] this mints a @peer device, whose
+    /// leaf a home server treats as a cross-server member (server-federation).
+    pub fn new_on_server(username: &str, identity: &SigningKey, server_id: &str) -> Self {
         let provider = OpenMlsRustCrypto::default();
         let signer =
             SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).check("MLS signature key");
@@ -189,13 +201,14 @@ impl TestDevice {
             identity,
             pb::UserId {
                 username: username.to_owned(),
-                server_id: SERVER_ID.to_owned(),
+                server_id: server_id.to_owned(),
             },
             &auth_public,
             signer.public(),
         );
         Self {
             username: username.to_owned(),
+            server_id: server_id.to_owned(),
             device_id: device_id(&auth_public),
             auth,
             provider,
@@ -367,7 +380,7 @@ impl TestDevice {
         pb::DeviceRef {
             user_id: Some(pb::UserId {
                 username: self.username.clone(),
-                server_id: SERVER_ID.to_owned(),
+                server_id: self.server_id.clone(),
             }),
             device_id: self.device_id.to_vec(),
         }

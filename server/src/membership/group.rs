@@ -50,7 +50,8 @@ use crate::runtime::clock::unix_millis;
 use crate::store::StoreError;
 use crate::store::records::{self, DeviceRow};
 
-use super::certificate::{self, claimed_device_id};
+use super::certificate::{self, claimed_device_id, claimed_user};
+use crate::federation::{identities, members};
 
 /// The only ciphersuite the group and KeyPackages may use (key-directory:
 /// KeyPackage upload).
@@ -203,6 +204,11 @@ pub struct AcceptedCommit {
     pub added: Vec<MemberDevice>,
     /// Devices the commit removes, at their old leaves.
     pub removed: Vec<MemberDevice>,
+    /// The subset of `added` that are @peer members (their leaf certificate
+    /// names another server). The home neither registers them locally nor queues
+    /// their deliveries; it forwards to their own server instead (server-federation
+    /// D12). Empty on a single-server commit.
+    pub peer_added: Vec<DeviceId>,
 }
 
 /// Why `Admin.CreateGroup` failed.
@@ -593,16 +599,37 @@ impl GroupState {
             "DELETE FROM mls_members WHERE group_id = ?1",
             params![group_id],
         )?;
-        let mut insert = tx.prepare(
-            "INSERT INTO mls_members (group_id, leaf_index, device_id) VALUES (?1, ?2, ?3)",
-        )?;
-        for member in self.group.members() {
-            let device_id = certificate::from_credential(&member.credential)
-                .as_ref()
-                .and_then(claimed_device_id)
-                .ok_or_else(|| StoreError::Inconsistent("member leaf without a device".into()))?;
-            insert.execute(params![group_id, member.index.u32(), device_id.as_slice()])?;
+        let mut remote = Vec::new();
+        {
+            let mut insert = tx.prepare(
+                "INSERT INTO mls_members (group_id, leaf_index, device_id) VALUES (?1, ?2, ?3)",
+            )?;
+            for member in self.group.members() {
+                let signed = certificate::from_credential(&member.credential).ok_or_else(|| {
+                    StoreError::Inconsistent("member leaf without a device".into())
+                })?;
+                let device_id = claimed_device_id(&signed).ok_or_else(|| {
+                    StoreError::Inconsistent("member leaf without a device".into())
+                })?;
+                // server-federation (D10): a local member's device is registered,
+                // so its leaf goes in `mls_members` (whose `device_id` references
+                // `devices`). A @peer member has no local `devices` row; its leaf is
+                // recorded in `federation_members` instead.
+                if records::device(tx, &device_id)?.is_some() {
+                    insert.execute(params![group_id, member.index.u32(), device_id.as_slice()])?;
+                } else if let Some((username, server_id)) = claimed_user(&signed) {
+                    remote.push(members::RemoteMember {
+                        leaf_index: member.index.u32(),
+                        device_id,
+                        username,
+                        server_id,
+                    });
+                } else {
+                    return Err(StoreError::Inconsistent("member leaf names no user".into()));
+                }
+            }
         }
+        members::replace(tx, &group_id, &remote)?;
         // A leaf that left the tree needs no more server Removes.
         tx.execute(
             "DELETE FROM pi_removes WHERE group_id = ?1
@@ -729,7 +756,8 @@ impl GroupState {
         // A device can hold only one leaf: re-adding a member needs the Remove
         // of its old leaf in the same commit (group-membership: Automatic
         // re-add).
-        for (_, device_id) in &review.added {
+        for added in &review.added {
+            let device_id = &added.device_id;
             let still_member = self.leaf_of(conn, device_id)?.is_some()
                 && !review.removed.iter().any(|m| m.device_id == *device_id);
             if still_member {
@@ -773,7 +801,8 @@ impl GroupState {
 
         // Find where the added devices landed.
         let mut added = Vec::new();
-        for (username, device_id) in review.added {
+        let mut peer_added = Vec::new();
+        for leaf_added in review.added {
             let leaf = self
                 .group
                 .members()
@@ -781,13 +810,18 @@ impl GroupState {
                     certificate::from_credential(&m.credential)
                         .as_ref()
                         .and_then(claimed_device_id)
-                        == Some(device_id)
+                        == Some(leaf_added.device_id)
                 })
                 .map(|m| m.index.u32())
                 .ok_or_else(|| StoreError::Inconsistent("added device has no leaf".into()))?;
+            // server-federation (D12): a @peer member's leaf names another
+            // server; the home forwards to that server instead of queuing locally.
+            if leaf_added.server_id != server_id {
+                peer_added.push(leaf_added.device_id);
+            }
             added.push(MemberDevice {
-                username,
-                device_id,
+                username: leaf_added.username,
+                device_id: leaf_added.device_id,
                 leaf_index: leaf,
             });
         }
@@ -797,6 +831,7 @@ impl GroupState {
             committer,
             added,
             removed: review.removed,
+            peer_added,
         }))
     }
 
@@ -1015,14 +1050,16 @@ impl GroupState {
                 Proposal::Add(add) => {
                     let leaf = add.key_package().leaf_node();
                     match self.check_added_leaf(conn, server_id, leaf)? {
-                        Ok(device) => {
-                            if review.added.iter().any(|(_, id)| *id == device.device_id) {
+                        Ok(added) => {
+                            if review.added.iter().any(|a| a.device_id == added.device_id) {
                                 return Ok(Err(policy("the same device is added twice")));
                             }
-                            review
-                                .added
-                                .push((device.username.clone(), device.device_id));
-                            Kind::Add(format!("{}@{server_id}", device.username))
+                            // server-federation: a @peer member carries its own
+                            // server_id, so the commit-authority user id uses the
+                            // leaf's server_id, not this server's.
+                            let user_id = format!("{}@{}", added.username, added.server_id);
+                            review.added.push(added);
+                            Kind::Add(user_id)
                         }
                         Err(rejection) => return Ok(Err(rejection)),
                     }
@@ -1072,46 +1109,41 @@ impl GroupState {
         Ok(Ok(review))
     }
 
-    /// The registered device an Add's leaf is for, if its certificate checks
-    /// out (group-membership: Device-level membership; the server checks it too, so
-    /// it never sequences an Add honest members would reject for it).
+    /// The member an Add's leaf is for, if its certificate checks out
+    /// (group-membership: Device-level membership; the server checks it too, so it
+    /// never sequences an Add honest members would reject for it). A leaf whose
+    /// certificate names another server's id is a @peer member (server-federation
+    /// D11): it is checked against that peer user's vouched identity key, not a
+    /// local device row.
     fn check_added_leaf(
         &self,
         conn: &Connection,
         server_id: &str,
         leaf: &LeafNode,
-    ) -> Result<Result<DeviceRow, HandshakeRejection>, StoreError> {
+    ) -> Result<Result<AddedLeaf, HandshakeRejection>, StoreError> {
         let Some(signed) = certificate::from_credential(leaf.credential()) else {
             return Ok(Err(policy("an added leaf carries no device certificate")));
         };
         let Some(device_id) = claimed_device_id(&signed) else {
             return Ok(Err(policy("an added leaf's certificate does not decode")));
         };
+        if let Some((username, claimed_server)) = claimed_user(&signed)
+            && claimed_server != server_id
+        {
+            return self.check_peer_added_leaf(
+                conn,
+                &signed,
+                leaf,
+                username,
+                claimed_server,
+                device_id,
+            );
+        }
         let Some(device) = records::device(conn, &device_id)? else {
             return Ok(Err(policy("an added device is not registered")));
         };
-        // direct-messages: DM members. Only a version 2 core's leaf can join
-        // a DM (Old apps never join a DM).
-        if self.kind.is_dm()
-            && !leaf
-                .capabilities()
-                .extensions()
-                .contains(&openmls::prelude::ExtensionType::Unknown(DM_EXTENSION_TYPE))
-        {
-            return Ok(Err(policy(
-                "an added leaf does not list the DM extension 0xF0A2",
-            )));
-        }
-        // multi-group: Named groups reach only v3 apps. Only a version 3
-        // core's leaf can join a named group.
-        if self.kind.is_named()
-            && !leaf.capabilities().extensions().contains(
-                &openmls::prelude::ExtensionType::Unknown(NAMED_EXTENSION_TYPE),
-            )
-        {
-            return Ok(Err(policy(
-                "an added leaf does not list the named-group extension 0xF0A3",
-            )));
+        if let Err(rejection) = self.check_group_kind_extension(leaf) {
+            return Ok(Err(rejection));
         }
         if device.revoked {
             return Ok(Err(policy("an added device is revoked")));
@@ -1129,7 +1161,77 @@ impl GroupState {
                 )));
             }
         }
-        Ok(Ok(device))
+        Ok(Ok(AddedLeaf {
+            username: device.username,
+            server_id: server_id.to_owned(),
+            device_id,
+        }))
+    }
+
+    /// A @peer member's Add (server-federation D11): the home verifies the leaf
+    /// certificate against the @peer user's identity key, pinned from that peer's
+    /// vouch (trust on first use), never a local device row. A leaf whose
+    /// `server_id` the home holds no vouched identity for is refused, so a peer
+    /// can place leaves only for its own users; a compromised peer cannot forge
+    /// another server's member.
+    fn check_peer_added_leaf(
+        &self,
+        conn: &Connection,
+        signed: &pb::SignedDeviceCertificate,
+        leaf: &LeafNode,
+        username: String,
+        peer_server_id: String,
+        device_id: DeviceId,
+    ) -> Result<Result<AddedLeaf, HandshakeRejection>, StoreError> {
+        let Some(identity_key) = identities::identity(conn, &username, &peer_server_id)? else {
+            return Ok(Err(policy("an added @peer leaf has no vouched identity")));
+        };
+        if let Err(rejection) = self.check_group_kind_extension(leaf) {
+            return Ok(Err(rejection));
+        }
+        match certificate::verify(signed, &identity_key) {
+            Ok(cert)
+                if cert.username == username
+                    && cert.server_id == peer_server_id
+                    && cert.mls_signature_public_key == leaf.signature_key().as_slice() => {}
+            _ => {
+                return Ok(Err(policy(
+                    "an added @peer leaf's certificate does not check out",
+                )));
+            }
+        }
+        Ok(Ok(AddedLeaf {
+            username,
+            server_id: peer_server_id,
+            device_id,
+        }))
+    }
+
+    /// Rejects an added leaf that does not list the capability extension its
+    /// group kind requires: the DM extension 0xF0A2 for a DM (direct-messages:
+    /// Old apps never join a DM), the named-group extension 0xF0A3 for a named
+    /// group (multi-group: Named groups reach only v3 apps).
+    fn check_group_kind_extension(&self, leaf: &LeafNode) -> Result<(), HandshakeRejection> {
+        if self.kind.is_dm()
+            && !leaf
+                .capabilities()
+                .extensions()
+                .contains(&openmls::prelude::ExtensionType::Unknown(DM_EXTENSION_TYPE))
+        {
+            return Err(policy(
+                "an added leaf does not list the DM extension 0xF0A2",
+            ));
+        }
+        if self.kind.is_named()
+            && !leaf.capabilities().extensions().contains(
+                &openmls::prelude::ExtensionType::Unknown(NAMED_EXTENSION_TYPE),
+            )
+        {
+            return Err(policy(
+                "an added leaf does not list the named-group extension 0xF0A3",
+            ));
+        }
+        Ok(())
     }
 
     /// The member at a removed leaf and its user id.
@@ -1179,8 +1281,17 @@ impl Kind {
 #[derive(Default)]
 struct Review {
     proposals: Vec<(ProposalSender, Kind)>,
-    added: Vec<(String, DeviceId)>,
+    added: Vec<AddedLeaf>,
     removed: Vec<MemberDevice>,
+}
+
+/// A member an Add's leaf is for, local or @peer (server-federation): its
+/// username, the server that owns it (this server's id for a local member, a
+/// peer's for a @peer member), and the device id its leaf certificate names.
+struct AddedLeaf {
+    username: String,
+    server_id: String,
+    device_id: DeviceId,
 }
 
 /// Whether a leaf carries exactly `device`'s registered certificate and its

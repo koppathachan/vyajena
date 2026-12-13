@@ -162,11 +162,19 @@ fn welcome_matches(
         return false;
     }
     accepted.added.iter().all(|added| {
+        // server-federation: a @peer member's Welcome recipient names its own
+        // server, not this one; a local member's names this server (D11/D12).
+        let is_peer = accepted.peer_added.contains(&added.device_id);
         bundle.recipients.iter().any(|r| {
             r.device_id.as_slice() == added.device_id.as_slice()
-                && r.user_id
-                    .as_ref()
-                    .is_some_and(|u| u.username == added.username && u.server_id == server_id)
+                && r.user_id.as_ref().is_some_and(|u| {
+                    u.username == added.username
+                        && if is_peer {
+                            u.server_id != server_id
+                        } else {
+                            u.server_id == server_id
+                        }
+                })
         })
     })
 }
@@ -402,6 +410,13 @@ pub(crate) fn submit(
                     &accepted,
                 )?);
                 for added in &accepted.added {
+                    // server-federation (D12): a @peer member is delivered to by
+                    // its own server over the link, never queued or tracked for
+                    // liveness on the home — queuing it here is the D4 bug (a
+                    // device that never connects would leave the entry forever).
+                    if accepted.peer_added.contains(&added.device_id) {
+                        continue;
+                    }
                     log::insert_delivery(conn, &added.device_id, server_seq, true)?;
                     // Back in the main group means active again; its DMs
                     // follow (direct-messages: Inactivity across groups). A re-add
