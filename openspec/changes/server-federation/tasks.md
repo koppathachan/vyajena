@@ -5,18 +5,23 @@ Proto-first. Large, cross-cutting (`proto/`, `server/`, `client/`). Depends on
 instances on the host). Best run as its own focused build session.
 
 ## 1. Proto
-- [ ] 1.1 `proto/vyajena/v1/federation.proto`: a `Federation` service — the
+- [x] 1.1 `proto/vyajena/v1/federation.proto`: a `Federation` service — the
   FederationLink handshake (peer relay, TLS pin, scope) and server↔server frames
   (forwarded envelopes, identity vouching, acks).
-- [ ] 1.2 Any needed additions to `common.proto`/`messaging.proto`.
-- [ ] 1.3 `buf lint` + `buf breaking --against main`; regenerate `cargo run -p pbgen`.
+- [x] 1.2 Any needed additions to `common.proto`/`messaging.proto`. None needed:
+  reuses `Envelope` (messaging), `UserIdentityKey` (keys), `DeviceRef`/`UserId`
+  (common) unchanged.
+- [x] 1.3 `buf lint` + `buf breaking --against main`; regenerate `cargo run -p pbgen`.
 
 ## 2. Server — link + transport
 - [ ] 2.1 FederationLink store + TLS-key pinning of peers; owner-admin-only create/
   revoke; refuse unpinned peers.
 - [ ] 2.2 One bidi link, linker dials the peer relay's public port; reconnect/keepalive;
   no new relay/inbound port.
-- [ ] 2.3 Config: FederationLinks in `runtime/config.rs`.
+- [x] 2.3 Config: FederationLinks in `runtime/config.rs` (`[[federation_link]]`:
+  peer relay, base64url TLS pin, scope; host access is the authority). Shared rules
+  in `protocol::server_federation` (link token + pin match, home-server role,
+  link version negotiation + server_id clash, TOFU vouch, fixed ceilings).
 
 ## 3. Server — F1 home-server authority + forwarding
 - [ ] 3.1 Home-server role: order every commit + application message (incl. remote
