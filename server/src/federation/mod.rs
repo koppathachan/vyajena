@@ -225,8 +225,14 @@ async fn run_accept_link(
 /// and forwarding frames). ForwardToHome / IdentityVouch / FederationAck handlers
 /// are wired in later forwarding slices; an unhandled frame is ignored so the link
 /// stays open.
-async fn handle_link_frame(state: &State, _peer_server_id: &str, frame: pb::LinkFrame) {
-    if let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame {
-        forward::on_forward_from_home(state, forward).await;
+async fn handle_link_frame(state: &State, peer_server_id: &str, frame: pb::LinkFrame) {
+    match frame.frame {
+        Some(pb::link_frame::Frame::ForwardFromHome(forward)) => {
+            forward::on_forward_from_home(state, forward).await;
+        }
+        Some(pb::link_frame::Frame::ForwardToHome(forward)) => {
+            forward::on_forward_to_home(state, peer_server_id.to_owned(), forward).await;
+        }
+        _ => {}
     }
 }

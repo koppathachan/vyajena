@@ -12,7 +12,8 @@ use protocol::device_identity::DeviceId;
 use protocol::server_federation::{ForwardAdmit, HomeSequenceCursor};
 use rusqlite::Connection;
 
-use super::cursors;
+use super::{cursors, homes, members};
+use crate::auth::Caller;
 use crate::messaging::log::{self, NewEnvelope};
 use crate::messaging::write;
 use crate::pb;
@@ -172,5 +173,112 @@ pub async fn on_forward_from_home(state: &State, frame: pb::ForwardFromHome) {
         ),
         Ok(_) => {}
         Err(error) => tracing::warn!(%error, "forwarder: receiving a ForwardFromHome failed"),
+    }
+}
+
+/// Synthesizes the [`Caller`] for a `@peer` member's forwarded envelope: the
+/// sending device, named `username@peer_server_id`, never an admin here. Returns
+/// `None` unless the envelope's sender names `peer_server_id` as its server (D5:
+/// a forwarder only relays for its own users).
+fn forwarded_caller(peer_server_id: &str, envelope: &pb::Envelope) -> Option<Caller> {
+    let sender = envelope.sender.as_ref()?;
+    let user = sender.user_id.as_ref()?;
+    if user.server_id != peer_server_id {
+        return None;
+    }
+    let device_id = device_id_from(&sender.device_id)?;
+    Some(Caller {
+        device_id,
+        username: user.username.clone(),
+        user_id: format!("{}@{}", user.username, user.server_id),
+        is_admin: false,
+    })
+}
+
+/// Handles an inbound `ForwardToHome` on the home server: orders a `@peer`
+/// member's forwarded envelope exactly as it orders a local member's, then fans
+/// it out — to local members and back over the links, so the sender's own
+/// devices get the ordered copy through the `ForwardFromHome` to their server
+/// (D3). The home accepts the frame only if it is the group's home and the sender
+/// is a verified `@peer` member on the relaying link (D5).
+///
+/// Scope: only `APPLICATION` envelopes are ordered on behalf of a `@peer` member
+/// here; cross-server commits and proposals are driven by the home itself and are
+/// a follow-up.
+pub async fn on_forward_to_home(state: &State, peer_server_id: String, frame: pb::ForwardToHome) {
+    let Some(envelope) = frame.envelope else {
+        return;
+    };
+    let group_id = frame.group_id;
+    let Ok(kind) = write::precheck(&envelope) else {
+        return;
+    };
+    if kind != pb::envelope::Kind::Application {
+        tracing::debug!(peer_server_id = %peer_server_id, "forward-to-home: only application messages are ordered for a peer member; dropped");
+        return;
+    }
+    let Some(caller) = forwarded_caller(&peer_server_id, &envelope) else {
+        return;
+    };
+    let server_id = state.config.server_id.clone();
+    let admin_username = state.config.admin_username.clone();
+    let keys = state.keys.clone();
+    let limits = state.config.limits;
+    let now = state.clock.now();
+    let gid = group_id.clone();
+    let peer = peer_server_id.clone();
+    let caller_device = caller.device_id;
+    let outcome = state
+        .store
+        .call(move |conn| {
+            let tx = conn.transaction()?;
+            // We must be the home of this group, not a forwarder for it.
+            if homes::home_of(&tx, &gid)?.is_some() {
+                return Ok(None);
+            }
+            // D5: the sender is a @peer member of this group on the relaying peer.
+            let is_member = members::of_group(&tx, &gid)?
+                .into_iter()
+                .any(|m| m.device_id == caller_device && m.server_id == peer);
+            if !is_member {
+                return Ok(None);
+            }
+            let ctx = write::Context {
+                server_id: &server_id,
+                admin_username: &admin_username,
+                keys: &keys,
+                now,
+                limits,
+            };
+            let outcome = write::submit(&tx, &ctx, &caller, &envelope, kind)?;
+            if matches!(outcome, write::Outcome::Accepted { .. }) {
+                tx.commit()?;
+            }
+            Ok(Some(outcome))
+        })
+        .await;
+    match outcome {
+        Ok(Some(write::Outcome::Accepted {
+            notify, forward, ..
+        })) => {
+            crate::messaging::notify_in(
+                state,
+                notify,
+                Some(group_id),
+                crate::push::PingClass::Message,
+            );
+            dispatch_from_home(state, forward);
+        }
+        Ok(Some(write::Outcome::Rejected { reason, .. })) => tracing::debug!(
+            reason = reason.as_str_name(),
+            "forward-to-home: the home rejected a forwarded envelope"
+        ),
+        Ok(None) => tracing::debug!(
+            peer_server_id = %peer_server_id,
+            "forward-to-home: not homed here or sender not a verified peer member; dropped"
+        ),
+        Err(error) => {
+            tracing::warn!(%error, "forward-to-home: ordering a forwarded envelope failed")
+        }
     }
 }

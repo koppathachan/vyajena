@@ -495,7 +495,7 @@ async fn an_unvouched_peer_member_is_refused() {
 async fn join_bob_at_game(w: &mut World) -> crate::support::clients::TestDevice {
     use crate::support::clients::TestDevice;
     let bob_identity = new_key();
-    let bob = TestDevice::new_on_server("bob", &bob_identity, "game");
+    let mut bob = TestDevice::new_on_server("bob", &bob_identity, "game");
     let bob_key_package = bob.named_key_package();
     let bob_identity_public = bob_identity.verifying_key().to_bytes().to_vec();
     let now = w.server.clock_now();
@@ -514,10 +514,12 @@ async fn join_bob_at_game(w: &mut World) -> crate::support::clients::TestDevice 
             FED_NAMED,
             epoch,
             commit,
-            Some((welcome, &[&bob])),
+            Some((welcome.clone(), &[&bob])),
         ))
         .await;
     w.admin.confirm();
+    // bob processes the Welcome so it holds the group's MLS state and can send.
+    bob.join(&welcome);
     bob
 }
 

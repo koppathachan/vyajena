@@ -187,6 +187,24 @@ fn sha256(bytes: &[u8]) -> Vec<u8> {
     Sha256::digest(bytes).to_vec()
 }
 
+/// server-federation (D3): whether `caller` is a `@peer` member of `group_id`,
+/// recorded by an accepted cross-server Add. Only the home's forwarded-send path
+/// synthesizes such a caller, after verifying the relaying link's origin; this
+/// re-check in the store is defense in depth.
+fn caller_is_remote_member(
+    conn: &Transaction<'_>,
+    group_id: &[u8],
+    caller: &Caller,
+) -> Result<bool, StoreError> {
+    Ok(crate::federation::members::of_group(conn, group_id)?
+        .iter()
+        .any(|m| {
+            m.device_id == caller.device_id
+                && m.username == caller.username
+                && format!("{}@{}", m.username, m.server_id) == caller.user_id
+        }))
+}
+
 /// Checks and, if accepted, stores one envelope from `caller` (after
 /// [`precheck`]). Runs inside the caller's transaction; commit it only on
 /// [`Outcome::Accepted`] (a rejection writes nothing anyway).
@@ -240,14 +258,19 @@ pub(crate) fn submit(
     }
     // Only active members send: a device removed for inactivity waits for
     // its re-add (group-membership: Inactive devices are kept out).
-    let recipients: Vec<DeviceId> = inactivity::active_members(conn, &group_id)?
+    // server-federation: the caller may be a `@peer` member whose device is on a
+    // forwarder (D3). A local device never matches a federation-member row (its
+    // identity differs and it is in `active` anyway), so the short-circuit keeps
+    // the local send path free of the extra query; a forwarded send reaches here
+    // only after the home verified the link origin and membership.
+    let active: Vec<DeviceId> = inactivity::active_members(conn, &group_id)?
         .into_iter()
         .map(|(id, _)| id)
         .collect();
-    if !recipients.contains(&caller.device_id) {
+    if !active.contains(&caller.device_id) && !caller_is_remote_member(conn, &group_id, caller)? {
         return Ok(reject(RejectionReason::PolicyViolation));
     }
-    let recipients: Vec<DeviceId> = recipients
+    let recipients: Vec<DeviceId> = active
         .into_iter()
         .filter(|id| *id != caller.device_id)
         .collect();
