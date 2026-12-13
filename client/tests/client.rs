@@ -34,6 +34,8 @@ mod device_history_sync;
 mod devices;
 #[path = "client/dms.rs"]
 mod dms;
+#[path = "client/federation.rs"]
+mod federation;
 #[path = "client/group_membership.rs"]
 mod group_membership;
 #[path = "client/group_state.rs"]

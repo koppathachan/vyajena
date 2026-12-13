@@ -10,9 +10,10 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use base64::Engine as _;
 use prost::Message as _;
 use server::push::{PushProvider, WakeOutcome};
-use server::runtime::{Bootstrap, Clock as _, Config, ManualClock, Server, State};
+use server::runtime::{Bootstrap, Clock as _, Config, ManualClock, Server, ServerKeys, State};
 use tokio::sync::oneshot;
 
 use super::relay::Relay;
@@ -136,9 +137,15 @@ fn config(dir: &std::path::Path, relay: SocketAddr) -> Config {
 /// [`config`] plus extra TOML appended (e.g. a `[limits]` table), for a test that
 /// needs a specific `max_video_blob_bytes` (video-messages: Config-driven limit).
 fn config_with(dir: &std::path::Path, relay: SocketAddr, extra: &str) -> Config {
+    config_id(dir, relay, SERVER_ID, extra)
+}
+
+/// [`config_with`] with the server id chosen (server-federation: a federated pair
+/// needs two distinct `server_id`s, e.g. `chat` and `game`).
+fn config_id(dir: &std::path::Path, relay: SocketAddr, server_id: &str, extra: &str) -> Config {
     let text = format!(
         r#"
-server_id = "{SERVER_ID}"
+server_id = "{server_id}"
 admin_username = "{ADMIN}"
 listen_address = "127.0.0.1:0"
 public_address = "{relay}"
@@ -207,6 +214,118 @@ impl TestServer {
     /// still counts as a single heavy test and cannot deadlock against itself.
     pub async fn start_second() -> Self {
         Self::start_inner("", false).await
+    }
+
+    /// Two servers joined by a real Federation link: the home `chat` (which
+    /// dials) and the peer `game`; each pins the other's TLS SPKI, and the pair
+    /// counts as one heavy test (a single slot). Returns once both sides see the
+    /// link up. (server-federation: One bidirectional link reusing existing
+    /// relays; task 6.1 two-server end-to-end.)
+    pub async fn start_federated_pair() -> (Self, Self) {
+        super::init_logging();
+        let slot = server_slots().acquire().await.check("server slot");
+
+        // Both relays bind first (their ports name the links); the servers'
+        // keys are generated up front so each config can pin the other's SPKI.
+        let relay_home = Relay::start(([127, 0, 0, 1], 0).into()).await;
+        let relay_peer = Relay::start(([127, 0, 0, 1], 0).into()).await;
+        let (addr_home, addr_peer) = (relay_home.addr, relay_peer.addr);
+        let dir_home = Self::fresh_dir();
+        let dir_peer = Self::fresh_dir();
+        let pin_home = ServerKeys::load_or_create(&dir_home.path().join("keys"))
+            .check("home keys")
+            .tls_spki_sha256();
+        let pin_peer = ServerKeys::load_or_create(&dir_peer.path().join("keys"))
+            .check("peer keys")
+            .tls_spki_sha256();
+        let b64 = |pin: [u8; 32]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(pin);
+        let link = |peer_relay: SocketAddr, pin: [u8; 32], dial: bool| {
+            format!(
+                "[[federation_link]]\npeer_relay_address = \"{peer_relay}\"\n\
+                 peer_tls_spki_sha256 = \"{}\"\ndial = {dial}\n",
+                b64(pin)
+            )
+        };
+
+        // The peer (acceptor) starts first so the home's dialer connects at once.
+        let peer = Self::start_at(
+            dir_peer,
+            relay_peer,
+            "game",
+            &link(addr_home, pin_home, false),
+            None,
+        )
+        .await;
+        let home = Self::start_at(
+            dir_home,
+            relay_home,
+            "chat",
+            &link(addr_peer, pin_peer, true),
+            Some(slot),
+        )
+        .await;
+        home.wait_linked("game").await;
+        peer.wait_linked("chat").await;
+        (home, peer)
+    }
+
+    fn fresh_dir() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().check("temp dir");
+        std::fs::create_dir(dir.path().join("blobs")).check("blob directory");
+        dir
+    }
+
+    /// Starts a server on a prepared directory (its `blobs` made and, for a
+    /// federated pair, its keys pre-generated) behind `relay`.
+    async fn start_at(
+        dir: tempfile::TempDir,
+        relay: Relay,
+        server_id: &str,
+        extra: &str,
+        slot: Option<tokio::sync::SemaphorePermit<'static>>,
+    ) -> Self {
+        let clock = ManualClock::new(start_time());
+        let pushes = Pushes::default();
+        let server = Server::start_with_push(
+            config_id(dir.path(), relay.addr, server_id, extra),
+            Arc::new(clock.clone()),
+            Arc::new(pushes.clone()),
+        )
+        .await
+        .check("server start");
+        let addr = server.local_addr();
+        relay.retarget(addr);
+        let bootstrap = match server.bootstrap() {
+            Bootstrap::Created(invite) | Bootstrap::Reusable(invite) => {
+                invite.payload.encode_to_vec()
+            }
+            other => panic!("expected a bootstrap invite, got {other:?}"),
+        };
+        let state = server.state().clone();
+        let stop = serve(server).await;
+        Self {
+            pushes,
+            clock,
+            addr,
+            relay,
+            state,
+            bootstrap,
+            stop: Some(stop),
+            dir,
+            _slot: slot,
+        }
+    }
+
+    /// Waits until this server has an established Federation link to `peer`.
+    pub async fn wait_linked(&self, peer: &str) {
+        let deadline = tokio::time::Instant::now() + WAIT;
+        while !self.state.federation_links.is_linked(peer) {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "timed out waiting for the federation link to {peer}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 
     async fn start_inner(extra_config: &str, throttle: bool) -> Self {
