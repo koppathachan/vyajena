@@ -360,6 +360,51 @@ abstract class CoreService {
   /// pending.
   Future<void> confirmReadd(int chatId, String device);
 
+  /// la-pipopipette: start a Dots and Boxes game in [chatId] on a
+  /// `boxRows`×`boxCols` grid. [invitees] are named players; [openSeats] leaves
+  /// that many seats any member may claim; [moveTimeoutMs] sets an optional
+  /// per-move clock (0 = none). Returns the new 16-byte game id.
+  Future<Uint8List> startGame(
+    int chatId,
+    int boxRows,
+    int boxCols,
+    List<UserRef> invitees,
+    int openSeats,
+    int moveTimeoutMs,
+  );
+
+  /// la-pipopipette: take a named invite or an open seat in a game.
+  Future<void> joinGame(int chatId, Uint8List gameId);
+
+  /// la-pipopipette: the starter begins the game early, closing the open seats.
+  Future<void> beginGame(int chatId, Uint8List gameId);
+
+  /// la-pipopipette: report the on-turn player's move-clock expiry.
+  Future<void> claimTimeout(int chatId, Uint8List gameId);
+
+  /// la-pipopipette: resign from a game.
+  Future<void> resignGame(int chatId, Uint8List gameId);
+
+  /// la-pipopipette: play one edge. Validated locally before it is sent.
+  Future<void> playMove(
+    int chatId,
+    Uint8List gameId,
+    GameOrientation orientation,
+    int row,
+    int col,
+  );
+
+  /// la-pipopipette: the current board for a game, or null if unknown.
+  Future<GameView?> gameState(int chatId, Uint8List gameId);
+
+  /// la-pipopipette: the game ids in a chat, oldest first.
+  Future<List<Uint8List>> gamesInChat(int chatId);
+
+  /// la-pipopipette: the largest board a game may use, advertised by the server
+  /// (or the protocol hard ceiling before the first connect). The new-game
+  /// picker bounds its width and height by this.
+  Future<GameBoardMax> gameBoardMax();
+
   /// This device's user, once registered or linked.
   Future<UserRef?> userId();
 

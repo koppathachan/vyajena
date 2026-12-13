@@ -167,9 +167,135 @@ pub enum ChatBody {
         /// group: the tombstone reads "by the admin".
         by_admin: bool,
     },
+    /// A La Pipopipette game, shown as a board card the chat fills from the game
+    /// store and updates as moves stream in (change `la-pipopipette`). The app
+    /// reads the board with `game_state(chat_id, game_id)`.
+    Game {
+        /// The 16-byte game id.
+        game_id: Vec<u8>,
+    },
     /// A body this version does not know: shown as a placeholder saying the
     /// app needs an update (app-ui: Chat screen).
     Unsupported,
+}
+
+/// la-pipopipette: an edge of the dots grid as the app draws it (change
+/// `la-pipopipette`).
+pub struct GameEdgeView {
+    /// Horizontal or vertical.
+    pub orientation: GameOrientation,
+    /// The dot row of the top/left endpoint.
+    pub row: u32,
+    /// The dot column of the top/left endpoint.
+    pub col: u32,
+}
+
+/// la-pipopipette: an edge orientation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameOrientation {
+    /// Between a dot and the dot to its right.
+    Horizontal,
+    /// Between a dot and the dot below it.
+    Vertical,
+}
+
+/// la-pipopipette: the largest board a game may use, advertised by the server
+/// (`ServerInfo.Limits`). The new-game picker bounds its width and height by it.
+pub struct GameBoardMax {
+    /// The most boxes vertically.
+    pub box_rows: u32,
+    /// The most boxes horizontally.
+    pub box_cols: u32,
+}
+
+/// la-pipopipette: a captured box and its owner.
+pub struct GameBoxView {
+    /// The box row.
+    pub row: u32,
+    /// The box column.
+    pub col: u32,
+    /// Who owns it.
+    pub owner: UserRef,
+}
+
+/// la-pipopipette: one player's box count.
+pub struct GameScoreView {
+    /// The player.
+    pub user: UserRef,
+    /// Their box count.
+    pub boxes: u32,
+}
+
+/// la-pipopipette: the outcome of a finished game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GameOutcomeView {
+    /// One player had the most boxes, or outlasted the rest.
+    Winner {
+        /// The winner.
+        user: UserRef,
+    },
+    /// The top box count was shared.
+    Tie {
+        /// The tied players.
+        users: Vec<UserRef>,
+    },
+    /// Cancelled before a move was played.
+    NoContest,
+}
+
+/// la-pipopipette: the full state of one game as the app renders it (change
+/// `la-pipopipette`). A spectator has `you_are_player` false and never
+/// `your_turn`, so the board is read-only for them.
+pub struct GameView {
+    /// The 16-byte game id.
+    pub game_id: Vec<u8>,
+    /// Boxes vertically.
+    pub box_rows: u32,
+    /// Boxes horizontally.
+    pub box_cols: u32,
+    /// The resolved turn order.
+    pub players: Vec<UserRef>,
+    /// Every drawn edge.
+    pub drawn: Vec<GameEdgeView>,
+    /// Every captured box.
+    pub boxes: Vec<GameBoxView>,
+    /// Players who resigned or dropped out.
+    pub resigned: Vec<UserRef>,
+    /// Each player's box count, in turn order.
+    pub scores: Vec<GameScoreView>,
+    /// Whose turn it is; unset when finished or not yet active.
+    pub player_on_turn: Option<UserRef>,
+    /// Whether this user is a player (false for a spectator).
+    pub you_are_player: bool,
+    /// Whether it is this user's turn now.
+    pub your_turn: bool,
+    /// Whether the game is still gathering its roster (defined, not active, not
+    /// finished).
+    pub waiting: bool,
+    /// Whether this user may still join: a pending named invite, or an open seat.
+    pub you_can_join: bool,
+    /// Whether this user is the starter and may begin early now (≥2 joined).
+    pub you_can_begin: bool,
+    /// The starter, once a game is defined.
+    pub starter: Option<UserRef>,
+    /// How many players have joined so far.
+    pub joined: u32,
+    /// Open seats still unclaimed.
+    pub open_seats: u32,
+    /// The per-move clock in milliseconds, or null for no timeout.
+    pub move_timeout_ms: Option<u32>,
+    /// The server-accept-time deadline (Unix ms) for the current move when a
+    /// clock is set and the game is live; the app counts down to it and reports a
+    /// timeout once past.
+    pub turn_deadline_ms: Option<i64>,
+    /// Whether the roster is full and play has begun.
+    pub active: bool,
+    /// Whether the game is over.
+    pub finished: bool,
+    /// The result, once finished.
+    pub outcome: Option<GameOutcomeView>,
+    /// The legal moves for the player on turn (a board widget may hint these).
+    pub legal_moves: Vec<GameEdgeView>,
 }
 
 /// Who a mention points at (message-content: Mentions).
@@ -451,6 +577,14 @@ pub enum PushPlatform {
 /// One event from the core, in the core's order (client-runtime: Events in
 /// order).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Message carries the full ChatMessage while most variants are unit; \
+              this enum crosses the flutter_rust_bridge boundary and is built per \
+              inbound event, so boxing it to equalize variants is not worth the \
+              allocation and bindings churn. Pre-existing, surfaced the first time \
+              clippy ran on this crate."
+)]
 pub enum CoreEvent {
     /// A message was received and stored.
     Message {
@@ -493,6 +627,15 @@ pub enum CoreEvent {
     /// The chat list changed: a DM was opened, joined, got its peer's first
     /// device, or was closed (change `dms`).
     ChatsChanged,
+    /// A La Pipopipette game changed in a chat (change `la-pipopipette`): a
+    /// start, join, move or resign was applied. The app re-reads the board with
+    /// `game_state(chat_id, game_id)`.
+    GameChanged {
+        /// The chat the game is in (0 is the lobby).
+        chat_id: i64,
+        /// The 16-byte game id.
+        game_id: Vec<u8>,
+    },
     /// The user's mute set changed (notification-prefs: Mute preference sync): a
     /// snapshot was adopted from the server, or this device's own mute/unmute
     /// took effect. The app re-reads the chats' `muted` flags and `app_muted`.

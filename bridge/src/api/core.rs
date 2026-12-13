@@ -16,10 +16,10 @@ use tokio::sync::Mutex;
 use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
-    ChallengeResult, ChatMessage, ChatSummary, CoreEvent, InviteInfo, MemberDevice, MentionSpan,
-    NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView,
-    PresenceStatus, ProfileInfo, PushPlatform, ReportView, SavedStickerView, StickerSource,
-    UpdateAdvisory, UserRef, VerifiedStatus,
+    ChallengeResult, ChatMessage, ChatSummary, CoreEvent, GameBoardMax, GameOrientation, GameView,
+    InviteInfo, MemberDevice, MentionSpan, NotificationSummaryView, PaperInvite, PetAnimation,
+    PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo, PushPlatform, ReportView,
+    SavedStickerView, StickerSource, UpdateAdvisory, UserRef, VerifiedStatus,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -276,6 +276,124 @@ impl Core {
     pub fn confirm_readd(&self, chat_id: i64, device: String) -> Result<(), CoreError> {
         let device = map::device_id(&device)?;
         forward(self.client.confirm_readd(ChatId(chat_id), device))
+    }
+
+    // --- La Pipopipette games (change `la-pipopipette`) ---
+
+    /// Starts a game in `chat_id` on a `box_rows`×`box_cols` board. `invitees`
+    /// are the other named players in turn order; this device's user starts and
+    /// goes first. `open_seats` are seats any member may claim. Returns the new
+    /// 16-byte game id. Playable in a DM, a named group or the lobby.
+    pub fn start_game(
+        &self,
+        chat_id: i64,
+        box_rows: u32,
+        box_cols: u32,
+        invitees: Vec<UserRef>,
+        open_seats: u32,
+        move_timeout_ms: u32,
+    ) -> Result<Vec<u8>, CoreError> {
+        let invitees: Vec<UserId> = invitees.iter().map(map::user_id).collect();
+        let id = forward(self.client.start_game(
+            ChatId(chat_id),
+            box_rows,
+            box_cols,
+            &invitees,
+            open_seats,
+            move_timeout_ms,
+        ))?;
+        Ok(id.to_vec())
+    }
+
+    /// Joins the game `game_id` in `chat_id`: confirms an invitation or claims an
+    /// open seat first-come.
+    pub fn join_game(&self, chat_id: i64, game_id: Vec<u8>) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .join_game(ChatId(chat_id), map::game_id(&game_id)?),
+        )
+    }
+
+    /// Begins the game `game_id` in `chat_id` early (starter only, once at least
+    /// two players have joined); closes the remaining invites and open seats.
+    pub fn begin_game(&self, chat_id: i64, game_id: Vec<u8>) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .begin_game(ChatId(chat_id), map::game_id(&game_id)?),
+        )
+    }
+
+    /// Reports the on-turn player's move-clock expiry for game `game_id` in
+    /// `chat_id`. The app calls it once the per-move countdown reaches zero; every
+    /// client re-validates against server accept times.
+    pub fn claim_timeout(&self, chat_id: i64, game_id: Vec<u8>) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .claim_timeout(ChatId(chat_id), map::game_id(&game_id)?),
+        )
+    }
+
+    /// Resigns the game `game_id` in `chat_id` (cancels it if the starter resigns
+    /// before it is active).
+    pub fn resign_game(&self, chat_id: i64, game_id: Vec<u8>) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .resign_game(ChatId(chat_id), map::game_id(&game_id)?),
+        )
+    }
+
+    /// Plays one edge in the game `game_id` in `chat_id`. The core enforces turn
+    /// and legality and refuses an illegal move.
+    pub fn play_move(
+        &self,
+        chat_id: i64,
+        game_id: Vec<u8>,
+        orientation: GameOrientation,
+        row: u32,
+        col: u32,
+    ) -> Result<(), CoreError> {
+        let edge = client::games::Edge {
+            orientation: match orientation {
+                GameOrientation::Horizontal => client::games::Orientation::Horizontal,
+                GameOrientation::Vertical => client::games::Orientation::Vertical,
+            },
+            row,
+            col,
+        };
+        forward(
+            self.client
+                .play_move(ChatId(chat_id), map::game_id(&game_id)?, edge),
+        )
+    }
+
+    /// The current state of game `game_id` in `chat_id`, or `None` if unknown. A
+    /// viewer who is not a player gets a read-only view.
+    pub fn game_state(
+        &self,
+        chat_id: i64,
+        game_id: Vec<u8>,
+    ) -> Result<Option<GameView>, CoreError> {
+        Ok(forward(
+            self.client
+                .game_state(ChatId(chat_id), map::game_id(&game_id)?),
+        )?
+        .map(map::game_view))
+    }
+
+    /// Every game id in `chat_id`, oldest first.
+    pub fn games_in_chat(&self, chat_id: i64) -> Result<Vec<Vec<u8>>, CoreError> {
+        Ok(forward(self.client.games_in_chat(ChatId(chat_id)))?
+            .into_iter()
+            .map(|id| id.to_vec())
+            .collect())
+    }
+
+    /// The largest board a game may use on each side: the server-advertised
+    /// maximum (`ServerInfo.Limits`), or the protocol hard ceiling before the
+    /// first connect. The new-game picker bounds its width and height by this.
+    pub fn game_board_max(&self) -> GameBoardMax {
+        let (box_rows, box_cols) = self.client.max_game_box_sides();
+        GameBoardMax { box_rows, box_cols }
     }
 
     // --- Push (app-ui: Push notifications) ---

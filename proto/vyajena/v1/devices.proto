@@ -120,6 +120,14 @@ message Limits {
   // enforce the 30-second duration themselves, since the server never sees
   // duration. An older client ignores this field.
   uint64 max_video_blob_bytes = 3;
+  // la-pipopipette: Config-driven limit. The largest board side (in boxes) a
+  // game may use, read from the server's config at startup and clamped to
+  // `[protocol::games::MIN_BOX_SIDE, protocol::games::MAX_BOX_SIDE]`. The server
+  // still never reads a game; this only lets clients bound the board a starter
+  // can pick. A starter keeps each side within these, and a client falls back to
+  // `protocol::games::MAX_BOX_SIDE` when an older server omits them.
+  uint32 max_game_box_rows = 4;
+  uint32 max_game_box_cols = 5;
 }
 
 // An MLS ExternalSender (RFC 9420 section 12.1.8.1), split into its two parts.

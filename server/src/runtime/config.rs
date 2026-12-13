@@ -73,6 +73,10 @@
 //!                                        #   clamped into [image cap, 8 MiB];
 //!                                        #   default 5 MiB. Edit + restart, no
 //!                                        #   rebuild. A 30 s clip is about 4 MB.
+//! max_game_box_rows = 25                 # largest game box-grid side rows
+//! max_game_box_cols = 25                 #   and cols (la-pipopipette); each
+//!                                        #   clamped into [2, 25], default 25.
+//!                                        #   Advertised only; server stays blind.
 //! ```
 //!
 //! The effective configuration (all limits and the non-secret base settings) is
@@ -205,6 +209,18 @@ pub struct Limits {
     /// an absent value uses `protocol::video::DEFAULT_MAX_VIDEO_BYTES`. Changing
     /// it is a config edit and restart, no rebuild.
     pub max_video_blob_bytes: u64,
+    /// The largest box-grid side a game may use, advertised in
+    /// `ServerInfo.Limits.max_game_box_rows` / `_cols` (la-pipopipette:
+    /// Config-driven limit). The operator's `max_game_box_rows` /
+    /// `max_game_box_cols` are each clamped into
+    /// `[protocol::games::MIN_BOX_SIDE, protocol::games::MAX_BOX_SIDE]`; an absent
+    /// value uses the hard ceiling `protocol::games::MAX_BOX_SIDE`. The server
+    /// still never reads a game — this only bounds the board a starter may pick.
+    /// Changing it is a config edit and restart, no rebuild.
+    pub max_game_box_rows: u32,
+    /// The largest box-grid side on the horizontal axis; see
+    /// [`Limits::max_game_box_rows`].
+    pub max_game_box_cols: u32,
 }
 
 /// The default sweep interval (server-local; no `protocol` const).
@@ -233,6 +249,9 @@ impl Default for Limits {
             max_uploads_per_device_per_hour: protocol::blob_store::MAX_UPLOADS_PER_DEVICE_PER_HOUR,
             // Unset config: the built-in default (video-messages: Config-driven limit).
             max_video_blob_bytes: protocol::video::clamp_max_blob_bytes(None),
+            // Unset config: the hard ceiling (la-pipopipette: Config-driven limit).
+            max_game_box_rows: protocol::games::MAX_BOX_SIDE,
+            max_game_box_cols: protocol::games::MAX_BOX_SIDE,
         }
     }
 }
@@ -318,6 +337,8 @@ pub mod field {
         "max_blob_store_bytes",
         "max_uploads_per_device_per_hour",
         protocol::video::CONFIG_KEY,
+        "max_game_box_rows",
+        "max_game_box_cols",
     ];
 }
 
@@ -564,6 +585,17 @@ fn limits(table: &toml::Table) -> Result<Limits, ConfigError> {
     // config still starts the server.
     if let Some(n) = pos_int(sub, protocol::video::CONFIG_KEY)? {
         limits.max_video_blob_bytes = protocol::video::clamp_max_blob_bytes(Some(n));
+    }
+    // la-pipopipette: Config-driven limit. Each present value is clamped into
+    // `[MIN_BOX_SIDE, MAX_BOX_SIDE]` rather than rejected, so a generous config
+    // still starts the server; the server never reads a game.
+    if let Some(n) = pos_int(sub, "max_game_box_rows")? {
+        limits.max_game_box_rows =
+            protocol::games::clamp_box_side_max(u32::try_from(n).unwrap_or(u32::MAX));
+    }
+    if let Some(n) = pos_int(sub, "max_game_box_cols")? {
+        limits.max_game_box_cols =
+            protocol::games::clamp_box_side_max(u32::try_from(n).unwrap_or(u32::MAX));
     }
     // server-runtime: commit_log_ttl SHALL be >= queue_entry_ttl, so a device is
     // never behind on commits while still within its application window. Refuse

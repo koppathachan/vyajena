@@ -315,6 +315,13 @@ pub enum ClientError {
     /// library).
     #[error("no such saved sticker")]
     NoSuchSticker,
+
+    /// A La Pipopipette game action is not valid (change `la-pipopipette`): the
+    /// board size or player count is out of bounds, the game is unknown or
+    /// finished, or the move is out of turn or illegal. The core never sends a
+    /// knowingly illegal move. The string says which.
+    #[error("invalid game action: {0}")]
+    InvalidGame(&'static str),
 }
 
 struct Running {
@@ -428,6 +435,8 @@ impl Client {
                 server_knows_named_groups: std::sync::atomic::AtomicBool::new(false),
                 server_knows_presence: std::sync::atomic::AtomicBool::new(false),
                 max_video_blob_bytes: std::sync::atomic::AtomicU64::new(0),
+                max_game_box_rows: std::sync::atomic::AtomicU32::new(0),
+                max_game_box_cols: std::sync::atomic::AtomicU32::new(0),
                 media,
             }),
             stream: Some(stream),
@@ -1457,6 +1466,8 @@ impl Client {
         self.shared.server_knows_named_groups.store(false, Relaxed);
         self.shared.server_knows_presence.store(false, Relaxed);
         self.shared.max_video_blob_bytes.store(0, Relaxed);
+        self.shared.max_game_box_rows.store(0, Relaxed);
+        self.shared.max_game_box_cols.store(0, Relaxed);
         let store = Arc::clone(&self.shared.store);
         let key_store = Arc::clone(&self.shared.key_store);
         let media = self.shared.media.clone();
@@ -1632,7 +1643,10 @@ impl Client {
                 ),
                 // A body this core cannot decode has no kind to carry.
                 Decoded::Unsupported => (String::new(), ReplyOriginalKind::Text, 0, Vec::new()),
-                Decoded::Profile(_) | Decoded::GroupSettings { .. } | Decoded::Delete(_) => {
+                Decoded::Profile(_)
+                | Decoded::GroupSettings { .. }
+                | Decoded::Delete(_)
+                | Decoded::GameEvent(_) => {
                     return Err(ClientError::NoSuchMessage);
                 }
             };
@@ -2775,6 +2789,32 @@ impl Client {
         }
     }
 
+    /// The largest box-grid side a game may use as `(rows, cols)`: what the server
+    /// last advertised in `ServerInfo.Limits`, or [`protocol::games::MAX_BOX_SIDE`]
+    /// on each axis the server has not advertised yet (la-pipopipette: Board-size
+    /// and player-count bounds).
+    pub fn max_game_box_sides(&self) -> (u32, u32) {
+        let advertised = |value: u32| {
+            if value == 0 {
+                protocol::games::MAX_BOX_SIDE
+            } else {
+                value
+            }
+        };
+        (
+            advertised(
+                self.shared
+                    .max_game_box_rows
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            ),
+            advertised(
+                self.shared
+                    .max_game_box_cols
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            ),
+        )
+    }
+
     /// Sends a normalized video to the main group: [`Client::send_video_in`].
     #[allow(clippy::too_many_arguments)]
     pub async fn send_video(
@@ -3447,6 +3487,182 @@ impl Client {
             return Err(ClientError::NoGroup);
         }
         self.queue_content(crate::store::MAIN_CHAT, content)
+    }
+
+    /// Starts a La Pipopipette game in `chat` on a `box_rows`×`box_cols` board
+    /// (change `la-pipopipette`). `invitees` are the other named players in turn
+    /// order; this device's user is the starter and goes first. `open_seats` are
+    /// seats any conversation member may claim. The board size and the total
+    /// player count (starter + invitees + seats) are validated against
+    /// `protocol::games`; a start out of bounds is refused. Playable in a DM, a
+    /// named group or the lobby alike. Returns the new 16-byte game id.
+    /// (la-pipopipette: Starting a game; Board-size and player-count bounds.)
+    pub fn start_game(
+        &self,
+        chat: ChatId,
+        box_rows: u32,
+        box_cols: u32,
+        invitees: &[UserId],
+        open_seats: u32,
+        move_timeout_ms: u32,
+    ) -> Result<[u8; 16], ClientError> {
+        use crate::games::content::{DecodedGameEvent, GameAction};
+        let me = self.user_id()?.ok_or(ClientError::NotRegistered)?;
+        if !protocol::games::box_grid_in_bounds(box_rows, box_cols) {
+            return Err(ClientError::InvalidGame("board size out of bounds"));
+        }
+        // la-pipopipette: keep each side within the server-advertised maximum,
+        // falling back to the hard ceiling when the server advertised none.
+        let (max_rows, max_cols) = self.max_game_box_sides();
+        if box_rows > max_rows || box_cols > max_cols {
+            return Err(ClientError::InvalidGame(
+                "board exceeds the server's advertised maximum",
+            ));
+        }
+        let mut players = vec![me];
+        for user in invitees {
+            if !players.contains(user) {
+                players.push(user.clone());
+            }
+        }
+        let named = u32::try_from(players.len()).unwrap_or(u32::MAX);
+        let total = named.saturating_add(open_seats);
+        if !protocol::games::player_count_in_bounds(total) {
+            return Err(ClientError::InvalidGame("player count out of bounds"));
+        }
+        let mut game_id = [0u8; 16];
+        getrandom::fill(&mut game_id)
+            .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
+        let event = DecodedGameEvent {
+            game_id,
+            action: GameAction::Start {
+                box_rows,
+                box_cols,
+                players,
+                open_seats,
+                move_timeout_ms,
+            },
+        };
+        let content = crate::messaging::encode_game(&event, self.now()).map_err(too_long)?;
+        self.queue_content(chat.0, &content)?;
+        Ok(game_id)
+    }
+
+    /// Joins the game `game_id` in `chat`: confirms a named invitation, or claims
+    /// an open seat first-come (la-pipopipette: Joining and activation).
+    pub fn join_game(&self, chat: ChatId, game_id: [u8; 16]) -> Result<(), ClientError> {
+        self.send_game_action(chat, game_id, crate::games::content::GameAction::Join)
+    }
+
+    /// Begins the game `game_id` in `chat` early (la-pipopipette: Joining and
+    /// activation). Only the starter may, and only once at least two players have
+    /// joined; it closes the remaining invites and open seats. Validated locally
+    /// first so a disallowed begin is refused rather than sent and dropped.
+    pub fn begin_game(&self, chat: ChatId, game_id: [u8; 16]) -> Result<(), ClientError> {
+        let me = self.user_id()?.ok_or(ClientError::NotRegistered)?;
+        let game = self
+            .shared
+            .store
+            .game(chat.0, &game_id)?
+            .ok_or(ClientError::InvalidGame("no such game"))?;
+        if !game.can_begin(&me) {
+            return Err(ClientError::InvalidGame("cannot begin the game yet"));
+        }
+        self.send_game_action(chat, game_id, crate::games::content::GameAction::Begin)
+    }
+
+    /// Reports that the on-turn player's move clock has expired for game
+    /// `game_id` in `chat` (la-pipopipette: Optional per-move clock). Sent by a
+    /// player once the deadline has passed by server accept times; every client
+    /// re-validates it, so a premature report is harmless.
+    pub fn claim_timeout(&self, chat: ChatId, game_id: [u8; 16]) -> Result<(), ClientError> {
+        self.send_game_action(chat, game_id, crate::games::content::GameAction::Timeout)
+    }
+
+    /// Resigns the game `game_id` in `chat` (la-pipopipette: Resigning). Before a
+    /// game is active this cancels it if the starter resigns.
+    pub fn resign_game(&self, chat: ChatId, game_id: [u8; 16]) -> Result<(), ClientError> {
+        self.send_game_action(chat, game_id, crate::games::content::GameAction::Resign)
+    }
+
+    fn send_game_action(
+        &self,
+        chat: ChatId,
+        game_id: [u8; 16],
+        action: crate::games::content::GameAction,
+    ) -> Result<(), ClientError> {
+        let event = crate::games::content::DecodedGameEvent { game_id, action };
+        let content = crate::messaging::encode_game(&event, self.now()).map_err(too_long)?;
+        self.queue_content(chat.0, &content)?;
+        Ok(())
+    }
+
+    /// Plays one edge in the game `game_id` in `chat` (la-pipopipette: Making a
+    /// move and capturing boxes). Enforces turn and legality on this device and
+    /// refuses a knowingly illegal move; the sent move carries the full board
+    /// snapshot after it so a late or re-added device can rebuild from it alone.
+    pub fn play_move(
+        &self,
+        chat: ChatId,
+        game_id: [u8; 16],
+        edge: crate::games::Edge,
+    ) -> Result<(), ClientError> {
+        use crate::games::content::{DecodedGameEvent, GameAction};
+        use crate::games::engine::{Event, EventKind};
+        let me = self.user_id()?.ok_or(ClientError::NotRegistered)?;
+        let mut game = self
+            .shared
+            .store
+            .game(chat.0, &game_id)?
+            .ok_or(ClientError::InvalidGame("no such game"))?;
+        if !game.is_active() || game.is_finished() {
+            return Err(ClientError::InvalidGame("game is not in progress"));
+        }
+        if game.player_on_turn().as_ref() != Some(&me) {
+            return Err(ClientError::InvalidGame("not your turn"));
+        }
+        let move_number = game.next_move_number();
+        let applied = game.apply(&Event {
+            actor: me,
+            kind: EventKind::Move { move_number, edge },
+            accepted_at_ms: crate::clock::unix_millis(self.now()),
+        });
+        if !applied {
+            return Err(ClientError::InvalidGame("illegal move"));
+        }
+        let event = DecodedGameEvent {
+            game_id,
+            action: GameAction::Move {
+                move_number,
+                edge,
+                snapshot: Some(game.view()),
+            },
+        };
+        let content = crate::messaging::encode_game(&event, self.now()).map_err(too_long)?;
+        self.queue_content(chat.0, &content)?;
+        Ok(())
+    }
+
+    /// The current state of game `game_id` in `chat`, or `None` when no such game
+    /// is known (la-pipopipette). A viewer who is not a player gets a read-only
+    /// view (`you_are_player` false), so the UI offers no move control.
+    pub fn game_state(
+        &self,
+        chat: ChatId,
+        game_id: [u8; 16],
+    ) -> Result<Option<crate::games::GameView>, ClientError> {
+        let me = self.user_id()?.ok_or(ClientError::NotRegistered)?;
+        Ok(self
+            .shared
+            .store
+            .game(chat.0, &game_id)?
+            .map(|game| crate::games::GameView::from_game(game_id, &game, &me)))
+    }
+
+    /// The game ids in `chat`, oldest first, so the chat view can list every
+    /// game card (la-pipopipette: a finished game stays in history as a card).
+    pub fn games_in_chat(&self, chat: ChatId) -> Result<Vec<[u8; 16]>, ClientError> {
+        Ok(self.shared.store.games_in_chat(chat.0)?)
     }
 
     /// Stores an own message in chat `chat` as sending and wakes the engine.

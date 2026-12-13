@@ -84,6 +84,12 @@ mod own_devices_sync;
 mod pet_health;
 #[path = "client/pet_sprites.rs"]
 mod pet_sprites;
+#[path = "client/pipopipette.rs"]
+mod pipopipette;
+#[path = "client/pipopipette_engine.rs"]
+mod pipopipette_engine;
+#[path = "client/pipopipette_store.rs"]
+mod pipopipette_store;
 #[path = "client/presence.rs"]
 mod presence;
 #[path = "client/reinvite.rs"]

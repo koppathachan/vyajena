@@ -11,11 +11,11 @@ use client::{
 use crate::api::error::{CoreError, CoreErrorKind};
 use crate::api::types::{
     AdminEventNotification, AdminEventType, AudioView, ChallengeResult, ChatBody, ChatKindInfo,
-    ChatMessage, ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent, ImageView,
-    InviteInfo, MediaStatus, MemberDevice, MentionSpan, MentionTarget,
-    NotificationConversationKind, NotificationSummaryView, PaperInvite, PresenceStatus,
-    ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo, ReportView, SendState, UserRef,
-    VerifiedStatus, VideoView,
+    ChatMessage, ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent, GameBoxView,
+    GameEdgeView, GameOrientation, GameOutcomeView, GameScoreView, GameView, ImageView, InviteInfo,
+    MediaStatus, MemberDevice, MentionSpan, MentionTarget, NotificationConversationKind,
+    NotificationSummaryView, PaperInvite, PresenceStatus, ReaddAnswer, ReplyKind, ReplyQuote,
+    ReportKindInfo, ReportView, SendState, UserRef, VerifiedStatus, VideoView,
 };
 
 pub(crate) fn user(user: &UserId) -> UserRef {
@@ -27,6 +27,80 @@ pub(crate) fn user(user: &UserId) -> UserRef {
 
 pub(crate) fn user_id(user: &UserRef) -> UserId {
     UserId::new(user.username.clone(), user.server_id.clone())
+}
+
+/// la-pipopipette: the core game view to the bridge view (change
+/// `la-pipopipette`).
+pub(crate) fn game_view(view: client::games::GameView) -> GameView {
+    GameView {
+        game_id: view.game_id.to_vec(),
+        box_rows: view.box_rows,
+        box_cols: view.box_cols,
+        players: view.players.iter().map(user).collect(),
+        drawn: view.drawn.iter().map(game_edge).collect(),
+        boxes: view
+            .boxes
+            .iter()
+            .map(|(row, col, owner)| GameBoxView {
+                row: *row,
+                col: *col,
+                owner: user(owner),
+            })
+            .collect(),
+        resigned: view.resigned.iter().map(user).collect(),
+        scores: view
+            .scores
+            .iter()
+            .map(|score| GameScoreView {
+                user: user(&score.user),
+                boxes: score.boxes,
+            })
+            .collect(),
+        player_on_turn: view.player_on_turn.as_ref().map(user),
+        you_are_player: view.you_are_player,
+        your_turn: view.your_turn,
+        waiting: view.waiting,
+        you_can_join: view.you_can_join,
+        you_can_begin: view.you_can_begin,
+        starter: view.starter.as_ref().map(user),
+        joined: view.joined,
+        open_seats: view.open_seats,
+        move_timeout_ms: view.move_timeout_ms,
+        turn_deadline_ms: view.turn_deadline_ms,
+        active: view.active,
+        finished: view.finished,
+        outcome: view.outcome.map(game_outcome),
+        legal_moves: view.legal_moves.iter().map(game_edge).collect(),
+    }
+}
+
+fn game_edge(edge: &client::games::Edge) -> GameEdgeView {
+    GameEdgeView {
+        orientation: match edge.orientation {
+            client::games::Orientation::Horizontal => GameOrientation::Horizontal,
+            client::games::Orientation::Vertical => GameOrientation::Vertical,
+        },
+        row: edge.row,
+        col: edge.col,
+    }
+}
+
+fn game_outcome(outcome: client::games::GameOutcome) -> GameOutcomeView {
+    match outcome {
+        client::games::GameOutcome::Winner(user_id) => GameOutcomeView::Winner {
+            user: user(&user_id),
+        },
+        client::games::GameOutcome::Tie(users) => GameOutcomeView::Tie {
+            users: users.iter().map(user).collect(),
+        },
+        client::games::GameOutcome::NoContest => GameOutcomeView::NoContest,
+    }
+}
+
+/// The 16-byte game id from the bytes the app passes, or an error.
+pub(crate) fn game_id(bytes: &[u8]) -> Result<[u8; 16], CoreError> {
+    <[u8; 16]>::try_from(bytes)
+        .map_err(|_| error(ClientError::InvalidGame("game id must be 16 bytes")))
 }
 
 /// A parsed report to the bridge view (moderation: The admin sees reports).
@@ -217,6 +291,9 @@ pub(crate) fn message(message: Message) -> ChatMessage {
                 }
             }
             MessageBody::Deleted { by_admin } => ChatBody::Deleted { by_admin },
+            MessageBody::Game { game_id } => ChatBody::Game {
+                game_id: game_id.to_vec(),
+            },
             _ => ChatBody::Unsupported,
         },
         sent_at_ms: message.sent_at.map(millis),
@@ -368,6 +445,10 @@ pub(crate) fn event(event: Event) -> CoreEvent {
             chat_id: chat.0,
         },
         Event::ChatsChanged => CoreEvent::ChatsChanged,
+        Event::GameChanged { chat, game_id } => CoreEvent::GameChanged {
+            chat_id: chat.0,
+            game_id: game_id.to_vec(),
+        },
         Event::MutePrefsChanged => CoreEvent::MutePrefsChanged,
         Event::RemovedForInactivity { missed_since } => CoreEvent::RemovedForInactivity {
             missed_since_ms: millis(missed_since),

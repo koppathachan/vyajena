@@ -162,6 +162,14 @@ pub(crate) struct Shared {
     /// falls back to [`protocol::video::DEFAULT_MAX_VIDEO_BYTES`]. The core
     /// refuses a video whose encrypted blob would exceed it.
     pub(crate) max_video_blob_bytes: std::sync::atomic::AtomicU64,
+    /// The largest box-grid side the server last advertised in
+    /// `ServerInfo.Limits.max_game_box_rows` / `_cols` (la-pipopipette:
+    /// Config-driven limit). Refreshed on every connect; 0 until the first one,
+    /// when a game start falls back to [`protocol::games::MAX_BOX_SIDE`].
+    pub(crate) max_game_box_rows: std::sync::atomic::AtomicU32,
+    /// The advertised maximum box-grid side on the horizontal axis; see
+    /// [`Shared::max_game_box_rows`].
+    pub(crate) max_game_box_cols: std::sync::atomic::AtomicU32,
     /// The decrypted images this device keeps (client-runtime: Image download
     /// and cache).
     pub(crate) media: crate::media::MediaCache,
@@ -890,6 +898,17 @@ impl Engine {
         // the protocol default.
         self.shared.max_video_blob_bytes.store(
             info.limits.as_ref().map_or(0, |l| l.max_video_blob_bytes),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        // la-pipopipette: Config-driven limit. Remember the advertised board max so
+        // a game start can bound its board without a round trip. An older server
+        // leaves it unset (0); the core then uses the hard ceiling.
+        self.shared.max_game_box_rows.store(
+            info.limits.as_ref().map_or(0, |l| l.max_game_box_rows),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        self.shared.max_game_box_cols.store(
+            info.limits.as_ref().map_or(0, |l| l.max_game_box_cols),
             std::sync::atomic::Ordering::Relaxed,
         );
         // wire-transport: Session resume. A token kept from the last connection

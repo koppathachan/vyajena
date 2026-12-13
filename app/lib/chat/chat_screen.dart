@@ -32,7 +32,9 @@ import 'composer.dart';
 import 'forward_picker.dart';
 import 'group_menu.dart';
 import 'mentions.dart';
+import 'game_card.dart';
 import 'message_tile.dart';
+import 'new_game_dialog.dart';
 import 'notice_tile.dart';
 import 'picture_picker.dart';
 import 'report_tile.dart';
@@ -441,6 +443,48 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _sendSticker(Cutout cutout) => _model.sendSticker(cutout);
 
+  /// la-pipopipette: the "new game" entry point. Opens the setup dialog, then
+  /// starts the game through the core in this conversation (a DM, named group or
+  /// the lobby). Owned here so the composer stays free of game UI.
+  Future<void> _startGame() async {
+    final me = widget.core.user.value;
+    final peer = _model.peer;
+    final candidates = peer != null
+        ? [peer]
+        : [
+            for (final user in _model.memberUsers)
+              if (me == null ||
+                  user.username != me.username ||
+                  user.serverId != me.serverId)
+                user,
+          ];
+    final boardMax = await widget.core.gameBoardMax();
+    if (!mounted) return;
+    final choice = await showNewGameDialog(
+      context,
+      candidates: candidates,
+      names: _model.names,
+      isDm: peer != null,
+      isLobby: _model.isMain,
+      maxBoxRows: boardMax.boxRows,
+      maxBoxCols: boardMax.boxCols,
+    );
+    if (choice == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.core.startGame(
+        _model.chatId,
+        choice.boxRows,
+        choice.boxCols,
+        choice.invitees,
+        choice.openSeats,
+        choice.moveTimeoutMs,
+      );
+    } catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+    }
+  }
+
   Future<void> _sendAudio(Uint8List wav, {int? replyTo}) async {
     await _model.sendAudio(wav, replyTo: replyTo);
     if (mounted) setState(() => _reply = null);
@@ -832,6 +876,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         body: Column(
           children: [
+            GamePinnedBar(core: widget.core, chatId: _model.chatId),
             Expanded(
               child: Stack(
                 children: [
@@ -1018,6 +1063,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 sendAudio: _sendAudio,
                 pickVideos: isDesktop ? null : _pickVideos,
                 sendVideo: _sendStagedVideo,
+                onStartGame: _startGame,
                 onRecordingStarted: () => _playback?.stop(),
                 choices: _choices,
                 reply: _reply,

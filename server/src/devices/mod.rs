@@ -95,6 +95,10 @@ impl Devices for DevicesService {
                     // video-messages: Config-driven limit. The one configured blob
                     // cap, so clients refuse a video whose encrypted blob exceeds it.
                     max_video_blob_bytes: self.state.config.limits.max_video_blob_bytes,
+                    // la-pipopipette: Config-driven limit. The largest board side a
+                    // starter may pick; the server never reads a game itself.
+                    max_game_box_rows: self.state.config.limits.max_game_box_rows,
+                    max_game_box_cols: self.state.config.limits.max_game_box_cols,
                 }),
                 external_sender: Some(pb::ExternalSender {
                     signature_public_key: self.state.keys.external_sender_public_key().to_vec(),
