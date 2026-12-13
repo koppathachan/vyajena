@@ -91,6 +91,82 @@ pub fn home_role(local_server_id: &str, creator_server_id: &str) -> HomeRole {
     }
 }
 
+/// What the forwarder does with a forwarded envelope at a given `server_seq`
+/// (see [`HomeSequenceCursor::admit`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForwardAdmit {
+    /// Newer than everything delivered: queue it for the forwarder's own
+    /// devices and advance the cursor.
+    Deliver,
+    /// Already delivered (a replay after the link reconnects); drop it silently.
+    Duplicate,
+}
+
+/// server-federation: A user talks only to their own server. The forwarder's
+/// in-order delivery high-water for one home server's forwarded stream. The home
+/// server owns `server_seq` (F1) and the forwarded frame carries it (D8); the
+/// home server forwards a shared group's envelopes in strictly increasing
+/// `server_seq`, and the forwarder releases each to its own devices once, in that
+/// order, dropping any it has already released (a replay after the link
+/// reconnects).
+///
+/// `server_seq` is not contiguous here: the home server's counter is global
+/// across all of its groups, so a forwarded group sees gaps that belong to the
+/// home server's other traffic. The forwarder therefore tracks only a high-water,
+/// never waits for a gap to fill, and reports [`HomeSequenceCursor::delivered_through`]
+/// back to the home server so it resumes forwarding from the right point after a
+/// reconnect.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HomeSequenceCursor {
+    delivered_through: Option<u64>,
+}
+
+impl HomeSequenceCursor {
+    /// A cursor that has delivered nothing yet.
+    pub fn new() -> Self {
+        Self {
+            delivered_through: None,
+        }
+    }
+
+    /// A cursor restored from durable state that has already delivered through
+    /// `last_delivered`, so the forwarder never re-delivers across a restart.
+    pub fn resuming_from(last_delivered: u64) -> Self {
+        Self {
+            delivered_through: Some(last_delivered),
+        }
+    }
+
+    /// The highest `server_seq` released for delivery so far, or `None` before
+    /// the first. This is the value the forwarder acknowledges to the home server.
+    pub fn delivered_through(&self) -> Option<u64> {
+        self.delivered_through
+    }
+
+    /// Classifies a forwarded envelope at `server_seq` and, on
+    /// [`ForwardAdmit::Deliver`], advances the cursor to it.
+    pub fn admit(&mut self, server_seq: u64) -> ForwardAdmit {
+        if self
+            .delivered_through
+            .is_some_and(|through| server_seq <= through)
+        {
+            ForwardAdmit::Duplicate
+        } else {
+            self.delivered_through = Some(server_seq);
+            ForwardAdmit::Deliver
+        }
+    }
+}
+
+/// server-federation: A forwarder sees only its own users' leaves. Whether a
+/// forwarder may learn about a group member, given the member's user `server_id`
+/// and the forwarder's own `server_id`. The home server holds the full roster and
+/// forwards an envelope naming only the forwarder's own devices as recipients; the
+/// home side's members stay invisible to the forwarder (D9).
+pub fn forwarder_sees_member(member_server_id: &str, forwarder_server_id: &str) -> bool {
+    member_server_id == forwarder_server_id
+}
+
 /// Why a federation link cannot be established, reported on the link's opening
 /// handshake.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

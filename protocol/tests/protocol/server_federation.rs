@@ -4,9 +4,9 @@
 //! (change `server-federation`).
 
 use protocol::server_federation::{
-    FederationLink, FederationLinkProblem, HomeRole, LinkError, TLS_SPKI_SHA256_LEN,
-    application_ciphertext_fits_link, handshake_envelope_fits_link, home_role, negotiate_link,
-    vouch_accepted,
+    FederationLink, FederationLinkProblem, ForwardAdmit, HomeRole, HomeSequenceCursor, LinkError,
+    TLS_SPKI_SHA256_LEN, application_ciphertext_fits_link, forwarder_sees_member,
+    handshake_envelope_fits_link, home_role, negotiate_link, vouch_accepted,
 };
 use protocol::wire_transport::{
     MAX_APPLICATION_CIPHERTEXT_BYTES, MAX_HANDSHAKE_ENVELOPE_BYTES, SUPPORTED_PROTOCOL_VERSIONS,
@@ -74,6 +74,41 @@ fn exactly_one_side_is_home_no_split_brain() {
         assert_ne!(a, b, "exactly one of the two servers is the home server");
         assert!(a == HomeRole::Home || b == HomeRole::Home);
     }
+}
+
+// spec: server-federation/a-user-talks-only-to-their-own-server
+#[test]
+fn the_forwarder_delivers_forwarded_envelopes_in_server_seq_order() {
+    let mut cursor = HomeSequenceCursor::new();
+    assert_eq!(cursor.delivered_through(), None);
+    // The home server's counter is global, so this group sees gaps (5, 9, 40):
+    // each is newer than the last, so each is delivered.
+    assert_eq!(cursor.admit(5), ForwardAdmit::Deliver);
+    assert_eq!(cursor.admit(9), ForwardAdmit::Deliver);
+    assert_eq!(cursor.admit(40), ForwardAdmit::Deliver);
+    assert_eq!(cursor.delivered_through(), Some(40));
+}
+
+// spec: server-federation/a-user-talks-only-to-their-own-server
+#[test]
+fn the_forwarder_drops_a_replayed_forwarded_envelope() {
+    // After a reconnect the home server may re-forward from the last ack: the
+    // forwarder delivers each server_seq exactly once.
+    let mut cursor = HomeSequenceCursor::resuming_from(40);
+    assert_eq!(cursor.admit(9), ForwardAdmit::Duplicate);
+    assert_eq!(cursor.admit(40), ForwardAdmit::Duplicate);
+    assert_eq!(cursor.admit(41), ForwardAdmit::Deliver);
+    assert_eq!(cursor.delivered_through(), Some(41));
+}
+
+// spec: server-federation/a-forwarder-sees-only-its-own-users-leaves
+#[test]
+fn a_forwarder_learns_only_its_own_users_members() {
+    // "game" forwards for a group homed on "chat": it sees its own @game members,
+    // never the home side's @chat roster.
+    assert!(forwarder_sees_member("game", "game"));
+    assert!(!forwarder_sees_member("chat", "game"));
+    assert!(!forwarder_sees_member("third", "game"));
 }
 
 // spec: server-federation/link-protocol-version-negotiation
