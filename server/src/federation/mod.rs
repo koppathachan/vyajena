@@ -16,6 +16,7 @@
 pub mod cursors;
 pub mod dial;
 pub mod forward;
+pub mod homes;
 pub mod identities;
 pub mod members;
 pub mod registry;

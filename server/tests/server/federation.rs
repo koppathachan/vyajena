@@ -849,6 +849,86 @@ async fn a_forwarded_welcome_is_delivered_as_a_welcome_to_the_added_device() {
     );
 }
 
+// spec: server-federation/a-user-talks-only-to-their-own-server
+#[tokio::test]
+async fn the_forwarder_records_and_reads_a_groups_home() {
+    let w = world().await;
+    let home = w
+        .server
+        .state
+        .store
+        .call(move |conn| {
+            server::federation::homes::record_home(conn, FED_NAMED, "chat")?;
+            server::federation::homes::home_of(conn, FED_NAMED)
+        })
+        .await
+        .check("record + read home");
+    assert_eq!(
+        home.as_deref(),
+        Some("chat"),
+        "the recorded home is read back"
+    );
+    let none = w
+        .server
+        .state
+        .store
+        .call(move |conn| server::federation::homes::home_of(conn, b"no-such-group-id"))
+        .await
+        .check("home of an unknown group");
+    assert_eq!(none, None, "a group with no row is homed locally");
+}
+
+// spec: server-federation/a-user-talks-only-to-their-own-server
+#[tokio::test]
+async fn the_forwarder_relays_a_members_send_to_the_home_over_the_link() {
+    let mut w = world().await;
+    // Stand in for the home "chat"'s link.
+    let (home_tx, mut home_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
+    w.server
+        .state
+        .federation_links
+        .register("chat".to_owned(), home_tx);
+
+    // A local member's outgoing envelope for a group this server does not home.
+    let envelope = server::pb::Envelope {
+        msg_id: vec![3u8; 16],
+        group_id: FED_NAMED.to_vec(),
+        epoch: 2,
+        kind: server::pb::envelope::Kind::Application as i32,
+        ciphertext: w.admin.message(b"to the home"),
+        sender: Some(server::pb::DeviceRef {
+            user_id: Some(server::pb::UserId {
+                username: w.admin.username.clone(),
+                server_id: "game".to_owned(),
+            }),
+            device_id: w.admin.device_id.to_vec(),
+        }),
+        ..Default::default()
+    };
+    let frame = server::federation::forward::to_home_frame(FED_NAMED, envelope);
+    server::federation::forward::dispatch_to_home(&w.server.state, "chat", frame);
+
+    let link = home_rx
+        .recv()
+        .await
+        .expect("a ForwardToHome reaches the home link");
+    let Some(server::pb::link_frame::Frame::ForwardToHome(relayed)) = link.frame else {
+        panic!("expected a ForwardToHome");
+    };
+    assert_eq!(relayed.group_id, FED_NAMED);
+    let envelope = relayed.envelope.expect("the member's envelope");
+    assert_eq!(
+        envelope
+            .sender
+            .expect("sender")
+            .user_id
+            .expect("user id")
+            .server_id,
+        "game",
+        "the member's own sender rides to the home for ordering"
+    );
+}
+
 // spec: server-federation/cross-server-identity-vouching-with-tofu
 #[tokio::test]
 async fn a_peer_reporting_our_own_server_id_is_refused() {

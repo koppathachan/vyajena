@@ -118,6 +118,31 @@ pub fn dispatch_from_home(state: &State, frames: Vec<pb::ForwardFromHome>) {
     }
 }
 
+/// Builds the `ForwardToHome` a forwarder relays for one of its own members'
+/// outgoing envelopes in a peer-homed group. The envelope keeps the member's own
+/// `sender`; the home assigns `server_seq` and `accepted_at` and trusts `sender`
+/// only as a `@forwarder` device the forwarder vouches for (D3/D5).
+pub fn to_home_frame(group_id: &[u8], envelope: pb::Envelope) -> pb::ForwardToHome {
+    pb::ForwardToHome {
+        group_id: group_id.to_vec(),
+        envelope: Some(envelope),
+    }
+}
+
+/// Relays a `ForwardToHome` to the group's home over its link, if one is up. As
+/// with [`dispatch_from_home`], a home whose link is down misses the frame and
+/// the forwarder's resend makes it eventually complete; non-blocking.
+pub fn dispatch_to_home(state: &State, home_server_id: &str, frame: pb::ForwardToHome) {
+    if let Some(sender) = state.federation_links.sender(home_server_id) {
+        let link_frame = pb::LinkFrame {
+            frame: Some(pb::link_frame::Frame::ForwardToHome(frame)),
+        };
+        if sender.try_send(link_frame).is_err() {
+            tracing::debug!(home_server_id = %home_server_id, "federation link busy or down; forward-to-home dropped, will resend");
+        }
+    }
+}
+
 /// Handles an inbound `ForwardFromHome` on the forwarder: runs
 /// [`receive_from_home`] in a transaction, then wakes the queued devices.
 pub async fn on_forward_from_home(state: &State, frame: pb::ForwardFromHome) {
