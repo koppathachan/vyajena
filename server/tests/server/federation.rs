@@ -320,6 +320,61 @@ async fn no_common_version_closes_the_link() {
     assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
 }
 
+// spec: server-federation/cross-server-members-are-represented-without-re-keying-local-identity
+#[tokio::test]
+async fn remote_members_are_recorded_and_rebuilt_without_a_local_devices_row() {
+    use server::federation::members::{self, RemoteMember};
+    use server::store::records::device_id_from;
+
+    let server = TestServer::start().await;
+    let (first, after_rebuild) = server
+        .state
+        .store
+        .call(move |conn| {
+            // A shared group the home server hosts; its @peer members have no
+            // local `devices` row, so they cannot go in `mls_members`.
+            let group_id = b"fed-shared-group".to_vec();
+            conn.execute(
+                "INSERT INTO mls_groups (group_id, kind, epoch, pi_sender_index, created_at)
+                 VALUES (?1, 'named', 0, 0, 0)",
+                (group_id.as_slice(),),
+            )?;
+            let members = vec![
+                RemoteMember {
+                    leaf_index: 3,
+                    device_id: device_id_from(&[0x11u8; 16]).expect("device id"),
+                    username: "bob".into(),
+                    server_id: "game".into(),
+                },
+                RemoteMember {
+                    leaf_index: 5,
+                    device_id: device_id_from(&[0x22u8; 16]).expect("device id"),
+                    username: "carol".into(),
+                    server_id: "game".into(),
+                },
+            ];
+            members::replace(conn, &group_id, &members)?;
+            let first = members::of_group(conn, &group_id)?;
+            // A commit rebuilds the set from the tree: replace, never append.
+            members::replace(conn, &group_id, &members[..1])?;
+            let after_rebuild = members::of_group(conn, &group_id)?;
+            Ok((first, after_rebuild))
+        })
+        .await
+        .check("remote members round trip");
+
+    assert_eq!(first.len(), 2, "both @peer members recorded");
+    assert_eq!(first[0].leaf_index, 3);
+    assert_eq!(first[0].username, "bob");
+    assert_eq!(
+        first[0].server_id, "game",
+        "a @peer member carries its own server_id"
+    );
+    assert_eq!(first[1].username, "carol");
+    assert_eq!(after_rebuild.len(), 1, "a rebuild replaces the set");
+    assert_eq!(after_rebuild[0].username, "bob");
+}
+
 // spec: server-federation/cross-server-identity-vouching-with-tofu
 #[tokio::test]
 async fn a_peer_reporting_our_own_server_id_is_refused() {

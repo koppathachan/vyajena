@@ -15,6 +15,7 @@
 
 pub mod dial;
 pub mod identities;
+pub mod members;
 
 use protocol::server_federation::{LinkError, negotiate_link};
 use protocol::wire_transport::SUPPORTED_PROTOCOL_VERSIONS;
