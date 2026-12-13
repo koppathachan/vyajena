@@ -567,9 +567,11 @@ class MessageTile extends StatelessWidget {
     // quotes, labels and media controls read on yellow, purple or card.
     final theme = Theme.of(context);
     final arcade = context.arcade;
-    final onBubble = message.ownUser
-        ? arcade.onBubbleMine
-        : arcade.onBubbleTheirs;
+    // A game renders as a neutral (received) bubble for everyone, so its text and
+    // accent must use the received colours too — keying these off ownUser would
+    // paint own-message text over the wrong fill and wash the card out.
+    final bubbleOwn = message.ownUser && message.body is! ChatBody_Game;
+    final onBubble = bubbleOwn ? arcade.onBubbleMine : arcade.onBubbleTheirs;
     final scheme = theme.colorScheme;
     return Theme(
       data: theme.copyWith(
@@ -581,7 +583,7 @@ class MessageTile extends StatelessWidget {
         colorScheme: scheme.copyWith(
           onSurface: onBubble,
           onSurfaceVariant: onBubble.withValues(alpha: 0.8),
-          primary: message.ownUser ? onBubble : scheme.primary,
+          primary: bubbleOwn ? onBubble : scheme.primary,
           surfaceContainerHighest: onBubble.withValues(alpha: 0.12),
         ),
       ),
