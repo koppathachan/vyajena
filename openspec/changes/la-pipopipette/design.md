@@ -225,17 +225,17 @@ generic over `box_cols` (width) and `box_rows` (height); nothing assumes a singl
 `N`. The minimum is 2 boxes per side. The Flutter board widget **pans and zooms**
 so a large board is navigable on a small screen — screen size is a usability
 factor, not the hard cap; the hard cap is the per-side maximum in
-`protocol::games` (OD6, max still being confirmed). This keeps the board model and
+`protocol::games` (OD6, 2..=16 boxes per side). This keeps the board model and
 the on-screen rendering decoupled.
 
 ## Decisions — owner review 2026-12-13
 
-These were the policy calls (CLAUDE.md §5). All are owner-decided as of 2026-12-13
-**except OD6 (board/player bounds), which the owner has not yet answered** — it
-stays provisional at the recommended values and that one requirement is not final.
-OD2, OD3 and OD9 use the broader model described above; OD2 (allow the lobby) was
-re-confirmed by the owner directly against a conflicting relay. OD3 and OD4 were
-refined in the review (seat model + early start; an optional per-move clock).
+These were the policy calls (CLAUDE.md §5). **All eight are owner-decided as of
+2026-12-13; nothing is provisional.** OD2, OD3 and OD9 use the broader model
+described above; OD2 (allow the lobby) was re-confirmed by the owner directly
+against a conflicting relay. OD3 and OD4 were refined in the review (seat model +
+early start; an optional per-move clock), and OD6 was finalized as rectangular
+boards up to 16×16 (below).
 
 The exploration recommended a narrower v1 (2-player-in-a-DM, one fixed 5×5 board —
 its O2/O6). The **owner has already decided the broader scope** (2+ players, DMs
@@ -282,14 +282,19 @@ D1b above; its O3 (silent) as D6/OD8.
   Remove of a player, or a DM close all drop that player from their games
   (client-derived for the last two — no extra message); a game ends when fewer
   than two active players remain.*
-- **OD6 — Board and player bounds. PARTLY OPEN.** DECIDED (owner, 2026-12-13): the
-  board is **rectangular** — box columns (width) and box rows (height) are chosen
-  independently, not square-only — with a **minimum of 2 boxes per side**, and the
-  board view **pans and zooms** so screen size is not the hard cap (D10). Players
-  `2..=8` (also the lobby seat cap, OD2). **STILL OPEN:** the **maximum boxes per
-  side** — provisional at **12** (owner confirming; `MAX_BOX_ROWS = MAX_BOX_COLS =
-  12` provisionally). That one value is **not final** until the owner confirms it;
-  everything else in OD6 is decided.
+- **OD6 — Board and player bounds. DECIDED (owner, 2026-12-13).** The board is
+  **rectangular** and **the game starter chooses its width and height at creation**
+  (carried on `GameStart` as `box_cols` and `box_rows`, alongside OD3's seats and
+  OD4's optional clock) — the two sides are chosen **independently** and there is
+  **no default size**. Each side is at least **2** and at most **16** boxes
+  (`MIN_BOX_ROWS = MIN_BOX_COLS = 2`, `MAX_BOX_ROWS = MAX_BOX_COLS = 16`; 16 is the
+  cap, not a fixed size — so anything from 2×2 up to 16×16 = 256 boxes). Players
+  `2..=8` (also the lobby seat cap, OD2). The board view **pans and zooms** so
+  screen size is not the hard cap (D10). A near-maximum board (approaching 16×16) is
+  a **very long, multi-sitting asynchronous game** — hundreds of moves over days —
+  which is acceptable precisely because the event log is durable and every move
+  snapshot lets any device resume (D1b); the game simply persists as a chat card
+  until finished or abandoned.
 - **OD7 — Finished-game display.** *Rec: a finished game stays in the chat history
   as a card showing the final board, each player's box count and the winner (or a
   tie); it replays on a new device like any message.*

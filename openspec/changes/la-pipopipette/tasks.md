@@ -20,9 +20,9 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
   change. `buf lint` clean.
 - [ ] 1.3 Add a `protocol::games` module with `GAME_ID_LEN`, per-side rectangular
   bounds `MIN_BOX_ROWS`/`MIN_BOX_COLS` (= 2) and `MAX_BOX_ROWS`/`MAX_BOX_COLS`
-  (provisional 12 — OD6 max not yet owner-confirmed; keep as named constants so the
-  value is a one-line change) and `MAX_PLAYERS` (8), with a test asserting the
-  bounds (`protocol/tests/`).
+  (= 16) and `MAX_PLAYERS` (= 8), with a test asserting the bounds
+  (`protocol/tests/`). The starter picks width and height within these at creation;
+  there is no default size.
 
 ## 2. The engine (pure, deterministic)
 
