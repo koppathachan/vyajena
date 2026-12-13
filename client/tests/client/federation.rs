@@ -2,7 +2,10 @@
 //! through the client harness end to end (task 6.1). The home `chat` dials the
 //! peer `game`'s relay with mutual TLS; both pin the other's SPKI.
 
+use crate::support::Check;
+use crate::support::device::{self, member};
 use crate::support::server::TestServer;
+use client::UserId;
 
 // spec: server-federation/one-bidirectional-link-reusing-existing-relays
 #[tokio::test]
@@ -17,4 +20,54 @@ async fn two_servers_establish_a_federation_link() {
         peer.state.federation_links.is_linked("chat"),
         "the peer has a link to the home"
     );
+}
+
+// spec: server-federation/cross-server-identity-vouching-with-tofu
+// spec: server-federation/one-home-server-owns-each-shared-group-f1
+#[tokio::test(flavor = "multi_thread")]
+async fn the_home_admin_adds_a_peer_user_over_the_link_and_pins_its_identity() {
+    let (home, peer) = TestServer::start_federated_pair().await;
+
+    // bob@game is a real user on the peer, with key packages uploaded there.
+    let peer_admin = device::admin_with_group_on(&peer, "game").await;
+    let bob = device::member_of_group_on(&peer_admin, "bob", "game").await;
+    let bob_user = UserId::new("bob", "game");
+
+    // The home's admin creates a named group and adds bob@game to it. The add
+    // drives the cross-server JOIN: the home relays a KeyPackage fetch to the
+    // peer over the link, the peer returns bob's key package and vouches his
+    // identity, and the admin's client pins it on first sight (TOFU).
+    let home_admin = device::admin_with_group(&home).await;
+    let chat = home_admin
+        .client
+        .create_named_group(Some("Cross"), &[])
+        .await
+        .check("create the group");
+    home_admin
+        .client
+        .add_to_group(chat, &bob_user)
+        .await
+        .check("add bob@game over the link");
+
+    // The admin's group now lists bob@game's device next to its own.
+    let mut wanted = vec![member(&home_admin), member(&bob)];
+    wanted.sort();
+    home_admin
+        .wait_until("bob@game in the group", |c| {
+            c.group_members(chat).is_ok_and(|m| m == wanted)
+        })
+        .await;
+
+    // The home pinned bob@game's vouched identity key (server-side TOFU, D5).
+    let vouched: i64 = home
+        .query(|db| {
+            db.query_row(
+                "SELECT count(*) FROM federation_identities
+                 WHERE username = 'bob' AND server_id = 'game'",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .await;
+    assert_eq!(vouched, 1, "the home pinned bob@game's vouched identity");
 }
