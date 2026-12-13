@@ -14,6 +14,7 @@
 //! establishes and authenticates the link.
 
 pub mod dial;
+pub mod identities;
 
 use protocol::server_federation::{LinkError, negotiate_link};
 use protocol::wire_transport::SUPPORTED_PROTOCOL_VERSIONS;

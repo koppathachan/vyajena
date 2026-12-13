@@ -98,6 +98,62 @@ fn heartbeat() -> pb::LinkFrame {
     }
 }
 
+// spec: server-federation/cross-server-identity-vouching-with-tofu
+#[tokio::test]
+async fn a_vouched_peer_identity_is_pinned_on_first_sight_and_a_swap_is_refused() {
+    use server::federation::identities::{self, Vouched};
+    let server = TestServer::start().await;
+    let now = server.clock_now();
+    let key_a = vec![0xA1u8; 32];
+    let key_b = vec![0xB2u8; 32];
+
+    // First vouch for carol@game pins her key (TOFU).
+    let first = server
+        .state
+        .store
+        .call(move |conn| identities::vouch(conn, "carol", "game", &key_a, now))
+        .await
+        .check("first vouch");
+    assert_eq!(first, Vouched::Learned);
+
+    // The same key again is a no-op; a DIFFERENT key is refused and the pin kept.
+    let (again, swap, pinned) = {
+        let key_a = vec![0xA1u8; 32];
+        let key_b2 = key_b.clone();
+        server
+            .state
+            .store
+            .call(move |conn| {
+                let again = identities::vouch(conn, "carol", "game", &key_a, now)?;
+                let swap = identities::vouch(conn, "carol", "game", &key_b2, now)?;
+                let pinned = identities::identity(conn, "carol", "game")?;
+                Ok((again, swap, pinned))
+            })
+            .await
+            .check("re-vouch")
+    };
+    assert_eq!(again, Vouched::AlreadyPinned);
+    assert_eq!(
+        swap,
+        Vouched::Conflict,
+        "a compromised peer cannot swap a pin"
+    );
+    assert_eq!(
+        pinned.as_deref(),
+        Some(&[0xA1u8; 32][..]),
+        "the first key stays pinned"
+    );
+
+    // An unknown @peer user has no pinned identity.
+    let none = server
+        .state
+        .store
+        .call(move |conn| identities::identity(conn, "nobody", "game"))
+        .await
+        .check("unknown identity");
+    assert_eq!(none, None);
+}
+
 // spec: server-federation/one-bidirectional-link-reusing-existing-relays
 #[tokio::test]
 async fn the_server_dials_a_pinned_peer_and_negotiates() {
