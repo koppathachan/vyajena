@@ -851,6 +851,65 @@ async fn a_forwarded_welcome_is_delivered_as_a_welcome_to_the_added_device() {
     );
 }
 
+// spec: server-federation/cross-server-identity-vouching-with-tofu
+#[tokio::test]
+async fn the_forwarder_attributes_a_home_senders_forwarded_message() {
+    // The delivery direction with a REAL cross-server sender: a ForwardFromHome
+    // whose sender (carol@home1) has NO local `devices` row is queued to a local
+    // member and delivered with carol@home1 resolved — closing the same
+    // local-sender masking on the receive path, not just the send path.
+    let mut w = world().await;
+    create_fed_named(&mut w).await;
+    let msg_id = vec![8u8; 16];
+    let carol_device = vec![0x5au8; 16];
+    let frame = server::pb::ForwardFromHome {
+        home_server_id: "home1".to_owned(),
+        group_id: FED_NAMED.to_vec(),
+        envelope: Some(server::pb::Envelope {
+            msg_id: msg_id.clone(),
+            group_id: FED_NAMED.to_vec(),
+            epoch: 0,
+            kind: server::pb::envelope::Kind::Application as i32,
+            ciphertext: b"opaque-from-home1".to_vec(),
+            server_seq: 50,
+            sender: Some(server::pb::DeviceRef {
+                user_id: Some(server::pb::UserId {
+                    username: "carol".to_owned(),
+                    server_id: "home1".to_owned(),
+                }),
+                device_id: carol_device.clone(),
+            }),
+            ..Default::default()
+        }),
+        recipients: vec![server::pb::DeviceRef {
+            user_id: Some(server::pb::UserId {
+                username: w.admin.username.clone(),
+                server_id: "chat".to_owned(),
+            }),
+            device_id: w.admin.device_id.to_vec(),
+        }],
+    };
+    server::federation::forward::on_forward_from_home(&w.server.state, frame).await;
+
+    let delivered = loop {
+        if let pb::server_frame::Frame::Envelope(e) = w.admin_stream.next().await
+            && e.msg_id == msg_id
+        {
+            break e;
+        }
+    };
+    let sender = delivered
+        .sender
+        .expect("a sender")
+        .user_id
+        .expect("user id");
+    assert_eq!(sender.username, "carol");
+    assert_eq!(
+        sender.server_id, "home1",
+        "the home sender is attributed to its own server, not the forwarder"
+    );
+}
+
 // spec: server-federation/a-user-talks-only-to-their-own-server
 #[tokio::test]
 async fn the_home_orders_a_peer_members_forwarded_send() {
