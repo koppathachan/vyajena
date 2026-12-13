@@ -15,7 +15,7 @@ The must-follow rules load automatically from `.claude/rules/stds-rust/` when a 
 | [layout.md](layout.md) | Starting a repo, adding a crate or module, deciding where code goes, extracting a module into a crate |
 | [templates.md](templates.md) | Writing a root or member `Cargo.toml`, `clippy.toml`, `rustfmt.toml`, an FFI crate, or a new error type |
 | [testing.md](testing.md) | Adding tests, test helpers, or naming test files |
-| [build-ci.md](build-ci.md) | Checking work is done, or creating/fixing the CI workflow |
+| [build-ci.md](build-ci.md) | Checking work is done, CI workflow, per-worktree build dirs for parallel sessions |
 
 ## Principles
 
