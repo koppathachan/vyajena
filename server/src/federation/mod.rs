@@ -13,7 +13,9 @@
 //! ordering/forwarding over an established link are built separately; this module
 //! establishes and authenticates the link.
 
+pub mod cursors;
 pub mod dial;
+pub mod forward;
 pub mod identities;
 pub mod members;
 pub mod registry;
@@ -219,7 +221,11 @@ async fn run_accept_link(
 }
 
 /// Handles one inbound link frame other than `Hello`/`Heartbeat` (the F1 ordering
-/// and forwarding frames). ForwardToHome / ForwardFromHome / IdentityVouch /
-/// FederationAck handlers are wired in the forwarding slices; until then an inbound
-/// frame is ignored so the link stays open.
-async fn handle_link_frame(_state: &State, _peer_server_id: &str, _frame: pb::LinkFrame) {}
+/// and forwarding frames). ForwardToHome / IdentityVouch / FederationAck handlers
+/// are wired in later forwarding slices; an unhandled frame is ignored so the link
+/// stays open.
+async fn handle_link_frame(state: &State, _peer_server_id: &str, frame: pb::LinkFrame) {
+    if let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame {
+        forward::on_forward_from_home(state, forward).await;
+    }
+}

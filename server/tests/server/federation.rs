@@ -19,7 +19,7 @@ use tonic::transport::{Channel, Endpoint};
 
 use crate::support::clients::new_key;
 use crate::support::harness::{Blobs, TestServer, authed};
-use crate::support::messaging::{World, commit_envelope_in, world};
+use crate::support::messaging::{World, commit_envelope_in, envelope_in, world};
 use crate::support::pb::federation_client::FederationClient;
 use crate::support::{Check, pb, server_external_sender, tls_client};
 
@@ -488,6 +488,167 @@ async fn an_unvouched_peer_member_is_refused() {
         .await
         .check("read remote members");
     assert!(recorded.is_empty(), "nothing recorded for a refused Add");
+}
+
+/// Vouches bob@game and has the home admin add him to the shared named group;
+/// returns bob's @peer device.
+async fn join_bob_at_game(w: &mut World) -> crate::support::clients::TestDevice {
+    use crate::support::clients::TestDevice;
+    let bob_identity = new_key();
+    let bob = TestDevice::new_on_server("bob", &bob_identity, "game");
+    let bob_key_package = bob.named_key_package();
+    let bob_identity_public = bob_identity.verifying_key().to_bytes().to_vec();
+    let now = w.server.clock_now();
+    w.server
+        .state
+        .store
+        .call(move |conn| {
+            server::federation::identities::vouch(conn, "bob", "game", &bob_identity_public, now)
+        })
+        .await
+        .check("vouch bob@game");
+    let epoch = w.admin.epoch();
+    let (commit, welcome) = w.admin.add(&[bob_key_package]);
+    w.admin_stream
+        .accepted(commit_envelope_in(
+            FED_NAMED,
+            epoch,
+            commit,
+            Some((welcome, &[&bob])),
+        ))
+        .await;
+    w.admin.confirm();
+    bob
+}
+
+// spec: server-federation/a-user-talks-only-to-their-own-server
+#[tokio::test]
+async fn the_home_forwards_an_ordered_message_to_a_peer_with_members() {
+    let mut w = world().await;
+    create_fed_named(&mut w).await;
+    let bob = join_bob_at_game(&mut w).await;
+
+    // Stand in for server "game"'s link: register an outbound channel the home
+    // pushes ForwardFromHome onto.
+    let (peer_tx, mut peer_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
+    w.server
+        .state
+        .federation_links
+        .register("game".to_owned(), peer_tx);
+
+    // The home admin sends an application message in the shared group.
+    let epoch = w.admin.epoch();
+    let ciphertext = w.admin.message(b"hello across servers");
+    let server_seq = w
+        .admin_stream
+        .accepted(envelope_in(
+            FED_NAMED,
+            pb::envelope::Kind::Application,
+            epoch,
+            ciphertext,
+        ))
+        .await;
+
+    // The home forwarded the ordered envelope to server "game" for bob's device.
+    let frame = peer_rx
+        .recv()
+        .await
+        .expect("a ForwardFromHome reaches the peer link");
+    let server::pb::link_frame::Frame::ForwardFromHome(forward) = frame.frame.expect("a frame")
+    else {
+        panic!("expected ForwardFromHome");
+    };
+    assert_eq!(forward.home_server_id, "chat", "the home names itself");
+    assert_eq!(forward.group_id, FED_NAMED);
+    let envelope = forward.envelope.expect("an ordered envelope");
+    assert_eq!(
+        envelope.server_seq, server_seq,
+        "the home's order rides along"
+    );
+    assert_eq!(
+        forward.recipients.len(),
+        1,
+        "only bob, the peer's own member"
+    );
+    let recipient = &forward.recipients[0];
+    assert_eq!(recipient.device_id, bob.device_id.to_vec());
+    let user = recipient.user_id.as_ref().expect("a user id");
+    assert_eq!(user.username, "bob");
+    assert_eq!(user.server_id, "game");
+}
+
+// spec: server-federation/a-user-talks-only-to-their-own-server
+#[tokio::test]
+async fn the_forwarder_queues_a_forward_from_home_once_and_drops_a_replay() {
+    // This server is the forwarder; the admin's device is a local member to queue
+    // to. The frame is built with the server's own pb types, as a real peer link
+    // delivers it (the harness's client stubs are a different pb crate).
+    let mut w = world().await;
+    let home_seq = 42u64;
+    let device = w.admin.device_id;
+    let ordered = server::pb::Envelope {
+        msg_id: vec![7u8; 16],
+        group_id: FED_NAMED.to_vec(),
+        epoch: 0,
+        kind: server::pb::envelope::Kind::Application as i32,
+        ciphertext: w.admin.message(b"from the home"),
+        server_seq: home_seq,
+        ..Default::default()
+    };
+    let frame = server::pb::ForwardFromHome {
+        home_server_id: "chat".to_owned(),
+        group_id: FED_NAMED.to_vec(),
+        envelope: Some(ordered),
+        recipients: vec![server::pb::DeviceRef {
+            user_id: Some(server::pb::UserId {
+                username: w.admin.username.clone(),
+                server_id: "chat".to_owned(),
+            }),
+            device_id: device.to_vec(),
+        }],
+    };
+
+    // Counts the device's queued application envelopes (as the server's internal
+    // queue length does) without reaching into a crate-private module.
+    const QUEUE_LEN: &str = "SELECT count(*) FROM deliveries d \
+         JOIN envelopes e ON e.server_seq = d.server_seq \
+         WHERE d.device_id = ?1 AND e.kind = ?2";
+    let before = w
+        .server
+        .state
+        .store
+        .call(move |conn| {
+            let n: i64 = conn.query_row(
+                QUEUE_LEN,
+                (device.as_slice(), pb::envelope::Kind::Application as i32),
+                |row| row.get(0),
+            )?;
+            Ok(n)
+        })
+        .await
+        .check("queue len before");
+
+    // First receipt queues it; a replay of the same home server_seq is dropped.
+    server::federation::forward::on_forward_from_home(&w.server.state, frame.clone()).await;
+    server::federation::forward::on_forward_from_home(&w.server.state, frame).await;
+
+    let (after, mark) = w
+        .server
+        .state
+        .store
+        .call(move |conn| {
+            let n: i64 = conn.query_row(
+                QUEUE_LEN,
+                (device.as_slice(), pb::envelope::Kind::Application as i32),
+                |row| row.get(0),
+            )?;
+            let mark = server::federation::cursors::delivered_through(conn, "chat", FED_NAMED)?;
+            Ok((n, mark))
+        })
+        .await
+        .check("queue len after");
+    assert_eq!(after, before + 1, "the forward is queued exactly once");
+    assert_eq!(mark, Some(home_seq), "the delivery cursor advanced");
 }
 
 // spec: server-federation/cross-server-identity-vouching-with-tofu

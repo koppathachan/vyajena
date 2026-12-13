@@ -317,6 +317,7 @@ impl Session {
                 notify,
                 notices,
                 own_access,
+                forward,
             } => {
                 tracing::debug!(
                     server_seq,
@@ -330,6 +331,9 @@ impl Session {
                     crate::push::PingClass::Message,
                 );
                 super::notify_own_access(&self.state, own_access);
+                // server-federation (D3/D8): push the ordered envelope to each
+                // peer with members in this group, over its link.
+                crate::federation::forward::dispatch_from_home(&self.state, forward);
                 for (device, notice) in notices {
                     self.state.hub.send_frame(&device, notice);
                 }

@@ -66,6 +66,10 @@ pub(crate) enum Outcome {
         /// content-free wake push although the entry is control traffic
         /// (message-delivery: Content-free wake for an own-access admin-event).
         own_access: Vec<DeviceId>,
+        /// server-federation (D3/D8): ordered envelopes to push to each peer that
+        /// has members in the group. The caller sends each over that peer's link
+        /// after the commit; empty for a single-server group.
+        forward: Vec<pb::ForwardFromHome>,
     },
     /// Refused; nothing stored.
     Rejected {
@@ -209,6 +213,7 @@ pub(crate) fn submit(
                 notify: Vec::new(),
                 notices: Vec::new(),
                 own_access: Vec::new(),
+                forward: Vec::new(),
             });
         }
         return Ok(reject(RejectionReason::DuplicateMismatch));
@@ -459,13 +464,71 @@ pub(crate) fn submit(
     }
     notify.sort_unstable();
     notify.dedup();
+    // server-federation (D3/D8): the ordered envelope the home forwards to peers
+    // carries this server's assigned `server_seq`, `accepted_at` and the sender.
+    let mut ordered = envelope.clone();
+    ordered.server_seq = server_seq;
+    ordered.accepted_at = Some(crate::runtime::clock::to_timestamp(accepted_at));
+    ordered.sender = Some(pb::DeviceRef {
+        user_id: Some(pb::UserId {
+            username: caller.username.clone(),
+            server_id: ctx.server_id.to_owned(),
+        }),
+        device_id: caller.device_id.to_vec(),
+    });
+    let forward = forward_plans(conn, ctx.server_id, &group_id, &ordered, kind)?;
     Ok(Outcome::Accepted {
         server_seq,
         accepted_at,
         notify,
         notices,
         own_access,
+        forward,
     })
+}
+
+/// server-federation (D3/D8): the ordered envelopes to push to each peer that has
+/// members in `group_id`. A message a member receives (application, commit or
+/// proposal) is forwarded to every peer with a member there; the home fills the
+/// envelope's `server_seq`, `sender` and `accepted_at`, and names only that peer's
+/// own member devices as recipients (D9). Empty for a single-server group.
+fn forward_plans(
+    conn: &Transaction<'_>,
+    server_id: &str,
+    group_id: &[u8],
+    ordered: &pb::Envelope,
+    kind: Kind,
+) -> Result<Vec<pb::ForwardFromHome>, StoreError> {
+    if !matches!(kind, Kind::Application | Kind::Commit | Kind::Proposal) {
+        return Ok(Vec::new());
+    }
+    let members = crate::federation::members::of_group(conn, group_id)?;
+    if members.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut by_peer: std::collections::BTreeMap<String, Vec<pb::DeviceRef>> =
+        std::collections::BTreeMap::new();
+    for member in members {
+        by_peer
+            .entry(member.server_id.clone())
+            .or_default()
+            .push(pb::DeviceRef {
+                user_id: Some(pb::UserId {
+                    username: member.username,
+                    server_id: member.server_id,
+                }),
+                device_id: member.device_id.to_vec(),
+            });
+    }
+    Ok(by_peer
+        .into_values()
+        .map(|recipients| pb::ForwardFromHome {
+            home_server_id: server_id.to_owned(),
+            group_id: group_id.to_vec(),
+            envelope: Some(ordered.clone()),
+            recipients,
+        })
+        .collect())
 }
 
 /// message-delivery: Content-free wake for an own-access admin-event. The devices
