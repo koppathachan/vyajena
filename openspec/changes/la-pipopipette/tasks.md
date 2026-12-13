@@ -8,10 +8,11 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
 ## 1. Proto and shared constants
 
 - [ ] 1.1 Add `GameEvent` (with `GameStart`, `GameJoin`, `GameMove`, `GameResign`),
-  `DotsAndBoxesEdge` and the `GameKind` enum to `proto/vyajena/v1/content.proto`,
-  and add `GameEvent` to the `Content` oneof using the field number agreed against
-  any pending change that also takes one (`audio-calls`). Update the file's
-  message-content comments.
+  `GameState`, `BoxOwner`, `DotsAndBoxesEdge` and the `GameKind` enum to
+  `proto/vyajena/v1/content.proto`; `GameMove` carries `move_number`,
+  `claimed_edge` and a full-board `snapshot` (D1b). Add `GameEvent` to the
+  `Content` oneof using the field number agreed against any pending change that
+  also takes one (`audio-calls`). Update the file's message-content comments.
 - [ ] 1.2 Regenerate `server/src/pb.rs`, `server/tests/support/pb.rs` and
   `client/src/pb.rs` with `cargo run -p pbgen`; commit the result with the proto
   change. `buf lint` clean.
@@ -38,8 +39,12 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
 - [ ] 3.2 Derive drop-out from membership: a player removed from the group or a
   closed DM is treated as resigned, with no message sent; end a game with fewer
   than two active players.
-- [ ] 3.3 Tests: activation only after all joins; start/join/move/resign folding;
-  removed-member and closed-DM drop-out; history-window gap shown as unavailable.
+- [ ] 3.3 Each `GameMove` emits a full-board snapshot; a device lacking the prior
+  log rebuilds from the latest move's snapshot alone (no `GameStart` needed), and a
+  later snapshot supersedes a deleted earlier move.
+- [ ] 3.4 Tests: activation only after all joins; start/join/move/resign folding;
+  removed-member and closed-DM drop-out; reconstruct-from-latest-snapshot;
+  deleted-move superseded; zero-move game whose Start is outside the window.
 
 ## 4. Engine wiring (emit / apply)
 

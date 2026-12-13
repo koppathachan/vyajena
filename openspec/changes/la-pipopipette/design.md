@@ -22,9 +22,17 @@ Facts the design builds on:
   its player.
 - `Envelope.silent` marks an application message that must not wake an offline
   device (today: profile / group-settings / delete). Game events join this set.
-- A freshly linked device backfills a bounded window of past messages
-  (`device-history-sync`); game events are ordinary messages and backfill with
-  them (see Risks for the window limit).
+- A freshly linked or re-added device backfills only a **bounded, best-effort**
+  window of past messages: `device-history-sync` is **unmerged (owner-hold)**,
+  caps at `MAX_RECENT_WINDOW = 500` most-recent messages
+  (`protocol/src/device_history_sync.rs`), needs an online source device of the
+  same user, and shares that window with all chat. Game state is **derived**, so a
+  partial log is not a tolerable gap — it is a *wrong* board the device cannot
+  know is wrong. This drives D1b (snapshot-per-move).
+
+The transport, ordering and reconstruction facts here are grounded in a code
+survey captured in `exploration.md` (this change's directory), with file/line
+citations; the design resolves its open question O1 as D1b below.
 
 ## Goals / Non-Goals
 
@@ -47,10 +55,33 @@ Facts the design builds on:
 ## Decisions
 
 **D1 — Event-sourced over the existing message pipeline.** A game is a `game_id`
-plus the ordered list of its `GameEvent` messages. The current board is the fold
-of those events in `server_seq` order. No snapshots; the log is the state. This
-matches "the server is never the authority for history" and makes a new device
-reconstruct a game the same way it reconstructs a conversation.
+plus the ordered list of its `GameEvent` messages. The authoritative board is the
+fold of those events in `server_seq` order. This matches "the server is never the
+authority for history" and makes a device that holds the log reconstruct a game
+the same way it reconstructs a conversation. `server_seq` is strictly monotonic
+per group, so it **totally orders** every event and there is never a tie to break —
+no `(sender, msg_id)` tiebreak is needed (correcting an earlier draft). A device
+present for the whole game rebuilds the board exactly from the connect catch-up.
+
+**D1b — Each `GameMove` also carries a full board snapshot (resolves O1).** Because
+the board is tiny and fully public (a 5×5 grid is ~40 edges + 25 box owners + the
+turn + scores — a few hundred bytes), every `GameMove` carries, besides the single
+edge it claims, the **complete board state after the move**: dimensions, the player
+list, all drawn edges, box owners, resigned players, whose turn it is, and whether
+the game is finished. Consequences:
+- A device that holds the full log validates the single-edge delta against its
+  replay (full anti-cheat) and the snapshot is redundant.
+- A late or re-added device that holds only *one* recent `GameMove` rebuilds and
+  can continue the game from its snapshot, with **no dependency on
+  `device-history-sync`** and no game-specific catch-up. It accepts it cannot
+  retro-audit moves it never saw — an acceptable trust degradation for a casual,
+  public-board game among E2EE friends who watched it live.
+- Deleting a `GameMove` (a `Content.Delete` can target any message) is harmless: a
+  later move's snapshot supersedes it. Under a pure delta log a deleted move would
+  corrupt every later board.
+
+The snapshot is a reconstruction and display aid, **not** an authority: a device
+with the log still trusts its own validated replay over any peer's snapshot.
 
 **D2 — One new `Content` body, `GameEvent`, with an inner event oneof.** Rather
 than four new top-level bodies, a single `GameEvent` carries `game_id`, a
@@ -83,9 +114,21 @@ message GameStart {                 // the first Start for a game_id defines it
 message GameJoin   {}               // sender's user confirms it is playing game_id
 message GameResign {}               // sender's user leaves/forfeits game_id
 message GameMove {
-  uint32 move_index = 1;            // 0-based, strictly increasing over the game
-  oneof move { DotsAndBoxesEdge edge = 2; }
+  uint32           move_number  = 1; // monotonic per game, for ordering/idempotence
+  DotsAndBoxesEdge claimed_edge = 2; // the single delta, validated by present peers
+  GameState        snapshot     = 3; // full board state AFTER this move (D1b)
 }
+message GameState {                 // tiny, self-contained; lets a late device rebuild
+  uint32              box_rows       = 1;
+  uint32              box_cols       = 2;
+  repeated UserId     players        = 3; // turn order (echoes GameStart)
+  repeated DotsAndBoxesEdge drawn    = 4; // all claimed edges
+  repeated BoxOwner   boxes          = 5; // claimed boxes and their owner
+  repeated UserId     resigned       = 6;
+  UserId              player_on_turn = 7; // unset when finished
+  bool                finished       = 8;
+}
+message BoxOwner { uint32 row = 1; uint32 col = 2; UserId owner = 3; }
 message DotsAndBoxesEdge {
   enum Orientation { ORIENTATION_UNSPECIFIED = 0; HORIZONTAL = 1; VERTICAL = 2; }
   Orientation orientation = 1;
@@ -100,15 +143,17 @@ turn it is. This removes a whole class of spoofing (you cannot submit a move "as
 another user without their device key) for free from MLS authentication.
 
 **D4 — Reduce rules (the engine).** Fold events for one `game_id` in `server_seq`
-order (ties broken by `(sender, msg_id)`):
+order (strictly monotonic per group — a total order, no tiebreak):
 - *Start*: only the **first** valid Start defines the board and player list; later
   Starts for the same id are ignored. Turn pointer begins at `players[0]`.
 - *Join*: records a player present. The game becomes **active** when every player
   named in Start has joined (the starter counts as joined by sending Start). Moves
   before active are ignored.
-- *Move*: legal iff the game is active, the sender is the player on turn, the edge
-  is in bounds and not already drawn, and `move_index` equals the game's next
-  expected index. Drawing an edge that completes one or two boxes **claims** them
+- *Move*: legal iff the game is active, the sender is the player on turn, the
+  `claimed_edge` is in bounds and not already drawn, and `move_number` is the
+  game's next expected number. A device holding the prior state validates the
+  delta against its replay; a device lacking it trusts the move's `snapshot`
+  (D1b). Drawing an edge that completes one or two boxes **claims** them
   for the player and **grants another turn** (the pointer does not advance);
   otherwise the pointer advances to the next non-resigned player. An illegal,
   out-of-turn or duplicate-index move is **ignored** (dropped from the fold), not
@@ -150,6 +195,12 @@ These are policy, not mine to settle (CLAUDE.md §5). The spec is written agains
 the **recommended** answer in each case so it validates; a different answer means
 revising the requirement before apply. **None is final until the owner signs off.**
 
+The exploration recommended a narrower v1 (2-player-in-a-DM, one fixed 5×5 board —
+its O2/O6). The **owner has already decided the broader scope** (2+ players, DMs
+and named groups, bounded-but-configurable board), so OD2 reflects that decision,
+not the exploration's cut. The exploration's O1 (snapshot-per-move) is adopted as
+D1b above; its O3 (silent) as D6/OD8.
+
 - **OD1 — Concurrent games per conversation.** *Rec: many.* Each `game_id` is
   independent; a conversation may host several at once; the UI lists the active
   ones. (Alternative: at most one active game per conversation.)
@@ -179,18 +230,22 @@ revising the requirement before apply. **None is final until the owner signs off
 
 ## Risks / Trade-offs
 
-- **History-window gap.** If a game's Start falls outside a new device's
-  `device-history-sync` backfill window, that device cannot reconstruct the game
-  and shows the card as "earlier history unavailable" (the same limitation chat
-  already has for old messages). Acceptable; note it in the card.
+- **History-window gap — dissolved by D1b.** Snapshot-per-move means a device
+  needs only *one* recent `GameMove` to rebuild a game in progress, so a game no
+  longer depends on seeing its Start or on `device-history-sync` carrying the whole
+  log. The only residual gap is a game with **zero moves so far** whose Start fell
+  outside the window: such a not-yet-played game simply does not appear, which
+  loses nothing. A finished game whose last move is outside the window shows as
+  "earlier history unavailable", the same limitation chat has.
 - **Mixed-version noise.** In a group with a pre-`GameEvent` client, that client
   shows one "needs a newer app version" placeholder per game event. Mitigate by
   the chat view collapsing consecutive game placeholders; do not weaken E2EE by
   sending a parallel text summary.
 - **Out-of-order / concurrent moves.** Two devices may each think it is their turn
-  during a partition and both move; `server_seq` gives a total order, and D4's
-  "sender must be on turn + expected `move_index`" rule means the later-sequenced
-  conflicting move is simply ignored, so all devices still converge.
+  during a partition and both move; `server_seq` gives a strict total order, and
+  D4's "sender must be on turn + expected `move_number`" rule means the
+  later-sequenced conflicting move is simply ignored, so all devices still
+  converge. No sender/epoch tiebreak is needed because `server_seq` never ties.
 - **Trust.** As D5 notes, a cheater can desync only its own view; honest clients
   are unaffected. No stronger guarantee is possible under E2EE without a referee.
 - **Scarce `Content` field number**, contended with `audio-calls`. Resolved by the

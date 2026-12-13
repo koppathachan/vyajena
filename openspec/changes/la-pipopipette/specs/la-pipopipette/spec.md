@@ -7,8 +7,9 @@ and SHALL be the ordered list of its `GameEvent` messages. Each game action
 (start, join, move, resign) SHALL be sent as one `Content` with a `GameEvent`
 body, encrypted and MLS-authenticated like any message. The server SHALL route a
 `GameEvent` as opaque content and SHALL hold no game state or logic. A client
-SHALL compute the current board, turn and result solely by folding the game's
-events in `server_seq` order (ties broken by `(sender, msg_id)`).
+that holds a game's events SHALL compute the current board, turn and result by
+folding them in `server_seq` order, which is strictly monotonic per group and so
+totally orders every event with no tiebreak needed.
 
 #### Scenario: A move travels as encrypted content
 
@@ -35,6 +36,30 @@ use) without itself choosing a move.
 
 - **WHEN** the same ordered events are folded twice
 - **THEN** the resulting board state, turn and result are identical both times
+
+### Requirement: Late and re-added devices reconstruct from a snapshot
+
+Every `GameMove` SHALL carry a full board snapshot after the move: dimensions, the
+player list, all drawn edges, box owners, resigned players, whose turn it is and
+whether the game is finished. A device that holds the game's prior events SHALL
+validate the move's single-edge delta against its own replay and MAY ignore the
+snapshot; a device that does NOT hold the prior events (newly linked, or re-added
+after inactivity) SHALL rebuild and continue the game from the most recent
+`GameMove`'s snapshot alone, without depending on a complete log or on
+device-history-sync. Reconstruction from a snapshot MUST NOT require the game's
+`GameStart`.
+
+#### Scenario: Newly linked device rebuilds from one move
+
+- **WHEN** a freshly linked device receives only the latest `GameMove` of a game in
+  progress and not the earlier events
+- **THEN** it renders the correct current board, scores and turn from that move's
+  snapshot
+
+#### Scenario: A deleted move is superseded by a later snapshot
+
+- **WHEN** an earlier `GameMove` is deleted and a later `GameMove` is present
+- **THEN** the board still reconstructs correctly from the later move's snapshot
 
 ### Requirement: Starting a game
 
@@ -80,11 +105,13 @@ the one invitee, so the game activates when that peer joins.
 
 ### Requirement: Making a move and capturing boxes
 
-The player on turn SHALL draw one undrawn edge that is in bounds, in a `GameMove`
-whose `move_index` is the game's next expected index. If the edge completes the
-fourth side of one or two boxes, those boxes SHALL be claimed by that player and
-the **same player SHALL move again**; otherwise the turn SHALL pass to the next
-active player.
+The player on turn SHALL draw one undrawn in-bounds edge in a `GameMove` whose
+`move_number` is the game's next expected number. Each `GameMove` SHALL carry both
+the single claimed edge and a full board snapshot after the move (see "Late and
+re-added devices reconstruct from a snapshot"). If the edge completes the fourth
+side of one or two boxes, those boxes SHALL be claimed by that player and the
+**same player SHALL move again**; otherwise the turn SHALL pass to the next active
+player.
 
 #### Scenario: Completing a box earns another turn
 
@@ -122,7 +149,7 @@ applies with any number of players.
 
 A client SHALL independently validate every event and SHALL **ignore** (drop from
 the fold, without error) any event that is out of turn, draws an edge that is out
-of bounds or already drawn, repeats or skips a `move_index`, or otherwise breaks
+of bounds or already drawn, repeats or skips a `move_number`, or otherwise breaks
 the rules. A `GameMove`'s player SHALL be taken to be the sending device's user, so
 a device cannot submit a move as another user. Honest clients therefore converge
 on the same correct board regardless of a misbehaving client.
