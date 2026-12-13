@@ -80,6 +80,14 @@ resolve globally, which requires `server_id` to be globally unique (by DNS conve
 - **WHEN** server B asserts an identity for a user `@A`
 - **THEN** it is not accepted; only A vouches for `@A` users
 
+#### Scenario: A server fetches a peer identity it lacks
+- **WHEN** a server must serve one of its own clients a `@peer` user's identity key it has
+  not yet pinned
+- **THEN** it fetches that identity from the owning peer over the link, pins it on first
+  sight (TOFU), and serves it; the fetch works in both directions, so a joining `@peer`
+  member can obtain the home-side members' identities exactly as the home obtained the
+  member's, and a peer answers an identity fetch only for its own users
+
 ### Requirement: Compromise of a peer stays contained
 A compromised or malicious peer server SHALL be unable to read any group's content
 (end-to-end encryption; it never holds group secrets) or to forge another server's

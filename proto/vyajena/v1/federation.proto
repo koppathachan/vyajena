@@ -77,6 +77,14 @@ message LinkFrame {
     KeyPackageRequest key_package_request = 7;
     // Owning server to home: the requested KeyPackage(s), or not-found.
     KeyPackageResponse key_package_response = 8;
+    // Either direction: pull one of the peer's users' identity key, to serve and
+    // trust-on-first-use pin it for the requester's own clients (D5). Symmetric to
+    // the KeyPackage fetch and in both directions, so a `@peer` member joining a
+    // home group can verify the home-side members' leaves just as the home verifies
+    // the member's. Identity-only: unlike a KeyPackage fetch it consumes nothing.
+    IdentityRequest identity_request = 9;
+    // The owning server's reply: the user's identity key, or not-found.
+    IdentityResponse identity_response = 10;
   }
 }
 
@@ -198,4 +206,30 @@ message KeyPackageResponse {
   bytes identity_public_key = 3;
   // One entry per device, as `FetchKeyPackagesResponse.devices`.
   repeated DeviceKeyPackage devices = 4;
+}
+
+// server-federation: Cross-server identity vouching with TOFU (D5). A server pulls
+// a `@peer` user's identity key from the server that owns the user, over the link,
+// so it can serve + TOFU-pin it for its own clients — symmetric to the KeyPackage
+// relay and used in both directions. Identity-only: it consumes no KeyPackage, so
+// it is safe to issue per identity lookup (unlike `KeyPackageRequest`).
+message IdentityRequest {
+  // Correlates the response on the one bidirectional link.
+  uint64 request_id = 1;
+  // The owning peer's user whose identity key the requester needs. Its `server_id`
+  // must be the receiving peer's own; a request for a `@other` user is refused.
+  UserId user_id = 2;
+}
+
+// server-federation: The owning server's reply to an `IdentityRequest`, mirroring
+// the identity half of `KeyPackageResponse` so the requester can vouch + pin the
+// user's identity (D5) and verify its leaves against it.
+message IdentityResponse {
+  // Echoes the request's `request_id`.
+  uint64 request_id = 1;
+  // Set when the user is unknown on the owning server (mirrors `NOT_FOUND`);
+  // `identity_public_key` is then empty.
+  bool not_found = 2;
+  // The user's identity public key (Ed25519, 32 bytes).
+  bytes identity_public_key = 3;
 }

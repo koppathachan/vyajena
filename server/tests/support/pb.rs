@@ -3827,7 +3827,7 @@ pub mod messaging_client {
 /// the forwarder for the group a frame names (F1, D3).
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct LinkFrame {
-    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7, 8")]
+    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10")]
     pub frame: ::core::option::Option<link_frame::Frame>,
 }
 /// Nested message and enum types in `LinkFrame`.
@@ -3862,6 +3862,16 @@ pub mod link_frame {
         /// Owning server to home: the requested KeyPackage(s), or not-found.
         #[prost(message, tag = "8")]
         KeyPackageResponse(super::KeyPackageResponse),
+        /// Either direction: pull one of the peer's users' identity key, to serve and
+        /// trust-on-first-use pin it for the requester's own clients (D5). Symmetric to
+        /// the KeyPackage fetch and in both directions, so a `@peer` member joining a
+        /// home group can verify the home-side members' leaves just as the home verifies
+        /// the member's. Identity-only: unlike a KeyPackage fetch it consumes nothing.
+        #[prost(message, tag = "9")]
+        IdentityRequest(super::IdentityRequest),
+        /// The owning server's reply: the user's identity key, or not-found.
+        #[prost(message, tag = "10")]
+        IdentityResponse(super::IdentityResponse),
     }
 }
 /// server-federation: Link protocol-version negotiation. The opening frame each
@@ -4002,6 +4012,37 @@ pub struct KeyPackageResponse {
     /// One entry per device, as `FetchKeyPackagesResponse.devices`.
     #[prost(message, repeated, tag = "4")]
     pub devices: ::prost::alloc::vec::Vec<DeviceKeyPackage>,
+}
+/// server-federation: Cross-server identity vouching with TOFU (D5). A server pulls
+/// a `@peer` user's identity key from the server that owns the user, over the link,
+/// so it can serve + TOFU-pin it for its own clients — symmetric to the KeyPackage
+/// relay and used in both directions. Identity-only: it consumes no KeyPackage, so
+/// it is safe to issue per identity lookup (unlike `KeyPackageRequest`).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IdentityRequest {
+    /// Correlates the response on the one bidirectional link.
+    #[prost(uint64, tag = "1")]
+    pub request_id: u64,
+    /// The owning peer's user whose identity key the requester needs. Its `server_id`
+    /// must be the receiving peer's own; a request for a `@other` user is refused.
+    #[prost(message, optional, tag = "2")]
+    pub user_id: ::core::option::Option<UserId>,
+}
+/// server-federation: The owning server's reply to an `IdentityRequest`, mirroring
+/// the identity half of `KeyPackageResponse` so the requester can vouch + pin the
+/// user's identity (D5) and verify its leaves against it.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IdentityResponse {
+    /// Echoes the request's `request_id`.
+    #[prost(uint64, tag = "1")]
+    pub request_id: u64,
+    /// Set when the user is unknown on the owning server (mirrors `NOT_FOUND`);
+    /// `identity_public_key` is then empty.
+    #[prost(bool, tag = "2")]
+    pub not_found: bool,
+    /// The user's identity public key (Ed25519, 32 bytes).
+    #[prost(bytes = "vec", tag = "3")]
+    pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
 }
 /// Generated client implementations.
 pub mod federation_client {
