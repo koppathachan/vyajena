@@ -130,3 +130,45 @@ ceilings SHALL therefore fit the peer's.
 #### Scenario: Handshake within the shared ceiling
 - **WHEN** a commit/Welcome within `MAX_HANDSHAKE_ENVELOPE_BYTES` crosses the link
 - **THEN** both servers accept it, because the ceiling is identical in both builds
+
+### Requirement: Cross-server members are represented without re-keying local identity
+A server's own users SHALL continue to be identified by `username` alone (every local
+user and device is `@self`); a `@peer` user SHALL NOT be stored as a local user or device.
+A `@peer` member's participation in a shared group SHALL be represented in addition to the
+local membership state, and a member's `server_id` SHALL be read from that member's leaf
+device certificate. The home server SHALL verify a `@peer` member's device certificate
+against the `@peer` user's identity key pinned from that peer's vouch (trust on first use),
+and SHALL refuse a leaf whose `server_id` it holds no vouched identity for.
+
+#### Scenario: A peer member is represented, not a local user
+- **WHEN** a shared group on home server A includes Bob@B
+- **THEN** A represents Bob@B's membership without creating a local user or device row for
+  Bob, and reads Bob's `server_id` from Bob's leaf device certificate
+
+#### Scenario: A peer leaf is verified against the vouched identity
+- **WHEN** A processes a commit carrying a `@B` member's leaf
+- **THEN** A verifies that leaf's device certificate against the `@B` user's identity key
+  pinned from B's vouch, and refuses the leaf if A holds no vouched `@B` identity
+
+### Requirement: The home server never queues a remote member locally
+When the home server orders a message in a shared group, it SHALL insert a local delivery
+only for member devices of its own users, and SHALL forward the ordered message to each
+peer for that peer's own member devices. The home server SHALL NOT place a local delivery
+queue entry for a remote member's device, because that device connects only to its own
+server and would never drain the entry.
+
+#### Scenario: A remote member gets a forward, not a home queue entry
+- **WHEN** home server A orders a message in a group that includes Alice@A and Bob@B
+- **THEN** A queues a local delivery for Alice@A's devices, forwards the ordered message to
+  B for Bob@B's devices, and creates no local delivery queue entry for Bob@B's device
+
+### Requirement: Cross-server join without a direct device connection
+A `@peer` member SHALL be added to a shared group without that member's device ever
+connecting to the home server. The home server SHALL obtain what it needs to add the
+member (the member's KeyPackage) and SHALL drive the Add over the federation link, so the
+member's device continues to talk only to its own server.
+
+#### Scenario: Adding a remote member
+- **WHEN** an admin on home server A adds Bob@B to a shared group
+- **THEN** A obtains Bob's KeyPackage and performs the Add over the link with server B, and
+  Bob's device never connects to A
