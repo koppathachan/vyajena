@@ -1,0 +1,226 @@
+## ADDED Requirements
+
+### Requirement: A game is its encrypted event log
+
+A La Pipopipette game SHALL be identified by a 16-byte client-generated `game_id`
+and SHALL be the ordered list of its `GameEvent` messages. Each game action
+(start, join, move, resign) SHALL be sent as one `Content` with a `GameEvent`
+body, encrypted and MLS-authenticated like any message. The server SHALL route a
+`GameEvent` as opaque content and SHALL hold no game state or logic. A client
+SHALL compute the current board, turn and result solely by folding the game's
+events in `server_seq` order (ties broken by `(sender, msg_id)`).
+
+#### Scenario: A move travels as encrypted content
+
+- **WHEN** a player draws an edge
+- **THEN** the core encrypts a `Content` with a `GameEvent` carrying the `game_id`
+  and a `GameMove`, and the server delivers it without reading or storing any game
+  state
+
+#### Scenario: Two devices fold to the same board
+
+- **WHEN** two devices have received the same set of a game's events
+- **THEN** each computes the identical board, the identical player on turn and the
+  identical scores, because the fold uses only the ordered events — no clock, no
+  randomness, no network
+
+### Requirement: Game engine is pure and deterministic
+
+The box-capture game engine SHALL be a pure function from an ordered list of
+events to a board state, with no I/O, no wall-clock and no randomness. It SHALL
+expose the legal moves for the player on turn (the seam a future AI opponent would
+use) without itself choosing a move.
+
+#### Scenario: Replaying the same events is idempotent
+
+- **WHEN** the same ordered events are folded twice
+- **THEN** the resulting board state, turn and result are identical both times
+
+### Requirement: Starting a game
+
+A member of a DM or a named group SHALL start a game by sending a `GameStart` that
+carries the board size and an ordered list of players (the starter included). The
+**first** valid `GameStart` for a `game_id` SHALL define the board and the players;
+a later `GameStart` for the same id SHALL be ignored. Games SHALL be playable in
+DMs and named groups and SHALL NOT be started in the system lobby.
+
+#### Scenario: A named-group member starts a game
+
+- **WHEN** Alice, a member of a named group, sends a `GameStart` for a 5×5 board
+  naming herself, Bob and Carol
+- **THEN** a game with that board and player order is created for every recipient
+
+#### Scenario: A second start for the same id is ignored
+
+- **WHEN** a second `GameStart` arrives for a `game_id` that already has one
+- **THEN** it is ignored and the original board and players stand
+
+#### Scenario: No game in the lobby
+
+- **WHEN** a `GameStart` is received in the system lobby
+- **THEN** clients do not create a game from it
+
+### Requirement: Joining and activation
+
+Each player named in `GameStart` SHALL confirm participation by sending a
+`GameJoin` for the `game_id`; the starter counts as joined by sending the start. A
+game SHALL become **active** only when every named player has joined. A `GameMove`
+received before the game is active SHALL be ignored. In a DM the single peer is
+the one invitee, so the game activates when that peer joins.
+
+#### Scenario: Game activates when all have joined
+
+- **WHEN** every player named in the start has sent a `GameJoin`
+- **THEN** the game becomes active and the first player's turn begins
+
+#### Scenario: A move before activation is ignored
+
+- **WHEN** a `GameMove` arrives for a game that is not yet active
+- **THEN** the move is ignored and no edge is drawn
+
+### Requirement: Making a move and capturing boxes
+
+The player on turn SHALL draw one undrawn edge that is in bounds, in a `GameMove`
+whose `move_index` is the game's next expected index. If the edge completes the
+fourth side of one or two boxes, those boxes SHALL be claimed by that player and
+the **same player SHALL move again**; otherwise the turn SHALL pass to the next
+active player.
+
+#### Scenario: Completing a box earns another turn
+
+- **WHEN** the player on turn draws an edge that closes a box
+- **THEN** that box is credited to the player and it is the same player's turn
+  again
+
+#### Scenario: A non-completing move passes the turn
+
+- **WHEN** the player on turn draws an edge that closes no box
+- **THEN** no box is credited and the turn passes to the next active player
+
+#### Scenario: One edge closing two boxes credits both
+
+- **WHEN** an edge completes two boxes at once
+- **THEN** both boxes are credited to the player and the player moves again
+
+### Requirement: Turn order across two or more players
+
+Turns SHALL follow the order of the player list in `GameStart`, cycling, and SHALL
+skip any player who has resigned or been dropped. The box-capture extra-turn rule
+applies with any number of players.
+
+#### Scenario: Three-player rotation
+
+- **WHEN** a three-player game runs and no box is captured
+- **THEN** the turn cycles player 1 → 2 → 3 → 1 in the start order
+
+#### Scenario: Resigned player is skipped
+
+- **WHEN** it would be a resigned player's turn
+- **THEN** the turn passes to the next active player instead
+
+### Requirement: Illegal and duplicate events are ignored, not fatal
+
+A client SHALL independently validate every event and SHALL **ignore** (drop from
+the fold, without error) any event that is out of turn, draws an edge that is out
+of bounds or already drawn, repeats or skips a `move_index`, or otherwise breaks
+the rules. A `GameMove`'s player SHALL be taken to be the sending device's user, so
+a device cannot submit a move as another user. Honest clients therefore converge
+on the same correct board regardless of a misbehaving client.
+
+#### Scenario: Out-of-turn move is dropped
+
+- **WHEN** a `GameMove` arrives from a user who is not the player on turn
+- **THEN** every honest client ignores it and the board and turn are unchanged
+
+#### Scenario: Duplicate edge is dropped
+
+- **WHEN** a `GameMove` draws an edge that is already drawn
+- **THEN** it is ignored and no box or turn changes result
+
+#### Scenario: Conflicting concurrent moves converge
+
+- **WHEN** two players each send a move believing it is their turn during a
+  partition
+- **THEN** `server_seq` orders them, the first valid one applies and the other is
+  ignored, and all devices converge on the same board
+
+### Requirement: Resigning, removal and closed conversations
+
+A player SHALL resign a game by sending a `GameResign` for the `game_id`. A player
+removed from the group by an admin, or a DM that is closed, SHALL be treated as
+that player resigning from their games in that conversation, derived locally with
+no extra message. A game SHALL end when fewer than two active players remain, with
+the leading player (by boxes) declared the winner.
+
+#### Scenario: Resign ends a two-player game
+
+- **WHEN** one player in a two-player game resigns
+- **THEN** the game ends and the other player is the winner
+
+#### Scenario: Removed member drops out of the game
+
+- **WHEN** an admin removes a player's user from the group
+- **THEN** that player is treated as resigned from their games there, with no game
+  message sent, and a game with fewer than two active players ends
+
+### Requirement: Finishing a game and declaring the result
+
+A game SHALL be over when every edge is drawn or when fewer than two active
+players remain. The result SHALL be the player with the most boxes, or a tie when
+the top box count is shared. A finished game SHALL remain in the conversation
+history as a card showing the final board, each player's box count and the winner
+or tie, and SHALL replay on a newly linked device like any message within the
+history window.
+
+#### Scenario: Full board decides the winner
+
+- **WHEN** the last edge is drawn
+- **THEN** the game is over and the player with the most boxes wins
+
+#### Scenario: Equal boxes is a tie
+
+- **WHEN** the game ends with the top box count shared by two players
+- **THEN** the result is shown as a tie between them
+
+### Requirement: Board-size and player-count bounds
+
+`GameStart` SHALL be composed and validated against shared bounds in
+`protocol::games`: the box grid at least `MIN_BOX_ROWS`×`MIN_BOX_COLS` and at most
+`MAX_BOX_ROWS`×`MAX_BOX_COLS`, and the player count between 2 and `MAX_PLAYERS`
+inclusive. A `GameStart` outside these bounds SHALL be ignored by receiving
+clients, and the composing client SHALL refuse to send one.
+
+#### Scenario: Oversized board is refused
+
+- **WHEN** a user tries to start a game larger than the maximum box grid
+- **THEN** the app refuses to compose the start
+
+#### Scenario: Out-of-bounds start is ignored on receipt
+
+- **WHEN** a `GameStart` naming more than `MAX_PLAYERS` players is received
+- **THEN** receiving clients ignore it and create no game
+
+### Requirement: Game events do not wake offline devices
+
+A `GameEvent` message SHALL set `Envelope.silent`, so the server fires no visible
+wake push for a game action, consistent with the content-free-push invariant. A
+game action SHALL NOT, on its own, produce a push notification.
+
+#### Scenario: A move fires no wake push
+
+- **WHEN** a player sends a `GameMove` to an offline opponent
+- **THEN** the envelope is marked silent and the server sends no visible wake push
+  for it
+
+### Requirement: Older clients degrade gracefully
+
+A client that predates the `GameEvent` body SHALL decode it as an unknown body and
+show the existing "needs a newer app version" placeholder, and SHALL NOT fail or
+corrupt the conversation. The chat view MAY collapse consecutive game placeholders
+into one.
+
+#### Scenario: Pre-game client sees a placeholder
+
+- **WHEN** a client without game support receives a `GameEvent`
+- **THEN** it shows the "needs a newer app version" placeholder and continues to
+  work normally
