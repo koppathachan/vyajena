@@ -13,8 +13,10 @@ it is for text.
 ## What Changes
 
 - Add an in-conversation game, **La Pipopipette** (Dots and Boxes), playable in
-  **DMs and named groups** (not the system lobby). Two or more players; in a
-  group a subset of the members opt into a given game.
+  **DMs, named groups and the system lobby**. Two or more players; the game's
+  roster is a **subset** of the conversation's members — named invitees and/or
+  **open seats** any member may claim. Non-player members of the conversation may
+  **watch** the game live, read-only.
 - Every game action — **start, join, move, resign** — is one end-to-end-encrypted
   `Content` message carrying a 16-byte `game_id`. A game's board state is the
   **deterministic replay of that game's event log**, the same device-replays-history
@@ -35,10 +37,11 @@ it is for text.
 
 ### New Capabilities
 
-- `la-pipopipette`: the game itself — lifecycle (start / invite / join / move /
-  resign), turn order and the extra-turn-on-box-capture rule, move legality and
-  box scoring, deterministic replay of the event log, board-size and player-count
-  bounds, offline / leave / membership-removal / DM-close handling, finished-game
+- `la-pipopipette`: the game itself — lifecycle (start / named-invite + open-seat
+  join / move / resign), turn order and the extra-turn-on-box-capture rule, move
+  legality and box scoring, deterministic replay with snapshot-per-move
+  reconstruction, in-conversation spectating, board-size and player-count bounds,
+  offline / leave / membership-removal / DM-close handling, finished-game
   display, the silent-delivery rule, and the trust / anti-cheat model.
 
 ### Modified Capabilities

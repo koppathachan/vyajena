@@ -10,9 +10,10 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
 - [ ] 1.1 Add `GameEvent` (with `GameStart`, `GameJoin`, `GameMove`, `GameResign`),
   `GameState`, `BoxOwner`, `DotsAndBoxesEdge` and the `GameKind` enum to
   `proto/vyajena/v1/content.proto`; `GameMove` carries `move_number`,
-  `claimed_edge` and a full-board `snapshot` (D1b). Add `GameEvent` to the
-  `Content` oneof using the field number agreed against any pending change that
-  also takes one (`audio-calls`). Update the file's message-content comments.
+  `claimed_edge` and a full-board `snapshot` (D1b); `GameStart` carries named
+  `players` and an `open_seats` count. Add `GameEvent` to the `Content` oneof using
+  the field number agreed against any pending change that also takes one
+  (`audio-calls`). Update the file's message-content comments.
 - [ ] 1.2 Regenerate `server/src/pb.rs`, `server/tests/support/pb.rs` and
   `client/src/pb.rs` with `cargo run -p pbgen`; commit the result with the proto
   change. `buf lint` clean.
@@ -34,8 +35,10 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
 ## 3. Core store and reduce-from-log
 
 - [ ] 3.1 Store games and their events keyed by `(conversation, game_id)`; fold in
-  `server_seq` order (ties by `(sender, msg_id)`) into a cached board state;
-  resolve a `GameMove`'s player from the sender device's user.
+  `server_seq` order (a strict total order — no tiebreak) into a cached board
+  state; resolve a `GameMove`'s player from the sender device's user; resolve named
+  joins and first-come open-seat claims into the final turn order; support the
+  lobby as a conversation like any group.
 - [ ] 3.2 Derive drop-out from membership: a player removed from the group or a
   closed DM is treated as resigned, with no message sent; end a game with fewer
   than two active players.
@@ -67,14 +70,18 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
 ## 6. App (Flutter)
 
 - [ ] 6.1 A board widget rendering the dot grid, drawn/undrawn edges, captured
-  boxes with owner colour, scores and whose turn; tap an edge to move.
-- [ ] 6.2 A game card in the chat view (active and finished states) and a
-  "new game" entry point that picks board size and players (a subset of the
-  conversation's members); wired through the bridge view model and the existing
-  reload/stream.
+  boxes with owner colour, scores and whose turn; tap an edge to move when it is
+  your turn. A **read-only** mode for spectators and when it is not your turn.
+- [ ] 6.2 A game card in the chat view (active / finished / spectating states) and
+  a "new game" entry point (DM, named group or lobby) that picks board size and a
+  roster — named invitees and/or open seats — plus a Join affordance for an invitee
+  or an open seat; a start-in-lobby confirmation noting the whole server can watch.
+  Wired through the bridge view model and the existing reload/stream.
 - [ ] 6.3 Widget tests on the fake core (`app/test/`, tagged
-  `// spec: la-pipopipette/*`): start flow, a capturing move earns another turn,
-  turn passes, finished card shows winner, older-client placeholder collapse.
+  `// spec: la-pipopipette/*`): start flow, named-invite join, open-seat first-come
+  claim, a capturing move earns another turn, turn passes, a non-player sees a
+  read-only board (no move control), finished card shows winner, older-client
+  placeholder collapse.
 
 ## 7. Integration and validation
 

@@ -107,10 +107,11 @@ message GameEvent {
 enum GameKind { GAME_KIND_UNSPECIFIED = 0; GAME_KIND_DOTS_AND_BOXES = 1; }
 
 message GameStart {                 // the first Start for a game_id defines it
-  uint32          box_rows = 1;     // boxes vertically; dots grid is (box_rows+1) x (box_cols+1)
-  uint32          box_cols = 2;
-  repeated UserId players  = 3;     // ordered turn order, starter included, 2..=MAX_PLAYERS
-}
+  uint32          box_rows   = 1;   // boxes vertically; dots grid is (box_rows+1) x (box_cols+1)
+  uint32          box_cols   = 2;
+  repeated UserId players    = 3;   // named invitees in turn order, starter first (may be empty)
+  uint32          open_seats = 4;   // seats any member may claim via Join (0 = none)
+}                                   // named count + open_seats is 2..=MAX_PLAYERS
 message GameJoin   {}               // sender's user confirms it is playing game_id
 message GameResign {}               // sender's user leaves/forfeits game_id
 message GameMove {
@@ -189,6 +190,20 @@ even though the implementation also touches the chat-view code.
 (`MIN_BOX_ROWS/COLS`, `MAX_BOX_ROWS/COLS`) and `MAX_PLAYERS` live once in a
 `protocol::games` module, used by the core and checked when composing a Start.
 
+**D9 — Spectating is a UI affordance over the existing fan-out.** Every member of a
+conversation already receives and decrypts every `GameEvent` for that group, so a
+non-player member can render the game's current board (from the latest move's
+snapshot, D1b) and follow it live with **no new message, no server involvement and
+no new fan-out**. Spectating is therefore purely an app concern: a non-player sees
+a **read-only** board and is offered no move control. The wire already enforces
+this — a `GameMove` from a non-player is ignored by every client (D4/anti-cheat) —
+so a spectator cannot affect the game even with a modified client. Visibility is
+bounded by conversation membership: a DM's two members are both players (no
+spectators); a named group's non-players may watch; a lobby game is watchable by
+everyone on the server. There is **no** global "who is playing" signal — that would
+put activity outside the conversation and break the content-stays-encrypted and
+server-blind invariants; vyajena presence stays online/offline only.
+
 ## Open Decisions — pending owner confirmation
 
 These are policy, not mine to settle (CLAUDE.md §5). The spec is written against
@@ -204,14 +219,21 @@ D1b above; its O3 (silent) as D6/OD8.
 - **OD1 — Concurrent games per conversation.** *Rec: many.* Each `game_id` is
   independent; a conversation may host several at once; the UI lists the active
   ones. (Alternative: at most one active game per conversation.)
-- **OD2 — Lobby eligibility.** *Rec: exclude the system lobby* (it is "everyone on
-  the server" and unbounded); games only in DMs and named groups. (Alternative:
-  allow in the lobby too.)
-- **OD3 — Invite / join flow.** *Rec: Start names the invited players; each
-  confirms with a Join; the game becomes active when all invited have joined; the
-  starter may Resign to cancel before it is active. In a DM the single peer is the
-  one invitee.* (Alternative: open seats — anyone in the group taps to join an
-  open game.)
+- **OD2 — Lobby eligibility. DECIDED (owner, 2026-12-13): allow the lobby.** A game
+  is playable in a DM, a named group **or** the system lobby. The lobby is not
+  special transport — it is just the group everyone is in — and the invite/seat
+  model (OD3) bounds who actually plays, so "everyone on the server" only widens
+  the audience, not the player set. A lobby game is therefore watchable by the
+  whole server (see D9); the UI should make that audience clear when starting one.
+- **OD3 — Invite / join flow. DECIDED (owner, 2026-12-13): named invite AND open
+  seats.** A `GameStart` may name invited players, declare a number of open seats,
+  or both. A named invitee confirms with a `GameJoin`; an open seat is claimed,
+  first-come, by any member of the conversation sending a `GameJoin`. The game
+  becomes active when every named invitee has joined and every open seat is
+  claimed; the starter may Resign to cancel before it is active. Turn order is the
+  starter, then named invitees in start order, then open-seat claimers in
+  `server_seq` join order; the resolved order is recorded in each move's snapshot.
+  In a DM the single peer is the one invitee.
 - **OD4 — Move timeout.** *Rec: none in v1.* If it is an offline player's turn the
   game simply waits; the log is durable and they move when back. (Alternative: an
   optional per-move clock that auto-resigns on timeout.)
@@ -227,6 +249,9 @@ D1b above; its O3 (silent) as D6/OD8.
   tie); it replays on a new device like any message.*
 - **OD8 — Per-move notification.** *Rec: silent (D6), no per-move push.*
   (Alternative: an opt-in "your turn" notification.)
+- **OD9 — Spectating. DECIDED (owner, 2026-12-13): allow it (see D9).** Any member
+  of the conversation who is not a player may watch the game live, read-only.
+  Visibility is per-conversation only; there is no global "is playing" presence.
 
 ## Risks / Trade-offs
 

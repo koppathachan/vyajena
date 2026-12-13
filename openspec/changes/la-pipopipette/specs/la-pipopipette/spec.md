@@ -63,11 +63,12 @@ device-history-sync. Reconstruction from a snapshot MUST NOT require the game's
 
 ### Requirement: Starting a game
 
-A member of a DM or a named group SHALL start a game by sending a `GameStart` that
-carries the board size and an ordered list of players (the starter included). The
-**first** valid `GameStart` for a `game_id` SHALL define the board and the players;
+A member of a DM, a named group or the system lobby SHALL start a game by sending
+a `GameStart` that carries the board size and the game's roster: an ordered list of
+named invited players (the starter included) and/or a count of open seats. The
+**first** valid `GameStart` for a `game_id` SHALL define the board and the roster;
 a later `GameStart` for the same id SHALL be ignored. Games SHALL be playable in
-DMs and named groups and SHALL NOT be started in the system lobby.
+DMs, named groups and the system lobby alike.
 
 #### Scenario: A named-group member starts a game
 
@@ -75,28 +76,39 @@ DMs and named groups and SHALL NOT be started in the system lobby.
   naming herself, Bob and Carol
 - **THEN** a game with that board and player order is created for every recipient
 
+#### Scenario: A lobby game with open seats
+
+- **WHEN** a lobby member sends a `GameStart` naming only themselves plus one open
+  seat
+- **THEN** a game is created for every lobby member with one seat open to claim
+
 #### Scenario: A second start for the same id is ignored
 
 - **WHEN** a second `GameStart` arrives for a `game_id` that already has one
-- **THEN** it is ignored and the original board and players stand
-
-#### Scenario: No game in the lobby
-
-- **WHEN** a `GameStart` is received in the system lobby
-- **THEN** clients do not create a game from it
+- **THEN** it is ignored and the original board and roster stand
 
 ### Requirement: Joining and activation
 
-Each player named in `GameStart` SHALL confirm participation by sending a
-`GameJoin` for the `game_id`; the starter counts as joined by sending the start. A
-game SHALL become **active** only when every named player has joined. A `GameMove`
-received before the game is active SHALL be ignored. In a DM the single peer is
-the one invitee, so the game activates when that peer joins.
+A named invitee SHALL confirm participation by sending a `GameJoin` for the
+`game_id`; the starter counts as joined by sending the start. An open seat SHALL be
+claimed, first-come, by any member of the conversation sending a `GameJoin`, until
+the seats are full; a later claim for a full roster SHALL be ignored. A game SHALL
+become **active** only when every named invitee has joined and every open seat is
+claimed. Turn order SHALL be the starter, then named invitees in start order, then
+open-seat claimers in `server_seq` order. A `GameMove` received before the game is
+active SHALL be ignored. In a DM the single peer is the one invitee, so the game
+activates when that peer joins.
 
-#### Scenario: Game activates when all have joined
+#### Scenario: Game activates when the roster is full
 
-- **WHEN** every player named in the start has sent a `GameJoin`
+- **WHEN** every named invitee has joined and every open seat has been claimed
 - **THEN** the game becomes active and the first player's turn begins
+
+#### Scenario: An open seat is claimed first-come
+
+- **WHEN** a game has one open seat and two members each send a `GameJoin` to claim
+  it
+- **THEN** the earlier-`server_seq` join takes the seat and the later one is ignored
 
 #### Scenario: A move before activation is ignored
 
@@ -226,6 +238,28 @@ clients, and the composing client SHALL refuse to send one.
 
 - **WHEN** a `GameStart` naming more than `MAX_PLAYERS` players is received
 - **THEN** receiving clients ignore it and create no game
+
+### Requirement: Non-player members may spectate
+
+A member of the conversation who is not a player in a game SHALL be able to view
+the game's current board, scores and whose turn it is, read-only and updating live
+as moves arrive, reconstructed from the latest move's snapshot. A spectator SHALL
+be offered no move control, and a `GameMove` from a non-player SHALL be ignored by
+every client regardless, so spectating cannot affect the game. Spectating SHALL be
+possible only within the conversation the game belongs to: a DM (two players, no
+spectators), a named group (its non-player members may watch) or the lobby (every
+server member may watch). No signal of who is playing SHALL be exposed outside the
+game's conversation.
+
+#### Scenario: A group member watches a game they are not in
+
+- **WHEN** two members of a named group are playing and a third opens the game card
+- **THEN** the third sees the live board read-only, with no way to make a move
+
+#### Scenario: No cross-conversation play signal
+
+- **WHEN** a game is in progress in one conversation
+- **THEN** no "is playing" indicator is shown to anyone outside that conversation
 
 ### Requirement: Game events do not wake offline devices
 
