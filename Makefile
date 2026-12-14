@@ -34,7 +34,7 @@ help: ## List the targets
 
 # --- worktrees ---------------------------------------------------------------
 # `.cargo/config.toml` points builds at the shared external-disk cargo target,
-# but it is git-ignored (absolute mac path, must not reach Linux/Pi/CI), so
+# but it is git-ignored (absolute mac path, must not reach Linux/host/CI), so
 # `git worktree add` does NOT copy it. A fresh worktree without it builds cold
 # into a local ~20 GB ./target instead of reusing the shared cache. This target
 # creates the worktree off origin/main and copies the config in.

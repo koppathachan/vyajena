@@ -5,7 +5,7 @@
 Two server-only gaps drop real-message wake pushes without any send failure. Both
 are in the decision to push, both are platform-agnostic (hence "both Android and
 iPhone"). Evidence: side-session note `missing-message-pushes-diagnosis-2026-11-28`
-(live-Pi logs: 297 pings, all `sent`, 0 failures; `reopens=116` on one device).
+(live-server logs: 297 pings, all `sent`, 0 failures; `reopens=116` on one device).
 
 ## Fix 1 — dead-stream detection via HTTP/2 keepalive
 
@@ -112,7 +112,7 @@ change; makes fixes measurable and the next report correlatable.
   by a 10 s unanswered-PING timeout (a live client answers in one RTT) and tunable
   constants; the client reconnects and resumes (session resume) if wrongly reaped.
 - 10 s message floor → at most one extra push per 10 s per device in a burst;
-  collapsed on device, negligible API cost on a single-Pi deployment.
+  collapsed on device, negligible API cost on a single-host deployment.
 - Both are server-only and config-tunable, so a bad value is a config roll, not a
   code roll.
 

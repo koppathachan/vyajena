@@ -2,7 +2,7 @@
 
 Fixes every audit finding on the merged `server-federation` substrate (#148) and removes
 the dead/duplicate code. Server-only; no client/Flutter change (the cross-server DM gate
-stays closed). The real Pi server is OFF-LIMITS. Committed per slice.
+stays closed). The real server is OFF-LIMITS. Committed per slice.
 
 ## 1. Proto (S3)
 - [x] 1.1 `federation.proto`: remove the dead Rust handling of the `IdentityVouch` frame

@@ -241,7 +241,7 @@ session wrote an outside test, kept **outside the repo** at
   the relay change.
 - [server's IP changes, or clashes with a DHCP lease] → static address on the server
   (D4); a router reservation or a smaller DHCP pool removes the clash risk.
-- [SD card failure loses the group] → `backup.sh`; the core never keeps history on
+- [Internal-storage failure loses the group] → `backup.sh`; the core never keeps history on
   the server anyway, devices keep their own messages.
 - [`systemd-analyze security` scores vary by systemd version] → threshold set
   from the first real run, recorded here.

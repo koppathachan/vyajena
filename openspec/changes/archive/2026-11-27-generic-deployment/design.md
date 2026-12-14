@@ -8,12 +8,12 @@ the tests and the deploy-file tests.
 
 ## Decisions
 
-### D1: "Pi" → "server" by script, then fixed by the compiler
+### D1: Hardware name → "server" by script, then fixed by the compiler
 
-One script rewrote every tracked text file: `Pi server`/`Pi's`/`the Pi`/`Pi` →
+One script rewrote every tracked text file: the hardware name in each phrasing →
 `server`, the word `pi` in names and paths → `server`, `PI` → `SERVER`, test users
-`@pi` → `@chat`, `Raspberry Pi` → `host`. Rust type and variant names that were
-`Pi` (`runtime::Pi`, `ProposalSender::Pi`) became `Server` by hand-written rules,
+`@pi` → `@chat`, the board's full name → `host`. Rust type and variant names that were
+hardware-named (the runtime marker, the proposal-sender variant) became `Server` by hand-written rules,
 and sentence starts were capitalised. Main specs were renamed in place
 (`pi-deployment`→`server-deployment`, `pi-runtime`→`server-runtime`, requirement
 slugs follow), as were archived and pending changes, so every `// spec:` tag still

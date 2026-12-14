@@ -8,7 +8,7 @@
 
 ## 3. Generic naming
 
-- [x] 3.1 "Pi" → "server" in code, tests, docs, specs, UI strings; files and folders renamed (`deploy/server/`, `server-deployment`, `server-runtime`, `TestServer`)
+- [x] 3.1 The hardware name → "server" in code, tests, docs, specs, UI strings; files and folders renamed (`deploy/server/`, `server-deployment`, `server-runtime`, `TestServer`)
 - [x] 3.2 `server.sqlite`; deploy's one-time move of an existing `pi.sqlite` (`remote_rename_legacy_database`)
 
 ## 4. Details out of the repo

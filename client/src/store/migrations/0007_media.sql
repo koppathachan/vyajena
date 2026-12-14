@@ -16,7 +16,7 @@ CREATE TABLE media_cache (
 
 CREATE INDEX media_cache_by_use ON media_cache (last_used);
 
--- Blobs the Pi answered NOT_FOUND for: the image message shows "media
+-- Blobs the server answered NOT_FOUND for: the image message shows "media
 -- expired" instead of offering a download.
 CREATE TABLE media_expired (
     blob_id   BLOB PRIMARY KEY CHECK (length(blob_id) = 16),

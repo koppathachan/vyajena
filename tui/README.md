@@ -42,7 +42,7 @@ Bring up a throwaway server and register the bot/TUI exactly as in
 [`bot/README.md`](../bot/README.md#run-against-a-local-server-throwaway-never-the-pi--never-localtoml):
 a `server --config <toml>` in a git-ignored directory, with its first-start
 bootstrap invite written to a file and passed as `--invite`. Never
-`server/local.toml`, never the deployed relay / Pi server.
+`server/local.toml`, never the deployed relay / host server.
 
 Drive the TUI and a `vyajena-bot` in the same lobby to see messages flow both
 ways.

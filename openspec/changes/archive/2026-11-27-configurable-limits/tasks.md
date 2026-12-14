@@ -43,4 +43,4 @@
 ## 5. Done
 - [x] 5.1 `cargo test`, `cargo clippy -D warnings`, `cargo fmt --check`,
       `openspec validate configurable-limits --strict` pass; defaults unchanged so
-      safe to deploy; a Pi restart applies new values.
+      safe to deploy; a server restart applies new values.

@@ -4,7 +4,7 @@ The owner reports that **some real-message push notifications do not arrive, on
 both Android and iPhone** — intermittent, "some messages", since ~the 0.8.0
 rollout. Investigation (read-only; see side-session note
 `missing-message-pushes-diagnosis-2026-11-28`) ruled out the push send path: on the
-live Pi, every wake ping the server attempted was accepted (297 pings, 0 dropped, 0
+live server, every wake ping the server attempted was accepted (297 pings, 0 dropped, 0
 `token_invalid`, 0 errors, both FCM and APNs configured). A missed notification is
 therefore **not a failed send** — it is a push the server never attempted because of
 two gaps in the *decision* to push. Both are server-only and platform-agnostic,

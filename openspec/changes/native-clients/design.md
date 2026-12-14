@@ -165,7 +165,7 @@ The bot has the same two halves without the terminal: a script line becomes a
   Its first start prints a one-time bootstrap invite; the operator hands that to
   the admin client's `register`. A short `README.md` in each crate documents this.
   **Never `server/local.toml`** (that burns the owner's own local bootstrap
-  invite) and never the relay/Pi deployment.
+  invite) and never the relay/host deployment.
 
 ### D8: Scope boundary enforced by the API the clients call
 The MVP boundary (D-owner-1: text + images, lobby/group/DM, membership) is kept

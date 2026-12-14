@@ -33,7 +33,7 @@ follow-on because it adds a genuinely new axis (keystore trust + separate signin
    │ client/     Rust device core              ✓ cross-platform            │
    │   keystore/ OsKeychain (keyring 4.2)      ✓ macOS/Windows/Linux        │
    │   engine/   owns the gRPC connection      ✓ persistent stream today    │
-   │ server/     one Pi gRPC server            ✓ unchanged                  │
+   │ server/     one host gRPC server          ✓ unchanged                  │
    └──────────────────────────────────────────────────────────────────┘
 ```
 

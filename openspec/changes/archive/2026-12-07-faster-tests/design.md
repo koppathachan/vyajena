@@ -41,7 +41,7 @@ grep did not find the latter, so the full `cargo test --workspace` is the real c
 
 ### D3 — Worktrees share the cargo target
 `.cargo/config.toml` holds an absolute mac path and is git-ignored on purpose
-(committing it would break Linux/Pi/CI). So `git worktree add` yields a worktree
+(committing it would break Linux/host/CI). So `git worktree add` yields a worktree
 with no config → cold build into a local 20 GB `./target`. A `make worktree`
 target copies the config in; the worktree note makes it the standard step.
 Rejected: committing a relative `target-dir` (changes the shared-target layout
@@ -66,7 +66,7 @@ clippy `--all-targets`), both with `Swatinem/rust-cache`, both linking the full
 test-binary set. D1 and D2 are committed in `Cargo.toml` / the crate layout, so
 CI inherits them with no workflow change: smaller, fewer binaries → faster links
 in both jobs and a smaller cache (faster save/restore, less eviction under
-GitHub's 10 GB cache ceiling). No release-profile or deploy change (the Pi server
+GitHub's 10 GB cache ceiling). No release-profile or deploy change (the server
 and app-store builds use release). D3 is local-only (CI uses its own cache, no
 worktrees). D4 (nextest) would need CI wiring and is deferred. A faster linker
 (mold via `RUSTFLAGS` on the ubuntu runners) is a separate CI-only lever, not in

@@ -224,7 +224,7 @@ remote_checks() {
 
   # The blob store (server-deployment: Blob store deployment): off unless the
   # server's config names a path. Then the path must be on a mount of its own
-  # (never the SD card), the service user's with mode 700, and writable by the
+  # (never internal storage), the service user's with mode 700, and writable by the
   # running service. A drive that is absent is a warning: the server boots and
   # serves text without it.
   local blob_dir blob_mount bpid buid bgid

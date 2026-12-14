@@ -4,7 +4,7 @@ Push credentials (APNs `.p8`, FCM service account) belong to the **published app
 a server — only the server holding the creds for the app a user installed can wake that
 user. In a federation of servers that don't all publish their own app, remote users
 still need waking. This defines how, without ever sharing creds. Not needed for the
-first test (both servers run on the owner's one Pi, one app, one cred-set), so it is a
+first test (both servers run on the owner's one host, one app, one cred-set), so it is a
 follow-on; it depends on `server-federation`.
 
 ## What Changes

@@ -110,7 +110,7 @@ Each test starts a `TestServer` from `client/tests/support` and drives one or mo
 ## 7. Docs and wrap-up
 
 - [x] 7.1 A short `bot/README.md` and `tui/README.md`: the throwaway-server
-  workflow (never `local.toml`/the Pi), the script grammar, and how to run the
+  workflow (never `local.toml`/the server), the script grammar, and how to run the
   tests. Note the 0600 key-file data-dir requirement.
 - [x] 7.2 `cargo build --workspace` clean; `cargo clippy -p bot -p tui
   --all-targets -- -D warnings` clean; `cargo fmt -p bot -p tui -- --check` clean;

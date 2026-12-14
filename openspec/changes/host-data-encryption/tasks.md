@@ -1,7 +1,7 @@
 ## 1. Spikes (on the host, with the owner's yes; scratch volumes only)
 
 - [x] 1.1 Cipher and throughput: `cryptsetup benchmark`; a scratch LUKS2 file
-      on the SD card and a scratch file on the USB drive with the D3 cipher;
+      on internal storage and a scratch file on the USB drive with the D3 cipher;
       compare with raw. Record in `design.md` D3 and D8.
 - [x] 1.2 `unl0kr` on the LCD: does the keyboard fit and work with the stylus;
       the password-agent hand-off to `systemd-cryptsetup` on a scratch volume.

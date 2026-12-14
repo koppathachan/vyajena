@@ -416,7 +416,7 @@ pub(crate) fn pending(
         // A local sender resolves to `username@this-server`; a cross-server sender
         // has no local `devices` row and resolves from its recorded federation
         // identity, with its own `server_id` (server-federation D3/D5). A
-        // server-originated envelope (e.g. the Pi's external Remove) has neither
+        // server-originated envelope (e.g. the server's external Remove) has neither
         // and carries no sender.
         let sender = match (sender_id, sender_name, fed_device, fed_username, fed_server) {
             (Some(device_id), Some(username), _, _, _) => Some(pb::DeviceRef {
