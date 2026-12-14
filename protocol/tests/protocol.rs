@@ -38,6 +38,8 @@ mod named_groups;
 mod photo_sticker;
 #[path = "protocol/presence.rs"]
 mod presence;
+#[path = "protocol/server_federation.rs"]
+mod server_federation;
 #[path = "protocol/sticker_library.rs"]
 mod sticker_library;
 #[path = "protocol/video.rs"]

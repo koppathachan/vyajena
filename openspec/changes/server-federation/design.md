@@ -54,6 +54,61 @@ group while each server stays authority for its own users. Depends on
   participation of its own `@self` users (enough to queue and wake them) and never
   receives the home side's roster. Preserves member-privacy across servers.
 
+### Cross-server membership model (added 2026-12-13)
+
+These resolve a gap found while wiring F1: forwarding a *shared* group requires the home
+to **represent and deliver to remote `@peer` members**, but the server's identity model is
+username-only and single-server. The decisions below define that model. No core code lands
+until the owner approves D13.
+
+- **D10 — Represent `@peer` members ADDITIVELY; do NOT re-key core identity.** The core
+  `users`/`devices`/`mls_members` tables stay keyed by `username` (every row is a local
+  `@self` user). A `@peer` user never gets a `users` row. Instead, federation state lives
+  in additive tables: `federation_identities` (vouched `@peer` identity keys, landed) and a
+  `federation_members` representation of each `@peer` member's participation in a shared
+  group (full user id + its leaf). A member's `server_id` is read from its **leaf device
+  certificate** (`VerifiedCertificate.server_id`); "local" = this server's `server_id`,
+  "remote" = a peer's.
+  Alternative (re-key `users` PK from `username` to `username@server_id`) REJECTED:
+  it ripples through `devices`/`mls_members`/DMs/certs/auth — a large, high-risk change to
+  every single-server path for no benefit the additive tables don't give. (The tracker's
+  scope allowed "server_id on the core tables OR an equivalent `@peer` representation"; this
+  is the equivalent representation, chosen for that risk reason.)
+  Alternative (ONE unified `server_id`-keyed `mls_members` holding `username` + `server_id`
+  on every leaf, local and `@peer`, so fan-out/ordering/sender attribution all key off one
+  table) EVALUATED and REJECTED (owner, 2026-12-14): it forces `username` into the core
+  `mls_members` table, which **violates the `group-membership/membership-state-on-the-server`
+  invariant** — the blind server stores no usernames in core group-state (test
+  `server_stores_only_ids_epoch_leaves_tree_context_and_no_names`). It also cannot represent
+  a forwarded sender on a forwarder, which has no MLS tree for a forwarded group (no
+  `mls_groups` row, D9 minimized view) and so no leaf to resolve from. The additive
+  federation tables exist precisely to keep `@peer` names OUT of the core group-state tables.
+  That privacy invariant is **canon**: do not re-propose a unified representation.
+- **D11 — Verify a `@peer` leaf against its vouched TOFU identity key.** When the home
+  processes a commit that Adds or carries a `@peer` member's leaf, it verifies that leaf's
+  device certificate against the `@peer` user's identity key pinned from an `IdentityVouch`
+  (D5), not against a local `users` row. A leaf naming a `server_id` for which the home
+  holds no vouched identity is refused. This binds membership acceptance to the vouch, so a
+  compromised peer can only ever place leaves for its own users (D-"compromise contained").
+- **D12 — Home delivery fan-out splits local vs. remote members (fixes the D4 bug).** When
+  the home orders a message (`messaging::write::submit`), it inserts a local delivery
+  (`insert_delivery`) only for member devices of its **own** users, and for each peer's
+  member devices it emits a `ForwardFromHome` (D8) carrying only that peer's own recipients
+  (D9). It MUST NOT queue a local delivery for a remote member: that device never connects
+  to the home (D4), so a local queue entry would pile up forever. The existing
+  `HomeSequenceCursor` + `forwarder_sees_member` primitives are the ordering/visibility core
+  this sits on, unchanged.
+- **D13 — Cross-server JOIN = relay the existing join RPCs over the link (DECIDED by the
+  owner, 2026-12-13).** To Add a `@peer` device to a shared group the home needs that
+  device's KeyPackage; it obtains it, and drives the Add, by relaying the existing
+  KeyPackage-fetch and Add handshake as new `Federation` link frames — the `@peer` device
+  only ever talks to its own server (D4). Alternative B (ship KeyPackage(s) inside
+  `IdentityVouch`) REJECTED: it couples a long-lived, pinned identity assertion with
+  short-lived, one-time, replenished key material — two different lifetimes on one frame —
+  and muddies the vouch's single responsibility. Forwarding of an *already-shared* group
+  (D10–D12) is built and fixture-tested independently of the JOIN frames by seeding the
+  vouched identity and performing the Add with in-test MLS crypto.
+
 ## Risks / Trade-offs
 
 - [Home-server offline stalls the group] → accepted (exploration OQ-F6); no failover,
@@ -79,6 +134,10 @@ group while each server stays authority for its own users. Depends on
 
 ## Open Questions
 
-None open. Resolved 2026-12-06 (owner): forwarded-frame shape = wrap the existing
-`Envelope` (D8); forwarder membership visibility = minimized to its own users'
-server-side participation (D9).
+None open. Resolved 2026-12-13 (owner): cross-server JOIN = relay the existing join RPCs
+(KeyPackage fetch + Add) as link frames (D13, option A); KeyPackage-on-`IdentityVouch`
+(option B) rejected (couples identity + key material).
+
+Resolved 2026-12-06 (owner): forwarded-frame shape = wrap the existing `Envelope` (D8);
+forwarder membership visibility = minimized to its own users' server-side participation
+(D9).

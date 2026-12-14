@@ -66,6 +66,10 @@ pub(crate) enum Outcome {
         /// content-free wake push although the entry is control traffic
         /// (message-delivery: Content-free wake for an own-access admin-event).
         own_access: Vec<DeviceId>,
+        /// server-federation (D3/D8): ordered envelopes to push to each peer that
+        /// has members in the group. The caller sends each over that peer's link
+        /// after the commit; empty for a single-server group.
+        forward: Vec<pb::ForwardFromHome>,
     },
     /// Refused; nothing stored.
     Rejected {
@@ -162,17 +166,43 @@ fn welcome_matches(
         return false;
     }
     accepted.added.iter().all(|added| {
+        // server-federation: a @peer member's Welcome recipient names its own
+        // server, not this one; a local member's names this server (D11/D12).
+        let is_peer = accepted.peer_added.contains(&added.device_id);
         bundle.recipients.iter().any(|r| {
             r.device_id.as_slice() == added.device_id.as_slice()
-                && r.user_id
-                    .as_ref()
-                    .is_some_and(|u| u.username == added.username && u.server_id == server_id)
+                && r.user_id.as_ref().is_some_and(|u| {
+                    u.username == added.username
+                        && if is_peer {
+                            u.server_id != server_id
+                        } else {
+                            u.server_id == server_id
+                        }
+                })
         })
     })
 }
 
 fn sha256(bytes: &[u8]) -> Vec<u8> {
     Sha256::digest(bytes).to_vec()
+}
+
+/// server-federation (D3): whether `caller` is a `@peer` member of `group_id`,
+/// recorded by an accepted cross-server Add. Only the home's forwarded-send path
+/// synthesizes such a caller, after verifying the relaying link's origin; this
+/// re-check in the store is defense in depth.
+fn caller_is_remote_member(
+    conn: &Transaction<'_>,
+    group_id: &[u8],
+    caller: &Caller,
+) -> Result<bool, StoreError> {
+    Ok(crate::federation::members::of_group(conn, group_id)?
+        .iter()
+        .any(|m| {
+            m.device_id == caller.device_id
+                && m.username == caller.username
+                && format!("{}@{}", m.username, m.server_id) == caller.user_id
+        }))
 }
 
 /// Checks and, if accepted, stores one envelope from `caller` (after
@@ -201,6 +231,7 @@ pub(crate) fn submit(
                 notify: Vec::new(),
                 notices: Vec::new(),
                 own_access: Vec::new(),
+                forward: Vec::new(),
             });
         }
         return Ok(reject(RejectionReason::DuplicateMismatch));
@@ -227,14 +258,19 @@ pub(crate) fn submit(
     }
     // Only active members send: a device removed for inactivity waits for
     // its re-add (group-membership: Inactive devices are kept out).
-    let recipients: Vec<DeviceId> = inactivity::active_members(conn, &group_id)?
+    // server-federation: the caller may be a `@peer` member whose device is on a
+    // forwarder (D3). A local device never matches a federation-member row (its
+    // identity differs and it is in `active` anyway), so the short-circuit keeps
+    // the local send path free of the extra query; a forwarded send reaches here
+    // only after the home verified the link origin and membership.
+    let active: Vec<DeviceId> = inactivity::active_members(conn, &group_id)?
         .into_iter()
         .map(|(id, _)| id)
         .collect();
-    if !recipients.contains(&caller.device_id) {
+    if !active.contains(&caller.device_id) && !caller_is_remote_member(conn, &group_id, caller)? {
         return Ok(reject(RejectionReason::PolicyViolation));
     }
-    let recipients: Vec<DeviceId> = recipients
+    let recipients: Vec<DeviceId> = active
         .into_iter()
         .filter(|id| *id != caller.device_id)
         .collect();
@@ -299,13 +335,18 @@ pub(crate) fn submit(
     // Accepted: write everything in this transaction.
     let server_seq = log::next_seq(conn)?;
     let accepted_at = ctx.now;
+    // server-federation (D3/D5): a @peer member's device has no local `devices`
+    // row, so the envelope's `sender_device_id` is left NULL and the sender's
+    // `username@server_id` identity is recorded separately for the delivery read.
+    let sender_is_local =
+        crate::store::records::device(conn, caller.device_id.as_slice())?.is_some();
     log::insert_envelope(
         conn,
         &NewEnvelope {
             server_seq,
             group_id: &group_id,
             msg_id: &envelope.msg_id,
-            sender: Some(&caller.device_id),
+            sender: sender_is_local.then_some(&caller.device_id),
             kind,
             epoch,
             ciphertext: &envelope.ciphertext,
@@ -316,6 +357,16 @@ pub(crate) fn submit(
             accepted_at,
         },
     )?;
+    if !sender_is_local {
+        let server_id = caller.user_id.rsplit('@').next().unwrap_or_default();
+        crate::federation::envelope_senders::record(
+            conn,
+            server_seq,
+            &caller.device_id,
+            &caller.username,
+            server_id,
+        )?;
+    }
     log::dedup_insert(
         conn,
         &caller.device_id,
@@ -402,6 +453,13 @@ pub(crate) fn submit(
                     &accepted,
                 )?);
                 for added in &accepted.added {
+                    // server-federation (D12): a @peer member is delivered to by
+                    // its own server over the link, never queued or tracked for
+                    // liveness on the home — queuing it here is the D4 bug (a
+                    // device that never connects would leave the entry forever).
+                    if accepted.peer_added.contains(&added.device_id) {
+                        continue;
+                    }
                     log::insert_delivery(conn, &added.device_id, server_seq, true)?;
                     // Back in the main group means active again; its DMs
                     // follow (direct-messages: Inactivity across groups). A re-add
@@ -444,13 +502,83 @@ pub(crate) fn submit(
     }
     notify.sort_unstable();
     notify.dedup();
+    // server-federation (D3/D8): the ordered envelope the home forwards to peers
+    // carries this server's assigned `server_seq`, `accepted_at` and the sender.
+    let mut ordered = envelope.clone();
+    ordered.server_seq = server_seq;
+    ordered.accepted_at = Some(crate::runtime::clock::to_timestamp(accepted_at));
+    ordered.sender = Some(pb::DeviceRef {
+        user_id: Some(pb::UserId {
+            username: caller.username.clone(),
+            server_id: ctx.server_id.to_owned(),
+        }),
+        device_id: caller.device_id.to_vec(),
+    });
+    let forward = forward_plans(conn, ctx.server_id, &group_id, &ordered, kind)?;
     Ok(Outcome::Accepted {
         server_seq,
         accepted_at,
         notify,
         notices,
         own_access,
+        forward,
     })
+}
+
+/// server-federation (D3/D8): the ordered envelopes to push to each peer that has
+/// members in `group_id`. A message a member receives (application, commit or
+/// proposal) is forwarded to every peer with a member there; the home fills the
+/// envelope's `server_seq`, `sender` and `accepted_at`, and names only that peer's
+/// own member devices as recipients (D9). Empty for a single-server group.
+fn forward_plans(
+    conn: &Transaction<'_>,
+    server_id: &str,
+    group_id: &[u8],
+    ordered: &pb::Envelope,
+    kind: Kind,
+) -> Result<Vec<pb::ForwardFromHome>, StoreError> {
+    if !matches!(kind, Kind::Application | Kind::Commit | Kind::Proposal) {
+        return Ok(Vec::new());
+    }
+    let members = crate::federation::members::of_group(conn, group_id)?;
+    if members.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut by_peer: std::collections::BTreeMap<String, Vec<pb::DeviceRef>> =
+        std::collections::BTreeMap::new();
+    for member in members {
+        by_peer
+            .entry(member.server_id.clone())
+            .or_default()
+            .push(pb::DeviceRef {
+                user_id: Some(pb::UserId {
+                    username: member.username,
+                    server_id: member.server_id,
+                }),
+                device_id: member.device_id.to_vec(),
+            });
+    }
+    Ok(by_peer
+        .into_iter()
+        .map(|(peer, recipients)| {
+            // D9: strip the Welcome bundle's recipient roster to this peer's own
+            // members, so a forwarder never learns the home-side roster. The MLS
+            // Welcome blob itself is opaque (each member decrypts only its own
+            // secret); the peer's member finds its entry and is delivered a Welcome.
+            let mut envelope = ordered.clone();
+            if let Some(bundle) = envelope.welcome.as_mut() {
+                bundle
+                    .recipients
+                    .retain(|r| r.user_id.as_ref().is_some_and(|u| u.server_id == peer));
+            }
+            pb::ForwardFromHome {
+                home_server_id: server_id.to_owned(),
+                group_id: group_id.to_vec(),
+                envelope: Some(envelope),
+                recipients,
+            }
+        })
+        .collect())
 }
 
 /// message-delivery: Content-free wake for an own-access admin-event. The devices

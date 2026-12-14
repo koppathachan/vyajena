@@ -3822,6 +3822,359 @@ pub mod messaging_client {
         }
     }
 }
+/// A frame in either direction on the federation link. The same type flows both
+/// ways; which `frame` a side may send depends on whether it is the home server or
+/// the forwarder for the group a frame names (F1, D3).
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct LinkFrame {
+    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10")]
+    pub frame: ::core::option::Option<link_frame::Frame>,
+}
+/// Nested message and enum types in `LinkFrame`.
+pub mod link_frame {
+    #[derive(Clone, PartialEq, ::prost::Oneof)]
+    pub enum Frame {
+        /// Must be the first frame a side sends, and only the first.
+        #[prost(message, tag = "1")]
+        Hello(super::LinkHello),
+        /// Forwarder to home: a local user's outgoing envelope for the home to order.
+        #[prost(message, tag = "2")]
+        ForwardToHome(super::ForwardToHome),
+        /// Home to forwarder: ordered ciphertext to deliver to the forwarder's own
+        /// users (D8 thin shell wrapping the existing `Envelope`).
+        #[prost(message, tag = "3")]
+        ForwardFromHome(super::ForwardFromHome),
+        /// The owning server asserting one of its own users' identity keys, so the
+        /// peer's clients can trust-on-first-use the remote user (D5).
+        #[prost(message, tag = "4")]
+        IdentityVouch(super::IdentityVouch),
+        /// Forwarder to home: cumulative delivery ack for a group, so the home does
+        /// not re-forward what the forwarder has already queued for its own users.
+        #[prost(message, tag = "5")]
+        Ack(super::FederationAck),
+        /// Keeps the otherwise-idle link alive; the peer replies with its own.
+        #[prost(message, tag = "6")]
+        Heartbeat(super::LinkHeartbeat),
+        /// Home to owning server: fetch a KeyPackage for one of the peer's users, to
+        /// Add that `@peer` device to a shared group (D13).
+        #[prost(message, tag = "7")]
+        KeyPackageRequest(super::KeyPackageRequest),
+        /// Owning server to home: the requested KeyPackage(s), or not-found.
+        #[prost(message, tag = "8")]
+        KeyPackageResponse(super::KeyPackageResponse),
+        /// Either direction: pull one of the peer's users' identity key, to serve and
+        /// trust-on-first-use pin it for the requester's own clients (D5). Symmetric to
+        /// the KeyPackage fetch and in both directions, so a `@peer` member joining a
+        /// home group can verify the home-side members' leaves just as the home verifies
+        /// the member's. Identity-only: unlike a KeyPackage fetch it consumes nothing.
+        #[prost(message, tag = "9")]
+        IdentityRequest(super::IdentityRequest),
+        /// The owning server's reply: the user's identity key, or not-found.
+        #[prost(message, tag = "10")]
+        IdentityResponse(super::IdentityResponse),
+    }
+}
+/// server-federation: Link protocol-version negotiation. The opening frame each
+/// side sends, naming the server and the versions it speaks (D6).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct LinkHello {
+    /// The protocol version this side proposes to run the link at: the highest it
+    /// shares with the peer. Each side computes it with `negotiate_protocol_version`
+    /// over the other's `supported_protocol_versions`; they must agree.
+    #[prost(uint32, tag = "1")]
+    pub protocol_version: u32,
+    /// Every protocol version this server supports, for negotiation and for the
+    /// no-common-version error (`SUPPORTED_PROTOCOL_VERSIONS`).
+    #[prost(uint32, repeated, tag = "2")]
+    pub supported_protocol_versions: ::prost::alloc::vec::Vec<u32>,
+    /// The sending server's `server_id`. server-federation: Cross-server identity
+    /// vouching with TOFU — `user@server_id` resolves globally, which requires
+    /// `server_id` to be globally unique (by DNS convention); a link whose two
+    /// servers report the same `server_id` is refused (D5, clash surfaced).
+    #[prost(string, tag = "3")]
+    pub server_id: ::prost::alloc::string::String,
+}
+/// server-federation: A user talks only to their own server. A forwarder sends its
+/// own user's outgoing envelope to the home server, which assigns `server_seq` and
+/// orders it exactly as it orders a local member's message (F1, D3). The member's
+/// device only ever talks to its own server; the forwarder relays on its behalf.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ForwardToHome {
+    /// The shared group the home server orders. The home rejects a frame for a group
+    /// it is not the home server of.
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// The member's envelope as the forwarder received it from its own authenticated
+    /// device, with `sender` set to that device. The home assigns `server_seq` and
+    /// `accepted_at`; it trusts `sender` only as a `@forwarder` device the forwarder
+    /// vouches for, and never as a device of any other server (D5). The home applies
+    /// the same framing, epoch, size and commit-authority checks it applies to a
+    /// local envelope.
+    #[prost(message, optional, tag = "2")]
+    pub envelope: ::core::option::Option<Envelope>,
+}
+/// server-federation: A user talks only to their own server; A forwarder sees only
+/// its own users' leaves. The home server forwards ordered ciphertext to the
+/// forwarder, which queues and wakes its own users from it (D4). The frame is a thin
+/// shell around the existing `Envelope`, so the home's ordering rides existing
+/// ciphertext unchanged (D8).
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ForwardFromHome {
+    /// The home server that ordered this message (its `server_id`). The forwarder
+    /// accepts a `ForwardFromHome` only from the server that is the group's home.
+    #[prost(string, tag = "1")]
+    pub home_server_id: ::prost::alloc::string::String,
+    /// The shared group.
+    #[prost(bytes = "vec", tag = "2")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// The ordered envelope: `server_seq`, `accepted_at` and `sender` already filled
+    /// by the home. Opaque ciphertext to the forwarder, which never holds the group's
+    /// MLS secrets.
+    #[prost(message, optional, tag = "3")]
+    pub envelope: ::core::option::Option<Envelope>,
+    /// server-federation: A forwarder sees only its own users' leaves. The devices
+    /// this copy is for: only the forwarder's own `@self` users' member devices
+    /// (enough to queue and wake them). The home never sends the home-side roster to
+    /// a forwarder, so cross-server membership visibility stays minimised to what the
+    /// forwarder needs to deliver to its own users (D9).
+    #[prost(message, repeated, tag = "4")]
+    pub recipients: ::prost::alloc::vec::Vec<DeviceRef>,
+}
+/// server-federation: Cross-server identity vouching with TOFU. The server that
+/// owns a user asserts that user's identity key over the link; the peer serves it
+/// to its own clients, which pin it on first sight and verify the user's device
+/// certificates against it thereafter (D5). A vouch is accepted only from the peer
+/// that owns the user — one whose `UserId.server_id` is the asserting peer's
+/// `server_id`; a server asserting an identity for a `@other` user is ignored, so a
+/// compromised peer can only lie about its own users.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IdentityVouch {
+    /// The owning server's own user and its identity public key (Ed25519, 32 bytes),
+    /// the same shape the in-server key directory serves (`Keys.GetIdentityKeys`).
+    #[prost(message, optional, tag = "1")]
+    pub key: ::core::option::Option<UserIdentityKey>,
+}
+/// server-federation: A user talks only to their own server. The forwarder's
+/// cumulative delivery ack for a group: the highest `server_seq` it has durably
+/// queued for its own users. The home advances its per-forwarder cursor and does
+/// not re-forward at or below it, mirroring the device-level `Ack` on the messaging
+/// stream.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FederationAck {
+    /// The shared group.
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// The highest `server_seq` the forwarder has durably queued for its own users;
+    /// cumulative.
+    #[prost(uint64, tag = "2")]
+    pub server_seq: u64,
+}
+/// Keeps the otherwise-idle link alive; sent by either side and answered in kind,
+/// mirroring the device `Heartbeat` on the messaging stream.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct LinkHeartbeat {}
+/// server-federation: Cross-server JOIN without a direct device connection (D13).
+/// The home relays the existing KeyPackage fetch to the peer that owns the user,
+/// since a `@peer` device only ever talks to its own server (D4). The owning
+/// server claims and consumes the KeyPackage(s) exactly as its `Keys.FetchKeyPackages`
+/// does, and the home drives the Add with what comes back.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct KeyPackageRequest {
+    /// Correlates the response on the one bidirectional link.
+    #[prost(uint64, tag = "1")]
+    pub request_id: u64,
+    /// The owning peer's user whose KeyPackage(s) the home needs. Its `server_id`
+    /// must be the receiving peer's own; a request for a `@other` user is refused.
+    #[prost(message, optional, tag = "2")]
+    pub user_id: ::core::option::Option<UserId>,
+    /// Optional: specific devices (16-byte ids), mirroring
+    /// `FetchKeyPackagesRequest.device_ids`. Empty means every non-revoked device.
+    #[prost(bytes = "vec", repeated, tag = "3")]
+    pub device_ids: ::prost::alloc::vec::Vec<::prost::alloc::vec::Vec<u8>>,
+}
+/// server-federation: Cross-server JOIN without a direct device connection (D13).
+/// The owning server's reply to a `KeyPackageRequest`, mirroring
+/// `FetchKeyPackagesResponse` so the home can Add the `@peer` device and vouch its
+/// identity (D5).
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct KeyPackageResponse {
+    /// Echoes the request's `request_id`.
+    #[prost(uint64, tag = "1")]
+    pub request_id: u64,
+    /// Set when the user is unknown on the owning server (mirrors `NOT_FOUND`);
+    /// `devices` is then empty.
+    #[prost(bool, tag = "2")]
+    pub not_found: bool,
+    /// The user's identity public key (Ed25519, 32 bytes), so the home vouches it
+    /// and verifies the device certificates against it (D5).
+    #[prost(bytes = "vec", tag = "3")]
+    pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
+    /// One entry per device, as `FetchKeyPackagesResponse.devices`.
+    #[prost(message, repeated, tag = "4")]
+    pub devices: ::prost::alloc::vec::Vec<DeviceKeyPackage>,
+}
+/// server-federation: Cross-server identity vouching with TOFU (D5). A server pulls
+/// a `@peer` user's identity key from the server that owns the user, over the link,
+/// so it can serve + TOFU-pin it for its own clients — symmetric to the KeyPackage
+/// relay and used in both directions. Identity-only: it consumes no KeyPackage, so
+/// it is safe to issue per identity lookup (unlike `KeyPackageRequest`).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IdentityRequest {
+    /// Correlates the response on the one bidirectional link.
+    #[prost(uint64, tag = "1")]
+    pub request_id: u64,
+    /// The owning peer's user whose identity key the requester needs. Its `server_id`
+    /// must be the receiving peer's own; a request for a `@other` user is refused.
+    #[prost(message, optional, tag = "2")]
+    pub user_id: ::core::option::Option<UserId>,
+}
+/// server-federation: The owning server's reply to an `IdentityRequest`, mirroring
+/// the identity half of `KeyPackageResponse` so the requester can vouch + pin the
+/// user's identity (D5) and verify its leaves against it.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IdentityResponse {
+    /// Echoes the request's `request_id`.
+    #[prost(uint64, tag = "1")]
+    pub request_id: u64,
+    /// Set when the user is unknown on the owning server (mirrors `NOT_FOUND`);
+    /// `identity_public_key` is then empty.
+    #[prost(bool, tag = "2")]
+    pub not_found: bool,
+    /// The user's identity public key (Ed25519, 32 bytes).
+    #[prost(bytes = "vec", tag = "3")]
+    pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
+}
+/// Generated client implementations.
+pub mod federation_client {
+    #![allow(
+        unused_variables,
+        dead_code,
+        missing_docs,
+        clippy::wildcard_imports,
+        clippy::let_unit_value,
+    )]
+    use tonic::codegen::*;
+    use tonic::codegen::http::Uri;
+    /// buf:lint:ignore SERVICE_SUFFIX
+    /// Service name as used in the server-federation design.
+    #[derive(Debug, Clone)]
+    pub struct FederationClient<T> {
+        inner: tonic::client::Grpc<T>,
+    }
+    impl<T> FederationClient<T>
+    where
+        T: tonic::client::GrpcService<tonic::body::Body>,
+        T::Error: Into<StdError>,
+        T::ResponseBody: Body<Data = Bytes> + std::marker::Send + 'static,
+        <T::ResponseBody as Body>::Error: Into<StdError> + std::marker::Send,
+    {
+        pub fn new(inner: T) -> Self {
+            let inner = tonic::client::Grpc::new(inner);
+            Self { inner }
+        }
+        pub fn with_origin(inner: T, origin: Uri) -> Self {
+            let inner = tonic::client::Grpc::with_origin(inner, origin);
+            Self { inner }
+        }
+        pub fn with_interceptor<F>(
+            inner: T,
+            interceptor: F,
+        ) -> FederationClient<InterceptedService<T, F>>
+        where
+            F: tonic::service::Interceptor,
+            T::ResponseBody: Default,
+            T: tonic::codegen::Service<
+                http::Request<tonic::body::Body>,
+                Response = http::Response<
+                    <T as tonic::client::GrpcService<tonic::body::Body>>::ResponseBody,
+                >,
+            >,
+            <T as tonic::codegen::Service<
+                http::Request<tonic::body::Body>,
+            >>::Error: Into<StdError> + std::marker::Send + std::marker::Sync,
+        {
+            FederationClient::new(InterceptedService::new(inner, interceptor))
+        }
+        /// Compress requests with the given encoding.
+        ///
+        /// This requires the server to support it otherwise it might respond with an
+        /// error.
+        #[must_use]
+        pub fn send_compressed(mut self, encoding: CompressionEncoding) -> Self {
+            self.inner = self.inner.send_compressed(encoding);
+            self
+        }
+        /// Enable decompressing responses.
+        #[must_use]
+        pub fn accept_compressed(mut self, encoding: CompressionEncoding) -> Self {
+            self.inner = self.inner.accept_compressed(encoding);
+            self
+        }
+        /// Limits the maximum size of a decoded message.
+        ///
+        /// Default: `4MB`
+        #[must_use]
+        pub fn max_decoding_message_size(mut self, limit: usize) -> Self {
+            self.inner = self.inner.max_decoding_message_size(limit);
+            self
+        }
+        /// Limits the maximum size of an encoded message.
+        ///
+        /// Default: `usize::MAX`
+        #[must_use]
+        pub fn max_encoding_message_size(mut self, limit: usize) -> Self {
+            self.inner = self.inner.max_encoding_message_size(limit);
+            self
+        }
+        /// server-federation: One bidirectional link reusing existing relays. One
+        /// long-lived bidirectional stream carries all server-to-server traffic between
+        /// two federated servers; the linking server dials the peer relay's public port
+        /// and both sides send over it (D2). No new relay or inbound port is opened.
+        ///
+        /// server-federation: Admin-to-admin federation link. The stream runs over the
+        /// peer's relay TLS; the dialer verifies the peer's TLS key against the pin in
+        /// its FederationLink and the accepting server verifies the dialer's key against
+        /// its own, refusing any peer presenting an unpinned key (D1). TLS pinning, not
+        /// a token on the stream, authenticates the peer.
+        ///
+        /// server-federation: Link protocol-version negotiation. The first frame each
+        /// side sends is a `LinkHello`. The link runs at the highest version both
+        /// servers support, reusing `negotiate_protocol_version`; if they share none the
+        /// stream is closed with `FAILED_PRECONDITION`, each side's
+        /// `supported_protocol_versions` in the status (D6).
+        ///
+        /// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
+        /// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+        /// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+        /// The link is symmetric — both sides push the same `LinkFrame`, and either may
+        /// be the home server or the forwarder for a given group — so one frame type
+        /// serves both directions.
+        pub async fn link(
+            &mut self,
+            request: impl tonic::IntoStreamingRequest<Message = super::LinkFrame>,
+        ) -> std::result::Result<
+            tonic::Response<tonic::codec::Streaming<super::LinkFrame>>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Federation/Link",
+            );
+            let mut req = request.into_streaming_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Federation", "Link"));
+            self.inner.streaming(req, path, codec).await
+        }
+    }
+}
 /// notification-prefs: Mute a conversation; Mute the whole app. Idempotent.
 ///
 /// For `MUTE_SCOPE_CONVERSATION`, `group_id` adds (`muted = true`) or removes

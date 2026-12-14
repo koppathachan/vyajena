@@ -42,9 +42,6 @@ pub enum LeafProblem {
     /// A leaf's certificate does not verify against its user's pinned key.
     #[error("a certificate for {0} does not verify against the pinned identity key")]
     Unverified(String),
-    /// A certificate names a user of another server.
-    #[error("a certificate names a user of another server: {0}")]
-    ForeignUser(String),
     /// A valid certificate on a different signature key.
     #[error("a certificate's MLS key differs from the leaf's signature key")]
     WrongKey,
@@ -101,16 +98,15 @@ impl LeafClaim {
     }
 
     /// Checks the leaf: its certificate verifies against the user's pinned
-    /// key, names a user of `server_id`, and certifies the leaf's key.
+    /// key, and certifies the leaf's key. The user may be a `@peer` user of
+    /// another server (server-federation: TOFU) — its pinned key is what the
+    /// client learned on first sight; a user the client has pinned no key for
+    /// is `NotPinned`.
     pub fn verify(
         &self,
-        server_id: &str,
         pinned: &dyn Fn(&UserId) -> Option<Vec<u8>>,
     ) -> Result<VerifiedCertificate, LeafProblem> {
         let user = self.user();
-        if user.server_id != server_id {
-            return Err(LeafProblem::ForeignUser(user.to_string()));
-        }
         let key = pinned(user).ok_or_else(|| LeafProblem::NotPinned(user.to_string()))?;
         let verified = certificate::verify(&self.certificate, &key).map_err(|e| match e {
             CertificateProblem::Forged => LeafProblem::Unverified(user.to_string()),
@@ -249,13 +245,12 @@ enum Kind {
 /// Reviews a commit another member sent, before it is merged: certificates
 /// and keys of new and changed leaves, then commit authority.
 ///
-/// `committer` is the sender leaf, `server_id` this server's, `server` the server's
-/// position in the external senders, `pinned` the pinned identity keys.
+/// `committer` is the sender leaf, `server` the server's position in the external
+/// senders, `pinned` the pinned identity keys.
 pub fn review_commit(
     group: &MlsGroup,
     staged: &StagedCommit,
     committer: LeafNodeIndex,
-    server_id: &str,
     server: Option<u32>,
     pinned: &dyn Fn(&UserId) -> Option<Vec<u8>>,
 ) -> Result<CommitReview, LeafProblem> {
@@ -295,7 +290,7 @@ pub fn review_commit(
             Proposal::Add(add) => {
                 let leaf = add.key_package().leaf_node();
                 let claim = LeafClaim::read(leaf.credential(), leaf.signature_key().as_slice())?;
-                let verified = claim.verify(server_id, pinned)?;
+                let verified = claim.verify(pinned)?;
                 review
                     .added
                     .push((verified.user.clone(), verified.device_id));
@@ -409,14 +404,20 @@ pub fn welcome_key_lookup(problem: &LeafProblem) -> Option<UserId> {
 
 /// Checks a DM Welcome's group before joining it (direct-messages: DM
 /// members): no admin extension, the DM extension names `own_user` and one
-/// other user, the server is an external sender, and every member's leaf belongs
-/// to one of the two and verifies. Returns the other user.
+/// other user, and every member's leaf belongs to one of the two and verifies.
+/// Returns the other user.
+///
+/// Like [`check_welcome`], it does NOT require the external sender to be this
+/// device's own server: a cross-server DM is ordered by its home (the
+/// initiator's server), so the `@peer` side verifies against the home's
+/// external sender, never its own. The DM extension and the two verified
+/// leaves bind the group to exactly the two users, so the home identity need
+/// not match this device's server (server-federation, 2026-12-14 owner
+/// decision).
 pub fn check_dm_welcome(
     members: impl Iterator<Item = openmls::prelude::Member>,
     context_extensions: &openmls::prelude::Extensions<openmls::prelude::GroupContext>,
     own_user: &UserId,
-    server_id: &str,
-    server: &openmls::prelude::ExternalSender,
     pinned: &dyn Fn(&UserId) -> Option<Vec<u8>>,
 ) -> Result<UserId, LeafProblem> {
     if super::group::admin_user_id(context_extensions).is_some() {
@@ -431,37 +432,39 @@ pub fn check_dm_welcome(
         _ => return Err(LeafProblem::Context("a DM that does not name this user")),
     };
     let peer = UserId::parse(&peer).ok_or(LeafProblem::Context("a DM peer without a server id"))?;
-    if super::group::pi_sender_index(context_extensions, server).is_none() {
-        return Err(LeafProblem::Context("the server is not an external sender"));
-    }
     for member in members {
         let claim = LeafClaim::read(&member.credential, member.signature_key.as_slice())?;
         if *claim.user() != peer && claim.user() != own_user {
             return Err(LeafProblem::Context("a DM leaf of a third user"));
         }
-        claim.verify(server_id, pinned)?;
+        claim.verify(pinned)?;
     }
     Ok(peer)
 }
 
-/// Checks a Welcome's group before joining it: every member's leaf, the admin
-/// extension, and the server as external sender.
+/// Checks a Welcome's group before joining it: every member's leaf and the admin
+/// extension.
+///
+/// It does NOT require the external sender to be this device's own server. A
+/// shared group is ordered by its home server, so a `@peer` member's device
+/// verifies against its own server's key and would never match the home server's
+/// external sender. The external sender lives in the group's authenticated
+/// context, which only an admin can set or change (`check_commit_authority`:
+/// a `GroupContextExtensions` proposal is admin-only), and every member leaf —
+/// including the admin's — is verified against its pinned identity below. So the
+/// external sender is trusted transitively through the pinned admin (owner
+/// decision 2026-12-14: trust the admin-authored external sender over binding it
+/// to this device's own server).
 pub fn check_welcome(
     members: impl Iterator<Item = openmls::prelude::Member>,
     context_extensions: &openmls::prelude::Extensions<openmls::prelude::GroupContext>,
-    server_id: &str,
-    server: &openmls::prelude::ExternalSender,
     pinned: &dyn Fn(&UserId) -> Option<Vec<u8>>,
 ) -> Result<(), LeafProblem> {
     if super::group::admin_user_id(context_extensions).is_none() {
         return Err(LeafProblem::Context("no admin extension"));
     }
-    if super::group::pi_sender_index(context_extensions, server).is_none() {
-        return Err(LeafProblem::Context("the server is not an external sender"));
-    }
     for member in members {
-        LeafClaim::read(&member.credential, member.signature_key.as_slice())?
-            .verify(server_id, pinned)?;
+        LeafClaim::read(&member.credential, member.signature_key.as_slice())?.verify(pinned)?;
     }
     Ok(())
 }

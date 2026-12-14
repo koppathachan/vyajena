@@ -427,3 +427,121 @@ fn a_bad_app_version_names_the_field() {
         }
     }
 }
+
+/// A base64url (no padding) pin of 32 bytes, the shape a federation link needs.
+fn pin_b64(byte: u8) -> String {
+    use base64::Engine as _;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([byte; 32])
+}
+
+/// The valid test config with one `[[federation_link]]` appended.
+fn with_federation_link(body: &str) -> String {
+    format!(
+        "{}\n[[federation_link]]\n{body}\n",
+        crate::support::config_text()
+    )
+}
+
+// spec: server-federation/admin-to-admin-federation-link
+#[test]
+fn no_federation_link_means_no_peers() {
+    let config = parse(&crate::support::config_text()).expect("valid config");
+    assert!(config.federation_links.is_empty());
+}
+
+// spec: server-federation/admin-to-admin-federation-link
+#[test]
+fn a_federation_link_is_read_with_its_relay_pin_and_scope() {
+    let text = with_federation_link(&format!(
+        "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{}\"\nscope = \"games\"",
+        pin_b64(0xAB)
+    ));
+    let config = parse(&text).expect("valid config with a federation link");
+    assert_eq!(config.federation_links.len(), 1);
+    let configured = &config.federation_links[0];
+    assert_eq!(configured.link.peer_relay_address, "peer.example:443");
+    assert_eq!(configured.link.peer_tls_spki_sha256, [0xABu8; 32]);
+    assert_eq!(configured.link.scope, "games");
+    assert_eq!(configured.link.problem(), None);
+    // `dial` defaults to true when absent.
+    assert!(configured.dial);
+}
+
+// spec: server-federation/one-bidirectional-link-reusing-existing-relays
+#[test]
+fn a_federation_link_dial_flag_is_read() {
+    let text = with_federation_link(&format!(
+        "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{}\"\ndial = false",
+        pin_b64(0xAB)
+    ));
+    let config = parse(&text).expect("valid config with dial = false");
+    assert!(!config.federation_links[0].dial);
+}
+
+// spec: server-federation/admin-to-admin-federation-link
+#[test]
+fn several_federation_links_are_all_read() {
+    let text = format!(
+        "{}\n[[federation_link]]\npeer_relay_address = \"a.example:443\"\npeer_tls_spki_sha256 = \"{}\"\n\
+         [[federation_link]]\npeer_relay_address = \"b.example:443\"\npeer_tls_spki_sha256 = \"{}\"\n",
+        crate::support::config_text(),
+        pin_b64(1),
+        pin_b64(2),
+    );
+    let config = parse(&text).expect("valid config with two federation links");
+    assert_eq!(config.federation_links.len(), 2);
+    assert_eq!(
+        config.federation_links[0].link.peer_tls_spki_sha256,
+        [1u8; 32]
+    );
+    assert_eq!(
+        config.federation_links[1].link.peer_tls_spki_sha256,
+        [2u8; 32]
+    );
+    // scope defaults to unrestricted (empty) when absent.
+    assert!(config.federation_links[0].link.scope.is_empty());
+}
+
+// spec: server-federation/admin-to-admin-federation-link
+#[test]
+fn a_bad_federation_link_names_its_field() {
+    let valid_pin = pin_b64(0);
+    let cases = [
+        (
+            "peer_tls_spki_sha256 = \"AAAA\"".to_owned(),
+            "federation_link.peer_relay_address",
+        ),
+        (
+            "peer_relay_address = \"not-host-port\"\npeer_tls_spki_sha256 = \"".to_owned()
+                + &valid_pin
+                + "\"",
+            "federation_link.peer_relay_address",
+        ),
+        (
+            "peer_relay_address = \"peer.example:443\"".to_owned(),
+            "federation_link.peer_tls_spki_sha256",
+        ),
+        (
+            "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"not!base64\""
+                .to_owned(),
+            "federation_link.peer_tls_spki_sha256",
+        ),
+        (
+            "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"AAAA\"".to_owned(),
+            "federation_link.peer_tls_spki_sha256",
+        ),
+        (
+            format!(
+                "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{valid_pin}\"\nbogus = \"x\""
+            ),
+            "federation_link.bogus",
+        ),
+    ];
+    for (body, field) in cases {
+        let text = with_federation_link(&body);
+        match parse(&text) {
+            Err(error) => assert_eq!(error.field(), Some(field), "for {body:?}: {error}"),
+            Ok(_) => panic!("config accepted a bad federation link: {body:?}"),
+        }
+    }
+}

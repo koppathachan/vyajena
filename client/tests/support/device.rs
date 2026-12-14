@@ -346,3 +346,43 @@ pub async fn member_of_group(admin: &Device, username: &str) -> Device {
         .await;
     device
 }
+
+/// [`admin_with_group`] for a server whose `server_id` is not the default
+/// `chat` (server-federation: a peer server has its own admin, e.g.
+/// `akhil@game`).
+pub async fn admin_with_group_on(server: &TestServer, server_id: &str) -> Device {
+    let mut admin = Device::new().await;
+    let id = admin
+        .client
+        .register(&server.bootstrap)
+        .await
+        .check("register admin");
+    assert_eq!(id, UserId::new(ADMIN, server_id));
+    admin.client.start().await.check("start admin");
+    admin.wait_connected().await;
+    admin.client.create_group().await.check("create group");
+    admin
+}
+
+/// [`member_of_group`] on a server whose `server_id` is not the default `chat`
+/// (server-federation: e.g. `bob@game` on the peer).
+pub async fn member_of_group_on(admin: &Device, username: &str, server_id: &str) -> Device {
+    let invite = admin
+        .client
+        .create_invite(username)
+        .await
+        .check("create invite");
+    let mut device = Device::new().await;
+    let id = device
+        .client
+        .register(&invite.payload)
+        .await
+        .check("register");
+    assert_eq!(id, UserId::new(username, server_id));
+    device.client.start().await.check("start");
+    device.wait_connected().await;
+    device
+        .wait_event("joined the group", |e| matches!(e, Event::JoinedGroup))
+        .await;
+    device
+}

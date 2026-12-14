@@ -120,6 +120,11 @@ pub struct State {
     /// Where image blobs are kept; `None` when the server stores none
     /// (blob-store: Pluggable storage backend).
     pub blobs: Option<Arc<dyn BlobStore>>,
+    /// server-federation: live federation links, keyed by peer `server_id`. The
+    /// F1 ordering layer pushes `ForwardFromHome`/`ForwardToHome` frames through it.
+    pub federation_links: crate::federation::registry::FederationLinks,
+    pub federation_key_packages: crate::federation::join::PendingKeyPackages,
+    pub federation_identities: crate::federation::identities::PendingIdentities,
 }
 
 /// A started server: keys loaded, database open, port bound.
@@ -202,6 +207,9 @@ impl Server {
                 push,
                 readd_asks: Arc::new(ReaddAsks::default()),
                 blobs,
+                federation_links: crate::federation::registry::FederationLinks::new(),
+                federation_key_packages: crate::federation::join::PendingKeyPackages::new(),
+                federation_identities: crate::federation::identities::PendingIdentities::new(),
             },
             listener,
             local_addr,
@@ -239,6 +247,10 @@ impl Server {
         );
         let mut background = crate::messaging::background(&self.state);
         background.extend(crate::blobs::background(&self.state));
+        // server-federation: the dial-out side of each federated link (D2). One
+        // reconnecting task per `[[federation_link]]` whose `dial` is true;
+        // aborted at shutdown with the rest.
+        background.extend(crate::federation::dial::spawn_dialers(&self.state));
         let hub = self.state.hub.clone();
         let shutdown = async move {
             shutdown.await;
@@ -283,6 +295,7 @@ pub fn routes(state: &State) -> Routes {
         .add_service(crate::prefs::service(state).max_decoding_message_size(cap))
         .add_service(crate::blobs::service(state))
         .add_service(crate::messaging::service(state).max_decoding_message_size(cap))
+        .add_service(crate::federation::service(state).max_decoding_message_size(cap))
 }
 
 /// Records the server id on first start and refuses a different one later.

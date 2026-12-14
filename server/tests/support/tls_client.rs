@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, verify_tls13_signature};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
 use sha2::{Digest, Sha256};
 use tokio::net::TcpStream;
@@ -91,6 +91,32 @@ pub async fn connect_pinned_with(
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(PinVerifier { pin, provider }))
         .with_no_client_auth();
+    config.alpn_protocols = vec![b"h2".to_vec()];
+    let tcp = TcpStream::connect(addr).await?;
+    let name = ServerName::try_from("vyajena2-server").map_err(std::io::Error::other)?;
+    TlsConnector::from(Arc::new(config))
+        .connect(name, tcp)
+        .await
+}
+
+/// Connects over TLS 1.3 + `h2`, accepting only the server key `pin`, and
+/// presenting `client_cert`/`client_key` as a client certificate (mutual TLS), as
+/// a federated peer server does (server-federation: Admin-to-admin federation
+/// link).
+pub async fn connect_pinned_mtls(
+    addr: SocketAddr,
+    pin: [u8; 32],
+    client_cert: CertificateDer<'static>,
+    client_key: PrivateKeyDer<'static>,
+) -> Result<TlsStream<TcpStream>, std::io::Error> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let mut config = ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(std::io::Error::other)?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(PinVerifier { pin, provider }))
+        .with_client_auth_cert(vec![client_cert], client_key)
+        .map_err(std::io::Error::other)?;
     config.alpn_protocols = vec![b"h2".to_vec()];
     let tcp = TcpStream::connect(addr).await?;
     let name = ServerName::try_from("vyajena2-server").map_err(std::io::Error::other)?;

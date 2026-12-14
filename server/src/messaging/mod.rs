@@ -9,10 +9,10 @@
 //! - [`sweep`]: inactivity, expiry and dedup upkeep driven by the clock.
 
 pub mod hub;
-mod log;
+pub(crate) mod log;
 mod stream;
 pub mod sweep;
-mod write;
+pub(crate) mod write;
 
 use protocol::device_identity::DeviceId;
 use tokio::sync::{broadcast, mpsc};
