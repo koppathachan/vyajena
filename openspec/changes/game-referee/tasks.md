@@ -1,12 +1,21 @@
-## 0. Transport: 2b — connection layer BLOCKED-ON-FEDERATION
+## 0. Transport: 2b — UNBLOCKED (federation merged)
 
-- [ ] 0.1 Transport is **2b** (owner's decision, design.md D1): the referee runs
-  its own federated vyajena instance. The referee binary's live transport/
-  connection layer and its own-instance provisioning are **BLOCKED-ON-FEDERATION**
-  — they wait on `multi-server-instances` + `server-federation` (being built in
-  parallel). Do NOT wire 2a as a stand-in. Everything else below is
-  transport-agnostic and proceeds now, exercised via the test harness (a member on
-  a real test server), which commits to no production transport.
+- [x] 0.1 Transport is **2b** (owner's decision, design.md D1): the referee runs
+  its own federated vyajena instance and joins a game group as a remote `@peer`
+  member over a server-federation link. `multi-server-instances` (#149) and
+  `server-federation` (#148, hardened #151) are merged, so this is implemented and
+  proven by a two-server in-process e2e (task 7.3). The referee's device connects
+  to its own server; the home (chat) server orders and forwards `GameEvent`s across
+  the link. No 2a stand-in (// spec:
+  game-referee/referee-runs-as-a-separated-federated-service-transport-2b).
+- [x] 0.2 Referee daemon binary (`refereed` crate): a long-lived process that opens
+  its file-backed identity + score store, connects to its own game server, joins
+  game groups as a member, folds `GameEvent`s and persists results/stats. Folds and
+  scores ONLY groups whose context carries the game marker `0xF0A4` (// spec:
+  game-referee/game-groups-are-a-distinct-kind). Own-instance provisioning + the
+  federation link + a systemd unit reuse `multi-server-instances` `provision.sh`
+  and the `[[federation_link]]` config; those host/box steps are owner-run (the Pi
+  is off-limits to automated sessions) and are not code in this change.
 
 ## 1. Contract check (proto-first)
 
@@ -24,22 +33,23 @@
 - [x] 2.3 `client` depends on the crate; `cargo build --workspace` green and the
   existing la-pipopipette tests pass (41) — regression gate held.
 
-## 3. Game-group kind (DEFERRED — lands on top of merged server-federation)
+## 3. Game-group kind (server-federation merged — implemented)
 
-- [ ] 3.1 **Deferred follow-up, BLOCKED-ON-FEDERATION.** Add the `GroupKind::Game`
-  variant + extension type `0xF0A4` (beside `0xF0A1`/`0xF0A2`/`0xF0A3`) in
-  `protocol::group_membership`; the `create_game` helper, `GroupKind::from`
-  recognition and `capabilities()` entry in `client/src/mls/group.rs`; and the
-  exhaustive-match arms across the ~10 server/protocol `GroupKind` sites, mapping
-  `Game` to the **named-group commit authority rule**
-  (`check_named_commit_authority`, pinned in design D5). Do NOT add the variant
-  until `server-federation` has merged and its `GroupKind` match rewrites have
-  settled — adding it sooner races the commit-authority invariant across branches.
-  Coordinate timing with the server-federation session; this change's author owns
-  the follow-up (// spec: game-referee/game-groups-are-a-distinct-kind, // spec:
+- [x] 3.1 Added the `GroupKind::Game` variant + extension type `0xF0A4`
+  (`GAME_EXTENSION_TYPE`, beside `0xF0A1`/`0xF0A2`/`0xF0A3`) in
+  `protocol::group_membership`, with `game_extension_data`/`parse_game_extension`,
+  the 3-way `from_extensions(has_dm, has_game, has_named)` classifier,
+  `GroupKind::is_named_like` and `check_game_commit_authority` (delegates to the
+  named rule, pinned in design D5); the `create_game` helper, `is_game` recognition
+  and the `capabilities()` entry in `client/src/mls/group.rs`; and the public
+  `create_game_group` API. A game group is encoded as a named group + the `0xF0A4`
+  marker, so the blind server classifies it `Named` and applies the named-group
+  commit authority unchanged — no server/DB/federation edit (design D5) (// spec:
+  game-referee/game-groups-are-a-distinct-kind, // spec:
   game-referee/game-group-commit-authority-follows-the-named-group-rule).
-- [ ] 3.2 Once the variant exists, the client refuses to add the referee to a group
-  whose context lacks the game marker (// spec:
+- [x] 3.2 The referee folds and scores ONLY a group whose context carries the game
+  marker `0xF0A4` (enforced referee-side, where the knowledge of which member is
+  the referee lives), so it never derives state from a chat group (// spec:
   game-referee/game-groups-are-a-distinct-kind).
 
 ## 4. Referee store
@@ -59,8 +69,10 @@
   game-referee/referee-identity-persists-across-restart).
 - [x] 5.2 The referee joins a game group via the standard add-commit as a visible,
   non-playing member and sends no `GameEvent` of its own, proven via the harness
-  (// spec: game-referee/referee-joins-a-game-group-as-a-member). The production
-  binary's live connection is tracked separately by task 0.1 (BLOCKED-ON-FEDERATION).
+  both same-server and cross-server over a federation link (// spec:
+  game-referee/referee-joins-a-game-group-as-a-member, // spec:
+  game-referee/referee-runs-as-a-separated-federated-service-transport-2b). The
+  production daemon is task 0.2.
 - [x] 5.3 The referee observes the group's `GameEvent`s and folds them with
   `games-engine`, matching the players' fold (// spec:
   game-referee/referee-folds-game-events-with-the-shared-engine).
@@ -85,9 +97,17 @@
   + stats, then both the member and the score db restart and the score holds. 7
   `// spec:` tests pass.
 - [x] 7.2 Additive/offline test (play completes with the referee offline, which then
-  catches up and records) passes. The game-group-marker test (referee refused into a
-  chat group) moves to the deferred `GroupKind::Game` follow-up (task 3), since it
-  needs the variant.
+  catches up and records) passes.
+- [x] 7.3 Federated 2b e2e (`client/tests/client/referee.rs ::
+  referee_on_its_own_server_folds_a_cross_server_game`, reusing
+  `TestServer::start_federated_pair`): the referee on its own `game` server joins a
+  chat-homed game group as a remote `@peer` member over the link, folds every
+  `GameEvent` to the identical outcome and persists the result (// spec:
+  game-referee/referee-runs-as-a-separated-federated-service-transport-2b).
+- [x] 7.4 Game-group kind test: a `create_game_group` group classifies as
+  `GroupKind::Game` client-side and as a named group server-side; the referee folds
+  it while ignoring a non-game group (// spec:
+  game-referee/game-groups-are-a-distinct-kind).
 
 ## 8. Quality + docs
 

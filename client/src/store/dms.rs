@@ -33,8 +33,11 @@ pub struct DmRow {
     /// When the server closed it (direct-messages: DM closed on user removal).
     pub closed_at: Option<SystemTime>,
     /// Whether this is a named group rather than a DM (multi-group); then
-    /// `peer` is empty.
+    /// `peer` is empty. A game group is named-like, so this is also true for it.
     pub named: bool,
+    /// Whether this named group is a game group (game-referee): clients
+    /// recognise the referee/game UI; the server sees only a named group.
+    pub game: bool,
     /// A named group's last-known name (message-content: Group settings travel
     /// encrypted).
     pub name: Option<String>,
@@ -45,7 +48,8 @@ fn seq_sql(seq: u64) -> i64 {
 }
 
 const DM_COLUMNS: &str = "chat_id, group_id, peer, created_at, joined, own_leaf_updated_at, \
-                          processed_seq, stalled, closed_at, kind, name";
+                          processed_seq, stalled, closed_at, kind, name, \
+                          group_id IN (SELECT group_id FROM game_group)";
 
 type RawDm = (
     i64,
@@ -59,6 +63,7 @@ type RawDm = (
     Option<i64>,
     String,
     Option<String>,
+    bool,
 );
 
 fn raw_dm(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawDm> {
@@ -74,11 +79,12 @@ fn raw_dm(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawDm> {
         row.get(8)?,
         row.get(9)?,
         row.get(10)?,
+        row.get(11)?,
     ))
 }
 
 fn dm(
-    (chat, group_id, peer, created_at, joined, leaf, processed, stalled, closed, kind, name): RawDm,
+    (chat, group_id, peer, created_at, joined, leaf, processed, stalled, closed, kind, name, game): RawDm,
 ) -> DmRow {
     DmRow {
         chat,
@@ -94,6 +100,7 @@ fn dm(
         },
         closed_at: closed.map(from_unix_millis),
         named: kind == "named",
+        game,
         name,
     }
 }
@@ -208,6 +215,37 @@ impl Store {
         self.dm_by_group(group_id)?
             .map(|row| row.chat)
             .ok_or_else(|| StoreError::Inconsistent("a named group row vanished".into()))
+    }
+
+    /// game-referee: Records a game group this device has MLS state for (it
+    /// created it, or joined from a Welcome having processed up to
+    /// `processed_seq`). Stored as a named group (`kind = 'named'`) with the
+    /// `game` flag set, so it is named-like for every existing flow and the kind
+    /// CHECK is unchanged; the `game` flag marks it a game group. Returns its chat
+    /// id.
+    pub fn set_game_joined(
+        &self,
+        group_id: &[u8],
+        now: SystemTime,
+        processed_seq: u64,
+    ) -> Result<i64, StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT INTO dm_groups (group_id, peer, created_at, joined, own_leaf_updated_at,
+                                        processed_seq, kind)
+                 VALUES (?1, '', ?2, 1, ?2, ?3, 'named')
+                 ON CONFLICT (group_id) DO UPDATE SET joined = 1, own_leaf_updated_at = ?2,
+                     processed_seq = max(processed_seq, ?3), stalled = NULL",
+                params![group_id, unix_millis(now), seq_sql(processed_seq)],
+            )?;
+            conn.execute(
+                "INSERT OR IGNORE INTO game_group (group_id) VALUES (?1)",
+                params![group_id],
+            )
+        })?;
+        self.dm_by_group(group_id)?
+            .map(|row| row.chat)
+            .ok_or_else(|| StoreError::Inconsistent("a game group row vanished".into()))
     }
 
     /// Sets a named group's name (from the admin's `GroupSettings`). Returns

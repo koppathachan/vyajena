@@ -32,12 +32,13 @@ the fold engine unchanged; this change makes it real.
   chat groups.
 - **Restart durability.** The referee re-folds a game from its persisted event
   log and reloads its score store across a process restart.
-- **Transport (2a vs 2b) is PENDING the owner's decision** — not fixed by this
-  change. The referee-as-member shape is identical either way; only the delivery
-  layer differs (2a: reuse today's vyajena server as the blind DS; 2b: the
-  referee's own server + federation). Everything in this change except the
-  referee binary's transport/connection layer is transport-agnostic and proceeds
-  now; the connection layer is wired only once the owner picks 2a or 2b.
+- **Transport 2b (the owner's decision, now unblocked).** The referee runs its own
+  federated vyajena instance and joins a game group as a remote `@peer` member over
+  a server-federation link (`multi-server-instances` #149 + `server-federation`
+  #148/#151, merged). A two-server in-process e2e proves the cross-server referee
+  folds `GameEvent`s to the identical result. The referee-as-member shape is the
+  same as a local member; only the referee's connection target and the federated
+  add differ.
 
 Explicitly **deferred / not in this change**: the generic `GameEvent` envelope
 (opaque `move`/`snapshot` + `game_type`) — it is now a **BREAKING** wire
@@ -46,9 +47,9 @@ it is **not** a referee prerequisite (the spike ran the referee with the engine
 unchanged), and exploration G5 defers generalising until game #2. Also deferred:
 bots / AI opponents, anti-cheat, the referee's web UI and public API, and moving
 the game box limits off the chat server's `ServerInfo` (pinned default 5: minimal
-referee v1). The transport layer (2a vs 2b) is **pending the owner's decision**,
-not deferred — see design.md D1; all other work is transport-agnostic and
-proceeds.
+referee v1). Transport is **2b and implemented** — see design.md D1; the referee's
+own-instance provisioning + federation-link + systemd deployment reuse the merged
+`multi-server-instances` tooling and are owner-run host steps, not code here.
 
 ## Capabilities
 

@@ -1,0 +1,28 @@
+[package]
+name = "refereed"
+version = "0.1.0"
+description = "The game referee's long-lived daemon (game-referee design D1): a headless client::Client that joins game groups, folds GameEvents with the shared engine and persists authoritative results to the referee store."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "refereed"
+path = "src/main.rs"
+
+[dependencies]
+# The device core: the referee is an ordinary MLS member driven headlessly.
+client = { path = "../client" }
+# The referee-owned score store.
+referee = { path = "../referee" }
+# The shared fold's result/outcome types, for the client-coupled view mapping.
+games-engine = { path = "../games-engine" }
+
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "signal"] }
+# anyhow in binaries, thiserror in libraries (config.yaml conventions).
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+# Logging: ids, kinds, counts; never content.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }

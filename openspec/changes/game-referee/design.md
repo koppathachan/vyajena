@@ -13,7 +13,9 @@ does this without breaking the server-blind invariant is a **referee**: a proces
 that joins the group as an ordinary MLS **member**, so it holds the group keys
 legitimately and is an endpoint, not the relay. The referee-loop spike (§11)
 proved this viable against today's code. This change builds the minimal referee
-(pinned owner defaults 1–6), transport 2a (reuse today's server, no federation).
+(pinned owner defaults 1–6) with transport 2b (D1): the referee runs its own
+federated vyajena instance and joins a game group as a cross-server `@peer` member
+over server-federation (merged: #148/#149/#151).
 
 ## Goals / Non-Goals
 
@@ -44,17 +46,21 @@ The server-blind invariant forbids the *relay* from seeing plaintext, but a
 member added to the group through the normal flow. Alternative rejected: a blind
 middle relay (Model 1) moves no mechanics and only duplicates ordered delivery.
 
-**Transport: the owner chose 2b.** The referee runs its **own federated vyajena
-instance** — its own server is the game group's home / delivery service,
-federated with the chat server — NOT 2a (reusing the chat server as the referee's
-DS). 2b **depends on `multi-server-instances` + `server-federation`** (being built
-in parallel by other sessions). The member shape above and everything else in
-this change are transport-agnostic and unchanged; only the referee binary's
-transport/connection layer targets 2b and is **BLOCKED-ON-FEDERATION** until that
-work lands (tasks 0.1, 5.2).
-**Spike result (exploration §11, VIABLE):** a 3rd headless core was MLS-added by
-the standard automatic-add commit, decrypted the group's `GameEvent`s and folded
-them with the engine *unchanged*; no new server RPC was needed.
+**Transport: the owner chose 2b, now UNBLOCKED (federation merged).** The referee
+runs its **own federated vyajena instance** (its device talks only to its own
+server) and joins a game group as a **remote `@peer` member** over a
+server-federation link — NOT 2a (a service co-located on the chat server). The
+game group is homed on the chat server, so the referee is the remote member reached
+over the link (the owner's framing); its authoritative results live on its own
+server. 2b builds on `multi-server-instances` (#149) and `server-federation` (#148,
+hardened #151), all merged, so the referee's cross-server join is implemented and
+proven by a two-server in-process e2e. The member shape above is unchanged; only
+which server the referee's device connects to, and the federated add, differ from a
+local member.
+**Spike result (exploration §11, VIABLE) + federated e2e:** a headless core was
+MLS-added as a member, decrypted the group's `GameEvent`s and folded them with the
+engine *unchanged*; the federated e2e then proved the same over the link with the
+referee on its own server. No new server RPC was needed.
 
 ### D2 — Referee identity uses the existing `FileKeyStore`
 A headless host has no OS keychain. The `KeyStore` trait and a `FileKeyStore`
@@ -93,20 +99,31 @@ is decided here before any `.proto` edit (proto-first).
 admin device, commits Adds — including the referee's — and Removes; other devices
 only their own leaf). This is settled now so it is not re-litigated later.
 
-**DEFERRED (sequencing, not design): the `GroupKind::Game` variant itself.**
-`GroupKind` and the extension-type constants live in `protocol::group_membership`,
-and `GroupKind` is matched exhaustively across ~10 server/protocol files including
-`check_commit_authority` — a **hard invariant** that the `multi-server-instances`
-and `server-federation` sessions are rewriting right now. Adding the variant now
-would race an invariant across three branches ("one writer per invariant"). So
-the actual variant + its exhaustive-match edits (mapping `Game` to the pinned
-named-group rule above, new extension type `0xF0A4` beside `0xF0A1`/`A2`/`A3`, the
-`create_game` helper, `GroupKind::from` recognition, capabilities) are a **focused
-follow-up that lands ON TOP of the merged `server-federation` branch**, owned by
-this change's author and timed with the `server-federation` session so the variant
-is added in exactly one place after their `GroupKind` match rewrites settle. Until
-then every other part of this change proceeds and touches no shared protocol/server
-code.
+**ENCODING (now implemented, server-federation has merged): a game group is a
+named group plus the game marker `0xF0A4`.** `server-federation` (#148),
+`multi-server-instances` (#149) and the federation hardening (#151) are merged, so
+the `GroupKind` match sites have settled and the variant is safe to add. Rather
+than teach the blind server a fourth kind, a game group is encoded as a named group
+(`0xF0A1` admin + `0xF0A3` named) that ADDITIONALLY carries a new game marker
+extension `0xF0A4` in its group context. Consequences:
+
+- The **server** never reads `0xF0A4`; it classifies the group as `Named`, stores
+  `kind = 'named'`, and applies the named-group commit authority — so **no server,
+  DB-migration or federation change is needed**, and the server learns no more than
+  it already does about a named group (minimal knowledge, blind-server invariant).
+- The **client** adds a `GroupKind::Game` variant to `protocol::group_membership`;
+  its classifier (`from_extensions`, now `(has_dm, has_game, has_named)`) returns
+  `Game` when `0xF0A4` is present (checked before `Named`). `GroupKind::is_named_like`
+  (`Named | Game`) drives the client's membership/proposal flows so a game group
+  behaves exactly like a named group; `check_game_commit_authority` delegates to the
+  named rule.
+- Every current-core leaf lists `0xF0A4` in its capabilities (added to
+  `capabilities()`), so OpenMLS admits members to a game group and older cores are
+  excluded, exactly as `0xF0A3` excludes them from named groups.
+- The referee is kept out of chat groups **referee-side**: the referee process
+  folds and scores only a group whose context carries `0xF0A4` (the admin's client
+  cannot generically know which added user is "the referee", so enforcement lives
+  where the knowledge is).
 
 ### D6 — Referee is additive; the client fold is base truth (G10/G13)
 Clients continue to fold locally and do not depend on the referee, so a referee
@@ -175,12 +192,16 @@ chat are unaffected.
 
 ## Open Questions
 
-- **Transport resolved: 2b (D1).** The referee runs its own federated instance;
-  the binary's connection layer is BLOCKED-ON-FEDERATION (`multi-server-instances`
-  + `server-federation`, built in parallel). All other work proceeds now.
+- **Transport resolved and UNBLOCKED: 2b (D1).** `multi-server-instances` (#149)
+  and `server-federation` (#148, hardened #151) are merged, so the referee's own
+  federated instance + its cross-server `@peer` join are implemented and proven by a
+  two-server in-process e2e (`referee_on_its_own_server_folds_a_cross_server_game`).
+- **Game-group marker encoding: SETTLED and implemented (D5):** a game group is a
+  named group carrying the game marker `0xF0A4`; the server sees a named group and
+  the client sees `GroupKind::Game`. No server/DB/federation change.
 - Snapshot-size ceiling (exploration G3) — not needed for v1 (dots board is tiny);
   revisit when the generic envelope lands.
-- Game-group marker encoding: **SETTLED** — a new extension type `0xF0A4` parallel
-  to `NAMED_EXTENSION_TYPE`, with commit authority mapped to the named-group rule
-  (D5). The `GroupKind::Game` variant itself lands as a post-federation follow-up
-  (D5), single-sourced with `server-federation`.
+- Referee own-instance deployment (provisioning the game server + the federation
+  link + a systemd unit) reuses `multi-server-instances` `provision.sh` and the
+  `[[federation_link]]` config; those host/box steps are owner-run (the Pi is
+  off-limits to automated sessions) and are not part of this change's code.

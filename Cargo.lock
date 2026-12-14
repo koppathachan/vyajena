@@ -3826,6 +3826,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "refereed"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "client",
+ "games-engine",
+ "referee",
+ "serde",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "regex"
 version = "1.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

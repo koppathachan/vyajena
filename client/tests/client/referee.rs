@@ -29,7 +29,9 @@ use crate::support::server::TestServer;
 use crate::support::{Check, manual_clock};
 use client::games::{GameOutcome, GameView};
 use client::keystore::{FileKeyStore, KeyFileOptIn};
-use client::{ChatId, ChatKind, Client, ClientConfig, Event, ManualClock, Member, MessageBody, UserId};
+use client::{
+    ChatId, ChatKind, Client, ClientConfig, Event, ManualClock, Member, MessageBody, UserId,
+};
 use games_engine::GameResult;
 use referee::{FinishedGame, Store};
 
@@ -789,9 +791,13 @@ async fn referee_on_its_own_server_folds_a_cross_server_game() {
     let mut bob = device::member_of_group(&akhil, "bob").await;
     let group = akhil
         .client
-        .create_named_group(Some("Game"), &[])
+        .create_game_group(Some("Game"))
         .await
         .check("create the game group");
+    assert!(
+        akhil.client.is_game_chat(group).check("is a game chat"),
+        "the created group carries the game marker",
+    );
     akhil
         .client
         .add_to_group(group, &bob.user())
@@ -807,7 +813,11 @@ async fn referee_on_its_own_server_folds_a_cross_server_game() {
 
     // The admin's own roster lists the cross-server referee once the federated
     // add lands (the home fetched + vouched its identity over the link).
-    let mut wanted = vec![device::member(&akhil), device::member(&bob), referee.as_member()];
+    let mut wanted = vec![
+        device::member(&akhil),
+        device::member(&bob),
+        referee.as_member(),
+    ];
     wanted.sort();
     akhil
         .wait_until("referee@game in the game group", |c| {
@@ -818,6 +828,13 @@ async fn referee_on_its_own_server_folds_a_cross_server_game() {
         })
         .await;
     let referee_group = wait_referee_group(&referee).await;
+    assert!(
+        referee
+            .client
+            .is_game_chat(referee_group)
+            .check("referee game chat"),
+        "the referee sees a game group over the link, not a chat group",
+    );
 
     // The players (both on the chat server) play a full game.
     let game_id = akhil
@@ -832,14 +849,17 @@ async fn referee_on_its_own_server_folds_a_cross_server_game() {
 
     // The referee — on its own server, a forwarded @peer member — folded every
     // GameEvent that crossed the link to the identical finished outcome.
-    poll_until("the referee folds the cross-server game to a finish", || {
-        referee
-            .client
-            .game_state(referee_group, game_id)
-            .ok()
-            .flatten()
-            .is_some_and(|v| v.finished)
-    })
+    poll_until(
+        "the referee folds the cross-server game to a finish",
+        || {
+            referee
+                .client
+                .game_state(referee_group, game_id)
+                .ok()
+                .flatten()
+                .is_some_and(|v| v.finished)
+        },
+    )
     .await;
     let referee_view = referee
         .client
@@ -872,5 +892,101 @@ async fn referee_on_its_own_server_folds_a_cross_server_game() {
         store.result_for_game(&game_id).check("rows").len(),
         2,
         "one authoritative result row per player",
+    );
+}
+
+// spec: game-referee/game-groups-are-a-distinct-kind
+//
+// A game group is a distinct kind (design D5): created via `create_game_group`,
+// it carries the game marker `0xF0A4` beside the named marker, so the blind server
+// stores it as a named group while clients recognise it as a game chat. The
+// referee folds and scores game groups; the lobby (and any chat group) is NOT a
+// game chat, which is how the referee daemon skips chat groups (task 3.2).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_group_is_a_distinct_kind_the_referee_folds_a_game_in_it() {
+    let server = TestServer::start().await;
+    let (admin, mut bob, referee) = lobby_with_referee(&server).await;
+
+    // The lobby is not a game group.
+    assert!(
+        !admin.client.is_game_chat(ChatId::MAIN).check("lobby kind"),
+        "the lobby is not a game group, so the referee would skip it",
+    );
+
+    // The admin creates a dedicated game group and adds bob and the referee.
+    let game = admin
+        .client
+        .create_game_group(Some("Arcade"))
+        .await
+        .check("create a game group");
+    assert!(
+        admin.client.is_game_chat(game).check("game kind"),
+        "a created game group carries the game marker",
+    );
+    admin
+        .client
+        .add_to_group(game, &bob.user())
+        .await
+        .check("add bob to the game group");
+    admin
+        .client
+        .add_to_group(game, &user("referee"))
+        .await
+        .check("add the referee to the game group");
+
+    let mut wanted = vec![
+        device::member(&admin),
+        device::member(&bob),
+        referee.as_member(),
+    ];
+    wanted.sort();
+    admin
+        .wait_until("the whole game-group roster", |c| {
+            c.group_members(game).is_ok_and(|mut m| {
+                m.sort();
+                m == wanted
+            })
+        })
+        .await;
+    let referee_game = wait_referee_group(&referee).await;
+    assert!(
+        referee
+            .client
+            .is_game_chat(referee_game)
+            .check("referee game kind"),
+        "the referee recognises the game group as a game chat",
+    );
+
+    // A game played in the game group folds on the referee.
+    let game_id = admin
+        .client
+        .start_game(game, 2, 2, &[bob.user()], 0, 0)
+        .check("start the game");
+    wait_game_start(&mut bob).await;
+    bob.client.join_game(game, game_id).check("bob joins");
+    wait_active(&admin, game, game_id).await;
+    wait_active(&bob, game, game_id).await;
+    play_to_finish(game_id, &[(&admin, game), (&bob, game)]).await;
+
+    poll_until("the referee folds the game-group game", || {
+        referee
+            .client
+            .game_state(referee_game, game_id)
+            .ok()
+            .flatten()
+            .is_some_and(|v| v.finished)
+    })
+    .await;
+    let view = referee
+        .client
+        .game_state(referee_game, game_id)
+        .check("referee view")
+        .expect("the referee holds the game-group game");
+    let store = referee.store();
+    assert!(
+        store
+            .record_finished_game(&finished_from_view(&view))
+            .check("record the game-group result"),
+        "the referee records a result for a game played in a game group",
     );
 }

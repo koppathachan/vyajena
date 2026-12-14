@@ -1,5 +1,24 @@
 ## ADDED Requirements
 
+### Requirement: Referee runs as a separated federated service (transport 2b)
+
+The referee MUST run as its own vyajena server instance, federated with the chat
+server over a server-federation link, and join a game group homed on another
+server as a remote `@peer` member — not as a service co-located on the chat server
+(2a). The separation MUST preserve the server-blind invariant: the referee is an
+ordinary MLS member reached over the link, never the relay, and no server stores
+`@peer` membership in core group-state tables (it lives in additive federation
+side tables, ids only).
+
+#### Scenario: Cross-server referee folds a federated game
+
+- **WHEN** a game group is homed on the chat server, its players are local to that
+  server, and the referee on its own federated instance is added as a remote
+  `@peer` member over the federation link
+- **THEN** every `GameEvent` is ordered by the home server and forwarded across the
+  link to the referee, which folds them with the shared `games-engine` to the
+  identical result and persists it in its own store on its own server
+
 ### Requirement: Referee joins a game group as a member
 
 The referee MUST become an ordinary MLS member of a game group through the normal
@@ -83,25 +102,36 @@ log rather than from cached derived state.
 
 ### Requirement: Game groups are a distinct kind
 
-A game group MUST be marked as a distinct kind in its MLS group context, and the
-referee MUST only ever be added to a game group, never to a chat group, so it never
-sees chat content. The client enforces the marker when adding the referee.
+A game group MUST be marked as a distinct kind in its MLS group context by the game
+marker extension `0xF0A4`, carried beside the admin (`0xF0A1`) and named-group
+(`0xF0A3`) extensions. A game group is therefore a named group that additionally
+carries the game marker: the blind server never reads the marker and classifies it
+as a named group, while clients classify it as `GroupKind::Game`. The referee MUST
+only ever fold and score a group whose context carries the game marker, so it never
+derives state from a chat group.
 
-#### Scenario: Referee is refused into a chat group
+#### Scenario: Server sees a named group, clients see a game group
 
-- **WHEN** a device attempts to add the referee to a lobby, named group or DM whose
-  context lacks the game marker
-- **THEN** the client rejects the Add; the referee is only added where the game
-  marker is present
+- **WHEN** the host creates a game group
+- **THEN** its group context carries `0xF0A4` beside `0xF0A1` and `0xF0A3`; the
+  server stores it as a named group (named commit authority applies) and clients
+  classify it as `GroupKind::Game`
+
+#### Scenario: Referee ignores a non-game group
+
+- **WHEN** the referee is a member of a group whose context lacks the game marker
+- **THEN** the referee does not fold or score it; it keeps results only for groups
+  whose context carries the game marker
 
 ### Requirement: Game-group commit authority follows the named-group rule
 
 A game group MUST use the named-group commit authority rule: only the host's admin
 device commits Adds (including the referee's) and Removes, while any other device
 commits only its own leaf. Both the server and every client enforce this, exactly
-as for a named group (`check_named_commit_authority`). (The `GroupKind::Game`
-variant that carries this rule lands as a post-federation follow-up, single-sourced
-with `server-federation`; the rule itself is settled here.)
+as for a named group. The `GroupKind::Game` variant maps to
+`check_game_commit_authority`, which delegates to the named-group rule
+(`check_named_commit_authority`); because a game group is stored as a named group,
+the server applies that rule unchanged.
 
 #### Scenario: Only the host admin adds the referee
 
