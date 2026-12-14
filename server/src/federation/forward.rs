@@ -9,7 +9,7 @@
 use std::time::SystemTime;
 
 use protocol::device_identity::DeviceId;
-use protocol::server_federation::{ForwardAdmit, HomeSequenceCursor};
+use protocol::server_federation::{ForwardAdmit, HomeSequenceCursor, vouch_accepted};
 use rusqlite::Connection;
 
 use super::{cursors, envelope_senders, homes, members};
@@ -289,7 +289,9 @@ fn send_result(echo: &OwnEcho) -> pb::ServerFrame {
 fn forwarded_caller(peer_server_id: &str, envelope: &pb::Envelope) -> Option<Caller> {
     let sender = envelope.sender.as_ref()?;
     let user = sender.user_id.as_ref()?;
-    if user.server_id != peer_server_id {
+    // D5: a forwarder only relays for its own users, so the relaying peer must own
+    // the sender (`protocol::server_federation::vouch_accepted`).
+    if !vouch_accepted(peer_server_id, &user.server_id) {
         return None;
     }
     let device_id = device_id_from(&sender.device_id)?;

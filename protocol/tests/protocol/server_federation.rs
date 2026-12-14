@@ -4,9 +4,9 @@
 //! (change `server-federation`).
 
 use protocol::server_federation::{
-    FederationLink, FederationLinkProblem, ForwardAdmit, HomeRole, HomeSequenceCursor, LinkError,
+    FederationLink, FederationLinkProblem, ForwardAdmit, HomeSequenceCursor, LinkError,
     TLS_SPKI_SHA256_LEN, application_ciphertext_fits_link, forwarder_sees_member,
-    handshake_envelope_fits_link, home_role, negotiate_link, vouch_accepted,
+    handshake_envelope_fits_link, negotiate_link, vouch_accepted,
 };
 use protocol::wire_transport::{
     MAX_APPLICATION_CIPHERTEXT_BYTES, MAX_HANDSHAKE_ENVELOPE_BYTES, SUPPORTED_PROTOCOL_VERSIONS,
@@ -52,28 +52,6 @@ fn a_link_token_validates_its_relay_address() {
     assert_eq!(bad.problem(), Some(FederationLinkProblem::RelayAddress));
     bad.peer_relay_address = "host:notaport".to_owned();
     assert_eq!(bad.problem(), Some(FederationLinkProblem::RelayAddress));
-}
-
-// spec: server-federation/one-home-server-owns-each-shared-group-f1
-#[test]
-fn the_creators_server_is_the_home_the_other_forwards() {
-    // A shared group created by a user on "chat": chat is home, game forwards.
-    assert_eq!(home_role("chat", "chat"), HomeRole::Home);
-    assert_eq!(home_role("game", "chat"), HomeRole::Forwarder);
-    // A cross-server DM initiated by a user on "game": game is home.
-    assert_eq!(home_role("game", "game"), HomeRole::Home);
-    assert_eq!(home_role("chat", "game"), HomeRole::Forwarder);
-}
-
-// spec: server-federation/one-home-server-owns-each-shared-group-f1
-#[test]
-fn exactly_one_side_is_home_no_split_brain() {
-    for creator in ["chat", "game"] {
-        let a = home_role("chat", creator);
-        let b = home_role("game", creator);
-        assert_ne!(a, b, "exactly one of the two servers is the home server");
-        assert!(a == HomeRole::Home || b == HomeRole::Home);
-    }
 }
 
 // spec: server-federation/a-user-talks-only-to-their-own-server

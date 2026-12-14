@@ -23,7 +23,9 @@ use prost::Message as _;
 use protocol::device_identity::DeviceId;
 use protocol::message_deletion::{DeleteAuthority, may_delete};
 use protocol::message_delivery::MSG_ID_LEN;
-use protocol::wire_transport::{MAX_APPLICATION_CIPHERTEXT_BYTES, MAX_HANDSHAKE_ENVELOPE_BYTES};
+use protocol::server_federation::{
+    application_ciphertext_fits_link, forwarder_sees_member, handshake_envelope_fits_link,
+};
 use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
 
@@ -95,12 +97,14 @@ pub(crate) fn precheck(envelope: &pb::Envelope) -> Result<Kind, RejectionReason>
     let kind = Kind::try_from(envelope.kind).map_err(|_| RejectionReason::Malformed)?;
     match kind {
         Kind::Application => {
-            if envelope.ciphertext.len() > MAX_APPLICATION_CIPHERTEXT_BYTES {
+            // The ceiling is the fixed `protocol/` interop constant, identical on
+            // every build and across the federation link (D6).
+            if !application_ciphertext_fits_link(envelope.ciphertext.len()) {
                 return Err(RejectionReason::TooLarge);
             }
         }
         Kind::Commit | Kind::Proposal => {
-            if envelope.encoded_len() > MAX_HANDSHAKE_ENVELOPE_BYTES {
+            if !handshake_envelope_fits_link(envelope.encoded_len()) {
                 return Err(RejectionReason::TooLarge);
             }
         }
@@ -577,9 +581,13 @@ fn forward_plans(
             // secret); the peer's member finds its entry and is delivered a Welcome.
             let mut envelope = ordered.clone();
             if let Some(bundle) = envelope.welcome.as_mut() {
-                bundle
-                    .recipients
-                    .retain(|r| r.user_id.as_ref().is_some_and(|u| u.server_id == peer));
+                // D9: a forwarder sees only its own users' leaves
+                // (`protocol::server_federation::forwarder_sees_member`).
+                bundle.recipients.retain(|r| {
+                    r.user_id
+                        .as_ref()
+                        .is_some_and(|u| forwarder_sees_member(&u.server_id, &peer))
+                });
             }
             pb::ForwardFromHome {
                 home_server_id: server_id.to_owned(),

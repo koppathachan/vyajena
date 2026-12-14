@@ -65,32 +65,6 @@ impl FederationLink {
     }
 }
 
-/// server-federation: One home server owns each shared group. Whether this server
-/// is the home server (orders commits and owns `server_seq`) or a forwarder for a
-/// shared conversation, decided by whose server created it (F1, D3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HomeRole {
-    /// This server orders every commit and application message of the group,
-    /// including remote members' own, and owns the epoch and `server_seq` (D3).
-    Home,
-    /// This server only forwards its own users' traffic to the home server and
-    /// queues and wakes its own users from what the home forwards (D4).
-    Forwarder,
-}
-
-/// server-federation: One home server owns each shared group. The home server of a
-/// cross-server DM is the initiator's server; of a shared group, the creator's
-/// server (D3). Given this server's `server_id` and the `server_id` of the user
-/// who created the group (or initiated the DM), says this server's role. There is
-/// no split-brain: exactly one of the two servers is [`HomeRole::Home`].
-pub fn home_role(local_server_id: &str, creator_server_id: &str) -> HomeRole {
-    if local_server_id == creator_server_id {
-        HomeRole::Home
-    } else {
-        HomeRole::Forwarder
-    }
-}
-
 /// What the forwarder does with a forwarded envelope at a given `server_seq`
 /// (see [`HomeSequenceCursor::admit`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
