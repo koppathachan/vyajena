@@ -377,7 +377,7 @@ backend never creates its directory and writes and removes a probe file in it on
 every RPC. A missing directory fails the probe; so does an unmounted mountpoint,
 which belongs to root and is not writable by the service user (the deploy makes
 the path `vyajena`-owned only on the drive itself). So a blob is never written to
-the SD card by mistake. This does not tell a drive from an ordinary directory
+internal storage by mistake. This does not tell a drive from an ordinary directory
 the service user owns: that is the deploy script's job (task 7.1), and a
 test host may point it anywhere.
 

@@ -16,16 +16,16 @@ The unlock keyboard uses the 3.5" resistive touchscreen of change
 `host-status-display`. The requirement from the owner: type the passphrase on
 it, with SSH as the fallback, and no noticeable slowdown now or as data grows.
 
-The figures in this design were measured on the reference host: a 4-core ARM
-board with no AES instructions and about 2 GB of memory, its system on an SD
-card and its blob store on a USB drive, running Debian 13. First readings
+The figures in this design were measured on the reference host: a 4-core ARM host with no AES
+instructions and about 2 GB of memory, its system on internal storage and its
+blob store on a USB drive, running Debian 13. First readings
 (2026-12-04):
 
 | What | Result |
 |---|---|
 | ChaCha20, one core (OpenSSL) | about 410 MB/s |
 | AES-256, one core (OpenSSL) | about 100 MB/s |
-| SD card raw read | 45 MB/s |
+| Internal storage raw read | 45 MB/s |
 | USB drive raw read | 59 MB/s |
 
 `cryptsetup`, `unl0kr`, `dropbear-initramfs` and `clevis` are all in Debian
@@ -59,7 +59,7 @@ card and its blob store on a USB drive, running Debian 13. First readings
 Two LUKS2 volumes; the OS stays plain.
 
 Alternative: encrypt the root filesystem and unlock in the initramfs. Rejected
-for now: converting the live SD card means rebuilding it, a mistake leaves the
+for now: converting the live system storage means rebuilding it, a mistake leaves the
 only host unbootable, and a locked host could not even run SSH without a second
 SSH server in the initramfs. Data-only encryption gives the owner's goal with a
 host that always boots.
@@ -70,11 +70,11 @@ never content). The journal of a server's very first start holds its
 bootstrap invite (server-deployment: Install and upgrade), which is valid for
 7 days; task 6.3 confirms it is spent before a host is migrated.
 
-### D2. Layout: a vault file on the SD card and the whole USB partition
+### D2. Layout: a vault file on internal storage and the whole USB partition
 
 ```mermaid
 flowchart TB
-  subgraph SD[SD card - root filesystem, plain]
+  subgraph INT[Internal storage - root filesystem, plain]
     OS[OS, binaries, units]
     VF[vault file, LUKS2]
   end
@@ -261,13 +261,13 @@ write/read):
 
 | Disk | Plain | Adiantum | AES-XTS |
 |---|---|---|---|
-| SD card | 25.7 / 39.5 | 23.7 / 36.5 (92% / 92%) | 21.1 / 34.5 |
+| Internal storage | 25.7 / 39.5 | 23.7 / 36.5 (92% / 92%) | 21.1 / 34.5 |
 | USB drive, sustained | 13.2 / 71.5 | 19.0 / 60.8 (145% / 85%) | 12.9 / 55.7 |
 | USB drive, first seconds | 32 / 150 | — | — |
 
 - CPU during encrypted writes: 4–6% of the four cores with Adiantum, 9–16%
   with AES-XTS.
-- The SD card and the USB drive at its sustained speed clear the 75% floor.
+- Internal storage and the USB drive at its sustained speed clear the 75% floor.
 - The USB drive is faster for its first seconds (about 32 write, 150 read) and
   then slows by itself. Against that burst, Adiantum reads at about 40% and
   writes at about 60%: below the floor as the spec words it. A single video is
@@ -277,7 +277,7 @@ write/read):
 - Spec corrected (owner, 2026-12-05): the floor was "75% of raw" for every
   volume, which has no single meaning on a drive with a burst. It is now an
   absolute figure for the blob volume, at least 40 MB/s read and 15 MB/s
-  write, and stays 75% of raw for the state volume on the SD card, which has
+  write, and stays 75% of raw for the state volume on internal storage, which has
   no burst.
 - The trial's USB volume was a file on the drive's filesystem; the real one is
   the partition itself, so the migration's own measurement decides.
@@ -371,7 +371,7 @@ plain copies. After step 7: restore from the Mac backup onto a plain host with
 
 ## Open Questions
 
-- Vault size: 8 GiB proposed. Larger costs nothing but SD space.
+- Vault size: 8 GiB proposed. Larger costs nothing but internal-storage space.
 - Should the host tell the owner it is locked and waiting (it cannot push
   while locked)? Not in this change.
 - Should the passphrase be required again after a period, or only at boot?

@@ -43,7 +43,7 @@
 # server's [blob_store] from it, lets the service write that path through a
 # systemd drop-in and, only if the path is on a mount of its own, gives it to
 # the service user (0700). Deploy never mounts anything and never writes blobs
-# to the SD card; with the drive absent it warns and the server serves text.
+# to internal storage; with the drive absent it warns and the server serves text.
 #
 # Status screen (change host-status-display): STATUS_DISPLAY in server.conf,
 # empty for none. Set, deploy installs vyajena-status and its unit on the first
@@ -215,7 +215,7 @@ remote_wipe() {
 #
 # Deploy never mounts a drive and never makes the folder. It chowns and chmods
 # the path only when the path is on a mount of its own: if the drive is not
-# mounted the path is missing or on the SD card, and handing that to the
+# mounted the path is missing or on internal storage, and handing that to the
 # service would let blobs land there. The drop-in's leading "-" lets the
 # service start when the path is absent; it picks the path up at its next
 # start once the drive is mounted.

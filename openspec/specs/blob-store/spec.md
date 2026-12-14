@@ -107,7 +107,7 @@ storage. The server enforces this.
 - **WHEN** the server starts with the filesystem backend configured but its drive
   not mounted at the stable path
 - **THEN** it serves text messaging and answers `Blobs` RPCs with `UNAVAILABLE`,
-  writing no blob to the SD card
+  writing no blob to internal storage
 
 #### Scenario: Feature off
 - **WHEN** the server runs with no blob-store backend configured

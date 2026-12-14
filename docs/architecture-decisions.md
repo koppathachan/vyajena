@@ -339,7 +339,7 @@ Messages are not encrypted at rest; keys live in the OS key store and every mach
 - Picture blobs (change `media-blobs`): `BLOB_DIR` in `deploy/server/server.conf`, empty
   (images off) until the owner names the path their drive is mounted at.
   Deploy never mounts or makes it: it gives the path to the service only if it
-  is on a mount of its own, so a missing drive can never turn the SD card into
+  is on a mount of its own, so a missing drive can never turn internal storage into
   the blob store. The server boots and serves text without the drive. Blobs are
   ciphertext with no key on the server, so there is no encryption layer of its own,
   and they are not backed up: they are short-lived and can be sent again.
