@@ -851,7 +851,11 @@ class _ChatScreenState extends State<ChatScreen> {
             name: peer == null ? _model.title : peerName,
             seed: peer?.username ?? 'group-${_model.chatId}',
             radius: 18,
-            icon: _model.isMain ? Icons.groups_outlined : null,
+            // A game room (game-referee design D5) carries the game icon; the
+            // lobby the groups icon; a chat named group and a DM none.
+            icon: _model.isMain
+                ? Icons.groups_outlined
+                : (_model.isGame ? Icons.sports_esports_outlined : null),
           ),
           actions: [
             _mentionBadge(),

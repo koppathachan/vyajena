@@ -1428,9 +1428,38 @@ class FakeCoreService extends CoreService {
     return chatId;
   }
 
+  /// Chat ids that are game groups (game-referee design D5).
+  Set<int> gameChatIds = {};
+
   @override
-  Future<void> addToGroup(int chatId, UserRef user) async =>
-      _call('addToGroup', [chatId, user]);
+  Future<int> createGameGroup(String? name) async {
+    _call('createGameGroup', [name]);
+    final chatId = 100 + groupChats.length;
+    groupChats.add(
+      ChatSummary(
+        chatId: chatId,
+        kind: ChatKindInfo.group(name: name, closed: false),
+        unread: 0,
+        unseenMentions: 0,
+        muted: false,
+      ),
+    );
+    gameChatIds.add(chatId);
+    emit(const CoreEvent.chatsChanged());
+    return chatId;
+  }
+
+  @override
+  Future<bool> isGameChat(int chatId) async => gameChatIds.contains(chatId);
+
+  /// Every (chatId, user) passed to [addToGroup], in order.
+  final List<(int, UserRef)> addedToGroup = [];
+
+  @override
+  Future<void> addToGroup(int chatId, UserRef user) async {
+    addedToGroup.add((chatId, user));
+    _call('addToGroup', [chatId, user]);
+  }
 
   @override
   Future<void> removeFromGroup(int chatId, UserRef user) async {

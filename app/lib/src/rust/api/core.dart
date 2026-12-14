@@ -151,6 +151,15 @@ abstract class Core implements RustOpaqueInterface {
     required String device,
   });
 
+  /// Admin: creates a dedicated game group with `name` (game-referee design
+  /// D5); its chat id. A game group is a named group that also carries the
+  /// game marker: the server sees and governs a named group, while clients
+  /// recognise the game ([`Core::is_game_chat`]) and a referee only ever
+  /// joins such a group. It is created empty; add players (and the referee)
+  /// with [`Core::add_to_group`], then start games with [`Core::start_game`].
+  /// The create finishes in the background (a chats-changed event follows).
+  Future<PlatformInt64> createGameGroup({String? name});
+
   /// Admin: creates the group.
   Future<void> createGroup();
 
@@ -284,6 +293,11 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Whether this core is in desktop mode (see [`Core::set_desktop`]).
   bool isDesktop();
+
+  /// Whether `chat_id` is a game group: a named group carrying the game
+  /// marker (game-referee design D5). The app surfaces a game room distinctly
+  /// from a chat named group.
+  Future<bool> isGameChat({required PlatformInt64 chatId});
 
   /// Joins the game `game_id` in `chat_id`: confirms an invitation or claims an
   /// open seat first-come.
