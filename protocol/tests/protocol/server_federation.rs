@@ -4,9 +4,9 @@
 //! (change `server-federation`).
 
 use protocol::server_federation::{
-    FederationLink, FederationLinkProblem, ForwardAdmit, HomeRole, HomeSequenceCursor, LinkError,
+    FederationLink, FederationLinkProblem, ForwardAdmit, HomeSequenceCursor, LinkError,
     TLS_SPKI_SHA256_LEN, application_ciphertext_fits_link, forwarder_sees_member,
-    handshake_envelope_fits_link, home_role, negotiate_link, vouch_accepted,
+    handshake_envelope_fits_link, negotiate_link, vouch_accepted,
 };
 use protocol::wire_transport::{
     MAX_APPLICATION_CIPHERTEXT_BYTES, MAX_HANDSHAKE_ENVELOPE_BYTES, SUPPORTED_PROTOCOL_VERSIONS,
@@ -14,6 +14,7 @@ use protocol::wire_transport::{
 
 fn link(pin: [u8; TLS_SPKI_SHA256_LEN]) -> FederationLink {
     FederationLink {
+        peer_server_id: "game".to_owned(),
         peer_relay_address: "relay.peer.example:443".to_owned(),
         peer_tls_spki_sha256: pin,
         scope: String::new(),
@@ -52,28 +53,6 @@ fn a_link_token_validates_its_relay_address() {
     assert_eq!(bad.problem(), Some(FederationLinkProblem::RelayAddress));
     bad.peer_relay_address = "host:notaport".to_owned();
     assert_eq!(bad.problem(), Some(FederationLinkProblem::RelayAddress));
-}
-
-// spec: server-federation/one-home-server-owns-each-shared-group-f1
-#[test]
-fn the_creators_server_is_the_home_the_other_forwards() {
-    // A shared group created by a user on "chat": chat is home, game forwards.
-    assert_eq!(home_role("chat", "chat"), HomeRole::Home);
-    assert_eq!(home_role("game", "chat"), HomeRole::Forwarder);
-    // A cross-server DM initiated by a user on "game": game is home.
-    assert_eq!(home_role("game", "game"), HomeRole::Home);
-    assert_eq!(home_role("chat", "game"), HomeRole::Forwarder);
-}
-
-// spec: server-federation/one-home-server-owns-each-shared-group-f1
-#[test]
-fn exactly_one_side_is_home_no_split_brain() {
-    for creator in ["chat", "game"] {
-        let a = home_role("chat", creator);
-        let b = home_role("game", creator);
-        assert_ne!(a, b, "exactly one of the two servers is the home server");
-        assert!(a == HomeRole::Home || b == HomeRole::Home);
-    }
 }
 
 // spec: server-federation/a-user-talks-only-to-their-own-server
@@ -115,30 +94,47 @@ fn a_forwarder_learns_only_its_own_users_members() {
 #[test]
 fn the_link_runs_at_the_highest_common_version() {
     // Peer supports up to 3, this build up to the current max: the link runs at 3.
-    let v = negotiate_link("chat", "game", &[1, 2, 3]).expect("a common version");
+    let v = negotiate_link("chat", "game", "game", &[1, 2, 3]).expect("a common version");
     assert_eq!(v, 3);
     // Peer supports the same full set: the link runs at this build's top version.
     let top = *SUPPORTED_PROTOCOL_VERSIONS
         .iter()
         .max()
         .expect("a supported version");
-    let v = negotiate_link("chat", "game", &SUPPORTED_PROTOCOL_VERSIONS).expect("a common version");
+    let v = negotiate_link("chat", "game", "game", &SUPPORTED_PROTOCOL_VERSIONS)
+        .expect("a common version");
     assert_eq!(v, top);
 }
 
 // spec: server-federation/link-protocol-version-negotiation
 #[test]
 fn no_common_version_refuses_the_link() {
-    let err = negotiate_link("chat", "game", &[99]).expect_err("no common version");
+    let err = negotiate_link("chat", "game", "game", &[99]).expect_err("no common version");
     assert_eq!(err, LinkError::NoCommonVersion);
 }
 
 // spec: server-federation/cross-server-identity-vouching-with-tofu
 #[test]
 fn a_link_whose_peer_reports_our_own_server_id_is_refused() {
-    let err =
-        negotiate_link("chat", "chat", &SUPPORTED_PROTOCOL_VERSIONS).expect_err("server_id clash");
+    let err = negotiate_link("chat", "chat", "chat", &SUPPORTED_PROTOCOL_VERSIONS)
+        .expect_err("server_id clash");
     assert_eq!(err, LinkError::ServerIdClash("chat".to_owned()));
+}
+
+// spec: server-federation/admin-to-admin-federation-link
+#[test]
+fn a_pinned_peer_reporting_a_different_server_id_is_refused() {
+    // H1: the link pins "game" but the peer behind the pinned key claims "evil";
+    // the pin authenticates the key, not the identity, so this is refused.
+    let err = negotiate_link("chat", "game", "evil", &SUPPORTED_PROTOCOL_VERSIONS)
+        .expect_err("peer id mismatch");
+    assert_eq!(
+        err,
+        LinkError::PeerIdMismatch {
+            expected: "game".to_owned(),
+            got: "evil".to_owned(),
+        }
+    );
 }
 
 // spec: server-federation/cross-server-identity-vouching-with-tofu

@@ -62,11 +62,12 @@ fn peer_identity() -> PeerIdentity {
     }
 }
 
-/// The `[[federation_link]]` config that pins `pin`.
+/// The `[[federation_link]]` config that pins `pin` and binds it to peer "game"
+/// (the id every federation test's peer client sends in its `LinkHello`).
 fn link_config(pin: &[u8; 32]) -> String {
     let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(pin);
     format!(
-        "[[federation_link]]\npeer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{b64}\"\n"
+        "[[federation_link]]\npeer_server_id = \"game\"\npeer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{b64}\"\n"
     )
 }
 
@@ -251,7 +252,19 @@ async fn the_server_dials_a_pinned_peer_and_negotiates() {
     let key = dialer.key.clone_key();
     let pin = acceptor.pin;
     let handle = tokio::spawn(async move {
-        server::federation::dial::dial_and_run(&addr, pin, cert, key, "game", Some(tx), None).await
+        server::federation::dial::dial_and_run(
+            server::federation::dial::DialPeer {
+                relay_address: &addr,
+                tls_spki_sha256: pin,
+                server_id: "chat",
+            },
+            cert,
+            key,
+            "game",
+            Some(tx),
+            None,
+        )
+        .await
     });
 
     let version = tokio::time::timeout(Duration::from_secs(5), rx)
@@ -280,8 +293,19 @@ async fn the_server_refuses_to_dial_a_peer_with_the_wrong_pin() {
     let key = dialer.key.clone_key();
     let wrong_pin = [0xFFu8; 32];
     let handle = tokio::spawn(async move {
-        server::federation::dial::dial_and_run(&addr, wrong_pin, cert, key, "game", Some(tx), None)
-            .await
+        server::federation::dial::dial_and_run(
+            server::federation::dial::DialPeer {
+                relay_address: &addr,
+                tls_spki_sha256: wrong_pin,
+                server_id: "chat",
+            },
+            cert,
+            key,
+            "game",
+            Some(tx),
+            None,
+        )
+        .await
     });
 
     // The handshake never completes, so the established signal never fires.
@@ -456,6 +480,223 @@ async fn remote_members_are_recorded_and_rebuilt_without_a_local_devices_row() {
     assert_eq!(first[1].username, "carol");
     assert_eq!(after_rebuild.len(), 1, "a rebuild replaces the set");
     assert_eq!(after_rebuild[0].username, "bob");
+}
+
+// spec: server-federation/cross-server-delivery-is-eventually-complete
+#[tokio::test]
+async fn member_leave_drops_a_departed_peers_outbox() {
+    // L3 (design D18): when a commit removes a peer's last @peer member from a
+    // group, the home drops that peer's stale home->peer outbox rows, so nothing
+    // lingers or is forwarded to a peer that no longer participates.
+    use server::federation::members::{self, RemoteMember};
+    use server::federation::outbox;
+    use server::store::records::device_id_from;
+
+    let server = TestServer::start().await;
+    let (before_leave, after_leave) = server
+        .state
+        .store
+        .call(move |conn| {
+            let group_id = b"fed-leave-group1".to_vec();
+            conn.execute(
+                "INSERT INTO mls_groups (group_id, kind, epoch, pi_sender_index, created_at)
+                 VALUES (?1, 'named', 0, 0, 0)",
+                (group_id.as_slice(),),
+            )?;
+            // A @peer member of "game" and a ForwardFromHome owed to "game".
+            members::replace(
+                conn,
+                &group_id,
+                &[RemoteMember {
+                    leaf_index: 3,
+                    device_id: device_id_from(&[0x11u8; 16]).expect("device id"),
+                    username: "bob".into(),
+                    server_id: "game".into(),
+                }],
+            )?;
+            let frame = server::pb::LinkFrame {
+                frame: Some(server::pb::link_frame::Frame::ForwardFromHome(
+                    server::pb::ForwardFromHome::default(),
+                )),
+            };
+            outbox::enqueue_from_home(conn, "game", 7, &group_id, &frame)?;
+            let before_leave = count_outbox(conn, "game", &group_id)?;
+            // The commit removes bob: the rebuilt roster has no "game" member.
+            members::replace(conn, &group_id, &[])?;
+            let after_leave = count_outbox(conn, "game", &group_id)?;
+            Ok((before_leave, after_leave))
+        })
+        .await
+        .check("outbox before and after the leave");
+
+    assert_eq!(
+        before_leave, 1,
+        "the forward is queued while the member is present"
+    );
+    assert_eq!(
+        after_leave, 0,
+        "the departed peer's outbox rows are dropped"
+    );
+}
+
+/// Rows in the home->peer outbox for `(peer, group_id)`.
+fn count_outbox(
+    conn: &rusqlite::Connection,
+    peer: &str,
+    group_id: &[u8],
+) -> Result<i64, server::store::StoreError> {
+    Ok(conn.query_row(
+        "SELECT count(*) FROM federation_outbox WHERE peer_server_id = ?1 AND group_id = ?2",
+        rusqlite::params![peer, group_id],
+        |row| row.get(0),
+    )?)
+}
+
+/// A `ForwardFromHome` for `group_id` carrying an envelope ordered at `server_seq`,
+/// wrapped as a `LinkFrame` ready to enqueue into the home->peer outbox.
+fn forward_frame(group_id: &[u8], server_seq: u64) -> server::pb::LinkFrame {
+    server::pb::LinkFrame {
+        frame: Some(server::pb::link_frame::Frame::ForwardFromHome(
+            server::pb::ForwardFromHome {
+                home_server_id: "chat".to_owned(),
+                group_id: group_id.to_vec(),
+                envelope: Some(server::pb::Envelope {
+                    server_seq,
+                    ..Default::default()
+                }),
+                recipients: vec![],
+            },
+        )),
+    }
+}
+
+/// Receives the next frame and returns the `ForwardFromHome` in it.
+async fn recv_forward(
+    rx: &mut tokio::sync::mpsc::Receiver<server::pb::LinkFrame>,
+) -> server::pb::ForwardFromHome {
+    let frame = rx.recv().await.expect("a frame reaches the peer link");
+    match frame.frame.expect("a frame") {
+        server::pb::link_frame::Frame::ForwardFromHome(forward) => forward,
+        other => panic!("expected a ForwardFromHome, got {other:?}"),
+    }
+}
+
+// spec: server-federation/the-home-forwards-to-a-peer-in-server_seq-order
+#[tokio::test]
+async fn the_outbox_drains_in_server_seq_order_not_insertion_order() {
+    // H3: two racing sends are ordered 5 then 6 under the single writer but their
+    // outbox rows could be written in either order; the pump drains ORDER BY
+    // server_seq, so the forwarder's strict cursor never drops the lower as a
+    // duplicate. Enqueue 6 before 5 and assert 5 arrives first.
+    let w = world().await;
+    let group = FED_NAMED.to_vec();
+    let g = group.clone();
+    w.server
+        .state
+        .store
+        .call(move |conn| {
+            outbox_enqueue(conn, "game", 6, &g)?;
+            outbox_enqueue(conn, "game", 5, &g)?;
+            Ok(())
+        })
+        .await
+        .check("enqueue two forwards out of order");
+
+    let (peer_tx, mut peer_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
+    let notify = w
+        .server
+        .state
+        .federation_links
+        .register("game".to_owned(), peer_tx.clone());
+    let pump = tokio::spawn(server::federation::outbox::pump(
+        w.server.state.clone(),
+        "game".to_owned(),
+        peer_tx,
+        notify,
+    ));
+
+    let first = recv_forward(&mut peer_rx).await;
+    let second = recv_forward(&mut peer_rx).await;
+    assert_eq!(
+        first.envelope.expect("envelope").server_seq,
+        5,
+        "the lower server_seq drains first"
+    );
+    assert_eq!(second.envelope.expect("envelope").server_seq, 6);
+    pump.abort();
+}
+
+// spec: server-federation/cross-server-delivery-is-eventually-complete
+#[tokio::test]
+async fn an_unacked_forward_is_recovered_on_reconnect_then_pruned_on_ack() {
+    // H2: the home orders a forward while the peer link is down (no pump). On
+    // reconnect a fresh pump drains everything still un-acked (the resume), so the
+    // frame is recovered, not lost; the peer's ack then prunes it.
+    let w = world().await;
+    let group = FED_NAMED.to_vec();
+    let g = group.clone();
+    w.server
+        .state
+        .store
+        .call(move |conn| outbox_enqueue(conn, "game", 9, &g))
+        .await
+        .check("enqueue while the link is down");
+
+    // Reconnect: register the link and start its pump.
+    let (peer_tx, mut peer_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
+    let notify = w
+        .server
+        .state
+        .federation_links
+        .register("game".to_owned(), peer_tx.clone());
+    let pump = tokio::spawn(server::federation::outbox::pump(
+        w.server.state.clone(),
+        "game".to_owned(),
+        peer_tx,
+        notify,
+    ));
+    let forward = recv_forward(&mut peer_rx).await;
+    assert_eq!(
+        forward.envelope.expect("envelope").server_seq,
+        9,
+        "the frame queued while down is recovered on reconnect"
+    );
+
+    // The peer acknowledges it durably queued through server_seq 9; the home prunes.
+    server::federation::forward::on_ack(
+        &w.server.state,
+        "game",
+        server::pb::FederationAck {
+            group_id: group.clone(),
+            server_seq: 9,
+        },
+    )
+    .await;
+    let remaining = w
+        .server
+        .state
+        .store
+        .call(move |conn| count_outbox(conn, "game", &group))
+        .await
+        .check("outbox after the ack");
+    assert_eq!(remaining, 0, "an acknowledged forward is pruned");
+    pump.abort();
+}
+
+/// Enqueues a `ForwardFromHome` at `server_seq` into the home->peer outbox.
+fn outbox_enqueue(
+    conn: &rusqlite::Connection,
+    peer: &str,
+    server_seq: u64,
+    group_id: &[u8],
+) -> Result<(), server::store::StoreError> {
+    server::federation::outbox::enqueue_from_home(
+        conn,
+        peer,
+        server_seq,
+        group_id,
+        &forward_frame(group_id, server_seq),
+    )
 }
 
 // spec: server-federation/cross-server-members-are-represented-without-re-keying-local-identity
@@ -653,13 +894,21 @@ async fn the_home_forwards_an_ordered_message_to_a_peer_with_members() {
     create_fed_named(&mut w).await;
     let bob = join_bob_at_game(&mut w).await;
 
-    // Stand in for server "game"'s link: register an outbound channel the home
-    // pushes ForwardFromHome onto.
+    // Stand in for server "game"'s link: register an outbound channel and run the
+    // per-peer outbox pump (as the live link handler does), so the ForwardFromHome
+    // written to the durable outbox is drained onto the channel (H2/H3).
     let (peer_tx, mut peer_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
-    w.server
+    let notify = w
+        .server
         .state
         .federation_links
-        .register("game".to_owned(), peer_tx);
+        .register("game".to_owned(), peer_tx.clone());
+    tokio::spawn(server::federation::outbox::pump(
+        w.server.state.clone(),
+        "game".to_owned(),
+        peer_tx,
+        notify,
+    ));
 
     // The home admin sends an application message in the shared group.
     let epoch = w.admin.epoch();
@@ -675,13 +924,22 @@ async fn the_home_forwards_an_ordered_message_to_a_peer_with_members() {
         .await;
 
     // The home forwarded the ordered envelope to server "game" for bob's device.
-    let frame = peer_rx
-        .recv()
-        .await
-        .expect("a ForwardFromHome reaches the peer link");
-    let server::pb::link_frame::Frame::ForwardFromHome(forward) = frame.frame.expect("a frame")
-    else {
-        panic!("expected ForwardFromHome");
+    // The outbox also durably replays the commit that added bob (its Welcome), so
+    // skip past any non-application forward to the message under test (H2).
+    let forward = loop {
+        let frame = peer_rx
+            .recv()
+            .await
+            .expect("a ForwardFromHome reaches the peer link");
+        let server::pb::link_frame::Frame::ForwardFromHome(forward) = frame.frame.expect("a frame")
+        else {
+            panic!("expected ForwardFromHome");
+        };
+        if forward.envelope.as_ref().map(|e| e.kind)
+            == Some(server::pb::envelope::Kind::Application as i32)
+        {
+            break forward;
+        }
     };
     assert_eq!(forward.home_server_id, "chat", "the home names itself");
     assert_eq!(forward.group_id, FED_NAMED);
@@ -875,14 +1133,22 @@ async fn an_ordered_message_reaches_the_peer_over_the_live_link() {
         ))
         .await;
 
-    // It arrives over the live link, ordered, addressed to bob on "game".
-    let frame = inbound
-        .message()
-        .await
-        .check("read forward")
-        .expect("a frame");
-    let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame else {
-        panic!("expected a ForwardFromHome");
+    // It arrives over the live link, ordered, addressed to bob on "game". The
+    // outbox also replays the commit that added bob (its Welcome); skip to the
+    // application message under test (H2).
+    let forward = loop {
+        let frame = inbound
+            .message()
+            .await
+            .check("read forward")
+            .expect("a frame");
+        let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame else {
+            panic!("expected a ForwardFromHome");
+        };
+        if forward.envelope.as_ref().map(|e| e.kind) == Some(pb::envelope::Kind::Application as i32)
+        {
+            break forward;
+        }
     };
     assert_eq!(forward.home_server_id, "chat");
     assert_eq!(forward.group_id, FED_NAMED);
@@ -1065,9 +1331,9 @@ async fn the_home_relays_a_key_package_fetch_to_the_owning_peer() {
         let Some(server::pb::link_frame::Frame::KeyPackageRequest(request)) = frame.frame else {
             return;
         };
-        state
-            .federation_key_packages
-            .resolve(server::pb::KeyPackageResponse {
+        state.federation_key_packages.resolve(
+            "game",
+            server::pb::KeyPackageResponse {
                 request_id: request.request_id,
                 not_found: false,
                 identity_public_key: answer_identity,
@@ -1075,7 +1341,8 @@ async fn the_home_relays_a_key_package_fetch_to_the_owning_peer() {
                     certificate: Some(answer_cert),
                     key_package: bob_key_package,
                 }],
-            });
+            },
+        );
     });
 
     let response = w
@@ -1295,15 +1562,21 @@ async fn the_home_orders_a_peer_members_forwarded_send() {
     .await
     .check("send ForwardToHome");
 
-    // The home orders it and forwards the ordered copy back for bob's device.
-    let frame = inbound.message().await.check("read echo").expect("a frame");
-    let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame else {
-        panic!("expected a ForwardFromHome echo");
+    // The home orders it and forwards the ordered copy back for bob's device. The
+    // outbox also replays the commit that added bob (its Welcome); skip to the
+    // application echo (H2).
+    let (forward, ordered) = loop {
+        let frame = inbound.message().await.check("read echo").expect("a frame");
+        let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame else {
+            panic!("expected a ForwardFromHome echo");
+        };
+        let ordered = forward.envelope.clone().expect("an ordered envelope");
+        if ordered.kind == pb::envelope::Kind::Application as i32 {
+            break (forward, ordered);
+        }
     };
     assert_eq!(forward.home_server_id, "chat");
-    let ordered = forward.envelope.expect("an ordered envelope");
     assert!(ordered.server_seq > 0, "the home assigned a global order");
-    assert_eq!(ordered.kind, pb::envelope::Kind::Application as i32);
     assert_eq!(forward.recipients.len(), 1);
     assert_eq!(forward.recipients[0].device_id, bob.device_id.to_vec());
 }
@@ -1399,16 +1672,11 @@ async fn the_forwarder_records_and_reads_a_groups_home() {
 #[tokio::test]
 async fn the_forwarder_relays_a_members_send_to_the_home_over_the_link() {
     let mut w = world().await;
-    // Stand in for the home "chat"'s link.
-    let (home_tx, mut home_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
-    w.server
-        .state
-        .federation_links
-        .register("chat".to_owned(), home_tx);
 
     // A local member's outgoing envelope for a group this server does not home.
+    let msg_id = vec![3u8; 16];
     let envelope = server::pb::Envelope {
-        msg_id: vec![3u8; 16],
+        msg_id: msg_id.clone(),
         group_id: FED_NAMED.to_vec(),
         epoch: 2,
         kind: server::pb::envelope::Kind::Application as i32,
@@ -1422,8 +1690,40 @@ async fn the_forwarder_relays_a_members_send_to_the_home_over_the_link() {
         }),
         ..Default::default()
     };
+    // H2: the relay is enqueued durably, then drained over the link by the pump —
+    // a full or down link never drops it.
     let frame = server::federation::forward::to_home_frame(FED_NAMED, envelope);
-    server::federation::forward::dispatch_to_home(&w.server.state, "chat", frame);
+    let link_frame = server::pb::LinkFrame {
+        frame: Some(server::pb::link_frame::Frame::ForwardToHome(frame)),
+    };
+    w.server
+        .state
+        .store
+        .call(move |conn| {
+            server::federation::outbox::enqueue_to_home(
+                conn,
+                "chat",
+                FED_NAMED,
+                &msg_id,
+                &link_frame,
+            )
+        })
+        .await
+        .check("enqueue the relay to the home");
+
+    // Stand in for the home "chat"'s link and run its outbox pump.
+    let (home_tx, mut home_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
+    let notify = w
+        .server
+        .state
+        .federation_links
+        .register("chat".to_owned(), home_tx.clone());
+    tokio::spawn(server::federation::outbox::pump(
+        w.server.state.clone(),
+        "chat".to_owned(),
+        home_tx,
+        notify,
+    ));
 
     let link = home_rx
         .recv()
@@ -1454,5 +1754,18 @@ async fn a_peer_reporting_our_own_server_id_is_refused() {
     let mut client = peer_client(&server, &peer).await;
     // The peer claims "chat", this server's own id: server_id must be globally unique.
     let status = link_status_after_hello(&mut client, hello("chat", vec![1, 2, 3, 4])).await;
+    assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
+}
+
+// spec: server-federation/admin-to-admin-federation-link
+#[tokio::test]
+async fn a_pinned_peer_claiming_a_different_server_id_is_refused() {
+    // H1: the link pins "game" (link_config). A peer that presents the pinned key
+    // but claims a different id in its LinkHello is an impersonation attempt — the
+    // pin authenticates the key, not the identity — and the link is refused.
+    let peer = peer_identity();
+    let server = TestServer::start_with_blobs_and_config(Blobs::Off, &link_config(&peer.pin)).await;
+    let mut client = peer_client(&server, &peer).await;
+    let status = link_status_after_hello(&mut client, hello("evil", vec![1, 2, 3, 4])).await;
     assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
 }

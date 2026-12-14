@@ -24,6 +24,11 @@ pub const TLS_SPKI_SHA256_LEN: usize = 32;
 /// one; that authorisation is enforced by the server, not here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FederationLink {
+    /// The peer's `server_id`, bound to the pinned key (H1). A pinned TLS key
+    /// authenticates the transport but not which server is behind it; without this
+    /// binding a peer could present a pinned key and then claim any `server_id` in
+    /// its `LinkHello`, so the link rejects a hello whose `server_id` is not this.
+    pub peer_server_id: String,
     /// Where to reach the peer through its existing relay, as `host:port`; a
     /// server dials this, opening no new relay or inbound port (D2).
     pub peer_relay_address: String,
@@ -62,32 +67,6 @@ impl FederationLink {
     /// refused (D1).
     pub fn pins(&self, presented_spki_sha256: &[u8]) -> bool {
         presented_spki_sha256 == self.peer_tls_spki_sha256
-    }
-}
-
-/// server-federation: One home server owns each shared group. Whether this server
-/// is the home server (orders commits and owns `server_seq`) or a forwarder for a
-/// shared conversation, decided by whose server created it (F1, D3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HomeRole {
-    /// This server orders every commit and application message of the group,
-    /// including remote members' own, and owns the epoch and `server_seq` (D3).
-    Home,
-    /// This server only forwards its own users' traffic to the home server and
-    /// queues and wakes its own users from what the home forwards (D4).
-    Forwarder,
-}
-
-/// server-federation: One home server owns each shared group. The home server of a
-/// cross-server DM is the initiator's server; of a shared group, the creator's
-/// server (D3). Given this server's `server_id` and the `server_id` of the user
-/// who created the group (or initiated the DM), says this server's role. There is
-/// no split-brain: exactly one of the two servers is [`HomeRole::Home`].
-pub fn home_role(local_server_id: &str, creator_server_id: &str) -> HomeRole {
-    if local_server_id == creator_server_id {
-        HomeRole::Home
-    } else {
-        HomeRole::Forwarder
     }
 }
 
@@ -180,20 +159,35 @@ pub enum LinkError {
     /// the link is refused (D5).
     #[error("peer reports this server's own server_id {0:?}; server_id must be globally unique")]
     ServerIdClash(String),
+    /// server-federation: a pinned peer reported a `server_id` other than the one
+    /// its link pins (H1). The pinned key authenticates the transport, not the
+    /// claimed identity, so a mismatch is an impersonation attempt and is refused.
+    #[error("pinned peer reported server_id {got:?}, expected {expected:?}")]
+    PeerIdMismatch { expected: String, got: String },
 }
 
 /// server-federation: Link protocol-version negotiation; `server_id` global
-/// uniqueness. Validates a peer's opening `LinkHello` against this server and
-/// returns the version the link runs at — the highest both support, reusing
-/// [`negotiate_protocol_version`] over the peer's advertised versions. Refuses a
-/// link whose peer reports this server's own `server_id` (D5, D6).
+/// uniqueness; peer-id binding (H1). Validates a peer's opening `LinkHello`
+/// against this server and returns the version the link runs at — the highest
+/// both support, reusing [`negotiate_protocol_version`] over the peer's advertised
+/// versions. Refuses a link whose peer reports this server's own `server_id`
+/// (D5, D6), or whose reported `server_id` is not the one the link pins
+/// (`expected_peer_server_id`): the pin authenticates the key, this binds it to
+/// the identity, closing the impersonation hole (H1).
 pub fn negotiate_link(
     local_server_id: &str,
+    expected_peer_server_id: &str,
     peer_server_id: &str,
     peer_supported_versions: &[u32],
 ) -> Result<u32, LinkError> {
     if peer_server_id == local_server_id {
         return Err(LinkError::ServerIdClash(peer_server_id.to_owned()));
+    }
+    if peer_server_id != expected_peer_server_id {
+        return Err(LinkError::PeerIdMismatch {
+            expected: expected_peer_server_id.to_owned(),
+            got: peer_server_id.to_owned(),
+        });
     }
     negotiate_protocol_version(peer_supported_versions).ok_or(LinkError::NoCommonVersion)
 }
