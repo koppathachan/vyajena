@@ -54,11 +54,9 @@ struct Ended;
 /// What handling a client send resolved to: ordered here, or relayed to the
 /// group's home server (server-federation D4).
 enum SendStep {
-    /// The group is homed by a peer; relay the send there as `ForwardToHome`.
-    Forward {
-        home: String,
-        frame: Box<pb::ForwardToHome>,
-    },
+    /// The group is homed by a peer; the send was enqueued to that home's durable
+    /// to-home outbox in the ordering transaction, and its pump woken.
+    Forward { home: String },
     /// The group is homed here; the local ordering outcome.
     Submitted(Box<Outcome>),
 }
@@ -330,13 +328,27 @@ impl Session {
                                         }),
                                         device_id: caller.device_id.to_vec(),
                                     });
+                                    let msg_id = envelope.msg_id.clone();
                                     let frame = crate::federation::forward::to_home_frame(
                                         &gid, envelope,
                                     );
-                                    return Ok(SendStep::Forward {
-                                        home,
-                                        frame: Box::new(frame),
-                                    });
+                                    // H2: enqueue durably in this transaction so a
+                                    // full or down link never drops the relay; the
+                                    // home-link pump drains it with back-pressure
+                                    // and a reconnect re-sends it.
+                                    crate::federation::outbox::enqueue_to_home(
+                                        &tx,
+                                        &home,
+                                        &gid,
+                                        &msg_id,
+                                        &pb::LinkFrame {
+                                            frame: Some(
+                                                pb::link_frame::Frame::ForwardToHome(frame),
+                                            ),
+                                        },
+                                    )?;
+                                    tx.commit()?;
+                                    return Ok(SendStep::Forward { home });
                                 }
                                 // server-federation (L4/D17): a local member's
                                 // commit or proposal in a peer-homed group has no
@@ -372,11 +384,12 @@ impl Session {
                     })
                     .await?;
                 match step {
-                    SendStep::Forward { home, frame } => {
+                    SendStep::Forward { home } => {
                         // No SendResult now: the forwarder does not order or
                         // reject; the ordered copy returns via ForwardFromHome
-                        // and resolves the send (matched by msg_id).
-                        crate::federation::forward::dispatch_to_home(&self.state, &home, *frame);
+                        // and resolves the send (matched by msg_id). Wake the
+                        // home-link pump to drain the just-enqueued relay.
+                        self.state.federation_links.wake(&home);
                         return Ok(());
                     }
                     SendStep::Submitted(outcome) => *outcome,
@@ -390,7 +403,7 @@ impl Session {
                 notify,
                 notices,
                 own_access,
-                forward,
+                forward_peers,
             } => {
                 tracing::debug!(
                     server_seq,
@@ -404,9 +417,10 @@ impl Session {
                     crate::push::PingClass::Message,
                 );
                 super::notify_own_access(&self.state, own_access);
-                // server-federation (D3/D8): push the ordered envelope to each
-                // peer with members in this group, over its link.
-                crate::federation::forward::dispatch_from_home(&self.state, forward);
+                // server-federation (D3/D8, H2): the ordered ForwardFromHome frames
+                // were written to each peer's durable outbox in the transaction;
+                // wake their pumps to drain them in server_seq order.
+                crate::federation::forward::dispatch_from_home(&self.state, forward_peers);
                 for (device, notice) in notices {
                     self.state.hub.send_frame(&device, notice);
                 }

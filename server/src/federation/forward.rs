@@ -10,7 +10,6 @@ use std::time::SystemTime;
 
 use protocol::device_identity::DeviceId;
 use protocol::server_federation::{ForwardAdmit, HomeSequenceCursor, vouch_accepted};
-use rusqlite::Connection;
 
 use super::{cursors, envelope_senders, homes, members};
 use crate::auth::Caller;
@@ -25,27 +24,32 @@ use crate::store::records::device_id_from;
 /// `server_seq` against the delivery cursor (D8), re-sequences the envelope under
 /// a local `server_seq`, queues it to the named recipient devices — the
 /// forwarder's own users (D9) — and advances the cursor. Returns the devices to
-/// wake, empty on a duplicate. Runs in `tx`; the caller wakes after commit.
-pub fn receive_from_home(
-    tx: &Connection,
+/// wake (empty on a duplicate) and the cumulative mark to acknowledge to the home
+/// (H2). Runs in `tx`; the caller wakes and acks after commit.
+pub(crate) fn receive_from_home(
+    tx: &rusqlite::Transaction<'_>,
+    ctx: &write::Context<'_>,
     home_server_id: &str,
     group_id: &[u8],
     envelope: &pb::Envelope,
     recipients: &[pb::DeviceRef],
-    now: SystemTime,
 ) -> Result<Received, StoreError> {
+    let now = ctx.now;
     let home_seq = envelope.server_seq;
     let mut cursor = match cursors::delivered_through(tx, home_server_id, group_id)? {
         Some(mark) => HomeSequenceCursor::resuming_from(mark),
         None => HomeSequenceCursor::new(),
     };
+    // The mark to acknowledge even when nothing new is queued (a duplicate or a
+    // dropped frame): re-acking a lost ack lets the home prune (H2).
+    let persisted = cursor.delivered_through();
     if cursor.admit(home_seq) == ForwardAdmit::Duplicate {
-        return Ok(Received::empty());
+        return Ok(Received::empty(persisted));
     }
     // The home already validated framing; re-check so a malformed forward is
     // dropped rather than stored.
     let Ok(kind) = write::precheck(envelope) else {
-        return Ok(Received::empty());
+        return Ok(Received::empty(persisted));
     };
     // The home's sender has no local `devices` row on this forwarder, so store the
     // envelope with a NULL sender and keep the `username@server_id` identity
@@ -103,47 +107,81 @@ pub fn receive_from_home(
         .unwrap_or_default();
     let mut woken = Vec::new();
     let mut own_echo = None;
+    let mut notices = Vec::new();
     for recipient in recipients {
-        if let Some(device) = device_id_from(&recipient.device_id) {
-            // server-federation (D3): the ordered copy of a forwarder's own
-            // member's send comes back named for that member's own device. The
-            // home has ordered it, so the forwarder resolves the member's send
-            // with a SendResult (as the home resolves a local member's send),
-            // not a delivery of its own message back to it.
-            if sender_is_local && sender.as_ref() == Some(&device) {
-                own_echo = Some(OwnEcho {
-                    device,
-                    msg_id: envelope.msg_id.clone(),
-                    server_seq: local_seq,
-                    accepted_at: now,
-                });
-                continue;
-            }
-            let is_welcome = welcomed.contains(recipient.device_id.as_slice());
-            log::insert_delivery(tx, &device, local_seq, is_welcome)?;
-            woken.push(device);
+        let Some(device) = device_id_from(&recipient.device_id) else {
+            continue;
+        };
+        // server-federation (D3): the ordered copy of a forwarder's own
+        // member's send comes back named for that member's own device. The
+        // home has ordered it, so the forwarder resolves the member's send
+        // with a SendResult (as the home resolves a local member's send),
+        // not a delivery of its own message back to it.
+        if sender_is_local && sender.as_ref() == Some(&device) {
+            own_echo = Some(OwnEcho {
+                device,
+                msg_id: envelope.msg_id.clone(),
+                server_seq: local_seq,
+                accepted_at: now,
+            });
+            continue;
         }
+        // server-federation (M3): a home may only name this forwarder's own
+        // users' devices as recipients. A device with no local `devices` row is
+        // not one of them (a buggy or hostile home naming a stranger's device),
+        // so it is never queued for or woken.
+        if crate::store::records::device(tx, device.as_slice())?.is_none() {
+            tracing::warn!("forward-from-home: a recipient is not a local device; skipped");
+            continue;
+        }
+        let is_welcome = welcomed.contains(recipient.device_id.as_slice());
+        // server-federation (M3): a full application queue marks the device
+        // undeliverable instead of growing without bound, exactly as the local
+        // send path does (write.rs). Welcomes ride a commit and are membership
+        // traffic, so they bypass the cap as they do locally.
+        if kind == pb::envelope::Kind::Application
+            && !is_welcome
+            && log::application_queue_len(tx, &device)? >= ctx.limits.queue_cap
+        {
+            notices.extend(write::mark_undeliverable(tx, ctx, &device)?);
+            continue;
+        }
+        log::insert_delivery(tx, &device, local_seq, is_welcome)?;
+        woken.push(device);
     }
     cursors::record(tx, home_server_id, group_id, home_seq)?;
     // D4: record that this group is homed by the peer, so a local member's send
     // for it is relayed to the home (`ForwardToHome`) rather than ordered here.
     homes::record_home(tx, group_id, home_server_id)?;
-    Ok(Received { woken, own_echo })
+    Ok(Received {
+        woken,
+        own_echo,
+        notices,
+        delivered_through: Some(home_seq),
+    })
 }
 
-/// What admitting a `ForwardFromHome` produced: the devices to wake, and — when
-/// the ordered copy is of the forwarder's own member's send — the `SendResult`
-/// to hand that member (D3), now that the home has ordered it.
+/// What admitting a `ForwardFromHome` produced: the devices to wake, the
+/// `SendResult` for the forwarder's own member's send if this was its ordered
+/// copy (D3), notices for devices marked undeliverable (M3), and the cumulative
+/// mark to acknowledge to the home (H2).
 pub struct Received {
     pub woken: Vec<DeviceId>,
     pub own_echo: Option<OwnEcho>,
+    pub notices: Vec<(DeviceId, pb::ServerFrame)>,
+    /// The home `server_seq` the forwarder has now durably queued through, to
+    /// send back in a `FederationAck` so the home can prune (H2). `None` only
+    /// when this forwarder has admitted nothing for this (home, group) yet.
+    pub delivered_through: Option<u64>,
 }
 
 impl Received {
-    fn empty() -> Self {
+    fn empty(delivered_through: Option<u64>) -> Self {
         Received {
             woken: Vec::new(),
             own_echo: None,
+            notices: Vec::new(),
+            delivered_through,
         }
     }
 }
@@ -157,30 +195,31 @@ pub struct OwnEcho {
     pub accepted_at: SystemTime,
 }
 
-/// Pushes each `ForwardFromHome` the home produced (in `Outcome::Accepted`) to
-/// its peer's link, if one is up. The peer is the shared `server_id` of the
-/// frame's recipients. A peer whose link is down misses the frame; the
-/// forwarder's cumulative `FederationAck` and the home's resend make delivery
-/// eventually complete, so a missed frame is re-sent, never lost. Non-blocking: a
-/// full link channel drops the frame rather than stalling the sender.
-pub fn dispatch_from_home(state: &State, frames: Vec<pb::ForwardFromHome>) {
-    for frame in frames {
-        let Some(peer) = frame
-            .recipients
-            .first()
-            .and_then(|r| r.user_id.as_ref())
-            .map(|u| u.server_id.clone())
-        else {
-            continue;
-        };
-        if let Some(sender) = state.federation_links.sender(&peer) {
-            let link_frame = pb::LinkFrame {
-                frame: Some(pb::link_frame::Frame::ForwardFromHome(frame)),
-            };
-            if sender.try_send(link_frame).is_err() {
-                tracing::debug!(peer_server_id = %peer, "federation link busy or down; frame dropped, will resend");
-            }
-        }
+/// Wakes each peer whose durable outbox got a new `ForwardFromHome` in the
+/// just-committed write (`Outcome::Accepted.forward_peers`), so its pump drains
+/// the outbox in `server_seq` order (H3). A peer whose link is down has no pump
+/// to wake; its rows wait in the outbox and are drained when it reconnects (H2),
+/// so a frame is retained until the peer acknowledges it, never dropped.
+pub fn dispatch_from_home(state: &State, peers: Vec<String>) {
+    for peer in peers {
+        state.federation_links.wake(&peer);
+    }
+}
+
+/// Handles a `FederationAck` on the home: the peer has durably queued every
+/// `ForwardFromHome` for `ack.group_id` through `ack.server_seq`, so the home
+/// drops those rows from the peer's outbox (H2). Cumulative — one ack prunes
+/// every retained frame at or below the mark.
+pub async fn on_ack(state: &State, peer_server_id: &str, ack: pb::FederationAck) {
+    let peer = peer_server_id.to_owned();
+    let group_id = ack.group_id;
+    let through = ack.server_seq;
+    if let Err(error) = state
+        .store
+        .call(move |conn| super::outbox::prune_from_home(conn, &peer, &group_id, through))
+        .await
+    {
+        tracing::warn!(%error, "federation ack: pruning the from-home outbox failed");
     }
 }
 
@@ -195,22 +234,9 @@ pub fn to_home_frame(group_id: &[u8], envelope: pb::Envelope) -> pb::ForwardToHo
     }
 }
 
-/// Relays a `ForwardToHome` to the group's home over its link, if one is up. As
-/// with [`dispatch_from_home`], a home whose link is down misses the frame and
-/// the forwarder's resend makes it eventually complete; non-blocking.
-pub fn dispatch_to_home(state: &State, home_server_id: &str, frame: pb::ForwardToHome) {
-    if let Some(sender) = state.federation_links.sender(home_server_id) {
-        let link_frame = pb::LinkFrame {
-            frame: Some(pb::link_frame::Frame::ForwardToHome(frame)),
-        };
-        if sender.try_send(link_frame).is_err() {
-            tracing::debug!(home_server_id = %home_server_id, "federation link busy or down; forward-to-home dropped, will resend");
-        }
-    }
-}
-
 /// Handles an inbound `ForwardFromHome` on the forwarder: runs
-/// [`receive_from_home`] in a transaction, then wakes the queued devices.
+/// [`receive_from_home`] in a transaction, then wakes the queued devices and
+/// acknowledges the home.
 ///
 /// `peer_server_id` is the authenticated server on the other end of this link.
 /// A home only ever forwards over its own link, so the frame's claimed
@@ -230,17 +256,34 @@ pub async fn on_forward_from_home(state: &State, peer_server_id: &str, frame: pb
         );
         return;
     }
+    let server_id = state.config.server_id.clone();
+    let admin_username = state.config.admin_username.clone();
+    let keys = state.keys.clone();
+    let limits = state.config.limits;
     let now = state.clock.now();
     let group_id = frame.group_id;
     let home_server_id = frame.home_server_id;
     let recipients = frame.recipients;
     let gid = group_id.clone();
+    let home = home_server_id.clone();
     let received = state
         .store
         .call(move |conn| {
             let tx = conn.transaction()?;
-            let received =
-                receive_from_home(&tx, &home_server_id, &gid, &envelope, &recipients, now)?;
+            let ctx = write::Context {
+                server_id: &server_id,
+                admin_username: &admin_username,
+                keys: &keys,
+                now,
+                limits,
+            };
+            let received = receive_from_home(&tx, &ctx, &home, &gid, &envelope, &recipients)?;
+            // H2: a local member's own relayed send is acknowledged by the home
+            // returning its ordered copy (`own_echo`); drop its to-home outbox row
+            // now that copy is durable here, so a reconnect does not re-relay it.
+            if let Some(echo) = &received.own_echo {
+                super::outbox::prune_to_home(&tx, &home, &gid, &echo.msg_id)?;
+            }
             tx.commit()?;
             Ok(received)
         })
@@ -253,13 +296,33 @@ pub async fn on_forward_from_home(state: &State, peer_server_id: &str, frame: pb
             if let Some(echo) = received.own_echo {
                 state.hub.send_frame(&echo.device, send_result(&echo));
             }
+            // M3: devices marked undeliverable by a full queue get their notices.
+            for (device, notice) in received.notices {
+                state.hub.send_frame(&device, notice);
+            }
             if !received.woken.is_empty() {
                 crate::messaging::notify_in(
                     state,
                     received.woken,
-                    Some(group_id),
+                    Some(group_id.clone()),
                     crate::push::PingClass::Message,
                 );
+            }
+            // H2: acknowledge the cumulative mark so the home prunes its outbox.
+            // Best-effort over the link; a lost ack is re-sent on the next frame,
+            // and the home re-sends anything still unacked on reconnect.
+            if let Some(through) = received.delivered_through
+                && let Some(sender) = state.federation_links.sender(peer_server_id)
+            {
+                let ack = pb::LinkFrame {
+                    frame: Some(pb::link_frame::Frame::Ack(pb::FederationAck {
+                        group_id,
+                        server_seq: through,
+                    })),
+                };
+                if sender.try_send(ack).is_err() {
+                    tracing::debug!(peer_server_id = %peer_server_id, "federation ack not sent; link busy or down");
+                }
             }
         }
         Err(error) => tracing::warn!(%error, "forwarder: receiving a ForwardFromHome failed"),
@@ -367,7 +430,9 @@ pub async fn on_forward_to_home(state: &State, peer_server_id: String, frame: pb
         .await;
     match outcome {
         Ok(Some(write::Outcome::Accepted {
-            notify, forward, ..
+            notify,
+            forward_peers,
+            ..
         })) => {
             crate::messaging::notify_in(
                 state,
@@ -375,7 +440,7 @@ pub async fn on_forward_to_home(state: &State, peer_server_id: String, frame: pb
                 Some(group_id),
                 crate::push::PingClass::Message,
             );
-            dispatch_from_home(state, forward);
+            dispatch_from_home(state, forward_peers);
         }
         Ok(Some(write::Outcome::Rejected { reason, .. })) => tracing::debug!(
             reason = reason.as_str_name(),

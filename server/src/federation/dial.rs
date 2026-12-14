@@ -175,13 +175,19 @@ pub async fn dial_and_run(
         let _ = signal.send(version);
     }
 
-    // The link is up: register its outbound channel so the F1 ordering layer can
-    // push frames to this peer over the dialed link.
-    if let Some(state) = &state {
-        state
+    // The link is up: register its outbound channel for control frames and the
+    // per-peer outbox pump over the dialed link (H2).
+    let pump = state.as_ref().map(|state| {
+        let notify = state
             .federation_links
             .register(peer_hello.server_id.clone(), tx.clone());
-    }
+        tokio::spawn(super::outbox::pump(
+            state.clone(),
+            peer_hello.server_id.clone(),
+            tx.clone(),
+            notify,
+        ))
+    });
 
     // Keepalive: the dialer sends heartbeats; the peer echoes them. Inbound
     // forwarding frames are dispatched to the F1 ordering layer.
@@ -212,6 +218,9 @@ pub async fn dial_and_run(
         }
     }
 
+    if let Some(pump) = pump {
+        pump.abort();
+    }
     if let Some(state) = &state {
         state
             .federation_links

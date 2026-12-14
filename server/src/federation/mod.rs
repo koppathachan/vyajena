@@ -21,6 +21,7 @@ pub mod homes;
 pub mod identities;
 pub mod join;
 pub mod members;
+pub mod outbox;
 pub mod pending;
 pub mod registry;
 
@@ -182,12 +183,19 @@ async fn run_accept_link(
         }
     }
 
-    // The link is up: register an outbound channel so the F1 ordering layer can
-    // push frames to this peer, and relay them onto the gRPC stream.
+    // The link is up: register an outbound channel for control frames and the
+    // per-peer outbox pump, and relay them onto the gRPC stream. The pump drains
+    // the durable outbox over the same channel with back-pressure (H2).
     let (link_tx, mut link_rx) = mpsc::channel::<pb::LinkFrame>(OUTGOING_BUFFER);
-    state
+    let notify = state
         .federation_links
         .register(peer_hello.server_id.clone(), link_tx.clone());
+    let pump = tokio::spawn(outbox::pump(
+        state.clone(),
+        peer_hello.server_id.clone(),
+        link_tx.clone(),
+        notify,
+    ));
 
     loop {
         tokio::select! {
@@ -219,6 +227,7 @@ async fn run_accept_link(
         }
     }
 
+    pump.abort();
     state
         .federation_links
         .unregister(&peer_hello.server_id, &link_tx);
@@ -233,6 +242,11 @@ async fn handle_link_frame(state: &State, peer_server_id: &str, frame: pb::LinkF
         }
         Some(pb::link_frame::Frame::ForwardToHome(forward)) => {
             forward::on_forward_to_home(state, peer_server_id.to_owned(), forward).await;
+        }
+        Some(pb::link_frame::Frame::Ack(ack)) => {
+            // H2: the forwarder durably queued through `ack.server_seq`; stop
+            // retaining those frames for it and do not re-forward them.
+            forward::on_ack(state, peer_server_id, ack).await;
         }
         Some(pb::link_frame::Frame::KeyPackageRequest(request)) => {
             join::on_key_package_request(state, peer_server_id.to_owned(), request).await;

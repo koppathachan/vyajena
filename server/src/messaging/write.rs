@@ -68,10 +68,11 @@ pub(crate) enum Outcome {
         /// content-free wake push although the entry is control traffic
         /// (message-delivery: Content-free wake for an own-access admin-event).
         own_access: Vec<DeviceId>,
-        /// server-federation (D3/D8): ordered envelopes to push to each peer that
-        /// has members in the group. The caller sends each over that peer's link
-        /// after the commit; empty for a single-server group.
-        forward: Vec<pb::ForwardFromHome>,
+        /// server-federation (D3/D8, H2/H3): the peers whose durable outbox got a
+        /// new `ForwardFromHome` in this transaction. The caller wakes each peer's
+        /// pump after the commit; the pump drains the outbox in `server_seq` order.
+        /// Empty for a single-server group.
+        forward_peers: Vec<String>,
     },
     /// Refused; nothing stored.
     Rejected {
@@ -235,7 +236,7 @@ pub(crate) fn submit(
                 notify: Vec::new(),
                 notices: Vec::new(),
                 own_access: Vec::new(),
-                forward: Vec::new(),
+                forward_peers: Vec::new(),
             });
         }
         return Ok(reject(RejectionReason::DuplicateMismatch));
@@ -529,13 +530,41 @@ pub(crate) fn submit(
         device_id: caller.device_id.to_vec(),
     });
     let forward = forward_plans(conn, ctx.server_id, &group_id, &ordered, kind)?;
+    let mut forward_peers: Vec<String> = Vec::with_capacity(forward.len());
+    for frame in forward {
+        // Every recipient of a plan shares one `server_id` (forward_plans groups by
+        // peer), so the peer is the first recipient's server.
+        let Some(peer) = frame
+            .recipients
+            .first()
+            .and_then(|r| r.user_id.as_ref())
+            .map(|u| u.server_id.clone())
+        else {
+            continue;
+        };
+        // server-federation-hardening (H3): enqueue inside this single-writer
+        // transaction, keyed by `server_seq`, so the per-peer pump dispatches in
+        // strict `server_seq` order — no post-commit race can reorder it.
+        crate::federation::outbox::enqueue_from_home(
+            conn,
+            &peer,
+            server_seq,
+            &group_id,
+            &pb::LinkFrame {
+                frame: Some(pb::link_frame::Frame::ForwardFromHome(frame)),
+            },
+        )?;
+        if !forward_peers.contains(&peer) {
+            forward_peers.push(peer);
+        }
+    }
     Ok(Outcome::Accepted {
         server_seq,
         accepted_at,
         notify,
         notices,
         own_access,
-        forward,
+        forward_peers,
     })
 }
 

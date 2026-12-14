@@ -653,13 +653,21 @@ async fn the_home_forwards_an_ordered_message_to_a_peer_with_members() {
     create_fed_named(&mut w).await;
     let bob = join_bob_at_game(&mut w).await;
 
-    // Stand in for server "game"'s link: register an outbound channel the home
-    // pushes ForwardFromHome onto.
+    // Stand in for server "game"'s link: register an outbound channel and run the
+    // per-peer outbox pump (as the live link handler does), so the ForwardFromHome
+    // written to the durable outbox is drained onto the channel (H2/H3).
     let (peer_tx, mut peer_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
-    w.server
+    let notify = w
+        .server
         .state
         .federation_links
-        .register("game".to_owned(), peer_tx);
+        .register("game".to_owned(), peer_tx.clone());
+    tokio::spawn(server::federation::outbox::pump(
+        w.server.state.clone(),
+        "game".to_owned(),
+        peer_tx,
+        notify,
+    ));
 
     // The home admin sends an application message in the shared group.
     let epoch = w.admin.epoch();
@@ -675,13 +683,22 @@ async fn the_home_forwards_an_ordered_message_to_a_peer_with_members() {
         .await;
 
     // The home forwarded the ordered envelope to server "game" for bob's device.
-    let frame = peer_rx
-        .recv()
-        .await
-        .expect("a ForwardFromHome reaches the peer link");
-    let server::pb::link_frame::Frame::ForwardFromHome(forward) = frame.frame.expect("a frame")
-    else {
-        panic!("expected ForwardFromHome");
+    // The outbox also durably replays the commit that added bob (its Welcome), so
+    // skip past any non-application forward to the message under test (H2).
+    let forward = loop {
+        let frame = peer_rx
+            .recv()
+            .await
+            .expect("a ForwardFromHome reaches the peer link");
+        let server::pb::link_frame::Frame::ForwardFromHome(forward) = frame.frame.expect("a frame")
+        else {
+            panic!("expected ForwardFromHome");
+        };
+        if forward.envelope.as_ref().map(|e| e.kind)
+            == Some(server::pb::envelope::Kind::Application as i32)
+        {
+            break forward;
+        }
     };
     assert_eq!(forward.home_server_id, "chat", "the home names itself");
     assert_eq!(forward.group_id, FED_NAMED);
@@ -875,14 +892,23 @@ async fn an_ordered_message_reaches_the_peer_over_the_live_link() {
         ))
         .await;
 
-    // It arrives over the live link, ordered, addressed to bob on "game".
-    let frame = inbound
-        .message()
-        .await
-        .check("read forward")
-        .expect("a frame");
-    let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame else {
-        panic!("expected a ForwardFromHome");
+    // It arrives over the live link, ordered, addressed to bob on "game". The
+    // outbox also replays the commit that added bob (its Welcome); skip to the
+    // application message under test (H2).
+    let forward = loop {
+        let frame = inbound
+            .message()
+            .await
+            .check("read forward")
+            .expect("a frame");
+        let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame else {
+            panic!("expected a ForwardFromHome");
+        };
+        if forward.envelope.as_ref().map(|e| e.kind)
+            == Some(pb::envelope::Kind::Application as i32)
+        {
+            break forward;
+        }
     };
     assert_eq!(forward.home_server_id, "chat");
     assert_eq!(forward.group_id, FED_NAMED);
@@ -1296,15 +1322,21 @@ async fn the_home_orders_a_peer_members_forwarded_send() {
     .await
     .check("send ForwardToHome");
 
-    // The home orders it and forwards the ordered copy back for bob's device.
-    let frame = inbound.message().await.check("read echo").expect("a frame");
-    let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame else {
-        panic!("expected a ForwardFromHome echo");
+    // The home orders it and forwards the ordered copy back for bob's device. The
+    // outbox also replays the commit that added bob (its Welcome); skip to the
+    // application echo (H2).
+    let (forward, ordered) = loop {
+        let frame = inbound.message().await.check("read echo").expect("a frame");
+        let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame else {
+            panic!("expected a ForwardFromHome echo");
+        };
+        let ordered = forward.envelope.clone().expect("an ordered envelope");
+        if ordered.kind == pb::envelope::Kind::Application as i32 {
+            break (forward, ordered);
+        }
     };
     assert_eq!(forward.home_server_id, "chat");
-    let ordered = forward.envelope.expect("an ordered envelope");
     assert!(ordered.server_seq > 0, "the home assigned a global order");
-    assert_eq!(ordered.kind, pb::envelope::Kind::Application as i32);
     assert_eq!(forward.recipients.len(), 1);
     assert_eq!(forward.recipients[0].device_id, bob.device_id.to_vec());
 }
@@ -1400,16 +1432,11 @@ async fn the_forwarder_records_and_reads_a_groups_home() {
 #[tokio::test]
 async fn the_forwarder_relays_a_members_send_to_the_home_over_the_link() {
     let mut w = world().await;
-    // Stand in for the home "chat"'s link.
-    let (home_tx, mut home_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
-    w.server
-        .state
-        .federation_links
-        .register("chat".to_owned(), home_tx);
 
     // A local member's outgoing envelope for a group this server does not home.
+    let msg_id = vec![3u8; 16];
     let envelope = server::pb::Envelope {
-        msg_id: vec![3u8; 16],
+        msg_id: msg_id.clone(),
         group_id: FED_NAMED.to_vec(),
         epoch: 2,
         kind: server::pb::envelope::Kind::Application as i32,
@@ -1423,8 +1450,34 @@ async fn the_forwarder_relays_a_members_send_to_the_home_over_the_link() {
         }),
         ..Default::default()
     };
+    // H2: the relay is enqueued durably, then drained over the link by the pump —
+    // a full or down link never drops it.
     let frame = server::federation::forward::to_home_frame(FED_NAMED, envelope);
-    server::federation::forward::dispatch_to_home(&w.server.state, "chat", frame);
+    let link_frame = server::pb::LinkFrame {
+        frame: Some(server::pb::link_frame::Frame::ForwardToHome(frame)),
+    };
+    w.server
+        .state
+        .store
+        .call(move |conn| {
+            server::federation::outbox::enqueue_to_home(conn, "chat", FED_NAMED, &msg_id, &link_frame)
+        })
+        .await
+        .check("enqueue the relay to the home");
+
+    // Stand in for the home "chat"'s link and run its outbox pump.
+    let (home_tx, mut home_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
+    let notify = w
+        .server
+        .state
+        .federation_links
+        .register("chat".to_owned(), home_tx.clone());
+    tokio::spawn(server::federation::outbox::pump(
+        w.server.state.clone(),
+        "chat".to_owned(),
+        home_tx,
+        notify,
+    ));
 
     let link = home_rx
         .recv()
