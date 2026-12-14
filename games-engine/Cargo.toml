@@ -1,0 +1,10 @@
+[package]
+name = "games-engine"
+version = "0.1.0"
+description = "The pure, I/O-free Dots and Boxes fold (events -> board/turn/result), shared by the device core and the referee so the rules exist once."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+protocol = { path = "../protocol" }

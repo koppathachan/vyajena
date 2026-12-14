@@ -720,6 +720,7 @@ dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
  "ed25519-dalek",
+ "games-engine",
  "getrandom 0.3.4",
  "hmac 0.12.1",
  "hyper-util",
@@ -735,6 +736,7 @@ dependencies = [
  "prost",
  "prost-types",
  "protocol",
+ "referee",
  "rusqlite",
  "rustls",
  "rustls-webpki",
@@ -1560,6 +1562,13 @@ dependencies = [
  "memchr",
  "pin-project-lite",
  "slab",
+]
+
+[[package]]
+name = "games-engine"
+version = "0.1.0"
+dependencies = [
+ "protocol",
 ]
 
 [[package]]
@@ -3802,6 +3811,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
 dependencies = [
  "bitflags",
+]
+
+[[package]]
+name = "referee"
+version = "0.1.0"
+dependencies = [
+ "games-engine",
+ "parking_lot",
+ "rusqlite",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "refereed"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "client",
+ "games-engine",
+ "referee",
+ "serde",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

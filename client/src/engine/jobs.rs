@@ -99,6 +99,9 @@ pub(crate) enum Job {
         group_id: Vec<u8>,
         name: Option<String>,
         members: Vec<UserId>,
+        /// game-referee: when set, the group carries the game marker and is
+        /// stored with the `game` kind; the server still sees a named group.
+        game: bool,
         reply: Option<Reply>,
     },
     /// multi-group: Named group membership. Admin: add all of `user`'s
@@ -674,7 +677,7 @@ impl Engine {
                 let named: Vec<Vec<u8>> = self
                     .dms
                     .iter()
-                    .filter(|(_, group)| mls_group::is_named(group.extensions()))
+                    .filter(|(_, group)| mls_group::is_named_like(group.extensions()))
                     .map(|(group_id, _)| group_id.clone())
                     .collect();
                 for group_id in named {
@@ -1310,8 +1313,9 @@ impl Engine {
     /// device in, if any.
     fn named_group_with(&self, user: &UserId) -> Option<Vec<u8>> {
         self.dms.iter().find_map(|(group_id, group)| {
-            (mls_group::is_named(group.extensions()) && !leaves_of_user(group, user).is_empty())
-                .then(|| group_id.clone())
+            (mls_group::is_named_like(group.extensions())
+                && !leaves_of_user(group, user).is_empty())
+            .then(|| group_id.clone())
         })
     }
 
@@ -1323,11 +1327,13 @@ impl Engine {
             group_id,
             name,
             members,
+            game,
             ..
         } = job
         else {
             return Ok(());
         };
+        let game = *game;
         self.require_admin()?;
         if !self
             .shared
@@ -1339,14 +1345,26 @@ impl Engine {
         let session = self.session().map_err(ClientError::from)?;
         let admin = self.user().to_string();
         let signer = self.keys.mls_signer();
-        let mut group = mls_group::create_named_group(
-            self.store().mls(),
-            &signer,
-            self.credential(),
-            openmls::prelude::GroupId::from_slice(group_id),
-            self.server.clone(),
-            &admin,
-        )?;
+        let group_id_mls = openmls::prelude::GroupId::from_slice(group_id);
+        let mut group = if game {
+            mls_group::create_game(
+                self.store().mls(),
+                &signer,
+                self.credential(),
+                group_id_mls,
+                self.server.clone(),
+                &admin,
+            )
+        } else {
+            mls_group::create_named_group(
+                self.store().mls(),
+                &signer,
+                self.credential(),
+                group_id_mls,
+                self.server.clone(),
+                &admin,
+            )
+        }?;
         let group_info = group
             .export_group_info(self.store().mls().crypto(), &signer, false)
             .map_err(|e| crate::mls::MlsError::new("exporting the GroupInfo", e))?;
@@ -1368,10 +1386,13 @@ impl Engine {
             return Err(NetError::from(status).into());
         }
         let now = self.now();
-        let chat = self
-            .store()
-            .set_named_joined(group.group_id().as_slice(), now, 0)?;
-        tracing::info!("created a named group");
+        let group_slice = group.group_id().as_slice().to_vec();
+        let chat = if game {
+            self.store().set_game_joined(&group_slice, now, 0)?
+        } else {
+            self.store().set_named_joined(&group_slice, now, 0)?
+        };
+        tracing::info!(game, "created a named group");
         self.dms.insert(group.group_id().as_slice().to_vec(), group);
         if let Some(name) = name {
             self.store().set_named_name(group_id, name)?;

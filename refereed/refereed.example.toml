@@ -1,0 +1,26 @@
+# refereed: the game referee daemon (change game-referee, design D1).
+#
+# Run with:
+#   refereed --config /etc/refereed/refereed.toml
+#
+# The referee is a headless device core on a file-backed keystore. It joins game
+# groups as an ordinary non-playing member, folds their GameEvents with the
+# shared engine, and persists finished results and player statistics to its own
+# score store. It folds and scores ONLY game-marked groups.
+
+# The device core's data directory: its SQLite store and media cache live here.
+data_dir = "/var/lib/refereed/core"
+
+# The file-backed keystore. Stable across restarts, so the referee is the same
+# MLS member every run. Keep it 0600 and backed up: losing it loses the identity.
+key_file = "/var/lib/refereed/referee.keys"
+
+# The referee's own authoritative score store (SQLite).
+store_path = "/var/lib/refereed/referee.sqlite"
+
+# A vyajena invite in text form, used ONLY on first run to register on the game
+# server. Remove it once the identity is on disk; later runs reuse that identity.
+# invite = "AAAA...base64url..."
+
+# tracing EnvFilter. Defaults to "refereed=info,client=warn" when omitted.
+log = "refereed=info,client=warn"
