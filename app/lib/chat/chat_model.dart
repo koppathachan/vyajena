@@ -190,6 +190,11 @@ class ChatModel extends ChangeNotifier {
   /// Whether this is a named group's chat.
   bool get isGroup => group;
 
+  /// Whether this chat is a game group (game-referee design D5): a named group
+  /// carrying the game marker. The screen marks it as a game room. Loaded on
+  /// open ([ensureLoaded]); false until then and for the lobby and DMs.
+  bool get isGame => _game;
+
   /// The DM's other user; null for the main group.
   final UserRef? peer;
 
@@ -227,6 +232,7 @@ class ChatModel extends ChangeNotifier {
   final Set<int> _marking = {};
   bool _removed = false;
   bool _admin = false;
+  bool _game = false;
   bool _outOfSync = false;
   Refusal? _refusal;
   ReaddAnswer? _readd;
@@ -315,6 +321,13 @@ class ChatModel extends ChangeNotifier {
         _admin = await core.isAdmin();
       } on Object {
         _admin = false;
+      }
+      if (isGroup) {
+        try {
+          _game = await core.isGameChat(chatId);
+        } on Object {
+          _game = false;
+        }
       }
       await _reloadMembers();
       if (peer case final UserRef peer) await names.load([peer]);
