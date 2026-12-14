@@ -224,9 +224,7 @@ async fn run_accept_link(
 }
 
 /// Handles one inbound link frame other than `Hello`/`Heartbeat` (the F1 ordering
-/// and forwarding frames). ForwardToHome / IdentityVouch / FederationAck handlers
-/// are wired in later forwarding slices; an unhandled frame is ignored so the link
-/// stays open.
+/// and forwarding frames). An unhandled frame is ignored so the link stays open.
 async fn handle_link_frame(state: &State, peer_server_id: &str, frame: pb::LinkFrame) {
     match frame.frame {
         Some(pb::link_frame::Frame::ForwardFromHome(forward)) => {

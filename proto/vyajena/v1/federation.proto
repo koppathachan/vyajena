@@ -56,6 +56,12 @@ service Federation {
 // ways; which `frame` a side may send depends on whether it is the home server or
 // the forwarder for the group a frame names (F1, D3).
 message LinkFrame {
+  // Field 4 / `identity_vouch` held the removed `IdentityVouch` frame
+  // (server-federation-hardening S3): never constructed or handled, superseded by
+  // the `KeyPackageResponse.identity_public_key` pin plus the
+  // `IdentityRequest`/`IdentityResponse` pull. Reserved so the number is never reused.
+  reserved 4;
+  reserved "identity_vouch";
   oneof frame {
     // Must be the first frame a side sends, and only the first.
     LinkHello hello = 1;
@@ -64,9 +70,6 @@ message LinkFrame {
     // Home to forwarder: ordered ciphertext to deliver to the forwarder's own
     // users (D8 thin shell wrapping the existing `Envelope`).
     ForwardFromHome forward_from_home = 3;
-    // The owning server asserting one of its own users' identity keys, so the
-    // peer's clients can trust-on-first-use the remote user (D5).
-    IdentityVouch identity_vouch = 4;
     // Forwarder to home: cumulative delivery ack for a group, so the home does
     // not re-forward what the forwarder has already queued for its own users.
     FederationAck ack = 5;
@@ -143,19 +146,6 @@ message ForwardFromHome {
   // a forwarder, so cross-server membership visibility stays minimised to what the
   // forwarder needs to deliver to its own users (D9).
   repeated DeviceRef recipients = 4;
-}
-
-// server-federation: Cross-server identity vouching with TOFU. The server that
-// owns a user asserts that user's identity key over the link; the peer serves it
-// to its own clients, which pin it on first sight and verify the user's device
-// certificates against it thereafter (D5). A vouch is accepted only from the peer
-// that owns the user — one whose `UserId.server_id` is the asserting peer's
-// `server_id`; a server asserting an identity for a `@other` user is ignored, so a
-// compromised peer can only lie about its own users.
-message IdentityVouch {
-  // The owning server's own user and its identity public key (Ed25519, 32 bytes),
-  // the same shape the in-server key directory serves (`Keys.GetIdentityKeys`).
-  UserIdentityKey key = 1;
 }
 
 // server-federation: A user talks only to their own server. The forwarder's

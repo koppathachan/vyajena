@@ -6355,7 +6355,7 @@ pub mod messaging_server {
 /// the forwarder for the group a frame names (F1, D3).
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct LinkFrame {
-    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10")]
+    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 5, 6, 7, 8, 9, 10")]
     pub frame: ::core::option::Option<link_frame::Frame>,
 }
 /// Nested message and enum types in `LinkFrame`.
@@ -6372,10 +6372,6 @@ pub mod link_frame {
         /// users (D8 thin shell wrapping the existing `Envelope`).
         #[prost(message, tag = "3")]
         ForwardFromHome(super::ForwardFromHome),
-        /// The owning server asserting one of its own users' identity keys, so the
-        /// peer's clients can trust-on-first-use the remote user (D5).
-        #[prost(message, tag = "4")]
-        IdentityVouch(super::IdentityVouch),
         /// Forwarder to home: cumulative delivery ack for a group, so the home does
         /// not re-forward what the forwarder has already queued for its own users.
         #[prost(message, tag = "5")]
@@ -6467,20 +6463,6 @@ pub struct ForwardFromHome {
     /// forwarder needs to deliver to its own users (D9).
     #[prost(message, repeated, tag = "4")]
     pub recipients: ::prost::alloc::vec::Vec<DeviceRef>,
-}
-/// server-federation: Cross-server identity vouching with TOFU. The server that
-/// owns a user asserts that user's identity key over the link; the peer serves it
-/// to its own clients, which pin it on first sight and verify the user's device
-/// certificates against it thereafter (D5). A vouch is accepted only from the peer
-/// that owns the user — one whose `UserId.server_id` is the asserting peer's
-/// `server_id`; a server asserting an identity for a `@other` user is ignored, so a
-/// compromised peer can only lie about its own users.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct IdentityVouch {
-    /// The owning server's own user and its identity public key (Ed25519, 32 bytes),
-    /// the same shape the in-server key directory serves (`Keys.GetIdentityKeys`).
-    #[prost(message, optional, tag = "1")]
-    pub key: ::core::option::Option<UserIdentityKey>,
 }
 /// server-federation: A user talks only to their own server. The forwarder's
 /// cumulative delivery ack for a group: the highest `server_seq` it has durably
