@@ -1788,6 +1788,34 @@ impl Client {
             group_id: group_id.to_vec(),
             name,
             members,
+            game: false,
+            reply,
+        })
+        .await?;
+        let chat = self
+            .shared
+            .store
+            .dm_by_group(&group_id)?
+            .ok_or(ClientError::NoSuchChat)?;
+        Ok(ChatId(chat.chat))
+    }
+
+    /// Admin: creates a game group with `name` (if given), which finishes in
+    /// the background ([`Event::ChatsChanged`]); returns its chat. A game group
+    /// is a named group that also carries the game marker (game-referee design
+    /// D5): the server sees and governs a named group, clients recognise the
+    /// game. Fails with [`ClientError::NotAdmin`] on other devices and
+    /// [`ClientError::GroupsUnavailable`] on a server below version 3.
+    pub async fn create_game_group(&self, name: Option<&str>) -> Result<ChatId, ClientError> {
+        let mut group_id = [0u8; 16];
+        getrandom::fill(&mut group_id)
+            .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
+        let name = name.map(str::to_owned);
+        self.job(move |reply| Job::CreateNamedGroup {
+            group_id: group_id.to_vec(),
+            name,
+            members: Vec::new(),
+            game: true,
             reply,
         })
         .await?;
@@ -3663,6 +3691,20 @@ impl Client {
     /// game card (la-pipopipette: a finished game stays in history as a card).
     pub fn games_in_chat(&self, chat: ChatId) -> Result<Vec<[u8; 16]>, ClientError> {
         Ok(self.shared.store.games_in_chat(chat.0)?)
+    }
+
+    /// Whether `chat` is a game group (game-referee): the stored chat row's
+    /// `game` flag. The main group and DMs are never game groups, and an unknown
+    /// chat is not one either.
+    pub fn is_game_chat(&self, chat: ChatId) -> Result<bool, ClientError> {
+        if chat.is_main() {
+            return Ok(false);
+        }
+        Ok(self
+            .shared
+            .store
+            .dm_by_chat(chat.0)?
+            .is_some_and(|row| row.game))
     }
 
     /// Stores an own message in chat `chat` as sending and wakes the engine.

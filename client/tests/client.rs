@@ -94,6 +94,8 @@ mod pipopipette_engine;
 mod pipopipette_store;
 #[path = "client/presence.rs"]
 mod presence;
+#[path = "client/referee.rs"]
+mod referee;
 #[path = "client/reinvite.rs"]
 mod reinvite;
 #[path = "client/reinvite_dms.rs"]

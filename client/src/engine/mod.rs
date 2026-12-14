@@ -2016,8 +2016,7 @@ impl Engine {
             // admin) removed this device from a named group; not the server's
             // inactivity Remove and not the user unlinking its own device.
             let own_device = self.account.device_id;
-            if mls_group::kind_of(group.extensions())
-                == protocol::group_membership::GroupKind::Named
+            if mls_group::kind_of(group.extensions()).is_named_like()
                 && review
                     .removed
                     .iter()
@@ -2052,7 +2051,7 @@ impl Engine {
             .get(&envelope.group_id)
             .map(|g| mls_group::kind_of(g.extensions()));
         let is_dm = side == Some(protocol::group_membership::GroupKind::Dm);
-        let is_named = side == Some(protocol::group_membership::GroupKind::Named);
+        let is_named = side.is_some_and(|k| k.is_named_like());
         let Some(group) = group_in(&mut self.group, &mut self.dms, &envelope.group_id) else {
             return self.ack(&envelope.group_id, seq).await;
         };
@@ -2195,7 +2194,7 @@ impl Engine {
         // admin.
         let group_kind = mls_group::kind_of(staged.group_context().extensions());
         let is_dm = group_kind == protocol::group_membership::GroupKind::Dm;
-        let is_named = group_kind == protocol::group_membership::GroupKind::Named;
+        let is_named = group_kind.is_named_like();
         let dm_peer: Option<UserId>;
         let needed = verify::users_in_welcome(staged.members());
         let mut pinned = self.resolve_users(needed.into_keys()).await?;
@@ -2392,7 +2391,13 @@ impl Engine {
             let group = staged
                 .into_group(store.mls())
                 .map_err(|e| MlsError::new("joining a named group from a Welcome", e))?;
-            store.set_named_joined(group.group_id().as_slice(), now, seq)?;
+            // A game group is a named group carrying the game marker 0xF0A4
+            // (game-referee D5); record the game flag so the referee recognises it.
+            if mls_group::is_game(group.extensions()) {
+                store.set_game_joined(group.group_id().as_slice(), now, seq)?;
+            } else {
+                store.set_named_joined(group.group_id().as_slice(), now, seq)?;
+            }
             Ok(group)
         });
         let group = match joined {

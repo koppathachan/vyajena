@@ -117,6 +117,28 @@ pub fn parse_named_extension(data: &[u8]) -> bool {
     data == b"named"
 }
 
+/// MLS extension type of the group context extension that marks a game group
+/// (game-referee: Game groups are a distinct kind, change `game-referee` design
+/// D5). It travels next to [`ADMIN_EXTENSION_TYPE`] and [`NAMED_EXTENSION_TYPE`]:
+/// a game group is a named group (so the blind server, which never learns the
+/// game marker, applies the named-group commit authority to it) that additionally
+/// carries this marker, which only the clients read — so the referee is added to
+/// game groups alone and never to a chat group (T1). A current core lists this
+/// type in the capabilities of every KeyPackage and leaf; a KeyPackage that lists
+/// it is game-capable.
+pub const GAME_EXTENSION_TYPE: u16 = 0xF0A4;
+
+/// The `extension_data` of the [`GAME_EXTENSION_TYPE`] extension: the fixed
+/// marker `b"game"`.
+pub fn game_extension_data() -> Vec<u8> {
+    b"game".to_vec()
+}
+
+/// Whether `data` is the [`GAME_EXTENSION_TYPE`] marker ([`game_extension_data`]).
+pub fn parse_game_extension(data: &[u8]) -> bool {
+    data == b"game"
+}
+
 /// The kind of a group the server holds (group-membership: Membership state on
 /// the server).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,6 +149,11 @@ pub enum GroupKind {
     Named,
     /// A one-to-one chat.
     Dm,
+    /// An admin-created game group: a named group that also carries the game
+    /// marker ([`GAME_EXTENSION_TYPE`]). Only clients read the marker; the server
+    /// stores it as a named group and applies the named-group commit authority
+    /// (game-referee design D5).
+    Game,
 }
 
 impl GroupKind {
@@ -136,7 +163,15 @@ impl GroupKind {
             Self::System => "system",
             Self::Named => "named",
             Self::Dm => "dm",
+            Self::Game => "game",
         }
+    }
+
+    /// Whether this kind is governed by the named-group commit authority rule and
+    /// behaves like a named group for membership (the named group and the game
+    /// group, which is a named group with the game marker).
+    pub fn is_named_like(self) -> bool {
+        matches!(self, Self::Named | Self::Game)
     }
 
     /// The kind stored as `s`, or `None` for an unknown text.
@@ -145,16 +180,21 @@ impl GroupKind {
             "system" => Some(Self::System),
             "named" => Some(Self::Named),
             "dm" => Some(Self::Dm),
+            "game" => Some(Self::Game),
             _ => None,
         }
     }
 
     /// The kind a group context's extensions say: `0xF0A2` makes a DM, else
-    /// `0xF0A3` a named group, else the system lobby. Pass whether each
-    /// extension is present.
-    pub fn from_extensions(has_dm: bool, has_named: bool) -> Self {
+    /// `0xF0A4` (beside `0xF0A3`) a game group, else `0xF0A3` a named group, else
+    /// the system lobby. A game group carries both `0xF0A3` and `0xF0A4`, so the
+    /// game marker is checked before the named one. Pass whether each extension
+    /// is present.
+    pub fn from_extensions(has_dm: bool, has_game: bool, has_named: bool) -> Self {
         if has_dm {
             Self::Dm
+        } else if has_game {
+            Self::Game
         } else if has_named {
             Self::Named
         } else {
@@ -304,6 +344,17 @@ pub fn check_named_commit_authority(
     proposals: &[Proposal<'_>],
 ) -> Result<(), CommitAuthorityError> {
     check_commit_authority(committer, proposals)
+}
+
+/// The game-group commit authority rule (game-referee: Game-group commit
+/// authority follows the named-group rule, change `game-referee` design D5): a
+/// game group is a named group with the game marker, so its commit authority is
+/// the named-group rule ([`check_named_commit_authority`]).
+pub fn check_game_commit_authority(
+    committer: &Committer<'_>,
+    proposals: &[Proposal<'_>],
+) -> Result<(), CommitAuthorityError> {
+    check_named_commit_authority(committer, proposals)
 }
 
 /// The DM commit authority rule (group-membership: Commit authority, change

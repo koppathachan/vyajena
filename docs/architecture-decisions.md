@@ -470,6 +470,47 @@ supply-chain surface), and the owner chose to ship this change import-only (owne
 2026-12-07). The MVP keeps the library on one device (no multi-device sync), as
 single stickers (no packs).
 
+## Game referee (change `game-referee`)
+
+A game in vyajena is an ordered `GameEvent` log; the board, turn and result are the
+deterministic fold of that log (`games-engine`, extracted so the device core and
+the referee share one rule source). Clients fold and discard, so nothing keeps an
+authoritative result or a leaderboard. The **referee** is that keeper: a headless
+process that joins a game group as an ordinary MLS **member** — it holds the group
+keys legitimately and is an endpoint, never the blind relay — folds the log with
+the same engine, and persists `result` + `player_stats` to its own store. The
+client fold stays base truth (the referee is additive); an offline referee never
+blocks play, and because MLS cannot hide a member, the referee is a **visible**
+roster member the host must keep.
+
+**Transport 2b — a separated federated service.** The referee runs its **own**
+vyajena instance and joins a game group as a remote `@peer` member over a
+server-federation link (`server-federation` #148, `multi-server-instances` #149,
+hardened #151). Its device talks only to its own server; the chat server orders and
+forwards `GameEvent`s across the link. The server-blind invariant holds: the referee
+is a member reached over the link, not the relay, and no server stores `@peer`
+membership in core group-state tables.
+
+**Game groups are a distinct kind.** A game group is a named group that also carries
+the game marker extension `0xF0A4` (beside `0xF0A1` admin, `0xF0A3` named). The blind
+server never reads the marker — it classifies the group as a named group and applies
+the named-group commit authority unchanged — while clients classify it as
+`GroupKind::Game`. The referee folds and scores only game-marked groups, so it never
+derives state from a chat group.
+
+```mermaid
+sequenceDiagram
+    participant Alice as Alice@chat
+    participant Chat as chat server (blind, home)
+    participant Game as game server (referee's own)
+    participant Ref as Referee@game (member)
+    Alice->>Chat: GameEvent{move} (ciphertext)
+    Chat->>Game: ForwardFromHome (ordered by server_seq)
+    Game-->>Ref: deliver
+    Note over Ref: decrypt → games-engine.fold
+    Ref->>Ref: on finish → write result + player_stats
+```
+
 ## Future
 
 Nothing here is built in the MVP, but the protocol leaves room for each.
@@ -480,7 +521,8 @@ Nothing here is built in the MVP, but the protocol leaves room for each.
 - A second blob backend (an object-storage bucket) behind the same trait
 - P2P under conditions (media, voice, video) via iroh, server or relay as iroh-relay
 - Encrypted per-user history store on the server, which also gives new devices history
-- Federation between servers using `user@<server>` ids
+- Federation between servers using `user@<server>` ids — now shipped
+  (`server-federation` #148, used by the game referee's 2b transport above)
 - gRPC over HTTP/3 (tonic-h3) once it matures
 
 ## Open decisions
