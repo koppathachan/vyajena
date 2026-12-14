@@ -112,11 +112,39 @@ of scope here), so for now this returns an explicit, clean `SendResult` rejectio
 (`POLICY_VIOLATION` with a clear log) rather than a misleading `MALFORMED`. (Enforced by
 the server.)
 
+### D18 — Member-leave cleanup: home-side outbox now, forwarder-side deferred (L3)
+
+The home rebuilds `federation_members` after every accepted commit
+(`membership::group::GroupState::save` → `federation::members::replace`). That is the
+home's leave signal: `replace` diffs the peers that had `@peer` members before against the
+new roster and, for any peer whose last member left the group, drops its home→peer outbox
+rows (`outbox::drop_group`) in the same transaction. So the home never forwards to a peer
+that no longer participates, and no rows linger (bounding outbox growth, D15 risk).
+
+Two parts of the raw finding are **deliberately deferred**, with reasons:
+
+- **Forwarder-side `federation_homes` / `federation_cursors`.** These live only on a
+  *forwarder*, which is blind to a peer-homed group's membership — it holds no
+  `mls_members` for it and never rebuilds a roster, so there is no server-side event on
+  which to drop them when the forwarder's own last local member leaves. A stale
+  home-mapping is harmless: a later send would be relayed and the home would reject it as
+  a non-member (surfaced cleanly per the next point). Adding a forwarder-side trigger
+  needs the activated cross-server-DM membership flow, so it is deferred to that change.
+- **A removed `@peer` member's send status.** Today the home silently drops a
+  `ForwardToHome` from a non-member (`on_forward_to_home` → `Ok(None)`), which would leave
+  the sender "sending". Surfacing a clean rejection needs a new forward-rejection frame
+  back to the forwarder — dormant-path protocol surface with no reachable caller while
+  `dms::create` is gated (no `@peer` member exists in production). Deferred to
+  cross-server-DM activation, tracked with the forwarder-side cleanup above.
+
+No ack-cursor table is introduced: the outbox *is* the set of un-acked frames, and a
+cumulative ack prunes it (D15), so a separate `federation_ack_cursors` is unnecessary.
+
 ## Risks / Trade-offs
 
 - **Outbox growth** → bounded by pruning on ack; a peer that never acks (wedged) retains
-  rows, the same back-pressure a device queue has. Member-leave also drops the peer's
-  outbox + cursor rows (L3).
+  rows, the same back-pressure a device queue has. Member-leave also drops a departed
+  peer's home-side outbox rows (L3, D18).
 - **Still gated** → cross-server DM stays server-side-off (L1); this change does not open
   it. The client's `check_dm_welcome` own-server relaxation (parent, removed ahead of the
   gate) is safe only while `dms::create` stays gated — documented, not changed here.
@@ -126,8 +154,8 @@ the server.)
 ## Migration Plan
 
 1. Proto: remove `IdentityVouch` + its `LinkFrame` variant, reserve the number; regenerate.
-2. One SQLite migration: `federation_outbox`, `federation_to_home_outbox`,
-   `federation_ack_cursors` (home's per-peer/group acked mark). Additive; no backfill.
+2. One SQLite migration: `federation_outbox` and `federation_to_home_outbox`. No
+   ack-cursor table (the outbox is the un-acked set; D15/D18). Additive; no backfill.
 3. Server: config field, `negotiate_link` check, outbox + pump + ack + resume, M1/L4.
 4. Protocol: wire or delete the unused rule-fns; collapse `Pending<R>`.
 5. Tests: H1/H2/H3 regressions + the existing suite; rollback = drop the change (the

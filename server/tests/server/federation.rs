@@ -458,6 +458,70 @@ async fn remote_members_are_recorded_and_rebuilt_without_a_local_devices_row() {
     assert_eq!(after_rebuild[0].username, "bob");
 }
 
+// spec: server-federation/cross-server-delivery-is-eventually-complete
+#[tokio::test]
+async fn member_leave_drops_a_departed_peers_outbox() {
+    // L3 (design D18): when a commit removes a peer's last @peer member from a
+    // group, the home drops that peer's stale home->peer outbox rows, so nothing
+    // lingers or is forwarded to a peer that no longer participates.
+    use server::federation::members::{self, RemoteMember};
+    use server::federation::outbox;
+    use server::store::records::device_id_from;
+
+    let server = TestServer::start().await;
+    let (before_leave, after_leave) = server
+        .state
+        .store
+        .call(move |conn| {
+            let group_id = b"fed-leave-group1".to_vec();
+            conn.execute(
+                "INSERT INTO mls_groups (group_id, kind, epoch, pi_sender_index, created_at)
+                 VALUES (?1, 'named', 0, 0, 0)",
+                (group_id.as_slice(),),
+            )?;
+            // A @peer member of "game" and a ForwardFromHome owed to "game".
+            members::replace(
+                conn,
+                &group_id,
+                &[RemoteMember {
+                    leaf_index: 3,
+                    device_id: device_id_from(&[0x11u8; 16]).expect("device id"),
+                    username: "bob".into(),
+                    server_id: "game".into(),
+                }],
+            )?;
+            let frame = server::pb::LinkFrame {
+                frame: Some(server::pb::link_frame::Frame::ForwardFromHome(
+                    server::pb::ForwardFromHome::default(),
+                )),
+            };
+            outbox::enqueue_from_home(conn, "game", 7, &group_id, &frame)?;
+            let before_leave = count_outbox(conn, "game", &group_id)?;
+            // The commit removes bob: the rebuilt roster has no "game" member.
+            members::replace(conn, &group_id, &[])?;
+            let after_leave = count_outbox(conn, "game", &group_id)?;
+            Ok((before_leave, after_leave))
+        })
+        .await
+        .check("outbox before and after the leave");
+
+    assert_eq!(before_leave, 1, "the forward is queued while the member is present");
+    assert_eq!(after_leave, 0, "the departed peer's outbox rows are dropped");
+}
+
+/// Rows in the home->peer outbox for `(peer, group_id)`.
+fn count_outbox(
+    conn: &rusqlite::Connection,
+    peer: &str,
+    group_id: &[u8],
+) -> Result<i64, server::store::StoreError> {
+    Ok(conn.query_row(
+        "SELECT count(*) FROM federation_outbox WHERE peer_server_id = ?1 AND group_id = ?2",
+        rusqlite::params![peer, group_id],
+        |row| row.get(0),
+    )?)
+}
+
 // spec: server-federation/cross-server-members-are-represented-without-re-keying-local-identity
 #[tokio::test]
 async fn a_vouched_peer_member_joins_a_shared_group_and_is_recorded_remotely() {

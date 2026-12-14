@@ -43,7 +43,10 @@ highest `server_seq` it has durably queued for its own users in a group; the hom
 advance its per-peer record and stop retaining at or below that `server_seq`. A link that
 is momentarily full or down SHALL back-pressure or defer, never discard an interior frame.
 The home and the forwarder both enforce this (the home retains and resends; the forwarder
-acks and deduplicates a resend against its delivery cursor).
+acks and deduplicates a resend against its delivery cursor). Retention is bounded: when a
+commit removes a peer's last member from a group, the home SHALL drop that peer's retained
+messages for the group, so nothing is retained for, or forwarded to, a peer that no longer
+participates.
 
 #### Scenario: A frame dropped across a reconnect is recovered
 - **WHEN** the home orders a message in a group with a `@peer` member while the link to
@@ -62,6 +65,12 @@ acks and deduplicates a resend against its delivery cursor).
 - **WHEN** the home re-forwards a `ForwardFromHome` the forwarder has already queued
 - **THEN** the forwarder's `HomeSequenceCursor` admits it as a duplicate and drops only
   that one copy, without dropping any later higher-`server_seq` message
+
+#### Scenario: A departed peer's retained messages are dropped on member-leave
+- **WHEN** a commit removes a peer's last member from a shared group while the home still
+  retains forwarded messages for that peer in the group
+- **THEN** the home drops the retained messages for that peer and group, so none linger and
+  none are forwarded to the peer that no longer participates
 
 ### Requirement: The home forwards to a peer in server_seq order
 The home server SHALL forward a shared group's ordered messages to a peer in strictly

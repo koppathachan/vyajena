@@ -25,8 +25,8 @@ stays closed). The real Pi server is OFF-LIMITS. Committed per slice.
 
 ## 3. H3 + H2 — ordered, durable cross-server delivery
 - [ ] 3.1 Migration: `federation_outbox(peer_server_id, server_seq, group_id, frame)`,
-  `federation_to_home_outbox(id, home_server_id, group_id, msg_id, frame)`,
-  `federation_ack_cursors(peer_server_id, group_id, acked_through)`.
+  `federation_to_home_outbox(id, home_server_id, group_id, msg_id, frame)`. No ack-cursor
+  table — the outbox is the un-acked set, pruned by the cumulative ack (design D15/D18).
 - [ ] 3.2 `federation/outbox.rs`: enqueue (home→peer), drain-in-order, prune on ack,
   per-peer notify; and the to-home outbox enqueue/drain/prune-on-echo.
 - [ ] 3.3 `messaging::write::submit` and `forward::on_forward_to_home`: write the
@@ -61,9 +61,12 @@ stays closed). The real Pi server is OFF-LIMITS. Committed per slice.
 - [ ] 5.2 L2: bind each response waiter to the request's target server (`join.rs`,
   `identities.rs`): a `KeyPackageResponse`/`IdentityResponse` resolves a waiter only when
   it arrives over the link to the server the request was sent to.
-- [ ] 5.3 L3: on member-leave (remote member removed in a commit), drop that peer's stale
-  `federation_homes`/`federation_cursors`/outbox/ack rows; surface a clean status so a
-  removed `@peer` member's send does not hang "sending".
+- [ ] 5.3 L3: on member-leave (a peer's last `@peer` member removed in a commit), drop that
+  peer's stale home-side outbox rows in `members::replace`. Forwarder-side
+  `federation_homes`/`federation_cursors` cleanup and the removed-member send-status frame
+  are deferred to cross-server-DM activation, with reasons (design D18): the forwarder is
+  blind to peer-homed membership and the send path is unreachable while `dms::create` is
+  gated.
 - [ ] 5.4 L4: a local member's `Commit`/`Proposal` in a peer-homed group returns a clean
   `SendResult` rejection, not the opaque "unknown group".
 - [ ] 5.5 L5: `join.rs`/`identities.rs` return a clean `not_found` for an undecodable or
