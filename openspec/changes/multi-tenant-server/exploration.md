@@ -415,7 +415,7 @@ here.
 ## 7. Limits — architectural, not infrastructural (DECIDED lens)
 
 Owner (2026-12-06): discuss limits as **code/protocol constants and architecture**,
-not hardware; park the SD→SSD upgrade. Design targets for the owner's **host**:
+not hardware; park the storage upgrade. Design targets for the owner's **host**:
 **250 users, 2000 online devices.**
 
 The architectural walls (independent of disk):
