@@ -3,8 +3,10 @@
 # a release build in a linux/arm64 Debian bookworm container, so the binary
 # needs only glibc 2.34+ and the server needs no toolchain.
 #
-#   deploy/server/build.sh        -> target/server/vyajena-server, target/server/rathole
+#   deploy/server/build.sh        -> target/server/{vyajena-server,refereed,rathole}
 #
+# refereed (the game referee daemon, game-referee design D1) is built from the
+# same workspace and container; deploy.sh installs it only when REFEREE=yes.
 # rathole (the tunnel, relay design D3) is the pinned version from crates.io,
 # built by deploy/relay/build.sh arm64 in its own container.
 set -euo pipefail
@@ -32,11 +34,12 @@ docker run --rm --platform linux/arm64 \
   -v vyajena-cargo-registry:/usr/local/cargo/registry \
   -e CARGO_TARGET_DIR=/work/target/linux-arm64 \
   "$IMAGE" \
-  cargo build --release --locked -p server -j "$JOBS"
+  cargo build --release --locked -p server -p refereed -j "$JOBS"
 
 mkdir -p "$(dirname "$out")"
 install -m 0755 "$repo/target/linux-arm64/release/server" "$out"
-file "$out"
-shasum -a 256 "$out"
+install -m 0755 "$repo/target/linux-arm64/release/refereed" "$(dirname "$out")/refereed"
+file "$out" "$(dirname "$out")/refereed"
+shasum -a 256 "$out" "$(dirname "$out")/refereed"
 
 "$repo/deploy/relay/build.sh" arm64

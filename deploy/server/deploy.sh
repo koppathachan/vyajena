@@ -58,11 +58,16 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SERVER
 REPO="$(cd "$HERE/../.." && pwd)"
 BINARY="$REPO/target/server/vyajena-server"
+REFEREED_BINARY="$REPO/target/server/refereed"
 RATHOLE="$REPO/target/server/rathole"
 RENDER="$REPO/deploy/relay/render.sh"
 BACKUP_ROOT="${BACKUP_ROOT:-$HOME/vyajena-server-backups}"
 PUSH_DIR="${PUSH_DIR:-$HOME/.vyajena-push}"
-readonly HERE REPO BINARY RATHOLE RENDER BACKUP_ROOT PUSH_DIR
+readonly HERE REPO BINARY REFEREED_BINARY RATHOLE RENDER BACKUP_ROOT PUSH_DIR
+# The game referee daemon (game-referee design D1) is installed additively only
+# when REFEREE=yes in network.conf; unset, the real/review/instance path is
+# untouched. Normalised here so every check below is a plain "= yes".
+REFEREE="${REFEREE:-}"
 # BLOB_DIR: where image blobs live (empty: images off). STATUS_DISPLAY: the
 # status screen (empty: none). SERVER_CONF overrides.
 # shellcheck source=server.conf
@@ -411,6 +416,40 @@ remote_rename_legacy_database() {
   done
 }
 
+# The game referee daemon's part of an install (game-referee design D1):
+# additive and gated on `want` = yes, so with REFEREE unset nothing here runs and
+# the real/review/instance path is untouched. Installs the refereed user, its
+# config /etc/refereed/refereed.toml, the refereed.service unit and the
+# /usr/local/bin/refereed binary, then enables and (re)starts it. StateDirectory
+# makes /var/lib/refereed 0700; the daemon writes referee.keys 0600 itself. On
+# first start the daemon needs the invite in refereed.toml (owner-pasted); if it
+# is absent it exits and systemd retries, which is reported, not fatal to deploy.
+remote_refereed() {
+  set -euo pipefail
+  local staging="$1" want="$2"
+  [ "$want" = yes ] || return 0
+  if [ ! -e "$staging/refereed" ] || [ ! -e "$staging/refereed.toml" ]; then
+    echo "WARN refereed: REFEREE=yes but no refereed binary/config staged; run deploy/server/build.sh" >&2
+    return 0
+  fi
+  if ! getent passwd refereed >/dev/null; then
+    useradd --system --no-create-home --shell /usr/sbin/nologin refereed
+  fi
+  install -d -m 0755 -o root -g root /etc/refereed
+  install -m 0644 -o root -g root "$staging/refereed.toml" /etc/refereed/refereed.toml
+  install -m 0644 -o root -g root "$staging/refereed.service" /etc/systemd/system/refereed.service
+  install -m 0755 -o root -g root "$staging/refereed" /usr/local/bin/refereed
+  systemctl daemon-reload
+  systemctl enable --quiet refereed.service
+  systemctl restart refereed.service
+  sleep 2
+  if systemctl is-active --quiet refereed.service; then
+    echo "refereed: active" >&2
+  else
+    echo "WARN refereed: not active (first start needs the invite in /etc/refereed/refereed.toml); journalctl -u refereed" >&2
+  fi
+}
+
 remote_install() {
   set -euo pipefail
   local staging="$1" reset="$2" reset_review="$3" blob_dir="${4:-}"
@@ -679,6 +718,17 @@ main() {
   scp -q -o ControlPath="$CONTROL" "$BINARY" "$RATHOLE" \
     "$HERE/vyajena.service" "$HERE/vyajena-review.service" "$HERE/vyajena@.service" \
     "$HERE/vyajena-status" "$HERE/vyajena-status.service" "$SERVER:$staging/"
+  # The game referee daemon (game-referee design D1): additive, staged only when
+  # REFEREE=yes. The binary comes from build.sh; its config has no secrets or
+  # addresses (the first-run invite is owner-pasted on the box, never here).
+  if [ "$REFEREE" = yes ]; then
+    if [ -e "$REFEREED_BINARY" ]; then
+      scp -q -o ControlPath="$CONTROL" "$REFEREED_BINARY" "$HERE/refereed.service" "$SERVER:$staging/"
+      "$RENDER" refereed-config | server "cat > '$staging/refereed.toml'"
+    else
+      say "REFEREE=yes but $REFEREED_BINARY is missing; run deploy/server/build.sh (skipping refereed)"
+    fi
+  fi
   # The files that name addresses and ports are rendered from network.conf.
   local f
   for f in harden.sh nftables.conf push.toml vyajena-egress.service; do
@@ -719,6 +769,10 @@ main() {
     "$SERVER_PORT" "$REVIEW_SERVER_PORT" "$EGRESS_PORT" "$instances" | divert_invite
   say "status display"
   run_remote remote_status_display "$staging" "${STATUS_DISPLAY:-}" "${BLOB_DIR:-}"
+  if [ "$REFEREE" = yes ]; then
+    say "game referee daemon (refereed)"
+    run_remote remote_refereed "$staging" "$REFEREE"
+  fi
   server rm -rf "$staging"
   say "done; check with deploy/server/check.sh"
   say "review server: deploy/server/deploy.sh --review-invite saves its reusable admin invite"
