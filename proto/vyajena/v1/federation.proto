@@ -64,8 +64,12 @@ message LinkFrame {
     // Home to forwarder: ordered ciphertext to deliver to the forwarder's own
     // users (D8 thin shell wrapping the existing `Envelope`).
     ForwardFromHome forward_from_home = 3;
-    // The owning server asserting one of its own users' identity keys, so the
-    // peer's clients can trust-on-first-use the remote user (D5).
+    // UNUSED (server-federation-hardening S3): the `IdentityVouch` push is never
+    // constructed or handled — identity is served by the
+    // `KeyPackageResponse.identity_public_key` pin plus the
+    // `IdentityRequest`/`IdentityResponse` pull. The field is kept (not deleted or
+    // reserved) because federation.proto is already released on main and the wire
+    // contract must stay compatible; no code sends or reads it.
     IdentityVouch identity_vouch = 4;
     // Forwarder to home: cumulative delivery ack for a group, so the home does
     // not re-forward what the forwarder has already queued for its own users.
@@ -145,19 +149,6 @@ message ForwardFromHome {
   repeated DeviceRef recipients = 4;
 }
 
-// server-federation: Cross-server identity vouching with TOFU. The server that
-// owns a user asserts that user's identity key over the link; the peer serves it
-// to its own clients, which pin it on first sight and verify the user's device
-// certificates against it thereafter (D5). A vouch is accepted only from the peer
-// that owns the user — one whose `UserId.server_id` is the asserting peer's
-// `server_id`; a server asserting an identity for a `@other` user is ignored, so a
-// compromised peer can only lie about its own users.
-message IdentityVouch {
-  // The owning server's own user and its identity public key (Ed25519, 32 bytes),
-  // the same shape the in-server key directory serves (`Keys.GetIdentityKeys`).
-  UserIdentityKey key = 1;
-}
-
 // server-federation: A user talks only to their own server. The forwarder's
 // cumulative delivery ack for a group: the highest `server_seq` it has durably
 // queued for its own users. The home advances its per-forwarder cursor and does
@@ -206,6 +197,17 @@ message KeyPackageResponse {
   bytes identity_public_key = 3;
   // One entry per device, as `FetchKeyPackagesResponse.devices`.
   repeated DeviceKeyPackage devices = 4;
+}
+
+// UNUSED (server-federation-hardening S3): kept only to hold the wire contract of
+// `LinkFrame.identity_vouch = 4` stable (federation.proto is already released on
+// main, so the symbol must not be deleted). No code constructs or handles it;
+// identity is served by `IdentityRequest`/`IdentityResponse` and the
+// `KeyPackageResponse.identity_public_key` pin instead.
+message IdentityVouch {
+  // The owning server's own user and its identity public key (Ed25519, 32 bytes),
+  // the same shape the in-server key directory serves (`Keys.GetIdentityKeys`).
+  UserIdentityKey key = 1;
 }
 
 // server-federation: Cross-server identity vouching with TOFU (D5). A server pulls

@@ -23,7 +23,9 @@ use prost::Message as _;
 use protocol::device_identity::DeviceId;
 use protocol::message_deletion::{DeleteAuthority, may_delete};
 use protocol::message_delivery::MSG_ID_LEN;
-use protocol::wire_transport::{MAX_APPLICATION_CIPHERTEXT_BYTES, MAX_HANDSHAKE_ENVELOPE_BYTES};
+use protocol::server_federation::{
+    application_ciphertext_fits_link, forwarder_sees_member, handshake_envelope_fits_link,
+};
 use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
 
@@ -66,10 +68,11 @@ pub(crate) enum Outcome {
         /// content-free wake push although the entry is control traffic
         /// (message-delivery: Content-free wake for an own-access admin-event).
         own_access: Vec<DeviceId>,
-        /// server-federation (D3/D8): ordered envelopes to push to each peer that
-        /// has members in the group. The caller sends each over that peer's link
-        /// after the commit; empty for a single-server group.
-        forward: Vec<pb::ForwardFromHome>,
+        /// server-federation (D3/D8, H2/H3): the peers whose durable outbox got a
+        /// new `ForwardFromHome` in this transaction. The caller wakes each peer's
+        /// pump after the commit; the pump drains the outbox in `server_seq` order.
+        /// Empty for a single-server group.
+        forward_peers: Vec<String>,
     },
     /// Refused; nothing stored.
     Rejected {
@@ -95,12 +98,14 @@ pub(crate) fn precheck(envelope: &pb::Envelope) -> Result<Kind, RejectionReason>
     let kind = Kind::try_from(envelope.kind).map_err(|_| RejectionReason::Malformed)?;
     match kind {
         Kind::Application => {
-            if envelope.ciphertext.len() > MAX_APPLICATION_CIPHERTEXT_BYTES {
+            // The ceiling is the fixed `protocol/` interop constant, identical on
+            // every build and across the federation link (D6).
+            if !application_ciphertext_fits_link(envelope.ciphertext.len()) {
                 return Err(RejectionReason::TooLarge);
             }
         }
         Kind::Commit | Kind::Proposal => {
-            if envelope.encoded_len() > MAX_HANDSHAKE_ENVELOPE_BYTES {
+            if !handshake_envelope_fits_link(envelope.encoded_len()) {
                 return Err(RejectionReason::TooLarge);
             }
         }
@@ -231,7 +236,7 @@ pub(crate) fn submit(
                 notify: Vec::new(),
                 notices: Vec::new(),
                 own_access: Vec::new(),
-                forward: Vec::new(),
+                forward_peers: Vec::new(),
             });
         }
         return Ok(reject(RejectionReason::DuplicateMismatch));
@@ -340,6 +345,16 @@ pub(crate) fn submit(
     // `username@server_id` identity is recorded separately for the delivery read.
     let sender_is_local =
         crate::store::records::device(conn, caller.device_id.as_slice())?.is_some();
+    // server-federation (M1/D16): the sender's own `server_id`, read from the
+    // caller's `username@server_id`. For a local caller this is `ctx.server_id`;
+    // for a `@peer` member whose send the home is ordering (on_forward_to_home) it
+    // is the peer's id, so the ordered envelope the home forwards on to other peers
+    // attributes the true origin, not this home server (migration 0021 invariant).
+    let sender_server_id = caller
+        .user_id
+        .rsplit_once('@')
+        .map(|(_, server_id)| server_id)
+        .unwrap_or(ctx.server_id);
     log::insert_envelope(
         conn,
         &NewEnvelope {
@@ -358,13 +373,12 @@ pub(crate) fn submit(
         },
     )?;
     if !sender_is_local {
-        let server_id = caller.user_id.rsplit('@').next().unwrap_or_default();
         crate::federation::envelope_senders::record(
             conn,
             server_seq,
             &caller.device_id,
             &caller.username,
-            server_id,
+            sender_server_id,
         )?;
     }
     log::dedup_insert(
@@ -510,18 +524,47 @@ pub(crate) fn submit(
     ordered.sender = Some(pb::DeviceRef {
         user_id: Some(pb::UserId {
             username: caller.username.clone(),
-            server_id: ctx.server_id.to_owned(),
+            // M1/D16: the caller's real origin, not this home server.
+            server_id: sender_server_id.to_owned(),
         }),
         device_id: caller.device_id.to_vec(),
     });
     let forward = forward_plans(conn, ctx.server_id, &group_id, &ordered, kind)?;
+    let mut forward_peers: Vec<String> = Vec::with_capacity(forward.len());
+    for frame in forward {
+        // Every recipient of a plan shares one `server_id` (forward_plans groups by
+        // peer), so the peer is the first recipient's server.
+        let Some(peer) = frame
+            .recipients
+            .first()
+            .and_then(|r| r.user_id.as_ref())
+            .map(|u| u.server_id.clone())
+        else {
+            continue;
+        };
+        // server-federation-hardening (H3): enqueue inside this single-writer
+        // transaction, keyed by `server_seq`, so the per-peer pump dispatches in
+        // strict `server_seq` order — no post-commit race can reorder it.
+        crate::federation::outbox::enqueue_from_home(
+            conn,
+            &peer,
+            server_seq,
+            &group_id,
+            &pb::LinkFrame {
+                frame: Some(pb::link_frame::Frame::ForwardFromHome(frame)),
+            },
+        )?;
+        if !forward_peers.contains(&peer) {
+            forward_peers.push(peer);
+        }
+    }
     Ok(Outcome::Accepted {
         server_seq,
         accepted_at,
         notify,
         notices,
         own_access,
-        forward,
+        forward_peers,
     })
 }
 
@@ -567,9 +610,13 @@ fn forward_plans(
             // secret); the peer's member finds its entry and is delivered a Welcome.
             let mut envelope = ordered.clone();
             if let Some(bundle) = envelope.welcome.as_mut() {
-                bundle
-                    .recipients
-                    .retain(|r| r.user_id.as_ref().is_some_and(|u| u.server_id == peer));
+                // D9: a forwarder sees only its own users' leaves
+                // (`protocol::server_federation::forwarder_sees_member`).
+                bundle.recipients.retain(|r| {
+                    r.user_id
+                        .as_ref()
+                        .is_some_and(|u| forwarder_sees_member(&u.server_id, &peer))
+                });
             }
             pb::ForwardFromHome {
                 home_server_id: server_id.to_owned(),

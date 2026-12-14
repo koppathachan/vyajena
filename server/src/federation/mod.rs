@@ -21,6 +21,8 @@ pub mod homes;
 pub mod identities;
 pub mod join;
 pub mod members;
+pub mod outbox;
+pub mod pending;
 pub mod registry;
 
 use protocol::server_federation::{LinkError, negotiate_link};
@@ -80,15 +82,23 @@ impl Federation for FederationService {
             .ok_or_else(|| {
                 Status::permission_denied("federation requires a pinned peer certificate")
             })?;
-        if link_for_peer_spki(&self.state.config.federation_links, &peer_spki).is_none() {
+        let Some(link) = link_for_peer_spki(&self.state.config.federation_links, &peer_spki) else {
             return Err(Status::permission_denied(
                 "unpinned federation peer refused",
             ));
-        }
+        };
+        // H1: the pin authenticates the key, so the expected peer identity is the
+        // SPKI-matched link's `peer_server_id`; the hello must claim exactly it.
+        let expected_peer_server_id = link.link.peer_server_id.clone();
 
         let inbound = request.into_inner();
         let (out, receiver) = mpsc::channel(OUTGOING_BUFFER);
-        tokio::spawn(run_accept_link(self.state.clone(), inbound, out));
+        tokio::spawn(run_accept_link(
+            self.state.clone(),
+            inbound,
+            out,
+            expected_peer_server_id,
+        ));
         Ok(Response::new(ReceiverStream::new(receiver)))
     }
 }
@@ -126,6 +136,7 @@ async fn run_accept_link(
     state: State,
     mut inbound: Streaming<pb::LinkFrame>,
     out: mpsc::Sender<Result<pb::LinkFrame, Status>>,
+    expected_peer_server_id: String,
 ) {
     let local_server_id = state.config.server_id.clone();
     if out.send(Ok(hello_frame(&local_server_id))).await.is_err() {
@@ -153,6 +164,7 @@ async fn run_accept_link(
 
     match negotiate_link(
         &local_server_id,
+        &expected_peer_server_id,
         &peer_hello.server_id,
         &peer_hello.supported_protocol_versions,
     ) {
@@ -179,14 +191,36 @@ async fn run_accept_link(
                 .await;
             return;
         }
+        // H1: the peer presented the pinned key but claimed an id other than the
+        // one the link pins — an impersonation attempt. Refuse the link.
+        Err(LinkError::PeerIdMismatch { expected, got }) => {
+            tracing::warn!(
+                expected_peer_server_id = %expected,
+                claimed_server_id = %got,
+                "federation link refused: a pinned peer claimed a different server_id"
+            );
+            let _ = out
+                .send(Err(Status::failed_precondition(
+                    "pinned federation peer reported a server_id its link does not pin",
+                )))
+                .await;
+            return;
+        }
     }
 
-    // The link is up: register an outbound channel so the F1 ordering layer can
-    // push frames to this peer, and relay them onto the gRPC stream.
+    // The link is up: register an outbound channel for control frames and the
+    // per-peer outbox pump, and relay them onto the gRPC stream. The pump drains
+    // the durable outbox over the same channel with back-pressure (H2).
     let (link_tx, mut link_rx) = mpsc::channel::<pb::LinkFrame>(OUTGOING_BUFFER);
-    state
+    let notify = state
         .federation_links
         .register(peer_hello.server_id.clone(), link_tx.clone());
+    let pump = tokio::spawn(outbox::pump(
+        state.clone(),
+        peer_hello.server_id.clone(),
+        link_tx.clone(),
+        notify,
+    ));
 
     loop {
         tokio::select! {
@@ -218,15 +252,14 @@ async fn run_accept_link(
         }
     }
 
+    pump.abort();
     state
         .federation_links
         .unregister(&peer_hello.server_id, &link_tx);
 }
 
 /// Handles one inbound link frame other than `Hello`/`Heartbeat` (the F1 ordering
-/// and forwarding frames). ForwardToHome / IdentityVouch / FederationAck handlers
-/// are wired in later forwarding slices; an unhandled frame is ignored so the link
-/// stays open.
+/// and forwarding frames). An unhandled frame is ignored so the link stays open.
 async fn handle_link_frame(state: &State, peer_server_id: &str, frame: pb::LinkFrame) {
     match frame.frame {
         Some(pb::link_frame::Frame::ForwardFromHome(forward)) => {
@@ -235,17 +268,28 @@ async fn handle_link_frame(state: &State, peer_server_id: &str, frame: pb::LinkF
         Some(pb::link_frame::Frame::ForwardToHome(forward)) => {
             forward::on_forward_to_home(state, peer_server_id.to_owned(), forward).await;
         }
+        Some(pb::link_frame::Frame::Ack(ack)) => {
+            // H2: the forwarder durably queued through `ack.server_seq`; stop
+            // retaining those frames for it and do not re-forward them.
+            forward::on_ack(state, peer_server_id, ack).await;
+        }
         Some(pb::link_frame::Frame::KeyPackageRequest(request)) => {
             join::on_key_package_request(state, peer_server_id.to_owned(), request).await;
         }
         Some(pb::link_frame::Frame::KeyPackageResponse(response)) => {
-            state.federation_key_packages.resolve(response);
+            // L2: resolve only the waiter whose request was sent to this peer.
+            state
+                .federation_key_packages
+                .resolve(peer_server_id, response);
         }
         Some(pb::link_frame::Frame::IdentityRequest(request)) => {
             identities::on_identity_request(state, peer_server_id.to_owned(), request).await;
         }
         Some(pb::link_frame::Frame::IdentityResponse(response)) => {
-            state.federation_identities.resolve(response);
+            // L2: resolve only the waiter whose request was sent to this peer.
+            state
+                .federation_identities
+                .resolve(peer_server_id, response);
         }
         _ => {}
     }

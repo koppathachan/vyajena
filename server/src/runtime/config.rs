@@ -34,6 +34,10 @@
 //!                                        #   federate with (server-federation).
 //!                                        #   Host access is the authority to add
 //!                                        #   or remove one, as for [recovery].
+//! peer_server_id = "games"               # the peer's server_id, bound to the
+//!                                        #   pin: the link refuses a peer that
+//!                                        #   presents the pinned key but claims a
+//!                                        #   different server_id (impersonation).
 //! peer_relay_address = "peer.example:443" # the peer's relay, as host:port
 //! peer_tls_spki_sha256 = "..."           #   the peer's 32-byte TLS SPKI SHA-256
 //!                                        #   pin, base64url without padding (the
@@ -147,7 +151,7 @@ pub struct Config {
 }
 
 /// One `[[federation_link]]` entry: the shared [`protocol::server_federation::FederationLink`]
-/// token (peer relay, TLS pin, scope) plus this server's local operational choice
+/// token (peer server_id, relay, TLS pin, scope) plus this server's local operational choice
 /// of whether to dial the peer. The token mirrors the client invite and is the
 /// same on both sides; `dial` is local and is how an operator keeps the pair to
 /// one link (D2).
@@ -342,6 +346,8 @@ pub mod field {
     pub const APP_MIN_VERSION: &str = "app.min_version";
     /// `[[federation_link]]`
     pub const FEDERATION_LINK: &str = "federation_link";
+    /// `federation_link.peer_server_id`
+    pub const FEDERATION_LINK_PEER_SERVER_ID: &str = "federation_link.peer_server_id";
     /// `federation_link.peer_relay_address`
     pub const FEDERATION_LINK_PEER_RELAY_ADDRESS: &str = "federation_link.peer_relay_address";
     /// `federation_link.peer_tls_spki_sha256`
@@ -762,11 +768,12 @@ fn app(table: &toml::Table) -> Result<App, ConfigError> {
 }
 
 /// The `[[federation_link]]` array, if any (server-federation: Admin-to-admin
-/// federation link). Each entry declares a peer to federate with: its relay
-/// address (`host:port`), its 32-byte TLS SPKI SHA-256 pin (base64url without
-/// padding, the same value a client pins), and an optional `scope` label. An
-/// absent array means this server federates with no peer. Host access is the
-/// authority to add or remove a link (D1).
+/// federation link). Each entry declares a peer to federate with: its
+/// `server_id` (bound to the pin, H1), its relay address (`host:port`), its
+/// 32-byte TLS SPKI SHA-256 pin (base64url without padding, the same value a
+/// client pins), and an optional `scope` label. An absent array means this server
+/// federates with no peer. Host access is the authority to add or remove a link
+/// (D1).
 fn federation_links(table: &toml::Table) -> Result<Vec<ConfiguredLink>, ConfigError> {
     use base64::Engine as _;
     use protocol::server_federation::{FederationLink, TLS_SPKI_SHA256_LEN};
@@ -784,6 +791,7 @@ fn federation_links(table: &toml::Table) -> Result<Vec<ConfiguredLink>, ConfigEr
         });
     };
     const KNOWN: &[&str] = &[
+        "peer_server_id",
         "peer_relay_address",
         "peer_tls_spki_sha256",
         "scope",
@@ -802,6 +810,9 @@ fn federation_links(table: &toml::Table) -> Result<Vec<ConfiguredLink>, ConfigEr
                 field: format!("{}.{unknown}", field::FEDERATION_LINK),
             });
         }
+
+        let peer_server_id =
+            required_sub_str(sub, "peer_server_id", field::FEDERATION_LINK_PEER_SERVER_ID)?;
 
         let peer_relay_address = required_sub_str(
             sub,
@@ -856,6 +867,7 @@ fn federation_links(table: &toml::Table) -> Result<Vec<ConfiguredLink>, ConfigEr
 
         links.push(ConfiguredLink {
             link: FederationLink {
+                peer_server_id,
                 peer_relay_address,
                 peer_tls_spki_sha256,
                 scope,

@@ -34,29 +34,59 @@ pub struct RemoteMember {
 /// Replaces the recorded remote members of `group_id` with `members`, rebuilding
 /// the set exactly as [`crate::membership::group::GroupState::save`] rebuilds
 /// `mls_members` from the tree. Call it in the same transaction as `save`.
+///
+/// server-federation (L3): a peer whose last `@peer` member this commit removed
+/// from the group has its stale home→peer outbox rows for the group dropped, so
+/// the home never forwards to a peer that no longer participates and no rows
+/// linger. (The forwarder-side `federation_homes`/`federation_cursors` cleanup has
+/// no server-side membership to trigger on in the blind substrate and is deferred
+/// to cross-server-DM activation — see the change's design.)
 pub fn replace(
     conn: &Connection,
     group_id: &[u8],
     members: &[RemoteMember],
 ) -> Result<(), StoreError> {
+    let before = peers_of(conn, group_id)?;
     conn.execute(
         "DELETE FROM federation_members WHERE group_id = ?1",
         params![group_id],
     )?;
-    let mut insert = conn.prepare(
-        "INSERT INTO federation_members (group_id, leaf_index, device_id, username, server_id)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
-    )?;
-    for member in members {
-        insert.execute(params![
-            group_id,
-            member.leaf_index,
-            member.device_id.as_slice(),
-            member.username,
-            member.server_id,
-        ])?;
+    {
+        let mut insert = conn.prepare(
+            "INSERT INTO federation_members (group_id, leaf_index, device_id, username, server_id)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+        )?;
+        for member in members {
+            insert.execute(params![
+                group_id,
+                member.leaf_index,
+                member.device_id.as_slice(),
+                member.username,
+                member.server_id,
+            ])?;
+        }
+    }
+    let after: std::collections::HashSet<&str> =
+        members.iter().map(|m| m.server_id.as_str()).collect();
+    for peer in &before {
+        if !after.contains(peer.as_str()) {
+            super::outbox::drop_group(conn, peer, group_id)?;
+        }
     }
     Ok(())
+}
+
+/// The distinct peer `server_id`s that have at least one `@peer` member recorded
+/// in `group_id`.
+fn peers_of(conn: &Connection, group_id: &[u8]) -> Result<Vec<String>, StoreError> {
+    let mut stmt =
+        conn.prepare("SELECT DISTINCT server_id FROM federation_members WHERE group_id = ?1")?;
+    let rows = stmt.query_map(params![group_id], |row| row.get::<_, String>(0))?;
+    let mut peers = Vec::new();
+    for row in rows {
+        peers.push(row?);
+    }
+    Ok(peers)
 }
 
 /// The recorded remote members of `group_id`, ordered by leaf index.

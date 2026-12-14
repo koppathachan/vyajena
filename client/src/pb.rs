@@ -3844,8 +3844,12 @@ pub mod link_frame {
         /// users (D8 thin shell wrapping the existing `Envelope`).
         #[prost(message, tag = "3")]
         ForwardFromHome(super::ForwardFromHome),
-        /// The owning server asserting one of its own users' identity keys, so the
-        /// peer's clients can trust-on-first-use the remote user (D5).
+        /// UNUSED (server-federation-hardening S3): the `IdentityVouch` push is never
+        /// constructed or handled — identity is served by the
+        /// `KeyPackageResponse.identity_public_key` pin plus the
+        /// `IdentityRequest`/`IdentityResponse` pull. The field is kept (not deleted or
+        /// reserved) because federation.proto is already released on main and the wire
+        /// contract must stay compatible; no code sends or reads it.
         #[prost(message, tag = "4")]
         IdentityVouch(super::IdentityVouch),
         /// Forwarder to home: cumulative delivery ack for a group, so the home does
@@ -3940,20 +3944,6 @@ pub struct ForwardFromHome {
     #[prost(message, repeated, tag = "4")]
     pub recipients: ::prost::alloc::vec::Vec<DeviceRef>,
 }
-/// server-federation: Cross-server identity vouching with TOFU. The server that
-/// owns a user asserts that user's identity key over the link; the peer serves it
-/// to its own clients, which pin it on first sight and verify the user's device
-/// certificates against it thereafter (D5). A vouch is accepted only from the peer
-/// that owns the user — one whose `UserId.server_id` is the asserting peer's
-/// `server_id`; a server asserting an identity for a `@other` user is ignored, so a
-/// compromised peer can only lie about its own users.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct IdentityVouch {
-    /// The owning server's own user and its identity public key (Ed25519, 32 bytes),
-    /// the same shape the in-server key directory serves (`Keys.GetIdentityKeys`).
-    #[prost(message, optional, tag = "1")]
-    pub key: ::core::option::Option<UserIdentityKey>,
-}
 /// server-federation: A user talks only to their own server. The forwarder's
 /// cumulative delivery ack for a group: the highest `server_seq` it has durably
 /// queued for its own users. The home advances its per-forwarder cursor and does
@@ -4012,6 +4002,18 @@ pub struct KeyPackageResponse {
     /// One entry per device, as `FetchKeyPackagesResponse.devices`.
     #[prost(message, repeated, tag = "4")]
     pub devices: ::prost::alloc::vec::Vec<DeviceKeyPackage>,
+}
+/// UNUSED (server-federation-hardening S3): kept only to hold the wire contract of
+/// `LinkFrame.identity_vouch = 4` stable (federation.proto is already released on
+/// main, so the symbol must not be deleted). No code constructs or handles it;
+/// identity is served by `IdentityRequest`/`IdentityResponse` and the
+/// `KeyPackageResponse.identity_public_key` pin instead.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IdentityVouch {
+    /// The owning server's own user and its identity public key (Ed25519, 32 bytes),
+    /// the same shape the in-server key directory serves (`Keys.GetIdentityKeys`).
+    #[prost(message, optional, tag = "1")]
+    pub key: ::core::option::Option<UserIdentityKey>,
 }
 /// server-federation: Cross-server identity vouching with TOFU (D5). A server pulls
 /// a `@peer` user's identity key from the server that owns the user, over the link,

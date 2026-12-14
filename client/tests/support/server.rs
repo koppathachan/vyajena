@@ -258,9 +258,9 @@ impl TestServer {
         let pin_peer = ServerKeys::load_or_create(&dir_peer.path().join("keys"))
             .check("peer keys")
             .tls_spki_sha256();
-        let link = |peer_relay: SocketAddr, pin: [u8; 32], dial: bool| {
+        let link = |peer_server_id: &str, peer_relay: SocketAddr, pin: [u8; 32], dial: bool| {
             format!(
-                "[[federation_link]]\npeer_relay_address = \"{peer_relay}\"\n\
+                "[[federation_link]]\npeer_server_id = \"{peer_server_id}\"\npeer_relay_address = \"{peer_relay}\"\n\
                  peer_tls_spki_sha256 = \"{}\"\ndial = {dial}\n",
                 b64url_no_pad(&pin)
             )
@@ -271,7 +271,7 @@ impl TestServer {
             dir_peer,
             relay_peer,
             "game",
-            &link(addr_home, pin_home, false),
+            &link("chat", addr_home, pin_home, false),
             None,
         )
         .await;
@@ -279,7 +279,7 @@ impl TestServer {
             dir_home,
             relay_home,
             "chat",
-            &link(addr_peer, pin_peer, true),
+            &link("game", addr_peer, pin_peer, true),
             Some(slot),
         )
         .await;
