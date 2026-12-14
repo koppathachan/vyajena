@@ -1,0 +1,22 @@
+[package]
+name = "referee"
+version = "0.1.0"
+description = "The game referee's own persistent store (game-referee design D4): the authoritative per-player result of a finished game and the running player-statistics leaderboard, which the device core derives and discards."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The pure fold, for the result/outcome/score types the referee persists.
+games-engine = { path = "../games-engine" }
+
+# The referee-owned store: SQLite, same crate and conventions as the device core.
+rusqlite = { version = "0.37", features = ["bundled"] }
+parking_lot = "0.12"
+
+thiserror = "2"
+# Logging: ids, kinds, sizes; never content.
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
