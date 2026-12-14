@@ -5,11 +5,14 @@ the dead/duplicate code. Server-only; no client/Flutter change (the cross-server
 stays closed). The real Pi server is OFF-LIMITS. Committed per slice.
 
 ## 1. Proto (S3)
-- [x] 1.1 `federation.proto`: remove the `IdentityVouch` message and its `LinkFrame
-  identity_vouch = 4` variant (never constructed/handled; superseded by the identity
-  pull). Reserve field number 4 and name `identity_vouch` on `LinkFrame`. Leave the
-  `scope` placeholder.
-- [x] 1.2 `cargo run -p pbgen`; commit the regenerated `pb.rs` files. `buf lint` clean.
+- [x] 1.1 `federation.proto`: remove the dead Rust handling of the `IdentityVouch` frame
+  (the never-reached `LinkFrame::IdentityVouch` match arm; `handle_link_frame` ignores it
+  via `_ => {}`). The proto `IdentityVouch` message and `LinkFrame.identity_vouch = 4`
+  field are KEPT as an unused, clearly-commented symbol — not deleted or reserved — because
+  `federation.proto` is already released on `main` and `buf breaking` guards the wire
+  contract (design D18). Leave the `scope` placeholder.
+- [x] 1.2 `cargo run -p pbgen`; commit the regenerated `pb.rs` files. `buf lint` and
+  `buf breaking --against origin/main` clean.
 
 ## 2. H1 — bind the peer's server_id to the pinned key
 - [x] 2.1 `protocol::server_federation`: `FederationLink.peer_server_id`;

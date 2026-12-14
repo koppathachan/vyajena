@@ -6355,7 +6355,7 @@ pub mod messaging_server {
 /// the forwarder for the group a frame names (F1, D3).
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct LinkFrame {
-    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 5, 6, 7, 8, 9, 10")]
+    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10")]
     pub frame: ::core::option::Option<link_frame::Frame>,
 }
 /// Nested message and enum types in `LinkFrame`.
@@ -6372,6 +6372,14 @@ pub mod link_frame {
         /// users (D8 thin shell wrapping the existing `Envelope`).
         #[prost(message, tag = "3")]
         ForwardFromHome(super::ForwardFromHome),
+        /// UNUSED (server-federation-hardening S3): the `IdentityVouch` push is never
+        /// constructed or handled — identity is served by the
+        /// `KeyPackageResponse.identity_public_key` pin plus the
+        /// `IdentityRequest`/`IdentityResponse` pull. The field is kept (not deleted or
+        /// reserved) because federation.proto is already released on main and the wire
+        /// contract must stay compatible; no code sends or reads it.
+        #[prost(message, tag = "4")]
+        IdentityVouch(super::IdentityVouch),
         /// Forwarder to home: cumulative delivery ack for a group, so the home does
         /// not re-forward what the forwarder has already queued for its own users.
         #[prost(message, tag = "5")]
@@ -6522,6 +6530,18 @@ pub struct KeyPackageResponse {
     /// One entry per device, as `FetchKeyPackagesResponse.devices`.
     #[prost(message, repeated, tag = "4")]
     pub devices: ::prost::alloc::vec::Vec<DeviceKeyPackage>,
+}
+/// UNUSED (server-federation-hardening S3): kept only to hold the wire contract of
+/// `LinkFrame.identity_vouch = 4` stable (federation.proto is already released on
+/// main, so the symbol must not be deleted). No code constructs or handles it;
+/// identity is served by `IdentityRequest`/`IdentityResponse` and the
+/// `KeyPackageResponse.identity_public_key` pin instead.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IdentityVouch {
+    /// The owning server's own user and its identity public key (Ed25519, 32 bytes),
+    /// the same shape the in-server key directory serves (`Keys.GetIdentityKeys`).
+    #[prost(message, optional, tag = "1")]
+    pub key: ::core::option::Option<UserIdentityKey>,
 }
 /// server-federation: Cross-server identity vouching with TOFU (D5). A server pulls
 /// a `@peer` user's identity key from the server that owns the user, over the link,

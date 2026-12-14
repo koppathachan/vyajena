@@ -140,6 +140,16 @@ Two parts of the raw finding are **deliberately deferred**, with reasons:
 No ack-cursor table is introduced: the outbox *is* the set of un-acked frames, and a
 cumulative ack prunes it (D15), so a separate `federation_ack_cursors` is unnecessary.
 
+**S3 proto-symbol deletion reversed.** S3 first removed the unused `IdentityVouch` message
+and its `LinkFrame.identity_vouch = 4` field (reserving the number). CI's `buf breaking`
+gate rejected that: `federation.proto` is already released on `main` (#148), so deleting a
+field/message breaks the wire contract the gate guards — and that gate is a safety
+invariant a dead-code cleanup must not override. So the symbol is kept in the proto,
+clearly commented as unused; only the dead Rust (the never-reached `LinkFrame::IdentityVouch`
+match arm) is removed — `handle_link_frame` ignores the frame via its `_ => {}`. Relaxing
+the breaking gate or merging the red check would be the owner's policy call, so neither was
+taken.
+
 ## Risks / Trade-offs
 
 - **Outbox growth** → bounded by pruning on ack; a peer that never acks (wedged) retains
@@ -153,7 +163,9 @@ cumulative ack prunes it (D15), so a separate `federation_ack_cursors` is unnece
 
 ## Migration Plan
 
-1. Proto: remove `IdentityVouch` + its `LinkFrame` variant, reserve the number; regenerate.
+1. Proto: keep `IdentityVouch` + its `LinkFrame.identity_vouch = 4` as an unused,
+   clearly-commented symbol (S3 removes only the dead Rust handling, not the wire symbol
+   — see D18); regenerate `pb.rs`.
 2. One SQLite migration: `federation_outbox` and `federation_to_home_outbox`. No
    ack-cursor table (the outbox is the un-acked set; D15/D18). Additive; no backfill.
 3. Server: config field, `negotiate_link` check, outbox + pump + ack + resume, M1/L4.

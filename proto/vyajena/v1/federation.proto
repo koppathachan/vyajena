@@ -56,12 +56,6 @@ service Federation {
 // ways; which `frame` a side may send depends on whether it is the home server or
 // the forwarder for the group a frame names (F1, D3).
 message LinkFrame {
-  // Field 4 / `identity_vouch` held the removed `IdentityVouch` frame
-  // (server-federation-hardening S3): never constructed or handled, superseded by
-  // the `KeyPackageResponse.identity_public_key` pin plus the
-  // `IdentityRequest`/`IdentityResponse` pull. Reserved so the number is never reused.
-  reserved 4;
-  reserved "identity_vouch";
   oneof frame {
     // Must be the first frame a side sends, and only the first.
     LinkHello hello = 1;
@@ -70,6 +64,13 @@ message LinkFrame {
     // Home to forwarder: ordered ciphertext to deliver to the forwarder's own
     // users (D8 thin shell wrapping the existing `Envelope`).
     ForwardFromHome forward_from_home = 3;
+    // UNUSED (server-federation-hardening S3): the `IdentityVouch` push is never
+    // constructed or handled — identity is served by the
+    // `KeyPackageResponse.identity_public_key` pin plus the
+    // `IdentityRequest`/`IdentityResponse` pull. The field is kept (not deleted or
+    // reserved) because federation.proto is already released on main and the wire
+    // contract must stay compatible; no code sends or reads it.
+    IdentityVouch identity_vouch = 4;
     // Forwarder to home: cumulative delivery ack for a group, so the home does
     // not re-forward what the forwarder has already queued for its own users.
     FederationAck ack = 5;
@@ -196,6 +197,17 @@ message KeyPackageResponse {
   bytes identity_public_key = 3;
   // One entry per device, as `FetchKeyPackagesResponse.devices`.
   repeated DeviceKeyPackage devices = 4;
+}
+
+// UNUSED (server-federation-hardening S3): kept only to hold the wire contract of
+// `LinkFrame.identity_vouch = 4` stable (federation.proto is already released on
+// main, so the symbol must not be deleted). No code constructs or handles it;
+// identity is served by `IdentityRequest`/`IdentityResponse` and the
+// `KeyPackageResponse.identity_public_key` pin instead.
+message IdentityVouch {
+  // The owning server's own user and its identity public key (Ed25519, 32 bytes),
+  // the same shape the in-server key directory serves (`Keys.GetIdentityKeys`).
+  UserIdentityKey key = 1;
 }
 
 // server-federation: Cross-server identity vouching with TOFU (D5). A server pulls
