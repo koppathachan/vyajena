@@ -82,15 +82,23 @@ impl Federation for FederationService {
             .ok_or_else(|| {
                 Status::permission_denied("federation requires a pinned peer certificate")
             })?;
-        if link_for_peer_spki(&self.state.config.federation_links, &peer_spki).is_none() {
+        let Some(link) = link_for_peer_spki(&self.state.config.federation_links, &peer_spki) else {
             return Err(Status::permission_denied(
                 "unpinned federation peer refused",
             ));
-        }
+        };
+        // H1: the pin authenticates the key, so the expected peer identity is the
+        // SPKI-matched link's `peer_server_id`; the hello must claim exactly it.
+        let expected_peer_server_id = link.link.peer_server_id.clone();
 
         let inbound = request.into_inner();
         let (out, receiver) = mpsc::channel(OUTGOING_BUFFER);
-        tokio::spawn(run_accept_link(self.state.clone(), inbound, out));
+        tokio::spawn(run_accept_link(
+            self.state.clone(),
+            inbound,
+            out,
+            expected_peer_server_id,
+        ));
         Ok(Response::new(ReceiverStream::new(receiver)))
     }
 }
@@ -128,6 +136,7 @@ async fn run_accept_link(
     state: State,
     mut inbound: Streaming<pb::LinkFrame>,
     out: mpsc::Sender<Result<pb::LinkFrame, Status>>,
+    expected_peer_server_id: String,
 ) {
     let local_server_id = state.config.server_id.clone();
     if out.send(Ok(hello_frame(&local_server_id))).await.is_err() {
@@ -155,6 +164,7 @@ async fn run_accept_link(
 
     match negotiate_link(
         &local_server_id,
+        &expected_peer_server_id,
         &peer_hello.server_id,
         &peer_hello.supported_protocol_versions,
     ) {
@@ -178,6 +188,21 @@ async fn run_accept_link(
                 .send(Err(Status::failed_precondition(format!(
                     "peer reports this server's own server_id {id:?}; server_id must be globally unique"
                 ))))
+                .await;
+            return;
+        }
+        // H1: the peer presented the pinned key but claimed an id other than the
+        // one the link pins — an impersonation attempt. Refuse the link.
+        Err(LinkError::PeerIdMismatch { expected, got }) => {
+            tracing::warn!(
+                expected_peer_server_id = %expected,
+                claimed_server_id = %got,
+                "federation link refused: a pinned peer claimed a different server_id"
+            );
+            let _ = out
+                .send(Err(Status::failed_precondition(
+                    "pinned federation peer reported a server_id its link does not pin",
+                )))
                 .await;
             return;
         }

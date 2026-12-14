@@ -14,6 +14,7 @@ use protocol::wire_transport::{
 
 fn link(pin: [u8; TLS_SPKI_SHA256_LEN]) -> FederationLink {
     FederationLink {
+        peer_server_id: "game".to_owned(),
         peer_relay_address: "relay.peer.example:443".to_owned(),
         peer_tls_spki_sha256: pin,
         scope: String::new(),
@@ -93,21 +94,21 @@ fn a_forwarder_learns_only_its_own_users_members() {
 #[test]
 fn the_link_runs_at_the_highest_common_version() {
     // Peer supports up to 3, this build up to the current max: the link runs at 3.
-    let v = negotiate_link("chat", "game", &[1, 2, 3]).expect("a common version");
+    let v = negotiate_link("chat", "game", "game", &[1, 2, 3]).expect("a common version");
     assert_eq!(v, 3);
     // Peer supports the same full set: the link runs at this build's top version.
     let top = *SUPPORTED_PROTOCOL_VERSIONS
         .iter()
         .max()
         .expect("a supported version");
-    let v = negotiate_link("chat", "game", &SUPPORTED_PROTOCOL_VERSIONS).expect("a common version");
+    let v = negotiate_link("chat", "game", "game", &SUPPORTED_PROTOCOL_VERSIONS).expect("a common version");
     assert_eq!(v, top);
 }
 
 // spec: server-federation/link-protocol-version-negotiation
 #[test]
 fn no_common_version_refuses_the_link() {
-    let err = negotiate_link("chat", "game", &[99]).expect_err("no common version");
+    let err = negotiate_link("chat", "game", "game", &[99]).expect_err("no common version");
     assert_eq!(err, LinkError::NoCommonVersion);
 }
 
@@ -115,8 +116,24 @@ fn no_common_version_refuses_the_link() {
 #[test]
 fn a_link_whose_peer_reports_our_own_server_id_is_refused() {
     let err =
-        negotiate_link("chat", "chat", &SUPPORTED_PROTOCOL_VERSIONS).expect_err("server_id clash");
+        negotiate_link("chat", "chat", "chat", &SUPPORTED_PROTOCOL_VERSIONS).expect_err("server_id clash");
     assert_eq!(err, LinkError::ServerIdClash("chat".to_owned()));
+}
+
+// spec: server-federation/admin-to-admin-federation-link
+#[test]
+fn a_pinned_peer_reporting_a_different_server_id_is_refused() {
+    // H1: the link pins "game" but the peer behind the pinned key claims "evil";
+    // the pin authenticates the key, not the identity, so this is refused.
+    let err = negotiate_link("chat", "game", "evil", &SUPPORTED_PROTOCOL_VERSIONS)
+        .expect_err("peer id mismatch");
+    assert_eq!(
+        err,
+        LinkError::PeerIdMismatch {
+            expected: "game".to_owned(),
+            got: "evil".to_owned(),
+        }
+    );
 }
 
 // spec: server-federation/cross-server-identity-vouching-with-tofu

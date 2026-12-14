@@ -62,11 +62,12 @@ fn peer_identity() -> PeerIdentity {
     }
 }
 
-/// The `[[federation_link]]` config that pins `pin`.
+/// The `[[federation_link]]` config that pins `pin` and binds it to peer "game"
+/// (the id every federation test's peer client sends in its `LinkHello`).
 fn link_config(pin: &[u8; 32]) -> String {
     let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(pin);
     format!(
-        "[[federation_link]]\npeer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{b64}\"\n"
+        "[[federation_link]]\npeer_server_id = \"game\"\npeer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{b64}\"\n"
     )
 }
 
@@ -251,7 +252,7 @@ async fn the_server_dials_a_pinned_peer_and_negotiates() {
     let key = dialer.key.clone_key();
     let pin = acceptor.pin;
     let handle = tokio::spawn(async move {
-        server::federation::dial::dial_and_run(&addr, pin, cert, key, "game", Some(tx), None).await
+        server::federation::dial::dial_and_run(&addr, pin, cert, key, "game", "chat", Some(tx), None).await
     });
 
     let version = tokio::time::timeout(Duration::from_secs(5), rx)
@@ -280,7 +281,7 @@ async fn the_server_refuses_to_dial_a_peer_with_the_wrong_pin() {
     let key = dialer.key.clone_key();
     let wrong_pin = [0xFFu8; 32];
     let handle = tokio::spawn(async move {
-        server::federation::dial::dial_and_run(&addr, wrong_pin, cert, key, "game", Some(tx), None)
+        server::federation::dial::dial_and_run(&addr, wrong_pin, cert, key, "game", "chat", Some(tx), None)
             .await
     });
 
@@ -520,6 +521,153 @@ fn count_outbox(
         rusqlite::params![peer, group_id],
         |row| row.get(0),
     )?)
+}
+
+/// A `ForwardFromHome` for `group_id` carrying an envelope ordered at `server_seq`,
+/// wrapped as a `LinkFrame` ready to enqueue into the home->peer outbox.
+fn forward_frame(group_id: &[u8], server_seq: u64) -> server::pb::LinkFrame {
+    server::pb::LinkFrame {
+        frame: Some(server::pb::link_frame::Frame::ForwardFromHome(
+            server::pb::ForwardFromHome {
+                home_server_id: "chat".to_owned(),
+                group_id: group_id.to_vec(),
+                envelope: Some(server::pb::Envelope {
+                    server_seq,
+                    ..Default::default()
+                }),
+                recipients: vec![],
+            },
+        )),
+    }
+}
+
+/// Receives the next frame and returns the `ForwardFromHome` in it.
+async fn recv_forward(
+    rx: &mut tokio::sync::mpsc::Receiver<server::pb::LinkFrame>,
+) -> server::pb::ForwardFromHome {
+    let frame = rx.recv().await.expect("a frame reaches the peer link");
+    match frame.frame.expect("a frame") {
+        server::pb::link_frame::Frame::ForwardFromHome(forward) => forward,
+        other => panic!("expected a ForwardFromHome, got {other:?}"),
+    }
+}
+
+// spec: server-federation/the-home-forwards-to-a-peer-in-server_seq-order
+#[tokio::test]
+async fn the_outbox_drains_in_server_seq_order_not_insertion_order() {
+    // H3: two racing sends are ordered 5 then 6 under the single writer but their
+    // outbox rows could be written in either order; the pump drains ORDER BY
+    // server_seq, so the forwarder's strict cursor never drops the lower as a
+    // duplicate. Enqueue 6 before 5 and assert 5 arrives first.
+    let w = world().await;
+    let group = FED_NAMED.to_vec();
+    let g = group.clone();
+    w.server
+        .state
+        .store
+        .call(move |conn| {
+            outbox_enqueue(conn, "game", 6, &g)?;
+            outbox_enqueue(conn, "game", 5, &g)?;
+            Ok(())
+        })
+        .await
+        .check("enqueue two forwards out of order");
+
+    let (peer_tx, mut peer_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
+    let notify = w
+        .server
+        .state
+        .federation_links
+        .register("game".to_owned(), peer_tx.clone());
+    let pump = tokio::spawn(server::federation::outbox::pump(
+        w.server.state.clone(),
+        "game".to_owned(),
+        peer_tx,
+        notify,
+    ));
+
+    let first = recv_forward(&mut peer_rx).await;
+    let second = recv_forward(&mut peer_rx).await;
+    assert_eq!(
+        first.envelope.expect("envelope").server_seq,
+        5,
+        "the lower server_seq drains first"
+    );
+    assert_eq!(second.envelope.expect("envelope").server_seq, 6);
+    pump.abort();
+}
+
+// spec: server-federation/cross-server-delivery-is-eventually-complete
+#[tokio::test]
+async fn an_unacked_forward_is_recovered_on_reconnect_then_pruned_on_ack() {
+    // H2: the home orders a forward while the peer link is down (no pump). On
+    // reconnect a fresh pump drains everything still un-acked (the resume), so the
+    // frame is recovered, not lost; the peer's ack then prunes it.
+    let w = world().await;
+    let group = FED_NAMED.to_vec();
+    let g = group.clone();
+    w.server
+        .state
+        .store
+        .call(move |conn| outbox_enqueue(conn, "game", 9, &g))
+        .await
+        .check("enqueue while the link is down");
+
+    // Reconnect: register the link and start its pump.
+    let (peer_tx, mut peer_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
+    let notify = w
+        .server
+        .state
+        .federation_links
+        .register("game".to_owned(), peer_tx.clone());
+    let pump = tokio::spawn(server::federation::outbox::pump(
+        w.server.state.clone(),
+        "game".to_owned(),
+        peer_tx,
+        notify,
+    ));
+    let forward = recv_forward(&mut peer_rx).await;
+    assert_eq!(
+        forward.envelope.expect("envelope").server_seq,
+        9,
+        "the frame queued while down is recovered on reconnect"
+    );
+
+    // The peer acknowledges it durably queued through server_seq 9; the home prunes.
+    server::federation::forward::on_ack(
+        &w.server.state,
+        "game",
+        server::pb::FederationAck {
+            group_id: group.clone(),
+            server_seq: 9,
+        },
+    )
+    .await;
+    let remaining = w
+        .server
+        .state
+        .store
+        .call(move |conn| count_outbox(conn, "game", &group))
+        .await
+        .check("outbox after the ack");
+    assert_eq!(remaining, 0, "an acknowledged forward is pruned");
+    pump.abort();
+}
+
+/// Enqueues a `ForwardFromHome` at `server_seq` into the home->peer outbox.
+fn outbox_enqueue(
+    conn: &rusqlite::Connection,
+    peer: &str,
+    server_seq: u64,
+    group_id: &[u8],
+) -> Result<(), server::store::StoreError> {
+    server::federation::outbox::enqueue_from_home(
+        conn,
+        peer,
+        server_seq,
+        group_id,
+        &forward_frame(group_id, server_seq),
+    )
 }
 
 // spec: server-federation/cross-server-members-are-represented-without-re-keying-local-identity
@@ -1572,5 +1720,18 @@ async fn a_peer_reporting_our_own_server_id_is_refused() {
     let mut client = peer_client(&server, &peer).await;
     // The peer claims "chat", this server's own id: server_id must be globally unique.
     let status = link_status_after_hello(&mut client, hello("chat", vec![1, 2, 3, 4])).await;
+    assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
+}
+
+// spec: server-federation/admin-to-admin-federation-link
+#[tokio::test]
+async fn a_pinned_peer_claiming_a_different_server_id_is_refused() {
+    // H1: the link pins "game" (link_config). A peer that presents the pinned key
+    // but claims a different id in its LinkHello is an impersonation attempt — the
+    // pin authenticates the key, not the identity — and the link is refused.
+    let peer = peer_identity();
+    let server = TestServer::start_with_blobs_and_config(Blobs::Off, &link_config(&peer.pin)).await;
+    let mut client = peer_client(&server, &peer).await;
+    let status = link_status_after_hello(&mut client, hello("evil", vec![1, 2, 3, 4])).await;
     assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
 }

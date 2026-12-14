@@ -453,12 +453,13 @@ fn no_federation_link_means_no_peers() {
 #[test]
 fn a_federation_link_is_read_with_its_relay_pin_and_scope() {
     let text = with_federation_link(&format!(
-        "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{}\"\nscope = \"games\"",
+        "peer_server_id = \"games\"\npeer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{}\"\nscope = \"games\"",
         pin_b64(0xAB)
     ));
     let config = parse(&text).expect("valid config with a federation link");
     assert_eq!(config.federation_links.len(), 1);
     let configured = &config.federation_links[0];
+    assert_eq!(configured.link.peer_server_id, "games");
     assert_eq!(configured.link.peer_relay_address, "peer.example:443");
     assert_eq!(configured.link.peer_tls_spki_sha256, [0xABu8; 32]);
     assert_eq!(configured.link.scope, "games");
@@ -471,7 +472,7 @@ fn a_federation_link_is_read_with_its_relay_pin_and_scope() {
 #[test]
 fn a_federation_link_dial_flag_is_read() {
     let text = with_federation_link(&format!(
-        "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{}\"\ndial = false",
+        "peer_server_id = \"games\"\npeer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{}\"\ndial = false",
         pin_b64(0xAB)
     ));
     let config = parse(&text).expect("valid config with dial = false");
@@ -482,8 +483,8 @@ fn a_federation_link_dial_flag_is_read() {
 #[test]
 fn several_federation_links_are_all_read() {
     let text = format!(
-        "{}\n[[federation_link]]\npeer_relay_address = \"a.example:443\"\npeer_tls_spki_sha256 = \"{}\"\n\
-         [[federation_link]]\npeer_relay_address = \"b.example:443\"\npeer_tls_spki_sha256 = \"{}\"\n",
+        "{}\n[[federation_link]]\npeer_server_id = \"a\"\npeer_relay_address = \"a.example:443\"\npeer_tls_spki_sha256 = \"{}\"\n\
+         [[federation_link]]\npeer_server_id = \"b\"\npeer_relay_address = \"b.example:443\"\npeer_tls_spki_sha256 = \"{}\"\n",
         crate::support::config_text(),
         pin_b64(1),
         pin_b64(2),
@@ -506,33 +507,41 @@ fn several_federation_links_are_all_read() {
 #[test]
 fn a_bad_federation_link_names_its_field() {
     let valid_pin = pin_b64(0);
+    let id = "peer_server_id = \"games\"\n";
     let cases = [
         (
-            "peer_tls_spki_sha256 = \"AAAA\"".to_owned(),
+            // peer_server_id is required (H1, fail-closed).
+            format!("peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{valid_pin}\""),
+            "federation_link.peer_server_id",
+        ),
+        (
+            id.to_owned() + "peer_tls_spki_sha256 = \"AAAA\"",
             "federation_link.peer_relay_address",
         ),
         (
-            "peer_relay_address = \"not-host-port\"\npeer_tls_spki_sha256 = \"".to_owned()
+            id.to_owned()
+                + "peer_relay_address = \"not-host-port\"\npeer_tls_spki_sha256 = \""
                 + &valid_pin
                 + "\"",
             "federation_link.peer_relay_address",
         ),
         (
-            "peer_relay_address = \"peer.example:443\"".to_owned(),
+            id.to_owned() + "peer_relay_address = \"peer.example:443\"",
             "federation_link.peer_tls_spki_sha256",
         ),
         (
-            "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"not!base64\""
-                .to_owned(),
+            id.to_owned()
+                + "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"not!base64\"",
             "federation_link.peer_tls_spki_sha256",
         ),
         (
-            "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"AAAA\"".to_owned(),
+            id.to_owned()
+                + "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"AAAA\"",
             "federation_link.peer_tls_spki_sha256",
         ),
         (
             format!(
-                "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{valid_pin}\"\nbogus = \"x\""
+                "{id}peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{valid_pin}\"\nbogus = \"x\""
             ),
             "federation_link.bogus",
         ),

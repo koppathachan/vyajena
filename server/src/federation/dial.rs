@@ -109,6 +109,7 @@ async fn dial_forever(link: &FederationLink, state: State) {
             cert,
             key,
             &local_server_id,
+            &link.peer_server_id,
             None,
             Some(state.clone()),
         )
@@ -140,6 +141,7 @@ pub async fn dial_and_run(
     cert: CertificateDer<'static>,
     key: PrivateKeyDer<'static>,
     local_server_id: &str,
+    expected_peer_server_id: &str,
     on_established: Option<oneshot::Sender<u32>>,
     state: Option<State>,
 ) -> Result<(), DialError> {
@@ -163,6 +165,7 @@ pub async fn dial_and_run(
     };
     let version = negotiate_link(
         local_server_id,
+        expected_peer_server_id,
         &peer_hello.server_id,
         &peer_hello.supported_protocol_versions,
     )?;
