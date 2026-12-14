@@ -52,5 +52,5 @@ pinned link + peer identity). Resolves exploration OQ-F8; T3 timing is OQ-F8e (l
 ## Open Questions
 
 - OQ-F8e: is T3 (paid) in the first federation cut or a later layer? (Lean: later.)
-- Whether co-located instances on one Pi use this path at all, or the host's single
+- Whether co-located instances on one host use this path at all, or the host's single
   cred-set covers all its instances directly (likely the latter for the first test).

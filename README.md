@@ -235,7 +235,7 @@ logs      ssh <user>@<server-address> sudo journalctl -u vyajena -u vyajena-tunn
 - **Status screen** (optional, off by default): `STATUS_DISPLAY=piscreen` in
   your own `~/.vyajena-relay/server.conf` (read after
   `deploy/server/server.conf`, which leaves it empty) puts a read-only status
-  screen on a 3.5" SPI panel fitted to a host host's GPIO header: each service up or DOWN, uptime, CPU
+  screen on a 3.5" SPI panel fitted to the host's GPIO header: each service up or DOWN, uptime, CPU
   temperature, memory and disk use, redrawn every 5 seconds. It replaces the
   login prompt on the first console, takes no input, shows no address, port or
   name, and runs sandboxed with no network (`vyajena-status.service`).
@@ -410,7 +410,7 @@ Project context, invariants and conventions live in
 
 Create new git worktrees with `make worktree NAME=<name>`, not a bare `git
 worktree add`. Builds share one cargo target via a git-ignored
-`.cargo/config.toml` (an absolute local path that must not reach Linux/Pi/CI),
+`.cargo/config.toml` (an absolute local path that must not reach Linux/host/CI),
 which `git worktree add` does not copy — a worktree without it builds cold into
 a local ~20 GB `./target` and ignores the shared cache. `make worktree` creates
 the worktree off `origin/main` and copies the config in.

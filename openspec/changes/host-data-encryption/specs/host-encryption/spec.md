@@ -10,8 +10,8 @@ any of these SHALL remain on unencrypted storage on the host, including swap.
 When the setting is empty, deploy SHALL leave a host as it was before this
 capability. The host enforces this; the hardening check verifies it.
 
-#### Scenario: SD card read elsewhere
-- **WHEN** someone removes the host's SD card and USB drive and reads them on
+#### Scenario: Internal storage read elsewhere
+- **WHEN** someone removes the host's internal storage and USB drive and reads them on
   another computer without the passphrase
 - **THEN** they find the operating system and the server binary, and no
   database, key, credential, tunnel token, username or blob

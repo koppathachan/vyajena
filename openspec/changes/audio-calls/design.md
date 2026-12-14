@@ -95,7 +95,7 @@
   way, no data channel, no video.
 - **ICE** uses STUN and TURN at the addresses `GetTurnCredentials` returns
   (placeholders in the repo). Media flows **peer-to-peer** when ICE finds a direct
-  path, **TURN-relayed** otherwise. It **never** goes through the Pi server, which
+  path, **TURN-relayed** otherwise. It **never** goes through the server, which
   has no media path and whose egress allowlist is unchanged.
 - **Dart draws only** the in-call screen (mute, hang up, elapsed, connection
   state); it holds no socket and no key (client-runtime).

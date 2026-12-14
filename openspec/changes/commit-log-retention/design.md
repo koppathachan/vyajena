@@ -41,7 +41,7 @@ Commits are dominated by the 7-day leaf rotation: ~one per device per group per 
 | Small named (~5 devices) | ~5 | ~40–80 KB |
 | Lobby (~20 devices) | ~20 | ~250 KB |
 
-Sub-megabyte per absent device on a host with GBs free — negligible. This is why
+Sub-megabyte per absent device on a single-board Linux host with GBs free — negligible. This is why
 the TTL can be generous.
 
 ## D4. Interaction with other changes

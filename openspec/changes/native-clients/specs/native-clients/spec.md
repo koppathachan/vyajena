@@ -164,7 +164,7 @@ selected chat SHALL appear live without a manual refresh.
 The clients' automated tests SHALL run against the real `server` crate in-process
 via `client/tests/support` (a test relay, a temporary directory, a manual clock
 and the bootstrap invite), and SHALL NOT start a server from `server/local.toml`
-or connect to the deployed relay/Pi server. For manual runs the clients SHALL
+or connect to the deployed relay/host server. For manual runs the clients SHALL
 support a throwaway server started with the real binary against a git-ignored data
 directory, using its first-start bootstrap invite.
 

@@ -2,7 +2,7 @@
 
 A read-only audit of the merged `server-federation` substrate (#148, merge `35bc985`)
 found pre-activation blockers: the code is additive and dormant (no live federation link
-on the Pi, cross-server DM still gated off), so nothing is broken in production, but three
+on the server, cross-server DM still gated off), so nothing is broken in production, but three
 HIGH issues would be real holes the moment a link is enabled or anything is built on top:
 
 - **Peer impersonation (H1).** A FederationLink pins the peer's TLS key but binds no
@@ -71,4 +71,4 @@ before anything is built on the substrate or any link is enabled.
   outbox + ack-cursor tables.
 - No client or Flutter change: the cross-server DM gate (L1) stays closed; this change
   hardens the dormant substrate only.
-- The real Pi server is OFF-LIMITS: no deploy, no reset, no tests against it.
+- The real server is OFF-LIMITS: no deploy, no reset, no tests against it.

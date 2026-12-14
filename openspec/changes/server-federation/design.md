@@ -117,7 +117,7 @@ until the owner approves D13.
   pinning + future out-of-band verification. No new crypto.
 - [A large, cross-cutting change] → sizeable server + client + proto work; strong
   candidate for its own build session, sequenced after `multi-server-instances`. Needs
-  two real servers to test end-to-end (the co-located Pi instances).
+  two real servers to test end-to-end (the co-located instances).
 - [Cross-server co-admins] → compose with `co-admins`; a shared group's `0xF0A1` may
   include `@peer` admins, verified via the link. Landed in that change, not here.
 

@@ -27,7 +27,7 @@ the authenticated peer's `server_id` is what it claims.
   id. (Enforced by the server.)
 
 **Required, not optional (owner-facing config shape).** Fail-closed: an unbound pin is the
-hole. No production config is affected (the Pi runs single-server, no links); only the
+hole. No production config is affected (the server runs single-server, no links); only the
 federation tests add the field. Surfaced to the owner/tracker before finalising.
 
 ```mermaid

@@ -130,7 +130,7 @@ queue, specifically the `kyu` library (github.com/koppathachan/kyu). Evaluated o
   *scheduling* (the zombie window and the un-retried single ping), not durability.
 - `kyu` would not improve durability here and would cost a great deal: it is a Go
   service exposing gRPC contracts, not a Rust crate ("neither contract is a
-  library: both are gRPC"), so it would run as a separate process on the Pi; its
+  library: both are gRPC"), so it would run as a separate process on the server; its
   engine keeps no durable state and needs a storage backend the deployment supplies
   (only an in-memory reference ships), so durability would still be ours to write;
   and its dead-letter-queue model *retains* exhausted messages, which for

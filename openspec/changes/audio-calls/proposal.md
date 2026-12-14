@@ -33,7 +33,7 @@ real capabilities.
   invariant: the server sees ciphertext only). `webrtc-rs` in `client/` owns every
   UDP/ICE/DTLS socket and key; Flutter only draws the in-call screen. Audio is
   Opus ~48 kbps mono with in-band FEC. Media goes **peer-to-peer when NAT allows,
-  else TURN-relayed**; it never traverses the Pi server.
+  else TURN-relayed**; it never traverses the server.
 - **TURN server: coturn co-located on the existing relay VM** (owner, 2026-11-20),
   **gated** behind `deploy/relay/create.sh --dry-run` + a shown cost + the owner's
   yes; **no deploy happens from this change**. The repo carries **placeholders

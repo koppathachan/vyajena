@@ -136,7 +136,7 @@ mostly sequentially). Helps the *run* phase, not compile/link. Adopt once run-ph
 No `lld`/`mold`/`sccache` installed; macOS default `ld` is the linker. Installing LLVM `lld`
 and setting `-C link-arg=-fuse-ld=lld` (dev profile only) typically cuts link time 2–4× —
 directly attacks the bottleneck. Risk: toolchain dependency; must stay local-only (not CI
-/Linux/Pi). Worth a spike if R2+R3 aren't enough.
+/Linux/host). Worth a spike if R2+R3 aren't enough.
 
 ## CI (GitHub Actions) impact
 
@@ -152,10 +152,10 @@ each build every test target), so CI pays the link tax twice per run. Neither us
 | Rec | CI effect | Why |
 |---|---|---|
 | **R1** worktree config | **None** | CI does a fresh `actions/checkout` and relies on `rust-cache`; no worktrees, so the git-ignored-config / cross-worktree-thrash problem can't occur. Purely local. |
-| **R2** `debug = "line-tables-only"` | **Helps, free (more than locally)** | Committed in `Cargo.toml` and CI builds dev → inherited with no workflow change. On Linux CI debuginfo is **embedded** in the objects/executables (unlike macOS's unpacked default, where the local win was only ~13 %), so trimming it shrinks the binaries → faster links in both jobs **and** a smaller `target/`, so `rust-cache` save/restore is faster and the cache stays under GitHub's 10 GB repo-cache ceiling longer. No deploy risk: `[profile.dev]` only — the Pi server and app-store builds use release, untouched. |
+| **R2** `debug = "line-tables-only"` | **Helps, free (more than locally)** | Committed in `Cargo.toml` and CI builds dev → inherited with no workflow change. On Linux CI debuginfo is **embedded** in the objects/executables (unlike macOS's unpacked default, where the local win was only ~13 %), so trimming it shrinks the binaries → faster links in both jobs **and** a smaller `target/`, so `rust-cache` save/restore is faster and the cache stays under GitHub's 10 GB repo-cache ceiling longer. No deploy risk: `[profile.dev]` only — the server and app-store builds use release, untouched. |
 | **R3** one binary per crate | **Biggest CI win, free** | Same committed change applies in CI; ~142 → ~6 binaries cuts linking and generic monomorphization in both the `rust` and `lint` jobs, and shrinks the cache. One-time cost: the first run after the change rebuilds, since `rust-cache` keys on `Cargo.lock`+toolchain (not file layout) so it restores but recompiles the restructured crates. |
 | **R4** cargo-nextest | **Needs wiring, minor** | CI-specific: add `taiki-e/install-action` + swap `cargo test` → `cargo nextest run`, and keep a `cargo test --doc` step (nextest skips doctests). Run-phase only. |
-| **R5** faster linker | **CI-specific extra lever** | On the ubuntu runners, install `mold` (e.g. `rui314/setup-mold`) + set `RUSTFLAGS` in the workflow env for a 2–4× link speedup, independent of local and of the Pi. Separate spike. |
+| **R5** faster linker | **CI-specific extra lever** | On the ubuntu runners, install `mold` (e.g. `rui314/setup-mold`) + set `RUSTFLAGS` in the workflow env for a 2–4× link speedup, independent of local and of the server. Separate spike. |
 
 Net: the two committed changes (R2, R3) pay off in CI with no workflow edits and no
 risk to the release/deploy profiles; R1 is local-only.

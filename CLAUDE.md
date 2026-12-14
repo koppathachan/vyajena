@@ -144,7 +144,7 @@ unless asked.
 Create new worktrees with `make worktree NAME=<name>`, never a bare `git
 worktree add`. Builds share one external-disk cargo target via
 `.cargo/config.toml`, which is git-ignored (absolute path, must not reach
-Linux/Pi/CI) and so is NOT copied by `git worktree add`. A worktree missing it
+Linux/host/CI) and so is NOT copied by `git worktree add`. A worktree missing it
 builds cold into a local ~20 GB `./target` and ignores the shared cache; `make
 worktree` copies the config in. The shared target serializes builds — one
 builder at a time.

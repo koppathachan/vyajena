@@ -14,7 +14,7 @@
   scores ONLY groups whose context carries the game marker `0xF0A4` (// spec:
   game-referee/game-groups-are-a-distinct-kind). Own-instance provisioning + the
   federation link + a systemd unit reuse `multi-server-instances` `provision.sh`
-  and the `[[federation_link]]` config; those host/box steps are owner-run (the Pi
+  and the `[[federation_link]]` config; those host/box steps are owner-run (the server
   is off-limits to automated sessions) and are not code in this change.
 
 ## 1. Contract check (proto-first)

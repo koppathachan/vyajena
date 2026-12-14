@@ -87,4 +87,4 @@ structural refactor with no behaviour change. -->
   relay), G10 (referee additive over the client fold), G11 (dedicated game-group
   type + shared engine crate), G13 (visible labelled member; host keeps it in the
   roster). Applies pinned defaults 1–6 from the owner.
-- Does **not** touch the real Pi server, deployment, or production.
+- Does **not** touch the real server, deployment, or production.

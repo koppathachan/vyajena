@@ -16,7 +16,7 @@ CREATE TABLE sequence (
 INSERT INTO sequence (id, last_server_seq) VALUES (1, 0);
 
 -- message-delivery: Per-device queues; Commit log. One row per accepted
--- envelope, the Pi's own external Remove proposals included
+-- envelope, the server's own external Remove proposals included
 -- (sender_device_id NULL). `welcome` holds the Welcome of a COMMIT that adds
 -- devices. A row is deleted once no delivery references it.
 CREATE TABLE envelopes (
@@ -85,7 +85,7 @@ CREATE TABLE inactive_devices (
     -- RemovedNotice.missed_since: accepted_at of the oldest application entry
     -- deleted from its queue, else `since`.
     missed_since   INTEGER NOT NULL,
-    -- The epoch of the Pi's latest external Remove proposal for its leaf.
+    -- The epoch of the server's latest external Remove proposal for its leaf.
     proposed_epoch INTEGER,
     -- When it first reconnected after being marked inactive.
     returned_at    INTEGER

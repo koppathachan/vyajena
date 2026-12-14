@@ -1,14 +1,14 @@
--- Change `dms`: the Pi holds the main group plus DMs (direct-messages; design
+-- Change `dms`: the server holds the main group plus DMs (direct-messages; design
 -- D8). Every group-scoped table gains `group_id`; rows from before belong to
 -- the main group. Times are Unix milliseconds.
 
--- group-membership: Membership state on the Pi. One row per group. A DM names
+-- group-membership: Membership state on the server. One row per group. A DM names
 -- its two users (usernames, sorted) and is closed when one is removed.
 CREATE TABLE mls_groups (
     group_id        BLOB PRIMARY KEY,
     kind            TEXT NOT NULL CHECK (kind IN ('main', 'dm')),
     epoch           INTEGER NOT NULL,
-    -- Position of the Pi in the group context's external_senders list.
+    -- Position of the server in the group context's external_senders list.
     pi_sender_index INTEGER NOT NULL,
     created_at      INTEGER NOT NULL,
     dm_user_a       TEXT,
@@ -86,7 +86,7 @@ WHERE c.gap_expired_at IS NOT NULL;
 
 ALTER TABLE cursors DROP COLUMN gap_expired_at;
 
--- group-membership: Inactive devices are kept out. The epoch of the Pi's
+-- group-membership: Inactive devices are kept out. The epoch of the server's
 -- latest external Remove of an inactive device's leaf, per group. Deleted when
 -- the leaf leaves the tree.
 CREATE TABLE pi_removes (

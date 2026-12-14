@@ -21,7 +21,7 @@ CREATE TABLE messages (
     content       BLOB NOT NULL,
     -- Local clock: when this device stored it.
     created_at    INTEGER NOT NULL,
-    -- Set by the Pi; NULL while an own message is sending or failed.
+    -- Set by the server; NULL while an own message is sending or failed.
     server_seq    INTEGER UNIQUE,
     accepted_at   INTEGER,
     -- 'received' for incoming; 'sending', 'accepted' or 'failed' for own.
