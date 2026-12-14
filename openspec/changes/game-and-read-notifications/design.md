@@ -30,7 +30,17 @@ only incidentally: the send produces events that make the pipeline recompute `un
 It keeps the established layering — the UI calls the core, the core signals, the
 platform-agnostic `NotificationService` reacts — and reuses the exact `clearConversation`
 mechanism the tap path uses, so iOS and Android clear identically and a chat opened by
-navigation clears the same way one opened by tap does. It is unit-testable against the
+navigation clears the same way one opened by tap does.
+
+### Out of scope: cross-device read convergence
+This fix is **single-device**: it dismisses the notifications on the device that read the
+chat. It deliberately does **not** sync read state to the user's other devices or to the
+server — that is a separate, already-specced-but-unbuilt feature (change
+`cross-device-read-state`, 0 tasks done), left untouched here. The owner's reported bug was
+one device that kept showing notifications for received messages until it sent one; that is
+what `ChatRead` addresses. (A known, unrelated defect — a message from the user's own other
+device is stored `outgoing = 0` and so counts as unread — is also out of scope; this change
+does not depend on that being correct.) It is unit-testable against the
 existing fake core + fake push api. `mark_chat_read` emits the event unconditionally (the
 user viewed the chat), so clearing does not depend on whether the read mark actually moved.
 After clearing, the service refreshes the saved iOS snapshot and app-icon badge so the
@@ -41,6 +51,28 @@ be updated by hand — the Rust `bridge/src/map.rs` `event()` mapper and the Dar
 `event_label.dart` logger — both mechanical.
 
 ## Bug 2 — a finished game raises a notification and shows a first-person result
+
+### Making a finished game actually fire a notification
+Adding a game-over entry to the summary is not enough on its own: a `GameEvent` is classified
+**silent content** (`messaging::is_silent_content`), so the server fires no wake push for a
+game move, and `NotificationService` previously reacted only to `CoreEvent::Message`. Two
+changes close that gap, with no new wire message:
+
+- **The terminal move is sent non-silent.** `is_silent_content` now returns `false` for the
+  one game event that ends the game — a `Move` whose carried board snapshot has
+  `finished == true` — so the server wakes the other players for the game-over the same way a
+  text message wakes them. Every earlier move stays silent (the existing "a game move must
+  not wake an offline player" behaviour is unchanged for non-terminal moves). A resign carries
+  no snapshot and cannot be recognised as terminal here, so a resign-ending game relies on the
+  connected path below rather than a wake.
+- **A connected device announces on `GameChanged`.** `NotificationService` now treats a
+  `CoreEvent::GameChanged` that arrives while the app is backgrounded like a message arrival:
+  it recomputes the summary and posts any pending game-over. The foreground guard still
+  suppresses a post while the app is on screen — there the in-app result moment serves
+  instead.
+
+The badge count stays the unread-message total; a game-over is a notification line, not an
+unread-message count, so it does not change the numeric badge.
 
 ### How the core learns a game finished
 A game is its `GameEvent` log, kept per `(chat, game_id)` in `game_events` and folded by the

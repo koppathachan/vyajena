@@ -255,6 +255,18 @@ class NotificationService {
       unawaited(refreshSnapshot());
       return;
     }
+    // A game move arrives as a GameChanged, not a Message, and the terminal
+    // move is the only one that wakes an offline device; a connected device in
+    // the background learns of the game-over this way instead. Announce it like
+    // an arrival so a finished game is not silent (local-notifications: Game
+    // over raises a first-person notification).
+    if (event is CoreEvent_GameChanged) {
+      if (_inBackground) {
+        _arrivedChats.add(event.chatId);
+        _schedule();
+      }
+      return;
+    }
     if (event is! CoreEvent_Message || event.message.ownUser) return;
     final chat = event.message.chatId;
     if (_inBackground) {
@@ -312,7 +324,10 @@ class NotificationService {
       return;
     }
     if (watch != _watch || isForeground()) return;
-    if (!summary.conversations.any((c) => chats.contains(c.chatId))) return;
+    final arrivalToShow =
+        summary.conversations.any((c) => chats.contains(c.chatId)) ||
+        summary.games.any((g) => chats.contains(g.chatId));
+    if (!arrivalToShow) return;
     final rendered = renderNotifications(summary);
     if (rendered.isEmpty) return;
     try {

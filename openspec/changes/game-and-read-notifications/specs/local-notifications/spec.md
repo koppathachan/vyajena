@@ -62,3 +62,20 @@ this.
 
 - **WHEN** a game the local user only spectated finishes
 - **THEN** no game-over entry is produced for the local user
+
+#### Scenario: The finishing move wakes an offline player
+
+- **WHEN** a player makes the move that finishes a game and another player's device is
+  offline with a push token
+- **THEN** the finishing move's envelope is sent **not** `silent`, so the server fires one
+  content-free wake push for it (every earlier, non-finishing game move stays `silent` and
+  wakes no one), and on waking the device builds the summary with the game-over entry and
+  posts it
+
+#### Scenario: A connected device in the background announces the game-over
+
+- **WHEN** a game finishes while the local user's device is connected but the app is in the
+  background (so no wake push is involved)
+- **THEN** the app treats the game change as an arrival, builds the summary and posts the
+  game-over local notification, the same as it does for a message that arrives in the
+  background

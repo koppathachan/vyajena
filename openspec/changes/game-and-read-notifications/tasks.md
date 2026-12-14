@@ -18,6 +18,9 @@
   every chat, includes finished games the local user played (same mute/closed gate); add
   `clear_game_notifications(&[(ChatId, [u8; 16])])`.
 - [ ] 2.7 `client/src/lib.rs`: export `GameNotification`, `GameOverOutcome`.
+- [ ] 2.8 `client/src/messaging/mod.rs`: `is_silent_content` leaves the **terminal** game
+  move (a `Move` whose snapshot is `finished`) non-silent, so the server wakes the other
+  players for the game-over; every other game event stays silent.
 
 ## 3. Bridge + regenerated bindings
 
@@ -42,6 +45,12 @@
 - [ ] 4.4 `app/lib/chat/game_card.dart`: first-person result banner + score in the summary
   card and the board screen for a player (// spec:
   app-ui/a-finished-game-shows-a-first-person-result).
+- [ ] 4.5 `app/lib/push/notification_service.dart`: a background `CoreEvent_GameChanged` is
+  announced like an arrival so a connected device posts the game-over (// spec:
+  local-notifications/game-over-raises-a-first-person-notification).
+- [ ] 4.6 `app/lib/chat/game_card.dart`: the pinned bar keeps a game that finishes while it
+  is mounted as a first-person result chip until the user opens it, instead of dropping it
+  (// spec: app-ui/a-finished-game-shows-a-first-person-result).
 
 ## 5. Tests
 

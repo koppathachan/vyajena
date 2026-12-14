@@ -253,6 +253,12 @@ class GamePinnedBar extends StatefulWidget {
 
 class _GamePinnedBarState extends State<GamePinnedBar> {
   final Map<String, GameView> _views = {};
+
+  /// Games that finished while this bar was mounted: their result chip stays on
+  /// the live bar until the user opens it, so a finish is never silent on the
+  /// live surface (app-ui: A finished game shows a first-person result). A game
+  /// already finished when the bar first loaded is left to the history card.
+  final Set<String> _justFinished = {};
   List<Uint8List> _ids = const [];
   late final StreamSubscription<CoreEvent> _sub = widget.core.events.listen(_onEvent);
 
@@ -288,6 +294,16 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
     }
     if (!mounted) return;
     setState(() {
+      // A game that was live in this bar and has now finished stays as a result
+      // chip until the user opens it; one already finished at first load is not
+      // added.
+      for (final entry in views.entries) {
+        final was = _views[entry.key];
+        if (entry.value.finished && was != null && !was.finished) {
+          _justFinished.add(entry.key);
+        }
+      }
+      _justFinished.removeWhere((hex) => !views.containsKey(hex));
       _ids = ids;
       _views
         ..clear()
@@ -297,12 +313,13 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
 
   @override
   Widget build(BuildContext context) {
-    final live = [
+    final me = widget.core.user.value?.username;
+    final show = [
       for (final id in _ids)
         if (_views[gameHex(id)] case final view?)
-          if (!view.finished) (id, view),
+          if (!view.finished || _justFinished.contains(gameHex(id))) (id, view),
     ];
-    if (live.isEmpty) return const SizedBox.shrink();
+    if (show.isEmpty) return const SizedBox.shrink();
     return Container(
       key: const Key('game-pinned-bar'),
       width: double.infinity,
@@ -313,12 +330,16 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            for (final (id, view) in live) ...[
+            for (final (id, view) in show) ...[
               _GameChip(
                 core: widget.core,
                 chatId: widget.chatId,
                 gameId: id,
                 view: view,
+                me: me,
+                onDismiss: view.finished
+                    ? () => setState(() => _justFinished.remove(gameHex(id)))
+                    : null,
               ),
               const SizedBox(width: 6),
             ],
@@ -336,12 +357,21 @@ class _GameChip extends StatelessWidget {
     required this.chatId,
     required this.gameId,
     required this.view,
+    this.me,
+    this.onDismiss,
   });
 
   final CoreService core;
   final int chatId;
   final Uint8List gameId;
   final GameView view;
+
+  /// The local user's username, so a finished chip can read "You win!".
+  final String? me;
+
+  /// Called after the chip opens its board, so a just-finished result chip can
+  /// leave the live bar once the user has seen it. Null for a live game.
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -351,6 +381,9 @@ class _GameChip extends StatelessWidget {
         ? ' · ${gameSecondsLeft(view)}s'
         : '';
     final text = Theme.of(context).textTheme;
+    final label = view.finished
+        ? (gameOutcomeFirstPerson(view, me) ?? gameChipStatus(view))
+        : '${gameChipStatus(view)}$clock';
     return ActionChip(
       key: Key('game-chip-${gameHex(gameId)}'),
       visualDensity: VisualDensity.compact,
@@ -358,14 +391,17 @@ class _GameChip extends StatelessWidget {
       labelPadding: const EdgeInsets.symmetric(horizontal: 2),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       avatar: Icon(
-        Icons.grid_4x4,
+        view.finished ? Icons.emoji_events : Icons.grid_4x4,
         size: 15,
         color: yourTurn ? scheme.onPrimary : scheme.primary,
       ),
       backgroundColor: yourTurn ? scheme.primary : null,
       labelStyle: text.labelMedium?.copyWith(color: yourTurn ? scheme.onPrimary : null),
-      label: Text('${gameChipStatus(view)}$clock'),
-      onPressed: () => openGameBoard(context, core, chatId, gameId),
+      label: Text(label),
+      onPressed: () {
+        openGameBoard(context, core, chatId, gameId);
+        onDismiss?.call();
+      },
     );
   }
 }
