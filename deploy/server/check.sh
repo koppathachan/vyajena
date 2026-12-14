@@ -31,7 +31,7 @@ readonly MAX_EXPOSURE="1.5"
 # --- run on the server as root (sent with declare -f) ----------------------------
 
 remote_checks() {
-  local max_exposure="$1" tunnel_port="$2" status_display="${3:-}" instances="${4:-}"
+  local max_exposure="$1" tunnel_port="$2" status_display="${3:-}" instances="${4:-}" referee="${5:-}"
   ok() { echo "ok   $1"; }
   fail() { echo "FAIL $1: $2"; }
   warn() { echo "WARN $1: $2"; }
@@ -144,6 +144,28 @@ remote_checks() {
       fail "$iname provisioned" "no /etc/vyajena/$iname/config.toml (run provision.sh)"
     fi
   done
+
+  # The game referee daemon (game-referee design D1): checked only when
+  # REFEREE=yes. It mirrors vyajena.service's sandbox, so it gets the same
+  # server_checks (user, sandbox, loopback-only, StateDirectory, write
+  # containment against the real server's dir), plus its config and keystore
+  # modes. With REFEREE unset this whole block is skipped.
+  if [ "$referee" = yes ]; then
+    server_checks refereed.service refereed /var/lib/refereed /var/lib/vyajena "refereed "
+    local m
+    m="$(mode_of /etc/refereed/refereed.toml)"
+    if [ "$m" = "644 root" ]; then ok "file-mode /etc/refereed/refereed.toml"; else fail "file-mode /etc/refereed/refereed.toml" "is '${m:-missing}', want '644 root'"; fi
+    m="$(mode_of /etc/systemd/system/refereed.service)"
+    if [ "$m" = "644 root" ]; then ok "file-mode /etc/systemd/system/refereed.service"; else fail "file-mode /etc/systemd/system/refereed.service" "is '${m:-missing}', want '644 root'"; fi
+    # The keystore is the referee's identity: it must be 0600 and owned by the
+    # service user (the daemon writes it so, game-referee design D2).
+    if [ -e /var/lib/refereed/referee.keys ]; then
+      m="$(mode_of /var/lib/refereed/referee.keys)"
+      if [ "$m" = "600 refereed" ]; then ok "file-mode /var/lib/refereed/referee.keys"; else fail "file-mode /var/lib/refereed/referee.keys" "is '$m', want '600 refereed'"; fi
+    else
+      warn "refereed keystore" "no /var/lib/refereed/referee.keys yet (first run needs the invite in /etc/refereed/refereed.toml)"
+    fi
+  fi
 
   # Push (push design D5-D7): only the real server runs with --push; the
   # review server only logs pings.
@@ -643,7 +665,7 @@ report="$(
   { printf 'HOME_LAN=%q ROUTER=%q SERVER_ADDRESS=%q SERVER_PORT=%q REVIEW_SERVER_PORT=%q EGRESS_PORT=%q\n' \
       "$HOME_LAN" "$ROUTER" "$SERVER_ADDRESS" "$SERVER_PORT" "$REVIEW_SERVER_PORT" "$EGRESS_PORT"
     declare -f remote_checks newer_kernel status_display_checks
-    printf 'remote_checks %q %q %q %q\n' "$MAX_EXPOSURE" "$TUNNEL_PORT" "${STATUS_DISPLAY:-}" "$server_instances"; } |
+    printf 'remote_checks %q %q %q %q %q\n' "$MAX_EXPOSURE" "$TUNNEL_PORT" "${STATUS_DISPLAY:-}" "$server_instances" "${REFEREE:-}"; } |
     ssh -o BatchMode=yes -o ConnectTimeout=10 "$SERVER" sudo bash -s
   mac_checks
 )"

@@ -139,6 +139,23 @@ same epoch), re-folds each unfinished game from the persisted `game_events` log,
 and reopens its score store so finished results/stats are intact. No snapshotting
 of derived state beyond the score rows; the log remains the source of truth.
 
+### D8 — Deploy topology: a loopback-only, co-located game instance (owner-run)
+The referee's own vyajena instance (`vyajena@game`, reusing `multi-server-instances`
+#149) and the `refereed` daemon are co-located on the host with the chat server.
+Its only clients are co-located — `refereed` and the chat server's federation
+dialer — so the game instance is **loopback-only**: its `public_address` is its own
+loopback, it is never exposed on the relay/GCP, and the chat⇄game federation link
+runs over 127.0.0.1 (`dial = true` on chat, `false` on game, D2). This keeps
+`refereed.service` strictly loopback-sandboxed (mirroring `vyajena.service`), since
+the referee's invite then dials loopback. The daemon's systemd unit, rendered
+config and data dirs are installed ADDITIVELY and gated on `REFEREE=yes`, so a host
+without a referee is untouched. Proven live as real processes (tasks 9.1–9.5), not
+only by the in-process e2e. The one rough edge is that stock `provision.sh` defaults
+`public_address` to the relay; a `--loopback-only` flag that bakes in the loopback
+address is a small follow-up, documented in `deploy/network.conf.example`.
+Alternative rejected: routing `refereed`→game and chat⇄game over the relay —
+needless public exposure of a co-located instance plus GCP wiring, for no gain.
+
 ## Changed flows
 
 ```mermaid
@@ -183,7 +200,7 @@ sequenceDiagram
 
 Additive. New `games-engine` and `referee` crates; `client/src/games/engine`
 re-exports the crate (no call-site churn). No schema change to existing tables
-(only the referee's own new store). Nothing deploys to the Pi. The
+(only the referee's own new store). Nothing deploys to the production host. The
 transport-agnostic parts need no proto or server change. The chosen transport is
 2b (D1), whose federation path (`multi-server-instances` + `server-federation`) is
 built by other sessions; the referee's own-instance + connection work waits on it.
@@ -201,7 +218,10 @@ chat are unaffected.
   the client sees `GroupKind::Game`. No server/DB/federation change.
 - Snapshot-size ceiling (exploration G3) — not needed for v1 (dots board is tiny);
   revisit when the generic envelope lands.
-- Referee own-instance deployment (provisioning the game server + the federation
-  link + a systemd unit) reuses `multi-server-instances` `provision.sh` and the
-  `[[federation_link]]` config; those host/box steps are owner-run (the Pi is
-  off-limits to automated sessions) and are not part of this change's code.
+- Referee own-instance deployment: RESOLVED (D8, tasks 9.1–9.5). The game instance
+  reuses `multi-server-instances` `provision.sh` and the `[[federation_link]]`
+  config, loopback-only and co-located; the `refereed` daemon ships as an additive,
+  `REFEREE`-gated systemd unit + rendered config + data dirs in `deploy/server/`.
+  The host/box steps stay owner-run (the production host is off-limits to automated sessions);
+  proven live against local instances. A `--loopback-only` provision flag is a
+  noted follow-up.

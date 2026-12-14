@@ -148,5 +148,12 @@ case "${1:-}" in
     render "$HERE/../server/$2" ADDRESS "$SERVER_ADDRESS" HOME_LAN "$HOME_LAN" ROUTER "$ROUTER" \
       EGRESS_PORT "$EGRESS_PORT"
     ;;
-  *) die "usage: render.sh relay-server | server-tunnel | server-config | server-review-config | instance-config <name> | server-tunnel-unit | server-file <template>" ;;
+  refereed-config)
+    # The game referee daemon's config (game-referee design D1/D2). It has fixed
+    # paths and no secrets or network settings — the first-run invite is pasted
+    # by the owner, never rendered — so this is a straight pass-through with the
+    # unfilled-placeholder check (render dies on any stray @X@).
+    render "$HERE/../server/refereed.toml"
+    ;;
+  *) die "usage: render.sh relay-server | server-tunnel | server-config | server-review-config | instance-config <name> | server-tunnel-unit | server-file <template> | refereed-config" ;;
 esac
