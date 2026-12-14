@@ -2219,7 +2219,6 @@ impl Engine {
                 verify::check_welcome(
                     staged.members(),
                     staged.group_context().extensions(),
-                    &self.server,
                     &|user| pinned.get(user).cloned(),
                 )
                 .map(|()| None)

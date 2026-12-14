@@ -75,16 +75,12 @@ async fn the_home_admin_adds_a_peer_user_over_the_link_and_pins_its_identity() {
 // spec: server-federation/a-forwarder-relays-its-own-users-traffic-to-the-home
 // spec: server-federation/cross-server-identity-vouching-with-tofu
 //
-// KNOWN GAP (ignored, like 6.3). The symmetric identity relay (A) + its exposure
-// gate are in place and verified: bob@game's server fetches + TOFU-pins akhil@chat
-// over the link, and the Welcome is forwarded and delivered to bob as a Welcome.
-// bob's client DOES process it — and refuses it with "the server is not an external
-// sender": a shared group's MLS external sender is the HOME server's key (chat),
-// but a @peer member verifies the external sender against its OWN server's key
-// (game), so bob rejects the group. Completing the join needs a cross-server
-// server-trust decision (how a @peer member trusts the home server's external-sender
-// key) — surfaced to the owner. The remaining 6.1 scenarios depend on this.
-#[ignore = "A done; cross-server JOIN blocked on how a @peer member trusts the home server's external sender — owner decision"]
+// The full cross-server JOIN end to end: the symmetric identity relay (A) + its
+// exposure gate let bob@game's server fetch + TOFU-pin akhil@chat over the link,
+// the home forwards the Welcome, and bob's client accepts it — the home server
+// (chat) is the group's authenticated external sender, which bob now trusts
+// through the pinned admin instead of requiring its own server (owner decision
+// 2026-12-14; see check_welcome).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_peer_user_joins_a_shared_group_over_the_link() {
     let (home, peer) = TestServer::start_federated_pair().await;

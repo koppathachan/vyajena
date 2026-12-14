@@ -527,7 +527,7 @@ fn a_dm_welcome_names_its_two_users_and_nobody_else_joins_it() {
     assert!(matches!(refused, Err(LeafProblem::Context(_))));
     // And a main-group check refuses a DM's context (no admin extension).
     assert!(matches!(
-        verify::check_welcome(group.members(), group.extensions(), &server, &pinned),
+        verify::check_welcome(group.members(), group.extensions(), &pinned),
         Err(LeafProblem::Context(_))
     ));
 }

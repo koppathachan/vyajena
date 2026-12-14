@@ -438,19 +438,26 @@ pub fn check_dm_welcome(
     Ok(peer)
 }
 
-/// Checks a Welcome's group before joining it: every member's leaf, the admin
-/// extension, and the server as external sender.
+/// Checks a Welcome's group before joining it: every member's leaf and the admin
+/// extension.
+///
+/// It does NOT require the external sender to be this device's own server. A
+/// shared group is ordered by its home server, so a `@peer` member's device
+/// verifies against its own server's key and would never match the home server's
+/// external sender. The external sender lives in the group's authenticated
+/// context, which only an admin can set or change (`check_commit_authority`:
+/// a `GroupContextExtensions` proposal is admin-only), and every member leaf —
+/// including the admin's — is verified against its pinned identity below. So the
+/// external sender is trusted transitively through the pinned admin (owner
+/// decision 2026-12-14: trust the admin-authored external sender over binding it
+/// to this device's own server).
 pub fn check_welcome(
     members: impl Iterator<Item = openmls::prelude::Member>,
     context_extensions: &openmls::prelude::Extensions<openmls::prelude::GroupContext>,
-    server: &openmls::prelude::ExternalSender,
     pinned: &dyn Fn(&UserId) -> Option<Vec<u8>>,
 ) -> Result<(), LeafProblem> {
     if super::group::admin_user_id(context_extensions).is_none() {
         return Err(LeafProblem::Context("no admin extension"));
-    }
-    if super::group::pi_sender_index(context_extensions, server).is_none() {
-        return Err(LeafProblem::Context("the server is not an external sender"));
     }
     for member in members {
         LeafClaim::read(&member.credential, member.signature_key.as_slice())?.verify(pinned)?;
