@@ -567,9 +567,11 @@ class MessageTile extends StatelessWidget {
     // quotes, labels and media controls read on yellow, purple or card.
     final theme = Theme.of(context);
     final arcade = context.arcade;
-    final onBubble = message.ownUser
-        ? arcade.onBubbleMine
-        : arcade.onBubbleTheirs;
+    // A game renders as a neutral (received) bubble for everyone, so its text and
+    // accent must use the received colours too — keying these off ownUser would
+    // paint own-message text over the wrong fill and wash the card out.
+    final bubbleOwn = message.ownUser && message.body is! ChatBody_Game;
+    final onBubble = bubbleOwn ? arcade.onBubbleMine : arcade.onBubbleTheirs;
     final scheme = theme.colorScheme;
     return Theme(
       data: theme.copyWith(
@@ -581,7 +583,7 @@ class MessageTile extends StatelessWidget {
         colorScheme: scheme.copyWith(
           onSurface: onBubble,
           onSurfaceVariant: onBubble.withValues(alpha: 0.8),
-          primary: message.ownUser ? onBubble : scheme.primary,
+          primary: bubbleOwn ? onBubble : scheme.primary,
           surfaceContainerHighest: onBubble.withValues(alpha: 0.12),
         ),
       ),
@@ -601,6 +603,11 @@ class MessageTile extends StatelessWidget {
         ? (sentMs != null || status != null)
         : (status != null && status is! SendState_Accepted);
     final displayBody = message.body;
+    // A game is a shared board, not one side's message, so it renders neutrally
+    // for everyone — the received colour and side, never the sender's own — with
+    // the starter named above it as the only authorship cue (la-pipopipette).
+    final isGame = displayBody is ChatBody_Game;
+    final bubbleOwn = own && !isGame;
     // A transparent image — a sticker — with no caption and no reply is drawn
     // without an opaque bubble fill, so its transparency reads against the
     // chat (photo-sticker: Sticker is an image; app-ui: Create a sticker). A
@@ -639,13 +646,13 @@ class MessageTile extends StatelessWidget {
     // Everything here sizes to its content: a widget that fills the width
     // it is given (an Align, say) would stretch the bubble across the
     // screen (design D1).
-    final content = own
+    final content = bubbleOwn
         ? body
         : Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (showSender && firstInRun) ...[
+              if ((isGame || showSender) && firstInRun) ...[
                 Text(
                   sender,
                   style: text.labelMedium?.copyWith(color: scheme.primary),
@@ -666,7 +673,7 @@ class MessageTile extends StatelessWidget {
     final bottom = lastInRun ? 2.0 + shadow : 1.0;
     const turn = 0.0;
     final bubble = Align(
-      alignment: own ? Alignment.centerRight : Alignment.centerLeft,
+      alignment: bubbleOwn ? Alignment.centerRight : Alignment.centerLeft,
       child: _turned(
         turn,
         ConstrainedBox(
@@ -674,7 +681,7 @@ class MessageTile extends StatelessWidget {
           child: Card(
             color: sticker
                 ? Colors.transparent
-                : own
+                : bubbleOwn
                 ? arcade.bubbleMine
                 : arcade.bubbleTheirs,
             elevation: 0,
@@ -690,9 +697,9 @@ class MessageTile extends StatelessWidget {
                     rough: arcade.rough,
                   ),
             margin: EdgeInsets.fromLTRB(
-              own ? 12 : side,
+              bubbleOwn ? 12 : side,
               top,
-              own ? side : 12,
+              bubbleOwn ? side : 12,
               bottom,
             ),
             child: Padding(
