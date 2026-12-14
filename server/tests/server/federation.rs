@@ -754,8 +754,8 @@ async fn the_forwarder_queues_a_forward_from_home_once_and_drops_a_replay() {
         .check("queue len before");
 
     // First receipt queues it; a replay of the same home server_seq is dropped.
-    server::federation::forward::on_forward_from_home(&w.server.state, frame.clone()).await;
-    server::federation::forward::on_forward_from_home(&w.server.state, frame).await;
+    server::federation::forward::on_forward_from_home(&w.server.state, "chat", frame.clone()).await;
+    server::federation::forward::on_forward_from_home(&w.server.state, "chat", frame).await;
 
     let (after, mark) = w
         .server
@@ -774,6 +774,64 @@ async fn the_forwarder_queues_a_forward_from_home_once_and_drops_a_replay() {
         .check("queue len after");
     assert_eq!(after, before + 1, "the forward is queued exactly once");
     assert_eq!(mark, Some(home_seq), "the delivery cursor advanced");
+}
+
+// spec: server-federation/compromise-of-a-peer-stays-contained
+#[tokio::test]
+async fn a_forward_from_home_naming_another_server_as_home_is_dropped() {
+    // A home only forwards over its own link, so a ForwardFromHome whose
+    // home_server_id is not the authenticated link peer is a peer attributing the
+    // group to a third server — and via record_home it could redirect where this
+    // forwarder relays its own users' sends. The frame is dropped: nothing
+    // queued, no delivery cursor, no group home recorded.
+    let mut w = world().await;
+    let device = w.admin.device_id;
+    let ordered = server::pb::Envelope {
+        msg_id: vec![5u8; 16],
+        group_id: FED_NAMED.to_vec(),
+        epoch: 0,
+        kind: server::pb::envelope::Kind::Application as i32,
+        ciphertext: w.admin.message(b"from a forged home"),
+        server_seq: 11,
+        ..Default::default()
+    };
+    // The frame claims "chat" as the home, but it arrives over the link whose
+    // authenticated peer is "game".
+    let frame = server::pb::ForwardFromHome {
+        home_server_id: "chat".to_owned(),
+        group_id: FED_NAMED.to_vec(),
+        envelope: Some(ordered),
+        recipients: vec![server::pb::DeviceRef {
+            user_id: Some(server::pb::UserId {
+                username: w.admin.username.clone(),
+                server_id: "chat".to_owned(),
+            }),
+            device_id: device.to_vec(),
+        }],
+    };
+    server::federation::forward::on_forward_from_home(&w.server.state, "game", frame).await;
+
+    let (queued, mark, home) = w
+        .server
+        .state
+        .store
+        .call(move |conn| {
+            let n: i64 = conn.query_row(
+                "SELECT count(*) FROM deliveries d \
+                 JOIN envelopes e ON e.server_seq = d.server_seq \
+                 WHERE d.device_id = ?1 AND e.kind = ?2",
+                (device.as_slice(), pb::envelope::Kind::Application as i32),
+                |row| row.get(0),
+            )?;
+            let mark = server::federation::cursors::delivered_through(conn, "chat", FED_NAMED)?;
+            let home = server::federation::homes::home_of(conn, FED_NAMED)?;
+            Ok((n, mark, home))
+        })
+        .await
+        .check("state after the dropped frame");
+    assert_eq!(queued, 0, "nothing is queued for the forged home");
+    assert_eq!(mark, None, "no delivery cursor advanced");
+    assert_eq!(home, None, "no group home recorded");
 }
 
 // spec: server-federation/one-home-server-owns-each-shared-group-f1
@@ -950,7 +1008,7 @@ async fn a_forwarded_welcome_is_delivered_as_a_welcome_to_the_added_device() {
         envelope: Some(envelope),
         recipients: vec![recipient],
     };
-    server::federation::forward::on_forward_from_home(&w.server.state, frame).await;
+    server::federation::forward::on_forward_from_home(&w.server.state, "chat", frame).await;
 
     let welcome: i64 = w
         .server
@@ -1169,7 +1227,7 @@ async fn the_forwarder_attributes_a_home_senders_forwarded_message() {
             device_id: w.admin.device_id.to_vec(),
         }],
     };
-    server::federation::forward::on_forward_from_home(&w.server.state, frame).await;
+    server::federation::forward::on_forward_from_home(&w.server.state, "home1", frame).await;
 
     let delivered = loop {
         if let pb::server_frame::Frame::Envelope(e) = w.admin_stream.next().await

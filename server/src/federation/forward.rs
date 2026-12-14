@@ -211,10 +211,25 @@ pub fn dispatch_to_home(state: &State, home_server_id: &str, frame: pb::ForwardT
 
 /// Handles an inbound `ForwardFromHome` on the forwarder: runs
 /// [`receive_from_home`] in a transaction, then wakes the queued devices.
-pub async fn on_forward_from_home(state: &State, frame: pb::ForwardFromHome) {
+///
+/// `peer_server_id` is the authenticated server on the other end of this link.
+/// A home only ever forwards over its own link, so the frame's claimed
+/// `home_server_id` must be that peer; a frame that names any other home is a
+/// compromised or buggy peer trying to attribute the group to a third server
+/// (and, via [`receive_from_home`]'s `record_home`, redirect where this
+/// forwarder relays its own users' sends). It is dropped.
+pub async fn on_forward_from_home(state: &State, peer_server_id: &str, frame: pb::ForwardFromHome) {
     let Some(envelope) = frame.envelope else {
         return;
     };
+    if frame.home_server_id != peer_server_id {
+        tracing::warn!(
+            peer_server_id = %peer_server_id,
+            claimed_home = %frame.home_server_id,
+            "forward-from-home: a peer named a home that is not itself; dropped"
+        );
+        return;
+    }
     let now = state.clock.now();
     let group_id = frame.group_id;
     let home_server_id = frame.home_server_id;

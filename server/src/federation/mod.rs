@@ -230,7 +230,7 @@ async fn run_accept_link(
 async fn handle_link_frame(state: &State, peer_server_id: &str, frame: pb::LinkFrame) {
     match frame.frame {
         Some(pb::link_frame::Frame::ForwardFromHome(forward)) => {
-            forward::on_forward_from_home(state, forward).await;
+            forward::on_forward_from_home(state, peer_server_id, forward).await;
         }
         Some(pb::link_frame::Frame::ForwardToHome(forward)) => {
             forward::on_forward_to_home(state, peer_server_id.to_owned(), forward).await;
