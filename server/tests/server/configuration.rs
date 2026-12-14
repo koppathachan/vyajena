@@ -511,7 +511,9 @@ fn a_bad_federation_link_names_its_field() {
     let cases = [
         (
             // peer_server_id is required (H1, fail-closed).
-            format!("peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{valid_pin}\""),
+            format!(
+                "peer_relay_address = \"peer.example:443\"\npeer_tls_spki_sha256 = \"{valid_pin}\""
+            ),
             "federation_link.peer_server_id",
         ),
         (

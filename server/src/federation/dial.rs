@@ -104,12 +104,14 @@ async fn dial_forever(link: &FederationLink, state: State) {
             }
         };
         match dial_and_run(
-            &link.peer_relay_address,
-            link.peer_tls_spki_sha256,
+            DialPeer {
+                relay_address: &link.peer_relay_address,
+                tls_spki_sha256: link.peer_tls_spki_sha256,
+                server_id: &link.peer_server_id,
+            },
             cert,
             key,
             &local_server_id,
-            &link.peer_server_id,
             None,
             Some(state.clone()),
         )
@@ -129,22 +131,35 @@ async fn dial_forever(link: &FederationLink, state: State) {
     }
 }
 
-/// Dials `peer_relay_address` over mutual TLS (presenting `cert`/`key`, pinning the
-/// peer to `peer_pin`), opens the `Link` stream, exchanges `LinkHello`s and
-/// negotiates the protocol version, then keeps the link alive with heartbeats
-/// until it closes. On a successful handshake the negotiated version is sent on
+/// The peer a dialer connects to: where to reach it, the TLS key it must present
+/// (the pin), and the `server_id` bound to that key — the hello must claim exactly
+/// it (H1).
+pub struct DialPeer<'a> {
+    pub relay_address: &'a str,
+    pub tls_spki_sha256: [u8; 32],
+    pub server_id: &'a str,
+}
+
+/// Dials `peer.relay_address` over mutual TLS (presenting `cert`/`key`, pinning the
+/// peer to `peer.tls_spki_sha256`), opens the `Link` stream, exchanges `LinkHello`s
+/// and negotiates the protocol version (refusing a peer whose hello does not claim
+/// `peer.server_id`, H1), then keeps the link alive with heartbeats until it
+/// closes. On a successful handshake the negotiated version is sent on
 /// `on_established` if present (tests await it); the production supervisor passes
 /// `None`.
 pub async fn dial_and_run(
-    peer_relay_address: &str,
-    peer_pin: [u8; 32],
+    peer: DialPeer<'_>,
     cert: CertificateDer<'static>,
     key: PrivateKeyDer<'static>,
     local_server_id: &str,
-    expected_peer_server_id: &str,
     on_established: Option<oneshot::Sender<u32>>,
     state: Option<State>,
 ) -> Result<(), DialError> {
+    let DialPeer {
+        relay_address: peer_relay_address,
+        tls_spki_sha256: peer_pin,
+        server_id: expected_peer_server_id,
+    } = peer;
     let config = client_config(cert, key, peer_pin)?;
     let channel = connect(peer_relay_address, config).await?;
     let mut client = FederationClient::new(channel);

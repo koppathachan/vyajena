@@ -101,7 +101,8 @@ fn the_link_runs_at_the_highest_common_version() {
         .iter()
         .max()
         .expect("a supported version");
-    let v = negotiate_link("chat", "game", "game", &SUPPORTED_PROTOCOL_VERSIONS).expect("a common version");
+    let v = negotiate_link("chat", "game", "game", &SUPPORTED_PROTOCOL_VERSIONS)
+        .expect("a common version");
     assert_eq!(v, top);
 }
 
@@ -115,8 +116,8 @@ fn no_common_version_refuses_the_link() {
 // spec: server-federation/cross-server-identity-vouching-with-tofu
 #[test]
 fn a_link_whose_peer_reports_our_own_server_id_is_refused() {
-    let err =
-        negotiate_link("chat", "chat", "chat", &SUPPORTED_PROTOCOL_VERSIONS).expect_err("server_id clash");
+    let err = negotiate_link("chat", "chat", "chat", &SUPPORTED_PROTOCOL_VERSIONS)
+        .expect_err("server_id clash");
     assert_eq!(err, LinkError::ServerIdClash("chat".to_owned()));
 }
 

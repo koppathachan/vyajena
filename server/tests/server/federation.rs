@@ -252,7 +252,19 @@ async fn the_server_dials_a_pinned_peer_and_negotiates() {
     let key = dialer.key.clone_key();
     let pin = acceptor.pin;
     let handle = tokio::spawn(async move {
-        server::federation::dial::dial_and_run(&addr, pin, cert, key, "game", "chat", Some(tx), None).await
+        server::federation::dial::dial_and_run(
+            server::federation::dial::DialPeer {
+                relay_address: &addr,
+                tls_spki_sha256: pin,
+                server_id: "chat",
+            },
+            cert,
+            key,
+            "game",
+            Some(tx),
+            None,
+        )
+        .await
     });
 
     let version = tokio::time::timeout(Duration::from_secs(5), rx)
@@ -281,8 +293,19 @@ async fn the_server_refuses_to_dial_a_peer_with_the_wrong_pin() {
     let key = dialer.key.clone_key();
     let wrong_pin = [0xFFu8; 32];
     let handle = tokio::spawn(async move {
-        server::federation::dial::dial_and_run(&addr, wrong_pin, cert, key, "game", "chat", Some(tx), None)
-            .await
+        server::federation::dial::dial_and_run(
+            server::federation::dial::DialPeer {
+                relay_address: &addr,
+                tls_spki_sha256: wrong_pin,
+                server_id: "chat",
+            },
+            cert,
+            key,
+            "game",
+            Some(tx),
+            None,
+        )
+        .await
     });
 
     // The handshake never completes, so the established signal never fires.
@@ -506,8 +529,14 @@ async fn member_leave_drops_a_departed_peers_outbox() {
         .await
         .check("outbox before and after the leave");
 
-    assert_eq!(before_leave, 1, "the forward is queued while the member is present");
-    assert_eq!(after_leave, 0, "the departed peer's outbox rows are dropped");
+    assert_eq!(
+        before_leave, 1,
+        "the forward is queued while the member is present"
+    );
+    assert_eq!(
+        after_leave, 0,
+        "the departed peer's outbox rows are dropped"
+    );
 }
 
 /// Rows in the home->peer outbox for `(peer, group_id)`.
@@ -1116,8 +1145,7 @@ async fn an_ordered_message_reaches_the_peer_over_the_live_link() {
         let Some(pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame else {
             panic!("expected a ForwardFromHome");
         };
-        if forward.envelope.as_ref().map(|e| e.kind)
-            == Some(pb::envelope::Kind::Application as i32)
+        if forward.envelope.as_ref().map(|e| e.kind) == Some(pb::envelope::Kind::Application as i32)
         {
             break forward;
         }
@@ -1672,7 +1700,13 @@ async fn the_forwarder_relays_a_members_send_to_the_home_over_the_link() {
         .state
         .store
         .call(move |conn| {
-            server::federation::outbox::enqueue_to_home(conn, "chat", FED_NAMED, &msg_id, &link_frame)
+            server::federation::outbox::enqueue_to_home(
+                conn,
+                "chat",
+                FED_NAMED,
+                &msg_id,
+                &link_frame,
+            )
         })
         .await
         .check("enqueue the relay to the home");

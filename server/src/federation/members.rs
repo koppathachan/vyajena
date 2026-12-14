@@ -79,9 +79,8 @@ pub fn replace(
 /// The distinct peer `server_id`s that have at least one `@peer` member recorded
 /// in `group_id`.
 fn peers_of(conn: &Connection, group_id: &[u8]) -> Result<Vec<String>, StoreError> {
-    let mut stmt = conn.prepare(
-        "SELECT DISTINCT server_id FROM federation_members WHERE group_id = ?1",
-    )?;
+    let mut stmt =
+        conn.prepare("SELECT DISTINCT server_id FROM federation_members WHERE group_id = ?1")?;
     let rows = stmt.query_map(params![group_id], |row| row.get::<_, String>(0))?;
     let mut peers = Vec::new();
     for row in rows {

@@ -811,11 +811,8 @@ fn federation_links(table: &toml::Table) -> Result<Vec<ConfiguredLink>, ConfigEr
             });
         }
 
-        let peer_server_id = required_sub_str(
-            sub,
-            "peer_server_id",
-            field::FEDERATION_LINK_PEER_SERVER_ID,
-        )?;
+        let peer_server_id =
+            required_sub_str(sub, "peer_server_id", field::FEDERATION_LINK_PEER_SERVER_ID)?;
 
         let peer_relay_address = required_sub_str(
             sub,
