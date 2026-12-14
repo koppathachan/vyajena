@@ -74,7 +74,7 @@ expect hello
 send hi back
 ```
 
-## Run against a local server (throwaway, never the Pi / never local.toml)
+## Run against a local server (throwaway, never the server / never local.toml)
 
 1. Start a throwaway server in a git-ignored directory with its own config:
 
@@ -100,7 +100,7 @@ cargo run -p server -- --config clients-local/server.toml
    `clients-local/` to start fresh.
 
 Do **not** use `server/local.toml` (that burns the owner's own local bootstrap
-invite) and never point a client at the deployed relay / Pi server.
+invite) and never point a client at the deployed relay / host server.
 
 ## Tests
 

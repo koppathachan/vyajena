@@ -54,13 +54,13 @@ CREATE INDEX key_packages_by_device ON key_packages (device_id, last_resort, id)
 CREATE UNIQUE INDEX key_packages_one_last_resort ON key_packages (device_id)
     WHERE last_resort = 1;
 
--- group-membership: Membership state on the Pi. The MVP Pi holds at most one
+-- group-membership: Membership state on the server. The MVP server holds at most one
 -- group (Group creation), so the single row has id 1.
 CREATE TABLE mls_group (
     id              INTEGER PRIMARY KEY CHECK (id = 1),
     group_id        BLOB NOT NULL UNIQUE,
     epoch           INTEGER NOT NULL,
-    -- Position of the Pi in the group context's external_senders list.
+    -- Position of the server in the group context's external_senders list.
     pi_sender_index INTEGER NOT NULL,
     created_at      INTEGER NOT NULL
 ) STRICT;

@@ -41,7 +41,7 @@ recommended option):
    test relay, a temp dir, a manual clock and a bootstrap invite). For manual
    runs, a throwaway `server --config <toml>` in a git-ignored directory, with its
    first-start bootstrap invite handed to the client. **Never** `server/local.toml`
-   and **never** the real relay/Pi server.
+   and **never** the real relay/host server.
 
 ## What Changes
 

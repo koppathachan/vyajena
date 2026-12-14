@@ -62,7 +62,7 @@ any member; no approval is needed"). So the report rides the existing DM path:
 ```mermaid
 sequenceDiagram
   participant A as Alice (reporter)
-  participant S as Server (relay + Pi)
+  participant S as Server (relay + host)
   participant Ad as Admin (owner)
   A->>A: build report (reported id, reason,<br/>+ msg ref OR quoted text)
   A->>S: send over DM with the admin (MLS ciphertext)

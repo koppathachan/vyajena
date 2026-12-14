@@ -1,11 +1,11 @@
 ## Why
 
-The repository named one particular deployment: a Raspberry Pi at a home address,
+The repository named one particular deployment: a single-board host at a home address,
 its router, MAC and SSH user, and the relay's tunnel, review and loopback ports. The
 software is generic (any Linux host can run the server), and publishing a repo
 that carries the real addresses and ports of a live group is needless exposure.
 The owner asked (2026-11-20) to remove the information about ports and IPs
-everywhere, docs included, and to stop calling the server "the Pi".
+everywhere, docs included, and to stop calling the server by its hardware name.
 
 ## What Changes
 
@@ -20,7 +20,7 @@ everywhere, docs included, and to stop calling the server "the Pi".
 - **New ports, chosen by the owner and kept out of the repo:** the tunnel, review
   and loopback ports change, so the real ones differ from the old public values.
   Applied at the Mumbai cut-over (change `relay-mumbai`).
-- **"The Pi" becomes "the server"** in specs, docs, comments, tests, UI strings and
+- **The hardware name becomes "the server"** in specs, docs, comments, tests, UI strings and
   names: `deploy/pi/` → `deploy/server/`, capabilities `pi-deployment` and
   `pi-runtime` → `server-deployment` and `server-runtime`, test helpers
   (`TestPi` → `TestServer`), the TLS SNI name `vyajena2-pi` → `vyajena2-server`,

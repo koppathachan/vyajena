@@ -1,7 +1,7 @@
 ## Context
 
 The `piscreen` preset is for a 3.5" 320×480 SPI panel (ILI9486, with an
-XPT2046 resistive touch layer) on a Raspberry Pi's GPIO header, on Debian 13
+XPT2046 resistive touch layer) on the host's GPIO header, on Debian 13
 with no desktop. It needs one overlay line in `/boot/firmware/config.txt`:
 
 ```

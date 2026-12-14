@@ -293,7 +293,7 @@ backup time and filesystem housekeeping. This change adds nothing to them.
 ### D9. No plaintext left behind
 
 - Swap that reaches a plain disk is turned off: a swap file, and a file that
-  backs zram's writeback (Raspberry Pi OS sets one up). zram itself, which is
+  backs zram's writeback (the host OS sets one up). zram itself, which is
   compressed memory, stays. Otherwise key material could be written to plain
   storage. On the reference host the file had never been written to and memory
   use was about a tenth of what is installed, so nothing is lost in practice;

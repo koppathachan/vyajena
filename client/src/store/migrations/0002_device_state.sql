@@ -18,7 +18,7 @@ CREATE TABLE account (
     certificate_signature BLOB NOT NULL,
     -- 1 when Devices.GetSelf said this user is the admin.
     is_admin              INTEGER NOT NULL CHECK (is_admin IN (0, 1)),
-    -- ServerInfo.external_sender: the Pi's MLS external sender entry.
+    -- ServerInfo.external_sender: the server's MLS external sender entry.
     pi_sender_key         BLOB NOT NULL,
     pi_sender_credential  BLOB NOT NULL,
     created_at            INTEGER NOT NULL
@@ -35,7 +35,7 @@ CREATE TABLE group_state (
     -- message-delivery: Acknowledgement. The highest server_seq this device has
     -- durably processed; a redelivery at or below it is acked and skipped.
     processed_seq       INTEGER NOT NULL DEFAULT 0,
-    -- Set when this device refused a commit the Pi sequenced (a failed
+    -- Set when this device refused a commit the server sequenced (a failed
     -- certificate, leaf-key or commit-authority check): it cannot follow the
     -- group until it is re-added. Why, for the UI.
     stalled             TEXT

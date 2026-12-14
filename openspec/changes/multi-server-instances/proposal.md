@@ -2,11 +2,11 @@
 
 Today one box runs one logical server (the review server already proves a second,
 fully-isolated instance is possible). The owner wants to run **several independent
-servers on one Pi**, each with its own admin — so a friend can be the sole admin of
+servers on one host**, each with its own admin — so a friend can be the sole admin of
 their own server on the owner's box. This is the Phase-1 packaging step, and the
 prerequisite for testing server-to-server federation (needs two servers to exist).
 
-Scope is **scenario 1 only**: one *trusted host* (the Pi owner) running one independent
+Scope is **scenario 1 only**: one *trusted host* (the host owner) running one independent
 server instance per admin. Mutual distrust between admins is explicitly out of scope —
 a single box is one host trust domain (see Impact).
 

@@ -17,7 +17,7 @@ No proposal, specs, tasks or proto in this change yet — only this document.
   TLS pin).
 
 > **Terminology (owner, 2026-12-06):** "server" is the generic unit, everywhere.
-> "Pi" refers *only* to the owner's own deployment. This is a generic solution to
+> "host" refers *only* to the owner's own deployment. This is a generic solution to
 > be deployed anywhere. What the first draft called a "tenant" is just **a server
 > instance** — one process, one `server_id`, one DB, one key set, one relay.
 
@@ -134,7 +134,7 @@ change for the single-box multi-server case.**
 
 ### Trust boundary — one box, one host trust domain (scenario 1)
 
-Multiple admins on one Pi is **scenario 1: one trusted host (the Pi owner), one
+Multiple admins on one host is **scenario 1: one trusted host (the host owner), one
 independent server instance per admin.** Process-per-server isolates **crash and
 process-level compromise** between servers; it does **not** hide a server from the
 box's root/host. For any co-located server the host can read its DB (metadata —
@@ -415,7 +415,7 @@ here.
 ## 7. Limits — architectural, not infrastructural (DECIDED lens)
 
 Owner (2026-12-06): discuss limits as **code/protocol constants and architecture**,
-not hardware; park the SD→SSD upgrade. Design targets for the owner's **Pi**:
+not hardware; park the SD→SSD upgrade. Design targets for the owner's **host**:
 **250 users, 2000 online devices.**
 
 The architectural walls (independent of disk):
@@ -532,7 +532,7 @@ every device stays joined. Everything is additive.
 
 ## 12. Operator worry-list — standing up a separate server + relay (#3)
 
-A self-host / federation operator checklist (generic; "Pi" = the owner's box only).
+A self-host / federation operator checklist (generic; "host" = the owner's box only).
 
 - **PUSH credentials — the sharp edge (→ §13, OQ-F8):** push (APNs/FCM) is bound to
   the APP BUILD (the publisher), not the server; a non-publisher operator holds its
@@ -785,14 +785,14 @@ the protocol.**
 ```
   2026-12-05  explore started; review server = proof of process-per-server
   2026-12-06  isolation = process per server (crash + compromise isolated)
-  2026-12-06  terminology: "server" generic, "Pi" = owner's box only
+  2026-12-06  terminology: "server" generic, "host" = owner's box only
   2026-12-06  co-admins = YES; two tiers (server-admin, group-admin); Model A
   2026-12-06  groups are member-private even from other admins
   2026-12-06  federation IN scope: F1 home-server; admin-to-admin handshake
   2026-12-06  cross-DM → initiator hosts; shared group → creator's server hosts
   2026-12-06  federation link = bidi, one connection; linker dials
   2026-12-06  host-offline stall accepted; remote push from the user's own server
-  2026-12-06  limits discussed as architecture/code; Pi target 250 users / 2000 devices;
+  2026-12-06  limits discussed as architecture/code; host target 250 users / 2000 devices;
               256 KiB handshake + 1 MiB req ceilings are raisable protocol/ constants
   2026-12-06  captured the operator worry-list (§12); push-across-operators (OQ-F8)
               analysed + PARKED to revisit 2026-12-07
@@ -851,7 +851,7 @@ the protocol.**
               · co-admins: owner-admin seat is PERMANENT (no demote; recovery via
                 admin-recovery/replace-user). Co-admins are additive.
               · push: paid Tier 3 = later layer (ship T1+T2 first); co-located two-
-                instance Pi test uses the host's single push cred-set directly (no wake
+                instance host test uses the host's single push cred-set directly (no wake
                 endpoint needed until a separate operator is involved).
               · white-label: artifact/bundle-id binding check WARNS (does not refuse) on
                 mismatch, so dev/local builds run.
@@ -865,6 +865,6 @@ the protocol.**
 ## 16. Out of scope (still)
 
 - Now captured as 5 OpenSpec changes (all validate `--strict`); no implementation yet.
-- Did not touch running servers, `server/local.toml`, or the Pi.
+- Did not touch running servers, `server/local.toml`, or the host.
 - Cross-server **discovery** (a directory) — federation here is manual/mutual only.
 - Distributed co-ordination of one group across servers (F2) — rejected.

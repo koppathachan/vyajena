@@ -87,7 +87,7 @@ friend can be its sole admin — the prerequisite for `server-federation`.
   generalisation is a real refactor; it SHALL be verified by `shellcheck` and a
   `check.sh` run against a box before the existing instances are touched. Cannot be
   fully validated in this worktree (no host); box testing is required before deploy.
-- [Port-per-instance does not scale to large N] → acceptable: a Pi hosts a handful of
+- [Port-per-instance does not scale to large N] → acceptable: a host runs a handful of
   instances; the relay routes by port. Many-instance demux is out of scope.
 - [A new instance's relay tunnel needs a relay-side port + token] → provisioning drives
   `deploy/relay/` tooling; relay changes remain host-only on the relay box.

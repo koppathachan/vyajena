@@ -1,7 +1,7 @@
 ## Why
 
 Two independent admins should be able to let their users communicate across servers —
-the owner wants to federate their Pi with a friend's server and test server-to-server
+the owner wants to federate their server with a friend's server and test server-to-server
 messaging. In an E2EE/MLS system this means users on different servers sharing an MLS
 group while each server stays the authority for its own users. Depends on
 `multi-server-instances` (needs two servers to exist).
@@ -58,6 +58,6 @@ uniqueness), `message-delivery` (home-server ordering/forwarding), `direct-messa
 - `client/` engine: accept `@peer` identities (TOFU pin), cross-server DM/group join.
 - Trust model is the thorny part; cross-server **co-admins** compose but land in the
   separate `co-admins` change. Push to remote users is handled in
-  `push-across-operators` (for co-located test servers on one Pi, the owner's single
+  `push-across-operators` (for co-located test servers on one host, the owner's single
   push cred-set already covers both — not needed to test federation).
 - Explore basis: `openspec/changes/multi-tenant-server/exploration.md` §5, §6, §14.

@@ -1,4 +1,4 @@
--- qa-fixes D5: devices the Pi's inactivity Removes took out of the group, so
+-- qa-fixes D5: devices the server's inactivity Removes took out of the group, so
 -- that their re-add (the same device id) is marked automatic and the UI shows
 -- no notice for either. A row goes when the device is added again. Times are
 -- milliseconds since the Unix epoch.

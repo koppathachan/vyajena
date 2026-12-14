@@ -87,6 +87,6 @@ changing them would need a client release, not a server config.
 - **Tests:** `server/tests/` — an absent `[limits]` keeps current behaviour; a set
   value takes effect (e.g. a shorter `queue_entry_ttl` drops sooner); a bad value
   is refused naming the field; the startup log lists the effective values.
-- **Docs/ops:** example TOML documents every limit; **applied on restart**; a Pi
+- **Docs/ops:** example TOML documents every limit; **applied on restart**; a host
   redeploy/restart is needed for a change to take effect. No migration, no new
   credentials, no relay change. Pairs with `group-resync`.
