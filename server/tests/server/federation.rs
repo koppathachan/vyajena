@@ -1065,9 +1065,9 @@ async fn the_home_relays_a_key_package_fetch_to_the_owning_peer() {
         let Some(server::pb::link_frame::Frame::KeyPackageRequest(request)) = frame.frame else {
             return;
         };
-        state
-            .federation_key_packages
-            .resolve(server::pb::KeyPackageResponse {
+        state.federation_key_packages.resolve(
+            "game",
+            server::pb::KeyPackageResponse {
                 request_id: request.request_id,
                 not_found: false,
                 identity_public_key: answer_identity,
@@ -1075,7 +1075,8 @@ async fn the_home_relays_a_key_package_fetch_to_the_owning_peer() {
                     certificate: Some(answer_cert),
                     key_package: bob_key_package,
                 }],
-            });
+            },
+        );
     });
 
     let response = w

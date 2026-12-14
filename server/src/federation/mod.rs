@@ -21,6 +21,7 @@ pub mod homes;
 pub mod identities;
 pub mod join;
 pub mod members;
+pub mod pending;
 pub mod registry;
 
 use protocol::server_federation::{LinkError, negotiate_link};
@@ -237,13 +238,19 @@ async fn handle_link_frame(state: &State, peer_server_id: &str, frame: pb::LinkF
             join::on_key_package_request(state, peer_server_id.to_owned(), request).await;
         }
         Some(pb::link_frame::Frame::KeyPackageResponse(response)) => {
-            state.federation_key_packages.resolve(response);
+            // L2: resolve only the waiter whose request was sent to this peer.
+            state
+                .federation_key_packages
+                .resolve(peer_server_id, response);
         }
         Some(pb::link_frame::Frame::IdentityRequest(request)) => {
             identities::on_identity_request(state, peer_server_id.to_owned(), request).await;
         }
         Some(pb::link_frame::Frame::IdentityResponse(response)) => {
-            state.federation_identities.resolve(response);
+            // L2: resolve only the waiter whose request was sent to this peer.
+            state
+                .federation_identities
+                .resolve(peer_server_id, response);
         }
         _ => {}
     }

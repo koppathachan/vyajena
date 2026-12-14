@@ -8,28 +8,23 @@
 //! @peer member's device certificates, and a server serves the pinned key to its
 //! own clients, which pin it independently (the client half, built separately).
 //! The core username-keyed `users`/`devices` model is untouched — a @peer user
-//! never gets a `users` row; its identity lives only here.
-
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+//! never gets a `users` row; its identity lives only here. The in-flight identity
+//! requests reuse the generic [`super::pending`] correlation.
 
 use rusqlite::{Connection, OptionalExtension, params};
-use tokio::sync::oneshot;
 use tonic::Status;
 
+use super::pending::{self, Pending};
 use crate::pb;
 use crate::runtime::State;
 use crate::runtime::clock::unix_millis;
 use crate::store::StoreError;
 use crate::store::records;
 
-/// How long a server waits for a peer's `IdentityResponse` before giving up.
-/// An identity lookup blocks a client's `GetIdentityKeys` (resolving a `@peer`
-/// member to verify its leaves), so a bounded wait that surfaces a clear error
-/// beats blocking on a wedged link. Mirrors the KeyPackage fetch timeout.
-const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
+/// The in-flight identity pulls this server has sent, awaiting the owning peer's
+/// `IdentityResponse` over the link (D5). `server-federation-hardening` S1 made
+/// this an alias of the generic correlation type.
+pub type PendingIdentities = Pending<pb::IdentityResponse>;
 
 /// Whether [`vouch`] pinned a new key, matched the pinned one, or found a
 /// conflicting one.
@@ -89,99 +84,35 @@ pub fn identity(
     .map_err(StoreError::from)
 }
 
-/// server-federation: the in-flight `IdentityRequest`s this server has sent, each
-/// awaiting the owning peer's `IdentityResponse` on the one bidirectional link
-/// (D5). A `request_id` correlates the reply to the waiting `fetch_from_peer` call.
-/// Cloneable and shared, held in [`crate::runtime::State`] like the KeyPackage
-/// registry it mirrors. Kept a separate type from `PendingKeyPackages` so the
-/// proven KeyPackage path stays untouched.
-#[derive(Clone, Default)]
-pub struct PendingIdentities {
-    inner: Arc<PendingInner>,
-}
-
-#[derive(Default)]
-struct PendingInner {
-    next_id: AtomicU64,
-    waiters: Mutex<HashMap<u64, oneshot::Sender<pb::IdentityResponse>>>,
-}
-
-impl PendingIdentities {
-    /// An empty set of in-flight requests.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Reserves a request id and the receiver its response will complete.
-    fn begin(&self) -> (u64, oneshot::Receiver<pb::IdentityResponse>) {
-        let request_id = self
-            .inner
-            .next_id
-            .fetch_add(1, Ordering::Relaxed)
-            .wrapping_add(1);
-        let (tx, rx) = oneshot::channel();
-        if let Ok(mut waiters) = self.inner.waiters.lock() {
-            waiters.insert(request_id, tx);
-        }
-        (request_id, rx)
-    }
-
-    /// Completes the waiter for `response.request_id`, if one is still pending; a
-    /// late or unknown response is dropped.
-    pub fn resolve(&self, response: pb::IdentityResponse) {
-        if let Ok(mut waiters) = self.inner.waiters.lock()
-            && let Some(tx) = waiters.remove(&response.request_id)
-        {
-            let _ = tx.send(response);
-        }
-    }
-
-    /// Drops a waiter whose request failed to send or timed out.
-    fn cancel(&self, request_id: u64) {
-        if let Ok(mut waiters) = self.inner.waiters.lock() {
-            waiters.remove(&request_id);
-        }
-    }
-}
-
 /// server-federation: Cross-server identity vouching with TOFU (D5). Pulls
 /// `user_id` (a `@peer` user)'s identity key from the peer that owns it and waits
 /// for the reply, mirroring [`super::join::fetch_from_peer`] but identity-only
 /// (consuming no KeyPackage). No link or an unknown user is `NOT_FOUND`; a link
 /// that drops or never answers in time is unavailable/timeout.
 pub async fn fetch_from_peer(state: &State, user_id: pb::UserId) -> Result<Vec<u8>, Status> {
-    let Some(sender) = state.federation_links.sender(&user_id.server_id) else {
-        return Err(Status::not_found("unknown user"));
-    };
-    let (request_id, rx) = state.federation_identities.begin();
-    let frame = pb::LinkFrame {
-        frame: Some(pb::link_frame::Frame::IdentityRequest(
-            pb::IdentityRequest {
-                request_id,
-                user_id: Some(user_id),
-            },
-        )),
-    };
-    if sender.send(frame).await.is_err() {
-        state.federation_identities.cancel(request_id);
-        return Err(Status::unavailable("the federation link is down"));
-    }
-    match tokio::time::timeout(FETCH_TIMEOUT, rx).await {
-        Ok(Ok(response)) if response.not_found => Err(Status::not_found("unknown user")),
-        Ok(Ok(response)) => Ok(response.identity_public_key),
-        Ok(Err(_)) => Err(Status::unavailable("the federation link closed")),
-        Err(_) => {
-            state.federation_identities.cancel(request_id);
-            Err(Status::deadline_exceeded("the peer did not answer in time"))
-        }
-    }
+    let target = user_id.server_id.clone();
+    let response = pending::fetch_from_peer(
+        state,
+        &state.federation_identities,
+        &target,
+        move |request_id| pb::LinkFrame {
+            frame: Some(pb::link_frame::Frame::IdentityRequest(
+                pb::IdentityRequest {
+                    request_id,
+                    user_id: Some(user_id),
+                },
+            )),
+        },
+    )
+    .await?;
+    Ok(response.identity_public_key)
 }
 
 /// Handles an inbound `IdentityRequest` on the owning peer: looks up one of this
 /// server's own users' identity key and sends an `IdentityResponse` back over the
-/// link. A request for a user this server does not own is answered `not_found`
-/// (D5: a server serves only its own users' identity). Unlike a KeyPackage
-/// request this consumes nothing.
+/// link. A request for a user this server does not own, or one with a missing user
+/// field, is answered `not_found` (D5; L5 answers rather than hanging the waiter).
+/// Unlike a KeyPackage request this consumes nothing.
 pub async fn on_identity_request(
     state: &State,
     requester_server_id: String,
@@ -193,41 +124,41 @@ pub async fn on_identity_request(
         not_found: true,
         ..Default::default()
     };
-    let Some(user_id) = request.user_id else {
-        return;
-    };
-    let response = if user_id.server_id != state.config.server_id {
-        not_found
-    } else {
-        let username = user_id.username;
-        let requester = requester_server_id.clone();
-        let looked_up = state
-            .store
-            .call(move |conn| {
-                // Minimize cross-server exposure (D5/D9): serve the identity only
-                // when the requester already shares a group this server hosts with
-                // the user, never as a general directory. An unshared user is
-                // answered exactly like an unknown one (no existence leak).
-                if !crate::federation::members::shares_hosted_group_with_server(
-                    conn, &username, &requester,
-                )? {
-                    return Ok(None);
+    let response = match request.user_id {
+        Some(user_id) if user_id.server_id == state.config.server_id => {
+            let username = user_id.username;
+            let requester = requester_server_id.clone();
+            let looked_up = state
+                .store
+                .call(move |conn| {
+                    // Minimize cross-server exposure (D5/D9): serve the identity
+                    // only when the requester already shares a group this server
+                    // hosts with the user, never as a general directory. An
+                    // unshared user is answered exactly like an unknown one (no
+                    // existence leak).
+                    if !crate::federation::members::shares_hosted_group_with_server(
+                        conn, &username, &requester,
+                    )? {
+                        return Ok(None);
+                    }
+                    Ok(records::user(conn, &username)?.map(|u| u.identity_public_key))
+                })
+                .await;
+            match looked_up {
+                Ok(Some(identity_public_key)) => pb::IdentityResponse {
+                    request_id,
+                    not_found: false,
+                    identity_public_key,
+                },
+                Ok(None) => not_found,
+                Err(error) => {
+                    tracing::warn!(%error, "identity request: lookup for a peer failed");
+                    return;
                 }
-                Ok(records::user(conn, &username)?.map(|u| u.identity_public_key))
-            })
-            .await;
-        match looked_up {
-            Ok(Some(identity_public_key)) => pb::IdentityResponse {
-                request_id,
-                not_found: false,
-                identity_public_key,
-            },
-            Ok(None) => not_found,
-            Err(error) => {
-                tracing::warn!(%error, "identity request: lookup for a peer failed");
-                return;
             }
         }
+        // No user id, or a user this server does not own: not_found (D5, L5).
+        _ => not_found,
     };
     if let Some(sender) = state.federation_links.sender(&requester_server_id) {
         let frame = pb::LinkFrame {
