@@ -224,7 +224,8 @@ pub async fn on_forward_from_home(state: &State, frame: pb::ForwardFromHome) {
         .store
         .call(move |conn| {
             let tx = conn.transaction()?;
-            let received = receive_from_home(&tx, &home_server_id, &gid, &envelope, &recipients, now)?;
+            let received =
+                receive_from_home(&tx, &home_server_id, &gid, &envelope, &recipients, now)?;
             tx.commit()?;
             Ok(received)
         })
@@ -256,10 +257,12 @@ fn send_result(echo: &OwnEcho) -> pb::ServerFrame {
     pb::ServerFrame {
         frame: Some(pb::server_frame::Frame::SendResult(pb::SendResult {
             msg_id: echo.msg_id.clone(),
-            result: Some(pb::send_result::Result::Accepted(pb::send_result::Accepted {
-                server_seq: echo.server_seq,
-                accepted_at: Some(crate::runtime::clock::to_timestamp(echo.accepted_at)),
-            })),
+            result: Some(pb::send_result::Result::Accepted(
+                pb::send_result::Accepted {
+                    server_seq: echo.server_seq,
+                    accepted_at: Some(crate::runtime::clock::to_timestamp(echo.accepted_at)),
+                },
+            )),
         })),
     }
 }

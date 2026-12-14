@@ -404,13 +404,20 @@ pub fn welcome_key_lookup(problem: &LeafProblem) -> Option<UserId> {
 
 /// Checks a DM Welcome's group before joining it (direct-messages: DM
 /// members): no admin extension, the DM extension names `own_user` and one
-/// other user, the server is an external sender, and every member's leaf belongs
-/// to one of the two and verifies. Returns the other user.
+/// other user, and every member's leaf belongs to one of the two and verifies.
+/// Returns the other user.
+///
+/// Like [`check_welcome`], it does NOT require the external sender to be this
+/// device's own server: a cross-server DM is ordered by its home (the
+/// initiator's server), so the `@peer` side verifies against the home's
+/// external sender, never its own. The DM extension and the two verified
+/// leaves bind the group to exactly the two users, so the home identity need
+/// not match this device's server (server-federation, 2026-12-14 owner
+/// decision).
 pub fn check_dm_welcome(
     members: impl Iterator<Item = openmls::prelude::Member>,
     context_extensions: &openmls::prelude::Extensions<openmls::prelude::GroupContext>,
     own_user: &UserId,
-    server: &openmls::prelude::ExternalSender,
     pinned: &dyn Fn(&UserId) -> Option<Vec<u8>>,
 ) -> Result<UserId, LeafProblem> {
     if super::group::admin_user_id(context_extensions).is_some() {
@@ -425,9 +432,6 @@ pub fn check_dm_welcome(
         _ => return Err(LeafProblem::Context("a DM that does not name this user")),
     };
     let peer = UserId::parse(&peer).ok_or(LeafProblem::Context("a DM peer without a server id"))?;
-    if super::group::pi_sender_index(context_extensions, server).is_none() {
-        return Err(LeafProblem::Context("the server is not an external sender"));
-    }
     for member in members {
         let claim = LeafClaim::read(&member.credential, member.signature_key.as_slice())?;
         if *claim.user() != peer && claim.user() != own_user {

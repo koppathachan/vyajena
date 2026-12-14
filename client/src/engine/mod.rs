@@ -2211,7 +2211,6 @@ impl Engine {
                     staged.members(),
                     staged.group_context().extensions(),
                     &self.user(),
-                    &self.server,
                     &|user| pinned.get(user).cloned(),
                 )
                 .map(Some)

@@ -503,7 +503,7 @@ fn dm_of_alice_and_bob() -> (BTreeMap<UserId, Vec<u8>>, Member, ExternalSender) 
 // spec: direct-messages/dm-members
 #[test]
 fn a_dm_welcome_names_its_two_users_and_nobody_else_joins_it() {
-    let (users, alice, server) = dm_of_alice_and_bob();
+    let (users, alice, _server) = dm_of_alice_and_bob();
     let group = alice.group.as_ref().check("group");
     let pinned = |user: &UserId| users.get(user).cloned();
     // Bob's core finds itself in it, with Alice as the peer.
@@ -511,7 +511,6 @@ fn a_dm_welcome_names_its_two_users_and_nobody_else_joins_it() {
         group.members(),
         group.extensions(),
         &UserId::new("bob", SERVER),
-        &server,
         &pinned,
     )
     .check("Bob checks the DM");
@@ -521,7 +520,6 @@ fn a_dm_welcome_names_its_two_users_and_nobody_else_joins_it() {
         group.members(),
         group.extensions(),
         &UserId::new("carol", SERVER),
-        &server,
         &pinned,
     );
     assert!(matches!(refused, Err(LeafProblem::Context(_))));

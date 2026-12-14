@@ -160,6 +160,81 @@ async fn a_peer_members_message_crosses_the_link_both_ways() {
     wait_text(&mut bob, "hi from akhil@chat").await;
 }
 
+// spec: server-federation/a-forwarder-relays-its-own-users-traffic-to-the-home
+// spec: direct-messages/dm-members
+//
+// A cross-server DM both ways: akhil@chat opens a DM with bob@game. The home is
+// the initiator's server (chat, D3); it drives the cross-server JOIN to fetch
+// and vouch bob's key package and forwards the DM Welcome to the peer, which
+// delivers it to bob. His client joins the DM, verifying its leaves against the
+// home's external sender rather than his own server (owner decision 2026-12-14;
+// see check_dm_welcome). Messages then cross the link both ways via the same
+// home-ordered forward path as a named group.
+//
+// IGNORED (gap): the client-side DM-welcome check now admits a cross-server DM
+// (check_dm_welcome), but the server still refuses one at creation —
+// `dms::create` returns `not_found` for a peer whose `server_id` is not this
+// server's (server/src/dms/mod.rs). Opening a cross-server DM needs the home to
+// resolve+vouch the peer's key package over the link, add its @peer leaf,
+// forward the DM Welcome and record the federation member — the same JOIN
+// machinery named groups use, applied to the DM-open path. Pending the owner's
+// go-ahead on that server-side scope (D3 homes a DM at its initiator's server).
+#[ignore = "cross-server DM creation gate not yet lifted on the server (see doc)"]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cross_server_dm_carries_messages_both_ways() {
+    let (home, peer) = TestServer::start_federated_pair().await;
+    let peer_admin = device::admin_with_group_on(&peer, "game").await;
+    let mut bob = device::member_of_group_on(&peer_admin, "bob", "game").await;
+    let bob_user = UserId::new("bob", "game");
+
+    let mut akhil = device::admin_with_group(&home).await;
+    let dm = akhil
+        .client
+        .open_dm(&bob_user)
+        .await
+        .check("open a DM with bob@game");
+
+    let bob_dm = wait_dm(&bob).await;
+
+    // bob@game (the remote side) sends first; the home orders the forwarded send
+    // and akhil@chat receives it.
+    let from_bob = bob
+        .client
+        .send_message_in(bob_dm, "hi akhil", &[], None)
+        .check("bob sends in the DM");
+    wait_accepted(&mut bob, from_bob).await;
+    wait_text(&mut akhil, "hi akhil").await;
+
+    // akhil replies; the home fans it back across the link to bob.
+    let from_akhil = akhil
+        .client
+        .send_message_in(dm, "hi bob", &[], None)
+        .check("akhil replies in the DM");
+    wait_accepted(&mut akhil, from_akhil).await;
+    wait_text(&mut bob, "hi bob").await;
+}
+
+/// Waits until `device` sees a DM and returns its chat id.
+async fn wait_dm(device: &Device) -> ChatId {
+    device
+        .wait_until("the DM", |c| {
+            c.chats().is_ok_and(|chats| {
+                chats
+                    .iter()
+                    .any(|ch| matches!(ch.kind, ChatKind::Dm { .. }))
+            })
+        })
+        .await;
+    device
+        .client
+        .chats()
+        .check("chats")
+        .into_iter()
+        .find(|c| matches!(c.kind, ChatKind::Dm { .. }))
+        .check("the DM")
+        .id
+}
+
 /// Waits until `device` sees a shared named group and returns its chat id.
 async fn wait_shared_group(device: &Device) -> ChatId {
     device
