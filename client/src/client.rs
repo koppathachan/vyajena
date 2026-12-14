@@ -2068,9 +2068,7 @@ impl Client {
                 let outcome = match game.result() {
                     Some(GameResult::Winner(user)) if user == me => GameOverOutcome::Won,
                     Some(GameResult::Winner(_)) => GameOverOutcome::Lost,
-                    Some(GameResult::Tie(users)) if users.contains(&me) => {
-                        GameOverOutcome::Tied
-                    }
+                    Some(GameResult::Tie(users)) if users.contains(&me) => GameOverOutcome::Tied,
                     Some(GameResult::Tie(_)) => GameOverOutcome::Lost,
                     // Cancelled before a move: nothing to report.
                     Some(GameResult::NoContest) | None => continue,
