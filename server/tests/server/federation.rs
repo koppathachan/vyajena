@@ -553,6 +553,66 @@ async fn an_unvouched_peer_member_is_refused() {
     assert!(recorded.is_empty(), "nothing recorded for a refused Add");
 }
 
+// spec: server-federation/compromise-of-a-peer-stays-contained
+//
+// A compromised peer cannot forge one of its own users: having honestly vouched
+// bob@game's identity K on first sight, it cannot later place a leaf for bob whose
+// device certificate is signed by a different key K'. The home verifies every
+// added @peer leaf against the vouched identity (D11), so a forged leaf is a
+// policy violation and records nothing — the blast radius stays contained.
+#[tokio::test]
+async fn a_peer_cannot_forge_a_leaf_for_an_identity_it_vouched() {
+    use crate::support::clients::TestDevice;
+
+    let mut w = world().await;
+    create_fed_named(&mut w).await;
+
+    // The home honestly pinned bob@game's real identity K (first sight, D5).
+    let bob_identity = new_key();
+    let bob_identity_public = bob_identity.verifying_key().to_bytes().to_vec();
+    let now = w.server.clock_now();
+    w.server
+        .state
+        .store
+        .call(move |conn| {
+            server::federation::identities::vouch(conn, "bob", "game", &bob_identity_public, now)
+        })
+        .await
+        .check("vouch bob@game's real identity");
+
+    // A compromised peer presents a device for bob whose certificate is signed by
+    // a different key K' (an attacker's), not the vouched K.
+    let forged_identity = new_key();
+    let mut forged_bob = TestDevice::new_on_server("bob", &forged_identity, "game");
+    let forged_key_package = forged_bob.named_key_package();
+
+    let epoch = w.admin.epoch();
+    let (commit, welcome) = w.admin.add(&[forged_key_package]);
+    let rejected = w
+        .admin_stream
+        .rejected(commit_envelope_in(
+            FED_NAMED,
+            epoch,
+            commit,
+            Some((welcome, &[&forged_bob])),
+        ))
+        .await;
+    assert_eq!(
+        rejected.reason,
+        pb::RejectionReason::PolicyViolation as i32,
+        "a @peer leaf whose certificate does not chain to the vouched identity is refused"
+    );
+
+    let recorded = w
+        .server
+        .state
+        .store
+        .call(move |conn| server::federation::members::of_group(conn, FED_NAMED))
+        .await
+        .check("read remote members");
+    assert!(recorded.is_empty(), "a forged @peer Add records nothing");
+}
+
 /// Vouches bob@game and has the home admin add him to the shared named group;
 /// returns bob's @peer device.
 async fn join_bob_at_game(w: &mut World) -> crate::support::clients::TestDevice {
