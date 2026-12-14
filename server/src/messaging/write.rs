@@ -340,6 +340,16 @@ pub(crate) fn submit(
     // `username@server_id` identity is recorded separately for the delivery read.
     let sender_is_local =
         crate::store::records::device(conn, caller.device_id.as_slice())?.is_some();
+    // server-federation (M1/D16): the sender's own `server_id`, read from the
+    // caller's `username@server_id`. For a local caller this is `ctx.server_id`;
+    // for a `@peer` member whose send the home is ordering (on_forward_to_home) it
+    // is the peer's id, so the ordered envelope the home forwards on to other peers
+    // attributes the true origin, not this home server (migration 0021 invariant).
+    let sender_server_id = caller
+        .user_id
+        .rsplit_once('@')
+        .map(|(_, server_id)| server_id)
+        .unwrap_or(ctx.server_id);
     log::insert_envelope(
         conn,
         &NewEnvelope {
@@ -358,13 +368,12 @@ pub(crate) fn submit(
         },
     )?;
     if !sender_is_local {
-        let server_id = caller.user_id.rsplit('@').next().unwrap_or_default();
         crate::federation::envelope_senders::record(
             conn,
             server_seq,
             &caller.device_id,
             &caller.username,
-            server_id,
+            sender_server_id,
         )?;
     }
     log::dedup_insert(
@@ -510,7 +519,8 @@ pub(crate) fn submit(
     ordered.sender = Some(pb::DeviceRef {
         user_id: Some(pb::UserId {
             username: caller.username.clone(),
-            server_id: ctx.server_id.to_owned(),
+            // M1/D16: the caller's real origin, not this home server.
+            server_id: sender_server_id.to_owned(),
         }),
         device_id: caller.device_id.to_vec(),
     });

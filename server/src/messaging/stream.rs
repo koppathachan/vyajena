@@ -315,30 +315,47 @@ impl Session {
                         // comes back and resolves the send. Only application
                         // messages are relayed for a @peer member; the home
                         // drives its own group's commits.
-                        let group_home = if kind == Kind::Application {
-                            crate::federation::homes::home_of(&tx, &gid)?
-                        } else {
-                            None
-                        };
-                        if kind == Kind::Application
-                            && let Some(home) = group_home
-                        {
-                            // The client leaves `sender` unset (the server knows
-                            // it from the authenticated stream); stamp it so the
-                            // home can attribute the forwarded send to this @peer
-                            // member (D5). Never trust a client-set sender.
-                            envelope.sender = Some(pb::DeviceRef {
-                                user_id: Some(pb::UserId {
-                                    username: caller.username.clone(),
-                                    server_id: server_id.clone(),
-                                }),
-                                device_id: caller.device_id.to_vec(),
-                            });
-                            let frame = crate::federation::forward::to_home_frame(&gid, envelope);
-                            return Ok(SendStep::Forward {
-                                home,
-                                frame: Box::new(frame),
-                            });
+                        if let Some(home) = crate::federation::homes::home_of(&tx, &gid)? {
+                            match kind {
+                                Kind::Application => {
+                                    // The client leaves `sender` unset (the server
+                                    // knows it from the authenticated stream);
+                                    // stamp it so the home can attribute the
+                                    // forwarded send to this @peer member (D5).
+                                    // Never trust a client-set sender.
+                                    envelope.sender = Some(pb::DeviceRef {
+                                        user_id: Some(pb::UserId {
+                                            username: caller.username.clone(),
+                                            server_id: server_id.clone(),
+                                        }),
+                                        device_id: caller.device_id.to_vec(),
+                                    });
+                                    let frame = crate::federation::forward::to_home_frame(
+                                        &gid, envelope,
+                                    );
+                                    return Ok(SendStep::Forward {
+                                        home,
+                                        frame: Box::new(frame),
+                                    });
+                                }
+                                // server-federation (L4/D17): a local member's
+                                // commit or proposal in a peer-homed group has no
+                                // path here — the home drives a shared group's
+                                // commits (D3). Reject it cleanly instead of the
+                                // opaque "unknown group" MALFORMED that `submit`
+                                // would return for a group with no local state.
+                                Kind::Commit | Kind::Proposal => {
+                                    tracing::debug!(
+                                        home_server_id = %home,
+                                        "commit/proposal in a peer-homed group is not ordered here; rejected"
+                                    );
+                                    return Ok(SendStep::Submitted(Box::new(Outcome::Rejected {
+                                        reason: pb::RejectionReason::PolicyViolation,
+                                        current_epoch: 0,
+                                    })));
+                                }
+                                Kind::Welcome | Kind::Unspecified => {}
+                            }
                         }
                         let ctx = Context {
                             server_id: &server_id,
