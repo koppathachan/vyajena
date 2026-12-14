@@ -13,6 +13,7 @@ pub mod auth;
 pub mod blobs;
 pub mod devices;
 pub mod dms;
+pub mod federation;
 pub mod keys;
 pub mod membership;
 pub mod messaging;

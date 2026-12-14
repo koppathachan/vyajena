@@ -39,6 +39,8 @@ mod dm_readd;
 mod dms;
 #[path = "server/durable_storage.rs"]
 mod durable_storage;
+#[path = "server/federation.rs"]
+mod federation;
 #[path = "server/first_start.rs"]
 mod first_start;
 #[path = "server/graceful_stop.rs"]

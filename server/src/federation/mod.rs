@@ -1,0 +1,252 @@
+//! server-federation: the Federation link transport (change `server-federation`).
+//!
+//! The accept side of the server-to-server `Link` stream and the link registry
+//! built from `[[federation_link]]` config. TLS pinning authenticates the peer
+//! (D1): the shared TLS listener offers client auth, so a dialing peer server
+//! presents its self-signed TLS certificate; this service reads the captured SPKI
+//! (`TlsConnectInfo::peer_client_spki_sha256`) and accepts the link only if a
+//! configured `FederationLink` pins it, refusing any unpinned peer. The two sides
+//! then exchange a `LinkHello` and negotiate the highest common protocol version,
+//! refusing the link on no common version or a `server_id` clash (D5, D6).
+//!
+//! The pinned dial-out side (a server dialing a peer's relay) and the F1 home-server
+//! ordering/forwarding over an established link are built separately; this module
+//! establishes and authenticates the link.
+
+pub mod cursors;
+pub mod dial;
+pub mod envelope_senders;
+pub mod forward;
+pub mod homes;
+pub mod identities;
+pub mod join;
+pub mod members;
+pub mod registry;
+
+use protocol::server_federation::{LinkError, negotiate_link};
+use protocol::wire_transport::SUPPORTED_PROTOCOL_VERSIONS;
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::ReceiverStream;
+use tonic::{Request, Response, Status, Streaming};
+
+use crate::pb;
+use crate::pb::federation_server::{Federation, FederationServer};
+use crate::runtime::config::ConfiguredLink;
+use crate::runtime::{State, TlsConnectInfo};
+
+/// Frames buffered towards the peer before the link waits for it.
+const OUTGOING_BUFFER: usize = 64;
+
+/// The configured link, if any, that pins the peer presenting `peer_spki`
+/// (server-federation: Unpinned peer refused). `None` means no link pins it, so
+/// the peer is refused (D1). The accept side pins a peer regardless of whether
+/// this server also dials it (the `dial` flag is only about who opens the link).
+pub fn link_for_peer_spki<'a>(
+    links: &'a [ConfiguredLink],
+    peer_spki: &[u8],
+) -> Option<&'a ConfiguredLink> {
+    links
+        .iter()
+        .find(|configured| configured.link.pins(peer_spki))
+}
+
+/// The gRPC service.
+pub fn service(state: &State) -> FederationServer<FederationService> {
+    FederationServer::new(FederationService {
+        state: state.clone(),
+    })
+}
+
+/// Implements `vyajena.v1.Federation`.
+pub struct FederationService {
+    state: State,
+}
+
+#[tonic::async_trait]
+impl Federation for FederationService {
+    type LinkStream = ReceiverStream<Result<pb::LinkFrame, Status>>;
+
+    async fn link(
+        &self,
+        request: Request<Streaming<pb::LinkFrame>>,
+    ) -> Result<Response<Self::LinkStream>, Status> {
+        // server-federation: Admin-to-admin federation link. TLS pinning, not a
+        // token, authenticates the peer (D1): refuse a peer that presented no client
+        // certificate, or whose certificate no configured FederationLink pins.
+        let peer_spki = request
+            .extensions()
+            .get::<TlsConnectInfo>()
+            .and_then(|info| info.peer_client_spki_sha256)
+            .ok_or_else(|| {
+                Status::permission_denied("federation requires a pinned peer certificate")
+            })?;
+        if link_for_peer_spki(&self.state.config.federation_links, &peer_spki).is_none() {
+            return Err(Status::permission_denied(
+                "unpinned federation peer refused",
+            ));
+        }
+
+        let inbound = request.into_inner();
+        let (out, receiver) = mpsc::channel(OUTGOING_BUFFER);
+        tokio::spawn(run_accept_link(self.state.clone(), inbound, out));
+        Ok(Response::new(ReceiverStream::new(receiver)))
+    }
+}
+
+/// Our opening `LinkHello`.
+fn hello_frame(local_server_id: &str) -> pb::LinkFrame {
+    let top = SUPPORTED_PROTOCOL_VERSIONS
+        .iter()
+        .copied()
+        .max()
+        .unwrap_or(0);
+    pb::LinkFrame {
+        frame: Some(pb::link_frame::Frame::Hello(pb::LinkHello {
+            protocol_version: top,
+            supported_protocol_versions: SUPPORTED_PROTOCOL_VERSIONS.to_vec(),
+            server_id: local_server_id.to_owned(),
+        })),
+    }
+}
+
+/// A heartbeat frame.
+fn heartbeat_frame() -> pb::LinkFrame {
+    pb::LinkFrame {
+        frame: Some(pb::link_frame::Frame::Heartbeat(pb::LinkHeartbeat {})),
+    }
+}
+
+/// Runs one accepted link: send our `LinkHello`, read the peer's, negotiate the
+/// protocol version (server-federation: Link protocol-version negotiation), then
+/// answer heartbeats. A no-common-version or `server_id` clash closes the stream
+/// with `FAILED_PRECONDITION` (D5, D6). Forwarding frames are handled by the F1
+/// ordering layer, built separately; here they are read and ignored so the link
+/// stays alive.
+async fn run_accept_link(
+    state: State,
+    mut inbound: Streaming<pb::LinkFrame>,
+    out: mpsc::Sender<Result<pb::LinkFrame, Status>>,
+) {
+    let local_server_id = state.config.server_id.clone();
+    if out.send(Ok(hello_frame(&local_server_id))).await.is_err() {
+        return;
+    }
+
+    let peer_hello = match inbound.message().await {
+        Ok(Some(pb::LinkFrame {
+            frame: Some(pb::link_frame::Frame::Hello(hello)),
+        })) => hello,
+        Ok(Some(_)) => {
+            let _ = out
+                .send(Err(Status::failed_precondition(
+                    "first federation frame must be a LinkHello",
+                )))
+                .await;
+            return;
+        }
+        Ok(None) => return,
+        Err(error) => {
+            tracing::debug!(%error, "federation link read failed before hello");
+            return;
+        }
+    };
+
+    match negotiate_link(
+        &local_server_id,
+        &peer_hello.server_id,
+        &peer_hello.supported_protocol_versions,
+    ) {
+        Ok(version) => {
+            tracing::info!(
+                peer_server_id = %peer_hello.server_id,
+                link_version = version,
+                "federation link established"
+            );
+        }
+        Err(LinkError::NoCommonVersion) => {
+            let _ = out
+                .send(Err(Status::failed_precondition(format!(
+                    "no common federation protocol version; this server supports {SUPPORTED_PROTOCOL_VERSIONS:?}"
+                ))))
+                .await;
+            return;
+        }
+        Err(LinkError::ServerIdClash(id)) => {
+            let _ = out
+                .send(Err(Status::failed_precondition(format!(
+                    "peer reports this server's own server_id {id:?}; server_id must be globally unique"
+                ))))
+                .await;
+            return;
+        }
+    }
+
+    // The link is up: register an outbound channel so the F1 ordering layer can
+    // push frames to this peer, and relay them onto the gRPC stream.
+    let (link_tx, mut link_rx) = mpsc::channel::<pb::LinkFrame>(OUTGOING_BUFFER);
+    state
+        .federation_links
+        .register(peer_hello.server_id.clone(), link_tx.clone());
+
+    loop {
+        tokio::select! {
+            outgoing = link_rx.recv() => match outgoing {
+                Some(frame) => {
+                    if out.send(Ok(frame)).await.is_err() {
+                        break;
+                    }
+                }
+                None => break,
+            },
+            incoming = inbound.message() => match incoming {
+                Ok(Some(pb::LinkFrame {
+                    frame: Some(pb::link_frame::Frame::Heartbeat(_)),
+                })) => {
+                    if out.send(Ok(heartbeat_frame())).await.is_err() {
+                        break;
+                    }
+                }
+                Ok(Some(frame)) => {
+                    handle_link_frame(&state, &peer_hello.server_id, frame).await;
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    tracing::debug!(%error, "federation link closed");
+                    break;
+                }
+            },
+        }
+    }
+
+    state
+        .federation_links
+        .unregister(&peer_hello.server_id, &link_tx);
+}
+
+/// Handles one inbound link frame other than `Hello`/`Heartbeat` (the F1 ordering
+/// and forwarding frames). ForwardToHome / IdentityVouch / FederationAck handlers
+/// are wired in later forwarding slices; an unhandled frame is ignored so the link
+/// stays open.
+async fn handle_link_frame(state: &State, peer_server_id: &str, frame: pb::LinkFrame) {
+    match frame.frame {
+        Some(pb::link_frame::Frame::ForwardFromHome(forward)) => {
+            forward::on_forward_from_home(state, peer_server_id, forward).await;
+        }
+        Some(pb::link_frame::Frame::ForwardToHome(forward)) => {
+            forward::on_forward_to_home(state, peer_server_id.to_owned(), forward).await;
+        }
+        Some(pb::link_frame::Frame::KeyPackageRequest(request)) => {
+            join::on_key_package_request(state, peer_server_id.to_owned(), request).await;
+        }
+        Some(pb::link_frame::Frame::KeyPackageResponse(response)) => {
+            state.federation_key_packages.resolve(response);
+        }
+        Some(pb::link_frame::Frame::IdentityRequest(request)) => {
+            identities::on_identity_request(state, peer_server_id.to_owned(), request).await;
+        }
+        Some(pb::link_frame::Frame::IdentityResponse(response)) => {
+            state.federation_identities.resolve(response);
+        }
+        _ => {}
+    }
+}

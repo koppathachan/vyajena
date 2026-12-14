@@ -1,0 +1,235 @@
+// Federation service: one long-lived server-to-server link that lets a single MLS
+// group span two server instances (server-federation).
+//
+// Normative rules are stated in comments with the OpenSpec requirement they come
+// from, written as `capability: Requirement name` (change `server-federation`).
+//
+// The link reuses each side's existing relay: the linking server dials the peer
+// relay's public port, and both sides push over the one bidirectional stream (D2).
+// Each side pins the other's TLS key through a FederationLink exchanged out of
+// band, exactly as a client pins a server, with no CA; a connection from a peer
+// whose TLS key no FederationLink pins is refused (D1). There is no discovery.
+//
+// Content is always end-to-end encrypted: neither server ever holds a group's MLS
+// secrets, so a forwarded `Envelope` is opaque ciphertext to both of them. One home
+// server orders every message in a shared group and owns its `server_seq` (F1, D3);
+// the peer only forwards its own users' traffic and queues/wakes its own users from
+// what the home forwards (D4).
+syntax = "proto3";
+
+package vyajena.v1;
+
+import "vyajena/v1/common.proto";
+import "vyajena/v1/keys.proto";
+import "vyajena/v1/messaging.proto";
+
+// buf:lint:ignore SERVICE_SUFFIX
+// Service name as used in the server-federation design.
+service Federation {
+  // server-federation: One bidirectional link reusing existing relays. One
+  // long-lived bidirectional stream carries all server-to-server traffic between
+  // two federated servers; the linking server dials the peer relay's public port
+  // and both sides send over it (D2). No new relay or inbound port is opened.
+  //
+  // server-federation: Admin-to-admin federation link. The stream runs over the
+  // peer's relay TLS; the dialer verifies the peer's TLS key against the pin in
+  // its FederationLink and the accepting server verifies the dialer's key against
+  // its own, refusing any peer presenting an unpinned key (D1). TLS pinning, not
+  // a token on the stream, authenticates the peer.
+  //
+  // server-federation: Link protocol-version negotiation. The first frame each
+  // side sends is a `LinkHello`. The link runs at the highest version both
+  // servers support, reusing `negotiate_protocol_version`; if they share none the
+  // stream is closed with `FAILED_PRECONDITION`, each side's
+  // `supported_protocol_versions` in the status (D6).
+  //
+  // buf:lint:ignore RPC_REQUEST_STANDARD_NAME
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // The link is symmetric — both sides push the same `LinkFrame`, and either may
+  // be the home server or the forwarder for a given group — so one frame type
+  // serves both directions.
+  rpc Link(stream LinkFrame) returns (stream LinkFrame);
+}
+
+// A frame in either direction on the federation link. The same type flows both
+// ways; which `frame` a side may send depends on whether it is the home server or
+// the forwarder for the group a frame names (F1, D3).
+message LinkFrame {
+  oneof frame {
+    // Must be the first frame a side sends, and only the first.
+    LinkHello hello = 1;
+    // Forwarder to home: a local user's outgoing envelope for the home to order.
+    ForwardToHome forward_to_home = 2;
+    // Home to forwarder: ordered ciphertext to deliver to the forwarder's own
+    // users (D8 thin shell wrapping the existing `Envelope`).
+    ForwardFromHome forward_from_home = 3;
+    // The owning server asserting one of its own users' identity keys, so the
+    // peer's clients can trust-on-first-use the remote user (D5).
+    IdentityVouch identity_vouch = 4;
+    // Forwarder to home: cumulative delivery ack for a group, so the home does
+    // not re-forward what the forwarder has already queued for its own users.
+    FederationAck ack = 5;
+    // Keeps the otherwise-idle link alive; the peer replies with its own.
+    LinkHeartbeat heartbeat = 6;
+    // Home to owning server: fetch a KeyPackage for one of the peer's users, to
+    // Add that `@peer` device to a shared group (D13).
+    KeyPackageRequest key_package_request = 7;
+    // Owning server to home: the requested KeyPackage(s), or not-found.
+    KeyPackageResponse key_package_response = 8;
+    // Either direction: pull one of the peer's users' identity key, to serve and
+    // trust-on-first-use pin it for the requester's own clients (D5). Symmetric to
+    // the KeyPackage fetch and in both directions, so a `@peer` member joining a
+    // home group can verify the home-side members' leaves just as the home verifies
+    // the member's. Identity-only: unlike a KeyPackage fetch it consumes nothing.
+    IdentityRequest identity_request = 9;
+    // The owning server's reply: the user's identity key, or not-found.
+    IdentityResponse identity_response = 10;
+  }
+}
+
+// server-federation: Link protocol-version negotiation. The opening frame each
+// side sends, naming the server and the versions it speaks (D6).
+message LinkHello {
+  // The protocol version this side proposes to run the link at: the highest it
+  // shares with the peer. Each side computes it with `negotiate_protocol_version`
+  // over the other's `supported_protocol_versions`; they must agree.
+  uint32 protocol_version = 1;
+  // Every protocol version this server supports, for negotiation and for the
+  // no-common-version error (`SUPPORTED_PROTOCOL_VERSIONS`).
+  repeated uint32 supported_protocol_versions = 2;
+  // The sending server's `server_id`. server-federation: Cross-server identity
+  // vouching with TOFU — `user@server_id` resolves globally, which requires
+  // `server_id` to be globally unique (by DNS convention); a link whose two
+  // servers report the same `server_id` is refused (D5, clash surfaced).
+  string server_id = 3;
+}
+
+// server-federation: A user talks only to their own server. A forwarder sends its
+// own user's outgoing envelope to the home server, which assigns `server_seq` and
+// orders it exactly as it orders a local member's message (F1, D3). The member's
+// device only ever talks to its own server; the forwarder relays on its behalf.
+message ForwardToHome {
+  // The shared group the home server orders. The home rejects a frame for a group
+  // it is not the home server of.
+  bytes group_id = 1;
+  // The member's envelope as the forwarder received it from its own authenticated
+  // device, with `sender` set to that device. The home assigns `server_seq` and
+  // `accepted_at`; it trusts `sender` only as a `@forwarder` device the forwarder
+  // vouches for, and never as a device of any other server (D5). The home applies
+  // the same framing, epoch, size and commit-authority checks it applies to a
+  // local envelope.
+  Envelope envelope = 2;
+}
+
+// server-federation: A user talks only to their own server; A forwarder sees only
+// its own users' leaves. The home server forwards ordered ciphertext to the
+// forwarder, which queues and wakes its own users from it (D4). The frame is a thin
+// shell around the existing `Envelope`, so the home's ordering rides existing
+// ciphertext unchanged (D8).
+message ForwardFromHome {
+  // The home server that ordered this message (its `server_id`). The forwarder
+  // accepts a `ForwardFromHome` only from the server that is the group's home.
+  string home_server_id = 1;
+  // The shared group.
+  bytes group_id = 2;
+  // The ordered envelope: `server_seq`, `accepted_at` and `sender` already filled
+  // by the home. Opaque ciphertext to the forwarder, which never holds the group's
+  // MLS secrets.
+  Envelope envelope = 3;
+  // server-federation: A forwarder sees only its own users' leaves. The devices
+  // this copy is for: only the forwarder's own `@self` users' member devices
+  // (enough to queue and wake them). The home never sends the home-side roster to
+  // a forwarder, so cross-server membership visibility stays minimised to what the
+  // forwarder needs to deliver to its own users (D9).
+  repeated DeviceRef recipients = 4;
+}
+
+// server-federation: Cross-server identity vouching with TOFU. The server that
+// owns a user asserts that user's identity key over the link; the peer serves it
+// to its own clients, which pin it on first sight and verify the user's device
+// certificates against it thereafter (D5). A vouch is accepted only from the peer
+// that owns the user — one whose `UserId.server_id` is the asserting peer's
+// `server_id`; a server asserting an identity for a `@other` user is ignored, so a
+// compromised peer can only lie about its own users.
+message IdentityVouch {
+  // The owning server's own user and its identity public key (Ed25519, 32 bytes),
+  // the same shape the in-server key directory serves (`Keys.GetIdentityKeys`).
+  UserIdentityKey key = 1;
+}
+
+// server-federation: A user talks only to their own server. The forwarder's
+// cumulative delivery ack for a group: the highest `server_seq` it has durably
+// queued for its own users. The home advances its per-forwarder cursor and does
+// not re-forward at or below it, mirroring the device-level `Ack` on the messaging
+// stream.
+message FederationAck {
+  // The shared group.
+  bytes group_id = 1;
+  // The highest `server_seq` the forwarder has durably queued for its own users;
+  // cumulative.
+  uint64 server_seq = 2;
+}
+
+// Keeps the otherwise-idle link alive; sent by either side and answered in kind,
+// mirroring the device `Heartbeat` on the messaging stream.
+message LinkHeartbeat {}
+
+// server-federation: Cross-server JOIN without a direct device connection (D13).
+// The home relays the existing KeyPackage fetch to the peer that owns the user,
+// since a `@peer` device only ever talks to its own server (D4). The owning
+// server claims and consumes the KeyPackage(s) exactly as its `Keys.FetchKeyPackages`
+// does, and the home drives the Add with what comes back.
+message KeyPackageRequest {
+  // Correlates the response on the one bidirectional link.
+  uint64 request_id = 1;
+  // The owning peer's user whose KeyPackage(s) the home needs. Its `server_id`
+  // must be the receiving peer's own; a request for a `@other` user is refused.
+  UserId user_id = 2;
+  // Optional: specific devices (16-byte ids), mirroring
+  // `FetchKeyPackagesRequest.device_ids`. Empty means every non-revoked device.
+  repeated bytes device_ids = 3;
+}
+
+// server-federation: Cross-server JOIN without a direct device connection (D13).
+// The owning server's reply to a `KeyPackageRequest`, mirroring
+// `FetchKeyPackagesResponse` so the home can Add the `@peer` device and vouch its
+// identity (D5).
+message KeyPackageResponse {
+  // Echoes the request's `request_id`.
+  uint64 request_id = 1;
+  // Set when the user is unknown on the owning server (mirrors `NOT_FOUND`);
+  // `devices` is then empty.
+  bool not_found = 2;
+  // The user's identity public key (Ed25519, 32 bytes), so the home vouches it
+  // and verifies the device certificates against it (D5).
+  bytes identity_public_key = 3;
+  // One entry per device, as `FetchKeyPackagesResponse.devices`.
+  repeated DeviceKeyPackage devices = 4;
+}
+
+// server-federation: Cross-server identity vouching with TOFU (D5). A server pulls
+// a `@peer` user's identity key from the server that owns the user, over the link,
+// so it can serve + TOFU-pin it for its own clients — symmetric to the KeyPackage
+// relay and used in both directions. Identity-only: it consumes no KeyPackage, so
+// it is safe to issue per identity lookup (unlike `KeyPackageRequest`).
+message IdentityRequest {
+  // Correlates the response on the one bidirectional link.
+  uint64 request_id = 1;
+  // The owning peer's user whose identity key the requester needs. Its `server_id`
+  // must be the receiving peer's own; a request for a `@other` user is refused.
+  UserId user_id = 2;
+}
+
+// server-federation: The owning server's reply to an `IdentityRequest`, mirroring
+// the identity half of `KeyPackageResponse` so the requester can vouch + pin the
+// user's identity (D5) and verify its leaves against it.
+message IdentityResponse {
+  // Echoes the request's `request_id`.
+  uint64 request_id = 1;
+  // Set when the user is unknown on the owning server (mirrors `NOT_FOUND`);
+  // `identity_public_key` is then empty.
+  bool not_found = 2;
+  // The user's identity public key (Ed25519, 32 bytes).
+  bytes identity_public_key = 3;
+}

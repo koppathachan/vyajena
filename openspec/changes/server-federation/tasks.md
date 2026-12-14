@@ -5,20 +5,44 @@ Proto-first. Large, cross-cutting (`proto/`, `server/`, `client/`). Depends on
 instances on the host). Best run as its own focused build session.
 
 ## 1. Proto
-- [ ] 1.1 `proto/vyajena/v1/federation.proto`: a `Federation` service — the
+- [x] 1.1 `proto/vyajena/v1/federation.proto`: a `Federation` service — the
   FederationLink handshake (peer relay, TLS pin, scope) and server↔server frames
   (forwarded envelopes, identity vouching, acks).
-- [ ] 1.2 Any needed additions to `common.proto`/`messaging.proto`.
-- [ ] 1.3 `buf lint` + `buf breaking --against main`; regenerate `cargo run -p pbgen`.
+- [x] 1.2 Any needed additions to `common.proto`/`messaging.proto`. None needed:
+  reuses `Envelope` (messaging), `UserIdentityKey` (keys), `DeviceRef`/`UserId`
+  (common) unchanged.
+- [x] 1.3 `buf lint` + `buf breaking --against main`; regenerate `cargo run -p pbgen`.
 
 ## 2. Server — link + transport
-- [ ] 2.1 FederationLink store + TLS-key pinning of peers; owner-admin-only create/
-  revoke; refuse unpinned peers.
-- [ ] 2.2 One bidi link, linker dials the peer relay's public port; reconnect/keepalive;
-  no new relay/inbound port.
-- [ ] 2.3 Config: FederationLinks in `runtime/config.rs`.
+- [x] 2.1 FederationLink store + TLS-key pinning of peers; owner-admin-only create/
+  revoke; refuse unpinned peers. Accept side: optional mutual-TLS on the shared
+  listener captures the peer cert SPKI (`runtime/tls.rs`); the `Federation` service
+  (`src/federation/`) refuses a peer whose SPKI no `[[federation_link]]` pins
+  (PERMISSION_DENIED), including one presenting no client certificate. Store = config
+  (host access is the create/revoke authority, as for `[review]`).
+- [x] 2.2 One bidi link, linker dials the peer relay's public port; reconnect/keepalive;
+  no new relay/inbound port. Dial-out (`src/federation/dial.rs`): pinned mutual-TLS
+  channel presenting this server's cert, opens `Link`, sends/negotiates `LinkHello`,
+  then heartbeat keepalive with reconnect backoff; one reconnecting task per configured
+  link, aborted at shutdown. One-link control = the per-link `dial` config flag (an
+  operator sets `dial = false` on one side so only the other dials; both send over the
+  one link). An automatic post-hello tie-break (dedup without the flag) is a future
+  nicety, not required for a correct single link.
+- [x] 2.3 Config: FederationLinks in `runtime/config.rs` (`[[federation_link]]`:
+  peer relay, base64url TLS pin, scope; host access is the authority). Shared rules
+  in `protocol::server_federation` (link token + pin match, home-server role,
+  link version negotiation + server_id clash, TOFU vouch, fixed ceilings).
 
 ## 3. Server — F1 home-server authority + forwarding
+
+> Prerequisite (designed 2026-12-13, design.md D10–D13): the cross-server **membership
+> model**. Forwarding a shared group needs the home to represent and deliver to remote
+> `@peer` members. Decisions: represent `@peer` members additively (no core re-key, D10);
+> verify a `@peer` leaf against its vouched TOFU identity key (D11,
+> `federation_identities` + `federation::identities` landed); fan-out splits local-queue
+> vs. forward-to-peer (D12); cross-server JOIN = relay the existing join RPCs over the link
+> (D13, DECIDED by the owner 2026-12-13; option B rejected). D10–D12 (already-shared-group
+> forwarding) are built fixture-seeded; the D13 JOIN link frames land alongside.
 - [ ] 3.1 Home-server role: order every commit + application message (incl. remote
   members' own), assign `server_seq`; owner of epoch/queue.
 - [ ] 3.2 Forwarder role: forward own users' traffic to the home server; queue + wake
@@ -30,12 +54,12 @@ instances on the host). Best run as its own focused build session.
 
 ## 4. Server/client — cross-server identity
 - [ ] 4.1 A server vouches only for its own users; reject foreign vouching.
-- [ ] 4.2 Client: accept `@peer` identities over the link, pin remote identity keys on
+- [x] 4.2 Client: accept `@peer` identities over the link, pin remote identity keys on
   first sight (TOFU), verify remote device certs against the pin.
 - [ ] 4.3 `server_id` global-uniqueness-by-convention; clash surfaced + link refused.
 
 ## 5. Interop
-- [ ] 5.1 Link protocol-version negotiation (reuse `negotiate_protocol_version` +
+- [x] 5.1 Link protocol-version negotiation (reuse `negotiate_protocol_version` +
   capability gates); refuse on no common version.
 - [ ] 5.2 Confirm ceilings are enforced identically (fixed `protocol/` constants).
 

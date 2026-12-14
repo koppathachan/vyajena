@@ -18,7 +18,11 @@ use std::time::Duration;
 
 use protocol::wire_transport::{AUTH_TLS_EXPORTER_LABEL, AUTH_TLS_EXPORTER_LEN};
 use rustls::ServerConfig;
-use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+use rustls::crypto::{CryptoProvider, verify_tls13_signature};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, UnixTime};
+use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
+use rustls::{DigitallySignedStruct, DistinguishedName, SignatureScheme};
+use sha2::{Digest, Sha256};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
@@ -47,18 +51,108 @@ pub enum TlsError {
 }
 
 /// The rustls server configuration for `keys`.
+///
+/// server-federation: Admin-to-admin federation link. Client authentication is
+/// OFFERED but not required (D1): an ordinary device presents no client
+/// certificate and connects unchanged, while a federated peer server presents its
+/// self-signed TLS certificate as a client certificate so the accepting server can
+/// read its SPKI ([`TlsConnectInfo::peer_client_spki_sha256`]) and later match it
+/// against a configured FederationLink pin in the `Federation` service.
 pub fn server_config(keys: &ServerKeys) -> Result<ServerConfig, TlsError> {
+    let (cert, key) = self_signed_cert(keys)?;
+
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let verifier = Arc::new(FederationClientCertVerifier {
+        provider: provider.clone(),
+    });
+    let mut config = ServerConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&rustls::version::TLS13])?
+        .with_client_cert_verifier(verifier)
+        .with_single_cert(vec![cert], key)?;
+    config.alpn_protocols = vec![b"h2".to_vec()];
+    Ok(config)
+}
+
+/// The server's self-signed certificate and TLS private key, rebuilt from
+/// `keys` (clients and peers pin only the SPKI, so rebuilding changes nothing).
+/// Used both for the listener and, in federation dial-out, as the client
+/// certificate this server presents to a peer (server-federation: Admin-to-admin
+/// federation link).
+pub(crate) fn self_signed_cert(
+    keys: &ServerKeys,
+) -> Result<(CertificateDer<'static>, PrivateKeyDer<'static>), TlsError> {
     let params = rcgen::CertificateParams::new(vec![CERT_SUBJECT.to_owned()])?;
     let cert = params.self_signed(keys.tls_key())?;
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(keys.tls_key().serialize_der()));
+    Ok((cert.der().clone(), key))
+}
 
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let mut config = ServerConfig::builder_with_provider(provider)
-        .with_protocol_versions(&[&rustls::version::TLS13])?
-        .with_no_client_auth()
-        .with_single_cert(vec![cert.der().clone()], key)?;
-    config.alpn_protocols = vec![b"h2".to_vec()];
-    Ok(config)
+/// The subject name used in the self-signed certificate, for the dial-out
+/// client's (ignored) server-name field.
+pub(crate) const SERVER_CERT_SUBJECT: &str = CERT_SUBJECT;
+
+/// server-federation: Admin-to-admin federation link. A client-certificate
+/// verifier that OFFERS but does not REQUIRE a client certificate, so ordinary
+/// device clients (which present none) are unaffected, while a federated peer
+/// server presents its self-signed TLS certificate. It accepts any well-formed
+/// client certificate — there is no CA — and proves only possession of the key
+/// through the TLS 1.3 handshake signature; the FederationLink TLS-key pin is
+/// enforced later, in the `Federation` service, against the captured peer SPKI.
+#[derive(Debug)]
+struct FederationClientCertVerifier {
+    provider: Arc<CryptoProvider>,
+}
+
+impl ClientCertVerifier for FederationClientCertVerifier {
+    fn offer_client_auth(&self) -> bool {
+        true
+    }
+
+    fn client_auth_mandatory(&self) -> bool {
+        false
+    }
+
+    fn root_hint_subjects(&self) -> &[DistinguishedName] {
+        &[]
+    }
+
+    fn verify_client_cert(
+        &self,
+        _end_entity: &CertificateDer<'_>,
+        _intermediates: &[CertificateDer<'_>],
+        _now: UnixTime,
+    ) -> Result<ClientCertVerified, rustls::Error> {
+        Ok(ClientCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Err(rustls::Error::General("TLS 1.2 is not allowed".into()))
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
 }
 
 /// Per-connection facts tonic attaches to every request on it.
@@ -68,6 +162,11 @@ pub struct TlsConnectInfo {
     pub remote_addr: SocketAddr,
     /// The TLS 1.3 exporter value the auth signature covers.
     pub tls_exporter: [u8; AUTH_TLS_EXPORTER_LEN],
+    /// server-federation: Admin-to-admin federation link. The SHA-256 of the peer's
+    /// presented client-certificate SubjectPublicKeyInfo, when it presented one (a
+    /// federated peer server does; an ordinary device does not). The `Federation`
+    /// service matches it against a configured FederationLink pin (D1).
+    pub peer_client_spki_sha256: Option<[u8; 32]>,
 }
 
 impl fmt::Debug for TlsConnectInfo {
@@ -183,6 +282,21 @@ async fn handshake(
     let stream = tokio::time::timeout(HANDSHAKE_TIMEOUT, acceptor.accept(tcp))
         .await
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "TLS handshake timed out"))??;
+    // server-federation: Admin-to-admin federation link. If the peer presented a
+    // client certificate (a federated peer server does; a device does not), capture
+    // the SHA-256 of its SPKI for the Federation service's pin check (D1).
+    let peer_client_spki_sha256 = stream
+        .get_ref()
+        .1
+        .peer_certificates()
+        .and_then(<[CertificateDer<'_>]>::first)
+        .and_then(|cert| webpki::EndEntityCert::try_from(cert).ok())
+        .map(|cert| {
+            let digest = Sha256::digest(cert.subject_public_key_info().as_ref());
+            let mut pin = [0u8; 32];
+            pin.copy_from_slice(digest.as_slice());
+            pin
+        });
     let tls_exporter = stream
         .get_ref()
         .1
@@ -197,6 +311,7 @@ async fn handshake(
         info: TlsConnectInfo {
             remote_addr,
             tls_exporter,
+            peer_client_spki_sha256,
         },
     })
 }

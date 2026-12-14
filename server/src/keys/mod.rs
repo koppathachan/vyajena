@@ -103,7 +103,7 @@ struct Caps {
 /// Which capability a fetch for a group needs (key-directory: KeyPackage fetch).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i64)]
-enum Needs {
+pub(crate) enum Needs {
     Nothing = 0,
     Dm = 1,
     Named = 2,
@@ -167,6 +167,62 @@ fn store_key_packages(
 /// deleted, or else the last-resort one, which stays. With `needs`, only one
 /// that lists the extension of a DM or named group (key-directory: KeyPackage
 /// fetch).
+/// What a KeyPackage claim yields: the user's identity key, a `DeviceKeyPackage`
+/// per device with usable key material, and the low-water replenishment signals.
+type ClaimedKeyPackages = (Vec<u8>, Vec<pb::DeviceKeyPackage>, Vec<KeyPackagesLow>);
+
+/// key-directory + server-federation (D13): claims and consumes one KeyPackage
+/// per non-revoked device of `username`, exactly as `FetchKeyPackages` does, and
+/// returns the user's identity key, a `DeviceKeyPackage` for each device that has
+/// usable key material, and the low-water signals. `wanted` empty means every
+/// non-revoked device; non-empty restricts to those (16-byte ids). Returns `None`
+/// when the user is unknown or a listed device is not a non-revoked device of the
+/// user (the caller maps that to `NOT_FOUND`). Runs in the caller's transaction.
+pub(crate) fn claim_key_packages(
+    tx: &Transaction<'_>,
+    username: &str,
+    wanted: &[DeviceId],
+    needs: Needs,
+) -> Result<Option<ClaimedKeyPackages>, StoreError> {
+    let Some(user) = records::user(tx, username)? else {
+        return Ok(None);
+    };
+    let mut devices = records::active_devices(tx, &user.username)?;
+    if !wanted.is_empty() {
+        if wanted
+            .iter()
+            .any(|id| !devices.iter().any(|d| d.device_id == *id))
+        {
+            return Ok(None);
+        }
+        devices.retain(|d| wanted.contains(&d.device_id));
+    }
+    let mut entries = Vec::with_capacity(devices.len());
+    let mut low = Vec::new();
+    for device in devices {
+        let before = records::one_time_key_packages(tx, &device.device_id)?;
+        // A device that never uploaded KeyPackages cannot be added yet and is
+        // left out.
+        if let Some(key_package) = take_key_package(tx, &device.device_id, needs)? {
+            let remaining = before.saturating_sub(1);
+            if before > 0 && (remaining as usize) < KEY_PACKAGES_LOW_WATER_MARK {
+                low.push(KeyPackagesLow {
+                    device_id: device.device_id,
+                    remaining,
+                });
+            }
+            entries.push(pb::DeviceKeyPackage {
+                certificate: Some(pb::SignedDeviceCertificate {
+                    certificate: device.certificate,
+                    signature: device.certificate_signature,
+                }),
+                key_package,
+            });
+        }
+    }
+    Ok(Some((user.identity_public_key, entries, low)))
+}
+
 fn take_key_package(
     tx: &Transaction<'_>,
     device_id: &DeviceId,
@@ -430,7 +486,43 @@ impl Keys for KeysService {
             .user_id
             .ok_or_else(|| Status::invalid_argument("user_id is required"))?;
         if user_id.server_id != self.state.config.server_id {
-            return Err(Status::not_found("unknown user"));
+            // server-federation (D13): a `@peer` user. The device only ever talks
+            // to its own server (D4), so the home relays the fetch to the owning
+            // peer over the link, pins the peer's vouched identity key (D5) so the
+            // later Add's leaf verifies against it, and returns what comes back.
+            let response = crate::federation::join::fetch_from_peer(
+                &self.state,
+                user_id.clone(),
+                request.device_ids.clone(),
+            )
+            .await?;
+            let username = user_id.username.clone();
+            let server_id = user_id.server_id.clone();
+            let identity_public_key = response.identity_public_key.clone();
+            let vouched = self
+                .state
+                .store
+                .call(move |conn| {
+                    // The reply came over the link from the server that owns the
+                    // user, so the vouch is accepted (D5).
+                    crate::federation::identities::vouch(
+                        conn,
+                        &username,
+                        &server_id,
+                        &identity_public_key,
+                        SystemTime::now(),
+                    )
+                })
+                .await?;
+            if vouched == crate::federation::identities::Vouched::Conflict {
+                return Err(Status::failed_precondition(
+                    "the peer presented a different identity key for this user",
+                ));
+            }
+            return Ok(Response::new(pb::FetchKeyPackagesResponse {
+                identity_public_key: response.identity_public_key,
+                devices: response.devices,
+            }));
         }
         let mut wanted = Vec::with_capacity(request.device_ids.len());
         for id in &request.device_ids {
@@ -500,45 +592,17 @@ impl Keys for KeysService {
                         None => return Ok(Err(Status::not_found("unknown group"))),
                     }
                 }
-                let mut devices = records::active_devices(&tx, &user.username)?;
-                if !wanted.is_empty() {
-                    if wanted
-                        .iter()
-                        .any(|id| !devices.iter().any(|d| d.device_id == *id))
-                    {
-                        return Ok(Err(Status::not_found(
-                            "a listed device is not a non-revoked device of this user",
-                        )));
-                    }
-                    devices.retain(|d| wanted.contains(&d.device_id));
-                }
-                let mut entries = Vec::with_capacity(devices.len());
-                let mut low = Vec::new();
-                for device in devices {
-                    let before = records::one_time_key_packages(&tx, &device.device_id)?;
-                    // A device that never uploaded KeyPackages cannot be added
-                    // yet and is left out.
-                    if let Some(key_package) = take_key_package(&tx, &device.device_id, needs)? {
-                        let remaining = before.saturating_sub(1);
-                        if before > 0 && (remaining as usize) < KEY_PACKAGES_LOW_WATER_MARK {
-                            low.push(KeyPackagesLow {
-                                device_id: device.device_id,
-                                remaining,
-                            });
-                        }
-                        entries.push(pb::DeviceKeyPackage {
-                            certificate: Some(pb::SignedDeviceCertificate {
-                                certificate: device.certificate,
-                                signature: device.certificate_signature,
-                            }),
-                            key_package,
-                        });
-                    }
-                }
+                let Some((identity_public_key, entries, low)) =
+                    claim_key_packages(&tx, &user.username, &wanted, needs)?
+                else {
+                    return Ok(Err(Status::not_found(
+                        "a listed device is not a non-revoked device of this user",
+                    )));
+                };
                 tx.commit()?;
                 Ok(Ok((
                     pb::FetchKeyPackagesResponse {
-                        identity_public_key: user.identity_public_key,
+                        identity_public_key,
                         devices: entries,
                     },
                     low,
@@ -563,35 +627,90 @@ impl Keys for KeysService {
         caller(&request)?;
         let mut wanted: Vec<pb::UserId> = Vec::new();
         for user_id in request.into_inner().user_ids {
-            if user_id.server_id != self.state.config.server_id {
-                return Err(Status::not_found("unknown user"));
-            }
             if !wanted.contains(&user_id) {
                 wanted.push(user_id);
             }
         }
-        let keys = self
+        let server_id = self.state.config.server_id.clone();
+        // Pass 1 (sync, in the store): serve every own user and every @peer user
+        // whose identity is already pinned. Collect the @peer users this server has
+        // not pinned yet; those are fetched over the link in pass 2.
+        let (mut keys, to_relay) = self
             .state
             .store
             .call(move |conn| {
                 let mut keys = Vec::with_capacity(wanted.len());
+                let mut to_relay: Vec<pb::UserId> = Vec::new();
                 for user_id in wanted {
-                    let Some(user) = records::user(conn, &user_id.username)? else {
-                        return Ok(Err(Status::not_found("unknown user")));
-                    };
-                    if records::active_devices(conn, &user.username)?.is_empty() {
-                        return Ok(Err(Status::not_found(
-                            "a listed user has no non-revoked device",
-                        )));
+                    if user_id.server_id == server_id {
+                        let Some(user) = records::user(conn, &user_id.username)? else {
+                            return Ok(Err(Status::not_found("unknown user")));
+                        };
+                        if records::active_devices(conn, &user.username)?.is_empty() {
+                            return Ok(Err(Status::not_found(
+                                "a listed user has no non-revoked device",
+                            )));
+                        }
+                        keys.push(pb::UserIdentityKey {
+                            user_id: Some(user_id),
+                            identity_public_key: user.identity_public_key,
+                        });
+                    } else {
+                        // server-federation: Cross-server identity vouching with TOFU —
+                        // a server serves its own clients the pinned identity of a @peer
+                        // user (D5). A pinned one is served straight away; an unpinned
+                        // one is fetched from the owning peer below.
+                        match crate::federation::identities::identity(
+                            conn,
+                            &user_id.username,
+                            &user_id.server_id,
+                        )? {
+                            Some(identity_public_key) => keys.push(pb::UserIdentityKey {
+                                user_id: Some(user_id),
+                                identity_public_key,
+                            }),
+                            None => to_relay.push(user_id),
+                        }
                     }
-                    keys.push(pb::UserIdentityKey {
-                        user_id: Some(user_id),
-                        identity_public_key: user.identity_public_key,
-                    });
                 }
-                Ok(Ok(keys))
+                Ok(Ok((keys, to_relay)))
             })
             .await??;
+        // Pass 2 (async): pull each unpinned @peer identity from the owning peer
+        // over the link, TOFU-vouch it, and serve it — symmetric to how the home
+        // learns a @peer user it Adds, so a joining @peer member can resolve the
+        // home-side members just as the home resolves the member (A). No link or an
+        // unknown user maps to NOT_FOUND, exactly like a local miss.
+        for user_id in to_relay {
+            let identity_public_key =
+                crate::federation::identities::fetch_from_peer(&self.state, user_id.clone())
+                    .await?;
+            let username = user_id.username.clone();
+            let peer_server_id = user_id.server_id.clone();
+            let pinned = identity_public_key.clone();
+            let vouched = self
+                .state
+                .store
+                .call(move |conn| {
+                    crate::federation::identities::vouch(
+                        conn,
+                        &username,
+                        &peer_server_id,
+                        &pinned,
+                        SystemTime::now(),
+                    )
+                })
+                .await?;
+            if vouched == crate::federation::identities::Vouched::Conflict {
+                return Err(Status::failed_precondition(
+                    "the peer presented a different identity key for this user",
+                ));
+            }
+            keys.push(pb::UserIdentityKey {
+                user_id: Some(user_id),
+                identity_public_key,
+            });
+        }
         Ok(Response::new(pb::GetIdentityKeysResponse { keys }))
     }
 

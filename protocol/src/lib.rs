@@ -26,6 +26,7 @@ pub mod message_deletion;
 pub mod message_delivery;
 pub mod photo_sticker;
 pub mod presence;
+pub mod server_federation;
 pub mod sticker_library;
 pub mod video;
 pub mod wire_transport;

@@ -360,10 +360,12 @@ pub(crate) fn pending(
 ) -> Result<Vec<(u64, pb::Envelope)>, StoreError> {
     let mut stmt = conn.prepare(
         "SELECT e.server_seq, e.msg_id, e.sender_device_id, s.username, e.kind, e.epoch,
-                e.ciphertext, e.welcome, e.accepted_at, d.welcome, e.group_id
+                e.ciphertext, e.welcome, e.accepted_at, d.welcome, e.group_id,
+                fs.device_id, fs.username, fs.server_id
          FROM deliveries d
          JOIN envelopes e ON e.server_seq = d.server_seq
          LEFT JOIN devices s ON s.device_id = e.sender_device_id
+         LEFT JOIN federation_envelope_senders fs ON fs.server_seq = e.server_seq
          WHERE d.device_id = ?1 AND d.server_seq > ?2 AND d.server_seq < ?4
          ORDER BY d.server_seq LIMIT ?3",
     )?;
@@ -387,6 +389,9 @@ pub(crate) fn pending(
                 row.get::<_, i64>(8)?,
                 row.get::<_, bool>(9)?,
                 row.get::<_, Vec<u8>>(10)?,
+                row.get::<_, Option<Vec<u8>>>(11)?,
+                row.get::<_, Option<String>>(12)?,
+                row.get::<_, Option<String>>(13)?,
             ))
         },
     )?;
@@ -404,15 +409,32 @@ pub(crate) fn pending(
             at,
             as_welcome,
             group_id,
+            fed_device,
+            fed_username,
+            fed_server,
         ) = row?;
-        let sender = match (sender_id, sender_name) {
-            (Some(device_id), Some(username)) => Some(pb::DeviceRef {
+        // A local sender resolves to `username@this-server`; a cross-server sender
+        // has no local `devices` row and resolves from its recorded federation
+        // identity, with its own `server_id` (server-federation D3/D5). A
+        // server-originated envelope (e.g. the Pi's external Remove) has neither
+        // and carries no sender.
+        let sender = match (sender_id, sender_name, fed_device, fed_username, fed_server) {
+            (Some(device_id), Some(username), _, _, _) => Some(pb::DeviceRef {
                 user_id: Some(pb::UserId {
                     username,
                     server_id: server_id.to_owned(),
                 }),
                 device_id,
             }),
+            (None, _, Some(device_id), Some(username), Some(peer_server_id)) => {
+                Some(pb::DeviceRef {
+                    user_id: Some(pb::UserId {
+                        username,
+                        server_id: peer_server_id,
+                    }),
+                    device_id,
+                })
+            }
             _ => None,
         };
         let seq = u64_of(seq);

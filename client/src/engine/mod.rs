@@ -1950,14 +1950,9 @@ impl Engine {
         // re-pinned and the UI warned. From anyone else it is refused.
         let mut repinned: Vec<(UserId, Vec<u8>)> = Vec::new();
         let review = loop {
-            let review = verify::review_commit(
-                group,
-                &staged,
-                committer,
-                &self.account.server_id,
-                server_index,
-                &|user| pinned.get(user).cloned(),
-            );
+            let review = verify::review_commit(group, &staged, committer, server_index, &|user| {
+                pinned.get(user).cloned()
+            });
             let problem = match review {
                 Ok(review) => break review,
                 Err(problem) => problem,
@@ -2216,8 +2211,6 @@ impl Engine {
                     staged.members(),
                     staged.group_context().extensions(),
                     &self.user(),
-                    &self.account.server_id,
-                    &self.server,
                     &|user| pinned.get(user).cloned(),
                 )
                 .map(Some)
@@ -2225,8 +2218,6 @@ impl Engine {
                 verify::check_welcome(
                     staged.members(),
                     staged.group_context().extensions(),
-                    &self.account.server_id,
-                    &self.server,
                     &|user| pinned.get(user).cloned(),
                 )
                 .map(|()| None)

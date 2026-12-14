@@ -47,8 +47,14 @@ struct User {
 
 impl User {
     fn new(name: &str) -> Self {
+        Self::new_on(name, SERVER)
+    }
+
+    /// A user of a given server (server-federation: a `@peer` user lives on
+    /// another `server_id`).
+    fn new_on(name: &str, server_id: &str) -> Self {
         Self {
-            id: UserId::new(name, SERVER),
+            id: UserId::new(name, server_id),
             identity: SigningKey::from_bytes(&seed()),
         }
     }
@@ -240,7 +246,6 @@ fn review(
         group,
         &staged,
         openmls::prelude::LeafNodeIndex::new(committer),
-        SERVER,
         server_index,
         &|user| users.get(user).cloned(),
     );
@@ -294,6 +299,42 @@ fn clients_accept_the_admin_adding_a_user_and_a_member_adding_their_own_device()
         review_result.added,
         vec![(setup.alice.user.clone(), tablet.keys.device_id())]
     );
+}
+
+// spec: server-federation/cross-server-identity-vouching-with-tofu
+#[test]
+fn a_client_accepts_a_peer_members_leaf_against_a_pinned_identity() {
+    let mut setup = setup();
+    // Bob lives on another server; his identity key is pinned on first sight
+    // (TOFU) — the client's own server served it from the peer's vouch.
+    let bob = User::new_on("bob", "game");
+    let bob_phone = bob.device();
+    let mut users = setup.users.clone();
+    users.insert(bob.id.clone(), bob.public());
+
+    // The admin adds bob@game. The @peer leaf is accepted (verified against the
+    // pinned key), no longer rejected for naming a user of another server.
+    let (commit, _) = setup.admin.add(vec![bob_phone.key_package()]);
+    let review_result = review(&mut setup, &commit, &users).check("admin adds bob@game");
+    assert_eq!(bob.id.server_id, "game");
+    assert_eq!(
+        review_result.added,
+        vec![(bob.id.clone(), bob_phone_id(&bob_phone))]
+    );
+}
+
+// spec: server-federation/cross-server-identity-vouching-with-tofu
+#[test]
+fn a_client_refuses_a_peer_leaf_it_has_pinned_no_identity_for() {
+    let mut setup = setup();
+    let bob = User::new_on("bob", "game");
+    let bob_phone = bob.device();
+    // No pin for bob@game: the client's server vouched no identity for him, so
+    // there is nothing to verify his leaf against.
+    let users = setup.users.clone();
+    let (commit, _) = setup.admin.add(vec![bob_phone.key_package()]);
+    let refused = review(&mut setup, &commit, &users);
+    assert_eq!(refused, Err(LeafProblem::NotPinned("bob@game".into())));
 }
 
 fn bob_phone_id(member: &Member) -> [u8; 16] {
@@ -360,10 +401,9 @@ fn review_with_lookup(
     let server_index = mls_group::pi_sender_index(group.extensions(), &setup.server);
     let mut pinned = users.clone();
     loop {
-        let result =
-            verify::review_commit(group, &staged, committer, SERVER, server_index, &|user| {
-                pinned.get(user).cloned()
-            });
+        let result = verify::review_commit(group, &staged, committer, server_index, &|user| {
+            pinned.get(user).cloned()
+        });
         let problem = match result {
             Ok(review) => return Ok(review),
             Err(problem) => problem,
@@ -463,7 +503,7 @@ fn dm_of_alice_and_bob() -> (BTreeMap<UserId, Vec<u8>>, Member, ExternalSender) 
 // spec: direct-messages/dm-members
 #[test]
 fn a_dm_welcome_names_its_two_users_and_nobody_else_joins_it() {
-    let (users, alice, server) = dm_of_alice_and_bob();
+    let (users, alice, _server) = dm_of_alice_and_bob();
     let group = alice.group.as_ref().check("group");
     let pinned = |user: &UserId| users.get(user).cloned();
     // Bob's core finds itself in it, with Alice as the peer.
@@ -471,8 +511,6 @@ fn a_dm_welcome_names_its_two_users_and_nobody_else_joins_it() {
         group.members(),
         group.extensions(),
         &UserId::new("bob", SERVER),
-        SERVER,
-        &server,
         &pinned,
     )
     .check("Bob checks the DM");
@@ -482,20 +520,12 @@ fn a_dm_welcome_names_its_two_users_and_nobody_else_joins_it() {
         group.members(),
         group.extensions(),
         &UserId::new("carol", SERVER),
-        SERVER,
-        &server,
         &pinned,
     );
     assert!(matches!(refused, Err(LeafProblem::Context(_))));
     // And a main-group check refuses a DM's context (no admin extension).
     assert!(matches!(
-        verify::check_welcome(
-            group.members(),
-            group.extensions(),
-            SERVER,
-            &server,
-            &pinned
-        ),
+        verify::check_welcome(group.members(), group.extensions(), &pinned),
         Err(LeafProblem::Context(_))
     ));
 }
@@ -523,7 +553,6 @@ fn in_a_dm_a_member_adds_the_peers_device_but_removes_only_its_own() {
         group,
         staged,
         group.own_leaf_index(),
-        SERVER,
         server_index,
         &|user| users.get(user).cloned(),
     );
@@ -545,7 +574,6 @@ fn in_a_dm_a_member_adds_the_peers_device_but_removes_only_its_own() {
         group,
         staged,
         group.own_leaf_index(),
-        SERVER,
         server_index,
         &|user| users.get(user).cloned(),
     );
