@@ -43,6 +43,15 @@ build/
 
 # Local server data (server/local.toml): database and private keys.
 .server-local/
+# Local GAME server instance + referee daemon testbed (game-referee 2b, local
+# only): data dirs, keystore, score store and the machine-specific configs that
+# carry a LAN address. Never committed.
+.server-game/
+.server-demochat/
+server/local-game.toml
+server/local-demochat.toml
+refereed/.refereed-local/
+refereed/refereed.local.toml
 # Throwaway local server for the native clients (bot/tui); never committed.
 clients-local/
 
