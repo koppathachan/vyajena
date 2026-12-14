@@ -1073,6 +1073,24 @@ impl Core {
         .0)
     }
 
+    /// Admin: creates a dedicated game group with `name` (game-referee design
+    /// D5); its chat id. A game group is a named group that also carries the
+    /// game marker: the server sees and governs a named group, while clients
+    /// recognise the game ([`Core::is_game_chat`]) and a referee only ever
+    /// joins such a group. It is created empty; add players (and the referee)
+    /// with [`Core::add_to_group`], then start games with [`Core::start_game`].
+    /// The create finishes in the background (a chats-changed event follows).
+    pub async fn create_game_group(&self, name: Option<String>) -> Result<i64, CoreError> {
+        Ok(forward(self.client.create_game_group(name.as_deref()).await)?.0)
+    }
+
+    /// Whether `chat_id` is a game group: a named group carrying the game
+    /// marker (game-referee design D5). The app surfaces a game room distinctly
+    /// from a chat named group.
+    pub fn is_game_chat(&self, chat_id: i64) -> Result<bool, CoreError> {
+        forward(self.client.is_game_chat(ChatId(chat_id)))
+    }
+
     /// Admin: adds all of `user`'s devices to the named group `chat_id`.
     pub async fn add_to_group(&self, chat_id: i64, user: UserRef) -> Result<(), CoreError> {
         forward(

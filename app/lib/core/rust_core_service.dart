@@ -540,6 +540,12 @@ class RustCoreService extends CoreService {
       _c.createNamedGroup(name: name, members: members);
 
   @override
+  Future<int> createGameGroup(String? name) => _c.createGameGroup(name: name);
+
+  @override
+  Future<bool> isGameChat(int chatId) => _c.isGameChat(chatId: chatId);
+
+  @override
   Future<void> addToGroup(int chatId, UserRef user) =>
       _c.addToGroup(chatId: chatId, user: user);
 

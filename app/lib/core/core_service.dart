@@ -798,6 +798,17 @@ abstract class CoreService {
   /// devices of [members]; returns its chat id.
   Future<int> createNamedGroup(String? name, List<UserRef> members);
 
+  /// Admin: creates a dedicated game group called [name] (optional) — a named
+  /// group that also carries the game marker (game-referee design D5) — and
+  /// returns its chat id. It is created empty; add players (and the referee)
+  /// with [addToGroup]. A game group a referee may observe, kept apart from
+  /// chat named groups (see [isGameChat]).
+  Future<int> createGameGroup(String? name);
+
+  /// Whether [chatId] is a game group: a named group carrying the game marker
+  /// (game-referee design D5). The app surfaces a game room distinctly.
+  Future<bool> isGameChat(int chatId);
+
   /// Admin: adds all devices of [user] to the named group [chatId].
   Future<void> addToGroup(int chatId, UserRef user);
 
