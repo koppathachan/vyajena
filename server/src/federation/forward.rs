@@ -33,19 +33,19 @@ pub fn receive_from_home(
     envelope: &pb::Envelope,
     recipients: &[pb::DeviceRef],
     now: SystemTime,
-) -> Result<Vec<DeviceId>, StoreError> {
+) -> Result<Received, StoreError> {
     let home_seq = envelope.server_seq;
     let mut cursor = match cursors::delivered_through(tx, home_server_id, group_id)? {
         Some(mark) => HomeSequenceCursor::resuming_from(mark),
         None => HomeSequenceCursor::new(),
     };
     if cursor.admit(home_seq) == ForwardAdmit::Duplicate {
-        return Ok(Vec::new());
+        return Ok(Received::empty());
     }
     // The home already validated framing; re-check so a malformed forward is
     // dropped rather than stored.
     let Ok(kind) = write::precheck(envelope) else {
-        return Ok(Vec::new());
+        return Ok(Received::empty());
     };
     // The home's sender has no local `devices` row on this forwarder, so store the
     // envelope with a NULL sender and keep the `username@server_id` identity
@@ -102,15 +102,59 @@ pub fn receive_from_home(
         })
         .unwrap_or_default();
     let mut woken = Vec::new();
+    let mut own_echo = None;
     for recipient in recipients {
         if let Some(device) = device_id_from(&recipient.device_id) {
+            // server-federation (D3): the ordered copy of a forwarder's own
+            // member's send comes back named for that member's own device. The
+            // home has ordered it, so the forwarder resolves the member's send
+            // with a SendResult (as the home resolves a local member's send),
+            // not a delivery of its own message back to it.
+            if sender_is_local && sender.as_ref() == Some(&device) {
+                own_echo = Some(OwnEcho {
+                    device,
+                    msg_id: envelope.msg_id.clone(),
+                    server_seq: local_seq,
+                    accepted_at: now,
+                });
+                continue;
+            }
             let is_welcome = welcomed.contains(recipient.device_id.as_slice());
             log::insert_delivery(tx, &device, local_seq, is_welcome)?;
             woken.push(device);
         }
     }
     cursors::record(tx, home_server_id, group_id, home_seq)?;
-    Ok(woken)
+    // D4: record that this group is homed by the peer, so a local member's send
+    // for it is relayed to the home (`ForwardToHome`) rather than ordered here.
+    homes::record_home(tx, group_id, home_server_id)?;
+    Ok(Received { woken, own_echo })
+}
+
+/// What admitting a `ForwardFromHome` produced: the devices to wake, and — when
+/// the ordered copy is of the forwarder's own member's send — the `SendResult`
+/// to hand that member (D3), now that the home has ordered it.
+pub struct Received {
+    pub woken: Vec<DeviceId>,
+    pub own_echo: Option<OwnEcho>,
+}
+
+impl Received {
+    fn empty() -> Self {
+        Received {
+            woken: Vec::new(),
+            own_echo: None,
+        }
+    }
+}
+
+/// The ordered copy of a local member's own forwarded send, to resolve with a
+/// `SendResult` instead of delivering it back to the sender.
+pub struct OwnEcho {
+    pub device: DeviceId,
+    pub msg_id: Vec<u8>,
+    pub server_seq: u64,
+    pub accepted_at: SystemTime,
 }
 
 /// Pushes each `ForwardFromHome` the home produced (in `Outcome::Accepted`) to
@@ -176,24 +220,47 @@ pub async fn on_forward_from_home(state: &State, frame: pb::ForwardFromHome) {
     let home_server_id = frame.home_server_id;
     let recipients = frame.recipients;
     let gid = group_id.clone();
-    let woken = state
+    let received = state
         .store
         .call(move |conn| {
             let tx = conn.transaction()?;
-            let woken = receive_from_home(&tx, &home_server_id, &gid, &envelope, &recipients, now)?;
+            let received = receive_from_home(&tx, &home_server_id, &gid, &envelope, &recipients, now)?;
             tx.commit()?;
-            Ok(woken)
+            Ok(received)
         })
         .await;
-    match woken {
-        Ok(woken) if !woken.is_empty() => crate::messaging::notify_in(
-            state,
-            woken,
-            Some(group_id),
-            crate::push::PingClass::Message,
-        ),
-        Ok(_) => {}
+    match received {
+        Ok(received) => {
+            // D3: resolve a local member's own forwarded send now the home has
+            // ordered it, by handing its device a SendResult (not a delivery of
+            // its own message back to it).
+            if let Some(echo) = received.own_echo {
+                state.hub.send_frame(&echo.device, send_result(&echo));
+            }
+            if !received.woken.is_empty() {
+                crate::messaging::notify_in(
+                    state,
+                    received.woken,
+                    Some(group_id),
+                    crate::push::PingClass::Message,
+                );
+            }
+        }
         Err(error) => tracing::warn!(%error, "forwarder: receiving a ForwardFromHome failed"),
+    }
+}
+
+/// The `SendResult` that resolves a local member's own forwarded send: the home
+/// ordered it, so it is `Accepted` at the forwarder's local `server_seq`.
+fn send_result(echo: &OwnEcho) -> pb::ServerFrame {
+    pb::ServerFrame {
+        frame: Some(pb::server_frame::Frame::SendResult(pb::SendResult {
+            msg_id: echo.msg_id.clone(),
+            result: Some(pb::send_result::Result::Accepted(pb::send_result::Accepted {
+                server_seq: echo.server_seq,
+                accepted_at: Some(crate::runtime::clock::to_timestamp(echo.accepted_at)),
+            })),
+        })),
     }
 }
 

@@ -51,6 +51,18 @@ fn frame(frame: Out) -> pb::ServerFrame {
 /// The stream ended; the reason was already sent or the client is gone.
 struct Ended;
 
+/// What handling a client send resolved to: ordered here, or relayed to the
+/// group's home server (server-federation D4).
+enum SendStep {
+    /// The group is homed by a peer; relay the send there as `ForwardToHome`.
+    Forward {
+        home: String,
+        frame: Box<pb::ForwardToHome>,
+    },
+    /// The group is homed here; the local ordering outcome.
+    Submitted(Box<Outcome>),
+}
+
 struct Session {
     state: State,
     caller: Caller,
@@ -292,22 +304,66 @@ impl Session {
                 let admin_username = self.state.config.admin_username.clone();
                 let now = self.state.clock.now();
                 let limits = self.state.config.limits;
-                self.store(move |conn| {
-                    let tx = conn.transaction()?;
-                    let ctx = Context {
-                        server_id: &server_id,
-                        admin_username: &admin_username,
-                        keys: &keys,
-                        now,
-                        limits,
-                    };
-                    let outcome = write::submit(&tx, &ctx, &caller, &envelope, kind)?;
-                    if matches!(outcome, Outcome::Accepted { .. }) {
-                        tx.commit()?;
+                let gid = group_id.clone();
+                let step = self
+                    .store(move |conn| {
+                        let mut envelope = envelope;
+                        let tx = conn.transaction()?;
+                        // server-federation (D4): an application message for a
+                        // group a peer homes is relayed to that home to be
+                        // ordered, not ordered here; the home's ordered copy
+                        // comes back and resolves the send. Only application
+                        // messages are relayed for a @peer member; the home
+                        // drives its own group's commits.
+                        let group_home = if kind == Kind::Application {
+                            crate::federation::homes::home_of(&tx, &gid)?
+                        } else {
+                            None
+                        };
+                        if kind == Kind::Application
+                            && let Some(home) = group_home
+                        {
+                            // The client leaves `sender` unset (the server knows
+                            // it from the authenticated stream); stamp it so the
+                            // home can attribute the forwarded send to this @peer
+                            // member (D5). Never trust a client-set sender.
+                            envelope.sender = Some(pb::DeviceRef {
+                                user_id: Some(pb::UserId {
+                                    username: caller.username.clone(),
+                                    server_id: server_id.clone(),
+                                }),
+                                device_id: caller.device_id.to_vec(),
+                            });
+                            let frame = crate::federation::forward::to_home_frame(&gid, envelope);
+                            return Ok(SendStep::Forward {
+                                home,
+                                frame: Box::new(frame),
+                            });
+                        }
+                        let ctx = Context {
+                            server_id: &server_id,
+                            admin_username: &admin_username,
+                            keys: &keys,
+                            now,
+                            limits,
+                        };
+                        let outcome = write::submit(&tx, &ctx, &caller, &envelope, kind)?;
+                        if matches!(outcome, Outcome::Accepted { .. }) {
+                            tx.commit()?;
+                        }
+                        Ok(SendStep::Submitted(Box::new(outcome)))
+                    })
+                    .await?;
+                match step {
+                    SendStep::Forward { home, frame } => {
+                        // No SendResult now: the forwarder does not order or
+                        // reject; the ordered copy returns via ForwardFromHome
+                        // and resolves the send (matched by msg_id).
+                        crate::federation::forward::dispatch_to_home(&self.state, &home, *frame);
+                        return Ok(());
                     }
-                    Ok(outcome)
-                })
-                .await?
+                    SendStep::Submitted(outcome) => *outcome,
+                }
             }
         };
         let result = match outcome {

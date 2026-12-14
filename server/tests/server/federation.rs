@@ -583,7 +583,7 @@ async fn a_peer_cannot_forge_a_leaf_for_an_identity_it_vouched() {
     // A compromised peer presents a device for bob whose certificate is signed by
     // a different key K' (an attacker's), not the vouched K.
     let forged_identity = new_key();
-    let mut forged_bob = TestDevice::new_on_server("bob", &forged_identity, "game");
+    let forged_bob = TestDevice::new_on_server("bob", &forged_identity, "game");
     let forged_key_package = forged_bob.named_key_package();
 
     let epoch = w.admin.epoch();
