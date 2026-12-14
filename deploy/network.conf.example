@@ -21,6 +21,18 @@ SERVER_PORT=40101
 REVIEW_SERVER_PORT=40102
 EGRESS_PORT=40103
 
+# Extra named server instances (multi-server-instances design D4), each fully
+# isolated: own server_id, user vyajena-<name>, data /var/lib/vyajena-<name>,
+# config /etc/vyajena/<name>/config.toml and vyajena@<name>.service. The legacy
+# real and review servers are NOT listed here; they keep their own units and the
+# fixed ports above. A space-separated list of name:loopback_port:relay_port
+# rows; provision.sh appends a row, deploy.sh and check.sh loop over them. Each
+# name is lowercase [a-z][a-z0-9-]*; each port is unique across this whole file.
+# Empty for a host that runs only the real and review servers.
+INSTANCES=
+# Example (a friend's instance on loopback 40104, reached on relay port 40204):
+# INSTANCES="friend:40104:40204"
+
 # --- the relay ------------------------------------------------------------------
 # Public ports on the relay VM besides 443: the host's tunnel and the review server.
 TUNNEL_PORT=40201

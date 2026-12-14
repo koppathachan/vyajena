@@ -31,7 +31,7 @@ readonly MAX_EXPOSURE="1.5"
 # --- run on the server as root (sent with declare -f) ----------------------------
 
 remote_checks() {
-  local max_exposure="$1" tunnel_port="$2" status_display="${3:-}"
+  local max_exposure="$1" tunnel_port="$2" status_display="${3:-}" instances="${4:-}"
   ok() { echo "ok   $1"; }
   fail() { echo "FAIL $1: $2"; }
   warn() { echo "WARN $1: $2"; }
@@ -123,6 +123,27 @@ remote_checks() {
   }
   server_checks vyajena.service vyajena /var/lib/vyajena /var/lib/vyajena-review ""
   server_checks vyajena-review.service vyajena-review /var/lib/vyajena-review /var/lib/vyajena "review "
+  # Extra instances (multi-server-instances design D4): the same checks, and no
+  # instance's user may write the real, review or any other instance's state
+  # directory (one instance crashes/compromise stays contained).
+  local irow iname others orow
+  for irow in $instances; do
+    iname="${irow%%:*}"
+    others="/var/lib/vyajena /var/lib/vyajena-review"
+    for orow in $instances; do
+      [ "${orow%%:*}" = "$iname" ] || others="$others /var/lib/vyajena-${orow%%:*}"
+    done
+    if [ -e "/etc/vyajena/$iname/config.toml" ]; then
+      server_checks "vyajena@$iname.service" "vyajena-$iname" "/var/lib/vyajena-$iname" "$others" "$iname "
+      if grep -q '^\[review\]' "/etc/vyajena/$iname/config.toml"; then
+        fail "$iname review flag" "/etc/vyajena/$iname/config.toml has a [review] table"
+      else
+        ok "$iname has no review flag"
+      fi
+    else
+      fail "$iname provisioned" "no /etc/vyajena/$iname/config.toml (run provision.sh)"
+    fi
+  done
 
   # Push (push design D5-D7): only the real server runs with --push; the
   # review server only logs pings.
@@ -277,10 +298,12 @@ remote_checks() {
 
   status_display_checks "$status_display"
 
-  # File modes: database and keys owner-only.
-  local f m
-  local owner d
-  for d in vyajena vyajena-review; do
+  # File modes: database and keys owner-only, for the real, review and every
+  # extra instance (multi-server-instances: isolated state, mode 0700/0600).
+  local f m drow
+  local owner d dirs="vyajena vyajena-review"
+  for drow in $instances; do dirs="$dirs vyajena-${drow%%:*}"; done
+  for d in $dirs; do
     owner="$d"
     for f in "/var/lib/$d" "/var/lib/$d/keys"; do
       m="$(mode_of "$f")"
@@ -301,17 +324,34 @@ remote_checks() {
     m="$(mode_of "${f%%:*}")"
     if [ "$m" = "${f#*:}" ]; then ok "file-mode ${f%%:*}"; else fail "file-mode ${f%%:*}" "is '${m:-missing}', want '${f#*:}'"; fi
   done
+  # Each extra instance's config dir and file, and the template unit, root-owned.
+  if [ -n "$instances" ]; then
+    m="$(mode_of /etc/systemd/system/vyajena@.service)"
+    if [ "$m" = "644 root" ]; then ok "file-mode /etc/systemd/system/vyajena@.service"; else fail "file-mode /etc/systemd/system/vyajena@.service" "is '${m:-missing}', want '644 root'"; fi
+  fi
+  for irow in $instances; do
+    for f in "/etc/vyajena/${irow%%:*}:755 root" "/etc/vyajena/${irow%%:*}/config.toml:644 root"; do
+      m="$(mode_of "${f%%:*}")"
+      if [ "$m" = "${f#*:}" ]; then ok "file-mode ${f%%:*}"; else fail "file-mode ${f%%:*}" "is '${m:-missing}', want '${f#*:}'"; fi
+    done
+  done
 
   # Listening: SSH, and the two servers and the egress proxy on loopback only. NetworkManager's DHCP
   # client sockets (UDP 68, 546) are clients, not services.
-  local listeners extra
-  listeners="$(ss -H -tulnp)"
-  extra="$(awk -v a="127.0.0.1:$SERVER_PORT" -v b="127.0.0.1:$REVIEW_SERVER_PORT" -v c="127.0.0.1:$EGRESS_PORT" '
+  local listeners extra iports="" irow
+  for irow in $instances; do iports="$iports${iports:+|}${irow##*:}"; done
+  extra="$(awk -v a="127.0.0.1:$SERVER_PORT" -v b="127.0.0.1:$REVIEW_SERVER_PORT" -v c="127.0.0.1:$EGRESS_PORT" -v ip="$iports" '
     $1 == "tcp" && $5 ~ /:22$/ && /"sshd"/ {next}
     $1 == "tcp" && ($5 == a || $5 == b || $5 == c) && /"vyajena-server"/ {next}
+    $1 == "tcp" && ip != "" && $5 ~ ("^127\\.0\\.0\\.1:(" ip ")$") && /"vyajena-server"/ {next}
     $1 == "udp" && $5 ~ /:(68|546)$/ && /"NetworkManager"/ {next}
     {print $1, $5, $7}' <<<"$listeners")"
   if [ -z "$extra" ]; then ok listening; else fail listening "unexpected listeners: $(tr '\n' ';' <<<"$extra")"; fi
+  # Each extra instance listens on its own loopback port and nowhere else.
+  for irow in $instances; do
+    check "${irow%%:*} listening on loopback" "instance ${irow%%:*} is not listening on 127.0.0.1:${irow##*:}" \
+      grep -q "127.0.0.1:${irow##*:}.*\"vyajena-server\"" <<<"$listeners"
+  done
   check "review listening on loopback" "the review server is not listening on its loopback port" \
     grep -q "127.0.0.1:$REVIEW_SERVER_PORT.*\"vyajena-server\"" <<<"$listeners"
   check "listening on loopback" "vyajena-server is not listening on its loopback port" \
@@ -484,6 +524,13 @@ spki() {
     openssl pkey -pubin -outform der 2>/dev/null | openssl dgst -sha256 -r | cut -d' ' -f1
 }
 
+# loopback_pin <port>: SHA-256 of the key the server on 127.0.0.1:<port> presents,
+# read on the server (an instance's loopback port is not reachable from the Mac).
+loopback_pin() {
+  ssh -o BatchMode=yes "$SERVER" "openssl s_client -connect 127.0.0.1:$1 -alpn h2 </dev/null 2>/dev/null |
+    openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -r | cut -d' ' -f1"
+}
+
 # pin_check <name> <config on the server> <loopback port>: the public_address in
 # that config presents the same key as the server's loopback port; sets PIN.
 pin_check() {
@@ -507,7 +554,7 @@ pin_check() {
 }
 
 mac_checks() {
-  local port
+  local port i
   for port in "$SERVER_PORT" "$REVIEW_SERVER_PORT" "$EGRESS_PORT"; do
     if nc -z -G 3 "$HOST" "$port" 2>/dev/null; then
       echo "FAIL lan-closed: $HOST:$port answers on the LAN; the servers must be loopback-only"
@@ -515,6 +562,17 @@ mac_checks() {
       echo "ok   lan-closed $HOST:$port"
     fi
   done
+  # Each extra instance's loopback port is closed on the LAN too.
+  if [ "${#INSTANCE_NAMES[@]}" -gt 0 ]; then
+    for i in "${!INSTANCE_NAMES[@]}"; do
+      port="${INSTANCE_LOOPBACKS[$i]}"
+      if nc -z -G 3 "$HOST" "$port" 2>/dev/null; then
+        echo "FAIL lan-closed: $HOST:$port (${INSTANCE_NAMES[$i]}) answers on the LAN; the servers must be loopback-only"
+      else
+        echo "ok   lan-closed $HOST:$port (${INSTANCE_NAMES[$i]})"
+      fi
+    done
+  fi
   # The relay reaches this server: each public port presents the key its loopback
   # port presents (both ends through openssl, relay design D10, review-server
   # D3), and the two servers never share a key.
@@ -525,6 +583,29 @@ mac_checks() {
     echo "ok   pins differ (real ${real_pin:0:16}…, review ${PIN:0:16}…)"
   else
     echo "FAIL pins differ: the real and the review server present the same or no key"
+  fi
+  # No two instances (real, review or any extra) present the same TLS key
+  # (multi-server-instances: Hardening check). The real and review keys are in
+  # hand; add each extra instance's loopback key and compare every pair.
+  if [ "${#INSTANCE_NAMES[@]}" -gt 0 ]; then
+    local labels=("real" "review") pins=("$real_pin" "$PIN") j k clash=""
+    for i in "${!INSTANCE_NAMES[@]}"; do
+      labels+=("${INSTANCE_NAMES[$i]}")
+      pins+=("$(loopback_pin "${INSTANCE_LOOPBACKS[$i]}")")
+    done
+    for j in "${!pins[@]}"; do
+      for k in "${!pins[@]}"; do
+        [ "$j" -lt "$k" ] || continue
+        if [ -n "${pins[$j]}" ] && [ "${pins[$j]}" = "${pins[$k]}" ]; then
+          clash="$clash ${labels[$j]}/${labels[$k]}"
+        fi
+      done
+    done
+    if [ -z "$clash" ]; then
+      echo "ok   instance keys all differ"
+    else
+      echo "FAIL instance keys: these present the same TLS key:$clash"
+    fi
   fi
   # Root login with a valid key is refused.
   if ssh -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none "root@$HOST" true 2>/dev/null; then
@@ -549,11 +630,20 @@ mac_checks() {
   fi
 }
 
+# The extra instances (multi-server-instances design D4), "name:loopback" rows,
+# passed to the server-side checks.
+server_instances=""
+if [ "${#INSTANCE_NAMES[@]}" -gt 0 ]; then
+  for _i in "${!INSTANCE_NAMES[@]}"; do
+    server_instances="$server_instances${INSTANCE_NAMES[$_i]}:${INSTANCE_LOOPBACKS[$_i]} "
+  done
+fi
+unset _i
 report="$(
   { printf 'HOME_LAN=%q ROUTER=%q SERVER_ADDRESS=%q SERVER_PORT=%q REVIEW_SERVER_PORT=%q EGRESS_PORT=%q\n' \
       "$HOME_LAN" "$ROUTER" "$SERVER_ADDRESS" "$SERVER_PORT" "$REVIEW_SERVER_PORT" "$EGRESS_PORT"
     declare -f remote_checks newer_kernel status_display_checks
-    printf 'remote_checks %q %q %q\n' "$MAX_EXPOSURE" "$TUNNEL_PORT" "${STATUS_DISPLAY:-}"; } |
+    printf 'remote_checks %q %q %q %q\n' "$MAX_EXPOSURE" "$TUNNEL_PORT" "${STATUS_DISPLAY:-}" "$server_instances"; } |
     ssh -o BatchMode=yes -o ConnectTimeout=10 "$SERVER" sudo bash -s
   mac_checks
 )"

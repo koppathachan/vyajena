@@ -55,6 +55,28 @@ friend can be its sole admin — the prerequisite for `server-federation`.
 - **D6 — `server_id` per instance is operator-chosen** (globally unique by DNS
   convention, per exploration OQ-D1); provisioning requires it as an argument and
   rejects a value already used by another local instance.
+- **D7 — The loop is additive; the live real and review path is untouched
+  (implementation note).** Task 5.1 says "loop over the instance table instead of
+  the two hard-coded names". Honouring D2/D3 (the live real and review servers must
+  not move, and are validated by a large body of exact-string tests), the
+  implementation keeps the real and review install/check code paths exactly as
+  they were and adds an iteration over the EXTRA instances in the `INSTANCES`
+  table, rather than rewriting the two into the table. `check.sh` therefore covers
+  the real server, the review server AND every extra instance, and `deploy.sh`
+  upgrades all of them; the spec requirement ("iterating over every configured
+  instance") is met. Folding the real and review servers into the table — and the
+  `vyajena@real` alias (D2) — stays the deferred, box-verified cleanup. No existing
+  deploy test changed behaviour.
+- **D8 — Relay public routing is owner-gated and out of this change's running
+  scope.** `provision.sh` assigns and records an instance's relay port and renders
+  its `public_address`, then PRINTS the owner-run relay steps instead of executing
+  them. Wiring a new instance's rathole service and GCP firewall rule touches GCP,
+  which `CLAUDE.md` requires the owner to approve and run (`gcloud auth login` is
+  theirs), and the relay firewall-rule generalisation belongs with
+  `server-federation` and the box run. The host-side isolation (own
+  user/db/keys/config/unit/sandbox) — exactly the `server-instances` capability —
+  is complete and fully testable here; the relay generalisation and every `*(box)*`
+  task are verified on a box before deploy.
 
 ## Risks / Trade-offs
 

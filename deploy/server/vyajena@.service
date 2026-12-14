@@ -1,0 +1,79 @@
+# A templated vyajena2 server instance (multi-server-instances design D3):
+# `vyajena@<name>.service` reads /etc/vyajena/<name>/config.toml and writes only
+# /var/lib/vyajena-<name>, as its own vyajena-<name> user. Installed by
+# deploy/server/provision.sh for each named instance. Logs: journalctl -u
+# vyajena@<name>. The legacy real server (vyajena.service) and review server
+# (vyajena-review.service) keep their own hand-wired units (design D2); the
+# sandbox below is identical to theirs (design D3: one source of sandbox truth).
+#
+# Push wake pings are opt-in per instance: a new instance serves without them. To
+# turn them on, add a drop-in that re-points ExecStart with --push
+# /etc/vyajena/%i/push.toml and enable vyajena-egress.service; new instances for
+# federation do not need it.
+[Unit]
+Description=vyajena2 server instance %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=vyajena-%i
+Group=vyajena-%i
+ExecStart=/usr/local/bin/vyajena-server --config /etc/vyajena/%i/config.toml
+Environment=RUST_LOG=info
+
+# The database and keys: /var/lib/vyajena-%i, the only writable path.
+StateDirectory=vyajena-%i
+StateDirectoryMode=0700
+UMask=0077
+
+# Stop: SIGTERM, the server finishes the frame in progress and closes the
+# database (server-runtime: Graceful stop). Crash: start again.
+KillSignal=SIGTERM
+TimeoutStopSec=15
+Restart=on-failure
+RestartSec=2
+
+# Sandbox (server-deployment: Sandboxed service).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+PrivateIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+ProcSubset=pid
+DevicePolicy=closed
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# Loopback only: devices come through vyajena-tunnel.service (relay D5) and
+# wake pings leave through vyajena-egress.service (push D5).
+IPAddressAllow=localhost
+IPAddressDeny=any
+
+# Resource ceilings (change upload-limits): throttled above MemoryHigh, killed and
+# restarted above MemoryMax, so a runaway server cannot take the host down.
+MemoryHigh=384M
+MemoryMax=512M
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target

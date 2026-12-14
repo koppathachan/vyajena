@@ -2025,3 +2025,322 @@ fn the_server_check_names_the_status_display() {
     assert!(check.contains("status_display_checks \"$status_display\""));
     assert!(check.contains("\"${STATUS_DISPLAY:-}\""));
 }
+
+// --- multi-server-instances: isolated server instances on one host ------------------
+
+/// A unit's sandbox directives (not its own identity lines), as a set, for
+/// comparing one unit's sandbox to another's.
+fn sandbox_settings(unit: &str) -> Vec<String> {
+    let own = [
+        "User=",
+        "Group=",
+        "StateDirectory=",
+        "ExecStart=",
+        "Description=",
+    ];
+    unit.lines()
+        .filter(|l| !l.starts_with('#') && l.contains('='))
+        .filter(|l| !own.iter().any(|k| l.starts_with(k)))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// `render.sh instance-config <name>` with the instance's values in the
+/// environment, as provision.sh sets them.
+fn render_instance(
+    sandbox: &Sandbox,
+    name: &str,
+    server_id: &str,
+    admin: &str,
+    loopback: &str,
+    public: &str,
+) -> Output {
+    Command::new("bash")
+        .arg(repo().join("deploy/relay/render.sh"))
+        .arg("instance-config")
+        .arg(name)
+        .env("RELAY_SECRETS", sandbox.secrets())
+        .env("HOME", sandbox.dir.path())
+        .env("INSTANCE_SERVER_ID", server_id)
+        .env("INSTANCE_ADMIN", admin)
+        .env("INSTANCE_LOOPBACK_PORT", loopback)
+        .env("INSTANCE_PUBLIC_PORT", public)
+        .output()
+        .check("render.sh instance-config")
+}
+
+/// Sources `deploy/network.sh` with a given `INSTANCES` line in a temp
+/// network.conf and prints each parsed row, or fails with the parser's message.
+fn parse_instances(instances: &str) -> Output {
+    let dir = tempfile::tempdir().check("temp dir");
+    let secrets = dir.path().join("secrets");
+    std::fs::create_dir(&secrets).check("secrets");
+    std::fs::set_permissions(&secrets, std::fs::Permissions::from_mode(0o700)).check("chmod");
+    let conf = read("deploy/network.conf.example")
+        .lines()
+        .map(|l| {
+            if l.starts_with("INSTANCES=") {
+                format!("INSTANCES=\"{instances}\"")
+            } else {
+                l.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(secrets.join("network.conf"), conf).check("network.conf");
+    Command::new("bash")
+        .arg("-c")
+        .arg(". \"$0\"; for i in \"${!INSTANCE_NAMES[@]}\"; do echo \"${INSTANCE_NAMES[$i]} ${INSTANCE_LOOPBACKS[$i]} ${INSTANCE_PUBLICS[$i]}\"; done")
+        .arg(repo().join("deploy/network.sh"))
+        .env("RELAY_SECRETS", &secrets)
+        .env("SERVER", "nobody@192.0.2.1")
+        .output()
+        .check("network.sh")
+}
+
+// spec: server-instances/instance-systemd-template
+#[test]
+fn the_instance_template_parameterises_by_name_with_the_real_servers_sandbox() {
+    let template = read("deploy/server/vyajena@.service");
+    for line in [
+        "User=vyajena-%i",
+        "Group=vyajena-%i",
+        "StateDirectory=vyajena-%i",
+        "ExecStart=/usr/local/bin/vyajena-server --config /etc/vyajena/%i/config.toml",
+        "WantedBy=multi-user.target",
+    ] {
+        assert!(template.lines().any(|l| l == line), "template lacks {line}");
+    }
+    // Design D3: one source of sandbox truth — identical to the real server's.
+    let real = read("deploy/server/vyajena.service");
+    assert_eq!(
+        sandbox_settings(&template),
+        sandbox_settings(&real),
+        "the template must carry the real server's sandbox"
+    );
+    // A new instance is never a review server and does not push by default: no
+    // non-comment line carries --push or a [review] table.
+    for line in template
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+    {
+        assert!(
+            !line.contains("--push"),
+            "the template bakes in --push: {line}"
+        );
+        assert!(
+            line.trim() != "[review]",
+            "the template has a [review] table"
+        );
+    }
+}
+
+// spec: server-instances/independent-server-instances
+#[test]
+fn a_provisioned_instances_config_is_its_own_id_data_keys_and_loopback_port() {
+    let sandbox = Sandbox::new().with_secrets();
+    let out = render_instance(
+        &sandbox,
+        "friend",
+        "friend.example.com",
+        "pat",
+        "40104",
+        "40204",
+    );
+    assert!(out.status.success(), "{}", text(&out));
+    let rendered = String::from_utf8(out.stdout).check("utf-8");
+    let config = Config::from_toml(&rendered, Path::new("/")).check("instance config");
+    assert_eq!(config.server_id, "friend.example.com");
+    assert_eq!(config.admin_user_id(), "pat@friend.example.com");
+    assert_eq!(config.listen_address.to_string(), "127.0.0.1:40104");
+    assert_eq!(config.public_address, "vyajarelay.purplechaamba.com:40204");
+    assert!(
+        config
+            .database_path
+            .to_string_lossy()
+            .ends_with("/var/lib/vyajena-friend/server.sqlite")
+    );
+    assert!(
+        config
+            .key_dir
+            .to_string_lossy()
+            .ends_with("/var/lib/vyajena-friend/keys")
+    );
+    // Isolated from the real server: different id, data and keys.
+    let real =
+        Config::from_toml(&sandbox.render("server-config"), Path::new("/")).check("real config");
+    assert_ne!(config.server_id, real.server_id);
+    assert_ne!(config.database_path, real.database_path);
+    assert_ne!(config.key_dir, real.key_dir);
+    // A new instance is never a review server.
+    assert!(!config.review.reusable_admin_invite);
+    assert!(!rendered.lines().any(|l| l.trim() == "[review]"));
+}
+
+// spec: server-instances/independent-server-instances
+#[test]
+fn render_instance_config_refuses_a_bad_name_id_or_admin() {
+    let sandbox = Sandbox::new().with_secrets();
+    // A name that is not a lowercase slug.
+    let out = render_instance(
+        &sandbox,
+        "Bad",
+        "friend.example.com",
+        "pat",
+        "40104",
+        "40204",
+    );
+    assert!(!out.status.success());
+    assert!(text(&out).contains("is not lowercase"), "{}", text(&out));
+    // A server_id that is not a DNS name.
+    let out = render_instance(&sandbox, "friend", "Not A Domain", "pat", "40104", "40204");
+    assert!(!out.status.success());
+    assert!(text(&out).contains("is not a DNS name"), "{}", text(&out));
+    // An admin that is not a plain username.
+    let out = render_instance(
+        &sandbox,
+        "friend",
+        "friend.example.com",
+        "a b",
+        "40104",
+        "40204",
+    );
+    assert!(!out.status.success());
+    assert!(text(&out).contains("plain username"), "{}", text(&out));
+}
+
+// spec: server-instances/host-only-provisioning-is-the-sole-authority
+#[test]
+fn provisioning_is_host_only_and_refuses_bad_names_reserved_names_and_review() {
+    let sandbox = Sandbox::new().with_secrets();
+    // Needs a name and a server_id.
+    let out = sandbox.run("deploy/server/provision.sh", &["friend"], "");
+    assert!(!out.status.success());
+    assert!(text(&out).contains("usage:"), "{}", text(&out));
+    // A bad instance name.
+    let out = sandbox.run(
+        "deploy/server/provision.sh",
+        &["Bad_Name", "friend.example.com"],
+        "",
+    );
+    assert!(!out.status.success());
+    assert!(text(&out).contains("is not lowercase"), "{}", text(&out));
+    // Reserved names clash with the tunnel, egress and review services.
+    for name in ["review", "tunnel", "egress", "status"] {
+        let out = sandbox.run("deploy/server/provision.sh", &[name, "x.example.com"], "");
+        assert!(!out.status.success(), "{name} accepted");
+        assert!(text(&out).contains("reserved"), "{name}: {}", text(&out));
+    }
+    // A server_id that is not a DNS name.
+    let out = sandbox.run(
+        "deploy/server/provision.sh",
+        &["friend", "Not A Domain"],
+        "",
+    );
+    assert!(!out.status.success());
+    assert!(text(&out).contains("not a DNS name"), "{}", text(&out));
+    // None of these validation failures reached the server.
+    assert!(
+        sandbox.calls().is_empty(),
+        "provisioning validation hit the server: {}",
+        sandbox.calls()
+    );
+    // Host access is the only authority: no network/API/RPC path, and a new
+    // instance is never a review server.
+    let provision = read("deploy/server/provision.sh");
+    assert!(provision.contains("no network, API or RPC path"));
+    assert!(provision.contains("never a review server"));
+    assert!(provision.contains("getent passwd"));
+    assert!(provision.contains("install -d -m 0700 -o \"$user\" -g \"$user\" \"$dir\""));
+}
+
+// spec: server-instances/one-box-is-one-host-trust-domain
+#[test]
+fn the_host_trust_domain_boundary_is_documented() {
+    let provision = read("deploy/server/provision.sh");
+    assert!(provision.contains("one host trust domain"));
+    assert!(provision.contains("trust the host"));
+    // The spec states the host sees metadata but cannot read message content.
+    let spec = read("openspec/changes/multi-server-instances/specs/server-instances/spec.md");
+    assert!(spec.contains("message content"));
+}
+
+// spec: server-instances/independent-server-instances
+#[test]
+fn the_instance_table_parses_and_rejects_clashes_and_bad_rows() {
+    // Two valid rows parse into the three parallel arrays.
+    let out = parse_instances("friend:40104:40204 ref:40105:40205");
+    assert!(out.status.success(), "{}", text(&out));
+    let rows = String::from_utf8(out.stdout).check("utf-8");
+    assert!(rows.contains("friend 40104 40204"), "{rows}");
+    assert!(rows.contains("ref 40105 40205"), "{rows}");
+    // A port that clashes with a fixed port (SERVER_PORT=40101).
+    let out = parse_instances("friend:40104:40101");
+    assert!(!out.status.success());
+    assert!(text(&out).contains("clashes"), "{}", text(&out));
+    // A port shared between two instances.
+    let out = parse_instances("friend:40104:40204 ref:40104:40205");
+    assert!(!out.status.success());
+    assert!(text(&out).contains("clashes"), "{}", text(&out));
+    // A name listed twice.
+    let out = parse_instances("friend:40104:40204 friend:40106:40206");
+    assert!(!out.status.success());
+    assert!(text(&out).contains("listed twice"), "{}", text(&out));
+    // A name that is not a lowercase slug, and a reserved name.
+    let out = parse_instances("Bad:40104:40204");
+    assert!(!out.status.success());
+    assert!(text(&out).contains("not lowercase"), "{}", text(&out));
+    let out = parse_instances("review:40104:40204");
+    assert!(!out.status.success());
+    assert!(text(&out).contains("reserved"), "{}", text(&out));
+    // A malformed row.
+    let out = parse_instances("friend:40104");
+    assert!(!out.status.success());
+    assert!(
+        text(&out).contains("not name:loopback_port:relay_port"),
+        "{}",
+        text(&out)
+    );
+}
+
+// spec: server-deployment/install-and-upgrade
+#[test]
+fn deploy_installs_the_instance_template_and_restarts_each_instance() {
+    let deploy = read("deploy/server/deploy.sh");
+    assert!(deploy.contains(
+        "install -m 0644 -o root -g root \"$staging/vyajena@.service\" /etc/systemd/system/vyajena@.service"
+    ));
+    assert!(deploy.contains("for row in $instances; do"));
+    assert!(deploy.contains("systemctl restart \"vyajena@$name.service\""));
+    assert!(deploy.contains("\"$HERE/vyajena@.service\""));
+    // The instance list, built from the network.conf arrays, is passed last.
+    assert!(deploy.contains("\"$EGRESS_PORT\" \"$instances\" | divert_invite"));
+    // The legacy real and review install path is untouched (additive).
+    assert!(deploy.contains("install -m 0644 -o root -g root \"$staging/vyajena.service\" /etc/systemd/system/vyajena.service"));
+}
+
+// spec: server-deployment/hardening-check
+// spec: server-deployment/sandboxed-service
+#[test]
+fn the_server_check_loops_over_every_configured_instance() {
+    let check = read("deploy/server/check.sh");
+    for needle in [
+        "remote_checks %q %q %q %q",
+        "for irow in $instances; do",
+        "server_checks \"vyajena@$iname.service\" \"vyajena-$iname\" \"/var/lib/vyajena-$iname\" \"$others\" \"$iname \"",
+        "${irow%%:*} listening on loopback",
+        "lan-closed: $HOST:$port (${INSTANCE_NAMES[$i]})",
+        "FAIL instance keys: these present the same TLS key",
+        "$iname review flag",
+        "/etc/vyajena/$iname/config.toml",
+    ] {
+        assert!(check.contains(needle), "check.sh lacks {needle:?}");
+    }
+    // network.sh exposes the three parallel instance arrays the loops read.
+    let net = read("deploy/network.sh");
+    for arr in ["INSTANCE_NAMES", "INSTANCE_LOOPBACKS", "INSTANCE_PUBLICS"] {
+        assert!(net.contains(arr), "network.sh lacks {arr}");
+    }
+    // The example network settings carry the (empty) instance table.
+    assert!(read("deploy/network.conf.example").contains("INSTANCES="));
+}
