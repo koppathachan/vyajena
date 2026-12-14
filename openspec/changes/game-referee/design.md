@@ -200,7 +200,7 @@ sequenceDiagram
 
 Additive. New `games-engine` and `referee` crates; `client/src/games/engine`
 re-exports the crate (no call-site churn). No schema change to existing tables
-(only the referee's own new store). Nothing deploys to the Pi. The
+(only the referee's own new store). Nothing deploys to the production host. The
 transport-agnostic parts need no proto or server change. The chosen transport is
 2b (D1), whose federation path (`multi-server-instances` + `server-federation`) is
 built by other sessions; the referee's own-instance + connection work waits on it.
@@ -222,6 +222,6 @@ chat are unaffected.
   reuses `multi-server-instances` `provision.sh` and the `[[federation_link]]`
   config, loopback-only and co-located; the `refereed` daemon ships as an additive,
   `REFEREE`-gated systemd unit + rendered config + data dirs in `deploy/server/`.
-  The host/box steps stay owner-run (the Pi is off-limits to automated sessions);
+  The host/box steps stay owner-run (the production host is off-limits to automated sessions);
   proven live against local instances. A `--loopback-only` provision flag is a
   noted follow-up.

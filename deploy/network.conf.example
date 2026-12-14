@@ -38,7 +38,7 @@ INSTANCES=
 # co-located on this host. Leave REFEREE empty on a host with no referee; the
 # deploy and check scripts then touch nothing referee-related.
 #
-# Setup (owner-run; the Pi stays off-limits to automated sessions):
+# Setup (owner-run; the production host stays off-limits to automated sessions):
 #  1. Provision the game instance with the existing #149 provisioner:
 #       deploy/server/provision.sh game game referee
 #     It appends a row to INSTANCES above and mints referee@game's first-run
