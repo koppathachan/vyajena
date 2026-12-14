@@ -2,6 +2,8 @@
 // notification opens its conversation. local-notifications: notifications show
 // the count and type (change `smarter-notifications`). Over the fake core and a
 // fake phone; nothing here has a sender or a message body to show.
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/app/app.dart';
@@ -31,9 +33,11 @@ ConversationNotification dm(int id, int unread) => ConversationNotification(
 NotificationSummaryView summary(
   List<ConversationNotification> conversations, [
   List<AdminEventNotification> events = const [],
+  List<GameNotification> games = const [],
 ]) => NotificationSummaryView(
   conversations: conversations,
   adminEvents: events,
+  games: games,
   totalUnread: conversations.fold(0, (sum, c) => sum + c.unread),
 );
 
@@ -84,6 +88,61 @@ void main() {
     // Neither names a sender: the summary has none to name.
     final all = shown.lines.map((l) => l.text).join(' ').toLowerCase();
     expect(all.contains('alice') || all.contains('bob'), isFalse);
+  });
+
+  // spec: local-notifications/game-over-raises-a-first-person-notification
+  test('a game-over renders a first-person line with the score and no opponent '
+      'name', () {
+    final shown = renderNotifications(
+      summary(const [], const [], [
+        GameNotification(
+          chatId: 100,
+          kind: NotificationConversationKind.namedGroup,
+          name: 'Work',
+          gameId: Uint8List.fromList(const [1, 2, 3]),
+          outcome: GameOverOutcomeView.won,
+          yourScore: 5,
+          topOtherScore: 3,
+        ),
+      ]),
+    );
+    expect(shown.lines.single.text, 'You won in Work (5–3)');
+    expect(shown.lines.single.chatId, 100);
+    final all = shown.lines.map((l) => l.text).join(' ').toLowerCase();
+    expect(all.contains('alice') || all.contains('bob'), isFalse);
+    // A DM game names no conversation; a loss says "You lost".
+    expect(
+      gameOverText(
+        GameNotification(
+          chatId: 1,
+          kind: NotificationConversationKind.dm,
+          gameId: Uint8List.fromList(const [9]),
+          outcome: GameOverOutcomeView.lost,
+          yourScore: 2,
+          topOtherScore: 7,
+        ),
+      ),
+      'You lost (2–7)',
+    );
+  });
+
+  // spec: local-notifications/reading-a-conversation-clears-its-notifications
+  test('reading a conversation clears its posted notifications', () async {
+    final core = FakeCoreService(storedUser: bob)
+      ..summaryValue = summary([group(100, 'Work', 3)]);
+    await core.open();
+    final push = FakePush();
+    final service = NotificationService(
+      core: core,
+      api: push,
+      isForeground: () => true,
+      quiet: const Duration(milliseconds: 20),
+      limit: const Duration(seconds: 2),
+    )..start();
+    core.emit(const CoreEvent.chatRead(chatId: 100));
+    await pumpEventQueue();
+    expect(push.clearedConversations, contains(100));
+    await service.dispose();
   });
 
   // spec: app-ui/type-aware-notification-wording

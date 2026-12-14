@@ -22,6 +22,7 @@ NotificationSummaryView lobby(int unread) => NotificationSummaryView(
       ),
   ],
   adminEvents: const [],
+  games: const [],
   totalUnread: unread,
 );
 

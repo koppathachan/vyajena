@@ -162,6 +162,58 @@ String gameOutcomeText(GameView view) {
   };
 }
 
+/// The finished game's first-person result for the local player [me], or `null`
+/// for a spectator or a game cancelled before a move (app-ui: A finished game
+/// shows a first-person result).
+String? gameOutcomeFirstPerson(GameView view, String? me) {
+  if (me == null || !view.youArePlayer) return null;
+  return switch (view.outcome) {
+    GameOutcomeView_Winner(:final user) => user.username == me ? 'You win!' : 'You lost',
+    GameOutcomeView_Tie(:final users) =>
+      users.any((u) => u.username == me) ? "It's a tie" : 'You lost',
+    GameOutcomeView_NoContest() => null,
+    null => null,
+  };
+}
+
+/// The local player's score line, "You 5 – 3" (their boxes against the top
+/// opposing boxes), or `null` for a spectator.
+String? gameScoreLine(GameView view, String? me) {
+  if (me == null || !view.youArePlayer || view.scores.isEmpty) return null;
+  final mine = _scoreFor(view, me);
+  final others = view.scores.where((s) => s.user.username != me).map((s) => s.boxes);
+  final top = others.isEmpty ? 0 : others.reduce(math.max);
+  return 'You $mine – $top';
+}
+
+/// The prominent first-person result banner shown to a player at game end, or an
+/// empty widget for a spectator (who sees the impersonal outcome instead).
+Widget gameResultBanner(BuildContext context, GameView view, String? me) {
+  final result = gameOutcomeFirstPerson(view, me);
+  if (result == null) return const SizedBox.shrink();
+  final text = Theme.of(context).textTheme;
+  final scheme = Theme.of(context).colorScheme;
+  final won = view.outcome is GameOutcomeView_Winner &&
+      (view.outcome as GameOutcomeView_Winner).user.username == me;
+  final score = gameScoreLine(view, me);
+  return Column(
+    key: const Key('game-you-result'),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        result,
+        style: text.titleLarge?.copyWith(
+          fontWeight: FontWeight.bold,
+          color: won ? scheme.primary : scheme.onSurface,
+        ),
+      ),
+      if (score != null)
+        Text(score, key: const Key('game-you-score'), style: text.titleMedium),
+    ],
+  );
+}
+
 /// A one-line label for a game in the pinned bar or a history card.
 String gameShortStatus(GameView view) {
   if (view.finished) return gameOutcomeText(view);
@@ -428,10 +480,21 @@ class GameBoardScreen extends StatelessWidget {
   Widget _controls(BuildContext context, GameView view) {
     final text = Theme.of(context).textTheme;
     if (view.finished) {
-      return Text(
-        key: const Key('game-result'),
-        gameOutcomeText(view),
-        style: text.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+      final me = core.user.value?.username;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (gameOutcomeFirstPerson(view, me) != null) ...[
+            gameResultBanner(context, view, me),
+            const SizedBox(height: 4),
+          ],
+          Text(
+            key: const Key('game-result'),
+            gameOutcomeText(view),
+            style: text.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          ),
+        ],
       );
     }
     if (view.waiting) {
@@ -558,6 +621,10 @@ class GameCard extends StatelessWidget {
               Text('Dots and Boxes', style: text.labelLarge),
             ],
           ),
+          if (gameOutcomeFirstPerson(view, core.user.value?.username) != null) ...[
+            const SizedBox(height: 6),
+            gameResultBanner(context, view, core.user.value?.username),
+          ],
           const SizedBox(height: 6),
           GameBoard(key: const Key('game-summary-board'), view: view, maxExtent: 180),
           const SizedBox(height: 8),

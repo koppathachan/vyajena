@@ -2019,12 +2019,101 @@ impl Client {
             .into_iter()
             .map(|(id, kind, group_id)| crate::notification::StoredEvent { id, kind, group_id })
             .collect();
+        let games = self.pending_game_notifications(&chats)?;
         Ok(crate::notification::build(
             &chats,
             store.muted_all()?,
             events,
+            games,
             |group_id| self.chat_of_group(group_id).ok().flatten(),
         ))
+    }
+
+    /// The finished games, across every conversation, whose game-over the local
+    /// player has not yet seen (local-notifications: Game over raises a
+    /// first-person notification). A game is folded from its own event log and
+    /// included only when it is finished with a decisive or tied result, the
+    /// local user was one of its players, and it is not already marked seen
+    /// (`game_notified`). A spectator's game and a game cancelled before a move
+    /// raise nothing. The mute and closed gates are applied in
+    /// [`crate::notification::build`].
+    fn pending_game_notifications(
+        &self,
+        chats: &[crate::events::Chat],
+    ) -> Result<Vec<crate::notification::GameNotification>, ClientError> {
+        use crate::games::GameResult;
+        use crate::notification::{GameNotification, GameOverOutcome};
+        let store = &self.shared.store;
+        let Some(me) = self.user_id()? else {
+            return Ok(Vec::new());
+        };
+        let mut pending = Vec::new();
+        for chat in chats {
+            let notified = store.games_notified_in_chat(chat.id.0)?;
+            for game_id in store.games_in_chat(chat.id.0)? {
+                if notified.contains(&game_id) {
+                    continue;
+                }
+                let Some(game) = store.game(chat.id.0, &game_id)? else {
+                    continue;
+                };
+                if !game.is_finished() {
+                    continue;
+                }
+                let scores = game.scores();
+                // Only a player is notified; a spectator sees no win/lose.
+                if !scores.iter().any(|(user, _)| *user == me) {
+                    continue;
+                }
+                let outcome = match game.result() {
+                    Some(GameResult::Winner(user)) if user == me => GameOverOutcome::Won,
+                    Some(GameResult::Winner(_)) => GameOverOutcome::Lost,
+                    Some(GameResult::Tie(users)) if users.iter().any(|user| *user == me) => {
+                        GameOverOutcome::Tied
+                    }
+                    Some(GameResult::Tie(_)) => GameOverOutcome::Lost,
+                    // Cancelled before a move: nothing to report.
+                    Some(GameResult::NoContest) | None => continue,
+                };
+                let your_score = scores
+                    .iter()
+                    .find(|(user, _)| *user == me)
+                    .map(|(_, boxes)| *boxes)
+                    .unwrap_or(0);
+                let top_other_score = scores
+                    .iter()
+                    .filter(|(user, _)| *user != me)
+                    .map(|(_, boxes)| *boxes)
+                    .max()
+                    .unwrap_or(0);
+                pending.push(GameNotification {
+                    chat: chat.id,
+                    kind: ConversationKind::of(&chat.kind),
+                    name: match &chat.kind {
+                        crate::events::ChatKind::Group { name, .. } => name.clone(),
+                        _ => None,
+                    },
+                    game_id,
+                    outcome,
+                    your_score,
+                    top_other_score,
+                });
+            }
+        }
+        Ok(pending)
+    }
+
+    /// Marks each given `(chat, game_id)`'s game-over as seen, so the summary
+    /// leaves it out from then on (the app calls this after it shows a game-over
+    /// notification, or when the user is in the app).
+    pub fn clear_game_notifications(
+        &self,
+        games: &[(ChatId, [u8; 16])],
+    ) -> Result<(), ClientError> {
+        for (chat, game_id) in games {
+            self.shared.store.mark_game_notified(chat.0, game_id)?;
+        }
+        Ok(())
     }
 
     /// The type of the conversation whose wire `group_id` is `group_id`, from the
@@ -2254,6 +2343,10 @@ impl Client {
         if let Some(up_to) = newest {
             self.shared.store.mark_chat_read(chat.0, up_to)?;
         }
+        // The user viewed the chat: the app clears its posted notifications on
+        // this, whether or not the mark moved (local-notifications: Reading a
+        // conversation clears its notifications).
+        self.shared.events.emit(Event::ChatRead { chat });
         Ok(())
     }
 

@@ -168,15 +168,31 @@ class NotificationService {
     onOpen?.call(tap);
   }
 
-  /// The user has been in the app, so its admin-events need no notification.
+  /// The user has been in the app, so its admin-events and game-overs need no
+  /// notification.
   Future<void> _seen() async {
     try {
-      final events = (await core.notificationSummary()).adminEvents;
-      if (events.isNotEmpty) {
-        await core.clearAdminEvents(events.map((e) => e.id).reduce(_max));
+      final summary = await core.notificationSummary();
+      if (summary.adminEvents.isNotEmpty) {
+        await core.clearAdminEvents(summary.adminEvents.map((e) => e.id).reduce(_max));
       }
+      await _clearGames(summary.games);
     } on Object {
       // Not open yet: nothing pending to clear.
+    }
+  }
+
+  /// Marks the shown game-overs seen so they fire once (local-notifications:
+  /// Game over raises a first-person notification). Best effort: a failure only
+  /// means they may be offered again.
+  Future<void> _clearGames(List<GameNotification> games) async {
+    if (games.isEmpty) return;
+    try {
+      await core.clearGameNotifications([
+        for (final g in games) GameNotificationRef(chatId: g.chatId, gameId: g.gameId),
+      ]);
+    } on Object {
+      // Left pending; the next catch-up offers them again.
     }
   }
 
@@ -230,6 +246,15 @@ class NotificationService {
   }
 
   void _onEvent(CoreEvent event) {
+    // Reading a conversation dismisses its posted notifications, the same way a
+    // tap does, and brings the badge up to date (local-notifications: Reading a
+    // conversation clears its notifications).
+    if (event is CoreEvent_ChatRead) {
+      final chat = event.chatId;
+      unawaited(api.clearConversation(chat).catchError((Object _) {}));
+      unawaited(refreshSnapshot());
+      return;
+    }
     if (event is! CoreEvent_Message || event.message.ownUser) return;
     final chat = event.message.chatId;
     if (_inBackground) {
@@ -292,6 +317,7 @@ class NotificationService {
     if (rendered.isEmpty) return;
     try {
       await api.showNotifications(rendered, sound: sound);
+      await _clearGames(summary.games);
     } on Object {
       // Nothing to post with: the next open shows the unread chats.
     }
@@ -350,6 +376,7 @@ class NotificationService {
           summary.adminEvents.map((e) => e.id).reduce(_max),
         );
       }
+      await _clearGames(summary.games);
       return const WakeOutcome(caughtUp: true, shown: true);
     } finally {
       // Back to what it was: a core the wake started is stopped again, unless

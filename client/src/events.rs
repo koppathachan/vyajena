@@ -457,6 +457,14 @@ pub enum Event {
     /// The chat list changed (change `dms`): a DM was opened or joined, the
     /// peer's first device was added, or the server closed one.
     ChatsChanged,
+    /// The user viewed a conversation up to its newest message
+    /// (`Client::mark_chat_read`). The app clears that conversation's posted
+    /// notifications on this, the same way a notification tap does
+    /// (local-notifications: Reading a conversation clears its notifications).
+    ChatRead {
+        /// The conversation that was read.
+        chat: ChatId,
+    },
     /// This device was removed for inactivity; messages since `missed_since`
     /// were not kept for it (group-membership: Automatic re-add).
     RemovedForInactivity {

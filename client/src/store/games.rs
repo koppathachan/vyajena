@@ -88,6 +88,37 @@ impl Store {
             .collect())
     }
 
+    /// Marks `(chat, game_id)`'s game-over as surfaced, so the notification
+    /// summary leaves it out from then on (local-notifications: Game over raises
+    /// a first-person notification). Idempotent.
+    pub fn mark_game_notified(&self, chat: i64, game_id: &[u8]) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT INTO game_notified (chat, game_id) VALUES (?1, ?2)
+                 ON CONFLICT (chat, game_id) DO NOTHING",
+                params![chat, game_id],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// The `game_id`s in `chat` whose game-over has already been surfaced, so the
+    /// summary scan can skip them.
+    pub fn games_notified_in_chat(
+        &self,
+        chat: i64,
+    ) -> Result<Vec<[u8; content::GAME_ID_LEN]>, StoreError> {
+        let ids = self.db.with(|conn| {
+            let mut stmt = conn.prepare("SELECT game_id FROM game_notified WHERE chat = ?1")?;
+            let rows = stmt.query_map(params![chat], |row| row.get::<_, Vec<u8>>(0))?;
+            rows.collect::<rusqlite::Result<Vec<Vec<u8>>>>()
+        })?;
+        Ok(ids
+            .into_iter()
+            .filter_map(|id| <[u8; content::GAME_ID_LEN]>::try_from(id.as_slice()).ok())
+            .collect())
+    }
+
     /// The current board of `(chat, game_id)` as the engine computes it, or
     /// `None` when no game is known or it cannot be reconstructed. Applies the
     /// snapshot-reconstruction and membership-drop-out rules.

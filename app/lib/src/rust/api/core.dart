@@ -131,6 +131,14 @@ abstract class Core implements RustOpaqueInterface {
   /// notified for, or the user is looking at the app).
   Future<void> clearAdminEvents({required PlatformInt64 upTo});
 
+  /// Marks each given game-over as seen, so the summary leaves it out from
+  /// then on (local-notifications: Game over raises a first-person
+  /// notification). The app calls it after showing a game-over notification,
+  /// or when the user is in the app.
+  Future<void> clearGameNotifications({
+    required List<GameNotificationRef> games,
+  });
+
   /// Clears this device's push token on the server: no more wake pings
   /// (notifications not allowed).
   Future<void> clearPushToken();
