@@ -12,10 +12,11 @@ use crate::api::error::{CoreError, CoreErrorKind};
 use crate::api::types::{
     AdminEventNotification, AdminEventType, AudioView, ChallengeResult, ChatBody, ChatKindInfo,
     ChatMessage, ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent, GameBoxView,
-    GameEdgeView, GameOrientation, GameOutcomeView, GameScoreView, GameView, ImageView, InviteInfo,
-    MediaStatus, MemberDevice, MentionSpan, MentionTarget, NotificationConversationKind,
-    NotificationSummaryView, PaperInvite, PresenceStatus, ReaddAnswer, ReplyKind, ReplyQuote,
-    ReportKindInfo, ReportView, SendState, UserRef, VerifiedStatus, VideoView,
+    GameEdgeView, GameNotification, GameOrientation, GameOutcomeView, GameOverOutcomeView,
+    GameScoreView, GameView, ImageView, InviteInfo, MediaStatus, MemberDevice, MentionSpan,
+    MentionTarget, NotificationConversationKind, NotificationSummaryView, PaperInvite,
+    PresenceStatus, ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo, ReportView, SendState,
+    UserRef, VerifiedStatus, VideoView,
 };
 
 pub(crate) fn user(user: &UserId) -> UserRef {
@@ -362,7 +363,28 @@ pub(crate) fn notification_summary(
                 name: e.name,
             })
             .collect(),
+        games: summary.games.into_iter().map(game_notification).collect(),
         total_unread: summary.total_unread,
+    }
+}
+
+fn game_over_outcome(outcome: client::GameOverOutcome) -> GameOverOutcomeView {
+    match outcome {
+        client::GameOverOutcome::Won => GameOverOutcomeView::Won,
+        client::GameOverOutcome::Lost => GameOverOutcomeView::Lost,
+        client::GameOverOutcome::Tied => GameOverOutcomeView::Tied,
+    }
+}
+
+fn game_notification(game: client::GameNotification) -> GameNotification {
+    GameNotification {
+        chat_id: game.chat.0,
+        kind: conversation_kind(game.kind),
+        name: game.name,
+        game_id: game.game_id.to_vec(),
+        outcome: game_over_outcome(game.outcome),
+        your_score: game.your_score,
+        top_other_score: game.top_other_score,
     }
 }
 
@@ -445,6 +467,7 @@ pub(crate) fn event(event: Event) -> CoreEvent {
             chat_id: chat.0,
         },
         Event::ChatsChanged => CoreEvent::ChatsChanged,
+        Event::ChatRead { chat } => CoreEvent::ChatRead { chat_id: chat.0 },
         Event::GameChanged { chat, game_id } => CoreEvent::GameChanged {
             chat_id: chat.0,
             game_id: game_id.to_vec(),

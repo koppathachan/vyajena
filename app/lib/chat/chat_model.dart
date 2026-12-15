@@ -663,6 +663,7 @@ class ChatModel extends ChangeNotifier {
           CoreEvent_ReaddPrompt() ||
           CoreEvent_RemovePrompt() ||
           CoreEvent_GameChanged() ||
+          CoreEvent_ChatRead() ||
           CoreEvent_Other():
         // Mute state and presence dots are tracked by their own widgets'
         // subscriptions (the conversation header's PresenceAvatar). The re-add

@@ -154,10 +154,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GameEdgeView dco_decode_game_edge_view(dynamic raw);
 
   @protected
+  GameNotification dco_decode_game_notification(dynamic raw);
+
+  @protected
+  GameNotificationRef dco_decode_game_notification_ref(dynamic raw);
+
+  @protected
   GameOrientation dco_decode_game_orientation(dynamic raw);
 
   @protected
   GameOutcomeView dco_decode_game_outcome_view(dynamic raw);
+
+  @protected
+  GameOverOutcomeView dco_decode_game_over_outcome_view(dynamic raw);
 
   @protected
   GameScoreView dco_decode_game_score_view(dynamic raw);
@@ -201,6 +210,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<GameEdgeView> dco_decode_list_game_edge_view(dynamic raw);
+
+  @protected
+  List<GameNotification> dco_decode_list_game_notification(dynamic raw);
+
+  @protected
+  List<GameNotificationRef> dco_decode_list_game_notification_ref(dynamic raw);
 
   @protected
   List<GameScoreView> dco_decode_list_game_score_view(dynamic raw);
@@ -523,10 +538,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GameEdgeView sse_decode_game_edge_view(SseDeserializer deserializer);
 
   @protected
+  GameNotification sse_decode_game_notification(SseDeserializer deserializer);
+
+  @protected
+  GameNotificationRef sse_decode_game_notification_ref(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   GameOrientation sse_decode_game_orientation(SseDeserializer deserializer);
 
   @protected
   GameOutcomeView sse_decode_game_outcome_view(SseDeserializer deserializer);
+
+  @protected
+  GameOverOutcomeView sse_decode_game_over_outcome_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   GameScoreView sse_decode_game_score_view(SseDeserializer deserializer);
@@ -570,6 +598,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<GameEdgeView> sse_decode_list_game_edge_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GameNotification> sse_decode_list_game_notification(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GameNotificationRef> sse_decode_list_game_notification_ref(
     SseDeserializer deserializer,
   );
 
@@ -962,6 +1000,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_game_edge_view(GameEdgeView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_game_notification(
+    GameNotification self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_game_notification_ref(
+    GameNotificationRef self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_game_orientation(
     GameOrientation self,
     SseSerializer serializer,
@@ -970,6 +1020,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_game_outcome_view(
     GameOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_game_over_outcome_view(
+    GameOverOutcomeView self,
     SseSerializer serializer,
   );
 
@@ -1027,6 +1083,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_game_edge_view(
     List<GameEdgeView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_game_notification(
+    List<GameNotification> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_game_notification_ref(
+    List<GameNotificationRef> self,
     SseSerializer serializer,
   );
 

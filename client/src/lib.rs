@@ -62,6 +62,7 @@ pub use events::{
 };
 pub use moderation::{Report, ReportKind};
 pub use notification::{
-    AdminEvent, AdminEventKind, ConversationKind, ConversationSummary, NotificationSummary,
+    AdminEvent, AdminEventKind, ConversationKind, ConversationSummary, GameNotification,
+    GameOverOutcome, NotificationSummary,
 };
 pub use verified_identity::{ChallengeOutcome, VerifiedState};

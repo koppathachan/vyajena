@@ -695,13 +695,27 @@ pub(crate) fn delete_target(content: &[u8]) -> Option<pb::DeleteTarget> {
 /// and a message-deletion tombstone — each is applied silently by the receiver
 /// (`Decoded::Profile`/`GroupSettings` render no message; `Decoded::Delete`
 /// shows a tombstone). False for a text, image, audio or video message.
+///
+/// A game event is silent too (join/move render no message tile) EXCEPT the
+/// terminal move that ends the game: a game-over is user-visible (local-
+/// notifications: Game over raises a first-person notification), so the sender
+/// leaves that one non-silent and the server wakes the other players for it. A
+/// resign carries no snapshot and so cannot be recognised as terminal here; a
+/// resign-ending game relies on a connected device's `GameChanged` instead.
 pub(crate) fn is_silent_content(content: &[u8]) -> bool {
+    match decode(content).body {
+        Decoded::Profile(_) | Decoded::GroupSettings { .. } | Decoded::Delete(_) => true,
+        Decoded::GameEvent(event) => !game_event_finishes(&event),
+        _ => false,
+    }
+}
+
+/// Whether a decoded game event is the terminal move that ends the game, read
+/// from the move's own board snapshot (the only game event that carries one).
+fn game_event_finishes(event: &crate::games::content::DecodedGameEvent) -> bool {
     matches!(
-        decode(content).body,
-        Decoded::Profile(_)
-            | Decoded::GroupSettings { .. }
-            | Decoded::Delete(_)
-            | Decoded::GameEvent(_)
+        &event.action,
+        crate::games::content::GameAction::Move { snapshot: Some(board), .. } if board.finished
     )
 }
 

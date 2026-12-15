@@ -9,7 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `to_core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `hash`, `hash`
 
 /// One pending admin-event.
 class AdminEventNotification {
@@ -461,6 +461,15 @@ sealed class CoreEvent with _$CoreEvent {
   /// device, or was closed (change `dms`).
   const factory CoreEvent.chatsChanged() = CoreEvent_ChatsChanged;
 
+  /// The user viewed a conversation up to its newest message. The app clears
+  /// that conversation's posted notifications on this, the same way a
+  /// notification tap does (local-notifications: Reading a conversation clears
+  /// its notifications).
+  const factory CoreEvent.chatRead({
+    /// The conversation that was read (0 is the lobby).
+    required PlatformInt64 chatId,
+  }) = CoreEvent_ChatRead;
+
   /// A La Pipopipette game changed in a chat (change `la-pipopipette`): a
   /// start, join, move or resign was applied. The app re-reads the board with
   /// `game_state(chat_id, game_id)`.
@@ -675,6 +684,88 @@ class GameEdgeView {
           col == other.col;
 }
 
+/// One finished game whose game-over the local player has not yet seen: metadata
+/// only, never an opponent's name or any message content.
+class GameNotification {
+  /// The conversation the game was in (0 is the lobby): the app groups and
+  /// opens by it.
+  final PlatformInt64 chatId;
+
+  /// Its type.
+  final NotificationConversationKind kind;
+
+  /// A named group's local name, for "in Work"; unset for a DM, the lobby or an
+  /// unnamed group.
+  final String? name;
+
+  /// The 16-byte game id, to open the game and to mark it seen.
+  final Uint8List gameId;
+
+  /// Won, lost or tied, relative to the local user.
+  final GameOverOutcomeView outcome;
+
+  /// The local player's box count.
+  final int yourScore;
+
+  /// The highest opposing box count.
+  final int topOtherScore;
+
+  const GameNotification({
+    required this.chatId,
+    required this.kind,
+    this.name,
+    required this.gameId,
+    required this.outcome,
+    required this.yourScore,
+    required this.topOtherScore,
+  });
+
+  @override
+  int get hashCode =>
+      chatId.hashCode ^
+      kind.hashCode ^
+      name.hashCode ^
+      gameId.hashCode ^
+      outcome.hashCode ^
+      yourScore.hashCode ^
+      topOtherScore.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GameNotification &&
+          runtimeType == other.runtimeType &&
+          chatId == other.chatId &&
+          kind == other.kind &&
+          name == other.name &&
+          gameId == other.gameId &&
+          outcome == other.outcome &&
+          yourScore == other.yourScore &&
+          topOtherScore == other.topOtherScore;
+}
+
+/// Names one game-over to mark seen (`Core::clear_game_notifications`).
+class GameNotificationRef {
+  /// The conversation the game is in (0 is the lobby).
+  final PlatformInt64 chatId;
+
+  /// The 16-byte game id.
+  final Uint8List gameId;
+
+  const GameNotificationRef({required this.chatId, required this.gameId});
+
+  @override
+  int get hashCode => chatId.hashCode ^ gameId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GameNotificationRef &&
+          runtimeType == other.runtimeType &&
+          chatId == other.chatId &&
+          gameId == other.gameId;
+}
+
 /// la-pipopipette: an edge orientation.
 enum GameOrientation {
   /// Between a dot and the dot to its right.
@@ -702,6 +793,19 @@ sealed class GameOutcomeView with _$GameOutcomeView {
 
   /// Cancelled before a move was played.
   const factory GameOutcomeView.noContest() = GameOutcomeView_NoContest;
+}
+
+/// How a finished game turned out for the local user, first person only
+/// (local-notifications: Game over raises a first-person notification).
+enum GameOverOutcomeView {
+  /// The local user won.
+  won,
+
+  /// The local user lost.
+  lost,
+
+  /// The local user tied for the top.
+  tied,
 }
 
 /// la-pipopipette: one player's box count.
@@ -1099,18 +1203,25 @@ class NotificationSummaryView {
   /// Pending admin-events that may notify.
   final List<AdminEventNotification> adminEvents;
 
+  /// Finished games the local player has not yet seen that may notify.
+  final List<GameNotification> games;
+
   /// The unread total across `conversations`.
   final int totalUnread;
 
   const NotificationSummaryView({
     required this.conversations,
     required this.adminEvents,
+    required this.games,
     required this.totalUnread,
   });
 
   @override
   int get hashCode =>
-      conversations.hashCode ^ adminEvents.hashCode ^ totalUnread.hashCode;
+      conversations.hashCode ^
+      adminEvents.hashCode ^
+      games.hashCode ^
+      totalUnread.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1119,6 +1230,7 @@ class NotificationSummaryView {
           runtimeType == other.runtimeType &&
           conversations == other.conversations &&
           adminEvents == other.adminEvents &&
+          games == other.games &&
           totalUnread == other.totalUnread;
 }
 

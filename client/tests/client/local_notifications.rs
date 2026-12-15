@@ -9,7 +9,10 @@
 use crate::support::Check;
 use crate::support::device::{self, Device, member, user};
 use crate::support::server::TestServer;
-use client::{AdminEventKind, ChatId, ChatKind, ConversationKind, Event, MessageBody, MuteTarget};
+use client::{
+    AdminEventKind, ChatId, ChatKind, ConversationKind, Event, GameOverOutcome, MessageBody,
+    MuteTarget,
+};
 
 async fn lobby(server: &TestServer) -> (Device, Device, Device, Device) {
     let admin = device::admin_with_group(server).await;
@@ -358,4 +361,112 @@ async fn a_muted_conversation_and_whole_app_mute_gate_the_local_build() {
         .check("mute all");
     let summary = bob.client.notification_summary().check("summary");
     assert!(summary.conversations.is_empty() && summary.admin_events.is_empty());
+}
+
+/// Waits for `device` to see the inbound game-start tile.
+async fn wait_game_start(device: &mut Device) {
+    device
+        .wait_event(
+            "the game start tile",
+            |e| matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Game { .. })),
+        )
+        .await;
+}
+
+/// Waits until `device` holds `game_id` in `chat` and it is active.
+async fn wait_active(device: &Device, chat: ChatId, game_id: [u8; 16]) {
+    device
+        .wait_until("the game is active", |c| {
+            c.game_state(chat, game_id)
+                .ok()
+                .flatten()
+                .is_some_and(|v| v.active)
+        })
+        .await;
+}
+
+// spec: local-notifications/reading-a-conversation-clears-its-notifications
+#[tokio::test(flavor = "multi_thread")]
+async fn marking_a_chat_read_emits_a_chat_read_event() {
+    let server = TestServer::start().await;
+    let (mut admin, _alice, _bob, _carol) = lobby(&server).await;
+
+    // The app clears a conversation's notifications on this event, the same way
+    // a tap does; it fires whether or not the read mark moved.
+    admin
+        .client
+        .mark_chat_read(ChatId::MAIN)
+        .check("mark the lobby read");
+    admin
+        .wait_event(
+            "the chat-read event",
+            |e| matches!(e, Event::ChatRead { chat } if *chat == ChatId::MAIN),
+        )
+        .await;
+}
+
+// spec: local-notifications/game-over-raises-a-first-person-notification
+#[tokio::test(flavor = "multi_thread")]
+async fn a_finished_game_notifies_each_player_once_and_not_a_spectator() {
+    let server = TestServer::start().await;
+    let (admin, _alice, mut bob, carol) = lobby(&server).await;
+
+    // A resign gives a decisive result: the admin outlasts Bob and wins.
+    let game_id = admin
+        .client
+        .start_game(ChatId::MAIN, 2, 2, &[user("bob")], 0, 0)
+        .check("start game");
+    wait_game_start(&mut bob).await;
+    bob.client.join_game(ChatId::MAIN, game_id).check("join");
+    wait_active(&admin, ChatId::MAIN, game_id).await;
+    wait_active(&bob, ChatId::MAIN, game_id).await;
+    bob.client
+        .resign_game(ChatId::MAIN, game_id)
+        .check("bob resigns");
+
+    // Each player gets a first-person game-over: the admin won, Bob lost.
+    wait_summary(&admin, "the admin's won game-over", |s| {
+        s.games
+            .iter()
+            .any(|g| g.chat == ChatId::MAIN && g.outcome == GameOverOutcome::Won)
+    })
+    .await;
+    wait_summary(&bob, "Bob's lost game-over", |s| {
+        s.games
+            .iter()
+            .any(|g| g.chat == ChatId::MAIN && g.outcome == GameOverOutcome::Lost)
+    })
+    .await;
+
+    // Carol only spectates the lobby game: once she has folded it to a finish,
+    // her summary carries no game-over (a spectator has no win or loss).
+    carol
+        .wait_until("Carol sees the game finished", |c| {
+            c.game_state(ChatId::MAIN, game_id)
+                .ok()
+                .flatten()
+                .is_some_and(|v| v.finished)
+        })
+        .await;
+    let carol_summary = carol.client.notification_summary().check("Carol's summary");
+    assert!(
+        carol_summary.games.is_empty(),
+        "a spectator gets no game-over, got {:?}",
+        carol_summary.games,
+    );
+
+    // It fires once: after the admin marks it seen, the game-over is gone.
+    admin
+        .client
+        .clear_game_notifications(&[(ChatId::MAIN, game_id)])
+        .check("clear the admin's game-over");
+    let after = admin
+        .client
+        .notification_summary()
+        .check("the admin's summary after clearing");
+    assert!(
+        !after.games.iter().any(|g| g.chat == ChatId::MAIN),
+        "a cleared game-over does not fire again, got {:?}",
+        after.games,
+    );
 }

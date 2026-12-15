@@ -1230,6 +1230,7 @@ class FakeCoreService extends CoreService {
   NotificationSummaryView summaryValue = const NotificationSummaryView(
     conversations: [],
     adminEvents: [],
+    games: [],
     totalUnread: 0,
   );
 
@@ -1248,8 +1249,34 @@ class FakeCoreService extends CoreService {
         for (final e in summaryValue.adminEvents)
           if (e.id > upTo) e,
       ],
+      games: summaryValue.games,
       totalUnread: summaryValue.totalUnread,
     );
+  }
+
+  @override
+  Future<void> clearGameNotifications(List<GameNotificationRef> games) async {
+    _call('clearGameNotifications', games);
+    bool cleared(GameNotification g) => games.any(
+      (r) => r.chatId == g.chatId && _bytesEqual(r.gameId, g.gameId),
+    );
+    summaryValue = NotificationSummaryView(
+      conversations: summaryValue.conversations,
+      adminEvents: summaryValue.adminEvents,
+      games: [
+        for (final g in summaryValue.games)
+          if (!cleared(g)) g,
+      ],
+      totalUnread: summaryValue.totalUnread,
+    );
+  }
+
+  static bool _bytesEqual(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   // --- Moderation (block + report; change `report-and-block`) ---

@@ -375,6 +375,81 @@ void main() {
     expect(find.text('bob wins'), findsOneWidget);
   });
 
+  // spec: app-ui/a-finished-game-shows-a-first-person-result
+  testWidgets('a finished game a player won shows a first-person "You win!" and '
+      'score', (tester) async {
+    final core = group();
+    await core.open(); // populate core.user = alice (the local player)
+    core.setGame(
+      0,
+      core.gameView(
+        gameId: _gameId,
+        players: const [alice, bob],
+        active: true,
+        finished: true,
+        youArePlayer: true,
+        scores: const [
+          GameScoreView(user: alice, boxes: 5),
+          GameScoreView(user: bob, boxes: 3),
+        ],
+        outcome: const GameOutcomeView.winner(user: alice),
+      ),
+    );
+    await pumpCard(tester, core);
+    expect(find.byKey(const Key('game-you-result')), findsOneWidget);
+    expect(find.text('You win!'), findsOneWidget);
+    expect(find.text('You 5 – 3'), findsOneWidget);
+  });
+
+  // spec: app-ui/a-finished-game-shows-a-first-person-result
+  testWidgets('a finished game a player lost shows "You lost"', (tester) async {
+    final core = group();
+    await core.open();
+    core.setGame(
+      0,
+      core.gameView(
+        gameId: _gameId,
+        players: const [alice, bob],
+        active: true,
+        finished: true,
+        youArePlayer: true,
+        scores: const [
+          GameScoreView(user: alice, boxes: 1),
+          GameScoreView(user: bob, boxes: 3),
+        ],
+        outcome: const GameOutcomeView.winner(user: bob),
+      ),
+    );
+    await pumpCard(tester, core);
+    expect(find.text('You lost'), findsOneWidget);
+    expect(find.text('You 1 – 3'), findsOneWidget);
+  });
+
+  // spec: app-ui/a-finished-game-shows-a-first-person-result
+  testWidgets('a spectator sees the impersonal outcome, no first-person banner',
+      (tester) async {
+    final core = group();
+    await core.open(); // alice is a spectator of bob vs akhil
+    core.setGame(
+      0,
+      core.gameView(
+        gameId: _gameId,
+        players: const [bob, akhil],
+        active: true,
+        finished: true,
+        youArePlayer: false,
+        scores: const [
+          GameScoreView(user: bob, boxes: 4),
+          GameScoreView(user: akhil, boxes: 0),
+        ],
+        outcome: const GameOutcomeView.winner(user: bob),
+      ),
+    );
+    await pumpCard(tester, core);
+    expect(find.byKey(const Key('game-you-result')), findsNothing);
+    expect(find.text('bob wins'), findsOneWidget);
+  });
+
   // spec: la-pipopipette/older-clients-degrade-gracefully
   testWidgets('a client without game support shows the update placeholder', (tester) async {
     final core = group();

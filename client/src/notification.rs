@@ -99,6 +99,41 @@ pub struct AdminEvent {
     pub name: Option<String>,
 }
 
+/// How a finished game turned out for the local user
+/// (local-notifications: Game over raises a first-person notification). First
+/// person only: an opponent is never named.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameOverOutcome {
+    /// The local user had the most boxes (or outlasted the rest).
+    Won,
+    /// Another player finished ahead of the local user.
+    Lost,
+    /// The local user shared the top box count.
+    Tied,
+}
+
+/// One finished game whose game-over the local user, a player, has not yet seen.
+/// Metadata only, derived on the device from the game's own event log: no
+/// opponent name and no message content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameNotification {
+    /// The conversation the game was in; the app groups and opens by it.
+    pub chat: ChatId,
+    /// Its type (a game runs in the lobby, a named group or a DM).
+    pub kind: ConversationKind,
+    /// A named group's local name, for "in Work"; `None` for a DM, the lobby or
+    /// an unnamed group.
+    pub name: Option<String>,
+    /// The game, so the app can open it and mark it seen.
+    pub game_id: [u8; 16],
+    /// Won, lost or tied, relative to the local user.
+    pub outcome: GameOverOutcome,
+    /// The local player's box count.
+    pub your_score: u32,
+    /// The highest opposing box count, for a "5–3" line.
+    pub top_other_score: u32,
+}
+
 /// Everything the app needs to show this device's notifications right now.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct NotificationSummary {
@@ -107,6 +142,9 @@ pub struct NotificationSummary {
     pub conversations: Vec<ConversationSummary>,
     /// Pending admin-events that may notify.
     pub admin_events: Vec<AdminEvent>,
+    /// Finished games the local player has not yet seen that may notify (not
+    /// muted, not closed).
+    pub games: Vec<GameNotification>,
     /// The unread total across `conversations` (the app-icon badge at More).
     pub total_unread: u32,
 }
@@ -129,6 +167,7 @@ pub(crate) fn build(
     chats: &[crate::events::Chat],
     muted_all: bool,
     events: Vec<StoredEvent>,
+    games: Vec<GameNotification>,
     chat_of_group: impl Fn(&[u8]) -> Option<ChatId>,
 ) -> NotificationSummary {
     if muted_all {
@@ -174,9 +213,26 @@ pub(crate) fn build(
             }
         })
         .collect();
+    // A game-over is gated like a message: a game whose conversation is muted on
+    // its own or closed raises no notification (whole-app mute already returned
+    // above).
+    let games = games
+        .into_iter()
+        .filter(|game| {
+            chats.iter().any(|chat| {
+                chat.id == game.chat
+                    && !chat.muted
+                    && !matches!(
+                        chat.kind,
+                        ChatKind::Group { closed: true, .. } | ChatKind::Dm { closed: true, .. }
+                    )
+            })
+        })
+        .collect();
     NotificationSummary {
         conversations,
         admin_events,
+        games,
         total_unread,
     }
 }
