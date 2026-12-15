@@ -884,6 +884,11 @@ abstract class CoreService {
   /// the user is looking at the app).
   Future<void> clearAdminEvents(int upTo);
 
+  /// Marks each given game-over as seen (local-notifications: Game over raises a
+  /// first-person notification), so the summary leaves it out from then on. Call
+  /// it after showing game-over notifications, or when the user is in the app.
+  Future<void> clearGameNotifications(List<GameNotificationRef> games);
+
   // --- Presence (manual-presence; change `manual-presence`) ---
 
   /// Sets this user's own manual presence flag (manual-presence: Setting your

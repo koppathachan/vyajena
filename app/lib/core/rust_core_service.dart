@@ -604,6 +604,10 @@ class RustCoreService extends CoreService {
   Future<void> clearAdminEvents(int upTo) => _c.clearAdminEvents(upTo: upTo);
 
   @override
+  Future<void> clearGameNotifications(List<GameNotificationRef> games) =>
+      _c.clearGameNotifications(games: games);
+
+  @override
   Future<void> setPresence(bool online) => _c.setPresence(online: online);
 
   @override

@@ -16,10 +16,11 @@ use tokio::sync::Mutex;
 use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
-    ChallengeResult, ChatMessage, ChatSummary, CoreEvent, GameBoardMax, GameOrientation, GameView,
-    InviteInfo, MemberDevice, MentionSpan, NotificationSummaryView, PaperInvite, PetAnimation,
-    PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo, PushPlatform, ReportView,
-    SavedStickerView, StickerSource, UpdateAdvisory, UserRef, VerifiedStatus,
+    ChallengeResult, ChatMessage, ChatSummary, CoreEvent, GameBoardMax, GameNotificationRef,
+    GameOrientation, GameView, InviteInfo, MemberDevice, MentionSpan, NotificationSummaryView,
+    PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo,
+    PushPlatform, ReportView, SavedStickerView, StickerSource, UpdateAdvisory, UserRef,
+    VerifiedStatus,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -1170,6 +1171,21 @@ impl Core {
     /// notified for, or the user is looking at the app).
     pub fn clear_admin_events(&self, up_to: i64) -> Result<(), CoreError> {
         forward(self.client.clear_admin_events(up_to))
+    }
+
+    /// Marks each given game-over as seen, so the summary leaves it out from
+    /// then on (local-notifications: Game over raises a first-person
+    /// notification). The app calls it after showing a game-over notification,
+    /// or when the user is in the app.
+    pub fn clear_game_notifications(
+        &self,
+        games: Vec<GameNotificationRef>,
+    ) -> Result<(), CoreError> {
+        let refs = games
+            .into_iter()
+            .map(|g| Ok((ChatId(g.chat_id), map::game_id(&g.game_id)?)))
+            .collect::<Result<Vec<_>, CoreError>>()?;
+        forward(self.client.clear_game_notifications(&refs))
     }
 
     // --- Moderation (block + report; change `report-and-block`) ---

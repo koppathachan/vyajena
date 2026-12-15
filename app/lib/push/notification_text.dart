@@ -96,6 +96,27 @@ String adminEventText(AdminEventNotification e) {
   };
 }
 
+/// A finished game's first-person line, naming no opponent: "You won in Work
+/// (5–3)", "You lost (3–5)" in a DM, "Tie in the lobby (4–4)".
+String gameOverText(GameNotification game) {
+  final verb = switch (game.outcome) {
+    GameOverOutcomeView.won => 'You won',
+    GameOverOutcomeView.lost => 'You lost',
+    GameOverOutcomeView.tied => 'Tie',
+  };
+  final where = switch (game.kind) {
+    NotificationConversationKind.namedGroup => ' in ${_groupName(game.name)}',
+    NotificationConversationKind.lobby => ' in the lobby',
+    NotificationConversationKind.dm => '',
+  };
+  return '$verb$where (${game.yourScore}–${game.topOtherScore})';
+}
+
+String _gameKey(GameNotification game) {
+  final hex = [for (final b in game.gameId) b.toRadixString(16).padLeft(2, '0')].join();
+  return 'game-${game.chatId}-$hex';
+}
+
 String _groupName(String? name) =>
     (name == null || name.trim().isEmpty) ? 'a group' : name;
 
@@ -109,7 +130,9 @@ String _capitalized(String text) =>
 /// per admin-event, with the per-conversation count and type — never a sender or
 /// any message text. Empty when there is nothing to notify about.
 RenderedNotifications renderNotifications(NotificationSummaryView summary) {
-  if (summary.conversations.isEmpty && summary.adminEvents.isEmpty) {
+  if (summary.conversations.isEmpty &&
+      summary.adminEvents.isEmpty &&
+      summary.games.isEmpty) {
     return RenderedNotifications.empty;
   }
   final lines = <NotificationLine>[
@@ -125,6 +148,12 @@ RenderedNotifications renderNotifications(NotificationSummaryView summary) {
         text: adminEventText(e),
         chatId: e.chatId,
       ),
+    for (final g in summary.games)
+      NotificationLine(
+        key: _gameKey(g),
+        text: gameOverText(g),
+        chatId: g.chatId,
+      ),
   ];
   // The combined line counts DMs together ("2 new DMs") and keeps the rest one
   // by one.
@@ -136,6 +165,7 @@ RenderedNotifications renderNotifications(NotificationSummaryView summary) {
     for (final c in summary.conversations)
       if (c.kind != NotificationConversationKind.dm) conversationText(c),
     for (final e in summary.adminEvents) adminEventText(e),
+    for (final g in summary.games) gameOverText(g),
   ];
   final targets = {for (final l in lines) l.chatId};
   return RenderedNotifications(

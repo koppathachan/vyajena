@@ -511,6 +511,49 @@ pub struct AdminEventNotification {
     pub name: Option<String>,
 }
 
+/// How a finished game turned out for the local user, first person only
+/// (local-notifications: Game over raises a first-person notification).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameOverOutcomeView {
+    /// The local user won.
+    Won,
+    /// The local user lost.
+    Lost,
+    /// The local user tied for the top.
+    Tied,
+}
+
+/// One finished game whose game-over the local player has not yet seen: metadata
+/// only, never an opponent's name or any message content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameNotification {
+    /// The conversation the game was in (0 is the lobby): the app groups and
+    /// opens by it.
+    pub chat_id: i64,
+    /// Its type.
+    pub kind: NotificationConversationKind,
+    /// A named group's local name, for "in Work"; unset for a DM, the lobby or an
+    /// unnamed group.
+    pub name: Option<String>,
+    /// The 16-byte game id, to open the game and to mark it seen.
+    pub game_id: Vec<u8>,
+    /// Won, lost or tied, relative to the local user.
+    pub outcome: GameOverOutcomeView,
+    /// The local player's box count.
+    pub your_score: u32,
+    /// The highest opposing box count.
+    pub top_other_score: u32,
+}
+
+/// Names one game-over to mark seen (`Core::clear_game_notifications`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameNotificationRef {
+    /// The conversation the game is in (0 is the lobby).
+    pub chat_id: i64,
+    /// The 16-byte game id.
+    pub game_id: Vec<u8>,
+}
+
 /// What to show as notifications right now (local-notifications: The device
 /// builds the notification locally): metadata only, so no sender or text exists
 /// in it.
@@ -520,6 +563,8 @@ pub struct NotificationSummaryView {
     pub conversations: Vec<ConversationNotification>,
     /// Pending admin-events that may notify.
     pub admin_events: Vec<AdminEventNotification>,
+    /// Finished games the local player has not yet seen that may notify.
+    pub games: Vec<GameNotification>,
     /// The unread total across `conversations`.
     pub total_unread: u32,
 }
@@ -627,6 +672,14 @@ pub enum CoreEvent {
     /// The chat list changed: a DM was opened, joined, got its peer's first
     /// device, or was closed (change `dms`).
     ChatsChanged,
+    /// The user viewed a conversation up to its newest message. The app clears
+    /// that conversation's posted notifications on this, the same way a
+    /// notification tap does (local-notifications: Reading a conversation clears
+    /// its notifications).
+    ChatRead {
+        /// The conversation that was read (0 is the lobby).
+        chat_id: i64,
+    },
     /// A La Pipopipette game changed in a chat (change `la-pipopipette`): a
     /// start, join, move or resign was applied. The app re-reads the board with
     /// `game_state(chat_id, game_id)`.
