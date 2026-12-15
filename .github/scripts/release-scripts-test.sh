@@ -286,17 +286,19 @@ expect_out() { # expect_out <name> <path> <expected>
   got="$(changes_for "$2")"
   if [ "$got" = "$3" ]; then ok "$1"; else bad "$1 (got: $got)"; fi
 }
-expect_out "docs only: nothing runs" docs/x.md "proto=false rust=false flutter=false "
-expect_out "openspec only: nothing runs" openspec/changes/x/tasks.md "proto=false rust=false flutter=false "
-expect_out "release workflow only: nothing runs here" .github/workflows/release-app.yml "proto=false rust=false flutter=false "
-expect_out "server code: rust" server/src/main.rs "proto=false rust=true flutter=false "
-expect_out "Cargo.lock: rust" Cargo.lock "proto=false rust=true flutter=false "
-expect_out "deploy files: rust (server tests read them)" deploy/server/deploy.sh "proto=false rust=true flutter=false "
-expect_out "proto: proto and rust" proto/vyajena/v1/x.proto "proto=true rust=true flutter=false "
-expect_out "app: flutter" app/lib/main.dart "proto=false rust=false flutter=true "
-expect_out "ci.yml: everything" .github/workflows/ci.yml "proto=true rust=true flutter=true "
+expect_out "docs only: nothing runs" docs/x.md "proto=false rust=false flutter=false lint=false "
+expect_out "openspec only: just lint (validate)" openspec/changes/x/tasks.md "proto=false rust=false flutter=false lint=true "
+expect_out "release workflow only: nothing runs here" .github/workflows/release-app.yml "proto=false rust=false flutter=false lint=false "
+expect_out "server code: rust and lint" server/src/main.rs "proto=false rust=true flutter=false lint=true "
+expect_out "Cargo.lock: rust and lint" Cargo.lock "proto=false rust=true flutter=false lint=true "
+expect_out "deploy files: rust (server tests read them)" deploy/server/deploy.sh "proto=false rust=true flutter=false lint=true "
+expect_out "proto: proto, rust and lint" proto/vyajena/v1/x.proto "proto=true rust=true flutter=false lint=true "
+expect_out "app: flutter" app/lib/main.dart "proto=false rust=false flutter=true lint=false "
+expect_out "pubspec version bump: nothing runs" app/pubspec.yaml "proto=false rust=false flutter=false lint=false "
+expect_out "pubspec.lock (dependency change): flutter" app/pubspec.lock "proto=false rust=false flutter=true lint=false "
+expect_out "ci.yml: everything" .github/workflows/ci.yml "proto=true rust=true flutter=true lint=true "
 got="$(cd "$c" && CI_BASE=0000000000000000000000000000000000000000 "$here/ci-changes.sh" 2>/dev/null | tr "\n" " ")"
-if [ "$got" = "proto=true rust=true flutter=true " ]; then ok "no base: everything"; else bad "no base: everything (got: $got)"; fi
+if [ "$got" = "proto=true rust=true flutter=true lint=true " ]; then ok "no base: everything"; else bad "no base: everything (got: $got)"; fi
 
 # --- app-distribution: the APK's signer, from either apksigner format -----------
 signers() { printf '%b' "$1" | "$here/apk-signers.sh" | tr '\n' ' '; }
