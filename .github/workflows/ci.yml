@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels that PR's still-running CI; runs on main
+# are left to finish.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # ci-release design D16: each check runs only when its code changed. A
   # skipped job counts as passed for the required checks, so the job names
@@ -21,6 +27,7 @@ jobs:
       proto: ${{ steps.diff.outputs.proto }}
       rust: ${{ steps.diff.outputs.rust }}
       flutter: ${{ steps.diff.outputs.flutter }}
+      lint: ${{ steps.diff.outputs.lint }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,10 +135,13 @@ jobs:
         run: flutter test
 
   # Definition of done (CLAUDE.md): formatting, lints and strict spec
-  # validation gate every change. Kept in one standalone job so it always runs,
-  # independent of the per-area change detection above.
+  # validation gate every change. Runs when Rust or OpenSpec changed; a
+  # docs- or version-only change needs none of it (the release workflows build
+  # and test on the tag).
   lint:
     name: fmt, clippy and openspec
+    needs: changes
+    if: needs.changes.outputs.lint == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
