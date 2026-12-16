@@ -1340,8 +1340,7 @@ class FakeCoreService extends CoreService {
   @override
   Future<ReportView?> parseReport(String text) async {
     final lines = text.split('\n');
-    if (lines.isEmpty || lines.first.trim() != '[vyajena-report v1]')
-      return null;
+    if (lines.isEmpty || lines.first.trim() != '[vyajena-report v1]') return null;
     String? reportedText;
     var reason = '';
     String? kindTag;
