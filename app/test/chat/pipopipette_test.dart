@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vyajena/chat/game_board_geometry.dart';
 import 'package:vyajena/chat/game_card.dart';
 import 'package:vyajena/chat/message_tile.dart' show unsupportedText;
 import 'package:vyajena/core/core_service.dart';
@@ -45,6 +46,21 @@ Future<void> pumpBar(WidgetTester tester, FakeCoreService core) async {
     MaterialApp(home: Scaffold(body: GamePinnedBar(core: core, chatId: 0))),
   );
   await _settle(tester);
+}
+
+/// Taps the full-screen board at grid point ([col], [row]) (in cells from the
+/// top-left dot) of a [cols]×[rows] board.
+Future<void> tapEdge(
+  WidgetTester tester, {
+  required int cols,
+  required int rows,
+  required double col,
+  required double row,
+}) async {
+  final rect = tester.getRect(find.byKey(const Key('game-board-input')));
+  final cell = boardCell(rect.size, cols, rows);
+  final origin = rect.topLeft + boardOrigin(rect.size, cols, rows, cell);
+  await tester.tapAt(origin + Offset(col * cell, row * cell));
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -164,7 +180,7 @@ void main() {
       ),
     );
     await pumpScreen(tester, core);
-    await tester.tap(find.byKey(const Key('edge-H-0-0')));
+    await tapEdge(tester, cols: 2, rows: 2, col: 0.5, row: 0);
     await tester.pump();
     expect(core.calls, contains('playMove'));
     final args = core.args['playMove']! as ({
@@ -194,7 +210,7 @@ void main() {
     );
     await pumpScreen(tester, core);
     expect(find.byKey(const Key('game-board')), findsOneWidget);
-    expect(find.byKey(const Key('edge-H-0-0')), findsNothing);
+    expect(find.byKey(const Key('game-board-input')), findsNothing);
     expect(find.text("bob's turn"), findsOneWidget);
   });
 
@@ -212,7 +228,7 @@ void main() {
     );
     await pumpScreen(tester, core);
     expect(find.byKey(const Key('game-board')), findsOneWidget);
-    expect(find.byKey(const Key('edge-H-0-0')), findsNothing);
+    expect(find.byKey(const Key('game-board-input')), findsNothing);
   });
 
   // spec: la-pipopipette/board-size-and-player-count-bounds

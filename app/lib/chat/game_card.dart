@@ -18,6 +18,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../core/core_service.dart';
+import 'game_board_geometry.dart';
 
 /// Whether two game ids are the same game.
 bool sameGame(Uint8List a, Uint8List b) {
@@ -461,12 +462,10 @@ class GameBoardScreen extends StatelessWidget {
                 children: [
                   Expanded(
                     child: LayoutBuilder(
-                      builder: (context, constraints) => Center(
-                        child: GameBoard(
-                          view: view,
-                          onMove: canMove ? _move : null,
-                          maxExtent: math.min(constraints.maxWidth, constraints.maxHeight),
-                        ),
+                      builder: (context, constraints) => GameBoard(
+                        view: view,
+                        onMove: canMove ? _move : null,
+                        area: constraints.biggest,
                       ),
                     ),
                   ),
@@ -747,13 +746,14 @@ Color playerColor(BuildContext context, int index) {
 }
 
 /// The dots-and-boxes board. Interactive when [onMove] is set (this user's
-/// turn): each undrawn edge is a tappable target. Read-only otherwise. The board
-/// is drawn at its natural size and fitted into a viewport of at most [maxExtent]
-/// on its longer side, so it has definite intrinsic dimensions; a board that
-/// overflows the viewport pans and zooms (la-pipopipette: the board widget pans
-/// and zooms; fit-to-view by default), so a large grid is never screen-capped.
-class GameBoard extends StatelessWidget {
-  const GameBoard({super.key, required this.view, this.onMove, this.maxExtent = 280});
+/// turn): a tap plays the undrawn line nearest it ([pickEdge]). Read-only
+/// otherwise. With an [area] (the full-screen board) the grid fills the area's
+/// limiting side with square cells and the whole area pans and zooms; without
+/// one (a history card) it fits a square of [maxExtent]
+/// (pipopipette-board-fit: the board fills the screen; zoom reaches the whole
+/// board area).
+class GameBoard extends StatefulWidget {
+  const GameBoard({super.key, required this.view, this.onMove, this.maxExtent = 280, this.area});
 
   /// The board to draw.
   final GameView view;
@@ -761,25 +761,35 @@ class GameBoard extends StatelessWidget {
   /// Called with the edge the user taps, or null for a read-only board.
   final void Function(GameEdgeView edge)? onMove;
 
-  /// The board viewport's largest side.
+  /// The board's largest side when no [area] is given.
   final double maxExtent;
 
-  /// The drawn size of one box edge at natural scale.
-  static const double _cell = 34;
+  /// The space to fill, or null to fit a [maxExtent] square.
+  final Size? area;
 
-  /// Margin around the grid so the outer edges and dots draw at full width
-  /// instead of being clipped by the board's own bounds.
-  static const double _pad = 6;
+  @override
+  State<GameBoard> createState() => _GameBoardState();
+}
+
+class _GameBoardState extends State<GameBoard> {
+  final _zoom = TransformationController();
+
+  @override
+  void dispose() {
+    _zoom.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final view = widget.view;
     final scheme = Theme.of(context).colorScheme;
-    const cell = _cell;
-    const pad = _pad;
-    final gridW = view.boxCols * cell;
-    final gridH = view.boxRows * cell;
-    final width = gridW + pad * 2;
-    final height = gridH + pad * 2;
+    final cols = view.boxCols;
+    final rows = view.boxRows;
+    final cell = boardCell(widget.area ?? Size.square(widget.maxExtent), cols, rows);
+    final width = cols * cell + boardPad * 2;
+    final height = rows * cell + boardPad * 2;
+    final area = widget.area ?? Size(width, height);
     final ownerAt = <String, int>{};
     for (final box in view.boxes) {
       ownerAt['${box.row},${box.col}'] = _playerIndex(view, box.owner.username);
@@ -787,95 +797,57 @@ class GameBoard extends StatelessWidget {
     final drawn = <String>{
       for (final e in view.drawn) _edgeKey(e.orientation, e.row, e.col),
     };
-    // Scale the board to fill the viewport: a small grid grows so it is big and
-    // easy to touch, and a grid too large to fit shrinks to the viewport and then
-    // pans/zooms (la-pipopipette: fit-to-view by default).
-    final fit = math.min(maxExtent / width, maxExtent / height);
-    final overflow = width > maxExtent || height > maxExtent;
-    final board = SizedBox(
-      width: width,
-      height: height,
-      child: Stack(
-        children: [
-          CustomPaint(
-            size: Size(width, height),
-            painter: _BoardPainter(
-              context: context,
-              view: view,
-              cell: cell,
-              pad: pad,
-              drawn: drawn,
-              ownerAt: ownerAt,
-              lineColor: scheme.outline,
-              drawnColor: scheme.primary,
-              dotColor: scheme.onSurfaceVariant,
-            ),
-          ),
-          if (onMove != null) ..._targets(cell, pad, drawn, instant: !overflow),
-        ],
+    Widget content = Center(
+      child: CustomPaint(
+        key: const Key('game-board-grid'),
+        size: Size(width, height),
+        painter: _BoardPainter(
+          context: context,
+          view: view,
+          cell: cell,
+          pad: boardPad,
+          drawn: drawn,
+          ownerAt: ownerAt,
+          lineColor: scheme.outline,
+          drawnColor: scheme.primary,
+          dotColor: scheme.onSurfaceVariant,
+        ),
       ),
     );
-    final fitted = FittedBox(fit: BoxFit.contain, child: board);
+    final onMove = widget.onMove;
+    if (onMove != null) {
+      final origin = boardOrigin(area, cols, rows, cell);
+      content = GestureDetector(
+        key: const Key('game-board-input'),
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (details) {
+          final edge = pickEdge(
+            details.localPosition - origin,
+            cols: cols,
+            rows: rows,
+            cell: cell,
+            scale: _zoom.value.getMaxScaleOnAxis(),
+            isDrawn: (o, r, c) => drawn.contains(_edgeKey(o, r, c)),
+          );
+          if (edge != null) onMove(edge);
+        },
+        child: content,
+      );
+    }
     return SizedBox(
       key: const Key('game-board'),
-      width: width * fit,
-      height: height * fit,
+      width: area.width,
+      height: area.height,
       child: InteractiveViewer(
+        transformationController: _zoom,
         minScale: 1,
-        maxScale: 4,
-        // Only a board too big for the viewport needs panning; enabling it on a
-        // board that already fits lets a stray drag shift it for no reason.
-        // Zoom stays on so a large board's edges can still be reached.
-        panEnabled: overflow,
+        // Deep enough that even the largest board's cells reach a fingertip and
+        // more.
+        maxScale: math.max(4, 96 / math.max(cell, 1)),
         clipBehavior: Clip.hardEdge,
-        child: fitted,
+        child: SizedBox(width: area.width, height: area.height, child: content),
       ),
     );
-  }
-
-  List<Widget> _targets(double cell, double pad, Set<String> drawn, {required bool instant}) {
-    // A fat tap strip centred on each undrawn edge, most of a cell across, so a
-    // finger lands on the intended edge (la-pipopipette: each undrawn edge is a
-    // tappable target). Parallel edges one cell apart stay distinct.
-    final hit = cell * 0.7;
-    final widgets = <Widget>[];
-    // Horizontal edges: rows 0..=R, cols 0..C-1.
-    for (var r = 0; r <= view.boxRows; r++) {
-      for (var c = 0; c < view.boxCols; c++) {
-        if (drawn.contains(_edgeKey(GameOrientation.horizontal, r, c))) continue;
-        widgets.add(Positioned(
-          left: pad + c * cell,
-          top: pad + r * cell - hit / 2,
-          width: cell,
-          height: hit,
-          child: _EdgeTarget(
-            key: Key('edge-H-$r-$c'),
-            instant: instant,
-            onTap: () =>
-                onMove!(GameEdgeView(orientation: GameOrientation.horizontal, row: r, col: c)),
-          ),
-        ));
-      }
-    }
-    // Vertical edges: rows 0..R-1, cols 0..=C.
-    for (var r = 0; r < view.boxRows; r++) {
-      for (var c = 0; c <= view.boxCols; c++) {
-        if (drawn.contains(_edgeKey(GameOrientation.vertical, r, c))) continue;
-        widgets.add(Positioned(
-          left: pad + c * cell - hit / 2,
-          top: pad + r * cell,
-          width: hit,
-          height: cell,
-          child: _EdgeTarget(
-            key: Key('edge-V-$r-$c'),
-            instant: instant,
-            onTap: () =>
-                onMove!(GameEdgeView(orientation: GameOrientation.vertical, row: r, col: c)),
-          ),
-        ));
-      }
-    }
-    return widgets;
   }
 }
 
@@ -888,33 +860,6 @@ int _playerIndex(GameView view, String username) {
 
 String _edgeKey(GameOrientation o, int row, int col) =>
     '${o == GameOrientation.horizontal ? 'H' : 'V'}-$row-$col';
-
-class _EdgeTarget extends StatelessWidget {
-  const _EdgeTarget({super.key, required this.onTap, this.instant = false});
-  final VoidCallback onTap;
-
-  /// When the board fits the viewport there is nothing to pan, so play on raw
-  /// pointer-down — it skips the gesture arena and lands the move the instant a
-  /// finger touches, instead of waiting for the viewer to rule out a pan. A board
-  /// that overflows keeps [GestureDetector.onTap] so a pan-drag is not a move.
-  final bool instant;
-
-  @override
-  Widget build(BuildContext context) {
-    if (instant) {
-      return Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) => onTap(),
-        child: const SizedBox.expand(),
-      );
-    }
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: const SizedBox.expand(),
-    );
-  }
-}
 
 class _BoardPainter extends CustomPainter {
   _BoardPainter({
@@ -969,14 +914,14 @@ class _BoardPainter extends CustomPainter {
     final dot = Paint()..color = dotColor;
     for (var r = 0; r <= view.boxRows; r++) {
       for (var c = 0; c <= view.boxCols; c++) {
-        canvas.drawCircle(Offset(c * cell, r * cell), 2, dot);
+        canvas.drawCircle(Offset(c * cell, r * cell), math.min(2.5, cell * 0.08), dot);
       }
     }
   }
 
   void _line(Canvas canvas, Offset a, Offset b, bool isDrawn) {
     final paint = Paint()
-      ..strokeWidth = isDrawn ? 3.5 : 1.4
+      ..strokeWidth = isDrawn ? math.min(3.5, cell * 0.11) : math.min(1.4, cell * 0.05)
       ..color = isDrawn ? drawnColor : lineColor.withValues(alpha: 0.4)
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(a, b, paint);
