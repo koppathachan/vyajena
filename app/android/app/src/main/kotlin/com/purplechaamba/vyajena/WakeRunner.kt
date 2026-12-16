@@ -197,6 +197,10 @@ object WakeRunner {
                         showNotifications(app, call.arguments as? Map<*, *>)
                         result.success(null)
                     }
+                    "saveSnapshot" -> {
+                        LocalNotifications.saveSound(app, call.arguments as? Map<*, *>)
+                        result.success(null)
+                    }
                     "wakeLimit" -> result.success(dartLimitMs)
                     "wakeDone" -> {
                         result.success(null)

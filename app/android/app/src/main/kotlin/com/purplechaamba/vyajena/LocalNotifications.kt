@@ -79,6 +79,29 @@ object LocalNotifications {
         )
     }
 
+    private const val PREFS = "vyajena-notifications"
+    private const val KEY_SOUND = "arcade-sound"
+
+    /**
+     * arcade-sounds: keeps the snapshot's sound flag (the toggle on and the
+     * Arcade theme, decided in Dart), so [showPending], which alerts before any
+     * Dart runs, plays the same sound as the notifications that replace it.
+     */
+    fun saveSound(context: Context, snapshot: Map<*, *>?) {
+        val on = snapshot?.get("sound") as? Boolean ?: false
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SOUND, on)
+            .apply()
+    }
+
+    private fun soundChannel(context: Context): String =
+        if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SOUND, false)) {
+            CHANNEL_ARCADE
+        } else {
+            CHANNEL
+        }
+
     /** The id of the notification for [key]: stable, so a repeat replaces it. */
     private fun idOf(key: String): Int = 2 + (key.hashCode() and 0x3fffffff)
 
@@ -137,7 +160,8 @@ object LocalNotifications {
 
     /**
      * Shows [PENDING_TEXT] at once for a wake while the app is not in front; it
-     * alerts. Does nothing without notification permission.
+     * alerts, with the arcade sound when the last saved snapshot asked for it.
+     * Does nothing without notification permission.
      */
     fun showPending(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -145,7 +169,12 @@ object LocalNotifications {
         ensureChannel(context)
         manager.notify(
             PENDING_ID,
-            styled(context, PENDING_TEXT, opening(context, null, PENDING_ID)).build(),
+            styled(
+                context,
+                PENDING_TEXT,
+                opening(context, null, PENDING_ID),
+                soundChannel(context),
+            ).build(),
         )
     }
 
