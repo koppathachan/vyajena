@@ -20,7 +20,7 @@
 
 ## 4. Slice B (iOS) — notification sound (spec: arcade-sounds/incoming-message-notification-sound)
 
-- [ ] 4.1 Bundle the receive CAF in the main bundle and the app-group `Library/Sounds/` so both the app and the `NotificationService` extension can reference it — files added to both folders; STILL NEEDS Xcode: add `arcade_recv.caf` to the Runner and NotificationService targets' Copy Bundle Resources (and the App Group Library/Sounds copy), else iOS falls back to `.default`
+- [x] 4.1 Bundle the receive CAF in the main bundle and the app-group `Library/Sounds/` so both the app and the `NotificationService` extension can reference it — files added to both folders; DONE (D8): `arcade_recv.caf` is now in both the Runner and NotificationService targets' Copy Bundle Resources
 - [x] 4.2 Swap `content.sound = .default` → `UNNotificationSound(named:)` at the enriched local-notification sites in `app/ios/Runner/AppDelegate.swift`, gated on "effectively on"; keep `.default` as the fallback
 - [x] 4.3 Leave the content-free wake push on `.default` (documented in design.md D5)
 
@@ -35,3 +35,10 @@
 - [x] 6.1 `cd app && flutter analyze` clean; `cd app && flutter test` green — 480 pass; added `app/test/chat/send_sound_test.dart`; extended the view-only allowlist in `test/app/goes_through_core_test.dart` to let `send_sound.dart` use `just_audio` (speaker only, no network)
 - [ ] 6.2 On-device manual check per platform: send blip plays and respects mute; new-message notification plays the arcade sound; Android shows the migrated channel; record evidence (like the orientation evidence) in this change
 - [x] 6.3 No proto/server/protocol/core change; `openspec validate arcade-sounds --strict` passes; 481 flutter tests pass, analyze clean
+
+## 7. Fixes after the first device check (design D8)
+
+- [x] 7.1 Re-encode `send.wav`: -7 semitones, -8 dB; guard test on the asset (spec: arcade-sounds/outgoing-message-send-sound)
+- [x] 7.2 iOS: add `arcade_recv.caf` to the Runner and NotificationService Copy Bundle Resources (spec: arcade-sounds/incoming-message-notification-sound)
+- [x] 7.3 Android: keep the snapshot's sound flag on `saveSnapshot`; post the wake's fixed "New message" on `messages_arcade` when set (spec: arcade-sounds/incoming-message-notification-sound)
+- [ ] 7.4 On device: the send blip is softer and lower; a background receive plays the arcade sound on iOS and Android

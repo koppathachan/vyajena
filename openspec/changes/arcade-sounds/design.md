@@ -91,6 +91,24 @@ WAV's waveform** (not the lossy preview) so send and receive share one timbre at
 ~135 Hz. A `app/assets/sounds/LICENSE` records CC0 + origin. No non-CC0 audio
 ever enters the repo.
 
+**D8 — Fixes after the first device check.**
+- Send sound too loud and shrill: the placeholder `send.wav` is re-encoded, not
+  turned down at playback (`just_audio`'s pitch control is Android-only), so
+  both platforms hear the same file: pitch -7 semitones (~620 Hz to ~415 Hz,
+  195 ms instead of 130 ms) and -8 dB (peak -4.9 to -12.9 dBFS), 4 ms fades.
+  The spec now bounds it (peak <= -12 dBFS, fundamental <= 450 Hz).
+- Receives still played the system sound on both platforms:
+  - iOS: `arcade_recv.caf` sat in the Runner and NotificationService folders but
+    in neither target's Copy Bundle Resources, so `UNNotificationSound(named:)`
+    found no file and iOS fell back to the default sound. Both targets now copy it.
+  - Android: a wake's first, audible alert is the fixed "New message"
+    notification, posted on the default `messages` channel before any Dart runs;
+    the arcade-channel notifications that replace it are posted silently. The
+    `saveSnapshot` call (a no-op on Android until now) now keeps the snapshot's
+    sound flag in the app's own preferences, and the fixed notification posts on
+    `messages_arcade` when it is set. Same contract as the iOS extension; the
+    push stays content-free and no channel id changes.
+
 ## Risks / Trade-offs
 
 - **Android channel migration is user-visible and one-way.** Users see a new

@@ -2,8 +2,10 @@
 
 ### Requirement: Outgoing message send sound
 
-When sounds are effectively on, the app MUST play a short arcade send sound in
-the app the moment a text or photo message is accepted for send. The sound is
+When sounds are effectively on, the app MUST play a short, soft arcade send
+sound in the app the moment a text or photo message is accepted for send. The
+send sound MUST stay quiet and low (peak at or below -12 dBFS, fundamental at or
+below 450 Hz) so it never sounds louder or shriller than a notification. The sound is
 in-app audio only (no notification, no network) and MUST NOT gate, delay or
 alter the send itself — it is fire-and-forget and degrades silently where
 playback is unavailable.
@@ -13,6 +15,11 @@ playback is unavailable.
 - **WHEN** Alice taps send on a text or photo message and sounds are effectively on
 - **THEN** the arcade send blip plays once and the message send proceeds
   unchanged whether or not the sound plays
+
+#### Scenario: The send sound is soft and low
+
+- **WHEN** the bundled send sound is played
+- **THEN** its peak is at or below -12 dBFS and its fundamental at or below 450 Hz
 
 #### Scenario: Send sound never blocks the send
 
@@ -29,6 +36,14 @@ on iOS and Android. The receive sound MUST NOT be shipped on only one platform.
 
 - **WHEN** a new-message local notification is posted while sounds are effectively on
 - **THEN** it plays the arcade receive sound rather than the system default
+
+#### Scenario: The first alert of a wake uses the arcade sound
+
+- **WHEN** a content-free wake push arrives while the app is in the background
+  and the last saved snapshot had sounds effectively on
+- **THEN** the alert that sounds first (iOS: the extension's rewritten alert;
+  Android: the fixed "New message" notification) plays the arcade receive sound,
+  with no sound name, sender or content added to the push
 
 #### Scenario: No iOS-only delivery
 
