@@ -60,6 +60,14 @@ const outOfSyncText = 'This chat is out of sync';
 String dmWaitingText(String name) =>
     "Waiting for $name's devices. Your messages go out once one is added.";
 
+/// The lasting banner while [name]'s changed safety number awaits re-trust.
+String retrustBannerText(String name) =>
+    "⚠️ $name's safety number changed. Re-trust to continue.";
+
+/// The waiting hint when the peer's re-key awaits re-trust.
+String dmRetrustHintText(String name) =>
+    "Waiting for $name's devices. Tap Re-trust above to let them in.";
+
 /// The banner of a closed DM (app-ui: DM screen).
 String dmClosedText(String name) => '$name was removed';
 
@@ -1038,6 +1046,18 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                   ],
                 ),
+              for (final u in _model.retrustPending)
+                MaterialBanner(
+                  key: Key('retrust-banner-${u.username}'),
+                  content: Text(retrustBannerText(_model.names.short(u))),
+                  actions: [
+                    TextButton(
+                      key: Key('retrust-${u.username}'),
+                      onPressed: () => _model.retrust(u),
+                      child: const Text('Re-trust'),
+                    ),
+                  ],
+                ),
               if (_model.waiting)
                 Padding(
                   key: const Key('dm-waiting'),
@@ -1046,7 +1066,9 @@ class _ChatScreenState extends State<ChatScreen> {
                     vertical: 4,
                   ),
                   child: Text(
-                    dmWaitingText(peerName),
+                    _model.retrustPending.isNotEmpty
+                        ? dmRetrustHintText(peerName)
+                        : dmWaitingText(peerName),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),

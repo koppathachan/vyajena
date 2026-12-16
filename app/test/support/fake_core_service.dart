@@ -1806,7 +1806,6 @@ class FakeCoreService extends CoreService {
 
   @override
   Future<List<UserRef>> identityRetrustPending() async {
-    _call('identityRetrustPending');
     return retrustPending;
   }
 

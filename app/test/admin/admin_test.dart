@@ -41,15 +41,12 @@ void main() {
     await tap(tester, find.widgetWithText(FilledButton, 'Invite'));
     final expiry = find.byKey(const Key('invite-expiry'));
     expect(expiry, findsOneWidget);
-    expect(
-      tester.widget<Text>(expiry).data,
-      contains('Expires in'),
-    );
+    expect(tester.widget<Text>(expiry).data, contains('Expires in'));
   });
 
   // spec: app-ui/admin-recovers-a-locked-out-user
   testWidgets('the invite screen shows the recovery note, and an invite the '
-      'server refuses says to remove the user first', (tester) async {
+      'server refuses says it could not be sent', (tester) async {
     final core = adminCore()
       ..fails['createInvite'] = const CoreError(
         kind: CoreErrorKind.refused,
@@ -60,7 +57,7 @@ void main() {
     expect(find.byKey(const Key('recovery-note')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('username')), 'bob');
     await tap(tester, find.widgetWithText(FilledButton, 'Invite'));
-    expect(find.textContaining('remove them first'), findsOneWidget);
+    expect(find.textContaining('could not be invited'), findsOneWidget);
   });
 
   // spec: app-ui/admin-recovers-a-locked-out-user
@@ -131,21 +128,22 @@ void main() {
   });
 
   // spec: app-ui/the-lobby-appears-without-a-manual-create-step
-  testWidgets('the admin\'s first device creates the lobby with no manual step', (
-    tester,
-  ) async {
-    final core = adminCore()..epochValue = null;
-    await openHome(tester, core);
-    await settle(tester);
-    // No "Create the group" button: the app calls createGroup itself.
-    expect(find.text('Create the group'), findsNothing);
-    expect(core.calls, contains('createGroup'));
-    // The lobby now exists, so its row is on the chat list; opening it shows
-    // the composer.
-    expect(find.byKey(const ValueKey('chat-main')), findsOneWidget);
-    await enterGroup(tester);
-    expect(find.byKey(const Key('composer')), findsOneWidget);
-  });
+  testWidgets(
+    'the admin\'s first device creates the lobby with no manual step',
+    (tester) async {
+      final core = adminCore()..epochValue = null;
+      await openHome(tester, core);
+      await settle(tester);
+      // No "Create the group" button: the app calls createGroup itself.
+      expect(find.text('Create the group'), findsNothing);
+      expect(core.calls, contains('createGroup'));
+      // The lobby now exists, so its row is on the chat list; opening it shows
+      // the composer.
+      expect(find.byKey(const ValueKey('chat-main')), findsOneWidget);
+      await enterGroup(tester);
+      expect(find.byKey(const Key('composer')), findsOneWidget);
+    },
+  );
 
   // spec: app-ui/the-lobby-appears-without-a-manual-create-step
   testWidgets('a non-admin device never creates a lobby', (tester) async {
@@ -201,12 +199,11 @@ void main() {
     expect(find.text('Nobody else is in the group'), findsOneWidget);
   });
 
-  FakeCoreService adminWithBob() =>
-      adminCore()
-        ..memberDevices = const [
-          MemberDevice(user: akhil, device: '01'),
-          MemberDevice(user: bob, device: '03'),
-        ];
+  FakeCoreService adminWithBob() => adminCore()
+    ..memberDevices = const [
+      MemberDevice(user: akhil, device: '01'),
+      MemberDevice(user: bob, device: '03'),
+    ];
 
   // spec: app-ui/re-invite-action
   testWidgets('the admin re-invites a member who lost their phone: the confirm '
