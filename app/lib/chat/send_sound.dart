@@ -31,6 +31,7 @@ class DeviceSendSound implements SendSound {
 
   Future<void> _load(String asset) async {
     try {
+      await _freshAssets;
       await _player.setAsset(asset);
       _ready = true;
     } catch (_) {
@@ -54,6 +55,13 @@ class DeviceSendSound implements SendSound {
   @override
   Future<void> dispose() => _player.dispose();
 }
+
+/// `setAsset` copies an asset into the plugin's cache once and then reuses that
+/// copy by path, so an app update that changes a sound would keep playing the
+/// old one. Clear the cache once per run, before any sound loads.
+final Future<void> _freshAssets = AudioPlayer.clearAssetCache().catchError(
+  (_) {},
+);
 
 /// A silent sound (the default where no real one is wired, and in most tests).
 class NoSendSound implements SendSound {
