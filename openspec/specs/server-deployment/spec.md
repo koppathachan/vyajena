@@ -35,28 +35,32 @@ previous server binary SHALL be kept so the owner can roll back.
   and the old binary is kept as the rollback copy
 
 ### Requirement: Sandboxed service
-The server SHALL run as the `vyajena` system user, which has no login shell,
-under systemd with `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`,
-`PrivateTmp`, no capabilities, and write access only to `/var/lib/vyajena`, the
-filesystem blob-store path when one is configured, and its own private `/tmp`; it
-SHALL reach no address but loopback. Its database and private keys SHALL have
-mode 0600, and the blob-store path SHALL be owned by `vyajena` with mode 0700.
-The tunnel SHALL run as `vyajena-tunnel.service` under a dynamic user with the
-same sandbox, no writable path, and no address but loopback and the relay.
-systemd SHALL restart either if it crashes. The server enforces this.
+Each server instance SHALL run as its own `vyajena-<name>` system user (the first
+instance MAY keep the legacy user `vyajena`), which has no login shell, under systemd
+with `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, no
+capabilities, and write access only to its own `/var/lib/vyajena-<name>`, the
+filesystem blob-store path when one is configured, and its own private `/tmp`; it SHALL
+reach no address but loopback. Each instance's database and private keys SHALL have
+mode 0600, and the blob-store path SHALL be owned by that instance's user with mode
+0700. No instance's user SHALL be able to write another instance's state directory. The
+tunnel SHALL run as `vyajena-tunnel.service` under a dynamic user with the same
+sandbox, no writable path, and no address but loopback and the relay. systemd SHALL
+restart any of them if it crashes. The server enforces this.
 
 #### Scenario: Crash
-- **WHEN** the server process is killed
-- **THEN** systemd starts it again within seconds, with the same pin
+- **WHEN** a server instance's process is killed
+- **THEN** systemd starts that instance again within seconds, with the same pin, and
+  other instances are unaffected
 
 #### Scenario: No writes outside its folders
-- **WHEN** the server tries to write anywhere other than `/var/lib/vyajena`, the
-  blob-store path or its private `/tmp`
+- **WHEN** an instance tries to write anywhere other than its own
+  `/var/lib/vyajena-<name>`, the blob-store path or its private `/tmp` (including
+  another instance's state directory)
 - **THEN** the write fails
 
 #### Scenario: Tunnel dials elsewhere
-- **WHEN** the tunnel process tries to connect to any address other than
-  loopback and the relay
+- **WHEN** the tunnel process tries to connect to any address other than loopback and
+  the relay
 - **THEN** systemd blocks the connection
 
 ### Requirement: Host hardening
@@ -76,14 +80,15 @@ servers (the real one and the review server) on loopback.
   drops the packet
 
 ### Requirement: Hardening check
-The project SHALL provide one command that checks the server over SSH and reports
-each failure by name: service users, sandbox settings of the server, the review
-Server and the tunnel, file modes, listening ports, nftables rules, SSH
-settings, unattended upgrades, the tunnel attached to the relay, the server
-ports closed on the LAN, and that the relay's ports 443 and <review-port> present the
-same TLS keys as the server's loopback ports <review-port> and <review-server-port>. It SHALL also warn,
-without failing, when a reboot is pending: `/run/reboot-required` exists, or a
-kernel of the running kernel's flavour newer than the running one is installed.
+The project SHALL provide one command that checks the server over SSH and reports each
+failure by name, iterating over **every configured instance**: for each instance its
+service user, sandbox settings and file modes; the sandbox of the tunnel and the egress
+proxy; listening ports; nftables rules; SSH settings; unattended upgrades; the tunnel
+attached to the relay; the instance ports closed on the LAN; that each instance's relay
+port presents the same TLS key as that instance's loopback port; and that no two
+instances present the same TLS key. It SHALL also warn, without failing, when a reboot
+is pending: `/run/reboot-required` exists, or a kernel of the running kernel's flavour
+newer than the running one is installed.
 
 #### Scenario: Root login re-enabled
 - **WHEN** `PermitRootLogin` on the server is changed back to allow keys
@@ -97,6 +102,10 @@ kernel of the running kernel's flavour newer than the running one is installed.
 #### Scenario: Tunnel down
 - **WHEN** `vyajena-tunnel.service` is stopped
 - **THEN** the check fails and names the tunnel
+
+#### Scenario: Two instances share a key
+- **WHEN** two configured instances present the same TLS key
+- **THEN** the check fails and names the clashing instances
 
 ### Requirement: Backup to the Mac
 The project SHALL provide one command that copies a consistent snapshot of the

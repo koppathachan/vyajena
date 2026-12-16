@@ -234,12 +234,26 @@ client enforces this.
 ### Requirement: Data on the phone
 The app SHALL keep the core's database in the app's private storage. On Android it
 SHALL set `allowBackup="false"`; on iOS it SHALL exclude the database from iCloud
-backup and protect it with `NSFileProtectionComplete`. The core keeps keys in the
-Android Keystore or the iOS Keychain (client-runtime: Key storage).
+backup and protect the database file and its `-wal` with `NSFileProtectionComplete`.
+The core keeps keys in the Android Keystore or the iOS Keychain (client-runtime:
+Key storage). Because an `NSFileProtectionComplete` file becomes unreadable while
+the device is locked, the core reads the database's pages without memory mapping
+(client-runtime: Local message store), so a read attempted in the locked window
+fails with a recoverable error and is retried rather than faulting. The WAL `-shm`
+wal-index — a volatile index holding no message content — SHALL instead be
+`NSFileProtectionCompleteUntilFirstUserAuthentication`, so its memory-mapped pages
+can be read after the first unlock (including while later locked) and do not fault;
+message content stays `NSFileProtectionComplete` in the database and `-wal`.
 
 #### Scenario: Android backup
 - **WHEN** Bob's Android phone backs up to Google Drive
 - **THEN** the app's database and files are not in the backup
+
+#### Scenario: iOS at-rest protection while locked
+- **WHEN** Bob's iPhone is locked and the core's background work reads the database
+- **THEN** the database and its `-wal` stay `NSFileProtectionComplete` (message
+  content unreadable at rest while locked), only the content-free `-shm` index is
+  readable, and a read of locked content fails softly instead of crashing the app
 
 ### Requirement: Send an image
 The composer SHALL let the user pick an image and send it with an optional
@@ -1058,7 +1072,7 @@ keeps the appearance choice.
 
 ### Requirement: Arcade motion
 Motion SHALL use stepped curves only. Hover and press SHALL take 200ms in 10
-steps; an entrance slide 800ms in 10 steps with a 120ms stagger; a float one
+steps; an entrance slide 800ms in 10 steps with a 60ms stagger; a float one
 3s loop of at most 8 frames, each a whole number of pixels high (a sprite's
 jump, never a glide). The Profile avatar, the chat list's row icons and the
 Contacts tab's icons float, each from its own point in the loop. The message list SHALL have no entrance or hover motion. Text scale SHALL
@@ -1067,8 +1081,14 @@ animation or transition of its own.
 
 #### Scenario: Chat list and screens slide in once
 - **WHEN** the chat list or the Profile, Contacts or join screen first appears
-- **THEN** its rows slide up into place in 10 steps, 120ms apart, and a row does not
+- **THEN** its rows slide up into place in 10 steps, 60ms apart, and a row does not
   slide in again when it is scrolled back or the list reloads
+
+#### Scenario: The chat list's first screen slides in evenly
+- **WHEN** the chat list first appears with more rows on screen than six
+- **THEN** every row on that screen starts its slide 60ms after the row above it,
+  down to the last one, rather than the later rows starting together; a row first
+  scrolled into view afterwards slides in without waiting
 
 #### Scenario: Icons bob like sprites
 - **WHEN** the chat list or the Contacts tab is shown
@@ -1409,9 +1429,12 @@ while the app is keeping the core running in the background to finish a send
 while protected data is already unavailable. On iOS the app observes
 `UIApplication.protectedDataWillBecomeUnavailableNotification` and reads
 `UIApplication.isProtectedDataAvailable`; other platforms report protected data as
-always available and never lock. This keeps the core from reading its
-`NSFileProtectionComplete` database while the device is locked, which faults
-(SIGBUS). The app enforces this.
+always available and never lock. This spares the core useless work while the device
+is locked — the keys are `WhenUnlockedThisDeviceOnly`, so it can do no crypto
+there — and spares it repeatedly reading its `NSFileProtectionComplete` database in
+the locked window. Should such a read happen anyway, it fails softly rather than
+faulting (client-runtime: Local message store), so stopping on lock is
+defense-in-depth, not the sole guard against the crash. The app enforces this.
 
 #### Scenario: Lock during a background send
 - **WHEN** Bob sends a message that still shows ⏳, switches away so the core keeps
@@ -1846,4 +1869,147 @@ menu. The app enforces this.
 #### Scenario: Expired video
 - **WHEN** Bob opens a video whose blob the server has deleted
 - **THEN** the bubble shows "Video expired" and downloads nothing
+
+### Requirement: Update nudge
+The app SHALL compare its running version against `ServerInfo.latest_app_version`
+and `ServerInfo.min_app_version` (from the `GetServerInfo` the core performs
+before `Connect`) and act on the result: below the minimum it SHALL show a
+blocking "Please update" screen and not proceed to `Connect` on that server;
+otherwise below the latest it SHALL show a soft, dismissible "Update available"
+banner; otherwise it SHALL show nothing. The blocking state takes precedence over
+the banner. The app compares versions as `major.minor.patch` integers (build
+metadata after `+` ignored); an empty or non-numeric advertised value is ignored,
+so the app never blocks or nags on an unparseable advisory. The app enforces this
+on the client.
+
+#### Scenario: Below minimum blocks
+- **WHEN** the app's running version is `1.3.0` and `ServerInfo.min_app_version`
+  is `1.4.0`
+- **THEN** the app shows a blocking "Please update" screen with the store link and
+  does not open `Connect` to that server
+
+#### Scenario: Below latest nudges
+- **WHEN** the running version is `1.5.0`, `min_app_version` is `1.4.0` and
+  `latest_app_version` is `1.6.0`
+- **THEN** the app connects as normal and shows a dismissible "Update available"
+  banner linking to the store
+
+#### Scenario: Up to date is silent
+- **WHEN** the running version equals or exceeds `latest_app_version`
+- **THEN** the app shows no banner and no blocking screen
+
+#### Scenario: Unparseable advisory is ignored
+- **WHEN** `min_app_version` is empty or `"newest"`
+- **THEN** the app treats that advisory as absent and never blocks on it
+
+### Requirement: Update link is a client constant
+The app SHALL open only its own compiled-in store URL (App Store on iOS, Play
+Store on Android) from the update nudge, and SHALL never open a URL taken from
+`ServerInfo` or any other server field. The app enforces this on the client, so a
+compromised or hostile server cannot redirect users to a phishing update page; the
+server advertises version numbers only.
+
+#### Scenario: Store link comes from the app, not the server
+- **WHEN** the user taps "Update" on the banner or the blocking screen
+- **THEN** the app opens its own platform store URL, and no URL from `ServerInfo`
+  is read or opened
+
+### Requirement: Save a sticker
+The app SHALL let the user save a sticker to their library both from the make-a-
+sticker cutout preview (an "Add to my stickers" action, app-ui: Create a sticker) and
+from a received image in the chat (a long-press "Save to my stickers" on the image
+bubble), in each case asking the core to copy the encoded bytes into the store
+(sticker-library: Saved sticker library) through `StickerLibraryScope.of(context)` so
+a widget test runs on a fake. The app SHALL confirm the save and, when the core
+reports the library is full, SHALL tell the user and save nothing. The app enforces
+going through the core.
+
+#### Scenario: Save a cutout from the preview
+- **WHEN** Alice makes a cutout and taps "Add to my stickers" on the preview
+- **THEN** the app asks the core to save it, confirms it was added, and it appears in
+  her sticker tray
+
+#### Scenario: Save a received sticker
+- **WHEN** Bob long-presses a transparent image Alice sent and taps "Save to my stickers"
+- **THEN** the app asks the core to copy it into his library and confirms it was saved
+
+### Requirement: Send a saved sticker
+The app SHALL offer a Stickers entry in the composer's attachment sheet, alongside the
+gallery Photo and Video entries, that opens a tray of the saved stickers (most-recent
+first) wherever images are offered (the lobby, named groups and DMs); tapping one SHALL
+send it into the current conversation through the core's `send_saved_sticker`
+(sticker-library: A saved sticker is still an ordinary image), with no re-cutout, as an
+ordinary `Image`. The app SHALL open the tray and send through
+`StickerLibraryScope.of(context)`, never constructing the store directly, so widget
+tests run on a fake. The app enforces going through the core.
+
+#### Scenario: Send from the tray
+- **WHEN** Alice opens the Stickers tray in a named group and taps a saved sticker
+- **THEN** the app sends it through `send_saved_sticker` and it appears in the group as
+  sending until accepted, the same as any image
+
+#### Scenario: Empty tray
+- **WHEN** Alice opens the Stickers tray with no saved stickers
+- **THEN** the tray shows an empty state pointing her to make or save one, and sends
+  nothing
+
+### Requirement: Manage your stickers
+The app SHALL provide a "Your stickers" management screen that lists the saved
+stickers (most-recent first) and lets the user delete and reorder them through
+`StickerLibraryScope.of(context)` (sticker-library: Saved sticker library), showing an
+empty state when there are none and a clear full-library message when the core's cap is
+reached. Deleting a sticker SHALL remove it from the library only and SHALL NOT affect
+any message already sent. The app enforces going through the core.
+
+#### Scenario: Delete a sticker
+- **WHEN** Alice deletes a sticker on the manage screen
+- **THEN** the app asks the core to remove it, it leaves the list and the tray, and the
+  stickers she already sent are unchanged
+
+#### Scenario: Reorder stickers
+- **WHEN** Alice drags a sticker to the front of the list
+- **THEN** the app asks the core to reorder and the tray shows it first afterwards
+
+### Requirement: Import a sticker
+The app SHALL let the user import a single image from the phone (the OS photo/file
+picker) into the library — as-is or run through the on-device cutout (sticker-library:
+Saved sticker library) — through `StickerLibraryScope.of(context)` and the platform,
+never the wire. Importing a malformed or oversized image SHALL be reported and save
+nothing. The app enforces going through the core and the OS, not the wire.
+
+Export (handing a saved sticker to the OS share sheet / save-to-Photos) is **deferred
+to a future change**: it needs a new `share_plus` platform dependency, and the owner
+chose to ship this change import-only (owner, 2026-12-07; see `design.md` D4). No
+export affordance appears in this change.
+
+#### Scenario: Import an image as a sticker
+- **WHEN** Alice imports a photo from her gallery and chooses to cut it out
+- **THEN** the app runs the on-device cutout and asks the core to save the result to
+  her library
+
+#### Scenario: Import a malformed image
+- **WHEN** Alice imports an image the core cannot use
+- **THEN** the app reports it and saves nothing
+
+### Requirement: Video playback audio session is scoped to the viewer
+The full-screen video player SHALL apply the iOS playback audio session before the
+clip's first playback — waiting for the session setup to complete, not merely for
+the player to finish initializing — so that a clip which initializes quickly (such
+as a cached clip) cannot begin playing before the playback category takes effect
+and therefore start muted. When the viewer closes it SHALL deactivate the session
+and notify other apps, so that audio the player interrupted (music, a podcast) can
+resume and the shared audio session used by other features is not left on the
+playback category. This is iOS-only and best-effort: a session failure never
+blocks the clip from playing or the viewer from closing. The app enforces this.
+
+#### Scenario: A cached clip does not open muted
+- **WHEN** the user opens a cached clip that would initialize before the playback
+  session is applied
+- **THEN** playback does not begin until the playback session is in effect, so the
+  clip is audible rather than muted
+
+#### Scenario: Other audio resumes when the viewer closes
+- **WHEN** the user was playing music, watches a video and then closes the viewer
+- **THEN** the player's session is deactivated with other apps notified, so the
+  user's music can resume
 
