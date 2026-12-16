@@ -13,6 +13,7 @@ use server::push::{LoggingProvider, PushProvider, WakeOutcome};
 #[derive(Clone, Default)]
 pub struct RecordingPush {
     sent: Arc<Mutex<Vec<(DeviceId, spb::PushToken)>>>,
+    queued: Arc<Mutex<Vec<(DeviceId, u32)>>>,
     invalid: Arc<Mutex<HashSet<String>>>,
     forward: Arc<Mutex<Option<Arc<dyn PushProvider>>>>,
 }
@@ -32,6 +33,17 @@ impl RecordingPush {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// The queued count of each ping to `device_id` so far, oldest first.
+    pub fn queued(&self, device_id: &DeviceId) -> Vec<u32> {
+        self.queued
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|(id, _)| id == device_id)
+            .map(|(_, queued)| *queued)
+            .collect()
     }
 
     /// Pings sent to `device_id` so far.
@@ -55,25 +67,29 @@ impl RecordingPush {
 
 #[tonic::async_trait]
 impl PushProvider for RecordingPush {
-    async fn wake(&self, device_id: DeviceId, token: spb::PushToken) -> WakeOutcome {
+    async fn wake(&self, device_id: DeviceId, token: spb::PushToken, queued: u32) -> WakeOutcome {
         self.sent
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push((device_id, token.clone()));
+        self.queued
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((device_id, queued));
         let forward = self
             .forward
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         if let Some(provider) = forward {
-            return provider.wake(device_id, token).await;
+            return provider.wake(device_id, token, queued).await;
         }
         let invalid = self
             .invalid
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .contains(&token.token);
-        LoggingProvider.wake(device_id, token).await;
+        LoggingProvider.wake(device_id, token, queued).await;
         if invalid {
             WakeOutcome::TokenInvalid
         } else {

@@ -41,7 +41,7 @@ class Harness {
   bool foreground = true;
 }
 
-Future<Harness> start({bool sound = true}) async {
+Future<Harness> start({bool sound = true, bool caughtUp = true}) async {
   final core = FakeCoreService(storedUser: bob)..summaryValue = summary(7, 1);
   await core.open();
   final push = FakePush();
@@ -51,12 +51,15 @@ Future<Harness> start({bool sound = true}) async {
     api: push,
     isForeground: () => h.foreground,
     backgroundDelay: delay,
+    catchUpQuiet: delay,
+    badgeDelay: delay,
     soundEnabled: () async => sound,
     senderName: (u) async => 'Alice',
     isChatOpen: (id) => h.open.contains(id),
     onCue: (cue, {required sound}) => h.cues.add((cue, sound)),
   )..start();
   h = Harness(core, push, service);
+  if (caughtUp) await pause();
   return h;
 }
 
@@ -160,6 +163,49 @@ void main() {
     await pause();
     expect(h.cues, isEmpty);
     expect(h.push.shown.single.lines.single.chatId, 7);
+    await h.service.dispose();
+  });
+
+  // spec: app-ui/in-app-cue-only-for-live-messages
+  test('backlog delivered at start raises no cue', () async {
+    final h = await start(caughtUp: false);
+    h.core.receive(alice, 'old 1', chatId: 7);
+    h.core.receive(alice, 'old 2', chatId: 7);
+    await pause();
+    expect(h.cues, isEmpty);
+    // Once quiet, a live message cues.
+    h.core.receive(alice, 'live', chatId: 7);
+    await pause();
+    expect(h.cues, hasLength(1));
+    await h.service.dispose();
+  });
+
+  // spec: app-ui/in-app-cue-only-for-live-messages
+  test('backlog after a reconnect raises no cue', () async {
+    final h = await start();
+    h.core.emit(const CoreEvent.connection(status: ConnectionStatus.connected));
+    for (var i = 0; i < 3; i++) {
+      h.core.receive(alice, 'queued $i', chatId: 7);
+      await Future<void>.delayed(delay ~/ 2);
+    }
+    await pause();
+    expect(h.cues, isEmpty);
+    h.core.receive(alice, 'live', chatId: 7);
+    await pause();
+    expect(h.cues, hasLength(1));
+    await h.service.dispose();
+  });
+
+  // spec: local-notifications/one-unread-rule
+  test('the badge follows a message and a read while in front', () async {
+    final h = await start();
+    h.core.receive(alice, 'hi', chatId: 7);
+    await pause();
+    expect(h.push.snapshots.last.badge, 1);
+    h.core.summaryValue = summary(7, 0);
+    h.core.emit(const CoreEvent.chatRead(chatId: 7));
+    await pause();
+    expect(h.push.snapshots.last.badge, 0);
     await h.service.dispose();
   });
 

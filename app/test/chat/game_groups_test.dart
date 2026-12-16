@@ -14,6 +14,7 @@ ChatSummary group(int id, String? name) => ChatSummary(
   chatId: id,
   kind: ChatKindInfo.group(name: name, closed: false),
   unread: 0,
+  countsInTotal: true,
   unseenMentions: 0,
   muted: false,
 );

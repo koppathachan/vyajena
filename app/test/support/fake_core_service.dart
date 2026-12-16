@@ -1166,10 +1166,18 @@ class FakeCoreService extends CoreService {
     chatId: summary.chatId,
     kind: summary.kind,
     unread: summary.unread,
+    countsInTotal: !mutedChats.contains(summary.chatId) && _open(summary.kind),
     unseenMentions: summary.unseenMentions,
     lastMessageAtMs: summary.lastMessageAtMs,
     muted: mutedChats.contains(summary.chatId),
   );
+
+  /// Whether a chat is not closed (local-notifications: One unread rule).
+  static bool _open(ChatKindInfo kind) => switch (kind) {
+    ChatKindInfo_Group(:final closed) ||
+    ChatKindInfo_Dm(:final closed) => !closed,
+    _ => true,
+  };
 
   @override
   Future<List<ChatSummary>> chats() async => [
@@ -1178,6 +1186,7 @@ class FakeCoreService extends CoreService {
         chatId: 0,
         kind: const ChatKindInfo.lobby(),
         unread: 0,
+        countsInTotal: !mutedChats.contains(0),
         unseenMentions: (await unseenMentionsIn(0)).length,
         lastMessageAtMs: lobbyLastMessageAtMs,
         muted: mutedChats.contains(0),
@@ -1447,6 +1456,7 @@ class FakeCoreService extends CoreService {
         chatId: chatId,
         kind: ChatKindInfo.group(name: name, closed: false),
         unread: 0,
+        countsInTotal: true,
         unseenMentions: 0,
         muted: false,
       ),
@@ -1467,6 +1477,7 @@ class FakeCoreService extends CoreService {
         chatId: chatId,
         kind: ChatKindInfo.group(name: name, closed: false),
         unread: 0,
+        countsInTotal: true,
         unseenMentions: 0,
         muted: false,
       ),
@@ -1510,6 +1521,7 @@ class FakeCoreService extends CoreService {
               closed: (c.kind as ChatKindInfo_Group).closed,
             ),
             unread: c.unread,
+            countsInTotal: !(c.kind as ChatKindInfo_Group).closed,
             unseenMentions: c.unseenMentions,
             muted: c.muted,
           )
@@ -1548,6 +1560,7 @@ class FakeCoreService extends CoreService {
               closed: true,
             ),
             unread: c.unread,
+            countsInTotal: false,
             unseenMentions: c.unseenMentions,
             muted: c.muted,
           )
@@ -1577,6 +1590,7 @@ class FakeCoreService extends CoreService {
         chatId: chatId,
         kind: ChatKindInfo.dm(peer: user, waiting: true, closed: false),
         unread: 0,
+        countsInTotal: true,
         unseenMentions: 0,
         muted: false,
       ),
@@ -1854,6 +1868,7 @@ class FakeCoreService extends CoreService {
     bool finished = false,
     GameOutcomeView? outcome,
     List<GameEdgeView> legalMoves = const [],
+    GameLastMoveView? lastMove,
   }) => GameView(
     gameId: gameId ?? _newGameId(),
     boxRows: boxRows,
@@ -1879,6 +1894,7 @@ class FakeCoreService extends CoreService {
     finished: finished,
     outcome: outcome,
     legalMoves: legalMoves,
+    lastMove: lastMove,
   );
 
   /// Installs [view] as the game `view.gameId` in [chatId] and emits the

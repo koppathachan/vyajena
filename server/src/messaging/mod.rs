@@ -152,9 +152,10 @@ fn ping_offline(state: &State, offline: Vec<DeviceId>, why: Why, class: PingClas
                     // (commit/welcome/proposal) has no new message to show, so it
                     // gets no wake push and syncs on its next reconnect. An
                     // own-access admin-event is the enumerated exception.
+                    let queued = log::application_backlog(conn, &device_id)?;
                     let muted_group = match &why {
                         Why::Backlog(group_id) => {
-                            if !log::has_application_backlog(conn, &device_id)? {
+                            if queued == 0 {
                                 tracing::debug!(
                                     device = %crate::runtime::redact(&device_id),
                                     reason = "no_notifiable_backlog",
@@ -175,7 +176,7 @@ fn ping_offline(state: &State, offline: Vec<DeviceId>, why: Why, class: PingClas
                         continue;
                     }
                     if let Some(token) = records::push_token(conn, &device_id)? {
-                        tokens.push((device_id, token));
+                        tokens.push((device_id, token, queued));
                     }
                 }
                 Ok(tokens)
@@ -188,7 +189,7 @@ fn ping_offline(state: &State, offline: Vec<DeviceId>, why: Why, class: PingClas
                 return;
             }
         };
-        for (device_id, token) in tokens {
+        for (device_id, token, queued) in tokens {
             // A device that connected meanwhile gets the entries on its stream.
             if state.hub.is_connected(&device_id) {
                 tracing::debug!(
@@ -206,7 +207,7 @@ fn ping_offline(state: &State, offline: Vec<DeviceId>, why: Why, class: PingClas
                 state.config.limits.wake_ping_min_interval,
             ) {
                 let sent = token.token.clone();
-                if state.push.wake(device_id, token).await == WakeOutcome::TokenInvalid {
+                if state.push.wake(device_id, token, queued).await == WakeOutcome::TokenInvalid {
                     clear_invalid_token(&state, device_id, sent).await;
                 }
             } else {

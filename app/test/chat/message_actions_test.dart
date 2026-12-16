@@ -26,6 +26,7 @@ ChatSummary dm(int id, UserRef peer, {bool closed = false}) => ChatSummary(
   chatId: id,
   kind: ChatKindInfo.dm(peer: peer, waiting: false, closed: closed),
   unread: 0,
+  countsInTotal: !closed,
   unseenMentions: 0,
   muted: false,
 );

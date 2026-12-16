@@ -12,9 +12,9 @@ use crate::api::error::{CoreError, CoreErrorKind};
 use crate::api::types::{
     AdminEventNotification, AdminEventType, AudioView, ChallengeResult, ChatBody, ChatKindInfo,
     ChatMessage, ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent, GameBoxView,
-    GameEdgeView, GameNotification, GameOrientation, GameOutcomeView, GameOverOutcomeView,
-    GameScoreView, GameView, ImageView, InviteInfo, MediaStatus, MemberDevice, MentionSpan,
-    MentionTarget, NotificationConversationKind, NotificationSummaryView, PaperInvite,
+    GameEdgeView, GameLastMoveView, GameNotification, GameOrientation, GameOutcomeView,
+    GameOverOutcomeView, GameScoreView, GameView, ImageView, InviteInfo, MediaStatus, MemberDevice,
+    MentionSpan, MentionTarget, NotificationConversationKind, NotificationSummaryView, PaperInvite,
     PresenceStatus, ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo, ReportView, SendState,
     UserRef, VerifiedStatus, VideoView,
 };
@@ -72,6 +72,11 @@ pub(crate) fn game_view(view: client::games::GameView) -> GameView {
         finished: view.finished,
         outcome: view.outcome.map(game_outcome),
         legal_moves: view.legal_moves.iter().map(game_edge).collect(),
+        last_move: view.last_move.map(|last| GameLastMoveView {
+            edge: game_edge(&last.edge),
+            mover: user(&last.mover),
+            yours: last.yours,
+        }),
     }
 }
 
@@ -305,6 +310,7 @@ pub(crate) fn message(message: Message) -> ChatMessage {
 }
 
 pub(crate) fn chat(chat: client::Chat) -> ChatSummary {
+    let counts_in_total = chat.counts_in_total();
     ChatSummary {
         chat_id: chat.id.0,
         kind: match chat.kind {
@@ -323,6 +329,7 @@ pub(crate) fn chat(chat: client::Chat) -> ChatSummary {
         unread: chat.unread,
         unseen_mentions: chat.unseen_mentions,
         last_message_at_ms: chat.last_message_at.map(millis),
+        counts_in_total,
         muted: chat.muted,
     }
 }

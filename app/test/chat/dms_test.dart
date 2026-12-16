@@ -34,6 +34,7 @@ ChatSummary dmWithBob({
   chatId: 1,
   kind: ChatKindInfo.dm(peer: bob, waiting: waiting, closed: closed),
   unread: unread,
+  countsInTotal: !closed,
   unseenMentions: 0,
   muted: false,
 );

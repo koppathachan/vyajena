@@ -133,13 +133,14 @@ async fn bobs_closed_iphone_gets_only_new_message_and_logs_name_nothing_else() {
     until("an APNs ping", || !apns.requests().is_empty()).await;
     until("an FCM ping", || !fcm.requests_to("/v1/").is_empty()).await;
 
-    // APNs got exactly one alert with only the fixed text.
+    // APNs got exactly one alert with only the fixed text and the one queued
+    // message's count.
     let alerts = apns.requests();
     assert_eq!(alerts.len(), 1);
     assert_eq!(alerts[0].path, format!("/3/device/{iphone_token}"));
     assert_eq!(
         alerts[0].json(),
-        serde_json::json!({ "aps": { "alert": { "body": "New message" }, "sound": "default", "mutable-content": 1 } })
+        serde_json::json!({ "aps": { "alert": { "body": "New message" }, "sound": "default", "mutable-content": 1 }, "queued": 1 })
     );
     let admin_id = hex(&w.admin.device_id);
     let group_hex = hex(GROUP_ID);

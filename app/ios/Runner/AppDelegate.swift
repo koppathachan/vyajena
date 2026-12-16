@@ -315,16 +315,19 @@ enum BackgroundTask {
 }
 
 /// APNs for the app (app-ui: Push notifications; push design D8, D9): no
-/// Firebase. The server sends a visible alert with the fixed text "New message"
-/// and `mutable-content`; iOS shows it, after the Notification Service Extension
-/// (smarter-notifications) has had the chance to put the app's saved
-/// count-and-type line in its place. A tap opens the conversation it is for.
+/// Firebase. The server sends a visible alert with the fixed text "New message",
+/// `mutable-content` and the device's queued count; iOS shows it after the
+/// Notification Service Extension has worded it ("3 new messages") and given it
+/// the theme's sound. A tap opens the conversation it is for.
 /// While the app is in front no alert is shown: it is connected.
 enum Push {
   /// The App Group the app and its notification extension share, and the key of
-  /// the one line the app saves for the extension (see NotificationService).
+  /// the line older versions saved for the extension (now only removed).
   static let group = "group.com.purplechaamba.vyajena"
   static let snapshotKey = "wakeSnapshot"
+  /// The theme's notification sound, `"arcade"` or `"default"` (see
+  /// NotificationService).
+  static let soundKey = "notificationSound"
   /// arcade-sounds: the bundled receive sound (CAF, < 30 s), in the app bundle
   /// and the App Group's Library/Sounds so the extension can play it too. Added
   /// to the Runner and NotificationService targets' bundle resources in Xcode.
@@ -360,6 +363,9 @@ enum Push {
       result(nil)
     case "saveSnapshot":
       saveSnapshot(call.arguments as? [String: Any])
+      result(nil)
+    case "saveNotificationSound":
+      saveNotificationSound(arcade: (call.arguments as? Bool) ?? false)
       result(nil)
     case "takeLaunchTap":
       dartListening = true
@@ -503,23 +509,12 @@ enum Push {
   /// Saves, for the Notification Service Extension, the one line it may show
   /// (a type and a count, already worded at the user's chosen detail level; no
   /// sender, no text), and sets the app-icon badge.
+  /// Sets the app-icon badge. The extension words a closed-app alert from the
+  /// push's own queued count now, so the line the app used to save for it
+  /// (`wakeSnapshot`) is only removed.
   private static func saveSnapshot(_ arguments: [String: Any]?) {
-    let combined = arguments?["combined"] as? String ?? ""
     let badge = arguments?["badge"] as? Int ?? 0
-    if let defaults = UserDefaults(suiteName: group) {
-      if combined.isEmpty {
-        defaults.removeObject(forKey: snapshotKey)
-      } else {
-        var line: [String: Any] = ["combined": combined]
-        if let chat = arguments?["singleChatId"] as? Int { line["singleChatId"] = chat }
-        if (arguments?["sound"] as? Bool) == true { line["sound"] = true }
-        if let data = try? JSONSerialization.data(withJSONObject: line),
-          let text = String(data: data, encoding: .utf8)
-        {
-          defaults.set(text, forKey: snapshotKey)
-        }
-      }
-    }
+    UserDefaults(suiteName: group)?.removeObject(forKey: snapshotKey)
     DispatchQueue.main.async {
       if #available(iOS 16.0, *) {
         UNUserNotificationCenter.current().setBadgeCount(badge)
@@ -527,6 +522,29 @@ enum Push {
         UIApplication.shared.applicationIconBadgeNumber = badge
       }
     }
+  }
+
+  /// arcade-sounds: Sounds follow the Arcade theme. The sound the extension
+  /// gives a closed-app alert, saved on start and on every theme change; it
+  /// does not depend on `wakeSnapshot`, which is gone when nothing is unread.
+  private static func saveNotificationSound(arcade: Bool) {
+    UserDefaults(suiteName: group)?.set(arcade ? "arcade" : "default", forKey: soundKey)
+    if arcade { shareReceiveSound() }
+  }
+
+  /// Copies the receive sound into the App Group's Library/Sounds, one of the
+  /// places iOS looks for a notification sound, once.
+  private static func shareReceiveSound() {
+    let files = FileManager.default
+    guard
+      let source = Bundle.main.url(forResource: receiveSound, withExtension: nil),
+      let container = files.containerURL(forSecurityApplicationGroupIdentifier: group)
+    else { return }
+    let sounds = container.appendingPathComponent("Library/Sounds", isDirectory: true)
+    let target = sounds.appendingPathComponent(receiveSound)
+    if files.fileExists(atPath: target.path) { return }
+    try? files.createDirectory(at: sounds, withIntermediateDirectories: true)
+    try? files.copyItem(at: source, to: target)
   }
 
   private static func answer(_ value: String?) {

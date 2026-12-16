@@ -114,6 +114,45 @@ fn kind_of(content: &[u8]) -> &'static str {
     }
 }
 
+/// Whether a received row with this content never counts as unread
+/// (local-notifications: One unread rule): a game event other than its
+/// `GameStart` card, and a delete tombstone.
+pub(super) fn quiet_of(content: &[u8]) -> bool {
+    use crate::pb::content::Body;
+    use crate::pb::game_event::Event;
+    match crate::pb::Content::decode(content).map(|c| c.body) {
+        Ok(Some(Body::GameEvent(event))) => !matches!(event.event, Some(Event::Start(_))),
+        Ok(Some(Body::Delete(_))) => true,
+        _ => false,
+    }
+}
+
+/// Sets `quiet` on every stored received row from its content (run once, by
+/// the migration that adds the column).
+pub(super) fn backfill_quiet(conn: &rusqlite::Connection) -> Result<(), StoreError> {
+    let quiet: Vec<i64> = {
+        let mut stmt = conn.prepare(
+            "SELECT local_id, content FROM messages WHERE outgoing = 0 AND kind = 'chat'",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?))
+        })?;
+        let mut quiet = Vec::new();
+        for row in rows {
+            let (id, content) = row?;
+            if quiet_of(&content) {
+                quiet.push(id);
+            }
+        }
+        quiet
+    };
+    let mut update = conn.prepare("UPDATE messages SET quiet = 1 WHERE local_id = ?1")?;
+    for id in quiet {
+        update.execute(params![id])?;
+    }
+    Ok(())
+}
+
 fn to_i64(value: u64) -> Result<i64, StoreError> {
     i64::try_from(value).map_err(|_| StoreError::Inconsistent(format!("{value} exceeds i64")))
 }
@@ -389,8 +428,8 @@ impl Store {
                 conn.execute(
                     "INSERT INTO messages (sender_user, sender_device, msg_id, outgoing, content,
                                            created_at, server_seq, accepted_at, status, kind,
-                                           mention_unseen, chat_id)
-                     VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6, ?7, 'received', ?8, ?9, ?10)",
+                                           mention_unseen, chat_id, quiet)
+                     VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6, ?7, 'received', ?8, ?9, ?10, ?11)",
                     params![
                         message.sender_user,
                         message.sender_device,
@@ -402,6 +441,7 @@ impl Store {
                         kind_of(message.content),
                         message.mentions_me,
                         chat,
+                        quiet_of(message.content),
                     ],
                 )?;
                 Ok::<_, StoreError>(conn.last_insert_rowid())

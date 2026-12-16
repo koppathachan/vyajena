@@ -150,7 +150,7 @@ async fn fcm_pings_go_through_the_proxy() {
         platform: pb::PushPlatform::Fcm as i32,
         token: "t".into(),
     };
-    assert_eq!(push.wake([1; 16], token).await, WakeOutcome::Sent);
+    assert_eq!(push.wake([1; 16], token, 1).await, WakeOutcome::Sent);
     assert_eq!(
         fake.requests().len(),
         2,
@@ -178,6 +178,6 @@ async fn fcm_pings_go_through_the_proxy() {
         platform: pb::PushPlatform::Fcm as i32,
         token: "t".into(),
     };
-    assert_eq!(push.wake([1; 16], token).await, WakeOutcome::Dropped);
+    assert_eq!(push.wake([1; 16], token, 1).await, WakeOutcome::Dropped);
     assert!(fake2.requests().is_empty());
 }

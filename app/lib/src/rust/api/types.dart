@@ -316,8 +316,13 @@ class ChatSummary {
   /// Lobby, named group or DM.
   final ChatKindInfo kind;
 
-  /// Received messages after the read mark.
+  /// Received messages after the read mark (local-notifications: One unread
+  /// rule).
   final int unread;
+
+  /// Whether `unread` counts toward totals (the DM total, the badge): not
+  /// muted and not closed.
+  final bool countsInTotal;
 
   /// Mentions of this user not seen yet.
   final int unseenMentions;
@@ -333,6 +338,7 @@ class ChatSummary {
     required this.chatId,
     required this.kind,
     required this.unread,
+    required this.countsInTotal,
     required this.unseenMentions,
     this.lastMessageAtMs,
     required this.muted,
@@ -343,6 +349,7 @@ class ChatSummary {
       chatId.hashCode ^
       kind.hashCode ^
       unread.hashCode ^
+      countsInTotal.hashCode ^
       unseenMentions.hashCode ^
       lastMessageAtMs.hashCode ^
       muted.hashCode;
@@ -355,6 +362,7 @@ class ChatSummary {
           chatId == other.chatId &&
           kind == other.kind &&
           unread == other.unread &&
+          countsInTotal == other.countsInTotal &&
           unseenMentions == other.unseenMentions &&
           lastMessageAtMs == other.lastMessageAtMs &&
           muted == other.muted;
@@ -689,6 +697,37 @@ class GameEdgeView {
           col == other.col;
 }
 
+/// la-pipopipette: the last line drawn and its mover (app-ui: Last move blinks
+/// in the mover's colour).
+class GameLastMoveView {
+  /// The edge.
+  final GameEdgeView edge;
+
+  /// The player who drew it.
+  final UserRef mover;
+
+  /// Whether this user drew it.
+  final bool yours;
+
+  const GameLastMoveView({
+    required this.edge,
+    required this.mover,
+    required this.yours,
+  });
+
+  @override
+  int get hashCode => edge.hashCode ^ mover.hashCode ^ yours.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GameLastMoveView &&
+          runtimeType == other.runtimeType &&
+          edge == other.edge &&
+          mover == other.mover &&
+          yours == other.yours;
+}
+
 /// One finished game whose game-over the local player has not yet seen: metadata
 /// only, never an opponent's name or any message content.
 class GameNotification {
@@ -911,6 +950,9 @@ class GameView {
   /// The legal moves for the player on turn (a board widget may hint these).
   final List<GameEdgeView> legalMoves;
 
+  /// The last valid move; unset before the first move.
+  final GameLastMoveView? lastMove;
+
   const GameView({
     required this.gameId,
     required this.boxRows,
@@ -935,6 +977,7 @@ class GameView {
     required this.finished,
     this.outcome,
     required this.legalMoves,
+    this.lastMove,
   });
 
   @override
@@ -961,7 +1004,8 @@ class GameView {
       active.hashCode ^
       finished.hashCode ^
       outcome.hashCode ^
-      legalMoves.hashCode;
+      legalMoves.hashCode ^
+      lastMove.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -990,7 +1034,8 @@ class GameView {
           active == other.active &&
           finished == other.finished &&
           outcome == other.outcome &&
-          legalMoves == other.legalMoves;
+          legalMoves == other.legalMoves &&
+          lastMove == other.lastMove;
 }
 
 /// An image message (message-content: Image messages). No key and no blob id:

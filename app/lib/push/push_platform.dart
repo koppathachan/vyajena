@@ -104,16 +104,16 @@ abstract class PushPlatformApi {
   /// Cancels the scheduled pet nudge, if any.
   Future<void> cancelPetNudge();
 
-  /// Saves what the Notification Service Extension shows when a wake arrives
-  /// (iOS: the App Group; Android keeps only the sound flag, for the fixed
-  /// "New message" a wake posts first), and sets the app-icon badge.
-  /// Called with [RenderedNotifications.empty] when nothing is unread. [sound]
-  /// records whether the extension's rewritten alert plays the arcade receive
-  /// sound (arcade-sounds).
-  Future<void> saveSnapshot(
-    RenderedNotifications notifications, {
-    bool sound = false,
-  });
+  /// Saves what the Notification Service Extension may show when a wake
+  /// arrives (iOS: the App Group; ignored on Android), and sets the app-icon
+  /// badge. Called with [RenderedNotifications.empty] when nothing is unread.
+  Future<void> saveSnapshot(RenderedNotifications notifications);
+
+  /// arcade-sounds: Sounds follow the Arcade theme. Saves the sound a
+  /// notification shown without the app plays (iOS: the App Group key the
+  /// Notification Service Extension reads; Android: the first wake
+  /// notification's channel), on start and on every theme change.
+  Future<void> saveNotificationSound({required bool arcade});
 
   /// A notification was tapped while the app runs.
   Stream<NotificationTap> get taps;
@@ -236,13 +236,12 @@ class MethodChannelPush implements PushPlatformApi {
       _channel.invokeMethod<void>('cancelPetNudge');
 
   @override
-  Future<void> saveSnapshot(
-    RenderedNotifications notifications, {
-    bool sound = false,
-  }) => _channel.invokeMethod<void>(
-    'saveSnapshot',
-    _encode(notifications, sound: sound),
-  );
+  Future<void> saveSnapshot(RenderedNotifications notifications) =>
+      _channel.invokeMethod<void>('saveSnapshot', _encode(notifications));
+
+  @override
+  Future<void> saveNotificationSound({required bool arcade}) =>
+      _channel.invokeMethod<void>('saveNotificationSound', arcade);
 
   @override
   Stream<NotificationTap> get taps => _taps.stream;

@@ -44,6 +44,10 @@ const kRecentArrivals = Duration(seconds: 2);
 /// At most one cue sound in this time (change `inapp-message-cue`).
 const kCueSoundGap = Duration(seconds: 2);
 
+/// How long after the last change of unread state the badge is brought up to
+/// date, so a burst updates it once (local-notifications: One unread rule).
+const kBadgeDelay = Duration(milliseconds: 300);
+
 /// What the in-app banner shows for a message that arrived in a chat not on
 /// screen (change `inapp-message-cue`).
 class InAppCue {
@@ -71,6 +75,8 @@ class NotificationService {
     this.onOpen,
     this.isForeground = _lifecycleResumed,
     this.quiet = kWakeQuiet,
+    this.catchUpQuiet = kWakeQuiet,
+    this.badgeDelay = kBadgeDelay,
     this.limit = kWakeLimit,
     this.backgroundDelay = kBackgroundNotifyDelay,
     this.storeReadable,
@@ -92,6 +98,14 @@ class NotificationService {
 
   /// How quiet the connection stays before a wake counts as caught up.
   final Duration quiet;
+
+  /// How quiet the stream stays after a start, resume or reconnect before
+  /// messages count as live and may raise the in-app cue (app-ui: In-app cue
+  /// only for live messages).
+  final Duration catchUpQuiet;
+
+  /// How long after a change of unread state the badge is refreshed.
+  final Duration badgeDelay;
 
   /// The most a wake may take.
   final Duration limit;
@@ -119,6 +133,11 @@ class NotificationService {
   final bool Function(int chatId) isChatOpen;
 
   DateTime? _lastCueSound;
+
+  /// Whether a catch-up is delivering backlog now: no cue until it is quiet.
+  bool _catchingUp = true;
+  Timer? _catchUpTimer;
+  Timer? _badgeTimer;
 
   StreamSubscription<NotificationTap>? _taps;
   AppLifecycleListener? _lifecycle;
@@ -154,6 +173,7 @@ class NotificationService {
     api.wakeAbortHandler = abortWake;
     _taps = api.taps.listen(_tapped);
     _arrivals = core.events.listen(_onEvent);
+    _catchUp();
     core.addBeforeStop(_flushArrivals);
     // The saved words (and the badge) are brought up to date as the app goes
     // to the background, which is also when a changed detail level matters.
@@ -168,6 +188,7 @@ class NotificationService {
       },
       onResume: () {
         stopWatching();
+        _catchUp();
         unawaited(_seen());
       },
     );
@@ -177,6 +198,8 @@ class NotificationService {
   Future<void> dispose() async {
     core.removeBeforeStop(_flushArrivals);
     stopWatching();
+    _catchUpTimer?.cancel();
+    _badgeTimer?.cancel();
     await _arrivals?.cancel();
     api.wakeHandler = null;
     api.wakeAbortHandler = null;
@@ -244,13 +267,14 @@ class NotificationService {
     return renderNotifications(summary);
   }
 
-  /// Saves what the iOS Notification Service Extension may show, and sets the
-  /// app-icon badge. Call it when the app goes to the background, so the saved
-  /// words match the core's unread state.
+  /// Sets the app-icon badge from the core's unread state (and, on iOS, clears
+  /// what older versions saved for the extension). Runs on every change of
+  /// unread state and when the app goes to the background
+  /// (local-notifications: One unread rule).
   Future<void> refreshSnapshot() {
     final step = _queue.then((_) async {
       try {
-        await api.saveSnapshot(await render(), sound: await soundEnabled());
+        await api.saveSnapshot(await render());
       } on Object {
         // The extension keeps the generic alert.
       }
@@ -285,7 +309,34 @@ class NotificationService {
     _arrivedChats.clear();
   }
 
+  /// A start, resume or reconnect delivers backlog: no cue until the stream has
+  /// been quiet for [catchUpQuiet] (app-ui: In-app cue only for live messages).
+  void _catchUp() {
+    _catchingUp = true;
+    _quietAfterCatchUp();
+  }
+
+  void _quietAfterCatchUp() {
+    _catchUpTimer?.cancel();
+    _catchUpTimer = Timer(catchUpQuiet, () => _catchingUp = false);
+  }
+
+  /// The badge follows every change of unread state, once per burst.
+  void _scheduleBadge() {
+    _badgeTimer?.cancel();
+    _badgeTimer = Timer(badgeDelay, () => unawaited(refreshSnapshot()));
+  }
+
   void _onEvent(CoreEvent event) {
+    if (event case CoreEvent_Connection(status: ConnectionStatus.connected)) {
+      _catchUp();
+      return;
+    }
+    if (event is CoreEvent_ChatsChanged ||
+        event is CoreEvent_MutePrefsChanged ||
+        (event is CoreEvent_Message && !event.message.ownUser)) {
+      _scheduleBadge();
+    }
     // Reading a conversation dismisses its posted notifications, the same way a
     // tap does, and brings the badge up to date (local-notifications: Reading a
     // conversation clears its notifications).
@@ -309,6 +360,8 @@ class NotificationService {
     }
     if (event is! CoreEvent_Message || event.message.ownUser) return;
     final chat = event.message.chatId;
+    final live = !_catchingUp;
+    if (_catchingUp) _quietAfterCatchUp();
     if (_inBackground) {
       _arrivedChats.add(chat);
       _schedule();
@@ -319,6 +372,7 @@ class NotificationService {
         ..add((now, chat));
       final entry = _recent.last;
       if (onCue != null &&
+          live &&
           !isChatOpen(chat) &&
           event.message.body is! ChatBody_Deleted) {
         unawaited(

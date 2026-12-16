@@ -319,7 +319,9 @@ pub struct Chat {
     pub id: ChatId,
     /// Main group or DM.
     pub kind: ChatKind,
-    /// Received chat messages after the read mark.
+    /// Received messages after the read mark that show as new content: no game
+    /// join/move/resign/timeout, delete tombstone or deleted message
+    /// (local-notifications: One unread rule).
     pub unread: u32,
     /// Mentions of this user not seen yet.
     pub unseen_mentions: u32,
@@ -329,6 +331,19 @@ pub struct Chat {
     /// conversation). Per-conversation only: it does not reflect whole-app mute,
     /// which [`MutePrefs::muted_all`] carries and the UI shows globally.
     pub muted: bool,
+}
+
+impl Chat {
+    /// Whether this chat's unread count counts toward any total (the DM total,
+    /// the notification summary, the app badge): not muted and not closed
+    /// (local-notifications: One unread rule).
+    pub fn counts_in_total(&self) -> bool {
+        !self.muted
+            && !matches!(
+                self.kind,
+                ChatKind::Group { closed: true, .. } | ChatKind::Dm { closed: true, .. }
+            )
+    }
 }
 
 /// The user's notification mute preferences, as the UI sees them

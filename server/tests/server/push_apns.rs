@@ -68,8 +68,8 @@ async fn real_apns_ping_is_an_http2_alert_with_only_the_fixed_text() {
     let a = apns().await;
     assert!(a.push.has_apns() && !a.push.has_fcm());
     let t = apns_token(0xab);
-    assert_eq!(a.push.wake(DEVICE, token(&t)).await, WakeOutcome::Sent);
-    assert_eq!(a.push.wake(DEVICE, token(&t)).await, WakeOutcome::Sent);
+    assert_eq!(a.push.wake(DEVICE, token(&t), 1).await, WakeOutcome::Sent);
+    assert_eq!(a.push.wake(DEVICE, token(&t), 1).await, WakeOutcome::Sent);
 
     let sent = a.production.requests();
     assert_eq!(sent.len(), 2);
@@ -93,7 +93,7 @@ async fn real_apns_ping_is_an_http2_alert_with_only_the_fixed_text() {
     assert!(expiration > now && expiration <= now + 86_400 + 5);
     assert_eq!(
         req.json(),
-        serde_json::json!({ "aps": { "alert": { "body": "New message" }, "sound": "default", "mutable-content": 1 } })
+        serde_json::json!({ "aps": { "alert": { "body": "New message" }, "sound": "default", "mutable-content": 1 }, "queued": 1 })
     );
     // The provider token: ES256, the key id from the file name, the team.
     let jwt = req
@@ -115,10 +115,10 @@ async fn a_sandbox_token_is_found_and_tried_there_first() {
     let a = apns().await;
     a.production.respond(|_| reason(400, "BadDeviceToken"));
     let t = apns_token(1);
-    assert_eq!(a.push.wake(DEVICE, token(&t)).await, WakeOutcome::Sent);
+    assert_eq!(a.push.wake(DEVICE, token(&t), 1).await, WakeOutcome::Sent);
     assert_eq!(a.production.requests().len(), 1);
     assert_eq!(a.sandbox.requests().len(), 1);
-    assert_eq!(a.push.wake(DEVICE, token(&t)).await, WakeOutcome::Sent);
+    assert_eq!(a.push.wake(DEVICE, token(&t), 1).await, WakeOutcome::Sent);
     assert_eq!(a.production.requests().len(), 1, "sandbox first now");
     assert_eq!(a.sandbox.requests().len(), 2);
 }
@@ -131,7 +131,7 @@ async fn apns_answers_that_clear_the_token_and_ones_that_do_not() {
     a.production.respond(|_| reason(400, "BadDeviceToken"));
     a.sandbox.respond(|_| reason(400, "BadDeviceToken"));
     assert_eq!(
-        a.push.wake(DEVICE, token(&apns_token(2))).await,
+        a.push.wake(DEVICE, token(&apns_token(2)), 1).await,
         WakeOutcome::TokenInvalid
     );
 
@@ -149,7 +149,7 @@ async fn apns_answers_that_clear_the_token_and_ones_that_do_not() {
         let answer = reply.clone();
         a.production.respond(move |_| answer.clone());
         assert_eq!(
-            a.push.wake(DEVICE, token(&apns_token(3))).await,
+            a.push.wake(DEVICE, token(&apns_token(3)), 1).await,
             want,
             "{reply:?}"
         );
@@ -163,7 +163,7 @@ async fn apns_answers_that_clear_the_token_and_ones_that_do_not() {
     // A token that is not hex never reaches APNs (it would be in the path).
     let a = apns().await;
     assert_eq!(
-        a.push.wake(DEVICE, token("../../3/device/x")).await,
+        a.push.wake(DEVICE, token("../../3/device/x"), 1).await,
         WakeOutcome::TokenInvalid
     );
     assert!(a.production.requests().is_empty());
@@ -182,7 +182,7 @@ async fn an_expired_provider_token_is_re_signed_once_and_5xx_retries() {
             _ => Reply::new(200, ""),
         });
     assert_eq!(
-        a.push.wake(DEVICE, token(&apns_token(4))).await,
+        a.push.wake(DEVICE, token(&apns_token(4)), 1).await,
         WakeOutcome::Sent
     );
     let sent = a.production.requests();
@@ -197,7 +197,7 @@ async fn an_expired_provider_token_is_re_signed_once_and_5xx_retries() {
     a.production
         .respond(|_| reason(403, "InvalidProviderToken"));
     assert_eq!(
-        a.push.wake(DEVICE, token(&apns_token(5))).await,
+        a.push.wake(DEVICE, token(&apns_token(5)), 1).await,
         WakeOutcome::Dropped
     );
     assert_eq!(a.production.requests().len(), 2);
@@ -211,6 +211,6 @@ async fn only_apns_configured_an_fcm_token_is_only_logged() {
         platform: pb::PushPlatform::Fcm as i32,
         token: "bob-android".into(),
     };
-    assert_eq!(a.push.wake(DEVICE, fcm).await, WakeOutcome::Sent);
+    assert_eq!(a.push.wake(DEVICE, fcm, 1).await, WakeOutcome::Sent);
     assert!(a.production.requests().is_empty() && a.sandbox.requests().is_empty());
 }

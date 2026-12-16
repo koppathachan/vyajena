@@ -5830,6 +5830,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  GameLastMoveView dco_decode_box_autoadd_game_last_move_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_game_last_move_view(raw);
+  }
+
+  @protected
   GameOutcomeView dco_decode_box_autoadd_game_outcome_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_game_outcome_view(raw);
@@ -5994,15 +6000,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChatSummary dco_decode_chat_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return ChatSummary(
       chatId: dco_decode_i_64(arr[0]),
       kind: dco_decode_chat_kind_info(arr[1]),
       unread: dco_decode_u_32(arr[2]),
-      unseenMentions: dco_decode_u_32(arr[3]),
-      lastMessageAtMs: dco_decode_opt_box_autoadd_i_64(arr[4]),
-      muted: dco_decode_bool(arr[5]),
+      countsInTotal: dco_decode_bool(arr[3]),
+      unseenMentions: dco_decode_u_32(arr[4]),
+      lastMessageAtMs: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      muted: dco_decode_bool(arr[6]),
     );
   }
 
@@ -6188,6 +6195,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  GameLastMoveView dco_decode_game_last_move_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return GameLastMoveView(
+      edge: dco_decode_game_edge_view(arr[0]),
+      mover: dco_decode_user_ref(arr[1]),
+      yours: dco_decode_bool(arr[2]),
+    );
+  }
+
+  @protected
   GameNotification dco_decode_game_notification(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -6261,8 +6281,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   GameView dco_decode_game_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 23)
-      throw Exception('unexpected arr length: expect 23 but see ${arr.length}');
+    if (arr.length != 24)
+      throw Exception('unexpected arr length: expect 24 but see ${arr.length}');
     return GameView(
       gameId: dco_decode_list_prim_u_8_strict(arr[0]),
       boxRows: dco_decode_u_32(arr[1]),
@@ -6287,6 +6307,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       finished: dco_decode_bool(arr[20]),
       outcome: dco_decode_opt_box_autoadd_game_outcome_view(arr[21]),
       legalMoves: dco_decode_list_game_edge_view(arr[22]),
+      lastMove: dco_decode_opt_box_autoadd_game_last_move_view(arr[23]),
     );
   }
 
@@ -6546,6 +6567,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChatMessage? dco_decode_opt_box_autoadd_chat_message(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_chat_message(raw);
+  }
+
+  @protected
+  GameLastMoveView? dco_decode_opt_box_autoadd_game_last_move_view(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_game_last_move_view(raw);
   }
 
   @protected
@@ -7013,6 +7042,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  GameLastMoveView sse_decode_box_autoadd_game_last_move_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_game_last_move_view(deserializer));
+  }
+
+  @protected
   GameOutcomeView sse_decode_box_autoadd_game_outcome_view(
     SseDeserializer deserializer,
   ) {
@@ -7206,6 +7243,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_chatId = sse_decode_i_64(deserializer);
     var var_kind = sse_decode_chat_kind_info(deserializer);
     var var_unread = sse_decode_u_32(deserializer);
+    var var_countsInTotal = sse_decode_bool(deserializer);
     var var_unseenMentions = sse_decode_u_32(deserializer);
     var var_lastMessageAtMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_muted = sse_decode_bool(deserializer);
@@ -7213,6 +7251,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       chatId: var_chatId,
       kind: var_kind,
       unread: var_unread,
+      countsInTotal: var_countsInTotal,
       unseenMentions: var_unseenMentions,
       lastMessageAtMs: var_lastMessageAtMs,
       muted: var_muted,
@@ -7409,6 +7448,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  GameLastMoveView sse_decode_game_last_move_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_edge = sse_decode_game_edge_view(deserializer);
+    var var_mover = sse_decode_user_ref(deserializer);
+    var var_yours = sse_decode_bool(deserializer);
+    return GameLastMoveView(edge: var_edge, mover: var_mover, yours: var_yours);
+  }
+
+  @protected
   GameNotification sse_decode_game_notification(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_chatId = sse_decode_i_64(deserializer);
@@ -7510,6 +7560,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       deserializer,
     );
     var var_legalMoves = sse_decode_list_game_edge_view(deserializer);
+    var var_lastMove = sse_decode_opt_box_autoadd_game_last_move_view(
+      deserializer,
+    );
     return GameView(
       gameId: var_gameId,
       boxRows: var_boxRows,
@@ -7534,6 +7587,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       finished: var_finished,
       outcome: var_outcome,
       legalMoves: var_legalMoves,
+      lastMove: var_lastMove,
     );
   }
 
@@ -7912,6 +7966,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_chat_message(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  GameLastMoveView? sse_decode_opt_box_autoadd_game_last_move_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_game_last_move_view(deserializer));
     } else {
       return null;
     }
@@ -8487,6 +8554,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_game_last_move_view(
+    GameLastMoveView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_game_last_move_view(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_game_outcome_view(
     GameOutcomeView self,
     SseSerializer serializer,
@@ -8680,6 +8756,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.chatId, serializer);
     sse_encode_chat_kind_info(self.kind, serializer);
     sse_encode_u_32(self.unread, serializer);
+    sse_encode_bool(self.countsInTotal, serializer);
     sse_encode_u_32(self.unseenMentions, serializer);
     sse_encode_opt_box_autoadd_i_64(self.lastMessageAtMs, serializer);
     sse_encode_bool(self.muted, serializer);
@@ -8862,6 +8939,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_game_last_move_view(
+    GameLastMoveView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_game_edge_view(self.edge, serializer);
+    sse_encode_user_ref(self.mover, serializer);
+    sse_encode_bool(self.yours, serializer);
+  }
+
+  @protected
   void sse_encode_game_notification(
     GameNotification self,
     SseSerializer serializer,
@@ -8958,6 +9046,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.finished, serializer);
     sse_encode_opt_box_autoadd_game_outcome_view(self.outcome, serializer);
     sse_encode_list_game_edge_view(self.legalMoves, serializer);
+    sse_encode_opt_box_autoadd_game_last_move_view(self.lastMove, serializer);
   }
 
   @protected
@@ -9292,6 +9381,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_chat_message(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_game_last_move_view(
+    GameLastMoveView? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_game_last_move_view(self, serializer);
     }
   }
 
