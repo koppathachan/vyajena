@@ -81,8 +81,9 @@ fn main() -> Result<()> {
         .build()
         .context("starting the async runtime")?
         .block_on(async {
+            let shutdown = shutdown_signal();
             let server = Server::start_with_push(config, Arc::new(SystemClock), push).await?;
-            server.serve(shutdown_signal()).await?;
+            server.serve(shutdown).await?;
             Ok(())
         })
 }
@@ -158,13 +159,14 @@ fn egress_proxy(listen: std::net::SocketAddr) -> Result<()> {
         .build()
         .context("starting the async runtime")?
         .block_on(async {
+            let shutdown = shutdown_signal();
             let listener = tokio::net::TcpListener::bind(listen)
                 .await
                 .with_context(|| format!("binding {listen}"))?;
             tracing::info!(%listen, hosts = ?proxy::PUSH_HOSTS, "egress proxy listening");
             tokio::select! {
                 _ = proxy::serve(listener, proxy::Rules::push_hosts()) => {}
-                _ = shutdown_signal() => {}
+                _ = shutdown => {}
             }
             Ok(())
         })
@@ -266,26 +268,32 @@ fn path_after(args: &mut impl Iterator<Item = std::ffi::OsString>, flag: &str) -
     }
 }
 
-async fn shutdown_signal() {
-    let ctrl_c = tokio::signal::ctrl_c();
+/// Installs the `SIGINT` (Ctrl-C) and `SIGTERM` handlers now, before the
+/// "listening" line, so a signal sent once that line is out always stops the
+/// server cleanly (server-runtime: Graceful stop). Resolves on the first one.
+fn shutdown_signal() -> impl Future<Output = ()> {
     #[cfg(unix)]
-    {
-        let mut term =
-            match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-                Ok(term) => term,
-                Err(_) => {
-                    let _ = ctrl_c.await;
-                    return;
+    let signals = {
+        use tokio::signal::unix::{SignalKind, signal};
+        signal(SignalKind::interrupt()).and_then(|int| Ok((int, signal(SignalKind::terminate())?)))
+    };
+    async move {
+        #[cfg(unix)]
+        match signals {
+            Ok((mut int, mut term)) => {
+                tokio::select! {
+                    _ = int.recv() => {}
+                    _ = term.recv() => {}
                 }
-            };
-        tokio::select! {
-            _ = ctrl_c => {}
-            _ = term.recv() => {}
+            }
+            Err(_) => {
+                let _ = tokio::signal::ctrl_c().await;
+            }
         }
+        #[cfg(not(unix))]
+        {
+            let _ = tokio::signal::ctrl_c().await;
+        }
+        tracing::info!("shutting down");
     }
-    #[cfg(not(unix))]
-    {
-        let _ = ctrl_c.await;
-    }
-    tracing::info!("shutting down");
 }

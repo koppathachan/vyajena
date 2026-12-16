@@ -109,12 +109,10 @@ active member device of the group other than the sender device. A queue SHALL ho
 most 1,000 application entries. When an envelope would exceed a device's cap, the
 server SHALL accept the envelope for everyone else, SHALL NOT queue it for that
 device, and SHALL mark that device undeliverable (group-membership: Inactive devices
-are kept out) — stopping its queueing and dropping its queued `APPLICATION` entries,
-but KEEPING its commit-log entries (`COMMIT` / `PROPOSAL` / `WELCOME`, per Commit log),
-issuing no Remove and leaving its membership unchanged. Marking a device undeliverable
-for inactivity SHALL likewise drop only its `APPLICATION` entries and keep its commit-
-log entries. The server SHALL never reject a send because of another device's queue,
-and SHALL never shrink a group because a device's queue filled.
+are kept out) — stopping its queueing and dropping its queued entries, but issuing no
+Remove and leaving its membership unchanged. The server SHALL never reject a send
+because of another device's queue, and SHALL never shrink a group because a device's
+queue filled.
 
 #### Scenario: Sender's other devices receive the message
 - **WHEN** Alice sends from her phone
@@ -124,12 +122,6 @@ and SHALL never shrink a group because a device's queue filled.
 - **WHEN** one recipient device already has 1,000 queued application entries
 - **THEN** the send is accepted, every other device receives it, and the full device
   is marked undeliverable but stays a member of the group
-
-#### Scenario: Undeliverable keeps the commit chain
-- **WHEN** the server marks a device undeliverable while commits it has not yet acked
-  are in the commit log
-- **THEN** the server drops that device's queued application entries but keeps those
-  commit-log entries, so the device can still catch up on return
 
 ### Requirement: Commit log
 The server SHALL append every accepted `COMMIT` and `PROPOSAL` to the group's commit

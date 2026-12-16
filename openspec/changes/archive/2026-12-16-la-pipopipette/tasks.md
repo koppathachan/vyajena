@@ -127,7 +127,7 @@ its tests pass, clippy and `buf lint` are clean, and (for the proto task)
 
 ## 7. Integration and validation
 
-- [ ] 7.1 An integration-test pass (`app/integration_test/`) playing a short game
+- [x] 7.1 An integration-test pass (`app/integration_test/`) playing a short game
   on a simulator against the temp server, including the app reading the advertised
   board cap from `GetServerInfo`.
 - [x] 7.2 `openspec validate la-pipopipette --strict`, full `cargo test
