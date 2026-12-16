@@ -269,7 +269,9 @@ An image message SHALL show as a bubble at the image's aspect ratio
 (`width`/`height`), first the ThumbHash blur (decoded by the core), then the full
 image once downloaded; the caption, with its mentions highlighted, SHALL show
 under it. The full image SHALL download on tap (no thumbnail, no auto-download),
-and a tap on the loaded image SHALL open a full-screen viewer. When the core
+and a tap on the loaded image SHALL open a full-screen viewer that fits the
+picture to the screen and lets pinch, double-tap zoom and pan use the whole
+screen, not only the picture's original area. When the core
 reports the image expired the bubble SHALL show the blur with "Media expired —
 resend" and SHALL download nothing. A message this device sent SHALL offer
 "Resend picture" in its long-press menu, which sends the picture again as a new

@@ -503,6 +503,48 @@ void main() {
     expect(preview, findsNothing);
     expect(bubble, findsNWidgets(2));
   });
+
+  // spec: app-ui/image-bubble-and-viewer
+  testWidgets('the viewer fills the whole screen, fits the picture and '
+      'double-tap zooms in and back out', (tester) async {
+    final core = groupAsBob();
+    await openAppWithPictures(tester, core, FakePicker());
+    core.receiveImage(alice);
+    await settle(tester);
+    await tap(tester, bubble);
+    await tap(tester, bubble);
+
+    final screen = tester.getSize(find.byKey(const Key('image-viewer')));
+    expect(tester.getSize(find.byKey(const Key('image-zoom'))), screen);
+    final image = tester.widget<Image>(
+      find.descendant(
+        of: find.byKey(const Key('image-zoom')),
+        matching: find.byType(Image),
+      ),
+    );
+    expect(image.fit, BoxFit.contain);
+
+    final viewer = tester.widget<InteractiveViewer>(
+      find.byKey(const Key('image-zoom')),
+    );
+    final controller = viewer.transformationController!;
+    expect(controller.value.getMaxScaleOnAxis(), 1);
+
+    final corner =
+        tester.getTopLeft(find.byKey(const Key('image-zoom'))) +
+        const Offset(20, 200);
+    await tester.tapAt(corner);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(corner);
+    await tester.pumpAndSettle();
+    expect(controller.value.getMaxScaleOnAxis(), greaterThan(1.5));
+
+    await tester.tapAt(corner);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(corner);
+    await tester.pumpAndSettle();
+    expect(controller.value.getMaxScaleOnAxis(), 1);
+  });
 }
 
 String composerText(WidgetTester tester) =>
