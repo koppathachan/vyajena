@@ -347,3 +347,150 @@ fn stored_accept_times_drive_a_move_timeout() {
     assert!(game.view().resigned.contains(&u("a")), "A auto-resigned");
     assert_eq!(game.player_on_turn(), Some(u("b")), "turn passed to B");
 }
+
+fn resign() -> DecodedGameEvent {
+    DecodedGameEvent {
+        game_id: GAME,
+        action: GameAction::Resign,
+    }
+}
+
+// spec: la-pipopipette/a-resign-applies-however-the-board-was-built
+#[test]
+fn a_repeated_move_number_does_not_lose_a_later_resign() {
+    let keys = MemoryKeyStore::new();
+    let dir = crate::support::temp_dir();
+    let store = open(dir.path(), &keys);
+    let first = board_after(&[
+        (
+            "a",
+            EventKind::Start {
+                box_rows: 2,
+                box_cols: 2,
+                players: vec![u("a"), u("b")],
+                open_seats: 0,
+                move_timeout_ms: 0,
+            },
+        ),
+        ("b", EventKind::Join),
+        (
+            "a",
+            EventKind::Move {
+                move_number: 0,
+                edge: Edge::horizontal(0, 0),
+            },
+        ),
+    ]);
+    store
+        .record_game_event(CHAT, 1, "a@s", 0, &start(&["a", "b"], 0))
+        .expect("start");
+    store
+        .record_game_event(CHAT, 2, "b@s", 0, &join())
+        .expect("join");
+    store
+        .record_game_event(
+            CHAT,
+            3,
+            "a@s",
+            0,
+            &mv(0, Edge::horizontal(0, 0), Some(first.view())),
+        )
+        .expect("m0");
+    // A second tap sent before the first was accepted: the same move number
+    // again, which the fold ignores.
+    store
+        .record_game_event(
+            CHAT,
+            4,
+            "a@s",
+            0,
+            &mv(0, Edge::horizontal(1, 0), Some(first.view())),
+        )
+        .expect("repeat");
+    store
+        .record_game_event(CHAT, 5, "b@s", 0, &resign())
+        .expect("resign");
+    let game = store.game(CHAT, &GAME).expect("read").expect("game");
+    assert!(game.is_finished(), "the resign ends the game");
+    assert_eq!(game.result(), Some(GameResult::Winner(u("a"))));
+    assert_eq!(
+        game.view().drawn,
+        vec![Edge::horizontal(0, 0)],
+        "the first move stands"
+    );
+}
+
+// spec: la-pipopipette/a-resign-applies-however-the-board-was-built
+#[test]
+fn a_resign_after_the_snapshot_applies_on_a_rebuilt_board() {
+    let keys = MemoryKeyStore::new();
+    let dir = crate::support::temp_dir();
+    let store = open(dir.path(), &keys);
+    let snap = board_after(&[
+        (
+            "a",
+            EventKind::Start {
+                box_rows: 2,
+                box_cols: 2,
+                players: vec![u("a"), u("b")],
+                open_seats: 0,
+                move_timeout_ms: 0,
+            },
+        ),
+        ("b", EventKind::Join),
+        (
+            "a",
+            EventKind::Move {
+                move_number: 0,
+                edge: Edge::horizontal(0, 0),
+            },
+        ),
+    ]);
+    // A late device holds only the latest move and its snapshot, then a resign.
+    store
+        .record_game_event(
+            CHAT,
+            50,
+            "a@s",
+            0,
+            &mv(0, Edge::horizontal(0, 0), Some(snap.view())),
+        )
+        .expect("move");
+    store
+        .record_game_event(CHAT, 51, "a@s", 0, &resign())
+        .expect("resign");
+    let game = store.game(CHAT, &GAME).expect("read").expect("game");
+    assert!(
+        game.is_finished(),
+        "the resign after the snapshot is folded"
+    );
+    assert_eq!(game.result(), Some(GameResult::Winner(u("b"))));
+}
+
+// spec: la-pipopipette/a-finished-game-re-posts-its-result-card
+#[test]
+fn only_the_finishing_event_is_the_result() {
+    let keys = MemoryKeyStore::new();
+    let dir = crate::support::temp_dir();
+    let store = open(dir.path(), &keys);
+    store
+        .record_game_event(CHAT, 1, "a@s", 0, &start(&["a", "b"], 0))
+        .expect("start");
+    store
+        .record_game_event(CHAT, 2, "b@s", 0, &join())
+        .expect("join");
+    store
+        .record_game_event(CHAT, 3, "a@s", 0, &mv(0, Edge::horizontal(0, 0), None))
+        .expect("m0");
+    store
+        .record_game_event(CHAT, 4, "b@s", 0, &resign())
+        .expect("resign");
+    store
+        .record_game_event(CHAT, 5, "a@s", 0, &resign())
+        .expect("late resign");
+    let at = |seq| store.game_finished_at(CHAT, &GAME, seq).expect("fold");
+    assert!(!at(1) && !at(2) && !at(3), "no earlier event finished it");
+    assert!(at(4), "the resign that ended it is the result");
+    assert!(!at(5), "an event after the end is not");
+    assert!(!at(99), "an unknown event is not");
+}

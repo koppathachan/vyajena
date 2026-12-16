@@ -173,6 +173,10 @@ pub enum ChatBody {
     Game {
         /// The 16-byte game id.
         game_id: Vec<u8>,
+        /// This is the game's result card, shown where the game ended; `false`
+        /// for the `GameStart` anchor (la-pipopipette: A finished game re-posts
+        /// its result card).
+        result: bool,
     },
     /// A body this version does not know: shown as a placeholder saying the
     /// app needs an update (app-ui: Chat screen).

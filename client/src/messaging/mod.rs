@@ -719,6 +719,35 @@ fn game_event_finishes(event: &crate::games::content::DecodedGameEvent) -> bool 
     )
 }
 
+/// Whether the stored game event `ev` (at `at`: its chat and `server_seq`) is
+/// the one that finished its game, so it shows as the game's result card
+/// (la-pipopipette: A finished game re-posts its result card). Only a move,
+/// resign or timeout can finish a game, so only those are folded to check; an
+/// own terminal move the server has not accepted yet counts from its snapshot.
+fn game_event_is_result(
+    store: &Store,
+    ev: &crate::games::content::DecodedGameEvent,
+    at: Option<(i64, Option<u64>)>,
+) -> bool {
+    use crate::games::content::GameAction;
+    let may_finish = match &ev.action {
+        GameAction::Move { snapshot, .. } => snapshot.as_ref().is_some_and(|b| b.finished),
+        GameAction::Resign | GameAction::Timeout => true,
+        _ => false,
+    };
+    match at {
+        _ if !may_finish => false,
+        Some((chat, Some(seq))) => store
+            .game_finished_at(chat, &ev.game_id, seq)
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "cannot fold a game to place its result");
+                false
+            }),
+        Some((_, None)) => game_event_finishes(ev),
+        None => false,
+    }
+}
+
 /// `<username>@<server_id>` as a [`UserId`]. Thin shim over [`UserId::parse`],
 /// kept only for the `engine` call sites (`outbox`, `jobs`) still to adopt the
 /// canonical parser; new code should call [`UserId::parse`] directly.
@@ -756,7 +785,13 @@ fn event_reply(store: &Store, reply: ReplyTo) -> Reply {
 /// The body, mentions and reply of a chat message, with the reply's
 /// original looked up in `store` (client-runtime: Reply lookup); `None` for
 /// profile and group-settings bodies.
-fn chat_parts(store: &Store, body: Decoded) -> Option<(MessageBody, Vec<Mention>, Option<Reply>)> {
+/// `at` is the stored row's chat and `server_seq`, which a game event needs to
+/// tell whether it is the one that finished its game.
+fn chat_parts(
+    store: &Store,
+    body: Decoded,
+    at: Option<(i64, Option<u64>)>,
+) -> Option<(MessageBody, Vec<Mention>, Option<Reply>)> {
     match body {
         Decoded::Text(content) => {
             let reply = content.reply.map(|reply| event_reply(store, reply));
@@ -783,19 +818,26 @@ fn chat_parts(store: &Store, body: Decoded) -> Option<(MessageBody, Vec<Mention>
         // reveal; an applied delete is rendered from the target row's `deleted`
         // flag instead (see `to_message`).
         Decoded::Delete(_) => Some((MessageBody::Deleted { by_admin: false }, Vec::new(), None)),
-        // la-pipopipette: a game surfaces as one card anchored at its `GameStart`
+        // la-pipopipette: a game surfaces as a card anchored at its `GameStart`
         // message; join/move/resign events update that card from the game store
-        // rather than adding tiles, so they render no message of their own.
-        Decoded::GameEvent(ev) => match ev.action {
-            crate::games::content::GameAction::Start { .. } => Some((
+        // rather than adding tiles, so they render no message of their own,
+        // except the event that finished the game, which re-posts the card as
+        // the result where the game ended.
+        Decoded::GameEvent(ev) => {
+            let result = match ev.action {
+                crate::games::content::GameAction::Start { .. } => false,
+                _ if game_event_is_result(store, &ev, at) => true,
+                _ => return None,
+            };
+            Some((
                 MessageBody::Game {
                     game_id: ev.game_id,
+                    result,
                 },
                 Vec::new(),
                 None,
-            )),
-            _ => None,
-        },
+            ))
+        }
         Decoded::Unsupported => Some((MessageBody::Unsupported, Vec::new(), None)),
         Decoded::Profile(_) | Decoded::GroupSettings { .. } => None,
     }
@@ -909,7 +951,7 @@ pub(crate) fn to_message(
             None,
         )
     } else {
-        chat_parts(store, decoded.body)?
+        chat_parts(store, decoded.body, Some((stored.chat, stored.server_seq)))?
     };
     Some(Message {
         id: stored.id,
@@ -951,6 +993,9 @@ pub(crate) enum Received {
         chat: crate::events::ChatId,
         /// The game whose board changed.
         game_id: [u8; crate::games::content::GAME_ID_LEN],
+        /// The game's result card, when this event finished the game
+        /// (la-pipopipette: A finished game re-posts its result card).
+        result: Option<Box<Message>>,
     },
     /// Stored but nothing for the UI: a redelivery, `GroupSettings` from a
     /// non-admin device (which clients ignore), or a profile or group name
@@ -1058,7 +1103,7 @@ pub(crate) fn receive_application(
         | Decoded::Audio(_)
         | Decoded::Video(_)
         | Decoded::Unsupported) => {
-            let Some((body, mentions, reply)) = chat_parts(store, body) else {
+            let Some((body, mentions, reply)) = chat_parts(store, body, None) else {
                 return Ok(Received::Nothing);
             };
             Received::Message(Message {
@@ -1156,9 +1201,14 @@ pub(crate) fn receive_application(
                     None => Received::Nothing,
                 }
             } else {
+                let result = match store.message(id)? {
+                    Some(stored) => to_message(store, &stored, own_user).map(Box::new),
+                    None => None,
+                };
                 Received::GameUpdated {
                     chat: crate::events::ChatId(chat),
                     game_id: ev.game_id,
+                    result,
                 }
             }
         }

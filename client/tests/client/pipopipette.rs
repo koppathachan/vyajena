@@ -353,3 +353,85 @@ async fn a_move_clock_expires_into_an_auto_resign() {
         Some(GameOutcome::Winner(user("bob"))),
     );
 }
+
+/// The id of the newest game card in `device`'s history of `chat` whose
+/// `result` flag is `result`.
+fn game_card(device: &Device, chat: ChatId, result: bool) -> Option<client::MessageId> {
+    device
+        .client
+        .history_in(chat, 50)
+        .check("history")
+        .into_iter()
+        .rev()
+        .find(|m| matches!(m.body, MessageBody::Game { result: r, .. } if r == result))
+        .map(|m| m.id)
+}
+
+// spec: la-pipopipette/a-game-card-can-be-replied-to
+// spec: la-pipopipette/a-finished-game-re-posts-its-result-card
+#[tokio::test(flavor = "multi_thread")]
+async fn a_finished_game_reposts_its_card_and_both_cards_take_replies() {
+    let server = TestServer::start().await;
+    let (_admin, mut alice, mut bob) = group(&server).await;
+    let a_chat = alice.client.open_dm(&user("bob")).await.check("open dm");
+    let game_id = alice
+        .client
+        .start_game(a_chat, 2, 2, &[user("bob")], 0, 0)
+        .check("start game");
+    wait_game_start(&mut bob).await;
+    let b_chat = bob.client.open_dm(&user("alice")).await.check("open dm");
+    bob.client.join_game(b_chat, game_id).check("join");
+    wait_active(&alice, a_chat, game_id).await;
+    wait_active(&bob, b_chat, game_id).await;
+
+    let start_card = game_card(&bob, b_chat, false).expect("bob holds the start card");
+    bob.client
+        .send_message_in(b_chat, "good luck", &[], Some(start_card))
+        .check("reply to the start card");
+    let reply = alice
+        .wait_event(
+            "the reply to the card",
+            |e| matches!(e, Event::Message(m) if m.reply.is_some()),
+        )
+        .await;
+    let Event::Message(reply) = reply else {
+        unreachable!()
+    };
+    let quote = reply.reply.expect("a reply");
+    assert_eq!(quote.quote, "Dots and Boxes", "the quote names the game");
+    assert!(quote.original.is_some(), "the quote links to the card");
+    assert_eq!(
+        game_card(&bob, b_chat, true),
+        None,
+        "no result while the game is live"
+    );
+
+    alice.client.resign_game(a_chat, game_id).check("resign");
+    bob.wait_event("the result card", |e| {
+        matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Game { result: true, .. }))
+    })
+    .await;
+    alice
+        .wait_event("the own result card", |e| {
+            matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Game { result: true, .. }))
+        })
+        .await;
+    for (device, chat) in [(&alice, a_chat), (&bob, b_chat)] {
+        let history = device.client.history_in(chat, 50).check("history");
+        let last = history.last().expect("a history");
+        assert!(
+            matches!(last.body, MessageBody::Game { result: true, game_id: id } if id == game_id),
+            "the result card is the newest entry, got {:?}",
+            last.body,
+        );
+        let cards = history
+            .iter()
+            .filter(|m| matches!(m.body, MessageBody::Game { .. }))
+            .count();
+        assert_eq!(cards, 2, "the start anchor and one result card");
+    }
+    let result_card = game_card(&bob, b_chat, true).expect("bob holds the result card");
+    bob.client
+        .send_message_in(b_chat, "gg", &[], Some(result_card))
+        .check("reply to the result card");
+}
