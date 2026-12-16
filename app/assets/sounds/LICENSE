@@ -6,7 +6,8 @@ self-generated work. No attribution-required, share-alike or copyrighted audio.
 
 send.wav
   PLACEHOLDER (self-generated, CC0). A short 8-bit square-wave blip produced by a
-  pure-Python stdlib synth (see the arcade-sounds change notes). To be replaced
+  pure-Python stdlib synth (see the arcade-sounds change notes), then pitched
+  down 7 semitones and lowered 8 dB (design D8). To be replaced
   before release by the chosen send sound: freesound.org id 862348 "Arcade
   Gameboy 4_Dungeon Gamer" by CAT-FOX_ALEX, released under CC0
   (https://creativecommons.org/publicdomain/zero/1.0/). That file is CC0 and

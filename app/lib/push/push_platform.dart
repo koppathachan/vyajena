@@ -42,7 +42,9 @@ class WakeOutcome {
 
   @override
   bool operator ==(Object other) =>
-      other is WakeOutcome && other.caughtUp == caughtUp && other.shown == shown;
+      other is WakeOutcome &&
+      other.caughtUp == caughtUp &&
+      other.shown == shown;
 
   @override
   int get hashCode => Object.hash(caughtUp, shown);
@@ -103,7 +105,8 @@ abstract class PushPlatformApi {
   Future<void> cancelPetNudge();
 
   /// Saves what the Notification Service Extension shows when a wake arrives
-  /// (iOS: the App Group; a no-op on Android), and sets the app-icon badge.
+  /// (iOS: the App Group; Android keeps only the sound flag, for the fixed
+  /// "New message" a wake posts first), and sets the app-icon badge.
   /// Called with [RenderedNotifications.empty] when nothing is unread. [sound]
   /// records whether the extension's rewritten alert plays the arcade receive
   /// sound (arcade-sounds).

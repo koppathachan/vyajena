@@ -134,8 +134,12 @@ class MainActivity : FlutterActivity() {
                     PetNudge.cancel(this)
                     result.success(null)
                 }
-                // Android shows its notifications itself: nothing saved for an extension.
-                "saveSnapshot" -> result.success(null)
+                // Android shows its notifications itself: only the sound choice is
+                // kept, for the next wake's first notification.
+                "saveSnapshot" -> {
+                    LocalNotifications.saveSound(this, call.arguments as? Map<*, *>)
+                    result.success(null)
+                }
                 "takeLaunchTap" -> {
                     val tap = launchTap
                     launchTap = null
