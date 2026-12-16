@@ -126,14 +126,9 @@ class _InviteScreenState extends State<InviteScreen> {
     } catch (error) {
       if (mounted) {
         setState(() {
-          // The server refuses an invite for a username whose user still
-          // exists and is not removed. Tell the admin to remove them first —
-          // the recovery flow for a wiped device (app-ui: Admin recovers a
-          // locked-out user).
           _error = error is CoreError && error.kind == CoreErrorKind.refused
-              ? '$username may already be in the group. To re-invite someone '
-                    'whose phone was wiped or cannot re-sync, remove them first '
-                    '(Remove a user), then invite the same username here.'
+              ? '$username could not be invited right now. Try again, or '
+                    'check that the username is right.'
               : errorText(error);
         });
       }
@@ -167,10 +162,10 @@ class _InviteScreenState extends State<InviteScreen> {
             child: const Padding(
               padding: EdgeInsets.all(12),
               child: Text(
-                'Lost a phone or stuck out of sync? To let someone back in, '
-                'first remove them (Remove a user), then invite the same '
-                'username here. They lose their old device key and the history '
-                'on that device, and any direct messages they had reopen.',
+                'Lost a phone or stuck out of sync? Invite the same username '
+                'again: they get a new device key and lose the history on '
+                'that device. You then see a "safety number changed" prompt: '
+                'tap Re-trust to let them back in.',
               ),
             ),
           ),
@@ -319,7 +314,11 @@ class _PaperInviteCard extends StatelessWidget {
             row('Relay address', paper.relayAddress),
             row('User id', userText(paper.user)),
             row('Code', paper.code),
-            row('Fingerprint', paper.fingerprint, key: const Key('paper-fingerprint')),
+            row(
+              'Fingerprint',
+              paper.fingerprint,
+              key: const Key('paper-fingerprint'),
+            ),
           ],
         ),
       ),
