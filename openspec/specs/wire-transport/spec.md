@@ -166,29 +166,30 @@ configured maximum blob size, so clients enforce the video size limit client-sid
 
 ### Requirement: Protocol version negotiation
 `Devices.GetServerInfo` SHALL return the server id, the supported protocol
-versions, the size limits and the server's external sender public key. The server
-SHALL support protocol versions 1, 2 and 3, which behave the same on the stream; a
-server that lists version 2 knows `Dms` (direct-messages), and one that lists
-version 3 also knows named groups (multi-group). The first frame a client sends on
-`Connect` SHALL state its protocol version, and the server SHALL close the stream
-with `FAILED_PRECONDITION` if it does not support that version. A client SHALL
-connect with the highest version it and the server share, and SHALL offer named
-groups only when the server lists version 3 and DMs only when it lists version 2.
+versions, the size limits and the server's external sender public key, and SHALL
+also return two optional app-version advisories, `ServerInfo.latest_app_version`
+and `ServerInfo.min_app_version` (each a semver string, or empty when the operator
+has set none). The first frame a client sends on `Connect` SHALL state its
+protocol version, and the server SHALL close the stream with `FAILED_PRECONDITION`
+if it does not support that version. The server fills the advisory fields; it does
+not act on them, and version negotiation on `Connect` is unchanged by their
+presence.
 
 #### Scenario: Unsupported client version
 - **WHEN** a client opens `Connect` with a protocol version the server does not support
 - **THEN** the server closes the stream with `FAILED_PRECONDITION` and lists the
   supported versions
 
-#### Scenario: Old app on the new server
-- **WHEN** a version 1 or version 2 app opens `Connect` with its version
-- **THEN** the server accepts it and the app works in the lobby and DMs as before,
-  without named groups
+#### Scenario: App versions advertised
+- **WHEN** the server is configured with `latest_version = "1.6.0"` and
+  `min_version = "1.4.0"` and Alice's app calls `GetServerInfo`
+- **THEN** the `ServerInfo` carries `latest_app_version = "1.6.0"` and
+  `min_app_version = "1.4.0"`
 
-#### Scenario: New app on an old server
-- **WHEN** a version 3 app connects to a server whose `GetServerInfo` lists only
-  versions 1 and 2
-- **THEN** the app connects with version 2 and shows no "Create group" action
+#### Scenario: No advisory configured
+- **WHEN** the server has no `[app]` versions set and a client calls `GetServerInfo`
+- **THEN** `latest_app_version` and `min_app_version` are both the empty string and
+  the client shows no update nudge
 
 ### Requirement: Session resume
 The server SHALL authenticate `Messaging.Connect` from the session token in the
