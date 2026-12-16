@@ -2261,7 +2261,7 @@ fn the_host_trust_domain_boundary_is_documented() {
     assert!(provision.contains("one host trust domain"));
     assert!(provision.contains("trust the host"));
     // The spec states the host sees metadata but cannot read message content.
-    let spec = read("openspec/changes/multi-server-instances/specs/server-instances/spec.md");
+    let spec = read("openspec/specs/server-instances/spec.md");
     assert!(spec.contains("message content"));
 }
 
