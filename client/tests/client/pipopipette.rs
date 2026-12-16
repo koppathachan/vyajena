@@ -434,4 +434,36 @@ async fn a_finished_game_reposts_its_card_and_both_cards_take_replies() {
     bob.client
         .send_message_in(b_chat, "gg", &[], Some(result_card))
         .check("reply to the result card");
+    let alice_result = game_card(&alice, a_chat, true);
+    alice
+        .wait_event("the reply to the result card", |e| {
+            matches!(e, Event::Message(m)
+                if m.reply.as_ref().is_some_and(|r| r.quote == "Dots and Boxes"
+                    && r.original == alice_result))
+        })
+        .await;
+    alice
+        .client
+        .send_message_in(a_chat, "rematch?", &[], None)
+        .check("a later message");
+    bob.wait_until("the later message arrives", |c| {
+        c.history_in(b_chat, 50)
+            .ok()
+            .and_then(|h| h.last().cloned())
+            .is_some_and(|m| matches!(&m.body, MessageBody::Text(t) if t == "rematch?"))
+    })
+    .await;
+    for (device, chat) in [(&alice, a_chat), (&bob, b_chat)] {
+        let history = device.client.history_in(chat, 50).check("history");
+        let at = |pred: &dyn Fn(&client::Message) -> bool| {
+            history.iter().position(pred).expect("in the history")
+        };
+        let result = at(&|m| matches!(m.body, MessageBody::Game { result: true, .. }));
+        let gg = at(&|m| matches!(&m.body, MessageBody::Text(t) if t == "gg"));
+        let later = at(&|m| matches!(&m.body, MessageBody::Text(t) if t == "rematch?"));
+        assert!(
+            result < gg && gg < later && later == history.len() - 1,
+            "the result card stays where the game ended; newer messages land below it",
+        );
+    }
 }
