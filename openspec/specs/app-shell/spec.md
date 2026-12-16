@@ -26,24 +26,24 @@ sorted by each conversation's `lastMessageAtMs`, most recent first, with the `lo
 system group, admin-created named groups and DMs interleaved by time and the lobby
 **not pinned** — and SHALL keep closed DMs greyed below the active rows with the
 swipe-to-remove affordance defined in `delete-messages` (message-deletion: Remove a
-closed DM). The list SHALL use a compact row density. Each row SHALL be a single line showing an
-avatar, the conversation's name, and — inline beside the name, muted and ellipsised —
-a subtitle, with a timestamp and an unread count with the mention badge; a name too
-long for its share of that line SHALL instead be shown whole on up to two lines, the
-inline subtitle flowing on after the name's last line (or beneath it when that line
-leaves no room), and only a name longer than two lines SHALL be ellipsised. The inline
-subtitle SHALL follow the per-row rule: an open DM whose peer has set an `about`
-(`message-content`: User-owned profiles) SHALL **rotate** its subtitle periodically
-between the last-message preview and that `about` — opening on the last-message
-preview, switching to the `about` after a short on-screen delay, then back, repeating
-— with the rotation staggered per row (a per-row initial delay and interval) so rows
-do not all switch together, and the `about` shown italic with a short cross-fade; an
-open DM with no `about`, and every named group, SHALL show the last-message preview
-only, with no rotation; and the lobby SHALL show a fixed label rather than a preview.
-A named group's avatar SHALL be visibly distinct from a DM's single-letter monogram,
-the lobby's avatar SHALL be a distinct system tile, and the lobby's row SHALL stay
-visually distinct (an italic name and a tint) so it is findable without being pinned.
-The app enforces this.
+closed DM). The list SHALL use a compact row density. Each row SHALL show an avatar,
+the conversation's name on its own line ellipsised to one line, and — on its own line
+**under** the name, muted and ellipsised — a subtitle, with a timestamp and an unread
+count with the mention badge alongside. (This under-the-name placement supersedes the
+inline-beside-the-name subtitle of the archived `chat-list-activity-order`; the
+subtitle is the conventional second line of a chat row.) The subtitle SHALL follow the
+per-row rule: an open DM whose peer has set an `about` (`message-content`: User-owned
+profiles) SHALL **rotate** its subtitle periodically between the last-message preview
+and that `about` — opening on the last-message preview, switching to the `about` after
+a short on-screen delay, then back, repeating — with the rotation staggered per row (a
+per-row initial delay and interval) so rows do not all switch together, the `about`
+shown italic with a short cross-fade, and the preview and the `about` each kept to one
+line so the cross-fade does not change the row height; an open DM with no `about`, and
+every named group, SHALL show the last-message preview only, with no rotation; and the
+lobby SHALL show a fixed label rather than a preview. A named group's avatar SHALL be
+visibly distinct from a DM's single-letter monogram, the lobby's avatar SHALL be a
+distinct system tile, and the lobby's row SHALL stay visually distinct (an italic name
+and a tint) so it is findable without being pinned. The app enforces this.
 
 #### Scenario: Order by last activity, lobby not pinned
 - **WHEN** Alice has the lobby (last message an hour ago), a "Weekend" named group
@@ -63,11 +63,16 @@ The app enforces this.
   tile, and Bob's DM shows a single-letter monogram — each unmistakable at the
   compact density
 
-#### Scenario: Long name shown whole on two lines
+#### Scenario: Subtitle sits on its own line under the name
+- **WHEN** Alice has a DM with Bob whose last message is "see you at 5"
+- **THEN** Bob's row shows "Bobby" on one line with "see you at 5" on its own line
+  directly under the name, not beside it, at the compact row density
+
+#### Scenario: Long name ellipsised to one line, subtitle under it
 - **WHEN** Alice has a named group "Saturday morning hiking and breakfast crew", too
-  long for its share of one line
-- **THEN** its row shows the whole name on two lines, not cut short, with the
-  last-message preview inline after the name's second line
+  long for one line
+- **THEN** its row shows the name ellipsised to one line, with the last-message
+  preview on its own line beneath the name
 
 #### Scenario: Closed DM stays at the bottom
 - **WHEN** Alice's DM with the removed Bob is closed
@@ -77,13 +82,14 @@ The app enforces this.
 #### Scenario: DM subtitle rotates between the last message and the peer's about
 - **WHEN** Alice opens the Chats tab and her DM peer Bob has set his `about` to
   "coffee and code" and last sent "see you at 5"
-- **THEN** Bob's row opens showing the inline preview "see you at 5", and after a short
-  on-screen delay it switches to "coffee and code" shown italic, then back to the
-  preview, repeating — and its timing is staggered from the other DM rows
+- **THEN** Bob's row opens showing the preview "see you at 5" under his name, and after
+  a short on-screen delay it switches to "coffee and code" shown italic, then back to
+  the preview, repeating — and its timing is staggered from the other DM rows
 
 #### Scenario: DM with no about never rotates
 - **WHEN** Alice's DM peer Carol has set no `about`
-- **THEN** Carol's row shows only the last-message preview inline and never rotates
+- **THEN** Carol's row shows only the last-message preview under her name and never
+  rotates
 
 #### Scenario: Group shows the preview, lobby shows a fixed label
 - **WHEN** Alice has a "Weekend" named group and the lobby in the list
@@ -207,8 +213,10 @@ this.
 
 ### Requirement: Member profile
 The app SHALL show a member profile for another member, reached by tapping them on
-the Contacts tab, presenting the member's avatar, display name and device count. It
-SHALL offer a Message action that opens or starts the DM with that member when the
+the Contacts tab, presenting the member's avatar, display name and device count, and
+— when that member has set an `about` (`message-content`: User-owned profiles) — the
+member's `about`/status line, showing nothing in its place when they have set none.
+It SHALL offer a Message action that opens or starts the DM with that member when the
 server offers DMs, asking the core afresh, and otherwise shows a notice that direct
 messages are not available yet; and it SHALL offer report and block/unblock actions
 (app-ui: Report a message or a user; Block and unblock a user). The app enforces
@@ -217,6 +225,14 @@ this.
 #### Scenario: Profile shows the member
 - **WHEN** Alice opens Bob's profile from Contacts
 - **THEN** it shows Bob's name, avatar and device count, and a Message action
+
+#### Scenario: Profile shows the member's about
+- **WHEN** Alice opens Bob's profile and Bob has set his `about` to "coffee and code"
+- **THEN** the profile shows "coffee and code" as his status line
+
+#### Scenario: Profile with no about
+- **WHEN** Alice opens Carol's profile and Carol has set no `about`
+- **THEN** the profile shows no status line and nothing in its place
 
 #### Scenario: Message opens the DM
 - **WHEN** Alice taps Message on Bob's profile and the server offers DMs
@@ -233,4 +249,45 @@ this.
 #### Scenario: Report from the profile
 - **WHEN** Alice reports Bob from his profile with a reason
 - **THEN** the app calls `reportUser`
+
+### Requirement: Chat list reflects a sender's profile change
+The Chats list SHALL refresh the message previews it shows when a user's profile
+changes, so that a group or lobby row whose newest message was sent by a renamed
+user shows the new name without waiting for a further message to arrive. Because a
+profile change does not move a conversation's last-activity time, the app SHALL
+NOT treat a preview as still current across a profile change on the basis of that
+time alone. The app enforces this.
+
+#### Scenario: A renamed sender's group preview updates
+- **WHEN** the newest message in a named group was sent by Bob, so the row's
+  preview reads "Bob: see you at 5", and Bob then changes his display name to
+  "Robert"
+- **THEN** the group's row preview updates to show the new name without a new
+  message having to arrive
+
+### Requirement: Chat list rows keep their identity across reconciliation
+Each row of the Chats list SHALL carry a stable per-conversation identity at the
+top level of the list, so that reordering the rows, or showing or hiding the
+whole-app mute banner at the top of the list, moves a row's element rather than
+tearing it down and rebuilding it — preserving that row's presence avatar, any
+rotating subtitle and its entrance animation. The app enforces this.
+
+#### Scenario: Toggling the mute banner does not rebuild the rows
+- **WHEN** the whole-app mute banner appears at the top of the list, shifting
+  every conversation row down one slot
+- **THEN** each row is preserved — its presence avatar and rotating subtitle are
+  not rebuilt — rather than torn down and recreated one slot over
+
+### Requirement: Name loading tolerates a failed fetch
+The app SHALL load several users' display names together in one batch such that a
+failure fetching one user's name does not discard the names fetched for the other
+users in that batch and does not throw out of the load; the user whose fetch
+failed is simply left uncached to be fetched again on a later load. The app
+enforces this.
+
+#### Scenario: One flaky profile fetch does not void the batch
+- **WHEN** the app loads names for Alice, Bob and Carol in one batch and the fetch
+  for Bob fails
+- **THEN** Alice's and Carol's names are still applied, Bob is left uncached for a
+  later retry, and the load completes without throwing
 

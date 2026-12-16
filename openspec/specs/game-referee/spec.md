@@ -1,0 +1,156 @@
+# game-referee Specification
+
+## Purpose
+TBD - created by archiving change game-referee. Update Purpose after archive.
+## Requirements
+### Requirement: Referee runs as a separated federated service (transport 2b)
+
+The referee MUST run as its own vyajena server instance, federated with the chat
+server over a server-federation link, and join a game group homed on another
+server as a remote `@peer` member — not as a service co-located on the chat server
+(2a). The separation MUST preserve the server-blind invariant: the referee is an
+ordinary MLS member reached over the link, never the relay, and no server stores
+`@peer` membership in core group-state tables (it lives in additive federation
+side tables, ids only).
+
+#### Scenario: Cross-server referee folds a federated game
+
+- **WHEN** a game group is homed on the chat server, its players are local to that
+  server, and the referee on its own federated instance is added as a remote
+  `@peer` member over the federation link
+- **THEN** every `GameEvent` is ordered by the home server and forwarded across the
+  link to the referee, which folds them with the shared `games-engine` to the
+  identical result and persists it in its own store on its own server
+
+### Requirement: Referee joins a game group as a member
+
+The referee MUST become an ordinary MLS member of a game group through the normal
+add-commit flow, holding the group keys as an endpoint, and it never plays. The
+client enforces this through existing commit authority: the host (an admin device)
+commits the Add, and no server RPC is added.
+
+#### Scenario: Host adds the referee to a game group
+
+- **WHEN** the admin device commits an Add of the referee's published KeyPackage
+  to a group whose context carries the game marker
+- **THEN** the referee processes the Welcome, becomes a member at the current
+  epoch, and appears in the group roster as a visible member
+
+#### Scenario: Referee never commits a game move
+
+- **WHEN** players send `GameEvent` moves in the group
+- **THEN** the referee sends no `GameEvent` and no commit of its own; it only
+  receives and folds
+
+### Requirement: Referee folds game events with the shared engine
+
+The referee MUST fold a game group's `GameEvent` log with the shared
+`games-engine` crate, producing the same board, turn and result a player computes,
+with no rule logic that differs from the device core.
+
+#### Scenario: Spectating referee derives the same result as players
+
+- **WHEN** Alice and Bob play a `GAME_KIND_DOTS_AND_BOXES` game to completion and
+  the referee has received every `GameEvent`
+- **THEN** the referee's fold yields the same per-player box counts and outcome as
+  Alice's and Bob's own folds (the referee is a non-playing member)
+
+### Requirement: Referee persists an authoritative result
+
+The referee MUST write a durable `result` row per player when a game finishes,
+recording that player's score and the game outcome, in the referee's own store.
+The server stores none of this; the referee is the keeper.
+
+#### Scenario: Finished game is recorded
+
+- **WHEN** a `GAME_KIND_DOTS_AND_BOXES` game between Alice and Bob reaches
+  `finished` in the referee's fold
+- **THEN** the referee writes one `result(game_id, player, score, outcome)` row for
+  Alice and one for Bob, each with the final box count and win/tie/loss outcome
+
+### Requirement: Referee maintains player statistics
+
+The referee MUST update a running `player_stats` leaderboard when a game finishes,
+incrementing the finishing players' win, loss or tie tallies for that game kind.
+
+#### Scenario: Leaderboard updates on a win
+
+- **WHEN** a finished game records Alice as the winner and Bob as the loser
+- **THEN** the referee increments Alice's `wins` and Bob's `losses` in
+  `player_stats` for `GAME_KIND_DOTS_AND_BOXES`
+
+### Requirement: Referee identity persists across restart
+
+The referee MUST load its MLS identity from a file-backed `KeyStore` on the host
+(no OS keychain), so that after a process restart it is still the same member of
+the same group at the same epoch.
+
+#### Scenario: Referee restarts and is still a member
+
+- **WHEN** the referee process stops and restarts, reopening its `FileKeyStore`
+- **THEN** it rejoins no group — it is already a member — and its leaf and epoch in
+  the game group are unchanged
+
+### Requirement: Referee score survives restart
+
+The referee MUST retain finished results and stats across a restart, and MUST
+re-derive any unfinished game's board by re-folding the persisted `game_events`
+log rather than from cached derived state.
+
+#### Scenario: Scores intact after restart
+
+- **WHEN** the referee has recorded a finished game, then restarts
+- **THEN** reopening its store returns the same `result` and `player_stats` rows,
+  and an unfinished game is re-folded from its event log to the same board
+
+### Requirement: Game groups are a distinct kind
+
+A game group MUST be marked as a distinct kind in its MLS group context by the game
+marker extension `0xF0A4`, carried beside the admin (`0xF0A1`) and named-group
+(`0xF0A3`) extensions. A game group is therefore a named group that additionally
+carries the game marker: the blind server never reads the marker and classifies it
+as a named group, while clients classify it as `GroupKind::Game`. The referee MUST
+only ever fold and score a group whose context carries the game marker, so it never
+derives state from a chat group.
+
+#### Scenario: Server sees a named group, clients see a game group
+
+- **WHEN** the host creates a game group
+- **THEN** its group context carries `0xF0A4` beside `0xF0A1` and `0xF0A3`; the
+  server stores it as a named group (named commit authority applies) and clients
+  classify it as `GroupKind::Game`
+
+#### Scenario: Referee ignores a non-game group
+
+- **WHEN** the referee is a member of a group whose context lacks the game marker
+- **THEN** the referee does not fold or score it; it keeps results only for groups
+  whose context carries the game marker
+
+### Requirement: Game-group commit authority follows the named-group rule
+
+A game group MUST use the named-group commit authority rule: only the host's admin
+device commits Adds (including the referee's) and Removes, while any other device
+commits only its own leaf. Both the server and every client enforce this, exactly
+as for a named group. The `GroupKind::Game` variant maps to
+`check_game_commit_authority`, which delegates to the named-group rule
+(`check_named_commit_authority`); because a game group is stored as a named group,
+the server applies that rule unchanged.
+
+#### Scenario: Only the host admin adds the referee
+
+- **WHEN** a non-admin member device proposes to Add the referee to a game group
+- **THEN** the server and the client reject the commit under the named-group rule;
+  only the host's admin device may Add the referee
+
+### Requirement: Referee is additive, not authoritative
+
+Play MUST NOT depend on the referee: each client continues to fold the game locally
+as the base truth, and a referee that is absent, offline or removed does not block
+or alter play. The client enforces that it never waits on the referee.
+
+#### Scenario: Game continues with the referee offline
+
+- **WHEN** the referee is offline while Alice and Bob exchange `GameEvent` moves
+- **THEN** Alice and Bob play to completion from their own folds, and the referee
+  catches up and records the result when it next comes online
+

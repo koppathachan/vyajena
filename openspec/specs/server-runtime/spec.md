@@ -7,14 +7,16 @@ TBD - created by archiving change server-core. Update Purpose after archive.
 The server SHALL read its settings from one TOML file given on the command
 line: server id, admin username, listen address, database path and key
 directory, plus an optional public address (the relay's `host:port`, written
-into invite payloads, defaulting to the listen address), an optional
+into invite payloads, defaulting to the listen address) and an optional
 `[blob_store]` backend (its `backend`, and for the filesystem backend a stable
 `path` where encrypted image blobs are stored; when the table is absent the blob
-feature is off) and an optional `[review]` table (`reusable_admin_invite`, a
-boolean, default false; device-identity: Reusable review admin invite). When
-`reusable_admin_invite` is true the server SHALL log a `WARN` at every start
-saying the admin seat can be taken over with the reusable invite. It SHALL refuse
-to start, naming the bad field, if a setting is missing, invalid or unknown.
+feature is off). It SHALL also read an optional `[app]` table with
+`latest_version` and `min_version` (each optional, a dotted numeric app version
+such as `"1.6.0"`, advertised on `ServerInfo` for the update nudge), each
+defaulting to unset, so an absent table or field advertises the empty string and
+triggers no nudge. It SHALL refuse to start, naming the bad field, if a setting
+is missing, invalid or unknown, and SHALL log the effective non-secret settings
+once at startup.
 
 #### Scenario: Missing admin username
 - **WHEN** the admin starts the server with a config file that has no admin
@@ -33,13 +35,15 @@ to start, naming the bad field, if a setting is missing, invalid or unknown.
   `path = "/srv/vyajena-blobs"` on the mounted drive
 - **THEN** it stores image blobs there and serves the `Blobs` RPCs
 
-#### Scenario: Review flag on
-- **WHEN** the server starts with `[review]` `reusable_admin_invite = true`
-- **THEN** it logs a `WARN` naming the reusable admin invite and starts
+#### Scenario: App versions configured
+- **WHEN** the server starts with `[app]` `latest_version = "1.6.0"` and
+  `min_version = "1.4.0"`
+- **THEN** it advertises both on `ServerInfo` and logs them among the effective
+  settings at startup
 
-#### Scenario: Unknown review setting
-- **WHEN** the server starts with `[review]` `open = true`
-- **THEN** it exits with an error naming `review.open` and opens no port
+#### Scenario: Bad app version refused
+- **WHEN** the server starts with `[app]` `min_version = "latest"`
+- **THEN** it exits with an error naming `app.min_version` and opens no port
 
 ### Requirement: First start
 On first start with an empty key directory the server SHALL generate its TLS key
@@ -118,15 +122,23 @@ writing no blob to the main storage. The server enforces this.
 The server SHALL log, once at startup, the effective value of every configurable
 limit together with the non-secret base settings (server id, admin username,
 listen and public address, whether a blob store is configured and its backend),
-so an operator can see what is in force without reading the source. It SHALL NOT
+so an operator can see what is in force without reading the source. The configurable
+limits SHALL include `commit_log_ttl` — how long a commit-log entry (`COMMIT` /
+`PROPOSAL` / `WELCOME`) is kept for a device that has not acknowledged it
+(message-delivery: Commit log) — defaulting to 30 days and SHALL be `>= queue_entry_ttl`;
+the server SHALL refuse to start, naming the field, if it is shorter. It SHALL NOT
 log any secret — no keys, no key-file contents, and never message content. The
 server enforces this.
 
 #### Scenario: Operator sees the limits in force
 - **WHEN** the server starts
 - **THEN** its log shows the effective `inactivity_timeout`, `queue_entry_ttl`,
-  `queue_cap` and the other limits, and the server id and addresses, so the
-  operator can confirm what is running
+  `queue_cap`, `commit_log_ttl` and the other limits, and the server id and
+  addresses, so the operator can confirm what is running
+
+#### Scenario: commit_log_ttl shorter than queue_entry_ttl
+- **WHEN** the server starts with `commit_log_ttl` set below `queue_entry_ttl`
+- **THEN** it exits with an error naming `commit_log_ttl` and opens no port
 
 #### Scenario: No secret is logged
 - **WHEN** the startup configuration is logged
