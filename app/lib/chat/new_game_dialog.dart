@@ -1,6 +1,7 @@
 // la-pipopipette: the "new game" dialog (change `la-pipopipette`). Picks the
-// board size, the roster (named invitees and/or open seats — seats are disabled
-// in a DM) and an optional per-move clock, then hands the choice back to the
+// board size (a recommended preset or a custom size, change
+// `pipopipette-board-fit`), the roster (named invitees and/or open seats —
+// seats are disabled in a DM) and an optional per-move clock, then hands the choice back to the
 // chat screen, which calls the core. In the lobby it notes that the whole
 // server can watch (la-pipopipette: Non-player members may spectate).
 
@@ -8,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import '../app/names.dart';
 import '../core/core_service.dart';
+import 'game_board_geometry.dart';
 
 /// What the new-game dialog returns: the board and roster for `startGame`.
 class NewGameChoice {
@@ -101,8 +103,13 @@ class _NewGameDialog extends StatefulWidget {
 }
 
 class _NewGameDialogState extends State<_NewGameDialog> {
-  late int _cols = _clampSide(3, widget.maxBoxCols);
-  late int _rows = _clampSide(3, widget.maxBoxRows);
+  late final List<BoardPreset> _presets =
+      boardPresetsWithin(widget.maxBoxCols, widget.maxBoxRows);
+
+  /// The chosen preset, or null for a custom size.
+  BoardPreset? _preset;
+  int _cols = _minBoxes;
+  int _rows = _minBoxes;
   int _openSeats = 0;
   int _clockMs = 0;
   final Set<String> _invited = {};
@@ -116,6 +123,9 @@ class _NewGameDialogState extends State<_NewGameDialog> {
   @override
   void initState() {
     super.initState();
+    _preset = _presets.isEmpty ? null : _presets.first;
+    _cols = _clampSide(_preset?.boxCols ?? 3, widget.maxBoxCols);
+    _rows = _clampSide(_preset?.boxRows ?? 3, widget.maxBoxRows);
     // In a DM the single peer is the only invitee and is always in.
     if (widget.isDm && widget.candidates.isNotEmpty) {
       _invited.add(_key(widget.candidates.first));
@@ -143,36 +153,60 @@ class _NewGameDialogState extends State<_NewGameDialog> {
           children: [
             Text('Dots and Boxes', style: text.labelLarge),
             const SizedBox(height: 12),
-            Row(
+            Text('Board', style: text.labelMedium),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                const Text('Board'),
-                const SizedBox(width: 12),
-                DropdownButton<int>(
-                  key: const Key('new-game-cols'),
-                  value: _cols,
-                  items: [
-                    for (var n = _minBoxes; n <= widget.maxBoxCols; n++)
-                      DropdownMenuItem(value: n, child: Text('$n')),
-                  ],
-                  onChanged: (v) => setState(() => _cols = v ?? _cols),
+                for (final p in _presets)
+                  ChoiceChip(
+                    key: Key('new-game-size-${p.label.toLowerCase()}'),
+                    label: Text('${p.label} ${p.boxCols}×${p.boxRows}'),
+                    selected: _preset == p,
+                    onSelected: (_) => setState(() {
+                      _preset = p;
+                      _cols = p.boxCols;
+                      _rows = p.boxRows;
+                    }),
+                  ),
+                ChoiceChip(
+                  key: const Key('new-game-size-custom'),
+                  label: const Text('Custom'),
+                  selected: _preset == null,
+                  onSelected: (_) => setState(() => _preset = null),
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8),
-                  child: Text('×'),
-                ),
-                DropdownButton<int>(
-                  key: const Key('new-game-rows'),
-                  value: _rows,
-                  items: [
-                    for (var n = _minBoxes; n <= widget.maxBoxRows; n++)
-                      DropdownMenuItem(value: n, child: Text('$n')),
-                  ],
-                  onChanged: (v) => setState(() => _rows = v ?? _rows),
-                ),
-                const SizedBox(width: 8),
-                Text('boxes', style: text.bodySmall),
               ],
             ),
+            if (_preset == null)
+              Row(
+                children: [
+                  DropdownButton<int>(
+                    key: const Key('new-game-cols'),
+                    value: _cols,
+                    items: [
+                      for (var n = _minBoxes; n <= widget.maxBoxCols; n++)
+                        DropdownMenuItem(value: n, child: Text('$n')),
+                    ],
+                    onChanged: (v) => setState(() => _cols = v ?? _cols),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Text('×'),
+                  ),
+                  DropdownButton<int>(
+                    key: const Key('new-game-rows'),
+                    value: _rows,
+                    items: [
+                      for (var n = _minBoxes; n <= widget.maxBoxRows; n++)
+                        DropdownMenuItem(value: n, child: Text('$n')),
+                    ],
+                    onChanged: (v) => setState(() => _rows = v ?? _rows),
+                  ),
+                  const SizedBox(width: 8),
+                  Text('boxes across × down', style: text.bodySmall),
+                ],
+              ),
             const SizedBox(height: 8),
             if (!widget.isDm) ...[
               Text('Players', style: text.labelMedium),
