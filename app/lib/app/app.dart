@@ -28,6 +28,7 @@ import 'share_intake.dart';
 import 'shell_app_bar.dart';
 import 'arcade/tokens.dart';
 import '../chat/send_sound.dart';
+import '../push/cue_banner.dart';
 import 'theme.dart';
 import 'theme_mode.dart';
 
@@ -46,6 +47,7 @@ class VyajenaApp extends StatefulWidget {
     this.video = const DeviceVideoSource(),
     this.themeStore = const DeviceThemeModeStore(),
     this.sendSound,
+    this.cueSound,
   });
 
   final CoreService core;
@@ -74,6 +76,10 @@ class VyajenaApp extends StatefulWidget {
   /// fake in widget tests. When null the app uses [DeviceSendSound].
   final SendSound? sendSound;
 
+  /// The in-app message cue's sound (change `inapp-message-cue`); the phone's
+  /// speaker by default, a fake in widget tests.
+  final SendSound? cueSound;
+
   /// The phone's network changes (see [CoreLifecycle.networkChanges]).
   final Stream<bool>? networkChanges;
 
@@ -96,6 +102,9 @@ class _VyajenaAppState extends State<VyajenaApp> {
     widget.themeStore,
   );
   late final SendSound _sendSound = widget.sendSound ?? DeviceSendSound();
+  late final SendSound _cueSound =
+      widget.cueSound ?? DeviceSendSound(asset: 'assets/sounds/recv.wav');
+  final CueBanners _cues = CueBanners();
 
   /// arcade-sounds: play the send sound if sounds are effectively on (the
   /// toggle on and the Arcade theme active); otherwise a no-op.
@@ -132,6 +141,14 @@ class _VyajenaAppState extends State<VyajenaApp> {
         // arcade-sounds: the live toggle + theme in the foreground; the headless
         // wake uses the default that reads the phone's store.
         soundEnabled: () async => _theme.soundsEffective,
+        senderName: (user) async {
+          await _chat.names.load([user]);
+          return _chat.names.of(user);
+        },
+        onCue: (cue, {required sound}) {
+          _cues.show(cue);
+          if (sound) _cueSound.playSend();
+        },
       )..start();
     }
     _shareIntake.start();
@@ -170,6 +187,8 @@ class _VyajenaAppState extends State<VyajenaApp> {
     _chat.dispose();
     _theme.dispose();
     unawaited(_sendSound.dispose());
+    unawaited(_cueSound.dispose());
+    _cues.dispose();
     super.dispose();
   }
 
@@ -214,7 +233,12 @@ class _VyajenaAppState extends State<VyajenaApp> {
                             context,
                           ).clamp(maxScaleFactor: maxTextScale),
                         ),
-                        child: child!,
+                        child: CueBannerOverlay(
+                          banners: _cues,
+                          onOpen: (chatId) =>
+                              unawaited(_open(NotificationTap(chatId: chatId))),
+                          child: child!,
+                        ),
                       ),
                       // app-ui: Update nudge. The gate overlays a blocking
                       // "please update" screen or a dismissible banner on top of
