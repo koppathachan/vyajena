@@ -234,6 +234,7 @@ class ChatModel extends ChangeNotifier {
   bool _admin = false;
   bool _game = false;
   bool _outOfSync = false;
+  List<UserRef> _retrust = const [];
   Refusal? _refusal;
   ReaddAnswer? _readd;
   final List<_Anchored> _notices = [];
@@ -286,6 +287,44 @@ class ChatModel extends ChangeNotifier {
   /// — re-sync" banner (app-ui: Out-of-sync re-sync affordance). Cleared once
   /// the device re-syncs.
   bool get outOfSync => _outOfSync;
+
+  /// The users in this chat whose changed safety number still awaits the
+  /// owner's re-trust, read from the core so it holds without any event
+  /// (admin-recovery: Pending re-trust stays visible). A DM names its peer
+  /// only.
+  List<UserRef> get retrustPending => [
+    for (final u in _retrust)
+      if (isMain || isGroup || (peer != null && _same(u, peer!))) u,
+  ];
+
+  Future<void> _reloadRetrust() async {
+    try {
+      _retrust = await core.identityRetrustPending();
+      await names.load(_retrust);
+      _changed();
+    } on Object {
+      // Kept as it was.
+    }
+  }
+
+  /// Re-trusts [user] from the banner: acknowledges the key and settles any
+  /// open card for it.
+  Future<bool> retrust(UserRef user) async {
+    final done = await core.acknowledgeIdentityKey(user);
+    for (final n in _notices) {
+      final notice = n.notice;
+      if (notice is KeyChangedNotice && _same(notice.user, user)) {
+        notice.acknowledged = true;
+      }
+    }
+    _retrust = [
+      for (final u in _retrust)
+        if (!_same(u, user)) u,
+    ];
+    _changed();
+    await _reloadRetrust();
+    return done;
+  }
 
   /// The chat, oldest first.
   List<ChatItem> get items {
@@ -346,6 +385,7 @@ class ChatModel extends ChangeNotifier {
   /// A DM's state from the chat list: closed, or waiting for the peer. For
   /// the group's model, whether there are DMs and their unread count.
   Future<void> _reloadChat() async {
+    _reloadRetrust();
     if (isMain) {
       try {
         final dms = [
@@ -602,6 +642,7 @@ class ChatModel extends ChangeNotifier {
       case CoreEvent_RemovedForInactivity(:final missedSinceMs):
         _notice(RemovedNotice(missedSinceMs));
       case CoreEvent_IdentityKeyChanged(:final user):
+        _reloadRetrust();
         // One warning per changed key until it is accepted (the core warns
         // again each time it meets the key).
         final open = _notices.any(
@@ -767,7 +808,6 @@ class ChatModel extends ChangeNotifier {
     await _reload();
   }
 
-
   /// Sends the recording [wav] as a voice message (app-ui: Record a voice
   /// message); returns once the core stored it.
   Future<void> sendAudio(Uint8List wav, {int? replyTo}) async {
@@ -846,7 +886,7 @@ class ChatModel extends ChangeNotifier {
   /// a waiting key and re-adds the user (group-membership: Automatic add of new
   /// users). The identity is unverified until this is called.
   Future<bool> acknowledge(KeyChangedNotice notice) async {
-    final done = await core.acknowledgeIdentityKey(notice.user);
+    final done = await retrust(notice.user);
     notice.acknowledged = true;
     _changed();
     return done;

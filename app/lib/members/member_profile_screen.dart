@@ -53,10 +53,16 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
   VerifiedStatus _verified = VerifiedStatus.unverified;
   StreamSubscription<CoreEvent>? _subscription;
 
+  /// Whether this member's changed safety number awaits re-trust.
+  bool _retrust = false;
+
   @override
   void initState() {
     super.initState();
     _subscription = widget.core.events.listen((event) {
+      if (event case CoreEvent_IdentityKeyChanged(:final user)) {
+        if (_key(user) == _key(_user)) _load();
+      }
       if (event case CoreEvent_ProfileChanged(:final user)) {
         if (_key(user) == _key(_user)) {
           _names.forget(user);
@@ -94,8 +100,17 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
       } catch (_) {
         // Offline or no record: leave the badge off.
       }
+      var retrust = false;
+      try {
+        retrust = (await widget.core.identityRetrustPending()).any(
+          (u) => _key(u) == _key(_user),
+        );
+      } catch (_) {
+        // Best-effort, like the badge.
+      }
       if (mounted) {
         setState(() {
+          _retrust = retrust;
           _dms = dms;
           _blocked = blocked;
           _verified = verified;
@@ -214,6 +229,24 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
               ),
             ),
           ],
+          if (_retrust)
+            MaterialBanner(
+              key: const Key('profile-retrust-banner'),
+              content: Text(
+                "⚠️ ${_names.short(_user)}'s safety number changed. "
+                'Re-trust to continue.',
+              ),
+              actions: [
+                TextButton(
+                  key: const Key('profile-retrust'),
+                  onPressed: () async {
+                    await widget.core.acknowledgeIdentityKey(_user);
+                    await _load();
+                  },
+                  child: const Text('Re-trust'),
+                ),
+              ],
+            ),
           if (badgeStyle(_verified, scheme) != null) ...[
             const SizedBox(height: 8),
             Center(child: VerifiedBadge(status: _verified)),
@@ -245,10 +278,7 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
               key: ValueKey('block-${_user.username}'),
               onPressed: () => _toggleBlock(true),
               icon: const Icon(Icons.block),
-              label: Text(
-                'Block',
-                style: TextStyle(color: scheme.error),
-              ),
+              label: Text('Block', style: TextStyle(color: scheme.error)),
             ),
         ],
       ),
