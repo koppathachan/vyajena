@@ -234,25 +234,101 @@ class _ImageBubbleState extends State<ImageBubble> {
   }
 }
 
-/// A picture full screen, which can be pinched and dragged.
-class ImageViewer extends StatelessWidget {
+/// A picture full screen, fitted to the screen, which can be pinched,
+/// double-tapped and dragged over the whole screen; a downward swipe at the
+/// fitted size closes it.
+class ImageViewer extends StatefulWidget {
   const ImageViewer({super.key, required this.picture});
 
   final Uint8List picture;
 
   @override
+  State<ImageViewer> createState() => _ImageViewerState();
+}
+
+class _ImageViewerState extends State<ImageViewer>
+    with SingleTickerProviderStateMixin {
+  static const _maxScale = 6.0;
+  static const _doubleTapScale = 3.0;
+  static const _closeVelocity = 700.0;
+
+  final _controller = TransformationController();
+  late final AnimationController _animation = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+  );
+  Animation<Matrix4>? _tween;
+  Offset _doubleTapAt = Offset.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _animation.addListener(() {
+      final tween = _tween;
+      if (tween != null) _controller.value = tween.value;
+    });
+  }
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  bool get _fitted => _controller.value.getMaxScaleOnAxis() <= 1.01;
+
+  void _toggleZoom() {
+    final Matrix4 end;
+    if (_fitted) {
+      end = Matrix4.identity()
+        ..translateByDouble(
+          -_doubleTapAt.dx * (_doubleTapScale - 1),
+          -_doubleTapAt.dy * (_doubleTapScale - 1),
+          0,
+          1,
+        )
+        ..scaleByDouble(_doubleTapScale, _doubleTapScale, 1, 1);
+    } else {
+      end = Matrix4.identity();
+    }
+    _tween = Matrix4Tween(
+      begin: _controller.value,
+      end: end,
+    ).animate(CurvedAnimation(parent: _animation, curve: Curves.easeOut));
+    _animation.forward(from: 0);
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
     key: const Key('image-viewer'),
     backgroundColor: Colors.black,
+    extendBodyBehindAppBar: true,
     appBar: AppBar(
-      backgroundColor: Colors.black,
+      backgroundColor: Colors.transparent,
       foregroundColor: Colors.white,
       elevation: 0,
     ),
-    body: Center(
-      child: InteractiveViewer(
-        maxScale: 6,
-        child: Image.memory(picture, fit: BoxFit.contain),
+    body: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onDoubleTapDown: (details) => _doubleTapAt = details.localPosition,
+      onDoubleTap: _toggleZoom,
+      onVerticalDragEnd: (details) {
+        if (_fitted &&
+            details.primaryVelocity != null &&
+            details.primaryVelocity! > _closeVelocity) {
+          Navigator.of(context).maybePop();
+        }
+      },
+      child: SizedBox.expand(
+        child: InteractiveViewer(
+          key: const Key('image-zoom'),
+          transformationController: _controller,
+          maxScale: _maxScale,
+          child: SizedBox.expand(
+            child: Image.memory(widget.picture, fit: BoxFit.contain),
+          ),
+        ),
       ),
     ),
   );
