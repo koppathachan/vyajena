@@ -5934,7 +5934,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 4:
         return ChatBody_Deleted(byAdmin: dco_decode_bool(raw[1]));
       case 5:
-        return ChatBody_Game(gameId: dco_decode_list_prim_u_8_strict(raw[1]));
+        return ChatBody_Game(
+          gameId: dco_decode_list_prim_u_8_strict(raw[1]),
+          result: dco_decode_bool(raw[2]),
+        );
       case 6:
         return ChatBody_Unsupported();
       default:
@@ -7129,7 +7132,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         return ChatBody_Deleted(byAdmin: var_byAdmin);
       case 5:
         var var_gameId = sse_decode_list_prim_u_8_strict(deserializer);
-        return ChatBody_Game(gameId: var_gameId);
+        var var_result = sse_decode_bool(deserializer);
+        return ChatBody_Game(gameId: var_gameId, result: var_result);
       case 6:
         return ChatBody_Unsupported();
       default:
@@ -8621,9 +8625,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case ChatBody_Deleted(byAdmin: final byAdmin):
         sse_encode_i_32(4, serializer);
         sse_encode_bool(byAdmin, serializer);
-      case ChatBody_Game(gameId: final gameId):
+      case ChatBody_Game(gameId: final gameId, result: final result):
         sse_encode_i_32(5, serializer);
         sse_encode_list_prim_u_8_strict(gameId, serializer);
+        sse_encode_bool(result, serializer);
       case ChatBody_Unsupported():
         sse_encode_i_32(6, serializer);
     }

@@ -191,6 +191,10 @@ pub enum MessageBody {
     Game {
         /// The 16-byte game id, the handle the UI reads the board with.
         game_id: [u8; 16],
+        /// This is the game's result card: the event that finished it, shown
+        /// where the game ended (la-pipopipette: A finished game re-posts its
+        /// result card). `false` for the `GameStart` anchor.
+        result: bool,
     },
     /// A body this version does not know: shown as "needs a newer app
     /// version" (message-content: Inner content format).

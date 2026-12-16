@@ -292,8 +292,9 @@ pub(crate) fn message(message: Message) -> ChatMessage {
                 }
             }
             MessageBody::Deleted { by_admin } => ChatBody::Deleted { by_admin },
-            MessageBody::Game { game_id } => ChatBody::Game {
+            MessageBody::Game { game_id, result } => ChatBody::Game {
                 game_id: game_id.to_vec(),
+                result,
             },
             _ => ChatBody::Unsupported,
         },
