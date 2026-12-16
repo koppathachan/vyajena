@@ -4,7 +4,7 @@
 
 When sounds are effectively on, the app MUST play a short, soft arcade send
 sound in the app the moment a text or photo message is accepted for send. The
-send sound MUST stay quiet and low (peak at or below -12 dBFS, fundamental at or
+send sound MUST stay quiet and low (peak at or below -30 dBFS, fundamental at or
 below 450 Hz) so it never sounds louder or shriller than a notification. The sound is
 in-app audio only (no notification, no network) and MUST NOT gate, delay or
 alter the send itself — it is fire-and-forget and degrades silently where
@@ -19,7 +19,7 @@ playback is unavailable.
 #### Scenario: The send sound is soft and low
 
 - **WHEN** the bundled send sound is played
-- **THEN** its peak is at or below -12 dBFS and its fundamental at or below 450 Hz
+- **THEN** its peak is at or below -30 dBFS and its fundamental at or below 450 Hz
 
 #### Scenario: Send sound never blocks the send
 
