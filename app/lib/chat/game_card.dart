@@ -559,11 +559,13 @@ class GameBoardScreen extends StatelessWidget {
                 ),
               ],
               const Spacer(),
-              if (view.youArePlayer)
+              // Before play begins only the starter can end the game (it
+              // cancels it); an invitee has nothing to resign yet.
+              if (view.starter != null && view.starter == core.user.value)
                 TextButton(
                   key: const Key('game-resign'),
                   onPressed: () => core.resignGame(chatId, gameId),
-                  child: Text(view.youCanBegin ? 'Cancel' : 'Leave'),
+                  child: const Text('Cancel'),
                 ),
             ],
           ),
@@ -598,16 +600,26 @@ class GameBoardScreen extends StatelessWidget {
   }
 }
 
-/// la-pipopipette: the game's entry in the chat history, anchored at its
-/// `GameStart`. While the game is live it is a slim line that opens the
-/// full-screen board (the pinned bar is the live surface); once finished it
-/// becomes a single summary card — final board, scores and winner.
+/// la-pipopipette: a game's entry in the chat history. At its `GameStart` it is
+/// a slim line that opens the full-screen board (the pinned bar is the live
+/// surface) and, once finished, names the outcome. The event that finished the
+/// game re-posts it as the [result] card where the game ended — final board,
+/// scores and winner — so the result shows at the bottom of the chat once.
 class GameCard extends StatelessWidget {
-  const GameCard({super.key, required this.core, required this.chatId, required this.gameId});
+  const GameCard({
+    super.key,
+    required this.core,
+    required this.chatId,
+    required this.gameId,
+    this.result = false,
+  });
 
   final CoreService core;
   final int chatId;
   final Uint8List gameId;
+
+  /// This is the game's result card, not its start anchor.
+  final bool result;
 
   @override
   Widget build(BuildContext context) {
@@ -631,7 +643,7 @@ class GameCard extends StatelessWidget {
             style: TextStyle(fontStyle: FontStyle.italic, color: scheme.onSurfaceVariant),
           );
         }
-        if (view.finished) return _summary(context, view);
+        if (view.finished && result) return _summary(context, view);
         return _liveLine(context, view);
       },
     );

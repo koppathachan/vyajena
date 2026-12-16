@@ -58,7 +58,14 @@ impl Engine {
                 about: profile.about,
             }),
             Received::ChatRenamed => self.emit(Event::ChatsChanged),
-            Received::GameUpdated { chat, game_id } => {
+            Received::GameUpdated {
+                chat,
+                game_id,
+                result,
+            } => {
+                if let Some(message) = result.filter(|message| !self.sender_blocked(message)) {
+                    self.emit(Event::Message(*message));
+                }
                 self.emit(Event::GameChanged { chat, game_id })
             }
             Received::Unreadable {
@@ -442,6 +449,18 @@ impl Engine {
                         accepted_at_ms,
                         &ev,
                     )?;
+                    // The event that finished the game re-posts the card as
+                    // its result (la-pipopipette: A finished game re-posts its
+                    // result card), so the chat view reloads to show it.
+                    if let Some(
+                        message @ crate::events::Message {
+                            body: crate::events::MessageBody::Game { result: true, .. },
+                            ..
+                        },
+                    ) = crate::messaging::to_message(self.store(), &stored, &self.user())
+                    {
+                        self.emit(Event::Message(message));
+                    }
                     self.emit(Event::GameChanged {
                         chat: crate::events::ChatId(stored.chat),
                         game_id: ev.game_id,

@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/chat/game_board_geometry.dart';
 import 'package:vyajena/chat/game_card.dart';
-import 'package:vyajena/chat/message_tile.dart' show unsupportedText;
+import 'package:vyajena/chat/message_tile.dart' show replyLabel, unsupportedText;
 import 'package:vyajena/core/core_service.dart';
 
 import '../support/app.dart';
@@ -23,10 +23,15 @@ FakeCoreService group() => FakeCoreService(storedUser: alice)
     MemberDevice(user: akhil, device: '04'),
   ];
 
-/// Pumps a lone [GameCard] (a history anchor) over [core] for the set game.
-Future<void> pumpCard(WidgetTester tester, FakeCoreService core) async {
+/// Pumps a lone [GameCard] over [core] for the set game: the result card the
+/// finishing event re-posts, or with [result] false the `GameStart` anchor.
+Future<void> pumpCard(WidgetTester tester, FakeCoreService core, {bool result = true}) async {
   await tester.pumpWidget(
-    MaterialApp(home: Scaffold(body: GameCard(core: core, chatId: 0, gameId: _gameId))),
+    MaterialApp(
+      home: Scaffold(
+        body: GameCard(core: core, chatId: 0, gameId: _gameId, result: result),
+      ),
+    ),
   );
   await _settle(tester);
 }
@@ -464,6 +469,95 @@ void main() {
     await pumpCard(tester, core);
     expect(find.byKey(const Key('game-you-result')), findsNothing);
     expect(find.text('bob wins'), findsOneWidget);
+  });
+
+  // spec: la-pipopipette/a-finished-game-re-posts-its-result-card
+  testWidgets('a finished game shows its summary once: the start anchor stays a slim line',
+      (tester) async {
+    final core = group();
+    core.setGame(
+      0,
+      core.gameView(
+        gameId: _gameId,
+        players: const [alice, bob],
+        active: true,
+        finished: true,
+        scores: const [
+          GameScoreView(user: alice, boxes: 1),
+          GameScoreView(user: bob, boxes: 3),
+        ],
+        outcome: const GameOutcomeView.winner(user: bob),
+      ),
+    );
+    await pumpCard(tester, core, result: false);
+    expect(find.byKey(const Key('game-summary')), findsNothing);
+    expect(find.byKey(const Key('game-card-open')), findsOneWidget);
+    expect(find.text('Dots and Boxes · bob wins'), findsOneWidget);
+    await pumpCard(tester, core);
+    expect(find.byKey(const Key('game-summary')), findsOneWidget);
+  });
+
+  // spec: la-pipopipette/a-resign-applies-however-the-board-was-built
+  testWidgets('before play begins only the starter is offered Cancel', (tester) async {
+    final core = group();
+    await core.open(); // alice is the local user
+    final waiting = core.gameView(
+      gameId: _gameId,
+      players: const [bob, alice],
+      waiting: true,
+      youArePlayer: true,
+      joined: 2,
+      openSeats: 1,
+      starter: bob,
+    );
+    core.setGame(0, waiting);
+    await pumpScreen(tester, core);
+    expect(find.byKey(const Key('game-resign')), findsNothing);
+
+    core.setGame(0, core.gameView(
+      gameId: _gameId,
+      players: const [alice, bob],
+      waiting: true,
+      youArePlayer: true,
+      joined: 2,
+      openSeats: 1,
+      starter: alice,
+    ));
+    await _settle(tester);
+    expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('game-resign')));
+    await tester.pump();
+    expect(core.calls, contains('resignGame'));
+  });
+
+  // spec: la-pipopipette/a-game-card-can-be-replied-to
+  testWidgets('a game card can be replied to like any message', (tester) async {
+    final core = group();
+    await openApp(tester, core);
+    final card = core.receiveGame(
+      bob,
+      core.gameView(
+        gameId: _gameId,
+        players: const [bob, alice],
+        active: true,
+        youArePlayer: true,
+        playerOnTurn: bob,
+      ),
+    );
+    await _settle(tester);
+    await tester.longPress(find.byKey(const Key('game-card')));
+    await _settle(tester);
+    await tester.tap(find.text(replyLabel));
+    await _settle(tester);
+    expect(find.byKey(const Key('reply-bar')), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'nice board');
+    await tap(tester, find.byTooltip('Send'));
+    final args = core.args['sendMessage']! as ({
+      String text,
+      List<MentionSpan> mentions,
+      int? replyTo,
+    });
+    expect(args.replyTo, card.id);
   });
 
   // spec: la-pipopipette/older-clients-degrade-gracefully

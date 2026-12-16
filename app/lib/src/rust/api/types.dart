@@ -170,6 +170,11 @@ sealed class ChatBody with _$ChatBody {
   const factory ChatBody.game({
     /// The 16-byte game id.
     required Uint8List gameId,
+
+    /// This is the game's result card, shown where the game ended; `false`
+    /// for the `GameStart` anchor (la-pipopipette: A finished game re-posts
+    /// its result card).
+    required bool result,
   }) = ChatBody_Game;
 
   /// A body this version does not know: shown as a placeholder saying the

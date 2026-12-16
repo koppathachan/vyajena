@@ -370,7 +370,7 @@ class MessageTile extends StatelessWidget {
   /// la-pipopipette: the game card for a `GameStart` anchor message. The card
   /// loads and watches the board from the core; without a core (some previews)
   /// it shows a bare label.
-  Widget _game(BuildContext context, Uint8List gameId) {
+  Widget _game(BuildContext context, Uint8List gameId, bool result) {
     final core = this.core;
     if (core == null) {
       final scheme = Theme.of(context).colorScheme;
@@ -379,7 +379,12 @@ class MessageTile extends StatelessWidget {
         style: TextStyle(color: scheme.onSurfaceVariant),
       );
     }
-    return GameCard(core: core, chatId: message.chatId.toInt(), gameId: gameId);
+    return GameCard(
+      core: core,
+      chatId: message.chatId.toInt(),
+      gameId: gameId,
+      result: result,
+    );
   }
 
   /// [text] with this message's mentions and its links drawn in it.
@@ -626,7 +631,7 @@ class MessageTile extends StatelessWidget {
       ChatBody_Audio(:final audio) => _audio(context, audio),
       ChatBody_Video(:final video) => _video(context, video),
       ChatBody_Deleted(:final byAdmin) => _tombstone(context, byAdmin),
-      ChatBody_Game(:final gameId) => _game(context, gameId),
+      ChatBody_Game(:final gameId, :final result) => _game(context, gameId, result),
       ChatBody_Unsupported() => Text(
         unsupportedText,
         style: TextStyle(

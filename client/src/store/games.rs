@@ -131,6 +131,30 @@ impl Store {
         Ok(fold_game(&stored, &dropouts))
     }
 
+    /// Whether the stored event at `server_seq` is the one that finished game
+    /// `(chat, game_id)`: the board folded up to and including it is finished,
+    /// the board folded before it is not (la-pipopipette: A finished game
+    /// re-posts its result card). Drop-outs are left out, since they are not
+    /// messages and so cannot carry the result card.
+    pub fn game_finished_at(
+        &self,
+        chat: i64,
+        game_id: &[u8],
+        server_seq: u64,
+    ) -> Result<bool, StoreError> {
+        let stored = self.stored_game_events(chat, game_id)?;
+        let Some(end) = stored
+            .iter()
+            .position(|event| event.server_seq == server_seq)
+        else {
+            return Ok(false);
+        };
+        let finished = |events: &[StoredGameEvent]| {
+            fold_game(events, &[]).is_some_and(|game| game.is_finished())
+        };
+        Ok(finished(&stored[..=end]) && !finished(&stored[..end]))
+    }
+
     fn stored_game_events(
         &self,
         chat: i64,
@@ -196,15 +220,20 @@ fn fold_game(stored: &[StoredGameEvent], dropouts: &[UserId]) -> Option<Game> {
     let folded = Game::fold(&engine_events);
 
     // Whether we hold a complete, validated log: a defined game whose stored
-    // moves are a contiguous run 0..next_move_number with none dropped from the
-    // fold. Then the replay is authoritative (anti-cheat), over any snapshot.
-    let move_numbers: Vec<u32> = stored
+    // move numbers are exactly 0..next_move_number with none missing. A repeated
+    // move number (a second device or a quick second tap sent before the first
+    // was accepted) is not a gap: the fold keeps the first by `server_seq` and
+    // ignores the rest, the same on every device. Then the replay is
+    // authoritative (anti-cheat), over any snapshot.
+    let mut move_numbers: Vec<u32> = stored
         .iter()
         .filter_map(|event| match &event.action {
             GameAction::Move { move_number, .. } => Some(*move_number),
             _ => None,
         })
         .collect();
+    move_numbers.sort_unstable();
+    move_numbers.dedup();
     let contiguous = move_numbers
         .iter()
         .enumerate()
@@ -216,10 +245,20 @@ fn fold_game(stored: &[StoredGameEvent], dropouts: &[UserId]) -> Option<Game> {
     let mut game = if complete_log {
         folded
     } else {
-        // Reconstruct from the latest move's snapshot alone (a newly linked or
-        // re-added device, or a deleted earlier move superseded by a later one).
+        // Reconstruct from the latest move's snapshot (a newly linked or
+        // re-added device, or a deleted earlier move superseded by a later one),
+        // then fold every event accepted after that move, so a resign, timeout
+        // or later move is never lost on a rebuilt board.
         match latest_snapshot(stored) {
-            Some((view, move_number)) => Game::from_snapshot(&view, move_number.saturating_add(1)),
+            Some((seq, view, move_number)) => {
+                let mut game = Game::from_snapshot(&view, move_number.saturating_add(1));
+                for (event, engine_event) in stored.iter().zip(&engine_events) {
+                    if event.server_seq > seq {
+                        game.apply(engine_event);
+                    }
+                }
+                game
+            }
             None if folded.is_defined() => folded,
             None => return None,
         }
@@ -238,8 +277,10 @@ fn fold_game(stored: &[StoredGameEvent], dropouts: &[UserId]) -> Option<Game> {
 }
 
 /// The board snapshot of the stored move with the greatest `server_seq` that
-/// carries one, and that move's `move_number`.
-fn latest_snapshot(stored: &[StoredGameEvent]) -> Option<(crate::games::engine::BoardView, u32)> {
+/// carries one: that move's `server_seq`, the snapshot and its `move_number`.
+fn latest_snapshot(
+    stored: &[StoredGameEvent],
+) -> Option<(u64, crate::games::engine::BoardView, u32)> {
     stored
         .iter()
         .filter_map(|event| match &event.action {
@@ -251,5 +292,4 @@ fn latest_snapshot(stored: &[StoredGameEvent]) -> Option<(crate::games::engine::
             _ => None,
         })
         .max_by_key(|(seq, _, _)| *seq)
-        .map(|(_, view, number)| (view, number))
 }
