@@ -18,6 +18,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../app/theme_mode.dart';
+import '../chat/open_chats.dart';
 import '../core/core_service.dart';
 import 'notification_text.dart';
 import 'push_platform.dart';
@@ -40,6 +41,27 @@ const kBackgroundNotifyDelay = Duration(milliseconds: 400);
 /// before seeing them (change `notify-after-background`).
 const kRecentArrivals = Duration(seconds: 2);
 
+/// At most one cue sound in this time (change `inapp-message-cue`).
+const kCueSoundGap = Duration(seconds: 2);
+
+/// What the in-app banner shows for a message that arrived in a chat not on
+/// screen (change `inapp-message-cue`).
+class InAppCue {
+  const InAppCue({
+    required this.chatId,
+    required this.sender,
+    required this.text,
+  });
+
+  final int chatId;
+
+  /// The sender's name, shown on screen only.
+  final String sender;
+
+  /// The notification's own words for the chat ("2 new in Work").
+  final String text;
+}
+
 /// Builds and posts the app's local notifications, and opens the conversation
 /// a tapped one is for.
 class NotificationService {
@@ -53,6 +75,9 @@ class NotificationService {
     this.backgroundDelay = kBackgroundNotifyDelay,
     this.storeReadable,
     this.soundEnabled = notificationSoundOn,
+    this.onCue,
+    this.senderName,
+    this.isChatOpen = OpenChats.isOpen,
   });
 
   final CoreService core;
@@ -82,6 +107,18 @@ class NotificationService {
   /// and the Arcade theme). Read from the phone's store by default so the
   /// headless wake can reach it; a fake in tests.
   final Future<bool> Function() soundEnabled;
+
+  /// Shows the in-app banner (and plays the sound when [sound]) for a message
+  /// that arrived in a chat not on screen; null: no in-app cue.
+  final void Function(InAppCue cue, {required bool sound})? onCue;
+
+  /// The display name of a sender; null: the username.
+  final Future<String> Function(UserRef sender)? senderName;
+
+  /// Whether a chat is on screen now.
+  final bool Function(int chatId) isChatOpen;
+
+  DateTime? _lastCueSound;
 
   StreamSubscription<NotificationTap>? _taps;
   AppLifecycleListener? _lifecycle;
@@ -174,7 +211,9 @@ class NotificationService {
     try {
       final summary = await core.notificationSummary();
       if (summary.adminEvents.isNotEmpty) {
-        await core.clearAdminEvents(summary.adminEvents.map((e) => e.id).reduce(_max));
+        await core.clearAdminEvents(
+          summary.adminEvents.map((e) => e.id).reduce(_max),
+        );
       }
       await _clearGames(summary.games);
     } on Object {
@@ -189,7 +228,8 @@ class NotificationService {
     if (games.isEmpty) return;
     try {
       await core.clearGameNotifications([
-        for (final g in games) GameNotificationRef(chatId: g.chatId, gameId: g.gameId),
+        for (final g in games)
+          GameNotificationRef(chatId: g.chatId, gameId: g.gameId),
       ]);
     } on Object {
       // Left pending; the next catch-up offers them again.
@@ -277,6 +317,45 @@ class NotificationService {
       _recent
         ..removeWhere((r) => now.difference(r.$1) > kRecentArrivals)
         ..add((now, chat));
+      final entry = _recent.last;
+      if (onCue != null &&
+          !isChatOpen(chat) &&
+          event.message.body is! ChatBody_Deleted) {
+        unawaited(
+          _cue(event.message).then((cued) {
+            if (cued) _recent.remove(entry);
+          }),
+        );
+      }
+    }
+  }
+
+  /// The in-app cue for [message]: true when one was shown, so the background
+  /// announcement skips it. Muted and closed chats are not in the summary.
+  Future<bool> _cue(ChatMessage message) async {
+    try {
+      final chat = message.chatId;
+      final summary = await core.notificationSummary();
+      if (_inBackground || isChatOpen(chat)) return false;
+      final line = renderNotifications(summary).lines
+          .where((l) => l.chatId == chat && l.key == 'chat-$chat')
+          .firstOrNull;
+      if (line == null) return false;
+      final sender =
+          await senderName?.call(message.sender) ?? message.sender.username;
+      if (_inBackground || isChatOpen(chat)) return false;
+      final now = DateTime.now();
+      final last = _lastCueSound;
+      final quietEnough = last == null || now.difference(last) >= kCueSoundGap;
+      final sound = quietEnough && await soundEnabled();
+      if (sound) _lastCueSound = now;
+      onCue!(
+        InAppCue(chatId: chat, sender: sender, text: line.text),
+        sound: sound,
+      );
+      return true;
+    } on Object {
+      return false;
     }
   }
 

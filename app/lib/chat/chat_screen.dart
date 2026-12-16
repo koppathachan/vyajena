@@ -36,6 +36,7 @@ import 'game_card.dart';
 import 'message_tile.dart';
 import 'new_game_dialog.dart';
 import 'notice_tile.dart';
+import 'open_chats.dart';
 import 'picture_picker.dart';
 import 'report_tile.dart';
 import 'send_sound.dart';
@@ -132,6 +133,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    OpenChats.add(_model.chatId);
     _model.ensureLoaded();
     _loadSnapshot();
     _loadMuted();
@@ -220,6 +222,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    OpenChats.remove(_model.chatId);
     _muteSub?.cancel();
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
