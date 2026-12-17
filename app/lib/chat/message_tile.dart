@@ -41,11 +41,27 @@ const unsupportedText =
 String statusText(SendState status) => switch (status) {
   SendState_Sending() => '⏳',
   SendState_Accepted() => '✓',
-  SendState_Failed(:final reason) => 'Failed: $reason',
+  SendState_Failed(:final reason) => failureText(reason),
   // Held while the chat is out of sync: kept and re-sent on re-sync, shown
   // distinctly from a silent ⏳ (app-ui: Out-of-sync re-sync affordance).
   SendState_OutOfSync() => '⟳ out of sync',
 };
+
+/// What a failed send says, in words: the server's rejection names and the
+/// core's own reasons become plain text; anything else is shown as it came.
+String failureText(String reason) {
+  final known = switch (reason) {
+    'REJECTION_REASON_POLICY_VIOLATION' => 'the server refused it',
+    'REJECTION_REASON_TOO_LARGE' => 'too large for the server',
+    'REJECTION_REASON_MALFORMED' => 'the server could not read it',
+    'REJECTION_REASON_DUPLICATE_MISMATCH' => 'the server saw it twice',
+    'REJECTION_REASON_GROUP_CLOSED' => 'this chat is closed',
+    'REJECTION_REASON_STALE_EPOCH' => 'the group changed, try again',
+    'REJECTION_REASON_UNSPECIFIED' => 'the server refused it',
+    _ => null,
+  };
+  return 'Not sent: ${known ?? reason}';
+}
 
 /// What the long-press sheet's reply entry says.
 const replyLabel = 'Reply';
@@ -601,7 +617,7 @@ class MessageTile extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final own = message.ownUser;
     final status = message.outgoing ? message.status : null;
-    final sentMs = (message.sentAtMs ?? message.acceptedAtMs)?.toInt();
+    final sentMs = messageTimeMs(message);
     // The time and the delivery tick sit on a run's last bubble; a bubble
     // earlier in the run shows a mark only when it is not simply delivered.
     final showMeta = lastInRun
@@ -631,7 +647,11 @@ class MessageTile extends StatelessWidget {
       ChatBody_Audio(:final audio) => _audio(context, audio),
       ChatBody_Video(:final video) => _video(context, video),
       ChatBody_Deleted(:final byAdmin) => _tombstone(context, byAdmin),
-      ChatBody_Game(:final gameId, :final result) => _game(context, gameId, result),
+      ChatBody_Game(:final gameId, :final result) => _game(
+        context,
+        gameId,
+        result,
+      ),
       ChatBody_Unsupported() => Text(
         unsupportedText,
         style: TextStyle(
@@ -744,11 +764,17 @@ class MessageTile extends StatelessWidget {
                               child: Text(
                                 statusText(status),
                                 style: text.labelSmall?.copyWith(
+                                  // A failure stays in the bubble's own text
+                                  // colour (the error red is unreadable on the
+                                  // yellow and purple fills) and goes bold.
                                   color: status is SendState_Failed
-                                      ? scheme.error
+                                      ? scheme.onSurface
                                       : scheme.onSurfaceVariant.withValues(
                                           alpha: 0.6,
                                         ),
+                                  fontWeight: status is SendState_Failed
+                                      ? FontWeight.w700
+                                      : null,
                                 ),
                               ),
                             ),
@@ -764,6 +790,8 @@ class MessageTile extends StatelessWidget {
       ),
     );
     final startReply = onReply;
+    // Tapping a failed send opens the same sheet: Delete is one tap away.
+    final failed = message.outgoing && message.status is SendState_Failed;
     // The long-press sheet is available whenever it has an entry (Reply,
     // Resend, Delete, Report or Block); swipe-to-reply needs onReply.
     final hasSheet =
@@ -780,7 +808,11 @@ class MessageTile extends StatelessWidget {
                 message.body is ChatBody_Video));
     if (startReply == null) {
       return hasSheet
-          ? GestureDetector(onLongPress: () => _sheet(context), child: bubble)
+          ? GestureDetector(
+              onTap: failed ? () => _sheet(context) : null,
+              onLongPress: () => _sheet(context),
+              child: bubble,
+            )
           : bubble;
     }
     // Swipe right to reply: the row slides, then springs back (it is never
@@ -800,7 +832,11 @@ class MessageTile extends StatelessWidget {
           child: Icon(Icons.reply, color: scheme.primary),
         ),
       ),
-      child: GestureDetector(onLongPress: () => _sheet(context), child: bubble),
+      child: GestureDetector(
+        onTap: failed ? () => _sheet(context) : null,
+        onLongPress: () => _sheet(context),
+        child: bubble,
+      ),
     );
   }
 }

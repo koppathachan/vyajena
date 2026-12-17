@@ -310,6 +310,9 @@ class _ImageViewerState extends State<ImageViewer>
       backgroundColor: Colors.transparent,
       foregroundColor: Colors.white,
       elevation: 0,
+      // The theme draws a sketched border under every bar: here it would cut
+      // a line across the picture.
+      shape: const RoundedRectangleBorder(),
     ),
     body: GestureDetector(
       behavior: HitTestBehavior.opaque,

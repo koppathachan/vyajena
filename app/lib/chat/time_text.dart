@@ -2,6 +2,8 @@
 // package).
 import 'package:flutter/material.dart';
 
+import '../core/core_service.dart';
+
 /// "Nov 12, 2026 4:05 PM" for [ms] since the Unix epoch, in local time.
 String timeText(BuildContext context, int ms) {
   final when = DateTime.fromMillisecondsSinceEpoch(ms);
@@ -72,6 +74,15 @@ const _weekdays = [
   'Saturday',
   'Sunday',
 ];
+
+/// The time a message sits at in the timeline. A game card takes the server's
+/// accept time (the clock that also orders it, the same on every device), not
+/// the sender's own clock; any other message takes its sender's time first.
+int? messageTimeMs(ChatMessage message) {
+  final sent = message.sentAtMs?.toInt();
+  final accepted = message.acceptedAtMs?.toInt();
+  return message.body is ChatBody_Game ? accepted ?? sent : sent ?? accepted;
+}
 
 /// "4:05 PM" (or "16:05", per the device's 12/24-hour setting) for [ms],
 /// in local time.

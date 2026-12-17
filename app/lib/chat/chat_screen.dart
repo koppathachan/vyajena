@@ -294,7 +294,7 @@ class _ChatScreenState extends State<ChatScreen> {
     for (final item in items) {
       if (item is! MessageItem) continue;
       final message = item.message;
-      final ms = (message.sentAtMs ?? message.acceptedAtMs)?.toInt();
+      final ms = messageTimeMs(message);
       if (ms == null) continue;
       final when = DateTime.fromMillisecondsSinceEpoch(ms);
       if (previous == null || !sameDay(previous, when)) {
