@@ -21,9 +21,12 @@ class FakePush implements PushPlatformApi {
   /// What the app posted as local notifications, newest last (Android).
   final List<RenderedNotifications> shown = [];
 
-  /// The `sound` flag of each posted notification / saved snapshot, newest last.
+  /// The `sound` flag of each posted notification, newest last.
   final List<bool> shownSound = [];
-  final List<bool> snapshotSound = [];
+
+  /// Each notification sound the app saved for the theme (true: arcade),
+  /// newest last.
+  final List<bool> savedSounds = [];
 
   /// The pet nudges shown now, the one scheduled (time, text) and how often
   /// the schedule was cancelled.
@@ -112,13 +115,12 @@ class FakePush implements PushPlatformApi {
   }
 
   @override
-  Future<void> saveSnapshot(
-    RenderedNotifications notifications, {
-    bool sound = false,
-  }) async {
-    snapshots.add(notifications);
-    snapshotSound.add(sound);
-  }
+  Future<void> saveSnapshot(RenderedNotifications notifications) async =>
+      snapshots.add(notifications);
+
+  @override
+  Future<void> saveNotificationSound({required bool arcade}) async =>
+      savedSounds.add(arcade);
 
   @override
   Stream<NotificationTap> get taps => _taps.stream;

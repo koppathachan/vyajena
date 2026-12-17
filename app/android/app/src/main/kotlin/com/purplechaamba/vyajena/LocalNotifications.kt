@@ -83,12 +83,12 @@ object LocalNotifications {
     private const val KEY_SOUND = "arcade-sound"
 
     /**
-     * arcade-sounds: keeps the snapshot's sound flag (the toggle on and the
-     * Arcade theme, decided in Dart), so [showPending], which alerts before any
-     * Dart runs, plays the same sound as the notifications that replace it.
+     * arcade-sounds: Sounds follow the Arcade theme. Keeps the theme's sound
+     * (saved by Dart on start and on every theme change), so [showPending],
+     * which alerts before any Dart runs, plays the same sound as the
+     * notifications that replace it.
      */
-    fun saveSound(context: Context, snapshot: Map<*, *>?) {
-        val on = snapshot?.get("sound") as? Boolean ?: false
+    fun saveSound(context: Context, on: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_SOUND, on)

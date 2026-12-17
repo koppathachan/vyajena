@@ -556,3 +556,19 @@ fn timeout_before_the_deadline_is_rejected() {
     assert_eq!(game.player_on_turn(), Some(u("a")), "A is not resigned");
     assert!(game.view().resigned.is_empty());
 }
+
+// spec: app-ui/last-move-blinks-in-the-movers-colour
+#[test]
+fn the_fold_remembers_the_last_valid_move_and_its_mover() {
+    let mut events = active_2x2_ab();
+    assert_eq!(Game::fold(&events).last_move(), None);
+    events.push(mv("a", 0, Edge::horizontal(0, 0)));
+    events.push(mv("b", 1, Edge::horizontal(1, 0)));
+    // An invalid repeat (same edge, out of turn) changes nothing.
+    events.push(mv("b", 2, Edge::horizontal(1, 0)));
+    let game = Game::fold(&events);
+    assert_eq!(game.last_move(), Some((Edge::horizontal(1, 0), &u("b"))));
+    // A board rebuilt from a snapshot knows no last move until the next one.
+    let rebuilt = Game::from_snapshot(&game.view(), game.next_move_number());
+    assert_eq!(rebuilt.last_move(), None);
+}

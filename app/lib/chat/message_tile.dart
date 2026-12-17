@@ -375,7 +375,7 @@ class MessageTile extends StatelessWidget {
     if (core == null) {
       final scheme = Theme.of(context).colorScheme;
       return Text(
-        'Dots and Boxes',
+        'La Pipopipette',
         style: TextStyle(color: scheme.onSurfaceVariant),
       );
     }

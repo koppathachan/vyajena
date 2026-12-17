@@ -397,6 +397,9 @@ pub struct Game<P> {
     turn_index: usize,
     /// The next move number the game expects.
     next_move_number: u32,
+    /// The edge and actor of the last valid move; `None` before the first move
+    /// and on a game rebuilt from a snapshot until its next move.
+    last_move: Option<(Edge, P)>,
 }
 
 impl<P: Clone + Ord> Game<P> {
@@ -421,6 +424,7 @@ impl<P: Clone + Ord> Game<P> {
             resigned: BTreeSet::new(),
             turn_index: 0,
             next_move_number: 0,
+            last_move: None,
         }
     }
 
@@ -590,6 +594,7 @@ impl<P: Clone + Ord> Game<P> {
             return false; // out of bounds or already drawn.
         }
         self.drawn.insert(edge);
+        self.last_move = Some((edge, actor.clone()));
         self.next_move_number = self.next_move_number.saturating_add(1);
         let captured = self.claim_completed_boxes(edge, actor);
         if self.board_full() {
@@ -896,6 +901,11 @@ impl<P: Clone + Ord> Game<P> {
         }
         self.move_timeout_ms
             .map(|t| self.clock_anchor_ms.saturating_add(i64::from(t)))
+    }
+
+    /// The edge and actor of the last valid move, if this fold saw one.
+    pub fn last_move(&self) -> Option<(Edge, &P)> {
+        self.last_move.as_ref().map(|(edge, actor)| (*edge, actor))
     }
 
     /// The next move number the game expects.

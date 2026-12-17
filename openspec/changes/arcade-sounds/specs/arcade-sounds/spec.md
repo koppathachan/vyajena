@@ -39,8 +39,8 @@ on iOS and Android. The receive sound MUST NOT be shipped on only one platform.
 
 #### Scenario: The first alert of a wake uses the arcade sound
 
-- **WHEN** a content-free wake push arrives while the app is in the background
-  and the last saved snapshot had sounds effectively on
+- **WHEN** a wake push arrives while the app is closed or in the background and
+  the saved notification sound is the Arcade one
 - **THEN** the alert that sounds first (iOS: the extension's rewritten alert;
   Android: the fixed "New message" notification) plays the arcade receive sound,
   with no sound name, sender or content added to the push
@@ -51,28 +51,52 @@ on iOS and Android. The receive sound MUST NOT be shipped on only one platform.
 - **THEN** both iOS and Android deliver the custom receive sound (the Android
   channel migration below has shipped)
 
-### Requirement: Sound toggle gated on the Arcade theme
+### Requirement: Sounds follow the Arcade theme
 
-The app MUST expose a single on/off setting for arcade sounds, default on,
-persisted device-locally (never synced, never content). Sounds are effectively
-on only when the toggle is on AND the active theme is Arcade; the Calm theme is
-silent regardless of the toggle.
+Sounds MUST be effectively on exactly when the active theme is Arcade, with no
+separate sound setting (owner, 2026-12-16): the Arcade theme plays the send,
+receive and game sounds, the Calm theme plays none. The app MUST save the
+theme's notification sound where code that runs without the app can read it
+(the iOS App Group key `notificationSound`, Android's `arcade-sound`
+preference) on start and on every theme change.
 
-#### Scenario: Default on with the Arcade theme
+#### Scenario: The Arcade theme plays sounds
 
-- **WHEN** a user on the default Arcade theme has not changed the setting
+- **WHEN** Alice uses the Arcade theme
 - **THEN** both the send and receive sounds are effectively on
 
 #### Scenario: Calm theme is silent
 
 - **WHEN** the active theme is Calm
-- **THEN** neither the send nor the receive sound plays, even with the toggle on
+- **THEN** neither the send nor the receive sound plays
 
-#### Scenario: Toggle off silences both
+#### Scenario: No separate sound toggle
 
-- **WHEN** the user turns the arcade-sounds setting off
-- **THEN** neither the send nor the receive sound plays, and the choice persists
-  across app restarts
+- **WHEN** Alice opens her profile settings
+- **THEN** there is a theme choice and no arcade-sounds switch
+
+#### Scenario: A theme change reaches the notification sound at once
+
+- **WHEN** Alice switches from Calm to Arcade and closes the app
+- **THEN** the next closed-app notification plays the arcade receive sound
+
+### Requirement: Game moves reuse the message sounds
+
+When sounds are effectively on, the app MUST play the send sound when the user
+draws a line in La Pipopipette, and the receive sound when another player's move
+arrives in a game whose chat is on screen. No other sound asset and no separate
+setting is added. Each move plays at most once, however many widgets show the
+game.
+
+#### Scenario: Own move plays the send blip
+
+- **WHEN** Alice draws a line on the Arcade theme
+- **THEN** the send blip plays once
+
+#### Scenario: Opponent's move plays the receive sound
+
+- **WHEN** Bob draws a line in the game on Alice's screen
+- **THEN** Alice hears the receive sound once
 
 ### Requirement: Sounds respect the OS silent/ringer state
 
@@ -99,7 +123,7 @@ effectively on and to the default channel otherwise.
 - **THEN** a second message-notification channel carrying the arcade sound is
   created alongside the existing default channel
 
-#### Scenario: The toggle picks the channel per notification
+#### Scenario: The theme picks the channel per notification
 
 - **WHEN** a message notification is posted with sounds effectively on
 - **THEN** it posts to the arcade-sound channel, and otherwise to the default

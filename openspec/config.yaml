@@ -43,11 +43,13 @@ context: |
     tombstone, so the message is superseded, never silently lost.
   - The wake push to FCM/APNs is content-free and metadata-minimal (change
     `smarter-notifications`, owner 2026-11-27): no message content, sender,
-    `group_id` or count ever rides in a push payload, only a wake and the one
-    fixed text "New message"; the server builds it in one place for both
-    providers and everything richer is made on the device from decrypted state
-    (a count and conversation type, never a sender in v1) and shown as a local
-    notification, identical on iOS and Android.
+    `group_id` or conversation type ever rides in a push payload, only a wake
+    and the one fixed text "New message"; one exception (change
+    `notification-fixes`, owner 2026-12-16): an APNs payload also carries
+    `queued`, the number of messages queued for that one device, so the iOS
+    extension can say "3 new messages" without decrypting. The server builds it
+    in one place for both providers and everything richer is made on the device
+    from decrypted state (a count and conversation type, never a sender in v1).
   - Identity, auth and MLS signature keys live only in the OS key store
     (desktop: the OS keychain; a 0600 key file only on explicit opt-in where
     there is none). OpenMLS group state is in SQLite only sealed under a

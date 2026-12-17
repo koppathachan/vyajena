@@ -398,12 +398,15 @@ impl Store {
         Ok(up_to.unwrap_or(0))
     }
 
-    /// Received chat messages in `chat` after its read mark.
+    /// Received messages in `chat` after its read mark that show as new
+    /// content (local-notifications: One unread rule): not a game join, move,
+    /// resign or timeout, not a delete tombstone, not deleted.
     pub fn unread_in(&self, chat: i64) -> Result<u32, StoreError> {
         let count: i64 = self.db.with(|conn| {
             conn.query_row(
                 "SELECT count(*) FROM messages
                  WHERE chat_id = ?1 AND kind = 'chat' AND outgoing = 0
+                   AND quiet = 0 AND hidden = 0 AND deleted = 0
                    AND local_id > coalesce(
                        (SELECT read_up_to FROM chat_reads WHERE chat_id = ?1), 0)",
                 params![chat],

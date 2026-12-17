@@ -162,8 +162,8 @@ pub(crate) fn has_backlog(conn: &Connection, device_id: &DeviceId) -> Result<boo
     )?)
 }
 
-/// Whether `device_id` has any undelivered **notifiable** entry, across all
-/// groups (push-kind-aware: Only an application backlog alerts an offline device;
+/// How many undelivered **notifiable** entries `device_id` has, across all
+/// groups (the APNs wake's queued count; 0: no wake push) (push-kind-aware: Only an application backlog alerts an offline device;
 /// push-silent-app-envelopes: Only a user-visible message alerts an offline
 /// device). A notifiable entry is an `APPLICATION` envelope that is not `silent`.
 /// A device whose only backlog is control envelopes (`COMMIT`/`WELCOME`/
@@ -173,20 +173,20 @@ pub(crate) fn has_backlog(conn: &Connection, device_id: &DeviceId) -> Result<boo
 /// not count either (notification-prefs: A muted conversation gets no wake
 /// push): a device whose only backlog is muted would otherwise be pinged by the
 /// next unrelated control envelope, with nothing it may show.
-pub(crate) fn has_application_backlog(
+pub(crate) fn application_backlog(
     conn: &Connection,
     device_id: &DeviceId,
-) -> Result<bool, StoreError> {
-    Ok(conn.query_row(
-        "SELECT EXISTS (
-             SELECT 1 FROM deliveries d JOIN envelopes e ON e.server_seq = d.server_seq
-             JOIN devices dv ON dv.device_id = d.device_id
-             WHERE d.device_id = ?1 AND e.kind = ?2 AND e.silent = 0
-               AND NOT EXISTS (SELECT 1 FROM muted_conversations m
-                               WHERE m.username = dv.username AND m.group_id = e.group_id))",
+) -> Result<u32, StoreError> {
+    let count: i64 = conn.query_row(
+        "SELECT count(*) FROM deliveries d JOIN envelopes e ON e.server_seq = d.server_seq
+         JOIN devices dv ON dv.device_id = d.device_id
+         WHERE d.device_id = ?1 AND e.kind = ?2 AND e.silent = 0
+           AND NOT EXISTS (SELECT 1 FROM muted_conversations m
+                           WHERE m.username = dv.username AND m.group_id = e.group_id)",
         params![device_id.as_slice(), Kind::Application as i32],
-        |row| row.get::<_, bool>(0),
-    )?)
+        |row| row.get(0),
+    )?;
+    Ok(u32::try_from(count).unwrap_or(u32::MAX))
 }
 
 /// Every device that still has an undelivered **notifiable** entry

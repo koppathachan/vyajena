@@ -70,6 +70,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChatMessage dco_decode_box_autoadd_chat_message(dynamic raw);
 
   @protected
+  GameLastMoveView dco_decode_box_autoadd_game_last_move_view(dynamic raw);
+
+  @protected
   GameOutcomeView dco_decode_box_autoadd_game_outcome_view(dynamic raw);
 
   @protected
@@ -152,6 +155,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GameEdgeView dco_decode_game_edge_view(dynamic raw);
+
+  @protected
+  GameLastMoveView dco_decode_game_last_move_view(dynamic raw);
 
   @protected
   GameNotification dco_decode_game_notification(dynamic raw);
@@ -275,6 +281,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChatMessage? dco_decode_opt_box_autoadd_chat_message(dynamic raw);
+
+  @protected
+  GameLastMoveView? dco_decode_opt_box_autoadd_game_last_move_view(dynamic raw);
 
   @protected
   GameOutcomeView? dco_decode_opt_box_autoadd_game_outcome_view(dynamic raw);
@@ -446,6 +455,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChatMessage sse_decode_box_autoadd_chat_message(SseDeserializer deserializer);
 
   @protected
+  GameLastMoveView sse_decode_box_autoadd_game_last_move_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   GameOutcomeView sse_decode_box_autoadd_game_outcome_view(
     SseDeserializer deserializer,
   );
@@ -536,6 +550,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GameEdgeView sse_decode_game_edge_view(SseDeserializer deserializer);
+
+  @protected
+  GameLastMoveView sse_decode_game_last_move_view(SseDeserializer deserializer);
 
   @protected
   GameNotification sse_decode_game_notification(SseDeserializer deserializer);
@@ -679,6 +696,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChatMessage? sse_decode_opt_box_autoadd_chat_message(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  GameLastMoveView? sse_decode_opt_box_autoadd_game_last_move_view(
     SseDeserializer deserializer,
   );
 
@@ -880,6 +902,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_game_last_move_view(
+    GameLastMoveView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_game_outcome_view(
     GameOutcomeView self,
     SseSerializer serializer,
@@ -998,6 +1026,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_game_edge_view(GameEdgeView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_game_last_move_view(
+    GameLastMoveView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_game_notification(
@@ -1188,6 +1222,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_chat_message(
     ChatMessage? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_game_last_move_view(
+    GameLastMoveView? self,
     SseSerializer serializer,
   );
 

@@ -14,6 +14,18 @@ pub struct GameScore {
     pub boxes: u32,
 }
 
+/// The last line drawn, and by whom (app-ui: Last move blinks in the mover's
+/// colour).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameLastMove {
+    /// The edge.
+    pub edge: Edge,
+    /// The player who drew it.
+    pub mover: UserId,
+    /// Whether the viewing user drew it.
+    pub yours: bool,
+}
+
 /// The outcome of a finished game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GameOutcome {
@@ -91,6 +103,9 @@ pub struct GameView {
     /// The legal moves for the player on turn (the seam for a future AI, and the
     /// set a board widget may hint); empty when not active or finished.
     pub legal_moves: Vec<Edge>,
+    /// The last valid move; `None` before the first move, and on a board
+    /// rebuilt from a snapshot until its next move.
+    pub last_move: Option<GameLastMove>,
 }
 
 impl GameView {
@@ -129,6 +144,11 @@ impl GameView {
             finished: view.finished,
             outcome: game.result().map(GameOutcome::from),
             legal_moves: game.legal_moves(),
+            last_move: game.last_move().map(|(edge, mover)| GameLastMove {
+                edge,
+                yours: mover == you,
+                mover: mover.clone(),
+            }),
         }
     }
 }

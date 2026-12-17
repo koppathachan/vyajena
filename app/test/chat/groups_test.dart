@@ -18,6 +18,7 @@ ChatSummary group(
   chatId: id,
   kind: ChatKindInfo.group(name: name, closed: closed),
   unread: unread,
+  countsInTotal: !closed,
   unseenMentions: 0,
   muted: false,
 );
@@ -80,6 +81,7 @@ void main() {
           chatId: 1,
           kind: const ChatKindInfo.dm(peer: bob, waiting: false, closed: false),
           unread: 1,
+          countsInTotal: true,
           unseenMentions: 0,
           muted: false,
         ),

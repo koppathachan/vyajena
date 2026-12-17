@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 
 import '../core/core_service.dart';
 import 'game_board_geometry.dart';
+import 'send_sound.dart';
 
 /// Whether two game ids are the same game.
 bool sameGame(Uint8List a, Uint8List b) {
@@ -422,14 +423,45 @@ class GameBoardScreen extends StatelessWidget {
   final int chatId;
   final Uint8List gameId;
 
-  Future<void> _move(GameEdgeView edge) =>
-      core.playMove(chatId, gameId, edge.orientation, edge.row, edge.col);
+  /// Plays [edge] with the send blip (arcade-sounds: Game moves reuse the
+  /// message sounds).
+  Future<void> _move(BuildContext context, GameEdgeView edge) {
+    SendSoundScope.maybeOf(context)?.call();
+    return core.playMove(chatId, gameId, edge.orientation, edge.row, edge.col);
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       key: const Key('game-screen'),
-      appBar: AppBar(title: const Text('Dots and Boxes')),
+      appBar: AppBar(
+        title: const Text('La Pipopipette'),
+        actions: [
+          GameWatcher(
+            core: core,
+            chatId: chatId,
+            gameId: gameId,
+            builder: (context, view, loaded) {
+              if (view == null || !view.youArePlayer || view.waiting || view.finished) {
+                return const SizedBox.shrink();
+              }
+              return PopupMenuButton<String>(
+                key: const Key('game-menu'),
+                tooltip: 'Game options',
+                // app-ui: Resign sits in the game menu, away from the board.
+                onSelected: (_) => core.resignGame(chatId, gameId),
+                itemBuilder: (context) => const [
+                  PopupMenuItem(
+                    key: Key('game-resign'),
+                    value: 'resign',
+                    child: Text('Resign'),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
       body: GameWatcher(
         core: core,
         chatId: chatId,
@@ -464,7 +496,7 @@ class GameBoardScreen extends StatelessWidget {
                     child: LayoutBuilder(
                       builder: (context, constraints) => GameBoard(
                         view: view,
-                        onMove: canMove ? _move : null,
+                        onMove: canMove ? (edge) => _move(context, edge) : null,
                         area: constraints.biggest,
                       ),
                     ),
@@ -588,13 +620,6 @@ class GameBoardScreen extends StatelessWidget {
             ),
           ),
         ],
-        const Spacer(),
-        if (view.youArePlayer)
-          TextButton(
-            key: const Key('game-resign'),
-            onPressed: () => core.resignGame(chatId, gameId),
-            child: const Text('Resign'),
-          ),
       ],
     );
   }
@@ -665,7 +690,7 @@ class GameCard extends StatelessWidget {
             children: [
               Icon(Icons.grid_4x4, size: 18, color: Theme.of(context).colorScheme.primary),
               const SizedBox(width: 6),
-              Text('Dots and Boxes', style: text.labelLarge),
+              Text('La Pipopipette', style: text.labelLarge),
             ],
           ),
           if (gameOutcomeFirstPerson(view, core.user.value?.username) != null) ...[
@@ -703,7 +728,7 @@ class GameCard extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'Dots and Boxes · ${gameShortStatus(view)}',
+                'La Pipopipette · ${gameShortStatus(view)}',
                 style: text.bodyMedium,
               ),
             ),
@@ -783,11 +808,58 @@ class GameBoard extends StatefulWidget {
   State<GameBoard> createState() => _GameBoardState();
 }
 
-class _GameBoardState extends State<GameBoard> {
+/// How many times the last drawn line blinks when it changes (app-ui: Last
+/// move blinks in the mover's colour), and how long one blink takes.
+const kLastMoveBlinks = 3;
+const kLastMoveBlink = Duration(milliseconds: 500);
+
+class _GameBoardState extends State<GameBoard>
+    with SingleTickerProviderStateMixin {
   final _zoom = TransformationController();
+  late final AnimationController _blink;
+
+  @override
+  void initState() {
+    super.initState();
+    _blink = AnimationController(
+      vsync: this,
+      duration: kLastMoveBlink,
+      value: 1,
+    );
+    _startBlink();
+  }
+
+  @override
+  void didUpdateWidget(GameBoard old) {
+    super.didUpdateWidget(old);
+    if (_lastKey(old.view) != _lastKey(widget.view)) _startBlink();
+  }
+
+  static String? _lastKey(GameView view) {
+    final last = view.lastMove;
+    if (last == null) return null;
+    return '${_edgeKey(last.edge.orientation, last.edge.row, last.edge.col)}/'
+        '${last.mover.username}';
+  }
+
+  /// Blinks the last line [kLastMoveBlinks] times, then leaves it lit.
+  void _startBlink() {
+    if (widget.view.lastMove == null) return;
+    unawaited(() async {
+      try {
+        for (var i = 0; i < kLastMoveBlinks; i++) {
+          await _blink.reverse(from: 1).orCancel;
+          await _blink.forward().orCancel;
+        }
+      } on TickerCanceled {
+        // Disposed, or a newer move restarted it.
+      }
+    }());
+  }
 
   @override
   void dispose() {
+    _blink.dispose();
     _zoom.dispose();
     super.dispose();
   }
@@ -809,6 +881,7 @@ class _GameBoardState extends State<GameBoard> {
     final drawn = <String>{
       for (final e in view.drawn) _edgeKey(e.orientation, e.row, e.col),
     };
+    final last = view.lastMove;
     Widget content = Center(
       child: CustomPaint(
         key: const Key('game-board-grid'),
@@ -824,6 +897,18 @@ class _GameBoardState extends State<GameBoard> {
           drawnColor: scheme.primary,
           dotColor: scheme.onSurfaceVariant,
         ),
+        foregroundPainter: last == null
+            ? null
+            : LastMovePainter(
+                edge: last.edge,
+                color: playerColor(
+                  context,
+                  _playerIndex(view, last.mover.username),
+                ),
+                cell: cell,
+                pad: boardPad,
+                blink: _blink,
+              ),
       ),
     );
     final onMove = widget.onMove;
@@ -872,6 +957,45 @@ int _playerIndex(GameView view, String username) {
 
 String _edgeKey(GameOrientation o, int row, int col) =>
     '${o == GameOrientation.horizontal ? 'H' : 'V'}-$row-$col';
+
+/// The last drawn line in its mover's colour, faded by [blink] (app-ui: Last
+/// move blinks in the mover's colour).
+class LastMovePainter extends CustomPainter {
+  LastMovePainter({
+    required this.edge,
+    required this.color,
+    required this.cell,
+    required this.pad,
+    required this.blink,
+  }) : super(repaint: blink);
+
+  final GameEdgeView edge;
+  final Color color;
+  final double cell;
+  final double pad;
+  final Animation<double> blink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.translate(pad, pad);
+    final a = Offset(edge.col * cell, edge.row * cell);
+    final b = edge.orientation == GameOrientation.horizontal
+        ? Offset((edge.col + 1) * cell, edge.row * cell)
+        : Offset(edge.col * cell, (edge.row + 1) * cell);
+    final paint = Paint()
+      ..strokeWidth = math.min(5, cell * 0.16)
+      ..color = color.withValues(alpha: blink.value)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(a, b, paint);
+  }
+
+  @override
+  bool shouldRepaint(LastMovePainter old) =>
+      old.edge != edge ||
+      old.color != color ||
+      old.cell != cell ||
+      old.pad != pad;
+}
 
 class _BoardPainter extends CustomPainter {
   _BoardPainter({

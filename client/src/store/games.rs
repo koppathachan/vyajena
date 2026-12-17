@@ -88,6 +88,37 @@ impl Store {
             .collect())
     }
 
+    /// The games in `chat` waiting on `you` (local-notifications: One unread
+    /// rule): each game whose event log moved past the chat's read mark counts
+    /// once while it is unfinished and `you` are on turn or can join it. One
+    /// per game, never one per move; reading the chat clears it.
+    pub fn games_waiting_in(&self, chat: i64, you: &UserId) -> Result<u32, StoreError> {
+        let ids = self.db.with(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT DISTINCT g.game_id FROM game_events g
+                 JOIN messages m ON m.server_seq = g.server_seq
+                 WHERE g.chat = ?1 AND m.local_id > coalesce(
+                     (SELECT read_up_to FROM chat_reads WHERE chat_id = ?1), 0)",
+            )?;
+            let rows = stmt.query_map(params![chat], |row| row.get::<_, Vec<u8>>(0))?;
+            rows.collect::<rusqlite::Result<Vec<Vec<u8>>>>()
+        })?;
+        let mut waiting: u32 = 0;
+        for id in ids {
+            let Ok(id) = <[u8; content::GAME_ID_LEN]>::try_from(id.as_slice()) else {
+                continue;
+            };
+            let Some(game) = self.game(chat, &id)? else {
+                continue;
+            };
+            let view = crate::games::GameView::from_game(id, &game, you);
+            if !view.finished && (view.your_turn || view.you_can_join) {
+                waiting = waiting.saturating_add(1);
+            }
+        }
+        Ok(waiting)
+    }
+
     /// Marks `(chat, game_id)`'s game-over as surfaced, so the notification
     /// summary leaves it out from then on (local-notifications: Game over raises
     /// a first-person notification). Idempotent.

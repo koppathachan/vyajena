@@ -393,7 +393,11 @@ class ChatModel extends ChangeNotifier {
             if (c.kind is ChatKindInfo_Dm || c.kind is ChatKindInfo_Group) c,
         ];
         _hasDms = dms.isNotEmpty;
-        _dmUnread = dms.fold(0, (sum, c) => sum + c.unread);
+        // local-notifications: One unread rule. Muted and closed chats keep
+        // their row count but stay out of the total.
+        _dmUnread = dms
+            .where((c) => c.countsInTotal)
+            .fold(0, (sum, c) => sum + c.unread);
         _changed();
       } on Object {
         // Kept as it was.

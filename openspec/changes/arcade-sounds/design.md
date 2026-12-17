@@ -128,3 +128,14 @@ ever enters the repo.
   video/voice playback sessions.
 - **Added binary assets in a public repo.** Tiny (<~100 KB total) and CC0;
   acceptable.
+
+## D9: Sounds follow the theme; games reuse them (owner, 2026-12-16)
+
+The separate toggle is gone: Arcade theme = sounds on, Calm = silent. The
+notification sound is saved for code that runs without the app (iOS NSE,
+Android's first wake notification) on start and on every theme change, under
+its own key. It was saved inside `wakeSnapshot`, which is removed when nothing
+is unread, so a closed iPhone played the system sound. Game moves reuse the
+send blip (own move) and the receive sound (another player's move in a game on
+screen); a `GameSounds` listener at the app root dedups per move, so a card, the
+pinned bar and the board screen showing one game play it once.

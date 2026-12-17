@@ -492,7 +492,7 @@ void main() {
     await pumpCard(tester, core, result: false);
     expect(find.byKey(const Key('game-summary')), findsNothing);
     expect(find.byKey(const Key('game-card-open')), findsOneWidget);
-    expect(find.text('Dots and Boxes · bob wins'), findsOneWidget);
+    expect(find.text('La Pipopipette · bob wins'), findsOneWidget);
     await pumpCard(tester, core);
     expect(find.byKey(const Key('game-summary')), findsOneWidget);
   });

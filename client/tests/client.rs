@@ -116,6 +116,8 @@ mod sticker_library;
 mod sticker_pipeline;
 #[path = "client/stickers.rs"]
 mod stickers;
+#[path = "client/unread_rule.rs"]
+mod unread_rule;
 #[path = "client/unsent_messages.rs"]
 mod unsent_messages;
 #[path = "client/upload_refusals.rs"]

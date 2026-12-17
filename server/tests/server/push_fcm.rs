@@ -80,11 +80,11 @@ async fn real_fcm_ping_signs_in_and_sends_only_a_data_wake() {
     assert!(push.has_fcm() && !push.has_apns());
 
     assert_eq!(
-        push.wake(DEVICE, token("bob-phone")).await,
+        push.wake(DEVICE, token("bob-phone"), 1).await,
         WakeOutcome::Sent
     );
     assert_eq!(
-        push.wake(DEVICE, token("bob-phone")).await,
+        push.wake(DEVICE, token("bob-phone"), 1).await,
         WakeOutcome::Sent
     );
 
@@ -175,7 +175,7 @@ async fn fcm_answers_that_clear_the_token_and_ones_that_do_not() {
                 crate::push_support::default_reply(req)
             }
         });
-        assert_eq!(push.wake(DEVICE, token("t")).await, want, "{reply:?}");
+        assert_eq!(push.wake(DEVICE, token("t"), 1).await, want, "{reply:?}");
         assert_eq!(fake.requests_to(SEND).len(), 1, "no retry for {reply:?}");
     }
 }
@@ -196,7 +196,7 @@ async fn fcm_overloaded_backs_off_doubling_and_retries() {
         }
     });
     let started = Instant::now();
-    assert_eq!(push.wake(DEVICE, token("t")).await, WakeOutcome::Sent);
+    assert_eq!(push.wake(DEVICE, token("t"), 1).await, WakeOutcome::Sent);
     // 50 ms, then 100 ms (the test's base; 1 s, 2 s on the server).
     assert!(
         started.elapsed() >= Duration::from_millis(150),
@@ -217,7 +217,7 @@ async fn fcm_gives_up_after_three_retries_and_honours_retry_after() {
             crate::push_support::default_reply(req)
         }
     });
-    assert_eq!(push.wake(DEVICE, token("t")).await, WakeOutcome::Dropped);
+    assert_eq!(push.wake(DEVICE, token("t"), 1).await, WakeOutcome::Dropped);
     assert_eq!(
         fake.requests_to(SEND).len(),
         4,
@@ -241,11 +241,11 @@ async fn fcm_gives_up_after_three_retries_and_honours_retry_after() {
     let started = Instant::now();
     let first = tokio::spawn({
         let push = push.clone();
-        async move { push.wake(DEVICE, token("a")).await }
+        async move { push.wake(DEVICE, token("a"), 1).await }
     });
     tokio::time::sleep(Duration::from_millis(200)).await;
     // While FCM is backed off, another ping waits too.
-    let second = push.wake([8; 16], token("b")).await;
+    let second = push.wake([8; 16], token("b"), 1).await;
     assert_eq!(second, WakeOutcome::Sent);
     assert!(
         started.elapsed() >= Duration::from_secs(1),
@@ -272,7 +272,7 @@ async fn a_refused_access_token_is_replaced_once() {
             Reply::new(200, "{}")
         }
     });
-    assert_eq!(push.wake(DEVICE, token("t")).await, WakeOutcome::Sent);
+    assert_eq!(push.wake(DEVICE, token("t"), 1).await, WakeOutcome::Sent);
     assert_eq!(fake.requests_to("/token").len(), 2);
     assert_eq!(fake.requests_to(SEND).len(), 2);
 
@@ -284,7 +284,7 @@ async fn a_refused_access_token_is_replaced_once() {
             crate::push_support::default_reply(req)
         }
     });
-    assert_eq!(push.wake(DEVICE, token("t")).await, WakeOutcome::Dropped);
+    assert_eq!(push.wake(DEVICE, token("t"), 1).await, WakeOutcome::Dropped);
     assert_eq!(fake.requests_to(SEND).len(), 4);
 }
 
@@ -296,6 +296,6 @@ async fn an_apns_token_without_apns_credentials_is_only_logged() {
         platform: pb::PushPlatform::Apns as i32,
         token: crate::push_support::apns_token(1),
     };
-    assert_eq!(push.wake(DEVICE, apns).await, WakeOutcome::Sent);
+    assert_eq!(push.wake(DEVICE, apns, 1).await, WakeOutcome::Sent);
     assert!(fake.requests().is_empty(), "nothing sent");
 }

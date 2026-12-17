@@ -67,8 +67,8 @@ impl ApnsProvider {
         })
     }
 
-    /// One wake ping to `token`.
-    pub async fn send(&self, token: &str) -> WakeOutcome {
+    /// One wake ping to `token`, saying `queued` messages wait for the device.
+    pub async fn send(&self, token: &str, queued: u32) -> WakeOutcome {
         // The token goes into the request path: hex only.
         if push_token_problem(PushTokenKind::Apns, token).is_some() {
             return WakeOutcome::TokenInvalid;
@@ -86,7 +86,7 @@ impl ApnsProvider {
             &[(production, false), (sandbox, true)]
         };
         for (base, is_sandbox) in hosts {
-            match self.send_to(base, token).await {
+            match self.send_to(base, token, queued).await {
                 Answer::Done(outcome) => {
                     let mut known = self
                         .sandbox_tokens
@@ -110,12 +110,12 @@ impl ApnsProvider {
         WakeOutcome::TokenInvalid
     }
 
-    async fn send_to(&self, base: &str, token: &str) -> Answer {
+    async fn send_to(&self, base: &str, token: &str, queued: u32) -> Answer {
         let url = format!("{}/3/device/{token}", base.trim_end_matches('/'));
-        // A visible alert with the fixed text and `mutable-content`, built in
-        // one place (message-delivery: Wake push payload is content-free and
-        // metadata-minimal).
-        let body = payload::apns();
+        // A visible alert with the fixed text, `mutable-content` and the queued
+        // count, built in one place (message-delivery: Wake push payload is
+        // content-free and metadata-minimal).
+        let body = payload::apns(queued);
         let mut retries = 0;
         let mut reauthed = false;
         loop {

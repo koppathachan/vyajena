@@ -7610,6 +7610,7 @@ impl SseDecode for crate::api::types::ChatSummary {
         let mut var_chatId = <i64>::sse_decode(deserializer);
         let mut var_kind = <crate::api::types::ChatKindInfo>::sse_decode(deserializer);
         let mut var_unread = <u32>::sse_decode(deserializer);
+        let mut var_countsInTotal = <bool>::sse_decode(deserializer);
         let mut var_unseenMentions = <u32>::sse_decode(deserializer);
         let mut var_lastMessageAtMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_muted = <bool>::sse_decode(deserializer);
@@ -7617,6 +7618,7 @@ impl SseDecode for crate::api::types::ChatSummary {
             chat_id: var_chatId,
             kind: var_kind,
             unread: var_unread,
+            counts_in_total: var_countsInTotal,
             unseen_mentions: var_unseenMentions,
             last_message_at_ms: var_lastMessageAtMs,
             muted: var_muted,
@@ -7928,6 +7930,20 @@ impl SseDecode for crate::api::types::GameEdgeView {
     }
 }
 
+impl SseDecode for crate::api::types::GameLastMoveView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_edge = <crate::api::types::GameEdgeView>::sse_decode(deserializer);
+        let mut var_mover = <crate::api::types::UserRef>::sse_decode(deserializer);
+        let mut var_yours = <bool>::sse_decode(deserializer);
+        return crate::api::types::GameLastMoveView {
+            edge: var_edge,
+            mover: var_mover,
+            yours: var_yours,
+        };
+    }
+}
+
 impl SseDecode for crate::api::types::GameNotification {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8050,6 +8066,8 @@ impl SseDecode for crate::api::types::GameView {
         let mut var_outcome =
             <Option<crate::api::types::GameOutcomeView>>::sse_decode(deserializer);
         let mut var_legalMoves = <Vec<crate::api::types::GameEdgeView>>::sse_decode(deserializer);
+        let mut var_lastMove =
+            <Option<crate::api::types::GameLastMoveView>>::sse_decode(deserializer);
         return crate::api::types::GameView {
             game_id: var_gameId,
             box_rows: var_boxRows,
@@ -8074,6 +8092,7 @@ impl SseDecode for crate::api::types::GameView {
             finished: var_finished,
             outcome: var_outcome,
             legal_moves: var_legalMoves,
+            last_move: var_lastMove,
         };
     }
 }
@@ -8474,6 +8493,19 @@ impl SseDecode for Option<crate::api::types::ChatMessage> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::types::ChatMessage>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::types::GameLastMoveView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::types::GameLastMoveView>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -9495,6 +9527,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::ChatSummary {
             self.chat_id.into_into_dart().into_dart(),
             self.kind.into_into_dart().into_dart(),
             self.unread.into_into_dart().into_dart(),
+            self.counts_in_total.into_into_dart().into_dart(),
             self.unseen_mentions.into_into_dart().into_dart(),
             self.last_message_at_ms.into_into_dart().into_dart(),
             self.muted.into_into_dart().into_dart(),
@@ -9837,6 +9870,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::GameEdgeView>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::GameLastMoveView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.edge.into_into_dart().into_dart(),
+            self.mover.into_into_dart().into_dart(),
+            self.yours.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::GameLastMoveView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::GameLastMoveView>
+    for crate::api::types::GameLastMoveView
+{
+    fn into_into_dart(self) -> crate::api::types::GameLastMoveView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::types::GameNotification {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -10002,6 +10057,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::GameView {
             self.finished.into_into_dart().into_dart(),
             self.outcome.into_into_dart().into_dart(),
             self.legal_moves.into_into_dart().into_dart(),
+            self.last_move.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -10914,6 +10970,7 @@ impl SseEncode for crate::api::types::ChatSummary {
         <i64>::sse_encode(self.chat_id, serializer);
         <crate::api::types::ChatKindInfo>::sse_encode(self.kind, serializer);
         <u32>::sse_encode(self.unread, serializer);
+        <bool>::sse_encode(self.counts_in_total, serializer);
         <u32>::sse_encode(self.unseen_mentions, serializer);
         <Option<i64>>::sse_encode(self.last_message_at_ms, serializer);
         <bool>::sse_encode(self.muted, serializer);
@@ -11186,6 +11243,15 @@ impl SseEncode for crate::api::types::GameEdgeView {
     }
 }
 
+impl SseEncode for crate::api::types::GameLastMoveView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::types::GameEdgeView>::sse_encode(self.edge, serializer);
+        <crate::api::types::UserRef>::sse_encode(self.mover, serializer);
+        <bool>::sse_encode(self.yours, serializer);
+    }
+}
+
 impl SseEncode for crate::api::types::GameNotification {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -11296,6 +11362,7 @@ impl SseEncode for crate::api::types::GameView {
         <bool>::sse_encode(self.finished, serializer);
         <Option<crate::api::types::GameOutcomeView>>::sse_encode(self.outcome, serializer);
         <Vec<crate::api::types::GameEdgeView>>::sse_encode(self.legal_moves, serializer);
+        <Option<crate::api::types::GameLastMoveView>>::sse_encode(self.last_move, serializer);
     }
 }
 
@@ -11621,6 +11688,16 @@ impl SseEncode for Option<crate::api::types::ChatMessage> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::types::ChatMessage>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::types::GameLastMoveView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::types::GameLastMoveView>::sse_encode(value, serializer);
         }
     }
 }

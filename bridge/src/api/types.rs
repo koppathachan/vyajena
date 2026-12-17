@@ -194,6 +194,17 @@ pub struct GameEdgeView {
     pub col: u32,
 }
 
+/// la-pipopipette: the last line drawn and its mover (app-ui: Last move blinks
+/// in the mover's colour).
+pub struct GameLastMoveView {
+    /// The edge.
+    pub edge: GameEdgeView,
+    /// The player who drew it.
+    pub mover: UserRef,
+    /// Whether this user drew it.
+    pub yours: bool,
+}
+
 /// la-pipopipette: an edge orientation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GameOrientation {
@@ -300,6 +311,8 @@ pub struct GameView {
     pub outcome: Option<GameOutcomeView>,
     /// The legal moves for the player on turn (a board widget may hint these).
     pub legal_moves: Vec<GameEdgeView>,
+    /// The last valid move; unset before the first move.
+    pub last_move: Option<GameLastMoveView>,
 }
 
 /// Who a mention points at (message-content: Mentions).
@@ -450,8 +463,12 @@ pub struct ChatSummary {
     pub chat_id: i64,
     /// Lobby, named group or DM.
     pub kind: ChatKindInfo,
-    /// Received messages after the read mark.
+    /// Received messages after the read mark (local-notifications: One unread
+    /// rule).
     pub unread: u32,
+    /// Whether `unread` counts toward totals (the DM total, the badge): not
+    /// muted and not closed.
+    pub counts_in_total: bool,
     /// Mentions of this user not seen yet.
     pub unseen_mentions: u32,
     /// When its newest message was stored.

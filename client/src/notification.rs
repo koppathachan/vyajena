@@ -176,11 +176,7 @@ pub(crate) fn build(
     let mut conversations = Vec::new();
     let mut total_unread: u32 = 0;
     for chat in chats {
-        let closed = matches!(
-            chat.kind,
-            ChatKind::Group { closed: true, .. } | ChatKind::Dm { closed: true, .. }
-        );
-        if chat.unread == 0 || chat.muted || closed {
+        if chat.unread == 0 || !chat.counts_in_total() {
             continue;
         }
         total_unread = total_unread.saturating_add(chat.unread);
@@ -219,14 +215,9 @@ pub(crate) fn build(
     let games = games
         .into_iter()
         .filter(|game| {
-            chats.iter().any(|chat| {
-                chat.id == game.chat
-                    && !chat.muted
-                    && !matches!(
-                        chat.kind,
-                        ChatKind::Group { closed: true, .. } | ChatKind::Dm { closed: true, .. }
-                    )
-            })
+            chats
+                .iter()
+                .any(|chat| chat.id == game.chat && chat.counts_in_total())
         })
         .collect();
     NotificationSummary {

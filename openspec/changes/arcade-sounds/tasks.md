@@ -42,3 +42,9 @@
 - [x] 7.2 iOS: add `arcade_recv.caf` to the Runner and NotificationService Copy Bundle Resources (spec: arcade-sounds/incoming-message-notification-sound)
 - [x] 7.3 Android: keep the snapshot's sound flag on `saveSnapshot`; post the wake's fixed "New message" on `messages_arcade` when set (spec: arcade-sounds/incoming-message-notification-sound)
 - [ ] 7.4 On device: the send blip is softer and lower; a background receive plays the arcade sound on iOS and Android
+
+## 8. Theme-only sounds and game sounds (design D9; batch `notification-fixes`)
+
+- [x] 8.1 Remove the arcade-sounds toggle; sounds follow the theme (spec: arcade-sounds/sounds-follow-the-arcade-theme)
+- [x] 8.2 Save the notification sound for the theme (iOS App Group `notificationSound`, Android `arcade-sound`) on start and every theme change; NSE and the Android wake read it (spec: arcade-sounds/incoming-message-notification-sound)
+- [x] 8.3 Game moves play the send/receive sounds (spec: arcade-sounds/game-moves-reuse-the-message-sounds)
