@@ -1,0 +1,184 @@
+// channels (change `channels`): one channel's screen. It is the chat screen over
+// the channel's own chat model, readable whether joined or not; its menu joins
+// or leaves it, and the admin's devices also archive it.
+import 'package:flutter/material.dart';
+
+import '../app/errors.dart';
+import '../core/core_service.dart';
+import 'chat_model.dart';
+import 'chat_screen.dart';
+
+/// The banner of an archived channel.
+const channelArchivedText = 'This channel was archived';
+
+/// The hint above the composer of a channel the user has not joined.
+const channelNotJoinedText = 'Join to get notified. Posting joins too.';
+
+/// The channel [chatId].
+class ChannelScreen extends StatefulWidget {
+  const ChannelScreen({
+    super.key,
+    required this.core,
+    required this.chatId,
+    required this.admin,
+  });
+
+  final CoreService core;
+  final int chatId;
+
+  /// Whether this device's user is the admin.
+  final bool admin;
+
+  @override
+  State<ChannelScreen> createState() => _ChannelScreenState();
+}
+
+class _ChannelScreenState extends State<ChannelScreen> {
+  late final ChatModel _model = ChatModel(
+    widget.core,
+    chatId: widget.chatId,
+    channel: true,
+  );
+
+  @override
+  void dispose() {
+    _model.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      ChatScreen(core: widget.core, chat: _model, admin: widget.admin);
+}
+
+/// Opens the channel [chatId].
+Future<void> showChannel(
+  BuildContext context,
+  CoreService core,
+  int chatId, {
+  required bool admin,
+}) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (_) => ChannelScreen(core: core, chatId: chatId, admin: admin),
+  ),
+);
+
+/// The entries of a channel's menu.
+enum ChannelMenuEntry { join, leave, archive }
+
+/// Joins or leaves the channel [chatId], telling the user if it failed.
+Future<void> setChannelJoined(
+  BuildContext context,
+  CoreService core,
+  int chatId,
+  bool join,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    if (join) {
+      await core.joinChannel(chatId);
+    } else {
+      await core.leaveChannel(chatId);
+    }
+  } catch (error) {
+    messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+  }
+}
+
+/// Admin: asks, then archives the channel [chatId] for everyone.
+Future<void> confirmArchiveChannel(
+  BuildContext context,
+  CoreService core,
+  int chatId,
+  String title,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text('Archive $title?'),
+      content: const Text(
+        'It becomes read-only for everyone and leaves the Channels list. '
+        'Its history stays.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialog).pop(false),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          key: const Key('archive-channel-confirm'),
+          onPressed: () => Navigator.of(dialog).pop(true),
+          child: const Text('Archive'),
+        ),
+      ],
+    ),
+  );
+  if (yes != true) return;
+  try {
+    await core.archiveChannel(chatId);
+  } catch (error) {
+    messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+  }
+}
+
+/// The menu of the channel [chatId]: join or leave; the admin also archives.
+class ChannelMenu extends StatelessWidget {
+  const ChannelMenu({
+    super.key,
+    required this.core,
+    required this.chatId,
+    required this.admin,
+    required this.joined,
+    required this.archived,
+    required this.title,
+  });
+
+  final CoreService core;
+  final int chatId;
+  final bool admin;
+  final bool joined;
+  final bool archived;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = [
+      if (!joined && !archived) ChannelMenuEntry.join,
+      if (joined) ChannelMenuEntry.leave,
+      if (admin && !archived) ChannelMenuEntry.archive,
+    ];
+    if (entries.isEmpty) return const SizedBox.shrink();
+    return PopupMenuButton<ChannelMenuEntry>(
+      key: const Key('channel-menu'),
+      tooltip: 'Menu',
+      onSelected: (entry) => switch (entry) {
+        ChannelMenuEntry.join => setChannelJoined(context, core, chatId, true),
+        ChannelMenuEntry.leave => setChannelJoined(
+          context,
+          core,
+          chatId,
+          false,
+        ),
+        ChannelMenuEntry.archive => confirmArchiveChannel(
+          context,
+          core,
+          chatId,
+          title,
+        ),
+      },
+      itemBuilder: (context) => [
+        for (final entry in entries)
+          PopupMenuItem(
+            key: Key('channel-${entry.name}'),
+            value: entry,
+            child: Text(switch (entry) {
+              ChannelMenuEntry.join => 'Join channel',
+              ChannelMenuEntry.leave => 'Leave channel',
+              ChannelMenuEntry.archive => 'Archive channel',
+            }),
+          ),
+      ],
+    );
+  }
+}

@@ -59,14 +59,17 @@ pub(crate) struct NewEnvelope<'a> {
     /// device. Always false for a control envelope and for a server-generated
     /// proposal.
     pub silent: bool,
+    /// channels: Channel posts carry the channel id. The clear 16-byte tag of a
+    /// channel post; `None` on every other envelope.
+    pub channel_id: Option<&'a [u8]>,
     pub accepted_at: SystemTime,
 }
 
 pub(crate) fn insert_envelope(conn: &Connection, e: &NewEnvelope<'_>) -> Result<(), StoreError> {
     conn.execute(
         "INSERT INTO envelopes (server_seq, msg_id, sender_device_id, kind, epoch, ciphertext,
-                                welcome, accepted_at, group_id, silent)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                                welcome, accepted_at, group_id, silent, channel_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
             i64_of(e.server_seq),
             e.msg_id,
@@ -78,6 +81,7 @@ pub(crate) fn insert_envelope(conn: &Connection, e: &NewEnvelope<'_>) -> Result<
             unix_millis(e.accepted_at),
             e.group_id,
             e.silent,
+            e.channel_id,
         ],
     )?;
     Ok(())
@@ -172,7 +176,9 @@ pub(crate) fn has_backlog(conn: &Connection, device_id: &DeviceId) -> Result<boo
 /// its next reconnect. An entry in a conversation the device's user muted does
 /// not count either (notification-prefs: A muted conversation gets no wake
 /// push): a device whose only backlog is muted would otherwise be pinged by the
-/// next unrelated control envelope, with nothing it may show.
+/// next unrelated control envelope, with nothing it may show. A channel post
+/// counts only for a user who subscribes to its channel (channels: Only
+/// subscribers are woken).
 pub(crate) fn application_backlog(
     conn: &Connection,
     device_id: &DeviceId,
@@ -182,7 +188,10 @@ pub(crate) fn application_backlog(
          JOIN devices dv ON dv.device_id = d.device_id
          WHERE d.device_id = ?1 AND e.kind = ?2 AND e.silent = 0
            AND NOT EXISTS (SELECT 1 FROM muted_conversations m
-                           WHERE m.username = dv.username AND m.group_id = e.group_id)",
+                           WHERE m.username = dv.username AND m.group_id = e.group_id)
+           AND (e.channel_id IS NULL
+                OR EXISTS (SELECT 1 FROM channel_subscriptions c
+                           WHERE c.username = dv.username AND c.channel_id = e.channel_id))",
         params![device_id.as_slice(), Kind::Application as i32],
         |row| row.get(0),
     )?;
@@ -196,8 +205,10 @@ pub(crate) fn application_backlog(
 /// envelopes (`COMMIT`/`WELCOME`/`PROPOSAL`) or `silent` application envelopes is
 /// excluded, and so is an entry in a conversation its user muted and every
 /// entry of a user who muted the whole app (notification-prefs: A muted
-/// conversation gets no wake push), so the sweep never fires a wake ping — nor
-/// spends the catch-up budget — for a device with no new message to show.
+/// conversation gets no wake push), and a channel post for a user who does not
+/// subscribe to its channel (channels: Only subscribers are woken), so the sweep
+/// never fires a wake ping — nor spends the catch-up budget — for a device with
+/// no new message to show.
 pub(crate) fn backlogged_devices(conn: &Connection) -> Result<Vec<DeviceId>, StoreError> {
     let mut stmt = conn.prepare(
         "SELECT DISTINCT d.device_id FROM deliveries d
@@ -206,7 +217,10 @@ pub(crate) fn backlogged_devices(conn: &Connection) -> Result<Vec<DeviceId>, Sto
          WHERE e.kind = ?1 AND e.silent = 0
            AND NOT EXISTS (SELECT 1 FROM muted_all a WHERE a.username = dv.username)
            AND NOT EXISTS (SELECT 1 FROM muted_conversations m
-                           WHERE m.username = dv.username AND m.group_id = e.group_id)",
+                           WHERE m.username = dv.username AND m.group_id = e.group_id)
+           AND (e.channel_id IS NULL
+                OR EXISTS (SELECT 1 FROM channel_subscriptions c
+                           WHERE c.username = dv.username AND c.channel_id = e.channel_id))",
     )?;
     let rows = stmt.query_map(params![Kind::Application as i32], |row| {
         row.get::<_, Vec<u8>>(0)
@@ -463,6 +477,9 @@ pub(crate) fn pending(
                 // for the wake-push decision; a recipient learns visibility from
                 // the decrypted `Content`, so delivered envelopes do not echo it.
                 silent: false,
+                // channels: receivers file a post by its encrypted
+                // `Content.channel_id`, so delivered envelopes do not echo it.
+                channel_id: Vec::new(),
                 sender,
                 server_seq: seq,
                 accepted_at: Some(to_timestamp(from_unix_millis(at))),

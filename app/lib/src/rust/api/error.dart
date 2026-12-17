@@ -138,6 +138,18 @@ enum CoreErrorKind {
   /// The server does not support named groups yet.
   groupsUnavailable,
 
+  /// The server does not support channels yet.
+  channelsUnavailable,
+
+  /// A channel name is not 1 to 32 of `a-z`, `0-9` and `-`, or is `lobby`.
+  invalidChannelName,
+
+  /// A channel with that name exists already.
+  channelExists,
+
+  /// The server holds the most channels it allows.
+  tooManyChannels,
+
   /// The picked file is not an image the app can send (JPEG, PNG, GIF or
   /// WebP).
   imageUnsupported,

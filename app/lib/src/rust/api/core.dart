@@ -79,6 +79,10 @@ abstract class Core implements RustOpaqueInterface {
   /// approval text to show back.
   Future<String> approveLink({required String requestText});
 
+  /// Admin: archives the channel `chat_id` for everyone: read-only, history
+  /// kept.
+  Future<void> archiveChannel({required PlatformInt64 chatId});
+
   /// Begins the game `game_id` in `chat_id` early (starter only, once at least
   /// two players have joined); closes the remaining invites and open seats.
   Future<void> beginGame({
@@ -109,6 +113,14 @@ abstract class Core implements RustOpaqueInterface {
   /// Joiner: the agreed challenge question for this device's user, if its
   /// invite carried one.
   Future<String?> challengeQuestion();
+
+  /// The Channels list: every live channel by name, joined or not, plus
+  /// archived ones still joined.
+  Future<List<ChannelInfo>> channels();
+
+  /// Whether the server knows channels: the app shows the Channels list only
+  /// then.
+  Future<bool> channelsAvailable();
 
   /// The read mark of chat `chat_id`: the local id of the newest message
   /// read last, or 0 when it was never read. The app reads it when a chat
@@ -158,6 +170,10 @@ abstract class Core implements RustOpaqueInterface {
     required PlatformInt64 chatId,
     required String device,
   });
+
+  /// Admin: creates the channel `name` (without `#`) and joins it; its chat
+  /// id.
+  Future<PlatformInt64> createChannel({required String name});
 
   /// Admin: creates a dedicated game group with `name` (game-referee design
   /// D5); its chat id. A game group is a named group that also carries the
@@ -307,12 +323,19 @@ abstract class Core implements RustOpaqueInterface {
   /// from a chat named group.
   Future<bool> isGameChat({required PlatformInt64 chatId});
 
+  /// Joins the channel `chat_id`: it shows in the chat list and notifies.
+  Future<void> joinChannel({required PlatformInt64 chatId});
+
   /// Joins the game `game_id` in `chat_id`: confirms an invitation or claims an
   /// open seat first-come.
   Future<void> joinGame({
     required PlatformInt64 chatId,
     required List<int> gameId,
   });
+
+  /// Leaves the channel `chat_id`: out of the chat list, no notifications;
+  /// still readable from the Channels list.
+  Future<void> leaveChannel({required PlatformInt64 chatId});
 
   /// New device, step 1: the link request text to show (app-ui: Link a
   /// device).

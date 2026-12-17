@@ -31,8 +31,16 @@ context: |
     its own user's devices and server-issued Removes of revoked or re-keyed leaves;
     no admin, never a third user
     (change `dms`, owner 2026-11-17); a named group uses the admin rule above
-    (change `lobby-multi-group`, owner 2026-11-20). The server and every client both
-    check it.
+    (change `lobby-multi-group`, owner 2026-11-20); the one channels group
+    (extension `0xF0A5`) uses the lobby's admin rule too (change `channels`,
+    owner 2026-12-17). The server and every client both check it.
+  - Channels are encrypted labels inside the one channels group, never groups
+    of their own (change `channels`, owner 2026-12-17): creating, joining,
+    leaving and archiving a channel is never a commit. One owner-approved piece
+    of metadata: a channel post's envelope carries an opaque random 16-byte
+    `channel_id` in clear, and the server keeps each user's set of subscribed
+    channel ids (like the mute set) to wake only subscribers. The server never
+    learns channel names.
   - OpenMLS skips credential checks: verify each leaf's device certificate against
     the user's pinned identity key, and that its MLS key equals the leaf key.
   - Accepted means durable. Nothing is dropped silently. An accepted,

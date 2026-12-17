@@ -171,6 +171,9 @@ pub enum Decoded {
     /// A La Pipopipette game action (change `la-pipopipette`): start, join,
     /// move or resign, carrying the `game_id`. The acting player is the sender.
     GameEvent(crate::games::content::DecodedGameEvent),
+    /// The admin's channel directory (channels: The channel directory). Only
+    /// well-formed entries are kept.
+    ChannelDirectory(Vec<crate::store::DirectoryEntry>),
     /// A body this version does not know (the oneof decodes as unset), or
     /// bytes that do not decode at all: shown as "needs a newer app
     /// version", never an error (message-content: Inner content format).
@@ -184,6 +187,9 @@ pub struct DecodedContent {
     pub sent_at: Option<SystemTime>,
     /// The body.
     pub body: Decoded,
+    /// The channel a channels-group post is in (channels: Channel posts carry
+    /// the channel id); `None` elsewhere or when not 16 bytes.
+    pub channel_id: Option<[u8; 16]>,
 }
 
 /// Decodes an encoded `Content`.
@@ -192,6 +198,7 @@ pub fn decode(content: &[u8]) -> DecodedContent {
         return DecodedContent {
             sent_at: None,
             body: Decoded::Unsupported,
+            channel_id: None,
         };
     };
     let body = match content.body {
@@ -226,11 +233,68 @@ pub fn decode(content: &[u8]) -> DecodedContent {
         // move with no valid edge) shows the unknown-body placeholder.
         Some(Body::GameEvent(event)) => crate::games::content::decode_game_event(event)
             .map_or(Decoded::Unsupported, Decoded::GameEvent),
+        Some(Body::ChannelDirectory(directory)) => {
+            Decoded::ChannelDirectory(decode_directory(directory))
+        }
         None => Decoded::Unsupported,
     };
     DecodedContent {
         sent_at: content.sent_at.as_ref().map(from_timestamp),
         body,
+        channel_id: <[u8; 16]>::try_from(content.channel_id.as_slice()).ok(),
+    }
+}
+
+/// The well-formed entries of a `ChannelDirectory`, at most
+/// `protocol::channels::MAX_CHANNELS` (channels: The channel directory).
+fn decode_directory(directory: pb::ChannelDirectory) -> Vec<crate::store::DirectoryEntry> {
+    directory
+        .channels
+        .into_iter()
+        .filter_map(|info| {
+            let channel_id = <[u8; 16]>::try_from(info.channel_id.as_slice()).ok()?;
+            protocol::channels::valid_channel_name(&info.name).then_some(
+                crate::store::DirectoryEntry {
+                    channel_id,
+                    name: info.name,
+                    archived: info.archived,
+                },
+            )
+        })
+        .take(protocol::channels::MAX_CHANNELS)
+        .collect()
+}
+
+/// A `ChannelDirectory` body listing `entries` (channels: The channel
+/// directory).
+pub fn encode_channel_directory(
+    entries: &[crate::store::DirectoryEntry],
+    sent_at: SystemTime,
+) -> Result<Vec<u8>, ContentError> {
+    encode(
+        Body::ChannelDirectory(pb::ChannelDirectory {
+            channels: entries
+                .iter()
+                .map(|entry| pb::ChannelInfo {
+                    channel_id: entry.channel_id.to_vec(),
+                    name: entry.name.clone(),
+                    archived: entry.archived,
+                })
+                .collect(),
+        }),
+        sent_at,
+    )
+}
+
+/// `content` with its `channel_id` set to `channel_id` (channels: Channel posts
+/// carry the channel id); unchanged if it does not decode.
+pub fn with_channel_id(content: &[u8], channel_id: &[u8; 16]) -> Vec<u8> {
+    match pb::Content::decode(content) {
+        Ok(mut decoded) => {
+            decoded.channel_id = channel_id.to_vec();
+            decoded.encode_to_vec()
+        }
+        Err(_) => content.to_vec(),
     }
 }
 
@@ -509,6 +573,7 @@ fn encode(body: Body, sent_at: SystemTime) -> Result<Vec<u8>, ContentError> {
     let encoded = pb::Content {
         sent_at: Some(timestamp(sent_at)),
         body: Some(body),
+        channel_id: Vec::new(),
     }
     .encode_to_vec();
     if encoded.len() > MAX_CONTENT_BYTES {
@@ -704,7 +769,10 @@ pub(crate) fn delete_target(content: &[u8]) -> Option<pb::DeleteTarget> {
 /// resign-ending game relies on a connected device's `GameChanged` instead.
 pub(crate) fn is_silent_content(content: &[u8]) -> bool {
     match decode(content).body {
-        Decoded::Profile(_) | Decoded::GroupSettings { .. } | Decoded::Delete(_) => true,
+        Decoded::Profile(_)
+        | Decoded::GroupSettings { .. }
+        | Decoded::Delete(_)
+        | Decoded::ChannelDirectory(_) => true,
         Decoded::GameEvent(event) => !game_event_finishes(&event),
         _ => false,
     }
@@ -839,7 +907,7 @@ fn chat_parts(
             ))
         }
         Decoded::Unsupported => Some((MessageBody::Unsupported, Vec::new(), None)),
-        Decoded::Profile(_) | Decoded::GroupSettings { .. } => None,
+        Decoded::Profile(_) | Decoded::GroupSettings { .. } | Decoded::ChannelDirectory(_) => None,
     }
 }
 
@@ -1078,6 +1146,15 @@ pub(crate) fn receive_application(
     };
     let content = content.into_bytes();
     let decoded = decode(&content);
+    // channels: Channel posts carry the channel id. A post in the channels
+    // group is filed under the channel its encrypted id names (never the clear
+    // tag); one for a channel not yet in the directory waits there unnamed.
+    let chat = match decoded.channel_id {
+        Some(channel_id) if store.is_channels_group(&envelope.group_id)? => {
+            store.ensure_channel(&channel_id, now)?.chat
+        }
+        _ => chat,
+    };
     let sender_text = sender_user.to_string();
     let outcome = store.insert_incoming_in(
         chat,
@@ -1224,6 +1301,20 @@ pub(crate) fn receive_application(
                     user: sender_user,
                     profile,
                 }
+            }
+        }
+        Decoded::ChannelDirectory(entries) => {
+            // channels: The channel directory. Only an admin device's
+            // directory, and only in the channels group, is applied.
+            if admin != Some(sender_text.as_str())
+                || !store.is_channels_group(&envelope.group_id)?
+            {
+                tracing::info!(server_seq = seq, "ignored a channel directory");
+                Received::Nothing
+            } else if store.merge_channel_directory(&entries, now)? {
+                Received::ChatRenamed
+            } else {
+                Received::Nothing
             }
         }
         Decoded::GroupSettings { name } => {

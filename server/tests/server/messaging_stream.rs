@@ -112,7 +112,7 @@ async fn unsupported_version_is_failed_precondition_listing_supported_versions()
     assert!(
         status
             .message()
-            .contains("supported versions: [1, 2, 3, 4]"),
+            .contains("supported versions: [1, 2, 3, 4, 5]"),
         "{}",
         status.message()
     );

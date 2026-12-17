@@ -260,6 +260,49 @@ impl Admin for AdminService {
         Ok(Response::new(pb::CreateNamedGroupResponse {}))
     }
 
+    async fn create_channels_group(
+        &self,
+        request: Request<pb::CreateChannelsGroupRequest>,
+    ) -> Result<Response<pb::CreateChannelsGroupResponse>, Status> {
+        let caller = admin(&request)?;
+        let request = request.into_inner();
+        let admin_user_id = self.state.config.admin_user_id();
+        let admin_username = self.state.config.admin_username.clone();
+        let server_id = self.state.config.server_id.clone();
+        let server = membership::external_sender(&self.state.config.server_id, &self.state.keys);
+        let now = self.state.clock.now();
+        let notices = self
+            .state
+            .store
+            .call(move |conn| {
+                let tx = conn.transaction()?;
+                match GroupState::create_channels(
+                    &tx,
+                    &caller,
+                    &admin_user_id,
+                    &server,
+                    &request,
+                    now,
+                ) {
+                    Ok(_) => {
+                        // channels: Everyone is in the channels group. The lobby's
+                        // members are announced to the admin right away.
+                        let notices = crate::channels::notices(&tx, &admin_username, &server_id)?;
+                        tx.commit()?;
+                        Ok(Ok(notices))
+                    }
+                    Err(membership::CreateGroupError::Store(error)) => Err(error),
+                    Err(error) => Ok(Err(Status::from(error))),
+                }
+            })
+            .await??;
+        for (device_id, notice) in notices {
+            self.state.hub.send_frame(&device_id, notice);
+        }
+        tracing::info!("created the channels group at epoch 0");
+        Ok(Response::new(pb::CreateChannelsGroupResponse {}))
+    }
+
     async fn close_group(
         &self,
         request: Request<pb::CloseGroupRequest>,

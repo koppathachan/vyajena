@@ -113,6 +113,54 @@ impl Engine {
         Ok(())
     }
 
+    /// channels: The channel directory. Queues the whole directory as a silent
+    /// `ChannelDirectory` in the channels group's hidden chat (an admin device,
+    /// after devices were added to the channels group or a channel changed);
+    /// nothing for another group.
+    pub(super) fn resend_channel_directory(&self, group_id: &[u8]) -> Result<(), EngineError> {
+        if !self.account.is_admin || !self.store().is_channels_group(group_id)? {
+            return Ok(());
+        }
+        let Some(row) = self.store().dm_by_group(group_id)? else {
+            return Ok(());
+        };
+        let entries: Vec<crate::store::DirectoryEntry> = self
+            .store()
+            .channels()?
+            .into_iter()
+            .filter_map(|c| {
+                Some(crate::store::DirectoryEntry {
+                    channel_id: c.channel_id,
+                    name: c.name?,
+                    archived: c.archived_at.is_some(),
+                })
+            })
+            .collect();
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let now = self.now();
+        let content = match crate::messaging::encode_channel_directory(&entries, now) {
+            Ok(content) => content,
+            Err(error) => {
+                tracing::warn!(%error, "cannot encode the channel directory");
+                return Ok(());
+            }
+        };
+        let user = self.user().to_string();
+        self.store().insert_outgoing_in(
+            row.chat,
+            &OutgoingMessage {
+                msg_id: super::random_msg_id()?,
+                sender_user: &user,
+                sender_device: self.account.device_id,
+                content: &content,
+                created_at: now,
+            },
+        )?;
+        Ok(())
+    }
+
     /// qa-fixes D2: a commit added devices, which never saw the profiles
     /// (they travel only when they change). Every device queues its own user's
     /// `Profile` if one is set (name, about or pet: activity-pet, One pet on every
@@ -179,6 +227,12 @@ impl Engine {
                 continue;
             };
             let epoch = group.epoch().as_u64();
+            // channels: Channel posts carry the channel id, inside the
+            // encrypted content and in clear on the envelope.
+            let channel = self
+                .store()
+                .channel_by_chat(message.chat)?
+                .map(|c| c.channel_id);
             let (sent_epoch, ciphertext) = match (message.sent_epoch, message.ciphertext.clone()) {
                 (Some(sent_epoch), Some(ciphertext)) => (sent_epoch, ciphertext),
                 _ => {
@@ -201,7 +255,7 @@ impl Engine {
                     }
                     // client-runtime: Send status. A group this device cannot
                     // encrypt in holds only its own chat; the others go on.
-                    match self.encrypt(&message, &group_id, epoch) {
+                    match self.encrypt(&message, &group_id, epoch, channel.as_ref()) {
                         Ok(Some(ciphertext)) => (epoch, ciphertext),
                         Ok(None) => continue,
                         Err(EngineError::Mls(error)) => {
@@ -230,6 +284,7 @@ impl Engine {
                 // device whose only backlog is content the receiver applies
                 // silently.
                 silent: crate::messaging::is_silent_content(&message.content),
+                channel_id: channel.map(|id| id.to_vec()).unwrap_or_default(),
                 ..Default::default()
             };
             self.send(Out::Envelope(envelope)).await?;
@@ -291,8 +346,13 @@ impl Engine {
         message: &StoredMessage,
         group_id: &[u8],
         epoch: u64,
+        channel: Option<&[u8; 16]>,
     ) -> Result<Option<Vec<u8>>, EngineError> {
         let store = Arc::clone(&self.shared.store);
+        let content = match channel {
+            Some(channel) => crate::messaging::with_channel_id(&message.content, channel),
+            None => message.content.clone(),
+        };
         let signer = self.keys.mls_signer();
         let Some(group) = super::group_in(&mut self.group, &mut self.dms, group_id) else {
             return Ok(None);
@@ -300,7 +360,7 @@ impl Engine {
         let cap = protocol::wire_transport::MAX_APPLICATION_CIPHERTEXT_BYTES;
         let encrypted = store.transaction(|| -> Result<Vec<u8>, EngineError> {
             let out = group
-                .create_message(store.mls(), &signer, &message.content)
+                .create_message(store.mls(), &signer, &content)
                 .map_err(|e| MlsError::new("encrypting a message", e))?;
             let bytes = mls_group::wire(&out)?;
             if bytes.len() <= cap {

@@ -11,6 +11,7 @@
 pub mod admin;
 pub mod auth;
 pub mod blobs;
+pub mod channels;
 pub mod devices;
 pub mod dms;
 pub mod federation;

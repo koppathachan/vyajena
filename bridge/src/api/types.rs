@@ -445,6 +445,13 @@ pub enum ChatKindInfo {
         /// The admin closed it: history only.
         closed: bool,
     },
+    /// A channel the user joined, shown as `#name`.
+    Channel {
+        /// Its name without `#`; unset until the admin's directory names it.
+        name: Option<String>,
+        /// The admin archived it: history only.
+        archived: bool,
+    },
     /// A DM with `peer`.
     Dm {
         /// The other user.
@@ -454,6 +461,24 @@ pub enum ChatKindInfo {
         /// The peer was removed: history only.
         closed: bool,
     },
+}
+
+/// One channel in the Channels list (channels: Browse and read without
+/// joining).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelInfo {
+    /// Its chat id (negative); readable whether joined or not.
+    pub chat_id: i64,
+    /// Its name without `#`.
+    pub name: String,
+    /// The user joined it.
+    pub joined: bool,
+    /// The admin archived it (listed only while joined).
+    pub archived: bool,
+    /// Unread messages; 0 unless joined.
+    pub unread: u32,
+    /// When its newest message was stored.
+    pub last_message_at_ms: Option<i64>,
 }
 
 /// One chat in the chat list (app-ui: Chat list).

@@ -22,8 +22,8 @@ use tokio::sync::{mpsc, oneshot};
 use crate::clock::{Clock, SystemClock};
 use crate::engine::{Command, Engine, Job, Shared};
 use crate::events::{
-    self, Chat, ChatId, ChatKind, DeviceId, Event, EventStream, InviteInfo, Member, Message,
-    MessageId, MutePrefs, MuteTarget, Presence, Profile, PushPlatform, PushToken,
+    self, Channel, Chat, ChatId, ChatKind, DeviceId, Event, EventStream, InviteInfo, Member,
+    Message, MessageId, MutePrefs, MuteTarget, Presence, Profile, PushPlatform, PushToken,
     ReplyOriginalKind, ReportTarget, SendStatus, UserId,
 };
 use crate::identity::certificate::{self, from_timestamp};
@@ -288,6 +288,23 @@ pub enum ClientError {
     #[error("the server does not support groups yet")]
     GroupsUnavailable,
 
+    /// The server does not know channels yet (it lists no protocol version 5).
+    #[error("the server does not support channels yet")]
+    ChannelsUnavailable,
+
+    /// A channel name is not 1 to 32 of `a-z`, `0-9` and `-`, or is `lobby`
+    /// (channels: Admin creates a channel).
+    #[error("the channel name is not valid")]
+    InvalidChannelName,
+
+    /// A channel with that name exists already.
+    #[error("a channel with that name exists")]
+    ChannelExists,
+
+    /// The server holds the most channels it allows.
+    #[error("there are too many channels")]
+    TooManyChannels,
+
     /// The server does not know DMs yet (it lists no protocol version 2).
     #[error("the server does not support DMs yet")]
     DmsUnavailable,
@@ -436,6 +453,7 @@ impl Client {
                 session: Mutex::new(None),
                 server_knows_dms: std::sync::atomic::AtomicBool::new(false),
                 server_knows_named_groups: std::sync::atomic::AtomicBool::new(false),
+                server_knows_channels: std::sync::atomic::AtomicBool::new(false),
                 server_knows_presence: std::sync::atomic::AtomicBool::new(false),
                 max_video_blob_bytes: std::sync::atomic::AtomicU64::new(0),
                 max_game_box_rows: std::sync::atomic::AtomicU32::new(0),
@@ -1467,6 +1485,7 @@ impl Client {
         *self.shared.session.lock() = None;
         self.shared.server_knows_dms.store(false, Relaxed);
         self.shared.server_knows_named_groups.store(false, Relaxed);
+        self.shared.server_knows_channels.store(false, Relaxed);
         self.shared.server_knows_presence.store(false, Relaxed);
         self.shared.max_video_blob_bytes.store(0, Relaxed);
         self.shared.max_game_box_rows.store(0, Relaxed);
@@ -1646,6 +1665,8 @@ impl Client {
                 ),
                 // A body this core cannot decode has no kind to carry.
                 Decoded::Unsupported => (String::new(), ReplyOriginalKind::Text, 0, Vec::new()),
+                // channels: a directory is never shown, so never replied to.
+                Decoded::ChannelDirectory(_) => return Err(ClientError::NoSuchMessage),
                 // A game card (its `GameStart` anchor or its result card) is a
                 // chat message like any other: the quote names the game, as text
                 // every receiver can render (la-pipopipette: A game card can be
@@ -1740,8 +1761,25 @@ impl Client {
             chats.push(summary(ChatId::MAIN, ChatKind::Lobby, &main.group_id)?);
         }
         let mut others = Vec::new();
+        // channels: Joined channels in the chat list.
+        for channel in store.channels()? {
+            if !channel.joined {
+                continue;
+            }
+            others.push(summary(
+                ChatId(channel.chat),
+                ChatKind::Channel {
+                    name: channel.name,
+                    archived: channel.archived_at.is_some(),
+                },
+                &[],
+            )?);
+        }
         for dm in store.dms()? {
             let closed = dm.closed_at.is_some();
+            if dm.channels_group {
+                continue;
+            }
             if dm.named {
                 others.push(summary(
                     ChatId(dm.chat),
@@ -1776,7 +1814,9 @@ impl Client {
             let closed = |c: &Chat| {
                 matches!(
                     c.kind,
-                    ChatKind::Dm { closed: true, .. } | ChatKind::Group { closed: true, .. }
+                    ChatKind::Dm { closed: true, .. }
+                        | ChatKind::Group { closed: true, .. }
+                        | ChatKind::Channel { archived: true, .. }
                 )
             };
             closed(a)
@@ -1851,8 +1891,136 @@ impl Client {
         self.shared
             .store
             .dm_by_chat(chat.0)?
-            .filter(|row| row.named)
+            .filter(|row| row.named && !row.channels_group && row.channel.is_none())
             .ok_or(ClientError::NoSuchChat)
+    }
+
+    // --- Channels (channels; open rooms inside the one channels group) ---
+
+    /// Whether the server this device last connected to knows channels (it
+    /// lists protocol version 5).
+    pub fn channels_available(&self) -> bool {
+        self.shared
+            .server_knows_channels
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// channels: Browse and read without joining. Every live channel this
+    /// device knows, by name; archived ones only if joined (an archived channel
+    /// leaves the Channels list). Unread counts only joined ones.
+    pub fn channels(&self) -> Result<Vec<Channel>, ClientError> {
+        let store = &self.shared.store;
+        let in_group = store.channels_group()?.is_some();
+        let mut out = Vec::new();
+        if !in_group {
+            return Ok(out);
+        }
+        for channel in store.channels()? {
+            let Some(name) = channel.name else {
+                continue;
+            };
+            let archived = channel.archived_at.is_some();
+            if archived && !channel.joined {
+                continue;
+            }
+            out.push(Channel {
+                id: ChatId(channel.chat),
+                name,
+                joined: channel.joined,
+                archived,
+                unread: if channel.joined {
+                    store.unread_in(channel.chat)?
+                } else {
+                    0
+                },
+                last_message_at: store.last_message_at(channel.chat)?,
+            });
+        }
+        Ok(out)
+    }
+
+    /// The channel `chat`, or [`ClientError::NoSuchChat`].
+    fn channel_row(&self, chat: ChatId) -> Result<crate::store::ChannelRow, ClientError> {
+        self.shared
+            .store
+            .channel_by_chat(chat.0)?
+            .ok_or(ClientError::NoSuchChat)
+    }
+
+    /// Admin: creates the channel `name` (without `#`) and joins it; creates
+    /// the channels group first if the server has none. Returns its chat.
+    /// [`ClientError::InvalidChannelName`] unless 1 to 32 of `a-z0-9-` and not
+    /// `lobby`; [`ClientError::ChannelsUnavailable`] below protocol version 5.
+    pub async fn create_channel(&self, name: &str) -> Result<ChatId, ClientError> {
+        if !self.account()?.is_admin {
+            return Err(ClientError::NotAdmin);
+        }
+        if !protocol::channels::valid_channel_name(name) {
+            return Err(ClientError::InvalidChannelName);
+        }
+        let mut channel_id = [0u8; 16];
+        getrandom::fill(&mut channel_id)
+            .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
+        let name = name.to_owned();
+        self.job(move |reply| Job::CreateChannel {
+            channel_id,
+            name,
+            reply,
+        })
+        .await?;
+        let channel = self
+            .shared
+            .store
+            .channel(&channel_id)?
+            .ok_or(ClientError::NoSuchChat)?;
+        Ok(ChatId(channel.chat))
+    }
+
+    /// Admin: archives the channel `chat` for everyone: read-only, gone from
+    /// the Channels list, history kept (channels: Admin archives a channel).
+    pub async fn archive_channel(&self, chat: ChatId) -> Result<(), ClientError> {
+        if !self.account()?.is_admin {
+            return Err(ClientError::NotAdmin);
+        }
+        let channel = self.channel_row(chat)?;
+        self.job(move |reply| Job::ArchiveChannel {
+            channel_id: channel.channel_id,
+            reply,
+        })
+        .await
+    }
+
+    /// Joins the channel `chat`: it shows in the chat list, counts toward
+    /// unread and wakes this user's devices (channels: Join and leave a
+    /// channel). Not for an archived channel.
+    pub async fn join_channel(&self, chat: ChatId) -> Result<(), ClientError> {
+        let channel = self.channel_row(chat)?;
+        if channel.archived_at.is_some() {
+            return Err(ClientError::ChatClosed);
+        }
+        self.set_channel_subscription(channel.channel_id, true)
+            .await
+    }
+
+    /// Leaves the channel `chat`: it leaves the chat list and stops waking this
+    /// user's devices; still readable from the Channels list.
+    pub async fn leave_channel(&self, chat: ChatId) -> Result<(), ClientError> {
+        let channel = self.channel_row(chat)?;
+        self.set_channel_subscription(channel.channel_id, false)
+            .await
+    }
+
+    async fn set_channel_subscription(
+        &self,
+        channel_id: [u8; 16],
+        subscribed: bool,
+    ) -> Result<(), ClientError> {
+        self.job(move |reply| Job::SetChannelSubscription {
+            channel_id,
+            subscribed,
+            reply,
+        })
+        .await
     }
 
     /// Admin: adds the version 3 devices of `user` to the named group `chat`.
@@ -1941,6 +2109,9 @@ impl Client {
     /// [`ClientError::NoSuchChat`] for an unknown conversation.
     pub async fn set_mute_pref(&self, target: MuteTarget, muted: bool) -> Result<(), ClientError> {
         let (scope, group_id) = match target {
+            // channels: leaving is how a channel is silenced; it has no mute
+            // of its own (muting would silence the whole channels group).
+            MuteTarget::Conversation(chat) if chat.0 < 0 => return Err(ClientError::NoSuchChat),
             MuteTarget::Conversation(chat) => {
                 (pb::MuteScope::Conversation, self.group_id_of(chat)?)
             }
@@ -2107,10 +2278,7 @@ impl Client {
                 pending.push(GameNotification {
                     chat: chat.id,
                     kind: ConversationKind::of(&chat.kind),
-                    name: match &chat.kind {
-                        crate::events::ChatKind::Group { name, .. } => name.clone(),
-                        _ => None,
-                    },
+                    name: crate::notification::chat_name(&chat.kind),
                     game_id,
                     outcome,
                     your_score,
@@ -3838,6 +4006,7 @@ impl Client {
             .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
         let user = UserId::new(account.username, account.server_id).to_string();
         let store = &self.shared.store;
+        let mut join = None;
         let id = store.transaction(|| -> Result<MessageId, StoreError> {
             let id = store.insert_outgoing_in(
                 chat,
@@ -3852,6 +4021,14 @@ impl Client {
             if blob_pending {
                 store.set_blob_pending(id, true)?;
             }
+            // channels: Posting joins you.
+            if !crate::messaging::is_silent_content(content)
+                && let Some(channel) = store.channel_by_chat(chat)?
+                && !channel.joined
+            {
+                store.set_channel_joined(&channel.channel_id, true, self.now())?;
+                join = Some(channel.channel_id);
+            }
             // activity-pet: each message the user sends feeds the bucket.
             if !crate::messaging::is_silent_content(content) {
                 let now_ms = ms(self.now());
@@ -3861,8 +4038,20 @@ impl Client {
             Ok(id)
         })?;
         if let Some(running) = self.running.lock().as_ref() {
+            if let Some(channel_id) = join {
+                let _ = running
+                    .commands
+                    .try_send(Command::Job(Job::SetChannelSubscription {
+                        channel_id,
+                        subscribed: true,
+                        reply: None,
+                    }));
+            }
             // A full queue means the engine is busy and flushes anyway.
             let _ = running.commands.try_send(Command::Outbox);
+        }
+        if join.is_some() {
+            self.shared.events.emit(Event::ChatsChanged);
         }
         Ok(id)
     }

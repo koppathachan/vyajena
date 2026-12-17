@@ -1006,6 +1006,30 @@ pub struct CreateNamedGroupRequest {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct CreateNamedGroupResponse {}
+/// channels: The channels group. The admin's device has created the one MLS group
+/// that carries every channel: its only member is itself, its group context lists
+/// the server as external sender, names the admin in `0xF0A1` and carries the
+/// channels extension `0xF0A5` (and neither `0xF0A2` nor `0xF0A3`). The server
+/// records it with kind `channels`. `PERMISSION_DENIED` from a non-admin device;
+/// `INVALID_ARGUMENT` if the state does not parse, is not at epoch 0 with the
+/// caller's device as only member, the server is not an external sender, or an
+/// extension is missing or wrong; `ALREADY_EXISTS` if a channels group exists or
+/// the group id is taken.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CreateChannelsGroupRequest {
+    /// The MLS group id, 16 random bytes.
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// TLS-serialized `MLSMessage` carrying the epoch-0 GroupInfo, without the
+    /// ratchet tree extension.
+    #[prost(bytes = "vec", tag = "2")]
+    pub group_info: ::prost::alloc::vec::Vec<u8>,
+    /// TLS-serialized MLS ratchet tree (RFC 9420 section 12.4.3.3).
+    #[prost(bytes = "vec", tag = "3")]
+    pub ratchet_tree: ::prost::alloc::vec::Vec<u8>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CreateChannelsGroupResponse {}
 /// multi-group: Closing a named group. Sets `closed_at`, deletes the group's queue
 /// and public state, and sends `GroupClosed` to its member devices until acked.
 /// `FAILED_PRECONDITION` for the system group; `NOT_FOUND` for an unknown group,
@@ -1234,6 +1258,31 @@ pub mod admin_client {
             let mut req = request.into_request();
             req.extensions_mut()
                 .insert(GrpcMethod::new("vyajena.v1.Admin", "CreateNamedGroup"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// channels: The channels group (change `channels`).
+        pub async fn create_channels_group(
+            &mut self,
+            request: impl tonic::IntoRequest<super::CreateChannelsGroupRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::CreateChannelsGroupResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Admin/CreateChannelsGroup",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Admin", "CreateChannelsGroup"));
             self.inner.unary(req, path, codec).await
         }
         /// multi-group: Closing a named group.
@@ -1577,7 +1626,12 @@ pub struct Content {
     /// The sender's clock when the user sent the message.
     #[prost(message, optional, tag = "1")]
     pub sent_at: ::core::option::Option<::prost_types::Timestamp>,
-    #[prost(oneof = "content::Body", tags = "2, 3, 4, 5, 6, 7, 8, 10")]
+    /// channels: Channel posts carry the channel id. In the channels group, the
+    /// 16-byte id of the channel a post is in; the receiver files the post by this
+    /// id. Empty everywhere else.
+    #[prost(bytes = "vec", tag = "20")]
+    pub channel_id: ::prost::alloc::vec::Vec<u8>,
+    #[prost(oneof = "content::Body", tags = "2, 3, 4, 5, 6, 7, 8, 10, 11")]
     pub body: ::core::option::Option<content::Body>,
 }
 /// Nested message and enum types in `Content`.
@@ -1609,7 +1663,35 @@ pub mod content {
         /// format coordinates the oneof field numbers across pending changes).
         #[prost(message, tag = "10")]
         GameEvent(super::GameEvent),
+        /// channels: The channel directory (change `channels`). Only honoured from
+        /// an admin device, in the channels group.
+        #[prost(message, tag = "11")]
+        ChannelDirectory(super::ChannelDirectory),
     }
+}
+/// channels: The channel directory. The admin's full list of channels, sent
+/// `silent` in the channels group after each create or archive and after devices
+/// are added. Receivers merge it by id: names update, archiving is final, and an
+/// entry a later directory leaves out is kept. At most
+/// `protocol::channels::MAX_CHANNELS` entries.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ChannelDirectory {
+    #[prost(message, repeated, tag = "1")]
+    pub channels: ::prost::alloc::vec::Vec<ChannelInfo>,
+}
+/// channels: One channel in a `ChannelDirectory`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ChannelInfo {
+    /// The channel's random 16-byte id.
+    #[prost(bytes = "vec", tag = "1")]
+    pub channel_id: ::prost::alloc::vec::Vec<u8>,
+    /// The name without `#`: 1 to `protocol::channels::MAX_CHANNEL_NAME_CHARS`
+    /// characters, lowercase letters, digits and `-`.
+    #[prost(string, tag = "2")]
+    pub name: ::prost::alloc::string::String,
+    /// Archived channels are read-only and leave the Channels list.
+    #[prost(bool, tag = "3")]
+    pub archived: bool,
 }
 /// message-deletion: Who may delete; Tombstone, not erasure. A superseding
 /// message that deletes another one, naming the target message's original
@@ -3250,6 +3332,15 @@ pub struct Envelope {
     /// treats the envelope as not silent (the pre-fix behaviour).
     #[prost(bool, tag = "12")]
     pub silent: bool,
+    /// channels: Channel posts carry the channel id. On an `APPLICATION` envelope in
+    /// the channels group, the 16-byte id of the channel the post is in, equal to
+    /// the encrypted `Content.channel_id`. The server reads it only to wake the
+    /// channel's subscribers (channels: Only subscribers are woken) and rejects it
+    /// with `REJECTION_REASON_MALFORMED` anywhere else, when not 16 bytes, or when
+    /// missing on a non-`silent` channels-group `APPLICATION`. Receivers file the
+    /// post by the encrypted id, never by this one. Empty everywhere else.
+    #[prost(bytes = "vec", tag = "13")]
+    pub channel_id: ::prost::alloc::vec::Vec<u8>,
     /// The device that authenticated the sending stream, regardless of anything
     /// the client put here (message-delivery: Envelope). Unset when the server itself
     /// is the sender, as for its external Remove proposals.
@@ -3543,6 +3634,10 @@ pub struct MutePrefs {
     /// Whole-app mute: suppresses every conversation, overriding the id set.
     #[prost(bool, tag = "2")]
     pub muted_all: bool,
+    /// channels: Join and leave a channel. The channel ids the user has joined
+    /// (`Prefs.SetChannelSubscription`); the device adopts the set wholesale.
+    #[prost(bytes = "vec", repeated, tag = "3")]
+    pub subscribed_channel_ids: ::prost::alloc::vec::Vec<::prost::alloc::vec::Vec<u8>>,
 }
 /// multi-group: Closing a named group. Sent to each member device of a closed
 /// named group on every connect until it sends `Ack(group_id, server_seq = 0)`.
@@ -4196,6 +4291,22 @@ pub struct SetMutePrefRequest {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SetMutePrefResponse {}
+/// channels: Join and leave a channel. Idempotent. `subscribed = true` adds
+/// `channel_id` to the caller's user's subscription set, `false` removes it. The
+/// server stores the opaque id only, never a name. `PERMISSION_DENIED` unless the
+/// caller's user has a device in the channels group; `INVALID_ARGUMENT` for an id
+/// that is not 16 bytes; `RESOURCE_EXHAUSTED` past `protocol::channels::MAX_CHANNELS`
+/// subscriptions.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SetChannelSubscriptionRequest {
+    /// The channel's 16-byte id.
+    #[prost(bytes = "vec", tag = "1")]
+    pub channel_id: ::prost::alloc::vec::Vec<u8>,
+    #[prost(bool, tag = "2")]
+    pub subscribed: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SetChannelSubscriptionResponse {}
 /// What a `SetMutePref` call targets (notification-prefs: Mute a conversation,
 /// Mute the whole app).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
@@ -4336,6 +4447,32 @@ pub mod prefs_client {
             let mut req = request.into_request();
             req.extensions_mut()
                 .insert(GrpcMethod::new("vyajena.v1.Prefs", "SetMutePref"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// channels: Join and leave a channel. Records or clears one channel in the
+        /// caller's private subscription set (change `channels`).
+        pub async fn set_channel_subscription(
+            &mut self,
+            request: impl tonic::IntoRequest<super::SetChannelSubscriptionRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::SetChannelSubscriptionResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Prefs/SetChannelSubscription",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Prefs", "SetChannelSubscription"));
             self.inner.unary(req, path, codec).await
         }
     }

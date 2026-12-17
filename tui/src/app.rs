@@ -209,6 +209,9 @@ pub fn chat_label(chat: &Chat) -> String {
         ChatKind::Group { name, .. } => {
             name.clone().unwrap_or_else(|| "(unnamed group)".to_owned())
         }
+        ChatKind::Channel { name, .. } => {
+            format!("#{}", name.as_deref().unwrap_or("(unnamed channel)"))
+        }
         ChatKind::Dm { peer, .. } => format!("DM: {peer}"),
     };
     if chat.unread > 0 {

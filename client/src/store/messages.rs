@@ -109,7 +109,7 @@ fn kind_of(content: &[u8]) -> &'static str {
     use crate::pb::content::Body;
     match crate::pb::Content::decode(content).map(|c| c.body) {
         Ok(Some(Body::Profile(_))) => "profile",
-        Ok(Some(Body::GroupSettings(_))) => "settings",
+        Ok(Some(Body::GroupSettings(_) | Body::ChannelDirectory(_))) => "settings",
         _ => "chat",
     }
 }

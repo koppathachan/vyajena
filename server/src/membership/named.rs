@@ -27,6 +27,10 @@ pub fn close_named_group(
         GroupKind::System => Ok(Err(Status::failed_precondition(
             "the system lobby cannot be closed",
         ))),
+        // channels: The channels group cannot be closed.
+        GroupKind::Channels => Ok(Err(Status::failed_precondition(
+            "the channels group cannot be closed",
+        ))),
         GroupKind::Dm { .. } => Ok(Err(Status::not_found("unknown group"))),
         GroupKind::Named {
             closed_at: Some(_), ..

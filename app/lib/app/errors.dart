@@ -27,6 +27,13 @@ String errorText(Object error) {
     CoreErrorKind.mediaExpired => 'This has expired.',
     CoreErrorKind.mediaNotOnDevice =>
       'This phone no longer has it to send again.',
+    CoreErrorKind.invalidChannelName =>
+      'A channel name is 1 to 32 lowercase letters, digits or dashes, '
+          'and not "lobby".',
+    CoreErrorKind.channelExists => 'A channel with that name exists.',
+    CoreErrorKind.tooManyChannels => 'There are too many channels already.',
+    CoreErrorKind.channelsUnavailable =>
+      'The server does not support channels yet.',
     _ => error.message,
   };
 }

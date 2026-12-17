@@ -139,6 +139,27 @@ pub fn parse_game_extension(data: &[u8]) -> bool {
     data == b"game"
 }
 
+/// MLS extension type of the group context extension that marks the channels
+/// group (channels: The channels group, change `channels` design D1, D4). It
+/// travels next to [`ADMIN_EXTENSION_TYPE`] and never with [`DM_EXTENSION_TYPE`]
+/// or [`NAMED_EXTENSION_TYPE`], so an older core never takes the channels group
+/// for a named group. A version 5 core lists this type in the capabilities of
+/// every KeyPackage and leaf; a KeyPackage that lists it is channels-capable
+/// (channels: Channels reach only version 5 apps).
+pub const CHANNELS_EXTENSION_TYPE: u16 = 0xF0A5;
+
+/// The `extension_data` of the [`CHANNELS_EXTENSION_TYPE`] extension: the fixed
+/// marker `b"channels"`.
+pub fn channels_extension_data() -> Vec<u8> {
+    b"channels".to_vec()
+}
+
+/// Whether `data` is the [`CHANNELS_EXTENSION_TYPE`] marker
+/// ([`channels_extension_data`]).
+pub fn parse_channels_extension(data: &[u8]) -> bool {
+    data == b"channels"
+}
+
 /// The kind of a group the server holds (group-membership: Membership state on
 /// the server).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -154,6 +175,9 @@ pub enum GroupKind {
     /// stores it as a named group and applies the named-group commit authority
     /// (game-referee design D5).
     Game,
+    /// The one channels group that carries every channel (channels: The channels
+    /// group). Governed by the lobby's admin rule.
+    Channels,
 }
 
 impl GroupKind {
@@ -164,6 +188,7 @@ impl GroupKind {
             Self::Named => "named",
             Self::Dm => "dm",
             Self::Game => "game",
+            Self::Channels => "channels",
         }
     }
 
@@ -181,6 +206,7 @@ impl GroupKind {
             "named" => Some(Self::Named),
             "dm" => Some(Self::Dm),
             "game" => Some(Self::Game),
+            "channels" => Some(Self::Channels),
             _ => None,
         }
     }
@@ -189,10 +215,24 @@ impl GroupKind {
     /// `0xF0A4` (beside `0xF0A3`) a game group, else `0xF0A3` a named group, else
     /// the system lobby. A game group carries both `0xF0A3` and `0xF0A4`, so the
     /// game marker is checked before the named one. Pass whether each extension
-    /// is present.
+    /// is present. The channels marker ([`CHANNELS_EXTENSION_TYPE`]) is checked
+    /// with [`GroupKind::from_extensions_with_channels`].
     pub fn from_extensions(has_dm: bool, has_game: bool, has_named: bool) -> Self {
+        Self::from_extensions_with_channels(has_dm, false, has_game, has_named)
+    }
+
+    /// [`GroupKind::from_extensions`], with `0xF0A5` making the channels group
+    /// (checked after the DM marker and before the others).
+    pub fn from_extensions_with_channels(
+        has_dm: bool,
+        has_channels: bool,
+        has_game: bool,
+        has_named: bool,
+    ) -> Self {
         if has_dm {
             Self::Dm
+        } else if has_channels {
+            Self::Channels
         } else if has_game {
             Self::Game
         } else if has_named {
@@ -355,6 +395,16 @@ pub fn check_game_commit_authority(
     proposals: &[Proposal<'_>],
 ) -> Result<(), CommitAuthorityError> {
     check_named_commit_authority(committer, proposals)
+}
+
+/// The channels-group commit authority rule (channels: Commit authority in the
+/// channels group, design D3): the lobby's admin rule
+/// ([`check_commit_authority`]), applied with the channels group's admin.
+pub fn check_channels_commit_authority(
+    committer: &Committer<'_>,
+    proposals: &[Proposal<'_>],
+) -> Result<(), CommitAuthorityError> {
+    check_commit_authority(committer, proposals)
 }
 
 /// The DM commit authority rule (group-membership: Commit authority, change

@@ -58,6 +58,23 @@ impl Prefs for PrefsService {
         result?;
         Ok(Response::new(pb::SetMutePrefResponse {}))
     }
+
+    async fn set_channel_subscription(
+        &self,
+        request: Request<pb::SetChannelSubscriptionRequest>,
+    ) -> Result<Response<pb::SetChannelSubscriptionResponse>, Status> {
+        let username = caller(&request)?.username.clone();
+        let request = request.into_inner();
+        let subscribed = request.subscribed;
+        self.state
+            .store
+            .call(move |conn| {
+                crate::channels::set_subscription(conn, &username, &request.channel_id, subscribed)
+            })
+            .await??;
+        tracing::info!(subscribed, "set a channel subscription");
+        Ok(Response::new(pb::SetChannelSubscriptionResponse {}))
+    }
 }
 
 /// Applies one `SetMutePref` to the caller's mute set, idempotently. Returns
@@ -154,6 +171,7 @@ pub(crate) fn mute_frame(conn: &Connection, username: &str) -> Result<pb::Server
         frame: Some(pb::server_frame::Frame::MutePrefs(pb::MutePrefs {
             muted_group_ids: set.muted_group_ids,
             muted_all: set.muted_all,
+            subscribed_channel_ids: crate::channels::subscriptions(conn, username)?,
         })),
     })
 }

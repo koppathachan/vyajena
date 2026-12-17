@@ -821,6 +821,31 @@ abstract class CoreService {
   /// Admin: closes the named group [chatId]; it becomes read-only.
   Future<void> closeGroup(int chatId);
 
+  // --- Channels (change `channels`) ---
+
+  /// Whether the server knows channels (it lists protocol version 5): the
+  /// Channels list is offered only then.
+  Future<bool> channelsAvailable();
+
+  /// The Channels list: every live channel by name, joined or not, plus
+  /// archived ones still joined (channels: Browse and read without joining).
+  Future<List<ChannelInfo>> channels();
+
+  /// Admin: creates the channel [name] (without `#`) and joins it; returns its
+  /// chat id.
+  Future<int> createChannel(String name);
+
+  /// Admin: archives the channel [chatId] for everyone: read-only, history
+  /// kept.
+  Future<void> archiveChannel(int chatId);
+
+  /// Joins the channel [chatId]: it shows in the chat list and notifies.
+  Future<void> joinChannel(int chatId);
+
+  /// Leaves the channel [chatId]: out of the chat list, no notifications;
+  /// still readable from the Channels list.
+  Future<void> leaveChannel(int chatId);
+
   /// Removes the closed DM [chatId] from this user's devices: the core tells the
   /// server, then deletes the chat and its messages (message-deletion: Remove a
   /// closed DM). Throws if it is not a closed DM or the server cannot be

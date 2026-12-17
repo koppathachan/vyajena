@@ -102,6 +102,8 @@ class ForwardPicker {
         ChatKindInfo_Lobby() => lobbyName,
         ChatKindInfo_Group(:final name, :final closed) =>
           closed ? null : (name ?? unnamedGroupName),
+        ChatKindInfo_Channel(:final name, :final archived) =>
+          archived ? null : '#${name ?? ''}',
         ChatKindInfo_Dm(:final peer, :final closed) =>
           closed ? null : names.short(peer),
       };

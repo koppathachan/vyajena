@@ -353,7 +353,9 @@ impl Blobs for BlobsService {
                     return Ok(Err(not_a_member()));
                 }
                 let authority = match row.kind {
-                    GroupKind::System | GroupKind::Named { .. } => DeleteAuthority::Group,
+                    GroupKind::System | GroupKind::Named { .. } | GroupKind::Channels => {
+                        DeleteAuthority::Group
+                    }
                     GroupKind::Dm { .. } => DeleteAuthority::Dm,
                 };
                 // A blob that is gone (expired, already deleted or unknown) has

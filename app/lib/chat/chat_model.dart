@@ -172,8 +172,13 @@ class ChatModel extends ChangeNotifier {
   /// [chatId] 0 is the lobby; a DM's model (change `dms`) names its [peer]
   /// and a named group's model (change `lobby-multi-group`) is made with
   /// [group]; both live as long as their screen.
-  ChatModel(this.core, {this.chatId = 0, this.peer, this.group = false})
-    : names = UserNames(core) {
+  ChatModel(
+    this.core, {
+    this.chatId = 0,
+    this.peer,
+    this.group = false,
+    this.channel = false,
+  }) : names = UserNames(core) {
     _subscription = core.events.listen(_onEvent);
     if (isMain) core.addBeforeStart(_prime);
   }
@@ -189,6 +194,18 @@ class ChatModel extends ChangeNotifier {
 
   /// Whether this is a named group's chat.
   bool get isGroup => group;
+
+  /// Whether this is a channel's chat (change `channels`).
+  final bool channel;
+
+  /// Whether this is a channel's chat (change `channels`).
+  bool get isChannel => channel;
+
+  bool _joined = false;
+
+  /// A channel's model: whether the user joined it (channels: Join and leave a
+  /// channel). Posting joins too.
+  bool get joined => _joined;
 
   /// Whether this chat is a game group (game-referee design D5): a named group
   /// carrying the game marker. The screen marks it as a game room. Loaded on
@@ -270,6 +287,8 @@ class ChatModel extends ChangeNotifier {
   /// the admin sets one), or a DM's peer (the screen shows the peer's name).
   String get title => isMain
       ? lobbyName
+      : isChannel
+      ? '#${_groupName ?? ''}'
       : isGroup
       ? (_groupName ?? unnamedGroupName)
       : '';
@@ -425,6 +444,20 @@ class ChatModel extends ChangeNotifier {
         _changed();
       } on Object {
         // Kept as it was.
+      }
+      return;
+    }
+    if (isChannel) {
+      try {
+        for (final c in await core.channels()) {
+          if (c.chatId != chatId) continue;
+          _groupName = c.name;
+          _closed = c.archived;
+          _joined = c.joined;
+          _changed();
+        }
+      } on Object {
+        // Kept as it was; the next ChatsChanged reads it again.
       }
       return;
     }

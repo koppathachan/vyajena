@@ -1192,6 +1192,18 @@ class FakeCoreService extends CoreService {
         muted: mutedChats.contains(0),
       ),
     for (final c in groupChats) _withMuteState(c),
+    // channels: Joined channels in the chat list.
+    for (final c in channelList)
+      if (c.joined)
+        ChatSummary(
+          chatId: c.chatId,
+          kind: ChatKindInfo.channel(name: c.name, archived: c.archived),
+          unread: c.unread,
+          countsInTotal: !c.archived,
+          unseenMentions: 0,
+          lastMessageAtMs: c.lastMessageAtMs,
+          muted: false,
+        ),
     // moderation: A blocked user is hidden — a DM with a blocked peer is hidden
     // from the chat list; it reappears on unblock.
     for (final c in dmChats)
@@ -1437,6 +1449,74 @@ class FakeCoreService extends CoreService {
 
   /// What [namedGroupsAvailable] returns.
   bool namedGroups = true;
+
+  /// What [channelsAvailable] returns.
+  bool channelsOn = true;
+
+  /// Every channel the core knows, as [channels] lists them (archived ones
+  /// still joined included).
+  List<ChannelInfo> channelList = [];
+
+  @override
+  Future<bool> channelsAvailable() async => channelsOn;
+
+  @override
+  Future<List<ChannelInfo>> channels() async => [
+    for (final c in channelList)
+      if (!c.archived || c.joined) c,
+  ];
+
+  void _updateChannel(int chatId, ChannelInfo Function(ChannelInfo) change) {
+    channelList = [
+      for (final c in channelList) c.chatId == chatId ? change(c) : c,
+    ];
+    emit(const CoreEvent.chatsChanged());
+  }
+
+  ChannelInfo _channelWith(ChannelInfo c, {bool? joined, bool? archived}) =>
+      ChannelInfo(
+        chatId: c.chatId,
+        name: c.name,
+        joined: joined ?? c.joined,
+        archived: archived ?? c.archived,
+        unread: (joined ?? c.joined) ? c.unread : 0,
+        lastMessageAtMs: c.lastMessageAtMs,
+      );
+
+  @override
+  Future<int> createChannel(String name) async {
+    _call('createChannel', name);
+    final chatId = -1 - channelList.length;
+    channelList.add(
+      ChannelInfo(
+        chatId: chatId,
+        name: name,
+        joined: true,
+        archived: false,
+        unread: 0,
+      ),
+    );
+    emit(const CoreEvent.chatsChanged());
+    return chatId;
+  }
+
+  @override
+  Future<void> archiveChannel(int chatId) async {
+    _call('archiveChannel', chatId);
+    _updateChannel(chatId, (c) => _channelWith(c, archived: true));
+  }
+
+  @override
+  Future<void> joinChannel(int chatId) async {
+    _call('joinChannel', chatId);
+    _updateChannel(chatId, (c) => _channelWith(c, joined: true));
+  }
+
+  @override
+  Future<void> leaveChannel(int chatId) async {
+    _call('leaveChannel', chatId);
+    _updateChannel(chatId, (c) => _channelWith(c, joined: false));
+  }
 
   /// The named groups [chats] lists after the lobby, as the core lists them.
   List<ChatSummary> groupChats = [];

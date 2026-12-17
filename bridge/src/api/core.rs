@@ -16,11 +16,11 @@ use tokio::sync::Mutex;
 use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
-    ChallengeResult, ChatMessage, ChatSummary, CoreEvent, GameBoardMax, GameNotificationRef,
-    GameOrientation, GameView, InviteInfo, MemberDevice, MentionSpan, NotificationSummaryView,
-    PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo,
-    PushPlatform, ReportView, SavedStickerView, StickerSource, UpdateAdvisory, UserRef,
-    VerifiedStatus,
+    ChallengeResult, ChannelInfo, ChatMessage, ChatSummary, CoreEvent, GameBoardMax,
+    GameNotificationRef, GameOrientation, GameView, InviteInfo, MemberDevice, MentionSpan,
+    NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView,
+    PresenceStatus, ProfileInfo, PushPlatform, ReportView, SavedStickerView, StickerSource,
+    UpdateAdvisory, UserRef, VerifiedStatus,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -1113,6 +1113,44 @@ impl Core {
     /// Admin: sets the name of the named group `chat_id` for every member.
     pub fn rename_group(&self, chat_id: i64, name: String) -> Result<i64, CoreError> {
         Ok(forward(self.client.rename_group(ChatId(chat_id), &name))?.0)
+    }
+
+    /// Whether the server knows channels: the app shows the Channels list only
+    /// then.
+    pub fn channels_available(&self) -> bool {
+        self.client.channels_available()
+    }
+
+    /// The Channels list: every live channel by name, joined or not, plus
+    /// archived ones still joined.
+    pub fn channels(&self) -> Result<Vec<ChannelInfo>, CoreError> {
+        Ok(forward(self.client.channels())?
+            .into_iter()
+            .map(map::channel)
+            .collect())
+    }
+
+    /// Admin: creates the channel `name` (without `#`) and joins it; its chat
+    /// id.
+    pub async fn create_channel(&self, name: String) -> Result<i64, CoreError> {
+        Ok(forward(self.client.create_channel(&name).await)?.0)
+    }
+
+    /// Admin: archives the channel `chat_id` for everyone: read-only, history
+    /// kept.
+    pub async fn archive_channel(&self, chat_id: i64) -> Result<(), CoreError> {
+        forward(self.client.archive_channel(ChatId(chat_id)).await)
+    }
+
+    /// Joins the channel `chat_id`: it shows in the chat list and notifies.
+    pub async fn join_channel(&self, chat_id: i64) -> Result<(), CoreError> {
+        forward(self.client.join_channel(ChatId(chat_id)).await)
+    }
+
+    /// Leaves the channel `chat_id`: out of the chat list, no notifications;
+    /// still readable from the Channels list.
+    pub async fn leave_channel(&self, chat_id: i64) -> Result<(), CoreError> {
+        forward(self.client.leave_channel(ChatId(chat_id)).await)
     }
 
     /// Admin: closes the named group `chat_id`; it becomes read-only.

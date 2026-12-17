@@ -153,6 +153,8 @@ pub(crate) struct Shared {
     /// Whether it lists protocol version 3, so knows named groups (change
     /// `lobby-multi-group`).
     pub(crate) server_knows_named_groups: std::sync::atomic::AtomicBool,
+    /// Whether the server speaks protocol version 5 (channels).
+    pub(crate) server_knows_channels: std::sync::atomic::AtomicBool,
     /// Whether it lists protocol version 4, so knows manual presence (change
     /// `manual-presence`): the core sends `SetPresence` only then.
     pub(crate) server_knows_presence: std::sync::atomic::AtomicBool,
@@ -358,10 +360,11 @@ fn automatic_changes(
     Ok(automatic)
 }
 
-/// The [`Store::flag`] set once this core uploaded KeyPackages that list the
-/// DM and named-group extensions (version 3; a version 2 core's "dm_key_packages"
-/// flag does not count, so it uploads a fresh set on its first version 3 run).
-pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "named_key_packages";
+/// The [`Store::flag`] set once this core uploaded KeyPackages that list every
+/// extension it supports, the channels extension included (version 5; an older
+/// core's "named_key_packages" flag does not count, so it uploads a fresh set on
+/// its first version 5 run).
+pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "channels_key_packages";
 
 /// The group with id `group_id` among the main group and the DMs, mutably;
 /// borrows only those two fields, so other engine fields stay usable.
@@ -886,6 +889,10 @@ impl Engine {
             protocol::wire_transport::server_knows_dms(&info.supported_protocol_versions),
             std::sync::atomic::Ordering::Relaxed,
         );
+        self.shared.server_knows_channels.store(
+            protocol::wire_transport::server_knows_channels(&info.supported_protocol_versions),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         // manual-presence: the server accepts `SetPresence` and sends
         // `PresenceUpdate` only from protocol version 4.
         self.shared.server_knows_presence.store(
@@ -1378,6 +1385,19 @@ impl Engine {
                     .set_mute_snapshot(&prefs.muted_group_ids, prefs.muted_all)?
                 {
                     self.emit(Event::MutePrefsChanged);
+                }
+                // channels: Join and leave a channel. The subscription set
+                // rides along and is adopted wholesale too.
+                let subscribed: Vec<[u8; 16]> = prefs
+                    .subscribed_channel_ids
+                    .iter()
+                    .filter_map(|id| <[u8; 16]>::try_from(id.as_slice()).ok())
+                    .collect();
+                if self
+                    .store()
+                    .set_subscription_snapshot(&subscribed, self.now())?
+                {
+                    self.emit(Event::ChatsChanged);
                 }
                 Ok(())
             }
@@ -2016,7 +2036,7 @@ impl Engine {
             // admin) removed this device from a named group; not the server's
             // inactivity Remove and not the user unlinking its own device.
             let own_device = self.account.device_id;
-            if mls_group::kind_of(group.extensions()).is_named_like()
+            if mls_group::kind_named_like(mls_group::kind_of(group.extensions()))
                 && review
                     .removed
                     .iter()
@@ -2051,7 +2071,7 @@ impl Engine {
             .get(&envelope.group_id)
             .map(|g| mls_group::kind_of(g.extensions()));
         let is_dm = side == Some(protocol::group_membership::GroupKind::Dm);
-        let is_named = side.is_some_and(|k| k.is_named_like());
+        let is_named = side.is_some_and(mls_group::kind_named_like);
         let Some(group) = group_in(&mut self.group, &mut self.dms, &envelope.group_id) else {
             return self.ack(&envelope.group_id, seq).await;
         };
@@ -2194,7 +2214,7 @@ impl Engine {
         // admin.
         let group_kind = mls_group::kind_of(staged.group_context().extensions());
         let is_dm = group_kind == protocol::group_membership::GroupKind::Dm;
-        let is_named = group_kind.is_named_like();
+        let is_named = mls_group::kind_named_like(group_kind);
         let dm_peer: Option<UserId>;
         let needed = verify::users_in_welcome(staged.members());
         let mut pinned = self.resolve_users(needed.into_keys()).await?;
@@ -2393,7 +2413,10 @@ impl Engine {
                 .map_err(|e| MlsError::new("joining a named group from a Welcome", e))?;
             // A game group is a named group carrying the game marker 0xF0A4
             // (game-referee D5); record the game flag so the referee recognises it.
-            if mls_group::is_game(group.extensions()) {
+            // The channels group carries 0xF0A5 (channels: The channels group).
+            if mls_group::is_channels(group.extensions()) {
+                store.set_channels_group_joined(group.group_id().as_slice(), now, seq)?;
+            } else if mls_group::is_game(group.extensions()) {
                 store.set_game_joined(group.group_id().as_slice(), now, seq)?;
             } else {
                 store.set_named_joined(group.group_id().as_slice(), now, seq)?;
@@ -2412,12 +2435,19 @@ impl Engine {
             epoch = group.epoch().as_u64(),
             "joined a named group"
         );
+        let is_channels = mls_group::is_channels(group.extensions());
         self.dms.insert(group.group_id().as_slice().to_vec(), group);
         if self.rejoined(&envelope.group_id) {
             self.emit(Event::Rejoined);
         }
         for (user, _) in repinned {
             self.identity_key_changed(user);
+        }
+        if is_channels {
+            // channels: Everyone is in the channels group. Joining it is no
+            // event for the user and it has no history to ask for.
+            self.emit(Event::ChatsChanged);
+            return self.ack(&envelope.group_id, seq).await;
         }
         // local-notifications: Admin-event notifications. "Added to a new named
         // group"; the group's name arrives later in its settings.
@@ -2444,6 +2474,9 @@ impl Engine {
         }
         if let Err(error) = self.resend_named_name(group_id) {
             tracing::error!(%error, "cannot queue the re-send of a group's name");
+        }
+        if let Err(error) = self.resend_channel_directory(group_id) {
+            tracing::error!(%error, "cannot queue the re-send of the channel directory");
         }
     }
 

@@ -55,10 +55,10 @@ pub mod verified_identity;
 pub use client::{Client, ClientConfig, ClientError, DATABASE_FILE, PaperInvite, ServerAdvisory};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use events::{
-    AudioBody, Chat, ChatId, ChatKind, ConnectionState, DeviceId, Event, EventStream, ImageBody,
-    InviteInfo, MediaState, Member, Mention, MentionTarget, Message, MessageBody, MessageId,
-    MutePrefs, MuteTarget, Presence, Profile, PushPlatform, PushToken, ReaddOutcome, Reply,
-    ReplyOriginalKind, ReportTarget, SendStatus, UserId, VideoBody,
+    AudioBody, Channel, Chat, ChatId, ChatKind, ConnectionState, DeviceId, Event, EventStream,
+    ImageBody, InviteInfo, MediaState, Member, Mention, MentionTarget, Message, MessageBody,
+    MessageId, MutePrefs, MuteTarget, Presence, Profile, PushPlatform, PushToken, ReaddOutcome,
+    Reply, ReplyOriginalKind, ReportTarget, SendStatus, UserId, VideoBody,
 };
 pub use moderation::{Report, ReportKind};
 pub use notification::{
