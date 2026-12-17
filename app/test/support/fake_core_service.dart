@@ -1110,6 +1110,14 @@ class FakeCoreService extends CoreService {
   @override
   Future<void> setPetNotifications(bool on) async => petNudgesOn = on;
 
+  bool petSharingOn = false;
+
+  @override
+  Future<bool> petSharing() async => petSharingOn;
+
+  @override
+  Future<void> setPetSharing(bool on) async => petSharingOn = on;
+
   @override
   Future<DateTime?> petHungryAt() async => petHungry;
 

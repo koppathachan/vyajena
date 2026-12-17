@@ -21,7 +21,7 @@ fn band_of(viewer: &Device, name: &str) -> Option<PetBand> {
         .profile(&user(name))
         .ok()?
         .pet
-        .map(|MemberPet { band, .. }| band)
+        .and_then(|MemberPet { band, .. }| band)
 }
 
 // spec: activity-pet/live-state-maps-to-a-coarse-broadcast-state
@@ -52,6 +52,7 @@ fn live_animations_collapse_to_five_bands_and_critical_is_weak() {
 fn the_profile_body_carries_only_a_band_and_an_old_profile_carries_none() {
     let row = ProfileRow {
         pet_coarse: Some(PetBand::Weak),
+        pet_share: Some(true),
         ..ProfileRow::default()
     };
     let bytes = messaging::encode_profile(&row, crate::support::start_time()).check("encode");
@@ -83,6 +84,7 @@ fn a_profile_without_a_band_keeps_the_stored_one_and_a_newer_pet_drops_it() {
     let hungry = ProfileRow {
         pet: pet(100),
         pet_coarse: Some(PetBand::Hungry),
+        pet_share: Some(true),
         ..ProfileRow::default()
     };
     store.set_profile("alice@s", &hungry, now).check("set");
@@ -119,13 +121,14 @@ async fn alices_band_reaches_bob_only_when_it_changes_and_at_most_hourly() {
         .client
         .pick_pet(PetSpecies::Canary, "Tweety")
         .check("pick");
+    alice.client.set_pet_sharing(true).check("share");
     admin
         .wait_until("Alice's healthy canary on Bob's device", |c| {
             matches!(
                 c.profile(&user("alice")).map(|p| p.pet),
                 Ok(Some(MemberPet {
                     species: PetSpecies::Canary,
-                    band: PetBand::Healthy,
+                    band: Some(PetBand::Healthy),
                     ..
                 }))
             )
@@ -143,7 +146,8 @@ async fn alices_band_reaches_bob_only_when_it_changes_and_at_most_hourly() {
     admin
         .wait_until("Hungry on Bob's device", |c| {
             matches!(
-                c.profile(&user("alice")).map(|p| p.pet.map(|p| p.band)),
+                c.profile(&user("alice"))
+                    .map(|p| p.pet.and_then(|p| p.band)),
                 Ok(Some(PetBand::Hungry))
             )
         })
@@ -175,7 +179,7 @@ async fn alices_band_reaches_bob_only_when_it_changes_and_at_most_hourly() {
 }
 
 fn band_of_client(client: &client::Client, name: &str) -> Option<PetBand> {
-    client.profile(&user(name)).ok()?.pet.map(|p| p.band)
+    client.profile(&user(name)).ok()?.pet.and_then(|p| p.band)
 }
 
 // spec: activity-pet/activity-drives-the-pet-s-state
@@ -225,4 +229,88 @@ async fn alices_tablet_is_fed_by_her_phones_messages_and_both_agree() {
         other => panic!("{other:?}"),
     };
     assert_eq!(band(&tablet), band(&phone));
+}
+
+// spec: message-content/pet-sharing-is-opt-in
+// spec: app-ui/pet-sharing-is-opt-in
+#[tokio::test(flavor = "multi_thread")]
+async fn alices_mood_stays_hidden_until_she_shares_and_hides_again_when_she_stops() {
+    let server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let alice = device::member_of_group(&admin, "alice").await;
+    assert!(
+        !alice.client.pet_sharing().check("sharing"),
+        "off by default"
+    );
+
+    alice
+        .client
+        .pick_pet(PetSpecies::Canary, "Tweety")
+        .check("pick");
+    admin
+        .wait_until("Alice's canary on Bob's device, mood hidden", |c| {
+            matches!(
+                c.profile(&user("alice")).map(|p| p.pet),
+                Ok(Some(MemberPet {
+                    species: PetSpecies::Canary,
+                    band: None,
+                    ..
+                }))
+            )
+        })
+        .await;
+    alice.client.pet_state(true).check("state");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(band_of(&admin, "alice"), None, "no band is sent while off");
+
+    alice.client.set_pet_sharing(true).check("share on");
+    assert!(alice.client.pet_sharing().check("sharing"));
+    admin
+        .wait_until("the band on Bob's device", |c| {
+            band_of_client(c, "alice") == Some(PetBand::Healthy)
+        })
+        .await;
+
+    alice.client.set_pet_sharing(false).check("share off");
+    admin
+        .wait_until("the band gone from Bob's device", |c| {
+            matches!(
+                c.profile(&user("alice")).map(|p| p.pet),
+                Ok(Some(MemberPet {
+                    name: _,
+                    band: None,
+                    ..
+                }))
+            )
+        })
+        .await;
+}
+
+// spec: message-content/pet-sharing-is-opt-in
+#[test]
+fn a_profile_from_an_older_client_shows_no_band_and_a_dead_pet_hides_when_off() {
+    let dir = crate::support::temp_dir();
+    let store = crate::support::open_store(dir.path(), &client::keystore::MemoryKeyStore::new());
+    let now = crate::support::start_time();
+    let old = ProfileRow {
+        pet: Some(client::pet::PetIdentity::born(
+            PetSpecies::Canary,
+            "Tweety".to_owned(),
+            100,
+        )),
+        pet_coarse: Some(PetBand::Weak),
+        ..ProfileRow::default()
+    };
+    store.set_profile("alice@s", &old, now).check("set");
+    let stored = store.profile("alice@s").check("get").check("some");
+    assert_eq!(stored.pet_coarse, None, "no share flag, no stored band");
+    assert_eq!(stored.pet_share, None);
+
+    let withdrawn = ProfileRow {
+        pet_share: Some(false),
+        ..old
+    };
+    store.set_profile("alice@s", &withdrawn, now).check("set");
+    let stored = store.profile("alice@s").check("get").check("some");
+    assert_eq!(stored.pet_share, Some(false));
 }

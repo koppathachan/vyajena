@@ -39,6 +39,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0028_game_start_quiet.sql"),
     include_str!("migrations/0029_channels.sql"),
     include_str!("migrations/0030_pet_coarse.sql"),
+    include_str!("migrations/0031_pet_share.sql"),
 ];
 
 /// The migration that adds `messages.quiet`, after which existing rows are
@@ -52,6 +53,9 @@ const START_QUIET_MIGRATION: usize = 28;
 /// The migration that adds the coarse pet state columns (change
 /// `activity-pet-visible-to-others`).
 const PET_COARSE_MIGRATION: usize = 30;
+
+/// The migration that adds `profiles.pet_share`.
+const PET_SHARE_MIGRATION: usize = 31;
 
 /// The schema version this library writes.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -78,6 +82,11 @@ pub(super) fn apply(conn: &mut Connection) -> Result<(), StoreError> {
         } else if version == PET_COARSE_MIGRATION {
             // Same re-apply guard as above.
             if !has_column(&tx, "profiles", "pet_coarse")? {
+                tx.execute_batch(sql)?;
+            }
+        } else if version == PET_SHARE_MIGRATION {
+            // Same re-apply guard as above.
+            if !has_column(&tx, "profiles", "pet_share")? {
                 tx.execute_batch(sql)?;
             }
         } else if version == START_QUIET_MIGRATION {

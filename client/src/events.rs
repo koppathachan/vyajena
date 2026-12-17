@@ -708,8 +708,9 @@ pub struct MemberPet {
     pub species: crate::pet::PetSpecies,
     /// The name.
     pub name: String,
-    /// The coarse band.
-    pub band: crate::pet::PetBand,
+    /// The coarse band; `None` when the member does not share their pet's mood
+    /// (change `pet-optin-sharing`).
+    pub band: Option<crate::pet::PetBand>,
 }
 
 /// A group member device, as the UI lists it.

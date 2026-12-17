@@ -2186,6 +2186,14 @@ pub struct Profile {
     /// `Profile` without it leaves the stored band alone.
     #[prost(enumeration = "PetCoarseState", optional, tag = "8")]
     pub pet_coarse_state: ::core::option::Option<i32>,
+    /// message-content: Pet sharing is opt-in (change `pet-optin-sharing`).
+    /// Whether the user lets other members see their pet's mood. Present on every
+    /// pet-carrying `Profile` the user's devices send; absent (an older client) or
+    /// false means others show the pet's species and name only, never the band,
+    /// the animation or the dead state. A `Profile` without it leaves the stored
+    /// choice alone.
+    #[prost(bool, optional, tag = "9")]
+    pub pet_share: ::core::option::Option<bool>,
 }
 /// device-history-sync: An online source device serves a bounded E2EE bundle
 /// (change `device-history-sync`). The plaintext a source device HPKE-seals to a

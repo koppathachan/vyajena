@@ -395,6 +395,12 @@ class RustCoreService extends CoreService {
   Future<void> setPetNotifications(bool on) => _c.setPetNotifications(on_: on);
 
   @override
+  Future<bool> petSharing() => _c.petSharing();
+
+  @override
+  Future<void> setPetSharing(bool on) => _c.setPetSharing(on_: on);
+
+  @override
   Future<DateTime?> petHungryAt() async {
     final ms = await _c.petHungryAtMs();
     return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms.toInt());

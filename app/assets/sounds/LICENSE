@@ -5,18 +5,13 @@ The repository is public. Every sound here is CC0 / public domain or original
 self-generated work. No attribution-required, share-alike or copyrighted audio.
 
 send.wav
-  PLACEHOLDER (self-generated, CC0). A short 8-bit square-wave blip produced by a
-  pure-Python stdlib synth (see the arcade-sounds change notes), then pitched
-  down 7 semitones and lowered 8 dB (design D8). To be replaced
-  before release by the chosen send sound: freesound.org id 862348 "Arcade
-  Gameboy 4_Dungeon Gamer" by CAT-FOX_ALEX, released under CC0
-  (https://creativecommons.org/publicdomain/zero/1.0/). That file is CC0 and
-  needs no attribution; this line records its origin only.
+  Self-generated, CC0. A short rising triangle-wave blip (1.0 to 1.5 kHz, 90 ms,
+  about -18 dBFS), produced by a pure-Python stdlib synth.
 
 recv.wav
-  Self-generated, CC0. "recv_pingping": two short square-wave blips at ~135 Hz
-  (C#3) — the measured fundamental of the send sound — produced by the same
-  Python synth so send and receive share a register. To be regenerated from the
-  final send sound's own waveform so the timbres match exactly.
+  Self-generated, CC0. A two-note descending triangle-wave chime (880 Hz then
+  660 Hz, about 300 ms, about -12 dBFS), same synth. Also shipped as
+  android/.../res/raw/arcade_recv.wav and ios arcade_recv.caf (afconvert, IMA4).
+  Pitched where a phone speaker reproduces it, and unlike the send blip.
 
 CC0 full text: https://creativecommons.org/publicdomain/zero/1.0/legalcode

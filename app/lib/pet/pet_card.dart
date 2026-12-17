@@ -129,6 +129,17 @@ class _PetCardState extends State<PetCard> {
         value: model.nudgesOn,
         onChanged: (on) => model.setNudges(on),
       ),
+      SwitchListTile(
+        key: const Key('pet-sharing'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Show my pet to others'),
+        subtitle: const Text(
+          'Members see how your pet is doing, so they know when you are slow '
+          'to reply. Off: they see only its species and name.',
+        ),
+        value: model.sharingOn,
+        onChanged: (on) => model.setSharing(on),
+      ),
     ]);
     return Card(
       key: const Key('pet-card'),

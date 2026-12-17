@@ -24,6 +24,10 @@ pub struct ProfileRow {
     /// `activity-pet-visible-to-others`). A newer pet drops the old one's band;
     /// otherwise an incoming profile without one leaves it alone.
     pub pet_coarse: Option<PetBand>,
+    /// Whether the user lets others see their pet's mood (change
+    /// `pet-optin-sharing`). `None` is not known, which shows as not shared; an
+    /// incoming profile without it leaves the stored choice alone.
+    pub pet_share: Option<bool>,
 }
 
 impl ProfileRow {
@@ -49,11 +53,15 @@ impl Store {
         let pet = PetIdentity::merge(stored_pet.clone(), profile.pet.clone());
         let same_pet =
             pet.as_ref().map(|p| p.born_at_ms) == stored_pet.as_ref().map(|p| p.born_at_ms);
+        let share = profile
+            .pet_share
+            .or_else(|| stored.as_ref().and_then(|p| p.pet_share));
         let coarse = if same_pet {
             profile.pet_coarse.or(stored.and_then(|p| p.pet_coarse))
         } else {
             profile.pet_coarse
         }
+        .filter(|_| share == Some(true))
         .map(PetBand::to_wire);
         let (species, name, born, died, cause) = match &pet {
             Some(p) => (
@@ -69,15 +77,16 @@ impl Store {
             conn.execute(
                 "INSERT INTO profiles (user_id, display_name, about, updated_at,
                                        pet_species, pet_name, pet_born_at, pet_died_at,
-                                       pet_death_cause, pet_coarse)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                                       pet_death_cause, pet_coarse, pet_share)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                  ON CONFLICT (user_id) DO UPDATE
                  SET display_name = excluded.display_name, about = excluded.about,
                      updated_at = excluded.updated_at,
                      pet_species = excluded.pet_species, pet_name = excluded.pet_name,
                      pet_born_at = excluded.pet_born_at, pet_died_at = excluded.pet_died_at,
                      pet_death_cause = excluded.pet_death_cause,
-                     pet_coarse = excluded.pet_coarse",
+                     pet_coarse = excluded.pet_coarse,
+                     pet_share = excluded.pet_share",
                 params![
                     user_id,
                     profile.display_name,
@@ -89,6 +98,7 @@ impl Store {
                     died,
                     cause,
                     coarse,
+                    share,
                 ],
             )
         })?;
@@ -134,7 +144,7 @@ impl Store {
         Ok(self.db.with(|conn| {
             conn.query_row(
                 "SELECT display_name, about, pet_species, pet_name, pet_born_at,
-                        pet_died_at, pet_death_cause, pet_coarse
+                        pet_died_at, pet_death_cause, pet_coarse, pet_share
                  FROM profiles WHERE user_id = ?1",
                 params![user_id],
                 |row| {
@@ -144,6 +154,7 @@ impl Store {
                     let died: Option<i64> = row.get(5)?;
                     let cause: Option<i32> = row.get(6)?;
                     let coarse: Option<i32> = row.get(7)?;
+                    let share: Option<bool> = row.get(8)?;
                     let pet = match (species.and_then(PetSpecies::from_wire), name, born) {
                         (Some(species), Some(name), Some(born)) => Some(PetIdentity {
                             species,
@@ -165,6 +176,7 @@ impl Store {
                         about: row.get(1)?,
                         pet,
                         pet_coarse: coarse.and_then(PetBand::from_wire),
+                        pet_share: share,
                     })
                 },
             )

@@ -30,19 +30,19 @@ import 'package:flutter_test/flutter_test.dart';
 }
 
 void main() {
-  test('the send sound is soft (peak <= -30 dBFS) and low (<= 450 Hz)', () {
-    final (samples, rate) = _pcm(
-      File('assets/sounds/send.wav').readAsBytesSync(),
-    );
-    final peak = samples.fold<int>(0, (m, s) => max(m, s.abs()));
-    final dbfs = 20 * log(peak / 32768) / ln10;
-    expect(dbfs, lessThanOrEqualTo(-30));
+  test(
+    'the send sound is soft (peak <= -15 dBFS), short and quieter than receive',
+    () {
+      final (samples, rate) = _pcm(
+        File('assets/sounds/send.wav').readAsBytesSync(),
+      );
+      int peakOf(Int16List s) => s.fold<int>(0, (m, v) => max(m, v.abs()));
+      final dbfs = 20 * log(peakOf(samples) / 32768) / ln10;
+      expect(dbfs, lessThanOrEqualTo(-15));
+      expect(samples.length / rate, lessThan(0.2));
 
-    var crossings = 0;
-    for (var i = 1; i < samples.length; i++) {
-      if ((samples[i - 1] < 0) != (samples[i] < 0)) crossings++;
-    }
-    final hz = crossings / 2 / (samples.length / rate);
-    expect(hz, lessThanOrEqualTo(450));
-  });
+      final (recv, _) = _pcm(File('assets/sounds/recv.wav').readAsBytesSync());
+      expect(peakOf(samples), lessThan(peakOf(recv)));
+    },
+  );
 }

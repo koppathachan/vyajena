@@ -3658,6 +3658,7 @@ impl Client {
             about: about.map(str::to_owned),
             pet: stored.pet,
             pet_coarse: stored.pet_coarse,
+            pet_share: stored.pet_share,
         };
         let content = crate::messaging::encode_profile(&profile, self.now()).map_err(too_long)?;
         self.send_content(&content)
@@ -3720,7 +3721,7 @@ impl Client {
         let Ok(Some(mut row)) = store.profile(own) else {
             return;
         };
-        if row.pet_coarse == Some(band) {
+        if row.pet_share != Some(true) || row.pet_coarse == Some(band) {
             return;
         }
         let min_resend = i64::try_from(PET_STATE_MIN_RESEND.as_millis()).unwrap_or(i64::MAX);
@@ -3815,6 +3816,40 @@ impl Client {
             .shared
             .store
             .set_pet_notifications(on, ms(self.now()))?)
+    }
+
+    /// Whether other members may see this user's pet's mood; off until the user
+    /// turns it on (app-ui: Pet sharing is opt-in).
+    pub fn pet_sharing(&self) -> Result<bool, ClientError> {
+        let own = self.own_user()?.to_string();
+        Ok(self
+            .shared
+            .store
+            .profile(&own)?
+            .and_then(|p| p.pet_share)
+            .unwrap_or(false))
+    }
+
+    /// Turns pet sharing on or off and tells every member at once (message-content:
+    /// Pet sharing is opt-in). Turning it on sends the current band without
+    /// waiting out `PET_STATE_MIN_RESEND`; turning it off withdraws it.
+    pub fn set_pet_sharing(&self, on: bool) -> Result<(), ClientError> {
+        let store = &self.shared.store;
+        let now = self.now();
+        let own = self.own_user()?.to_string();
+        let mut row = store.profile(&own)?.unwrap_or_default();
+        row.pet_share = Some(on);
+        if !on {
+            row.pet_coarse = None;
+        }
+        store.set_profile(&own, &row, now)?;
+        store.set_pet_coarse_sent_at(0)?;
+        store.set_pet_published(false, ms(now))?;
+        self.publish_pet_if_needed(&own);
+        if on {
+            let _ = self.pet_state(true)?;
+        }
+        Ok(())
     }
 
     /// When the pet will start reading hungry from inactivity, for the app to
@@ -4145,17 +4180,20 @@ impl Client {
         let row = store
             .snapshot_read(|| store.profile(&user.to_string()))?
             .unwrap_or_default();
-        let pet = row.pet.and_then(|pet| {
-            let band = if pet.is_alive() {
-                row.pet_coarse?
+        let shared = row.pet_share == Some(true);
+        let pet = row.pet.map(|pet| {
+            let band = if !shared {
+                None
+            } else if pet.is_alive() {
+                row.pet_coarse
             } else {
-                PetBand::Dead
+                Some(PetBand::Dead)
             };
-            Some(MemberPet {
+            MemberPet {
                 species: pet.species,
                 name: pet.name,
                 band,
-            })
+            }
         });
         Ok(Profile {
             display_name: row.display_name,
