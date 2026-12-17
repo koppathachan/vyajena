@@ -109,6 +109,21 @@ until the owner approves D13.
   (D10–D12) is built and fixture-tested independently of the JOIN frames by seeding the
   vouched identity and performing the Add with in-test MLS crypto.
 
+### Following a peer's TLS key rotation (added 2026-12-17)
+
+Decided by the owner: a link follows the peer's rotation with the same signed
+statement a device follows (change `tls-key-rotation`, its D9). The link config
+gains the peer's rotation authority; the followed pin and sequence are stored in
+the database and override the configured pin; `LinkHello` reports the authority
+each side holds for the other so the rotating server's readiness gate counts the
+link. Built after `tls-key-rotation`, reusing its `protocol/` statement check.
+
+### Parked until a second real server (2026-12-17)
+
+Decided by the owner: the substrate and its hardening stay merged and dormant.
+The remaining tasks (cross-server DM, the rotation-following above, two-server
+tests on the host) are built once a second real server exists to link to.
+
 ## Risks / Trade-offs
 
 - [Home-server offline stalls the group] → accepted (exploration OQ-F6); no failover,

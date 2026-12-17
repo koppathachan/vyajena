@@ -245,7 +245,8 @@ sequenceDiagram
 - The server restarts once; devices reconnect by themselves as after any
   deploy.
 - The review server has its own key folder and server id and rotates the same
-  way, separately.
+  way, separately. So does every instance from `server-instances`: each has its
+  own key folder, server id and rotation authority.
 
 ### D8. Rollout: update first, rotate later
 
@@ -261,6 +262,20 @@ only once every phone is on it.
 
 The first step must reach devices before the key is at risk: a device learns
 the authority over a connection secured by the current key (D5).
+
+### D9. Federation peers follow the same statement
+
+Decided (owner, 2026-12-17): a federated peer server follows a rotation the way
+a device does. Its FederationLink carries this server's rotation authority, it
+verifies the statement in the certificate with the same `protocol/` rule, and it
+stores the new pin and sequence for the link in its database. Each side reports
+in `LinkHello` the authority it holds for the other, so the readiness gate can
+count links as it counts devices. Rejected: peer operators editing their pin by
+hand (the link stays down until they do), and refusing rotation while any link
+exists. Federation is dormant and built after this change, so the requirement
+lives in `server-federation` ("A link follows the peer's TLS key rotation");
+this change keeps the statement check in `protocol/` free of anything
+client-only so the server can reuse it.
 
 ## Risks / Trade-offs
 

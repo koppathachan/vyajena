@@ -1,5 +1,10 @@
 # Tasks — server-federation
 
+**Parked (owner, 2026-12-17)** until a second real server exists to link to;
+see design.md "Parked until a second real server". Tasks 3.1, 3.2, 3.4, 3.5,
+4.1, 4.3 and 5.2 were built with #148 and #151 (server-federation-hardening),
+covered by the `// spec: server-federation/*` tests on main.
+
 Proto-first. Large, cross-cutting (`proto/`, `server/`, `client/`). Depends on
 `multi-server-instances`. End-to-end testing needs two servers (two co-located
 instances on the host). Best run as its own focused build session.
@@ -43,25 +48,26 @@ instances on the host). Best run as its own focused build session.
 > vs. forward-to-peer (D12); cross-server JOIN = relay the existing join RPCs over the link
 > (D13, DECIDED by the owner 2026-12-13; option B rejected). D10–D12 (already-shared-group
 > forwarding) are built fixture-seeded; the D13 JOIN link frames land alongside.
-- [ ] 3.1 Home-server role: order every commit + application message (incl. remote
+- [x] 3.1 Home-server role: order every commit + application message (incl. remote
   members' own), assign `server_seq`; owner of epoch/queue.
-- [ ] 3.2 Forwarder role: forward own users' traffic to the home server; queue + wake
+- [x] 3.2 Forwarder role: forward own users' traffic to the home server; queue + wake
   own users from forwarded ciphertext; a device only ever talks to its own server.
 - [ ] 3.3 Hosting rules: cross-server DM → initiator's server; shared group → creator's.
-- [ ] 3.4 Home-server-offline stall is accepted (no failover).
-- [ ] 3.5 Minimize the forwarder's server-side membership view (D9): forward only its own
+  Shared group → creator's is built; cross-server DM is still gated off (`dms::create`).
+- [x] 3.4 Home-server-offline stall is accepted (no failover).
+- [x] 3.5 Minimize the forwarder's server-side membership view (D9): forward only its own
   users' participation; never send the home-side roster to a forwarder.
 
 ## 4. Server/client — cross-server identity
-- [ ] 4.1 A server vouches only for its own users; reject foreign vouching.
+- [x] 4.1 A server vouches only for its own users; reject foreign vouching.
 - [x] 4.2 Client: accept `@peer` identities over the link, pin remote identity keys on
   first sight (TOFU), verify remote device certs against the pin.
-- [ ] 4.3 `server_id` global-uniqueness-by-convention; clash surfaced + link refused.
+- [x] 4.3 `server_id` global-uniqueness-by-convention; clash surfaced + link refused.
 
 ## 5. Interop
 - [x] 5.1 Link protocol-version negotiation (reuse `negotiate_protocol_version` +
   capability gates); refuse on no common version.
-- [ ] 5.2 Confirm ceilings are enforced identically (fixed `protocol/` constants).
+- [x] 5.2 Confirm ceilings are enforced identically (fixed `protocol/` constants).
 
 ## 6. Tests + validation
 - [ ] 6.1 Rust tests `// spec: server-federation/*` against two local servers
@@ -70,3 +76,14 @@ instances on the host). Best run as its own focused build session.
 - [ ] 6.2 `cargo test --workspace`, clippy, `buf lint`/`buf breaking`.
 - [ ] 6.3 End-to-end against two co-located instances on the host. *(box)*
 - [ ] 6.4 `openspec validate server-federation --strict` passes.
+
+## 7. Follow a peer's TLS key rotation (after `tls-key-rotation`)
+- [ ] 7.1 Proto: `LinkHello.rotation_authority_sha256` (the authority this side holds
+  for the peer); `buf lint`, `buf breaking`, `cargo run -p pbgen`.
+- [ ] 7.2 Config: optional `peer_rotation_authority` on `[[federation_link]]`.
+- [ ] 7.3 Migration: per-link followed pin + sequence; dial and accept sides verify a
+  rotated peer key with the `protocol::wire_transport` statement check and store it.
+- [ ] 7.4 Readiness gate: count a link whose peer has not reported this server's
+  authority as not ready; the override can name a peer `server_id`.
+- [ ] 7.5 Tests `// spec: server-federation/a-link-follows-the-peers-tls-key-rotation`:
+  follow with no operator action, old key replayed, link without authority, gate.
