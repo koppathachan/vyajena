@@ -254,6 +254,15 @@ pub(crate) fn submit(
     if !framing_matches(envelope, kind) {
         return Ok(reject(RejectionReason::Malformed));
     }
+    // channels: Channel posts carry the channel id.
+    if !crate::channels::tag_allowed(
+        group_kind.is_channels(),
+        kind == Kind::Application,
+        envelope.silent,
+        &envelope.channel_id,
+    ) {
+        return Ok(reject(RejectionReason::Malformed));
+    }
     // message-delivery: Strict epoch rule.
     if envelope.epoch != epoch {
         return Ok(Outcome::Rejected {
@@ -289,7 +298,9 @@ pub(crate) fn submit(
         && let Some(target) = &envelope.deletes
     {
         let authority = match group_kind {
-            GroupKind::System | GroupKind::Named { .. } => DeleteAuthority::Group,
+            GroupKind::System | GroupKind::Named { .. } | GroupKind::Channels => {
+                DeleteAuthority::Group
+            }
             GroupKind::Dm { .. } => DeleteAuthority::Dm,
         };
         let is_target_sender = target
@@ -369,6 +380,7 @@ pub(crate) fn submit(
             // push-silent-app-envelopes: the sender marks a profile/group-settings/
             // delete `APPLICATION` envelope silent so it alerts no offline device.
             silent: kind == Kind::Application && envelope.silent,
+            channel_id: (!envelope.channel_id.is_empty()).then_some(envelope.channel_id.as_slice()),
             accepted_at,
         },
     )?;
@@ -508,7 +520,25 @@ pub(crate) fn submit(
                             &added.device_id,
                             ctx.server_id,
                         )?);
+                        // channels: Everyone is in the channels group. A new lobby
+                        // member is next owed the channels group.
+                        notices.extend(crate::channels::notices_about(
+                            conn,
+                            &added.device_id,
+                            ctx.admin_username,
+                            ctx.server_id,
+                        )?);
                     }
+                }
+                // channels: a device that waited for a revoked leaf of its user
+                // to leave the channels group is announced once a commit removed
+                // leaves there.
+                if state.kind().is_channels() && !accepted.removed.is_empty() {
+                    notices.extend(crate::channels::notices(
+                        conn,
+                        ctx.admin_username,
+                        ctx.server_id,
+                    )?);
                 }
             }
         }
@@ -814,6 +844,7 @@ fn propose_remove(
             welcome: None,
             // A control envelope is never silent; the push gate excludes it by kind.
             silent: false,
+            channel_id: None,
             accepted_at: ctx.now,
         },
     )?;

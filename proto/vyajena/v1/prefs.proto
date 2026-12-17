@@ -16,6 +16,10 @@ service Prefs {
   // notification-prefs: Mute a conversation; Mute the whole app. Records the
   // caller's mute preference in their private server-side mute set.
   rpc SetMutePref(SetMutePrefRequest) returns (SetMutePrefResponse);
+
+  // channels: Join and leave a channel. Records or clears one channel in the
+  // caller's private subscription set (change `channels`).
+  rpc SetChannelSubscription(SetChannelSubscriptionRequest) returns (SetChannelSubscriptionResponse);
 }
 
 // What a `SetMutePref` call targets (notification-prefs: Mute a conversation,
@@ -44,3 +48,17 @@ message SetMutePrefRequest {
 }
 
 message SetMutePrefResponse {}
+
+// channels: Join and leave a channel. Idempotent. `subscribed = true` adds
+// `channel_id` to the caller's user's subscription set, `false` removes it. The
+// server stores the opaque id only, never a name. `PERMISSION_DENIED` unless the
+// caller's user has a device in the channels group; `INVALID_ARGUMENT` for an id
+// that is not 16 bytes; `RESOURCE_EXHAUSTED` past `protocol::channels::MAX_CHANNELS`
+// subscriptions.
+message SetChannelSubscriptionRequest {
+  // The channel's 16-byte id.
+  bytes channel_id = 1;
+  bool subscribed = 2;
+}
+
+message SetChannelSubscriptionResponse {}

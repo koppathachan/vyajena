@@ -9,7 +9,8 @@ use openmls::prelude::{ExtensionType, KeyPackageIn, ProtocolVersion};
 use openmls_rust_crypto::RustCrypto;
 use protocol::device_identity::DeviceId;
 use protocol::group_membership::{
-    ADMIN_EXTENSION_TYPE, DM_EXTENSION_TYPE, MAX_READD_REASON_BYTES, NAMED_EXTENSION_TYPE,
+    ADMIN_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, DM_EXTENSION_TYPE, MAX_READD_REASON_BYTES,
+    NAMED_EXTENSION_TYPE,
 };
 use protocol::invite_verified_identity::CHALLENGE_PROOF_LEN;
 use protocol::key_directory::KEY_PACKAGES_LOW_WATER_MARK;
@@ -90,6 +91,7 @@ fn check_key_package(
     Ok(Caps {
         dm: extensions.contains(&ExtensionType::Unknown(DM_EXTENSION_TYPE)),
         named: extensions.contains(&ExtensionType::Unknown(NAMED_EXTENSION_TYPE)),
+        channels: extensions.contains(&ExtensionType::Unknown(CHANNELS_EXTENSION_TYPE)),
     })
 }
 
@@ -98,6 +100,7 @@ fn check_key_package(
 struct Caps {
     dm: bool,
     named: bool,
+    channels: bool,
 }
 
 /// Which capability a fetch for a group needs (key-directory: KeyPackage fetch).
@@ -107,6 +110,7 @@ pub(crate) enum Needs {
     Nothing = 0,
     Dm = 1,
     Named = 2,
+    Channels = 3,
 }
 
 /// Checks every KeyPackage of an upload; one bad one fails it all. Returns
@@ -134,8 +138,8 @@ fn store_key_packages(
 ) -> Result<(), StoreError> {
     let mut insert = tx.prepare(
         "INSERT INTO key_packages (device_id, key_package, last_resort, uploaded_at, dm_capable,
-                                   named_group_capable)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                                   named_group_capable, channels_capable)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     )?;
     for (key_package, caps) in one_time.iter().zip(&flags.0) {
         insert.execute(params![
@@ -144,7 +148,8 @@ fn store_key_packages(
             false,
             unix_millis(now),
             caps.dm,
-            caps.named
+            caps.named,
+            caps.channels
         ])?;
     }
     // The new last-resort KeyPackage replaces the old one.
@@ -158,7 +163,8 @@ fn store_key_packages(
         true,
         unix_millis(now),
         flags.1.dm,
-        flags.1.named
+        flags.1.named,
+        flags.1.channels
     ])?;
     Ok(())
 }
@@ -232,7 +238,8 @@ fn take_key_package(
         .query_row(
             "DELETE FROM key_packages WHERE id = (
                  SELECT id FROM key_packages WHERE device_id = ?1 AND last_resort = 0
-                   AND (?2 = 0 OR (?2 = 1 AND dm_capable = 1) OR (?2 = 2 AND named_group_capable = 1))
+                   AND (?2 = 0 OR (?2 = 1 AND dm_capable = 1) OR (?2 = 2 AND named_group_capable = 1)
+                        OR (?2 = 3 AND channels_capable = 1))
                  ORDER BY id LIMIT 1)
              RETURNING key_package",
             params![device_id.as_slice(), needs as i64],
@@ -245,7 +252,8 @@ fn take_key_package(
     Ok(tx
         .query_row(
             "SELECT key_package FROM key_packages WHERE device_id = ?1 AND last_resort = 1
-               AND (?2 = 0 OR (?2 = 1 AND dm_capable = 1) OR (?2 = 2 AND named_group_capable = 1))",
+               AND (?2 = 0 OR (?2 = 1 AND dm_capable = 1) OR (?2 = 2 AND named_group_capable = 1)
+                    OR (?2 = 3 AND channels_capable = 1))",
             params![device_id.as_slice(), needs as i64],
             |row| row.get(0),
         )
@@ -297,7 +305,14 @@ impl Keys for KeysService {
                 )?;
                 // group-membership: Automatic add of new users;
                 // direct-messages: DM members kept complete.
-                let announce = joins::after_upload(&tx, &caller.device_id, &admin, &server_id)?;
+                let mut announce = joins::after_upload(&tx, &caller.device_id, &admin, &server_id)?;
+                // channels: Everyone is in the channels group.
+                announce.extend(crate::channels::notices_about(
+                    &tx,
+                    &caller.device_id,
+                    &admin,
+                    &server_id,
+                )?);
                 tx.commit()?;
                 Ok(Ok(announce))
             })
@@ -581,6 +596,25 @@ impl Keys for KeysService {
                             if !member || (users.0 != user.username && users.1 != user.username) {
                                 return Ok(Err(Status::permission_denied(
                                     "only a member of this DM fetches for its two users",
+                                )));
+                            }
+                        }
+                        // channels: Channels reach only version 5 apps.
+                        Some(group::GroupRow {
+                            group_id,
+                            kind: group::GroupKind::Channels,
+                            ..
+                        }) => {
+                            needs = Needs::Channels;
+                            let member: bool = tx.query_row(
+                                "SELECT EXISTS (SELECT 1 FROM mls_members
+                                                WHERE group_id = ?1 AND device_id = ?2)",
+                                params![group_id, fetcher.as_slice()],
+                                |row| row.get(0),
+                            )?;
+                            if !member {
+                                return Ok(Err(Status::permission_denied(
+                                    "only a member of the channels group fetches for it",
                                 )));
                             }
                         }

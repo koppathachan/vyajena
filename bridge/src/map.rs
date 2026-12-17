@@ -10,13 +10,13 @@ use client::{
 
 use crate::api::error::{CoreError, CoreErrorKind};
 use crate::api::types::{
-    AdminEventNotification, AdminEventType, AudioView, ChallengeResult, ChatBody, ChatKindInfo,
-    ChatMessage, ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent, GameBoxView,
-    GameEdgeView, GameLastMoveView, GameNotification, GameOrientation, GameOutcomeView,
-    GameOverOutcomeView, GameScoreView, GameView, ImageView, InviteInfo, MediaStatus, MemberDevice,
-    MentionSpan, MentionTarget, NotificationConversationKind, NotificationSummaryView, PaperInvite,
-    PresenceStatus, ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo, ReportView, SendState,
-    UserRef, VerifiedStatus, VideoView,
+    AdminEventNotification, AdminEventType, AudioView, ChallengeResult, ChannelInfo, ChatBody,
+    ChatKindInfo, ChatMessage, ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent,
+    GameBoxView, GameEdgeView, GameLastMoveView, GameNotification, GameOrientation,
+    GameOutcomeView, GameOverOutcomeView, GameScoreView, GameView, ImageView, InviteInfo,
+    MediaStatus, MemberDevice, MentionSpan, MentionTarget, NotificationConversationKind,
+    NotificationSummaryView, PaperInvite, PresenceStatus, ReaddAnswer, ReplyKind, ReplyQuote,
+    ReportKindInfo, ReportView, SendState, UserRef, VerifiedStatus, VideoView,
 };
 
 pub(crate) fn user(user: &UserId) -> UserRef {
@@ -309,6 +309,17 @@ pub(crate) fn message(message: Message) -> ChatMessage {
     }
 }
 
+pub(crate) fn channel(channel: client::Channel) -> ChannelInfo {
+    ChannelInfo {
+        chat_id: channel.id.0,
+        name: channel.name,
+        joined: channel.joined,
+        archived: channel.archived,
+        unread: channel.unread,
+        last_message_at_ms: channel.last_message_at.map(millis),
+    }
+}
+
 pub(crate) fn chat(chat: client::Chat) -> ChatSummary {
     let counts_in_total = chat.counts_in_total();
     ChatSummary {
@@ -316,6 +327,9 @@ pub(crate) fn chat(chat: client::Chat) -> ChatSummary {
         kind: match chat.kind {
             client::ChatKind::Lobby => ChatKindInfo::Lobby,
             client::ChatKind::Group { name, closed } => ChatKindInfo::Group { name, closed },
+            client::ChatKind::Channel { name, archived } => {
+                ChatKindInfo::Channel { name, archived }
+            }
             client::ChatKind::Dm {
                 peer,
                 waiting,
@@ -594,6 +608,10 @@ pub(crate) fn error(error: ClientError) -> CoreError {
         ClientError::ChatClosed => K::ChatClosed,
         ClientError::DmsUnavailable => K::DmsUnavailable,
         ClientError::GroupsUnavailable => K::GroupsUnavailable,
+        ClientError::ChannelsUnavailable => K::ChannelsUnavailable,
+        ClientError::InvalidChannelName => K::InvalidChannelName,
+        ClientError::ChannelExists => K::ChannelExists,
+        ClientError::TooManyChannels => K::TooManyChannels,
         ClientError::MediaExpired => K::MediaExpired,
         ClientError::MediaNotOnDevice => K::MediaNotOnDevice,
         ClientError::StickerLibraryFull => K::StickerLibraryFull,

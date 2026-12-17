@@ -10,9 +10,9 @@ use openmls::prelude::{
 };
 use openmls_traits::signatures::Signer;
 use protocol::group_membership::{
-    ADMIN_EXTENSION_TYPE, DM_EXTENSION_TYPE, GAME_EXTENSION_TYPE, GroupKind, NAMED_EXTENSION_TYPE,
-    admin_extension_data, dm_extension_data, game_extension_data, named_extension_data,
-    parse_dm_extension,
+    ADMIN_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, DM_EXTENSION_TYPE, GAME_EXTENSION_TYPE,
+    GroupKind, NAMED_EXTENSION_TYPE, admin_extension_data, channels_extension_data,
+    dm_extension_data, game_extension_data, named_extension_data, parse_dm_extension,
 };
 
 use super::MlsProvider;
@@ -44,7 +44,8 @@ impl MlsError {
 /// added), the DM extension `0xF0A2` (direct-messages: Old apps never join a
 /// DM), the named-group extension `0xF0A3` (multi-group: Named groups reach only
 /// v3 apps), the game extension `0xF0A4` (game-referee: a game group is a named
-/// group that also carries this marker) and `LastResort` (which the last-resort
+/// group that also carries this marker), the channels extension `0xF0A5`
+/// (channels: Channels reach only version 5 apps) and `LastResort` (which the last-resort
 /// KeyPackage carries).
 pub fn capabilities() -> Capabilities {
     Capabilities::new(
@@ -55,6 +56,7 @@ pub fn capabilities() -> Capabilities {
             ExtensionType::Unknown(DM_EXTENSION_TYPE),
             ExtensionType::Unknown(NAMED_EXTENSION_TYPE),
             ExtensionType::Unknown(GAME_EXTENSION_TYPE),
+            ExtensionType::Unknown(CHANNELS_EXTENSION_TYPE),
             ExtensionType::LastResort,
         ]),
         None,
@@ -229,12 +231,50 @@ pub fn create_game(
         .map_err(|e| MlsError::new("creating a game group", e))
 }
 
+/// Creates the channels group at epoch 0 with this device (the admin's) as its
+/// only member (channels: The channels group): the server as the only external
+/// sender, the `0xF0A1` extension naming `admin_user_id` and the `0xF0A5`
+/// marker, handshakes as `PublicMessage`.
+pub fn create_channels(
+    provider: &MlsProvider,
+    signer: &impl Signer,
+    credential: CredentialWithKey,
+    group_id: GroupId,
+    server: ExternalSender,
+    admin_user_id: &str,
+) -> Result<MlsGroup, MlsError> {
+    let extensions = Extensions::from_vec(vec![
+        Extension::ExternalSenders(vec![server]),
+        Extension::Unknown(
+            ADMIN_EXTENSION_TYPE,
+            UnknownExtension(admin_extension_data(admin_user_id)),
+        ),
+        Extension::Unknown(
+            CHANNELS_EXTENSION_TYPE,
+            UnknownExtension(channels_extension_data()),
+        ),
+    ])
+    .map_err(|e| MlsError::new("channels group context extensions", e))?;
+    MlsGroup::builder()
+        .with_group_id(group_id)
+        .ciphersuite(CIPHERSUITE)
+        .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
+        .use_ratchet_tree_extension(true)
+        .max_past_epochs(MAX_PAST_EPOCHS)
+        .with_capabilities(capabilities())
+        .with_group_context_extensions(extensions)
+        .build(provider, signer, credential)
+        .map_err(|e| MlsError::new("creating the channels group", e))
+}
+
 /// The kind a group context says (multi-group: the 3-way classifier,
-/// game-referee: the game marker): `0xF0A2` is a DM, else `0xF0A4` (beside
-/// `0xF0A3`) a game group, else `0xF0A3` a named group, else the system lobby.
+/// game-referee: the game marker, channels: the channels marker): `0xF0A2` is a
+/// DM, else `0xF0A5` the channels group, else `0xF0A4` (beside `0xF0A3`) a game
+/// group, else `0xF0A3` a named group, else the system lobby.
 pub fn kind_of(extensions: &Extensions<openmls::prelude::GroupContext>) -> GroupKind {
-    GroupKind::from_extensions(
+    GroupKind::from_extensions_with_channels(
         extensions.unknown(DM_EXTENSION_TYPE).is_some(),
+        extensions.unknown(CHANNELS_EXTENSION_TYPE).is_some(),
         extensions.unknown(GAME_EXTENSION_TYPE).is_some(),
         extensions.unknown(NAMED_EXTENSION_TYPE).is_some(),
     )
@@ -250,10 +290,21 @@ pub fn is_game(extensions: &Extensions<openmls::prelude::GroupContext>) -> bool 
     extensions.unknown(GAME_EXTENSION_TYPE).is_some()
 }
 
-/// Whether the group context marks a named-like group: a named group or a game
-/// group (game-referee), both governed by the named-group membership flow.
+/// Whether the group context marks a named-like group: a named group, a game
+/// group (game-referee) or the channels group (channels), all joined by
+/// Welcome from the admin and kept in the device's group list.
 pub fn is_named_like(extensions: &Extensions<openmls::prelude::GroupContext>) -> bool {
-    kind_of(extensions).is_named_like()
+    kind_named_like(kind_of(extensions))
+}
+
+/// Whether `kind` joins and lives like a named group on this device.
+pub fn kind_named_like(kind: GroupKind) -> bool {
+    kind.is_named_like() || kind == GroupKind::Channels
+}
+
+/// Whether the group context marks the channels group (channels).
+pub fn is_channels(extensions: &Extensions<openmls::prelude::GroupContext>) -> bool {
+    kind_of(extensions) == GroupKind::Channels
 }
 
 /// The two user ids a DM's `0xF0A2` extension names, sorted; `None` for the

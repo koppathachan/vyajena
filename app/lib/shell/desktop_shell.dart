@@ -14,6 +14,7 @@ import '../chat/chat_list_screen.dart';
 import '../chat/chat_model.dart';
 import '../chat/chat_screen.dart';
 import '../chat/dm_screen.dart';
+import '../chat/channel_screen.dart';
 import '../chat/group_screen.dart';
 import '../core/core_service.dart';
 import '../members/contacts_tab.dart';
@@ -94,6 +95,12 @@ class _DesktopShellState extends State<DesktopShell> {
         admin: widget.admin,
       ),
       ChatKindInfo_Group() => GroupScreen(
+        key: key,
+        core: widget.core,
+        chatId: open.chatId,
+        admin: widget.admin,
+      ),
+      ChatKindInfo_Channel() => ChannelScreen(
         key: key,
         core: widget.core,
         chatId: open.chatId,

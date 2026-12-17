@@ -35,7 +35,34 @@ message Content {
     // number, 10, so no two bodies collide (message-content: Inner content
     // format coordinates the oneof field numbers across pending changes).
     GameEvent game_event = 10;
+    // channels: The channel directory (change `channels`). Only honoured from
+    // an admin device, in the channels group.
+    ChannelDirectory channel_directory = 11;
   }
+  // channels: Channel posts carry the channel id. In the channels group, the
+  // 16-byte id of the channel a post is in; the receiver files the post by this
+  // id. Empty everywhere else.
+  bytes channel_id = 20;
+}
+
+// channels: The channel directory. The admin's full list of channels, sent
+// `silent` in the channels group after each create or archive and after devices
+// are added. Receivers merge it by id: names update, archiving is final, and an
+// entry a later directory leaves out is kept. At most
+// `protocol::channels::MAX_CHANNELS` entries.
+message ChannelDirectory {
+  repeated ChannelInfo channels = 1;
+}
+
+// channels: One channel in a `ChannelDirectory`.
+message ChannelInfo {
+  // The channel's random 16-byte id.
+  bytes channel_id = 1;
+  // The name without `#`: 1 to `protocol::channels::MAX_CHANNEL_NAME_CHARS`
+  // characters, lowercase letters, digits and `-`.
+  string name = 2;
+  // Archived channels are read-only and leave the Channels list.
+  bool archived = 3;
 }
 
 // message-deletion: Who may delete; Tombstone, not erasure. A superseding

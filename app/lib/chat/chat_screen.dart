@@ -27,6 +27,7 @@ import '../app/connection_indicator.dart';
 import '../app/theme.dart';
 import '../shell/avatars.dart';
 import '../core/core_service.dart';
+import 'channel_screen.dart';
 import 'chat_model.dart';
 import 'composer.dart';
 import 'forward_picker.dart';
@@ -881,7 +882,16 @@ class _ChatScreenState extends State<ChatScreen> {
             _mentionBadge(),
             // A DM shows no admin actions (app-ui: DM screen); a named
             // group has its own menu (app-ui: Named group screen).
-            if (_model.isGroup)
+            if (_model.isChannel)
+              ChannelMenu(
+                core: widget.core,
+                chatId: _model.chatId,
+                admin: widget.admin,
+                joined: _model.joined,
+                archived: _model.closed,
+                title: _model.title,
+              )
+            else if (_model.isGroup)
               GroupMenu(
                 core: widget.core,
                 chatId: _model.chatId,
@@ -1026,7 +1036,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 ],
               ),
             ),
-            if (_model.closed && _model.isGroup)
+            if (_model.closed && _model.isChannel)
+              const MaterialBanner(
+                key: Key('channel-archived'),
+                content: Text(channelArchivedText),
+                actions: [SizedBox.shrink()],
+              )
+            else if (_model.closed && _model.isGroup)
               const MaterialBanner(
                 key: Key('group-closed'),
                 content: Text(groupClosedText),
@@ -1083,6 +1099,31 @@ class _ChatScreenState extends State<ChatScreen> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
+              if (_model.isChannel && !_model.joined)
+                Padding(
+                  key: const Key('channel-not-joined'),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          channelNotJoinedText,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      TextButton(
+                        key: const Key('channel-join'),
+                        onPressed: () => setChannelJoined(
+                          context,
+                          widget.core,
+                          _model.chatId,
+                          true,
+                        ),
+                        child: const Text('Join'),
+                      ),
+                    ],
+                  ),
+                ),
               Composer(
                 core: widget.core,
                 send: _send,
@@ -1103,7 +1144,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 sendAudio: _sendAudio,
                 pickVideos: isDesktop ? null : _pickVideos,
                 sendVideo: _sendStagedVideo,
-                onStartGame: _startGame,
+                // channels: no games in a channel.
+                onStartGame: _model.isChannel ? null : _startGame,
                 onRecordingStarted: () => _playback?.stop(),
                 choices: _choices,
                 reply: _reply,

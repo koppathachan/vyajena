@@ -33,6 +33,7 @@ use crate::keystore::{KeyName, KeyStore, KeyStoreError, get_or_create};
 use crate::mls::{EncryptedStorage, MlsProvider, MlsStorageError, STORAGE_KEY_LEN};
 
 mod blocked;
+mod channels;
 mod content_state;
 mod device_state;
 mod dms;
@@ -48,6 +49,7 @@ mod presence;
 mod sticker_library;
 mod verified_identity;
 
+pub use channels::{ChannelRow, DirectoryEntry};
 pub use content_state::ProfileRow;
 pub use device_state::{AccountRow, GroupRow, OutgoingCommitRow};
 pub use dms::{DmRow, MAIN_CHAT};

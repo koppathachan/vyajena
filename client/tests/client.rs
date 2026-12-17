@@ -18,6 +18,8 @@ mod audio_pipeline;
 mod automatic_add;
 #[path = "client/blob_crypto.rs"]
 mod blob_crypto;
+#[path = "client/channels.rs"]
+mod channels;
 #[path = "client/client.rs"]
 mod client;
 #[path = "client/commit_checks.rs"]

@@ -29,9 +29,19 @@ impl ConversationKind {
     pub(crate) fn of(kind: &ChatKind) -> Self {
         match kind {
             ChatKind::Lobby => Self::Lobby,
-            ChatKind::Group { .. } => Self::NamedGroup,
+            ChatKind::Group { .. } | ChatKind::Channel { .. } => Self::NamedGroup,
             ChatKind::Dm { .. } => Self::Dm,
         }
+    }
+}
+
+/// The local name a notification may show: a named group's name or a
+/// channel's `#name`.
+pub(crate) fn chat_name(kind: &ChatKind) -> Option<String> {
+    match kind {
+        ChatKind::Group { name, .. } => name.clone(),
+        ChatKind::Channel { name, .. } => name.as_ref().map(|name| format!("#{name}")),
+        _ => None,
     }
 }
 
@@ -183,10 +193,7 @@ pub(crate) fn build(
         conversations.push(ConversationSummary {
             chat: chat.id,
             kind: ConversationKind::of(&chat.kind),
-            name: match &chat.kind {
-                ChatKind::Group { name, .. } => name.clone(),
-                _ => None,
-            },
+            name: chat_name(&chat.kind),
             unread: chat.unread,
         });
     }
@@ -202,10 +209,7 @@ pub(crate) fn build(
                     .map(|c| ConversationKind::of(&c.kind))
                     .unwrap_or(ConversationKind::NamedGroup),
                 chat,
-                name: match record.map(|c| &c.kind) {
-                    Some(ChatKind::Group { name, .. }) => name.clone(),
-                    _ => None,
-                },
+                name: record.and_then(|c| chat_name(&c.kind)),
             }
         })
         .collect();

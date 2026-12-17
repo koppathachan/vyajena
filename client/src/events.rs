@@ -300,6 +300,14 @@ pub enum ChatKind {
         /// The server closed it. History only.
         closed: bool,
     },
+    /// A channel the user joined (channels: Joined channels in the chat list).
+    /// Shown as `#name`.
+    Channel {
+        /// Its name without `#`; `None` until the admin's directory names it.
+        name: Option<String>,
+        /// The admin archived it. History only.
+        archived: bool,
+    },
     /// A DM with `peer` (direct-messages).
     Dm {
         /// The other user.
@@ -342,9 +350,30 @@ impl Chat {
         !self.muted
             && !matches!(
                 self.kind,
-                ChatKind::Group { closed: true, .. } | ChatKind::Dm { closed: true, .. }
+                ChatKind::Group { closed: true, .. }
+                    | ChatKind::Dm { closed: true, .. }
+                    | ChatKind::Channel { archived: true, .. }
             )
     }
+}
+
+/// One channel in the Channels list (channels: Browse and read without
+/// joining).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Channel {
+    /// Its chat; readable whether joined or not.
+    pub id: ChatId,
+    /// Its name without `#`.
+    pub name: String,
+    /// The user joined it.
+    pub joined: bool,
+    /// The admin archived it (shown only while joined).
+    pub archived: bool,
+    /// Unread messages; always 0 for a channel not joined (channels: Unjoined
+    /// channels never count).
+    pub unread: u32,
+    /// When its newest chat message was stored.
+    pub last_message_at: Option<SystemTime>,
 }
 
 /// The user's notification mute preferences, as the UI sees them

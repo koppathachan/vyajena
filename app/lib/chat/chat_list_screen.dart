@@ -27,6 +27,8 @@ import '../core/core_service.dart';
 import '../members/member.dart';
 import '../app/arcade/motion.dart';
 import '../app/arcade/sketch.dart';
+import 'channel_screen.dart';
+import 'channels_screen.dart';
 import 'chat_model.dart';
 import 'chat_preview.dart';
 import 'chat_screen.dart';
@@ -94,6 +96,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   /// Whether the server offers named groups: New group is offered only then.
   bool _groups = false;
+
+  /// Whether the server offers channels: the Channels list is offered only
+  /// then (change `channels`).
+  bool _channels = false;
 
   /// Whether whole-app mute is on (notification-prefs: Mute the whole app):
   /// shown as a banner, and it overrides the per-row mute markers.
@@ -186,6 +192,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       widget.core.dmsAvailable(),
       widget.core.namedGroupsAvailable(),
       widget.core.appMuted(),
+      widget.core.channelsAvailable(),
     ).wait;
     final peerNames = _names.load([
       for (final c in chats)
@@ -204,7 +211,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final fetchedPreviews = Future.wait([
       for (final c in toFetch) widget.core.historyIn(c.chatId, 1),
     ]);
-    final ((dms, groups, appMuted), _, fetched) = await (
+    final ((dms, groups, appMuted, channels), _, fetched) = await (
       flags,
       peerNames,
       fetchedPreviews,
@@ -242,6 +249,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         _previewAt = previewAt;
         _dms = dms;
         _groups = groups;
+        _channels = channels;
         _appMuted = appMuted;
       });
     }
@@ -267,6 +275,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
         );
       case ChatKindInfo_Group():
         await showGroup(context, widget.core, chat.chatId, admin: widget.admin);
+      case ChatKindInfo_Channel():
+        await showChannel(
+          context,
+          widget.core,
+          chat.chatId,
+          admin: widget.admin,
+        );
       case ChatKindInfo_Dm(:final peer):
         await showDm(context, widget.core, chat.chatId, peer);
     }
@@ -389,11 +404,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
     bool closed(ChatSummary c) => switch (c.kind) {
       ChatKindInfo_Lobby() => false,
       ChatKindInfo_Group(:final closed) => closed,
+      ChatKindInfo_Channel(:final archived) => archived,
       ChatKindInfo_Dm(:final closed) => closed,
     };
     int band(ChatSummary c) => switch (c.kind) {
       ChatKindInfo_Lobby() => 0,
-      ChatKindInfo_Group() => closed(c) ? 1 : 0,
+      ChatKindInfo_Group() || ChatKindInfo_Channel() => closed(c) ? 1 : 0,
       ChatKindInfo_Dm() => closed(c) ? 2 : 0,
     };
     final indexed = [for (var i = 0; i < chats.length; i++) (i, chats[i])];
@@ -552,6 +568,18 @@ class _ChatListScreenState extends State<ChatListScreen> {
           muted: closed,
         ),
       ),
+      ChatKindInfo_Channel(:final name, :final archived) => (
+        ValueKey('chat-${chat.chatId}'),
+        '#${name ?? ''}',
+        archived ? channelArchivedText : null,
+        archived,
+        GroupAvatar(
+          name: '#${name ?? ''}',
+          seed: 'channel-${chat.chatId}',
+          radius: compactAvatarRadius,
+          muted: archived,
+        ),
+      ),
       ChatKindInfo_Dm(:final peer, :final closed) => (
         ValueKey('chat-${chat.chatId}'),
         _names.short(peer),
@@ -612,7 +640,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
       ),
       trailing: _trailing(chat),
       onTap: () => _open(chat),
-      onLongPress: () => _muteSheet(chat),
+      onLongPress: () => chat.kind is ChatKindInfo_Channel
+          ? _leaveSheet(chat)
+          : _muteSheet(chat),
     );
     if (!(closed && chat.kind is ChatKindInfo_Dm)) return tile;
     // message-deletion: Remove a closed DM. The swipe never deletes by itself:
@@ -642,6 +672,29 @@ class _ChatListScreenState extends State<ChatListScreen> {
   /// notification-prefs: Mute a conversation. The chat-row long-press menu:
   /// mute or unmute this conversation (offered for the lobby, a DM and a named
   /// group alike).
+  /// channels: a channel has no mute of its own; its row offers Leave.
+  Future<void> _leaveSheet(ChatSummary chat) async {
+    final leave = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              key: ValueKey('chat-leave-${chat.chatId}'),
+              leading: const Icon(Icons.logout),
+              title: const Text('Leave channel'),
+              onTap: () => Navigator.of(sheet).pop(true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (leave != true || !mounted) return;
+    await setChannelJoined(context, widget.core, chat.chatId, false);
+    if (mounted) await _load();
+  }
+
   Future<void> _muteSheet(ChatSummary chat) async {
     final muted = chat.muted;
     final action = await showModalBottomSheet<bool>(
@@ -723,7 +776,27 @@ class _ChatListScreenState extends State<ChatListScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.chat,
     builder: (context, _) => Scaffold(
-      appBar: shellAppBar(widget.core, title: 'Chats'),
+      appBar: shellAppBar(
+        widget.core,
+        title: 'Chats',
+        actions: [
+          if (_channels)
+            IconButton(
+              key: const Key('open-channels'),
+              tooltip: 'Channels',
+              icon: const Icon(Icons.tag),
+              onPressed: () async {
+                await showChannels(
+                  context,
+                  widget.core,
+                  widget.chat,
+                  admin: widget.admin,
+                );
+                await _load();
+              },
+            ),
+        ],
+      ),
       floatingActionButton: (_dms || (widget.admin && _groups))
           ? ArcadeFloat(
               distance: 4,
