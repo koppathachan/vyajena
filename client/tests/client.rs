@@ -80,6 +80,8 @@ mod moderation;
 mod mute_notifications;
 #[path = "client/named_groups.rs"]
 mod named_groups;
+#[path = "client/operator_agnostic.rs"]
+mod operator_agnostic;
 #[path = "client/own_devices_sync.rs"]
 mod own_devices_sync;
 #[path = "client/pet_health.rs"]

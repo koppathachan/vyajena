@@ -80,3 +80,16 @@ does not matter (lookups are by key).
 - The preview cache must be invalidated on a delete. Covered by D2 (delete = a
   `Message` tombstone for the chat). A test asserts a `Message` re-queries only its
   own chat.
+
+## Amendment: `ProfileChanged` drops the preview cache (2026-12-17)
+
+The first spec had a `ProfileChanged` reload reuse every cached preview. The
+review fixes (ec12287, #139 FIX 1) made it clear the cache instead: a preview
+quotes its sender's name, so a reused preview kept a renamed user's old name. A
+profile change is rare, so the extra `historyIn` round is cheap. The spec now says
+so, with a scenario.
+
+## Archive status (2026-12-17)
+
+All tasks are done; 3.1's concurrency test is `app/test/app/names_parallel_test.dart`.
+No owner-only task outstanding.

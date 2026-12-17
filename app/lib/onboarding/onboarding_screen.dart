@@ -87,9 +87,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: arcadeEntrances([
-          Text('Join the group', style: text.titleLarge),
+          Text('Join with your invite', style: text.titleLarge),
           const SizedBox(height: 8),
-          const Text('Paste the invite the admin shared with you.'),
+          const Text(
+            'Paste the invite you were sent. It names the server you were '
+            'invited to.',
+          ),
           const SizedBox(height: 12),
           TextField(
             key: const Key('invite'),
@@ -152,7 +155,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: 16),
           TextButton.icon(
             key: const Key('type-invite'),
-            onPressed: () => Navigator.of(context).pushNamed(Routes.paperInvite),
+            onPressed: () =>
+                Navigator.of(context).pushNamed(Routes.paperInvite),
             icon: const Icon(Icons.keyboard_outlined),
             label: const Text("Can't paste? Type the invite instead"),
           ),

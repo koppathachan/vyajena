@@ -32,9 +32,15 @@ Future<void> configureVideoPlaybackSession() async {
 ```
 
 `VideoViewer.initState` calls it before `play()`. Scoped to iOS so Android,
-desktop and the test host are untouched. Not deactivated on dispose: leaving the
-category at playback is harmless (it is what a media app wants) and avoids racing
-with voice playback, which uses the same shared session.
+desktop and the test host are untouched. On dispose the viewer calls
+`releaseVideoPlaybackSession()`, which deactivates the session with
+`notifyOthersOnDeactivation`, so the user's other audio resumes once the video
+closes (iOS-only, best-effort, never throws).
+
+Amended after apply (review fixes, ec12287 / #139): this first said "not
+deactivated on dispose". Keeping the session active left other apps' audio
+paused after the viewer closed, so the viewer now releases it; the first `play()`
+also waits for `configureAudio` so the opening frames are not muted.
 
 Why `audio_session` over a native `AppDelegate` channel: it is already present, is
 the idiomatic Flutter seam, and keeps the fix in Dart with no new platform channel.
@@ -58,3 +64,9 @@ the idiomatic Flutter seam, and keeps the fix in Dart with no new platform chann
 - `setActive(true)` can throw if another app holds an exclusive session; the call
   is wrapped so a failure never blocks playback (the video still plays, possibly
   muted by the switch — no worse than today).
+
+## Archive status (2026-12-17)
+
+All tasks are done. 3.2 and 4.3 were confirmed by the owner on device (2026-12-17:
+received videos play with sound with the ring switch silent; fixed in #131/#139).
+No owner-only task outstanding.
