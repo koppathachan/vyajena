@@ -229,3 +229,25 @@ async fn device_without_a_push_token_gets_no_ping() {
     let got = stream.envelope().await;
     assert_eq!(w.phone.read_message(&got.ciphertext), b"queued only");
 }
+
+// spec: message-delivery/wake-push-payload-is-content-free-and-metadata-minimal
+#[tokio::test]
+async fn each_ping_carries_the_devices_queued_message_count() {
+    let mut w = world().await;
+    set_token(&w.conn, &w.phone, "phone-fcm-token").await;
+    w.phone_stream = offline(&w.conn, &w.phone).await;
+    wait_offline(&w.server, &w.phone).await;
+
+    say(&mut w.admin, &mut w.admin_stream, b"one").await;
+    pings_settle(&w.server, &w.phone, 1).await;
+    // A silent envelope is queued too, but is no message to count.
+    say_silent(&mut w.admin, &mut w.admin_stream, b"a profile update").await;
+    pings_settle(&w.server, &w.phone, 1).await;
+    w.server.clock.advance(Duration::from_secs(11));
+    say(&mut w.admin, &mut w.admin_stream, b"two").await;
+    pings_settle(&w.server, &w.phone, 2).await;
+    w.server.clock.advance(Duration::from_secs(11));
+    say(&mut w.admin, &mut w.admin_stream, b"three").await;
+    pings_settle(&w.server, &w.phone, 3).await;
+    assert_eq!(w.server.pushes.queued(&w.phone.device_id), [1, 2, 3]);
+}

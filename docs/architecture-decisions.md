@@ -27,7 +27,7 @@ The MVP is old-school messaging, text and one picture at a time, in a system lob
 - Invite-only signup
 - Store-and-forward through the server
 - One delivery status: accepted by the server (⏳ sending → ✓ accepted)
-- Push notifications as content-free wake pings (FCM, APNs) showing one fixed text, "New message" (change `push`, owner 2026-11-16); decrypted on-device previews are a later change. **The wake payload is content-free and metadata-minimal** (change `smarter-notifications`, owner 2026-11-27): nothing but the wake and that one text ever reaches a push provider — no content, sender, group id or count; everything richer is built on the device as a local notification from a count-and-type summary (no sender in v1, identical on iOS and Android), at a per-device "Notification detail" of Basic (default, "New message") or More (e.g. "3 new in Work")
+- Push notifications as content-free wake pings (FCM, APNs) showing one fixed text, "New message" (change `push`, owner 2026-11-16); decrypted on-device previews are a later change. **The wake payload is content-free and metadata-minimal** (change `smarter-notifications`, owner 2026-11-27): nothing but the wake and that one text ever reaches a push provider — no content, sender, group id or conversation type, and no count except one: the APNs payload carries `queued`, the number of messages queued for that one device (change `notification-fixes`, owner 2026-12-16), which the iOS extension shows as "3 new messages" without decrypting; everything richer is built on the device as a local notification from a count-and-type summary (no sender in v1, identical on iOS and Android), at a per-device "Notification detail" of Basic (default, "New message") or More (e.g. "3 new in Work")
 - iOS and Android apps first; desktop later (decision #3)
 - Material 3 UI, `ColorScheme.fromSeed` with a muted seed and the `neutral` variant
 - Manual online/offline presence (change `manual-presence`, owner 2026-11-26): a user-set online/offline flag shown to others, **never** derived from connection or activity — a sliding toggle on the Profile screen, green/red dots on avatars. The server stores one two-value flag per user as plaintext routing metadata, like push tokens and the mute set
@@ -89,7 +89,7 @@ counts (never a sender or text), the same on iOS and Android
 
 ```mermaid
 flowchart TB
-  server["server: ciphertext only"] -->|"wake: 'New message' + mutable-content (iOS)<br/>high-priority data wake (Android). No content,<br/>sender, group id or count"| provider["Apple / Google"]
+  server["server: ciphertext only"] -->|"wake: 'New message' + mutable-content (iOS)<br/>high-priority data wake (Android). No content,<br/>sender or group id; APNs adds the device's queued count"| provider["Apple / Google"]
   provider --> ios["iOS: shows 'New message' and runs the<br/>Notification Service Extension"]
   provider --> and["Android: wakes the app (onMessageReceived)"]
   ios --> nse["extension copies the line the app saved in the App Group:<br/>'2 new DMs, 1 new in Work'. No decrypt, no sender.<br/>If it cannot run, 'New message' stays"]
@@ -110,7 +110,7 @@ OpenMLS (RFC 9420) runs inside the Rust core on every device, so the relay and t
 | --- | --- | --- |
 | GCP relay | TLS bytes, client IPs, timing | Anything inside TLS |
 | Server | Group id, member devices and their public leaf keys, admin id, epoch, sender, time, size, membership changes; for a picture, the group it was uploaded for, its size and when | Message content, group name and settings, profiles, a picture or its key |
-| Apple / Google | **Only a content-free wake:** when a device gets a wake ping (its push token, the fixed text "New message" and, on iOS, `mutable-content`) | Content, sender, group id, count, conversation type — nothing the device later shows |
+| Apple / Google | **Only a content-free wake:** when a device gets a wake ping (its push token, the fixed text "New message" and, on iOS, `mutable-content` and how many messages are queued for that device) | Content, sender, group id, conversation type — nothing the device later shows |
 
 Each layer of a message on the wire, and who can open it:
 

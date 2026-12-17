@@ -16,19 +16,24 @@ fn leaves(value: &Value, out: &mut Vec<String>) {
 
 // spec: message-delivery/wake-push-payload-is-content-free-and-metadata-minimal
 #[test]
-fn ios_payload_carries_only_a_wake_and_the_generic_fallback() {
-    let body = payload::apns();
+fn ios_payload_carries_only_a_wake_the_fallback_and_the_queued_count() {
+    let body = payload::apns(3);
     assert_eq!(
         body,
-        json!({ "aps": {
-            "alert": { "body": "New message" },
-            "sound": "default",
-            "mutable-content": 1,
-        } })
+        json!({
+            "aps": {
+                "alert": { "body": "New message" },
+                "sound": "default",
+                "mutable-content": 1,
+            },
+            "queued": 3,
+        })
     );
     assert!(payload::is_wake_only(&body));
-    // No custom top-level key: nothing but `aps`.
-    assert_eq!(body.as_object().map(|m| m.len()), Some(1));
+    // Nothing but `aps` and the count.
+    assert_eq!(body.as_object().map(|m| m.len()), Some(2));
+    // A count is never below one: a wake is for at least one message.
+    assert_eq!(payload::apns(0)["queued"], 1);
 }
 
 // spec: message-delivery/wake-push-payload-is-content-free-and-metadata-minimal
@@ -50,17 +55,22 @@ fn android_payload_is_a_data_message_with_no_notification_block() {
 
 // spec: message-delivery/wake-push-payload-is-content-free-and-metadata-minimal
 #[test]
-fn no_count_even_when_many_are_queued() {
-    // The builders take no argument that could carry a number or a group: the
-    // payload is the same whatever is queued, so the device counts for itself.
-    assert_eq!(payload::apns(), payload::apns());
+fn the_only_count_is_the_ios_queued_number() {
+    // The builders take nothing that could carry a group, a sender or content;
+    // FCM carries no number at all, and the device counts for itself.
     assert_eq!(payload::fcm("t"), payload::fcm("t"));
-    let mut all = Vec::new();
-    leaves(&payload::apns(), &mut all);
-    leaves(&payload::fcm("t"), &mut all);
-    // The only number anywhere is the `mutable-content` flag.
-    let numbers: Vec<_> = all.iter().filter(|l| l.parse::<f64>().is_ok()).collect();
-    assert_eq!(numbers, ["1"]);
+    let mut android = Vec::new();
+    leaves(&payload::fcm("t"), &mut android);
+    assert!(
+        android.iter().all(|l| l.parse::<f64>().is_err()),
+        "{android:?}"
+    );
+    let mut ios = Vec::new();
+    leaves(&payload::apns(5), &mut ios);
+    let mut numbers: Vec<_> = ios.iter().filter(|l| l.parse::<f64>().is_ok()).collect();
+    numbers.sort();
+    // `mutable-content` and the queued count.
+    assert_eq!(numbers, ["1", "5"]);
 }
 
 // spec: message-delivery/wake-push-payload-is-content-free-and-metadata-minimal
@@ -76,6 +86,11 @@ fn the_allow_list_rejects_content_sender_group_id_and_count() {
         json!({ "message": { "token": "t", "data": { "wake": "1", "sender": "alice" } } }),
         json!({ "message": { "token": "t", "notification": { "body": "New message" } } }),
         json!({ "message": { "token": "t", "data": { "wake": ["1"] } } }),
+        // The count rides only in an APNs body, and only as a positive integer.
+        json!({ "message": { "token": "t", "data": { "wake": "1" } }, "queued": 2 }),
+        json!({ "aps": { "alert": { "body": "New message" } }, "queued": 0 }),
+        json!({ "aps": { "alert": { "body": "New message" } }, "queued": "2" }),
+        json!({ "aps": { "alert": { "body": "New message" } }, "queued": -1 }),
     ] {
         assert!(!payload::is_wake_only(&bad), "{bad}");
     }

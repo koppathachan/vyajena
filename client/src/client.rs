@@ -1719,11 +1719,14 @@ impl Client {
 
     fn chats_now(&self) -> Result<Vec<Chat>, ClientError> {
         let store = &self.shared.store;
+        let me = self.own_user()?;
         let summary = |id: ChatId, kind: ChatKind, group_id: &[u8]| -> Result<Chat, ClientError> {
             Ok(Chat {
                 id,
                 kind,
-                unread: store.unread_in(id.0)?,
+                unread: store
+                    .unread_in(id.0)?
+                    .saturating_add(store.games_waiting_in(id.0, &me)?),
                 unseen_mentions: u32::try_from(store.unseen_mentions_in(id.0)?.len())
                     .unwrap_or(u32::MAX),
                 last_message_at: store.last_message_at(id.0)?,

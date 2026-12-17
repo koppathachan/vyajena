@@ -879,6 +879,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 admin: widget.admin,
                 names: _model.names,
                 muted: _muted,
+                closed: _model.closed,
                 onToggleMute: _toggleMuted,
               )
             else

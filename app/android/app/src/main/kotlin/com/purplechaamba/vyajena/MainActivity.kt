@@ -134,10 +134,11 @@ class MainActivity : FlutterActivity() {
                     PetNudge.cancel(this)
                     result.success(null)
                 }
-                // Android shows its notifications itself: only the sound choice is
-                // kept, for the next wake's first notification.
-                "saveSnapshot" -> {
-                    LocalNotifications.saveSound(this, call.arguments as? Map<*, *>)
+                // Android shows its notifications itself: nothing to keep.
+                "saveSnapshot" -> result.success(null)
+                // The theme's sound, for the next wake's first notification.
+                "saveNotificationSound" -> {
+                    LocalNotifications.saveSound(this, call.arguments as? Boolean ?: false)
                     result.success(null)
                 }
                 "takeLaunchTap" -> {

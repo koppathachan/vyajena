@@ -235,8 +235,10 @@ class _ImageBubbleState extends State<ImageBubble> {
 }
 
 /// A picture full screen, fitted to the screen, which can be pinched,
-/// double-tapped and dragged over the whole screen; a downward swipe at the
-/// fitted size closes it.
+/// double-tapped and dragged over the whole screen; a one-finger downward swipe
+/// at the fitted size closes it. The swipe is read when the interaction ends,
+/// so no drag recognizer competes with zoom and pan (app-ui: A zoomed picture
+/// pans freely).
 class ImageViewer extends StatefulWidget {
   const ImageViewer({super.key, required this.picture});
 
@@ -313,18 +315,20 @@ class _ImageViewerState extends State<ImageViewer>
       behavior: HitTestBehavior.opaque,
       onDoubleTapDown: (details) => _doubleTapAt = details.localPosition,
       onDoubleTap: _toggleZoom,
-      onVerticalDragEnd: (details) {
-        if (_fitted &&
-            details.primaryVelocity != null &&
-            details.primaryVelocity! > _closeVelocity) {
-          Navigator.of(context).maybePop();
-        }
-      },
       child: SizedBox.expand(
         child: InteractiveViewer(
           key: const Key('image-zoom'),
           transformationController: _controller,
           maxScale: _maxScale,
+          onInteractionEnd: (details) {
+            final velocity = details.velocity.pixelsPerSecond;
+            if (_fitted &&
+                details.pointerCount <= 1 &&
+                velocity.dy > _closeVelocity &&
+                velocity.dy > velocity.dx.abs()) {
+              Navigator.of(context).maybePop();
+            }
+          },
           child: SizedBox.expand(
             child: Image.memory(widget.picture, fit: BoxFit.contain),
           ),

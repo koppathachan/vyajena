@@ -151,7 +151,7 @@ class _NewGameDialogState extends State<_NewGameDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Dots and Boxes', style: text.labelLarge),
+            Text('La Pipopipette', style: text.labelLarge),
             const SizedBox(height: 12),
             Text('Board', style: text.labelMedium),
             const SizedBox(height: 4),

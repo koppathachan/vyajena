@@ -545,6 +545,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.value.getMaxScaleOnAxis(), 1);
   });
+
+  // spec: app-ui/a-zoomed-picture-pans-freely
+  testWidgets('a fast downward drag pans a zoomed picture and closes a fitted '
+      'one', (tester) async {
+    final core = groupAsBob();
+    await openAppWithPictures(tester, core, FakePicker());
+    core.receiveImage(alice);
+    await settle(tester);
+    await tap(tester, bubble);
+    await tap(tester, bubble);
+    final zoom = find.byKey(const Key('image-zoom'));
+    final controller = tester
+        .widget<InteractiveViewer>(zoom)
+        .transformationController!;
+
+    final at = tester.getCenter(zoom);
+    await tester.tapAt(at);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(at);
+    await tester.pumpAndSettle();
+    expect(controller.value.getMaxScaleOnAxis(), greaterThan(1.5));
+    final before = controller.value.getTranslation().y;
+
+    await tester.flingFrom(at, const Offset(0, 300), 2000);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('image-viewer')), findsOneWidget);
+    expect(controller.value.getTranslation().y, greaterThan(before));
+
+    await tester.tapAt(at);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(at);
+    await tester.pumpAndSettle();
+    expect(controller.value.getMaxScaleOnAxis(), 1);
+    await tester.flingFrom(at, const Offset(0, 300), 2000);
+    await settle(tester);
+    expect(find.byKey(const Key('image-viewer')), findsNothing);
+  });
 }
 
 String composerText(WidgetTester tester) =>

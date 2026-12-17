@@ -27,6 +27,7 @@ import 'routes.dart';
 import 'share_intake.dart';
 import 'shell_app_bar.dart';
 import 'arcade/tokens.dart';
+import '../chat/game_sounds.dart';
 import '../chat/send_sound.dart';
 import '../push/cue_banner.dart';
 import 'theme.dart';
@@ -106,10 +107,31 @@ class _VyajenaAppState extends State<VyajenaApp> {
       widget.cueSound ?? DeviceSendSound(asset: 'assets/sounds/recv.wav');
   final CueBanners _cues = CueBanners();
 
-  /// arcade-sounds: play the send sound if sounds are effectively on (the
-  /// toggle on and the Arcade theme active); otherwise a no-op.
+  /// arcade-sounds: play the send sound on the Arcade theme; otherwise a no-op.
   void _playSend() {
     if (_theme.soundsEffective) _sendSound.playSend();
+  }
+
+  /// arcade-sounds: play the receive sound on the Arcade theme.
+  void _playReceive() {
+    if (_theme.soundsEffective) _cueSound.playSend();
+  }
+
+  late final GameSounds _gameSounds = GameSounds(
+    core: widget.core,
+    playReceive: _playReceive,
+  );
+
+  /// arcade-sounds: Sounds follow the Arcade theme. Saves the theme's
+  /// notification sound for the iOS extension and the Android wake.
+  void _saveNotificationSound() {
+    final api = widget.push;
+    if (api == null) return;
+    unawaited(
+      api
+          .saveNotificationSound(arcade: soundsFor(_theme.theme.value))
+          .catchError((Object _) {}),
+    );
   }
 
   PushService? _push;
@@ -129,7 +151,9 @@ class _VyajenaAppState extends State<VyajenaApp> {
   @override
   void initState() {
     super.initState();
-    unawaited(_theme.restore());
+    unawaited(_theme.restore().then((_) => _saveNotificationSound()));
+    _theme.theme.addListener(_saveNotificationSound);
+    _gameSounds.start();
     final api = widget.push;
     if (api != null) {
       _push = PushService(core: widget.core, api: api)..start();
@@ -138,8 +162,8 @@ class _VyajenaAppState extends State<VyajenaApp> {
         api: api,
         onOpen: _open,
         storeReadable: widget.background?.protectedDataAvailable,
-        // arcade-sounds: the live toggle + theme in the foreground; the headless
-        // wake uses the default that reads the phone's store.
+        // arcade-sounds: the live theme in the foreground; the headless wake
+        // uses the default that reads the phone's store.
         soundEnabled: () async => _theme.soundsEffective,
         senderName: (user) async {
           await _chat.names.load([user]);
@@ -182,6 +206,8 @@ class _VyajenaAppState extends State<VyajenaApp> {
   @override
   void dispose() {
     _notifications?.dispose();
+    _theme.theme.removeListener(_saveNotificationSound);
+    unawaited(_gameSounds.dispose());
     _shareIntake.stop();
     _push?.dispose();
     _chat.dispose();

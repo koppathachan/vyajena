@@ -26,6 +26,7 @@ ChatSummary dmWithBob() => const ChatSummary(
   chatId: 1,
   kind: ChatKindInfo.dm(peer: bob, waiting: false, closed: false),
   unread: 0,
+  countsInTotal: true,
   unseenMentions: 0,
   muted: false,
 );

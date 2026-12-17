@@ -4,9 +4,10 @@
 //! The messaging service asks for a ping when it adds an entry for a device
 //! that has no open `Connect` stream and has a push token, at most once per
 //! device per [`WAKE_PING_MIN_INTERVAL`]. A ping carries the token and the one
-//! fixed text [`WAKE_TEXT`]: no content, sender, group id or count. Both
-//! providers build it in [`payload`] (smarter-notifications: the wake payload
-//! is content-free and metadata-minimal).
+//! fixed text [`WAKE_TEXT`], and on APNs the number of messages queued for the
+//! device: no content, sender or group id. Both providers build it in
+//! [`payload`] (message-delivery: Wake push payload is content-free and
+//! metadata-minimal).
 //!
 //! - [`FcmProvider`]: FCM HTTP v1 with a Google service account (push design D2).
 //! - [`ApnsProvider`]: APNs over HTTP/2 with a `.p8` key (design D3).
@@ -73,9 +74,10 @@ impl WakeOutcome {
 /// Sends one content-free wake ping to a device's push token.
 #[tonic::async_trait]
 pub trait PushProvider: Send + Sync + 'static {
-    /// Wakes `device_id` through `token`. A lost ping only delays delivery
+    /// Wakes `device_id` through `token`; `queued` messages wait for it (APNs
+    /// shows the number, FCM ignores it). A lost ping only delays delivery
     /// until the app next connects.
-    async fn wake(&self, device_id: DeviceId, token: pb::PushToken) -> WakeOutcome;
+    async fn wake(&self, device_id: DeviceId, token: pb::PushToken, queued: u32) -> WakeOutcome;
 }
 
 /// The token's platform name for logs.
@@ -92,10 +94,11 @@ pub struct LoggingProvider;
 
 #[tonic::async_trait]
 impl PushProvider for LoggingProvider {
-    async fn wake(&self, device_id: DeviceId, token: pb::PushToken) -> WakeOutcome {
+    async fn wake(&self, device_id: DeviceId, token: pb::PushToken, queued: u32) -> WakeOutcome {
         tracing::info!(
             device = %crate::runtime::redact(&device_id),
             platform = platform_name(&token),
+            queued,
             "wake ping (logging push provider: nothing sent)"
         );
         WakeOutcome::Sent
@@ -198,12 +201,12 @@ impl Providers {
 
 #[tonic::async_trait]
 impl PushProvider for Providers {
-    async fn wake(&self, device_id: DeviceId, token: pb::PushToken) -> WakeOutcome {
+    async fn wake(&self, device_id: DeviceId, token: pb::PushToken, queued: u32) -> WakeOutcome {
         let platform = pb::PushPlatform::try_from(token.platform).ok();
         let outcome = match (platform, &self.fcm, &self.apns) {
             (Some(pb::PushPlatform::Fcm), Some(fcm), _) => fcm.send(&token.token).await,
-            (Some(pb::PushPlatform::Apns), _, Some(apns)) => apns.send(&token.token).await,
-            _ => return LoggingProvider.wake(device_id, token).await,
+            (Some(pb::PushPlatform::Apns), _, Some(apns)) => apns.send(&token.token, queued).await,
+            _ => return LoggingProvider.wake(device_id, token, queued).await,
         };
         let device = crate::runtime::redact(&device_id);
         let platform = platform_name(&token);

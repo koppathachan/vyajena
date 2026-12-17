@@ -93,6 +93,7 @@ impl PushProvider for Pushes {
         &'life0 self,
         device_id: [u8; 16],
         token: server::pb::PushToken,
+        _queued: u32,
     ) -> Pin<Box<dyn Future<Output = WakeOutcome> + Send + 'async_trait>>
     where
         'life0: 'async_trait,

@@ -1,26 +1,28 @@
 import UserNotifications
 
-/// smarter-notifications (local-notifications: The device builds the
-/// notification locally; message-delivery: Wake push payload is content-free and
-/// metadata-minimal).
+/// local-notifications: The device builds the notification locally;
+/// message-delivery: Wake push payload is content-free and metadata-minimal.
 ///
-/// The server's push is a visible alert saying only "New message", with
-/// `mutable-content`. iOS runs this extension (in its own process, even when the
-/// app is force-quit) before it shows the alert, so the words can be made
-/// better: the app saved, in the shared App Group, what it would say for what it
-/// last knew to be unread ("2 new DMs, 1 new in Work"), already worded and
-/// leveled by the app's "Notification detail" setting. This only copies that
-/// line in.
+/// The server's APNs push is a visible alert saying only "New message", with
+/// `mutable-content` and `queued`: how many messages wait for this device
+/// (change `notification-fixes`, owner 2026-12-16). iOS runs this extension (in
+/// its own process, even when the app is force-quit) before it shows the alert,
+/// and it sets:
 ///
-/// It decrypts nothing, opens no connection and touches no MLS state, and the
-/// saved line holds a type and a count only: no sender, no message text. If the
-/// saved line is missing, or this cannot finish in time, the generic "New
-/// message" stays.
+/// - the words: "N new messages" from `queued` ("New message" for one);
+/// - the sound: the one the app saved for its theme (arcade-sounds: Sounds
+///   follow the Arcade theme).
+///
+/// It decrypts nothing, opens no connection, touches no MLS state and reads
+/// nothing the app saved about unread chats (that is stale by the time a push
+/// arrives). If it cannot finish in time, the alert as it stands shows.
 class NotificationService: UNNotificationServiceExtension {
   /// The App Group both the app and this extension belong to.
   static let group = "group.com.purplechaamba.vyajena"
-  /// What the app saved: `{ "combined": String, "singleChatId": Int?, "sound": Bool? }`.
-  static let snapshotKey = "wakeSnapshot"
+  /// The theme's sound, `"arcade"` or `"default"`.
+  static let soundKey = "notificationSound"
+  /// The payload key of the queued count.
+  static let queuedKey = "queued"
   /// arcade-sounds: the bundled receive sound, added to this extension's target.
   static let receiveSound = "arcade_recv.caf"
 
@@ -37,45 +39,18 @@ class NotificationService: UNNotificationServiceExtension {
       contentHandler(request.content)
       return
     }
-    if let saved = Self.saved(), !saved.combined.isEmpty {
-      content.body = saved.combined
-      if let chat = saved.singleChatId {
-        // Alerts of one conversation stack together; a tap opens it.
-        content.threadIdentifier = "chat-\(chat)"
-        content.userInfo["chatId"] = chat
-      }
-      // arcade-sounds: play the arcade receive sound when the app marked the
-      // snapshot for it; otherwise leave the server alert's default sound.
-      if saved.sound {
-        content.sound = UNNotificationSound(named: UNNotificationSoundName(Self.receiveSound))
-      }
+    let queued = (request.content.userInfo[Self.queuedKey] as? NSNumber)?.intValue ?? 0
+    if queued > 1 {
+      content.body = "\(queued) new messages"
+    }
+    if UserDefaults(suiteName: Self.group)?.string(forKey: Self.soundKey) == "arcade" {
+      content.sound = UNNotificationSound(named: UNNotificationSoundName(Self.receiveSound))
     }
     contentHandler(content)
   }
 
-  /// Out of time: the alert as it is (the generic text, or what was copied).
+  /// Out of time: the alert as it is.
   override func serviceExtensionTimeWillExpire() {
     if let contentHandler, let bestAttempt { contentHandler(bestAttempt) }
-  }
-
-  private struct Saved {
-    let combined: String
-    let singleChatId: Int?
-    let sound: Bool
-  }
-
-  private static func saved() -> Saved? {
-    guard
-      let defaults = UserDefaults(suiteName: group),
-      let text = defaults.string(forKey: snapshotKey),
-      let data = text.data(using: .utf8),
-      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let combined = object["combined"] as? String
-    else { return nil }
-    return Saved(
-      combined: combined,
-      singleChatId: (object["singleChatId"] as? NSNumber)?.intValue,
-      sound: (object["sound"] as? Bool) ?? false
-    )
   }
 }

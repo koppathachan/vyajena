@@ -34,6 +34,7 @@ class GroupMenu extends StatelessWidget {
     required this.admin,
     required this.names,
     this.muted = false,
+    this.closed = false,
     this.onToggleMute,
   });
 
@@ -44,6 +45,10 @@ class GroupMenu extends StatelessWidget {
 
   /// Whether this group is muted (notification-prefs: Mute a conversation).
   final bool muted;
+
+  /// Whether the server closed this group: history only, so no admin action
+  /// is offered (app-ui: A closed group offers no admin actions).
+  final bool closed;
 
   /// Mutes or unmutes this group.
   final Future<void> Function()? onToggleMute;
@@ -240,7 +245,7 @@ class GroupMenu extends StatelessWidget {
     },
     itemBuilder: (context) => [
       for (final entry in GroupMenuEntry.values)
-        if ((admin || !entry.adminOnly) &&
+        if ((!entry.adminOnly || (admin && !closed)) &&
             (entry != GroupMenuEntry.mute || onToggleMute != null))
           PopupMenuItem(
             key: entry == GroupMenuEntry.mute

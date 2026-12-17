@@ -667,7 +667,7 @@ class _ComposerState extends State<Composer> {
                 key: const Key('attach-game'),
                 leading: const Icon(Icons.grid_4x4_outlined),
                 title: const Text('Game'),
-                subtitle: const Text('Start a game of Dots and Boxes'),
+                subtitle: const Text('Start a game of La Pipopipette'),
                 onTap: () => Navigator.of(sheet).pop('game'),
               ),
           ],

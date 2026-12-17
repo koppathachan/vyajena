@@ -35,7 +35,17 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0024_games.sql"),
     include_str!("migrations/0025_game_groups.sql"),
     include_str!("migrations/0026_game_notified.sql"),
+    include_str!("migrations/0027_message_quiet.sql"),
+    include_str!("migrations/0028_game_start_quiet.sql"),
 ];
+
+/// The migration that adds `messages.quiet`, after which existing rows are
+/// backfilled from their content.
+const QUIET_MIGRATION: usize = 27;
+
+/// The migration after which a game's start card is quiet too, so every row
+/// is backfilled again.
+const START_QUIET_MIGRATION: usize = 28;
 
 /// The schema version this library writes.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -52,10 +62,33 @@ pub(super) fn apply(conn: &mut Connection) -> Result<(), StoreError> {
     for (index, sql) in MIGRATIONS.iter().enumerate().skip(start) {
         let version = index + 1;
         let tx = conn.transaction()?;
-        tx.execute_batch(sql)?;
+        if version == QUIET_MIGRATION {
+            // `ADD COLUMN` has no `IF NOT EXISTS`: skip it on a re-apply (the
+            // store's upgrade tests roll `user_version` back and reopen).
+            if !has_column(&tx, "messages", "quiet")? {
+                tx.execute_batch(sql)?;
+            }
+            super::messages::backfill_quiet(&tx)?;
+        } else if version == START_QUIET_MIGRATION {
+            tx.execute_batch(sql)?;
+            super::messages::backfill_quiet(&tx)?;
+        } else {
+            tx.execute_batch(sql)?;
+        }
         tx.pragma_update(None, "user_version", version)?;
         tx.commit()?;
         tracing::info!(version, "applied database migration");
     }
     Ok(())
+}
+
+fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, StoreError> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let names = stmt.query_map([], |row| row.get::<_, String>(1))?;
+    for name in names {
+        if name? == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
