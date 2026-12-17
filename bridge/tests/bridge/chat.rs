@@ -67,6 +67,10 @@ async fn alice_and_bob_chat_and_alice_sees_hi_go_from_sending_to_accepted() {
         })
         .await;
 
+    // A user's first device holds the user identity key (app-ui: Log out this
+    // device guards it).
+    assert!(alice.core.holds_identity_key().check("holds_identity_key"));
+
     // Offline, the message stays sending (⏳) until the core can send it.
     alice.core.stop();
     let hi = alice.core.send_text("hi".to_owned()).check("send hi");
@@ -94,52 +98,6 @@ async fn alice_and_bob_chat_and_alice_sees_hi_go_from_sending_to_accepted() {
     wait_text(&mut alice, "hey").await;
     assert_eq!(history(&alice), ["hi", "hey"]);
     assert_eq!(history(&bob), ["hi", "hey"]);
-}
-
-// spec: client-runtime/events-in-order
-#[tokio::test(flavor = "multi_thread")]
-async fn messages_reach_the_bridge_in_the_core_order() {
-    let server = TestServer::start().await;
-    let mut admin = device::admin_with_group(&server).await;
-    let mut bob = device::member_of_group(&admin, "bob").await;
-    let words = ["one", "two", "three", "four", "five"];
-    let sent: Vec<i64> = words
-        .iter()
-        .map(|word| admin.core.send_text((*word).to_owned()).check("send"))
-        .collect();
-    for word in words {
-        wait_text(&mut bob, word).await;
-    }
-    // Bob can see a message before its sender hears the server accepted it.
-    for id in &sent {
-        wait_accepted(&mut admin, *id).await;
-    }
-    let received: Vec<_> = bob
-        .events()
-        .into_iter()
-        .filter_map(|e| match e {
-            CoreEvent::Message { message } => Some(message),
-            _ => None,
-        })
-        .collect();
-    let texts: Vec<_> = received.iter().map(text_of).collect();
-    assert_eq!(texts, words);
-    let accepted: Vec<_> = received.iter().map(|m| m.accepted_at_ms).collect();
-    assert!(accepted.windows(2).all(|w| w[0] <= w[1]), "{accepted:?}");
-    // The sender sees each of its own messages accepted, in order too.
-    let mut ids = Vec::new();
-    for event in admin.events() {
-        if let CoreEvent::SendStatus {
-            id,
-            status: SendState::Accepted,
-        } = event
-        {
-            ids.push(id);
-        }
-    }
-    assert_eq!(ids.len(), words.len());
-    assert!(ids.windows(2).all(|w| w[0] < w[1]), "{ids:?}");
-    assert_eq!(history(&admin), words);
 }
 
 // spec: app-ui/composer-limit

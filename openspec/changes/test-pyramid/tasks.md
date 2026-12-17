@@ -11,10 +11,10 @@ Wave 1 runs S1, S2 and S3 in parallel. Wave 2 runs S4 (after S2 and S3) and S5
 
 ## 2. Duplicate slow tests (session S2: `client/tests/client/*.rs`, `bridge/tests/`, `server/tests/server/*.rs`; not `server/tests/server.rs` or `client/tests/client.rs`)
 
-- [ ] 2.1 Delete the server DUP and DUP-HEAVY tests, each against the named surviving test in the PR text; fold the config-limit cluster into one test
-- [ ] 2.2 Delete the client DUP and DUP-HEAVY tests; keep one end-to-end test per media path, for one kind
-- [ ] 2.3 Bridge: fast tests of the `map.rs` conversions and error mapping; keep one smoke flow; delete the flow tests that re-run a client test
-- [ ] 2.4 Record the client and bridge suite times before and after in the PR; tests `test-pyramid/a-slow-test-proves-only-what-the-full-path-can`
+- [x] 2.1 Delete the server DUP and DUP-HEAVY tests, each against the named surviving test in the PR text; fold the config-limit cluster into one test
+- [x] 2.2 Delete the client DUP and DUP-HEAVY tests; keep one end-to-end test per media path, for one kind
+- [x] 2.3 Bridge: fast tests of the `map.rs` conversions and error mapping; keep one smoke flow; delete the flow tests that re-run a client test
+- [x] 2.4 Record the client and bridge suite times before and after in the PR; tests `test-pyramid/a-slow-test-proves-only-what-the-full-path-can`
 
 ## 3. Engine group map, audit H2 (session S3: `client/src/engine/`)
 

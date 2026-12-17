@@ -193,20 +193,6 @@ async fn unregistered_device_is_unauthenticated() {
 
 // spec: wire-transport/session-authentication
 #[tokio::test]
-async fn revoked_device_with_a_valid_signature_is_permission_denied() {
-    let server = TestServer::start().await;
-    let conn = server.connect().await;
-    let (_, admin) = bootstrap_admin(&server, &conn).await;
-    let (alice, tablet) = crate::support::invite_user(&conn, &admin, "alice").await;
-    let phone = crate::support::link_device(&conn, &alice, &tablet).await;
-    revoke(&conn, &tablet, &phone).await;
-
-    let result = phone.try_authenticate_with(&conn, &conn.exporter).await;
-    assert_eq!(result.err().map(|s| s.code()), Some(Code::PermissionDenied));
-}
-
-// spec: wire-transport/session-authentication
-#[tokio::test]
 async fn bad_signature_for_a_revoked_device_is_unauthenticated() {
     let server = TestServer::start().await;
     let conn = server.connect().await;
@@ -318,6 +304,13 @@ async fn every_other_rpc_needs_a_token() {
         devices
             .clone()
             .update_push_token(pb::UpdatePushTokenRequest::default())
+            .await
+            .map(drop),
+    );
+    unauthenticated(
+        devices
+            .clone()
+            .delete_account(pb::DeleteAccountRequest::default())
             .await
             .map(drop),
     );

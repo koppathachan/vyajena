@@ -190,58 +190,6 @@ async fn the_largest_blob_is_accepted_and_one_byte_more_is_not() {
     assert_eq!(stored(&w.server), vec![hex(&blob_id(1))]);
 }
 
-// spec: video-messages/config-driven-limit
-#[tokio::test]
-async fn the_default_cap_accepts_a_video_sized_blob_above_the_image_cap() {
-    // With no config the cap is the video default (5 MiB), above the image cap
-    // (~2 MiB), so a blob that the old image-sized cap would have refused is now
-    // accepted — a video blob is a blob.
-    let w = filesystem().await;
-    assert_eq!(
-        w.server.state.config.limits.max_video_blob_bytes,
-        protocol::video::DEFAULT_MAX_VIDEO_BYTES as u64
-    );
-    upload(
-        &w,
-        &w.laptop,
-        GROUP_ID,
-        &blob_id(1),
-        &ciphertext(MAX_BLOB_BYTES + 100_000),
-    )
-    .await
-    .check("a blob above the image cap, under the video default");
-    assert_eq!(stored(&w.server), vec![hex(&blob_id(1))]);
-}
-
-// spec: video-messages/config-driven-limit
-#[tokio::test]
-async fn raising_the_config_raises_the_enforced_upload_cap() {
-    // The operator raises the cap; the server enforces the new value with no
-    // rebuild. A blob at the configured cap is accepted, one byte more refused.
-    let cap = MAX_BLOB_BYTES as u64 + 500_000;
-    let w = filesystem_capped(cap).await;
-    assert_eq!(w.server.state.config.limits.max_video_blob_bytes, cap);
-    upload(
-        &w,
-        &w.laptop,
-        GROUP_ID,
-        &blob_id(1),
-        &ciphertext(cap as usize),
-    )
-    .await
-    .check("a blob at the raised cap");
-    let over = upload(
-        &w,
-        &w.laptop,
-        GROUP_ID,
-        &blob_id(2),
-        &ciphertext(cap as usize + 1),
-    )
-    .await;
-    assert_eq!(over.err().map(|s| s.code()), Some(Code::InvalidArgument));
-    assert_eq!(stored(&w.server), vec![hex(&blob_id(1))]);
-}
-
 // spec: blob-store/upload
 #[tokio::test]
 async fn an_empty_blob_or_a_short_id_is_invalid() {

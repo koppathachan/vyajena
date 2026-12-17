@@ -1,4 +1,9 @@
 //! Core types to bridge types and back. Mapping only: no decisions.
+//!
+//! An internal API: the app reaches the core only through [`crate::api`]. It
+//! is public so `bridge/tests/` can check each conversion over values, with no
+//! server (test-pyramid design D5, D7). `flutter_rust_bridge_codegen` reads
+//! only `crate::api`, so nothing here reaches Dart.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -19,20 +24,22 @@ use crate::api::types::{
     ReportKindInfo, ReportView, SendState, UserRef, VerifiedStatus, VideoView,
 };
 
-pub(crate) fn user(user: &UserId) -> UserRef {
+/// A core user id as the app's user reference.
+pub fn user(user: &UserId) -> UserRef {
     UserRef {
         username: user.username.clone(),
         server_id: user.server_id.clone(),
     }
 }
 
-pub(crate) fn user_id(user: &UserRef) -> UserId {
+/// The app's user reference as a core user id.
+pub fn user_id(user: &UserRef) -> UserId {
     UserId::new(user.username.clone(), user.server_id.clone())
 }
 
 /// la-pipopipette: the core game view to the bridge view (change
 /// `la-pipopipette`).
-pub(crate) fn game_view(view: client::games::GameView) -> GameView {
+pub fn game_view(view: client::games::GameView) -> GameView {
     GameView {
         game_id: view.game_id.to_vec(),
         box_rows: view.box_rows,
@@ -188,7 +195,7 @@ fn spans(text: &str, mentions: &[Mention]) -> Vec<MentionSpan> {
 
 /// Dart's UTF-16 spans of `text` as the core's mentions; a span that does not
 /// fall on character boundaries fails with `InvalidMention`.
-pub(crate) fn mentions(text: &str, spans: &[MentionSpan]) -> Result<Vec<Mention>, CoreError> {
+pub fn mentions(text: &str, spans: &[MentionSpan]) -> Result<Vec<Mention>, CoreError> {
     spans
         .iter()
         .map(|span| {
@@ -211,7 +218,9 @@ pub(crate) fn mentions(text: &str, spans: &[MentionSpan]) -> Result<Vec<Mention>
         .collect()
 }
 
-pub(crate) fn message(message: Message) -> ChatMessage {
+/// A core message as the app's message: mention ranges become UTF-16 spans
+/// of the text or caption; the blob id and key stay in the core.
+pub fn message(message: Message) -> ChatMessage {
     let mentions = match &message.body {
         MessageBody::Text(text) => spans(text, &message.mentions),
         // A caption's mentions are ranges of the caption.
@@ -455,7 +464,8 @@ pub(crate) fn paper_invite(paper: client::PaperInvite) -> PaperInvite {
     }
 }
 
-pub(crate) fn event(event: Event) -> CoreEvent {
+/// A core event as the app's event; one the app does not know is `Other`.
+pub fn event(event: Event) -> CoreEvent {
     match event {
         Event::Message(m) => CoreEvent::Message {
             message: message(m),
@@ -571,7 +581,8 @@ pub(crate) fn presence_opt(p: Option<Presence>) -> PresenceStatus {
     p.map_or(PresenceStatus::Unknown, presence)
 }
 
-pub(crate) fn error(error: ClientError) -> CoreError {
+/// A core error as the app's error kind and message.
+pub fn error(error: ClientError) -> CoreError {
     use CoreErrorKind as K;
     let kind = match &error {
         ClientError::KeyStore(_) => K::KeyStore,

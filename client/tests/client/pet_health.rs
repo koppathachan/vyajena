@@ -386,41 +386,6 @@ async fn sending_feeds_the_pet_and_it_is_happy_while_the_app_is_active() {
     ));
 }
 
-// spec: activity-pet/activity-drives-the-pet-s-state
-// pet-feed-cadence (owner, 2026-12-08): overfeed-death is retired as a
-// normal-use outcome — the feed cadence (~4/day) holds fullness off the
-// overfeed-death threshold, so relentless sending feeds the pet but never
-// overfeeds it to death. (Death by inactivity is covered by the starvation
-// test below; a fresh pet being born healthy is covered there too.)
-#[tokio::test(flavor = "multi_thread")]
-async fn relentless_sending_feeds_the_pet_but_never_overfeeds_it_to_death() {
-    let server = TestServer::start().await;
-    let admin = device::admin_with_group(&server).await;
-    let alice = device::member_of_group(&admin, "alice").await;
-    alice
-        .client
-        .pick_pet(PetSpecies::Raccoon, "Pip")
-        .check("pick");
-    // A flood at one sitting is a single feed: the pet is fed, not overfed.
-    for _ in 0..8 {
-        alice.client.send_text("a").check("send");
-    }
-    assert!(matches!(state(&alice), PetState::Alive { .. }));
-    // Three days of relentless sending at the max cadence — well past the
-    // two-day overfeed limit — still never kills the pet.
-    for _ in 0..(4 * 3) {
-        alice.clock.advance(Duration::from_secs(6 * 3600));
-        alice.client.send_text("a").check("send");
-        assert!(
-            matches!(state(&alice), PetState::Alive { .. }),
-            "the cadence never overfeeds the pet to death"
-        );
-    }
-    // She is still a member: no removal.
-    admin.wait_members(&[member(&admin), member(&alice)]).await;
-    let _ = wait_accepted;
-}
-
 // spec: activity-pet/the-pet-can-die-and-be-chosen-again
 #[tokio::test(flavor = "multi_thread")]
 async fn removed_for_inactivity_the_pet_starves_and_she_picks_again_after_the_re_add() {

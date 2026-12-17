@@ -307,6 +307,16 @@ async fn second_group_is_already_exists() {
         .create_group(authed(admin.token(), request))
         .await;
     assert_eq!(result.err().map(|s| s.code()), Some(Code::AlreadyExists));
+    let systems: i64 = server
+        .query(|db| {
+            db.query_row(
+                "SELECT count(*) FROM mls_groups WHERE kind = 'system'",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .await;
+    assert_eq!(systems, 1);
 }
 
 // spec: group-membership/group-creation
@@ -430,32 +440,6 @@ async fn admin_adds_all_of_carols_devices_in_one_commit() {
             tree
         );
     }
-}
-
-// spec: group-membership/commit-authority
-#[tokio::test]
-async fn member_links_their_own_device() {
-    let Setup {
-        server,
-        conn,
-        mut admin,
-        alice,
-        mut laptop,
-    } = setup().await;
-    let mut tablet = link_device(&conn, &alice, &laptop).await;
-    tablet.upload_key_packages(&conn, 1).await;
-    let key_packages = fetch_for(&conn, &laptop, &alice, &tablet).await;
-    let accepted = add_accepted(
-        &server,
-        &mut laptop,
-        &key_packages,
-        &mut [&mut admin],
-        &mut [&mut tablet],
-    )
-    .await;
-    assert_eq!(accepted.added.len(), 1);
-    assert_eq!(accepted.added[0].device_id, tablet.device_id);
-    assert_eq!(accepted.committer.device_id, laptop.device_id);
 }
 
 // spec: group-membership/commit-authority

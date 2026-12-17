@@ -13,37 +13,6 @@ fn joined(e: &Event) -> bool {
     matches!(e, Event::JoinedGroup)
 }
 
-// spec: group-membership/automatic-add-of-new-users
-#[tokio::test(flavor = "multi_thread")]
-async fn bob_joins_while_the_admin_is_online() {
-    let server = TestServer::start().await;
-    let mut admin = device::admin_with_group(&server).await;
-    // Nobody calls add_user: Bob signs up and the admin's device adds him.
-    let mut bob = device::invited(&admin, "bob").await;
-    bob.wait_event("bob joined", joined).await;
-    admin.wait_members(&[member(&admin), member(&bob)]).await;
-    bob.wait_members(&[member(&admin), member(&bob)]).await;
-
-    // Bob's identity key was pinned on the admin's device by the add: no new
-    // key is pending.
-    assert!(
-        !admin
-            .client
-            .accept_identity_key(&user("bob"))
-            .check("accept")
-    );
-    // And they chat.
-    let id = bob.client.send_text("hi").check("send");
-    bob.wait_event(
-        "hi accepted",
-        |e| matches!(e, Event::SendStatus { id: i, status: SendStatus::Accepted } if *i == id),
-    )
-    .await;
-    admin
-        .wait_event("hi arrives", |e| matches!(e, Event::Message(_)))
-        .await;
-}
-
 // A third user joins the lobby after it already holds the admin and a member,
 // then both the new joiner and the earlier member send. Adding the third user
 // advances the lobby epoch, so the earlier member (Bob) must catch up to that
@@ -61,6 +30,14 @@ async fn a_third_joiner_and_the_earlier_member_both_send_in_the_lobby() {
     bob.wait_event("bob joined", joined).await;
     admin.wait_members(&[member(&admin), member(&bob)]).await;
     bob.wait_members(&[member(&admin), member(&bob)]).await;
+    // Bob's identity key was pinned on the admin's device by the add: no new
+    // key is pending.
+    assert!(
+        !admin
+            .client
+            .accept_identity_key(&user("bob"))
+            .check("accept")
+    );
 
     // Carol joins AFTER the lobby already exists with the admin and Bob in it.
     let mut carol = device::invited(&admin, "carol").await;

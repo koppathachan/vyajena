@@ -158,22 +158,6 @@ async fn alice_sends_a_captioned_picture_and_bob_and_the_admin_open_it() {
     assert!(server.blobs().is_empty(), "every member device has acked");
 }
 
-// spec: message-content/image-messages
-#[tokio::test(flavor = "multi_thread")]
-async fn a_picture_without_a_caption_is_just_a_picture() {
-    let server = TestServer::start().await;
-    let (_admin, mut alice, mut bob) = chat(&server).await;
-    let id = alice
-        .client
-        .send_image(&picture(100, 100), None, &[])
-        .await
-        .check("send_image");
-    wait_accepted(&mut alice, id).await;
-    let received = wait_image(&mut bob).await;
-    assert_eq!(image_of(&received).caption, None);
-    assert!(received.mentions.is_empty() && !received.mentions_me);
-}
-
 async fn wait_failed(device: &mut Device, id: MessageId) -> String {
     match device
         .wait_event("the message failed", |e| {
@@ -366,44 +350,6 @@ async fn wait_text_in(device: &mut Device, text: &str) -> Message {
     }
 }
 
-// spec: client-runtime/image-encode-pipeline
-// spec: message-content/image-caption-and-mentions
-#[tokio::test(flavor = "multi_thread")]
-async fn a_bad_picture_or_caption_is_refused_before_anything_is_uploaded() {
-    let server = TestServer::start().await;
-    let (_admin, alice, _bob) = chat(&server).await;
-
-    let not_an_image = alice.client.send_image(b"hello", None, &[]).await;
-    assert!(
-        matches!(not_an_image, Err(ClientError::Media(_))),
-        "{not_an_image:?}"
-    );
-
-    let bad_span = Mention {
-        target: MentionTarget::Everyone,
-        start: 1,
-        len: 9,
-    };
-    let refused = alice
-        .client
-        .send_image(&picture(50, 50), Some("hi"), &[bad_span])
-        .await;
-    assert!(
-        matches!(refused, Err(ClientError::InvalidMention)),
-        "{refused:?}"
-    );
-
-    let too_long = "a".repeat(70_000);
-    let refused = alice
-        .client
-        .send_image(&picture(50, 50), Some(&too_long), &[])
-        .await;
-    assert!(matches!(refused, Err(ClientError::TooLong)), "{refused:?}");
-
-    assert!(server.blobs().is_empty(), "nothing was uploaded");
-    assert!(alice.client.history(100).check("history").is_empty());
-}
-
 // spec: client-runtime/expired-media
 #[tokio::test(flavor = "multi_thread")]
 async fn an_expired_picture_shows_as_expired_and_the_sender_can_resend_it() {
@@ -460,27 +406,13 @@ async fn an_expired_picture_shows_as_expired_and_the_sender_can_resend_it() {
     assert_eq!(image.caption.as_deref(), Some("old news"));
     let webp = bob.client.download_image(resent.id).await.check("download");
     assert_eq!(webp_size(&webp), Some((320, 240)));
-}
 
-// spec: client-runtime/expired-media
-#[tokio::test(flavor = "multi_thread")]
-async fn only_a_picture_this_device_has_can_be_resent() {
-    let server = TestServer::start().await;
-    let (_admin, mut alice, mut bob) = chat(&server).await;
-    let id = alice
-        .client
-        .send_image(&picture(64, 64), None, &[])
-        .await
-        .check("send_image");
-    wait_accepted(&mut alice, id).await;
-    let received = wait_image(&mut bob).await;
-    // Bob did not send it.
-    let refused = bob.client.resend_image(received.id).await;
+    // Only an own picture this device has can be resent.
+    let refused = bob.client.resend_image(resent.id).await;
     assert!(
         matches!(refused, Err(ClientError::NoSuchMessage)),
         "{refused:?}"
     );
-    // A text is not a picture.
     let text = alice.client.send_text("hello").check("send");
     let refused = alice.client.resend_image(text).await;
     assert!(

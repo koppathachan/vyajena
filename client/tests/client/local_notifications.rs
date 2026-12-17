@@ -334,14 +334,9 @@ async fn a_muted_conversation_and_whole_app_mute_gate_the_local_build() {
     admin.client.send_text("hello").check("send");
     wait_text(&mut bob, "hello").await;
     let _ = &mut admin;
-    assert_eq!(
-        bob.client
-            .notification_summary()
-            .check("summary")
-            .conversations
-            .len(),
-        1
-    );
+    let before = bob.client.notification_summary().check("summary");
+    assert_eq!(before.conversations.len(), 1);
+    assert!(before.total_unread > 0);
 
     bob.client
         .set_mute_pref(MuteTarget::Conversation(ChatId::MAIN), true)
@@ -350,6 +345,17 @@ async fn a_muted_conversation_and_whole_app_mute_gate_the_local_build() {
     let summary = bob.client.notification_summary().check("summary");
     assert!(summary.conversations.is_empty());
     assert_eq!(summary.total_unread, 0);
+    let lobby = bob
+        .client
+        .chats()
+        .check("chats")
+        .into_iter()
+        .find(|c| c.id == ChatId::MAIN)
+        .check("the lobby");
+    assert_eq!(
+        lobby.unread, before.total_unread,
+        "the muted row keeps its own count"
+    );
 
     bob.client
         .set_mute_pref(MuteTarget::Conversation(ChatId::MAIN), false)

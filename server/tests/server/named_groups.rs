@@ -166,35 +166,6 @@ async fn only_the_admin_creates_one_and_it_needs_its_extension() {
     assert_eq!(groups, 1, "only the lobby");
 }
 
-// spec: group-membership/group-creation
-#[tokio::test]
-async fn a_named_group_is_not_a_second_system_group() {
-    let mut w = v3_world().await;
-    create_named(&mut w).await;
-    let server = server_external_sender(&w.conn).await;
-    let mut again = TestDevice::new("akhil", &w.admin_user.identity);
-    let request = again.create_group(b"another-system-g", &server, "akhil@chat");
-    let status = w
-        .conn
-        .admin()
-        .create_group(authed(w.admin.token(), request))
-        .await
-        .err()
-        .check("a second CreateGroup");
-    assert_eq!(status.code(), Code::AlreadyExists);
-    let systems: i64 = w
-        .server
-        .query(|db| {
-            db.query_row(
-                "SELECT count(*) FROM mls_groups WHERE kind = 'system'",
-                [],
-                |r| r.get(0),
-            )
-        })
-        .await;
-    assert_eq!(systems, 1);
-}
-
 // spec: multi-group/named-group-membership
 #[tokio::test]
 async fn the_admin_adds_and_removes_and_a_member_cannot() {

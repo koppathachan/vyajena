@@ -8,7 +8,7 @@ use crate::support::Check;
 use crate::support::device::{self, Device, member, user};
 use crate::support::server::TestServer;
 use client::games::{Edge, GameView};
-use client::{Chat, ChatId, ChatKind, Event, MessageBody, MuteTarget, UserId};
+use client::{Chat, ChatId, ChatKind, Event, MessageBody, UserId};
 
 async fn lobby(server: &TestServer) -> (Device, Device) {
     let admin = device::admin_with_group(server).await;
@@ -155,51 +155,6 @@ async fn a_game_counts_once_while_it_waits_on_you_and_the_view_names_the_last_mo
     wait_game(&bob, "the game is over", game_id, |v| v.finished).await;
     assert_eq!(lobby_unread(&admin), 0);
     assert_eq!(lobby_unread(&bob), 0);
-}
-
-// spec: local-notifications/one-unread-rule
-#[tokio::test(flavor = "multi_thread")]
-async fn a_muted_chat_keeps_its_row_count_but_leaves_the_totals() {
-    let server = TestServer::start().await;
-    let (admin, mut bob) = lobby(&server).await;
-    admin.client.send_text("one").check("send");
-    admin.client.send_text("two").check("send");
-    bob.wait_until("two unread", |c| {
-        c.chats().is_ok_and(|chats| {
-            chats
-                .iter()
-                .any(|ch| ch.id == ChatId::MAIN && ch.unread == 2)
-        })
-    })
-    .await;
-    assert_eq!(
-        bob.client
-            .notification_summary()
-            .check("summary")
-            .total_unread,
-        2
-    );
-    bob.client
-        .set_mute_pref(MuteTarget::Conversation(ChatId::MAIN), true)
-        .await
-        .check("mute the lobby");
-    let lobby = bob
-        .client
-        .chats()
-        .check("chats")
-        .into_iter()
-        .find(|c| c.id == ChatId::MAIN)
-        .check("the lobby");
-    assert_eq!(lobby.unread, 2, "the row keeps its own count");
-    assert!(!lobby.counts_in_total());
-    assert_eq!(
-        bob.client
-            .notification_summary()
-            .check("summary")
-            .total_unread,
-        0
-    );
-    let _ = &mut bob;
 }
 
 // spec: local-notifications/one-unread-rule
