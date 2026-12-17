@@ -115,5 +115,7 @@ mod server_info;
 mod session_authentication;
 #[path = "server/signup.rs"]
 mod signup;
+#[path = "server/test_inputs.rs"]
+mod test_inputs;
 #[path = "server/wake_pings.rs"]
 mod wake_pings;

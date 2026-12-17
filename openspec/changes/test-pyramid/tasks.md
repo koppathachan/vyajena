@@ -4,10 +4,10 @@ Wave 1 runs S1, S2 and S3 in parallel. Wave 2 runs S4 (after S2 and S3) and S5
 
 ## 1. CI selection (session S1: `.github/`, `server/tests/server.rs`, new `server/tests/server/test_inputs.rs`)
 
-- [ ] 1.1 `ci-changes.sh`: per-crate outputs (`protocol`, `server`, `client`, `bridge`), closed over dependents; workspace files select all; declared inputs per crate (`server`: `deploy/`, `openspec/specs/`, `proto/`)
-- [ ] 1.2 `ci.yml`: one `cargo test -p <crate> --locked` step per selected crate, keeping the required job names; lint keeps its trigger
-- [ ] 1.3 Declared-inputs test; tests `test-pyramid/test-inputs-outside-a-crate-are-declared`
-- [ ] 1.4 Scenario checks of `ci-changes.sh` against fixed diffs (client-only, protocol, spec-only); tests `test-pyramid/ci-runs-the-tests-of-every-crate-a-change-can-break`
+- [x] 1.1 `ci-changes.sh`: per-crate outputs (`protocol`, `server`, `client`, `bridge`), closed over dependents; workspace files select all; declared inputs per crate (`server`: `deploy/`, `openspec/specs/`, `proto/`)
+- [x] 1.2 `ci.yml`: one `cargo test -p <crate> --locked` step per selected crate, keeping the required job names; lint keeps its trigger
+- [x] 1.3 Declared-inputs test; tests `test-pyramid/test-inputs-outside-a-crate-are-declared`
+- [x] 1.4 Scenario checks of `ci-changes.sh` against fixed diffs (client-only, protocol, spec-only); tests `test-pyramid/ci-runs-the-tests-of-every-crate-a-change-can-break`
 
 ## 2. Duplicate slow tests (session S2: `client/tests/client/*.rs`, `bridge/tests/`, `server/tests/server/*.rs`; not `server/tests/server.rs` or `client/tests/client.rs`)
 

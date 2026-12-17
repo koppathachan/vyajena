@@ -26,6 +26,7 @@ jobs:
     outputs:
       proto: ${{ steps.diff.outputs.proto }}
       rust: ${{ steps.diff.outputs.rust }}
+      crates: ${{ steps.diff.outputs.crates }}
       flutter: ${{ steps.diff.outputs.flutter }}
       lint: ${{ steps.diff.outputs.lint }}
     steps:
@@ -98,11 +99,22 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # test-pyramid D1: only the crates a change can break, closed over
+      # their dependents (ci-changes.sh).
       - name: cargo build
-        run: cargo build --workspace --locked
+        env:
+          CRATES: ${{ needs.changes.outputs.crates }}
+        run: |
+          args=(); for c in $CRATES; do args+=(-p "$c"); done
+          echo "crates: $CRATES"
+          cargo build --locked --tests "${args[@]}"
 
       - name: cargo test
-        run: cargo test --workspace --locked
+        env:
+          CRATES: ${{ needs.changes.outputs.crates }}
+        run: |
+          args=(); for c in $CRATES; do args+=(-p "$c"); done
+          cargo test --locked "${args[@]}"
 
   # flutter-app task 7.1. Widget tests only (app/test/, over a fake core, no
   # Rust); integration_test/ needs a simulator and runs locally. Generated
