@@ -27,6 +27,8 @@ mod bootstrap_admin;
 mod channels;
 #[path = "server/clock.rs"]
 mod clock;
+#[path = "server/commit_decision.rs"]
+mod commit_decision;
 #[path = "server/commit_retention.rs"]
 mod commit_retention;
 #[path = "server/configuration.rs"]
