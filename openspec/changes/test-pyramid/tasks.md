@@ -18,8 +18,8 @@ Wave 1 runs S1, S2 and S3 in parallel. Wave 2 runs S4 (after S2 and S3) and S5
 
 ## 3. Engine group map, audit H2 (session S3: `client/src/engine/`)
 
-- [ ] 3.1 The lobby becomes an entry in the id-keyed group map with `main_id()`; the per-group job pairs (`Rotate`/`RotateIn`, server Removes, and the like) merge
-- [ ] 3.2 One `check_fetched` path; `prepare()` split per job; the existing client tests pass unchanged
+- [x] 3.1 The lobby becomes an entry in the id-keyed group map with `main_id()`; the per-group job pairs (`Rotate`/`RotateIn`, server Removes, and the like) merge
+- [x] 3.2 One `check_fetched` path; `prepare()` split per job; the existing client tests pass unchanged
 
 ## 4. Engine pure step (session S4, after S2 and S3: `client/src/engine/`, `client/tests/`)
 

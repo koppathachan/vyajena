@@ -247,10 +247,11 @@ pub(crate) struct Engine {
     command_tx: mpsc::Sender<Command>,
     /// The blob uploads of queued image messages, by message.
     uploads: BTreeMap<MessageId, uploads::Upload>,
-    /// The main group.
-    group: Option<MlsGroup>,
-    /// The DMs this device has MLS state for, by group id (change `dms`).
-    dms: BTreeMap<Vec<u8>, MlsGroup>,
+    /// Every group this device has MLS state for, by group id: the lobby,
+    /// the DMs, named groups and channels (change `dms`).
+    groups: BTreeMap<Vec<u8>, MlsGroup>,
+    /// The lobby's group id, once this device has the lobby.
+    main: Option<Vec<u8>>,
     link: Option<Link>,
     /// The session token to resume with on the next reconnect, kept across a
     /// dropped link (wire-transport: Session resume; client-runtime:
@@ -366,19 +367,6 @@ fn automatic_changes(
 /// its first version 5 run).
 pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "channels_key_packages";
 
-/// The group with id `group_id` among the main group and the DMs, mutably;
-/// borrows only those two fields, so other engine fields stay usable.
-fn group_in<'a>(
-    main: &'a mut Option<MlsGroup>,
-    dms: &'a mut BTreeMap<Vec<u8>, MlsGroup>,
-    group_id: &[u8],
-) -> Option<&'a mut MlsGroup> {
-    match main {
-        Some(group) if group.group_id().as_slice() == group_id => Some(group),
-        _ => dms.get_mut(group_id),
-    }
-}
-
 fn pending_forever<T>() -> std::future::Pending<T> {
     std::future::pending()
 }
@@ -399,17 +387,20 @@ impl Engine {
             &account.pi_sender_key,
             &account.pi_sender_credential,
         )?;
-        let group = match shared.store.group()? {
-            Some(row) => mls_group::load(shared.store.mls(), &row.group_id)?,
+        let mut groups = BTreeMap::new();
+        let main = match shared.store.group()? {
+            Some(row) => mls_group::load(shared.store.mls(), &row.group_id)?.map(|group| {
+                groups.insert(row.group_id.clone(), group);
+                row.group_id
+            }),
             None => None,
         };
-        let mut dms = BTreeMap::new();
         for dm in shared.store.dms()? {
             if dm.joined
                 && dm.closed_at.is_none()
                 && let Some(group) = mls_group::load(shared.store.mls(), &dm.group_id)?
             {
-                dms.insert(dm.group_id, group);
+                groups.insert(dm.group_id, group);
             }
         }
         let mut engine = Self {
@@ -421,8 +412,8 @@ impl Engine {
             commands,
             command_tx,
             uploads: BTreeMap::new(),
-            group,
-            dms,
+            groups,
+            main,
             link: None,
             saved_resume: resume.clone(),
             resume,
@@ -455,7 +446,7 @@ impl Engine {
                 .group_ref(&group_id)
                 .is_some_and(|g| g.pending_commit().is_some());
             if pending {
-                match Job::recovered(&row.purpose) {
+                match Job::recovered(&row.purpose, engine.main.as_deref()) {
                     Some(job) => {
                         tracing::info!(
                             job = job.label(),
@@ -507,10 +498,10 @@ impl Engine {
         // Re-add into a DM or named group this device is a member of on the server
         // but holds no usable local group for — an unusable or lost Welcome (change
         // `dm-welcome-recovery`). A DM the core still holds (only waiting for the
-        // peer) stays in `engine.dms`, so it is not asked for; the server tells a
+        // peer) stays in `engine.groups`, so it is not asked for; the server tells a
         // real stuck device from one still waiting for its first add.
         for dm in engine.shared.store.dms()? {
-            if dm.closed_at.is_none() && !engine.dms.contains_key(&dm.group_id) {
+            if dm.closed_at.is_none() && !engine.groups.contains_key(&dm.group_id) {
                 engine.push_job(Job::RequestReadd {
                     refused_seq: 0,
                     reason: "no local group for a conversation at start".into(),
@@ -542,62 +533,89 @@ impl Engine {
         Ok(())
     }
 
-    // --- Groups (change `dms`: the main group and the DMs) ---
+    // --- Groups (change `dms`: one map holds the lobby and every other group) ---
 
     /// The group with id `group_id`: the lobby, a named group or a DM.
     fn group_ref(&self, group_id: &[u8]) -> Option<&MlsGroup> {
-        match &self.group {
-            Some(group) if group.group_id().as_slice() == group_id => Some(group),
-            _ => self.dms.get(group_id),
-        }
+        self.groups.get(group_id)
     }
 
     /// The group with id `group_id`, mutably.
     fn group_mut(&mut self, group_id: &[u8]) -> Option<&mut MlsGroup> {
-        group_in(&mut self.group, &mut self.dms, group_id)
+        self.groups.get_mut(group_id)
+    }
+
+    /// Whether `group_id` is the lobby's.
+    fn is_main(&self, group_id: &[u8]) -> bool {
+        self.main.as_deref() == Some(group_id)
+    }
+
+    /// The lobby, once this device has it.
+    fn main_group(&self) -> Option<&MlsGroup> {
+        self.main.as_ref().and_then(|id| self.groups.get(id))
+    }
+
+    /// The DM, named group or channels group with id `group_id`; `None` for
+    /// the lobby.
+    fn side_group(&self, group_id: &[u8]) -> Option<&MlsGroup> {
+        if self.is_main(group_id) {
+            return None;
+        }
+        self.groups.get(group_id)
+    }
+
+    /// Every group but the lobby, by id.
+    fn side_groups(&self) -> impl Iterator<Item = (&Vec<u8>, &MlsGroup)> {
+        self.groups
+            .iter()
+            .filter(|(group_id, _)| !self.is_main(group_id))
     }
 
     /// Takes the group with id `group_id` out, to work on it while calling
     /// other engine methods; put it back with [`Engine::put_group`].
     fn take_group(&mut self, group_id: &[u8]) -> Option<MlsGroup> {
-        if self
-            .group
-            .as_ref()
-            .is_some_and(|g| g.group_id().as_slice() == group_id)
-        {
-            return self.group.take();
-        }
-        self.dms.remove(group_id)
+        self.groups.remove(group_id)
     }
 
-    /// Puts a group back where it belongs: a DM or named group by its context,
-    /// else the lobby.
+    /// Puts a group back: a DM or named group by its id, a system group as the
+    /// lobby.
     fn put_group(&mut self, group: MlsGroup) {
         if mls_group::kind_of(group.extensions()) != protocol::group_membership::GroupKind::System {
-            self.dms.insert(group.group_id().as_slice().to_vec(), group);
+            self.groups
+                .insert(group.group_id().as_slice().to_vec(), group);
         } else {
-            self.group = Some(group);
+            self.set_main(group);
         }
+    }
+
+    /// Makes `group` the lobby, replacing any earlier one.
+    fn set_main(&mut self, group: MlsGroup) {
+        let group_id = group.group_id().as_slice().to_vec();
+        if let Some(old) = self.main.take()
+            && old != group_id
+        {
+            self.groups.remove(&old);
+        }
+        self.groups.insert(group_id.clone(), group);
+        self.main = Some(group_id);
     }
 
     /// The main group's id, once it has one.
     fn main_id(&self) -> Option<Vec<u8>> {
-        self.group
-            .as_ref()
-            .map(|g| g.group_id().as_slice().to_vec())
+        self.main.clone()
     }
 
     /// Reloads `group_id` from the store after a failed transaction.
     fn reload_group_in(&mut self, group_id: &[u8]) -> Result<(), EngineError> {
-        if self.store().is_main(group_id)? || self.main_id().as_deref() == Some(group_id) {
+        if self.store().is_main(group_id)? || self.is_main(group_id) {
             return self.reload_group();
         }
         match mls_group::load(self.store().mls(), group_id)? {
             Some(group) => {
-                self.dms.insert(group_id.to_vec(), group);
+                self.groups.insert(group_id.to_vec(), group);
             }
             None => {
-                self.dms.remove(group_id);
+                self.groups.remove(group_id);
             }
         }
         Ok(())
@@ -1135,14 +1153,15 @@ impl Engine {
                 self.push_job(Job::UploadKeyPackages { remaining: None });
             }
             if self.account.is_admin
-                && self.group.as_ref().is_some_and(|g| {
+                && self.main_group().is_some_and(|g| {
                     crate::membership::has_pending_server_removes(
                         g,
                         mls_group::pi_sender_index(g.extensions(), &self.server),
                     )
                 })
+                && let Some(group_id) = self.main_id()
             {
-                self.push_job(Job::CommitServerRemoves);
+                self.push_job(Job::CommitServerRemoves { group_id });
             }
             // change `dms`: the same upkeep in each DM. Any member commits a
             // DM's pending server Removes; no admin is in a DM.
@@ -1151,17 +1170,17 @@ impl Engine {
                     continue;
                 }
                 if crate::keys::rotation_due(dm.state.own_leaf_updated_at, now) {
-                    self.push_job(Job::RotateIn {
+                    self.push_job(Job::Rotate {
                         group_id: dm.group_id.clone(),
                     });
                 }
-                if self.dms.get(&dm.group_id).is_some_and(|g| {
+                if self.side_group(&dm.group_id).is_some_and(|g| {
                     crate::membership::has_pending_server_removes(
                         g,
                         mls_group::pi_sender_index(g.extensions(), &self.server),
                     )
                 }) {
-                    self.push_job(Job::CommitServerRemovesIn {
+                    self.push_job(Job::CommitServerRemoves {
                         group_id: dm.group_id,
                     });
                 }
@@ -1171,7 +1190,9 @@ impl Engine {
             && now >= at
         {
             self.rotation_at = None;
-            self.push_job(Job::Rotate);
+            if let Some(group_id) = self.main_id() {
+                self.push_job(Job::Rotate { group_id });
+            }
         }
         if self.last_link_poll.elapsed() >= PENDING_LINK_POLL {
             self.last_link_poll = Instant::now();
@@ -1468,7 +1489,7 @@ impl Engine {
                 Ok(())
             }
             Some(In::JoinNotice(notice)) => {
-                if self.dms.contains_key(&notice.group_id) {
+                if self.side_group(&notice.group_id).is_some() {
                     self.on_dm_join_notice(notice);
                 } else {
                     self.on_join_notice(notice);
@@ -1621,7 +1642,7 @@ impl Engine {
             tracing::debug!("a re-add was confirmed but no prompt is pending");
             return;
         };
-        if self.dms.contains_key(group_id) {
+        if self.side_group(group_id).is_some() {
             tracing::info!(user = %user, "re-add confirmed; adding the device to the conversation");
             self.push_job(Job::AddToDm {
                 group_id: group_id.to_vec(),
@@ -1631,8 +1652,7 @@ impl Engine {
             return;
         }
         let seen = self
-            .group
-            .as_ref()
+            .main_group()
             .and_then(|g| crate::membership::leaf_fingerprint(g, device))
             .map(|(_, key)| key);
         tracing::info!(user = %user, "re-add confirmed; re-adding the device to the lobby");
@@ -1672,8 +1692,7 @@ impl Engine {
             return;
         };
         if self
-            .group
-            .as_ref()
+            .main_group()
             .is_some_and(|g| crate::mls::verify::leaf_of(g, &device_id).is_some())
         {
             return;
@@ -1733,7 +1752,9 @@ impl Engine {
                 .map(crate::identity::certificate::from_timestamp)
                 .unwrap_or_else(|| self.now());
             self.store().close_dm(&notice.group_id, at)?;
-            if let Some(mut group) = self.dms.remove(&notice.group_id) {
+            if self.side_group(&notice.group_id).is_some()
+                && let Some(mut group) = self.groups.remove(&notice.group_id)
+            {
                 let _ = group.delete(self.store().mls().storage());
             }
             for message in self.store().outgoing_in_flight()? {
@@ -1886,10 +1907,15 @@ impl Engine {
     }
 
     fn reload_group(&mut self) -> Result<(), EngineError> {
-        self.group = match self.store().group()? {
-            Some(row) => mls_group::load(self.store().mls(), &row.group_id)?,
-            None => None,
-        };
+        if let Some(old) = self.main.take() {
+            self.groups.remove(&old);
+        }
+        if let Some(row) = self.store().group()?
+            && let Some(group) = mls_group::load(self.store().mls(), &row.group_id)?
+        {
+            self.groups.insert(row.group_id.clone(), group);
+            self.main = Some(row.group_id);
+        }
         Ok(())
     }
 
@@ -2066,13 +2092,10 @@ impl Engine {
         let seq = envelope.server_seq;
         let server = self.server.clone();
         let is_admin = self.account.is_admin;
-        let side = self
-            .dms
-            .get(&envelope.group_id)
-            .map(|g| mls_group::kind_of(g.extensions()));
-        let is_dm = side == Some(protocol::group_membership::GroupKind::Dm);
-        let is_named = side.is_some_and(mls_group::kind_named_like);
-        let Some(group) = group_in(&mut self.group, &mut self.dms, &envelope.group_id) else {
+        let is_dm = self.side_group(&envelope.group_id).is_some_and(|g| {
+            mls_group::kind_of(g.extensions()) == protocol::group_membership::GroupKind::Dm
+        });
+        let Some(group) = self.groups.get_mut(&envelope.group_id) else {
             return self.ack(&envelope.group_id, seq).await;
         };
         let store = Arc::clone(&self.shared.store);
@@ -2107,17 +2130,14 @@ impl Engine {
                 return Err(error);
             }
         };
-        if from_server && (is_dm || (is_named && is_admin)) {
-            // direct-messages: Inactivity across groups. No admin is in a
-            // DM, so its members commit the server's Removes; in a named
-            // group the admin does, as in the lobby.
-            self.push_job(Job::CommitServerRemovesIn {
+        if from_server && (is_dm || is_admin) {
+            // group-membership: Inactive devices are kept out. Admin devices
+            // commit the server's pending Removes in the lobby and in named
+            // groups; no admin is in a DM, so its members do (direct-messages:
+            // Inactivity across groups).
+            self.push_job(Job::CommitServerRemoves {
                 group_id: envelope.group_id.clone(),
             });
-        } else if from_server && is_admin {
-            // group-membership: Inactive devices are kept out. Admin devices
-            // commit the server's pending Removes.
-            self.push_job(Job::CommitServerRemoves);
         }
         self.ack(&envelope.group_id, seq).await
     }
@@ -2132,7 +2152,7 @@ impl Engine {
             self.account.username.clone(),
             self.account.server_id.clone(),
         );
-        let Some(group) = group_in(&mut self.group, &mut self.dms, &envelope.group_id) else {
+        let Some(group) = self.groups.get_mut(&envelope.group_id) else {
             return self.ack(&envelope.group_id, seq).await;
         };
         // group-membership: Orphaned device self-recovery. Delivery is in order
@@ -2300,7 +2320,7 @@ impl Engine {
                     epoch = group.epoch().as_u64(),
                     "joined the group"
                 );
-                self.group = Some(group);
+                self.set_main(group);
                 self.rotation_at = None;
                 // Re-synced: the wedge is cleared (group-membership: Orphaned
                 // device self-recovery). The held messages flush in the new
@@ -2377,7 +2397,8 @@ impl Engine {
             epoch = group.epoch().as_u64(),
             "joined a DM"
         );
-        self.dms.insert(group.group_id().as_slice().to_vec(), group);
+        self.groups
+            .insert(group.group_id().as_slice().to_vec(), group);
         if self.rejoined(&envelope.group_id) {
             self.emit(Event::Rejoined);
         }
@@ -2436,7 +2457,8 @@ impl Engine {
             "joined a named group"
         );
         let is_channels = mls_group::is_channels(group.extensions());
-        self.dms.insert(group.group_id().as_slice().to_vec(), group);
+        self.groups
+            .insert(group.group_id().as_slice().to_vec(), group);
         if self.rejoined(&envelope.group_id) {
             self.emit(Event::Rejoined);
         }
@@ -2606,7 +2628,7 @@ impl Engine {
         staged: crate::membership::StagedOwnCommit,
         recipients: Vec<pb::DeviceRef>,
     ) -> Result<(), EngineError> {
-        let group_id = match job.dm_group() {
+        let group_id = match job.group_id() {
             Some(group_id) => group_id.to_vec(),
             None => match self.main_id() {
                 Some(group_id) => group_id,
@@ -2758,7 +2780,7 @@ impl Engine {
         let store = Arc::clone(&self.shared.store);
         let server = self.server.clone();
         let group_id = inflight.group_id.clone();
-        let is_dm = self.dms.contains_key(&group_id);
+        let is_dm = self.side_group(&group_id).is_some();
         let merged = match self.group_mut(&group_id) {
             Some(group) => store.transaction(|| -> Result<_, EngineError> {
                 let server_index = mls_group::pi_sender_index(group.extensions(), &server);
@@ -2892,7 +2914,7 @@ impl Engine {
         if let Some(why) = row.stalled {
             return Err(ClientError::Stalled(why));
         }
-        if self.group.is_none() {
+        if self.main_group().is_none() {
             return Err(ClientError::NoGroup);
         }
         Ok(())

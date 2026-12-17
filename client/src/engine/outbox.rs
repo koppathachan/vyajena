@@ -243,13 +243,9 @@ impl Engine {
                         continue;
                     }
                     if group.pending_proposals().next().is_some() {
-                        if self.dms.contains_key(&group_id) {
-                            self.push_job(Job::CommitServerRemovesIn {
-                                group_id: group_id.clone(),
-                            });
-                        } else {
-                            self.push_job(Job::CommitServerRemoves);
-                        }
+                        self.push_job(Job::CommitServerRemoves {
+                            group_id: group_id.clone(),
+                        });
                         held.insert(message.chat);
                         continue;
                     }
@@ -323,8 +319,7 @@ impl Engine {
         if dm.named {
             // multi-group: a named group sends once someone else is in it.
             let others = self
-                .dms
-                .get(&dm.group_id)
+                .side_group(&dm.group_id)
                 .is_some_and(|g| g.members().count() > 1);
             return Ok(others.then_some(dm.group_id));
         }
@@ -332,8 +327,7 @@ impl Engine {
             return Ok(None);
         };
         let has_peer = self
-            .dms
-            .get(&dm.group_id)
+            .side_group(&dm.group_id)
             .is_some_and(|g| !crate::membership::leaves_of_user(g, &peer).is_empty());
         Ok(has_peer.then_some(dm.group_id))
     }
@@ -354,7 +348,7 @@ impl Engine {
             None => message.content.clone(),
         };
         let signer = self.keys.mls_signer();
-        let Some(group) = super::group_in(&mut self.group, &mut self.dms, group_id) else {
+        let Some(group) = self.groups.get_mut(group_id) else {
             return Ok(None);
         };
         let cap = protocol::wire_transport::MAX_APPLICATION_CIPHERTEXT_BYTES;
