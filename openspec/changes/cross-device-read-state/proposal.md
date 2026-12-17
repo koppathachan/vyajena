@@ -28,6 +28,18 @@ shapes the whole design — **what the server may learn** — so it is build-rea
 Approach B (a server-stored per-user read marker, presence-shaped) is explicitly
 **not** taken, because it would let the server learn read positions.
 
+## Owner decisions (2026-12-17)
+
+- **Transport: reuse the same-user device relay built for `device-history-sync`**,
+  not a server queue. A device pushes its read state to its own connected devices
+  when it reads, and exchanges read state with them when it connects. No new server
+  storage; convergence happens whenever two of the user's devices are online
+  together. A durable queue stays a later option.
+- **One unread rule (change `notification-fixes`) holds.** The converged read mark
+  is the one mark that rule already uses, so reading on one device clears both the
+  message count and the waiting games on the others. Mute and closed-chat
+  exclusion are unchanged (mute already converges on the server).
+
 ## What Changes
 
 - A new capability `read-state-sync`: when a device advances its read cursor or
@@ -53,13 +65,16 @@ Approach B (a server-stored per-user read marker, presence-shaped) is explicitly
 
 ## Proto files touched
 
-- A new self-addressed read-state signal frame/kind in `proto/vyajena/v1/`
-  (proto-first), carried E2EE to the user's own devices and only routed by the
-  server. A `protocol/` bound if one is needed for coalescing.
+- New read-state frames on the same-user relay in `proto/vyajena/v1/`
+  (proto-first): an exchange request carrying a fresh HPKE public key, and a
+  sealed read-state answer/push. A `protocol/` bound for debounce.
 
 ## Impact
 
-- `proto/` (the signal), `client/` (emit on read/mention-seen; receive + monotonic
-  merge; connect catch-up), `app/` (badges/mentions reflect the converged state).
-  Server change is routing only; it stays zero-knowledge — no read positions are
-  stored or readable.
+- `proto/` (the frames), `server/src/messaging/stream.rs` (relay the new frames to
+  the sender's own other connected devices, same rule as `HistoryRequest`),
+  `client/` (emit on read; exchange on connect; monotonic merge), `app/` (badges
+  refresh on the converged state). The server stays zero-knowledge: it stores and
+  reads no read position.
+- Depends on `notification-fixes` (#169) being merged: it owns the unread rule and
+  the store's `quiet` column this change counts with.
