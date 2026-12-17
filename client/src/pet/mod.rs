@@ -10,6 +10,8 @@ use std::sync::LazyLock;
 
 mod health;
 
+pub use protocol::activity_pet::PetBand;
+
 pub use health::{
     Bucket, DeathCause, PetIdentity, PetState, Signals, clean_name, derive_animation, ms,
 };
@@ -96,6 +98,17 @@ impl PetAnimation {
             PetAnimation::Critical => "critical",
             PetAnimation::Overfed => "overfed",
             PetAnimation::Sleeping => "sleeping",
+        }
+    }
+
+    /// The coarse band others see for this live animation (change
+    /// `activity-pet-visible-to-others`, design D1).
+    pub fn band(self) -> PetBand {
+        match self {
+            PetAnimation::Idle | PetAnimation::Happy | PetAnimation::Sleeping => PetBand::Healthy,
+            PetAnimation::Hungry => PetBand::Hungry,
+            PetAnimation::Weak | PetAnimation::Critical => PetBand::Weak,
+            PetAnimation::Overfed => PetBand::Overfed,
         }
     }
 

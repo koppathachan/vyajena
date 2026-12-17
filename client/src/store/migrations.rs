@@ -38,6 +38,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0027_message_quiet.sql"),
     include_str!("migrations/0028_game_start_quiet.sql"),
     include_str!("migrations/0029_channels.sql"),
+    include_str!("migrations/0030_pet_coarse.sql"),
 ];
 
 /// The migration that adds `messages.quiet`, after which existing rows are
@@ -47,6 +48,10 @@ const QUIET_MIGRATION: usize = 27;
 /// The migration after which a game's start card is quiet too, so every row
 /// is backfilled again.
 const START_QUIET_MIGRATION: usize = 28;
+
+/// The migration that adds the coarse pet state columns (change
+/// `activity-pet-visible-to-others`).
+const PET_COARSE_MIGRATION: usize = 30;
 
 /// The schema version this library writes.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -70,6 +75,11 @@ pub(super) fn apply(conn: &mut Connection) -> Result<(), StoreError> {
                 tx.execute_batch(sql)?;
             }
             super::messages::backfill_quiet(&tx)?;
+        } else if version == PET_COARSE_MIGRATION {
+            // Same re-apply guard as above.
+            if !has_column(&tx, "profiles", "pet_coarse")? {
+                tx.execute_batch(sql)?;
+            }
         } else if version == START_QUIET_MIGRATION {
             tx.execute_batch(sql)?;
             super::messages::backfill_quiet(&tx)?;

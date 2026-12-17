@@ -692,6 +692,23 @@ fn pet_animation_to_bridge(
     }
 }
 
+/// Another member's pet for the app.
+pub(crate) fn member_pet(pet: client::MemberPet) -> crate::api::types::MemberPetView {
+    use crate::api::types::PetBand as B;
+    use client::pet::PetBand as C;
+    crate::api::types::MemberPetView {
+        species: pet_species_to_bridge(pet.species),
+        name: pet.name,
+        band: match pet.band {
+            C::Healthy => B::Healthy,
+            C::Hungry => B::Hungry,
+            C::Weak => B::Weak,
+            C::Overfed => B::Overfed,
+            C::Dead => B::Dead,
+        },
+    }
+}
+
 /// The core's derived pet state for the app.
 pub(crate) fn pet_view(state: client::pet::PetState) -> crate::api::types::PetView {
     use crate::api::types::{PetDeathCause, PetStatus, PetView};

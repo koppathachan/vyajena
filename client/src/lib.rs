@@ -56,9 +56,9 @@ pub use client::{Client, ClientConfig, ClientError, DATABASE_FILE, PaperInvite, 
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use events::{
     AudioBody, Channel, Chat, ChatId, ChatKind, ConnectionState, DeviceId, Event, EventStream,
-    ImageBody, InviteInfo, MediaState, Member, Mention, MentionTarget, Message, MessageBody,
-    MessageId, MutePrefs, MuteTarget, Presence, Profile, PushPlatform, PushToken, ReaddOutcome,
-    Reply, ReplyOriginalKind, ReportTarget, SendStatus, UserId, VideoBody,
+    ImageBody, InviteInfo, MediaState, Member, MemberPet, Mention, MentionTarget, Message,
+    MessageBody, MessageId, MutePrefs, MuteTarget, Presence, Profile, PushPlatform, PushToken,
+    ReaddOutcome, Reply, ReplyOriginalKind, ReportTarget, SendStatus, UserId, VideoBody,
 };
 pub use moderation::{Report, ReportKind};
 pub use notification::{

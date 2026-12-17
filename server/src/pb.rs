@@ -3693,6 +3693,13 @@ pub struct Profile {
     pub pet_died_at: ::core::option::Option<::prost_types::Timestamp>,
     #[prost(enumeration = "PetDeathCause", optional, tag = "7")]
     pub pet_death_cause: ::core::option::Option<i32>,
+    /// message-content: Coarse pet state travels in the profile (change
+    /// `activity-pet-visible-to-others`). The band of the user's living pet, so
+    /// other members can show it; never the live animation, fullness, idle days
+    /// or any count or timestamp. Optional: an older client ignores it, and a
+    /// `Profile` without it leaves the stored band alone.
+    #[prost(enumeration = "PetCoarseState", optional, tag = "8")]
+    pub pet_coarse_state: ::core::option::Option<i32>,
 }
 /// device-history-sync: An online source device serves a bounded E2EE bundle
 /// (change `device-history-sync`). The plaintext a source device HPKE-seals to a
@@ -3830,6 +3837,46 @@ impl OriginalKind {
             "ORIGINAL_KIND_IMAGE" => Some(Self::Image),
             "ORIGINAL_KIND_AUDIO" => Some(Self::Audio),
             "ORIGINAL_KIND_VIDEO" => Some(Self::Video),
+            _ => None,
+        }
+    }
+}
+/// message-content: The coarse pet state a profile carries (change
+/// `activity-pet-visible-to-others`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum PetCoarseState {
+    Unspecified = 0,
+    Healthy = 1,
+    Hungry = 2,
+    Weak = 3,
+    Overfed = 4,
+    Dead = 5,
+}
+impl PetCoarseState {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "PET_COARSE_STATE_UNSPECIFIED",
+            Self::Healthy => "PET_COARSE_STATE_HEALTHY",
+            Self::Hungry => "PET_COARSE_STATE_HUNGRY",
+            Self::Weak => "PET_COARSE_STATE_WEAK",
+            Self::Overfed => "PET_COARSE_STATE_OVERFED",
+            Self::Dead => "PET_COARSE_STATE_DEAD",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "PET_COARSE_STATE_UNSPECIFIED" => Some(Self::Unspecified),
+            "PET_COARSE_STATE_HEALTHY" => Some(Self::Healthy),
+            "PET_COARSE_STATE_HUNGRY" => Some(Self::Hungry),
+            "PET_COARSE_STATE_WEAK" => Some(Self::Weak),
+            "PET_COARSE_STATE_OVERFED" => Some(Self::Overfed),
+            "PET_COARSE_STATE_DEAD" => Some(Self::Dead),
             _ => None,
         }
     }

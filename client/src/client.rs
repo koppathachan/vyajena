@@ -23,8 +23,8 @@ use crate::clock::{Clock, SystemClock};
 use crate::engine::{Command, Engine, Job, Shared};
 use crate::events::{
     self, Channel, Chat, ChatId, ChatKind, DeviceId, Event, EventStream, InviteInfo, Member,
-    Message, MessageId, MutePrefs, MuteTarget, Presence, Profile, PushPlatform, PushToken,
-    ReplyOriginalKind, ReportTarget, SendStatus, UserId,
+    MemberPet, Message, MessageId, MutePrefs, MuteTarget, Presence, Profile, PushPlatform,
+    PushToken, ReplyOriginalKind, ReportTarget, SendStatus, UserId,
 };
 use crate::identity::certificate::{self, from_timestamp};
 use crate::identity::keys::{create_identity_key, identity_key};
@@ -39,11 +39,12 @@ use crate::net::{Conn, NetError, Session};
 use crate::notification::{ConversationKind, NotificationSummary};
 use crate::pb;
 use crate::pet::{
-    Bucket, DeathCause, PetIdentity, PetSpecies, PetState, Signals, clean_name, derive_animation,
-    ms,
+    Bucket, DeathCause, PetBand, PetIdentity, PetSpecies, PetState, Signals, clean_name,
+    derive_animation, ms,
 };
 use crate::store::{AccountRow, OutgoingMessage, ProfileRow, Store, StoreError};
 use crate::verified_identity::{ChallengeOutcome, VerifiedState};
+use protocol::activity_pet::PET_STATE_MIN_RESEND;
 
 /// The typeable "paper invite" an admin shares out of band
 /// (invite-verified-identity: a paper invite is typeable and preserves pinned
@@ -3651,11 +3652,12 @@ impl Client {
         // message-content: Pet identity merges, never replaces: a display-name
         // edit still carries the user's current pet.
         let own = self.own_user()?.to_string();
-        let pet = self.shared.store.profile(&own)?.and_then(|p| p.pet);
+        let stored = self.shared.store.profile(&own)?.unwrap_or_default();
         let profile = ProfileRow {
             display_name: display_name.map(str::to_owned),
             about: about.map(str::to_owned),
-            pet,
+            pet: stored.pet,
+            pet_coarse: stored.pet_coarse,
         };
         let content = crate::messaging::encode_profile(&profile, self.now()).map_err(too_long)?;
         self.send_content(&content)
@@ -3675,7 +3677,7 @@ impl Client {
         let mut bucket = store.pet_bucket(now_ms)?;
         if identity.is_alive() && bucket.overfeed_death_due(now_ms) {
             identity = identity.died_at(now_ms, DeathCause::Overfeeding);
-            self.save_pet(&own, identity.clone())?;
+            self.save_pet(&own, identity.clone(), None)?;
         }
         self.publish_pet_if_needed(&own);
         if let Some((_, cause)) = identity.died.filter(|_| !identity.is_alive()) {
@@ -3699,12 +3701,42 @@ impl Client {
                 .last_sent_ms
                 .map(|at| Duration::from_millis(u64::try_from(now_ms - at).unwrap_or(0))),
         });
+        self.publish_coarse_if_changed(&own, animation.band());
         Ok(PetState::Alive {
             species: identity.species,
             name: identity.name,
             animation,
             fullness: bucket.fullness,
         })
+    }
+
+    /// Sends the user's `Profile` with the pet's coarse band when the band
+    /// changed and `PET_STATE_MIN_RESEND` has passed since the last such send
+    /// (message-content: Coarse pet state travels in the profile). Tries again
+    /// on the next call if this device is not in the group yet.
+    fn publish_coarse_if_changed(&self, own: &str, band: PetBand) {
+        let store = &self.shared.store;
+        let now_ms = ms(self.now());
+        let Ok(Some(mut row)) = store.profile(own) else {
+            return;
+        };
+        if row.pet_coarse == Some(band) {
+            return;
+        }
+        let min_resend = i64::try_from(PET_STATE_MIN_RESEND.as_millis()).unwrap_or(i64::MAX);
+        if let Ok(Some(at)) = store.pet_coarse_sent_at()
+            && now_ms - at < min_resend
+        {
+            return;
+        }
+        row.pet_coarse = Some(band);
+        let Ok(content) = crate::messaging::encode_profile(&row, self.now()) else {
+            return;
+        };
+        if self.send_content(&content).is_ok() {
+            let _ = store.set_profile(own, &row, self.now());
+            let _ = store.set_pet_coarse_sent_at(now_ms);
+        }
     }
 
     /// Picks a pet: its species and name, once, until it dies (activity-pet:
@@ -3726,17 +3758,28 @@ impl Client {
         });
         self.account()?;
         store.set_pet_bucket(&Bucket::new(now_ms))?;
-        self.save_pet(&own, PetIdentity::born(species, name, born))?;
+        self.save_pet(
+            &own,
+            PetIdentity::born(species, name, born),
+            Some(PetBand::Healthy),
+        )?;
+        store.set_pet_coarse_sent_at(now_ms)?;
         self.publish_pet_if_needed(&own);
         Ok(())
     }
 
     /// Stores `identity` as the user's pet (merged) and marks it to be sent.
-    fn save_pet(&self, own: &str, identity: PetIdentity) -> Result<(), ClientError> {
+    fn save_pet(
+        &self,
+        own: &str,
+        identity: PetIdentity,
+        band: Option<PetBand>,
+    ) -> Result<(), ClientError> {
         let store = &self.shared.store;
         let now = self.now();
         let mut row = store.profile(own)?.unwrap_or_default();
         row.pet = Some(identity);
+        row.pet_coarse = band;
         store.set_profile(own, &row, now)?;
         store.set_pet_published(false, ms(now))?;
         Ok(())
@@ -4102,9 +4145,22 @@ impl Client {
         let row = store
             .snapshot_read(|| store.profile(&user.to_string()))?
             .unwrap_or_default();
+        let pet = row.pet.and_then(|pet| {
+            let band = if pet.is_alive() {
+                row.pet_coarse?
+            } else {
+                PetBand::Dead
+            };
+            Some(MemberPet {
+                species: pet.species,
+                name: pet.name,
+                band,
+            })
+        });
         Ok(Profile {
             display_name: row.display_name,
             about: row.about,
+            pet,
         })
     }
 

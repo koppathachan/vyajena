@@ -12,6 +12,7 @@ import '../app/moderation.dart';
 import '../app/names.dart';
 import '../chat/dm_screen.dart';
 import '../core/core_service.dart';
+import '../pet/member_pet_indicator.dart';
 import '../shell/avatars.dart';
 import 'contacts_tab.dart' show dmsUnavailableText;
 import 'member.dart';
@@ -217,6 +218,27 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
               context,
             ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
           ),
+          if (_loaded && _names.pet(_user) != null) ...[
+            const SizedBox(height: 12),
+            Center(
+              child: MemberPetIndicator(
+                key: const Key('member-pet'),
+                core: widget.core,
+                pet: _names.pet(_user)!,
+                size: 72,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${_names.pet(_user)!.name} is '
+              '${petBandLabel(_names.pet(_user)!.band)}',
+              key: const Key('member-pet-label'),
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
           if (about != null) ...[
             const SizedBox(height: 12),
             Text(

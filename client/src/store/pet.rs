@@ -139,3 +139,32 @@ impl Store {
         Ok(())
     }
 }
+
+impl Store {
+    /// When this device last sent its coarse pet state in a `Profile`.
+    pub fn pet_coarse_sent_at(&self) -> Result<Option<i64>, StoreError> {
+        Ok(self
+            .db
+            .with(|conn| {
+                conn.query_row(
+                    "SELECT coarse_sent_at FROM pet_state WHERE id = 1",
+                    [],
+                    |row| row.get::<_, Option<i64>>(0),
+                )
+                .optional()
+            })?
+            .flatten())
+    }
+
+    /// Records that this device sent its coarse pet state at `at_ms`.
+    pub fn set_pet_coarse_sent_at(&self, at_ms: i64) -> Result<(), StoreError> {
+        self.ensure_pet_state(at_ms)?;
+        self.db.with(|conn| {
+            conn.execute(
+                "UPDATE pet_state SET coarse_sent_at = ?1 WHERE id = 1",
+                params![at_ms],
+            )
+        })?;
+        Ok(())
+    }
+}

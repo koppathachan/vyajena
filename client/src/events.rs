@@ -695,6 +695,21 @@ pub struct Profile {
     pub display_name: Option<String>,
     /// The "about" text, if set.
     pub about: Option<String>,
+    /// The user's pet as other members see it, if they have one to show
+    /// (change `activity-pet-visible-to-others`).
+    pub pet: Option<MemberPet>,
+}
+
+/// A member's pet as others see it: species, name and a coarse band, never the
+/// live animation (change `activity-pet-visible-to-others`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberPet {
+    /// The species.
+    pub species: crate::pet::PetSpecies,
+    /// The name.
+    pub name: String,
+    /// The coarse band.
+    pub band: crate::pet::PetBand,
 }
 
 /// A group member device, as the UI lists it.

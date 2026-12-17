@@ -1018,6 +1018,7 @@ impl Core {
         Ok(ProfileInfo {
             display_name: profile.display_name,
             about: profile.about,
+            pet: profile.pet.map(map::member_pet),
         })
     }
 

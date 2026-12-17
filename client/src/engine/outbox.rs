@@ -473,9 +473,9 @@ impl Engine {
             Decoded::Delete(del) => self.apply_own_delete(&stored, del)?,
             Decoded::Profile(profile) => {
                 let user = self.user();
-                let stored = self.store().profile(&user.to_string())?;
+                let stored = self.store().profile(&user.to_string())?.unwrap_or_default();
                 self.store().set_profile(&user.to_string(), &profile, now)?;
-                if !stored.unwrap_or_default().same_shown(&profile) {
+                if !stored.same_shown(&profile) {
                     self.emit(Event::ProfileChanged {
                         user,
                         display_name: profile.display_name,

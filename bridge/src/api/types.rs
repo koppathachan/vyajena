@@ -842,6 +842,36 @@ pub struct ProfileInfo {
     pub display_name: Option<String>,
     /// The "about" text, if set.
     pub about: Option<String>,
+    /// The user's pet as other members see it: unset when they have none to
+    /// show (change `activity-pet-visible-to-others`).
+    pub pet: Option<MemberPetView>,
+}
+
+/// The coarse state of a member's pet (change `activity-pet-visible-to-others`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PetBand {
+    /// Fit.
+    Healthy,
+    /// Hungry.
+    Hungry,
+    /// Weak: the inactivity removal is near.
+    Weak,
+    /// Overfed.
+    Overfed,
+    /// Dead.
+    Dead,
+}
+
+/// A member's pet as others see it: a species, a name and a coarse band, never
+/// a live animation (change `activity-pet-visible-to-others`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberPetView {
+    /// Its species.
+    pub species: PetSpecies,
+    /// Its name.
+    pub name: String,
+    /// Its coarse state.
+    pub band: PetBand,
 }
 
 /// A report the admin received, parsed from a report `Content.Text`
