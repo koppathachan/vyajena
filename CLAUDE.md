@@ -72,7 +72,7 @@ docs/                   architecture-decisions.md (with Mermaid diagrams)
 buf lint
 buf breaking --against '.git#branch=main'
 cargo build --workspace
-cargo test --workspace
+cargo nextest run --workspace                      # what CI runs (cargo test also works, slower)
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
 openspec validate <change> --strict

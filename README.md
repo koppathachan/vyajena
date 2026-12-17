@@ -61,8 +61,12 @@ Run the tests (each one starts its own server in a temp folder, so they never
 touch `server/.server-local/`):
 
 ```bash
-cargo test --workspace
+cargo nextest run --workspace
 ```
+
+`cargo nextest` runs each test in its own process, many at once (CI runs it in
+four partitions, `.config/nextest.toml`); plain `cargo test --workspace` also
+works but runs the client's end-to-end tests one at a time.
 
 ## Run the app locally
 

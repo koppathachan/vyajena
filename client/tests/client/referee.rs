@@ -120,13 +120,12 @@ async fn poll_until(what: &str, mut f: impl FnMut() -> bool) {
     }
 }
 
-/// Waits for `device` to see the inbound game-start card.
-async fn wait_game_start(device: &mut Device) {
+/// Waits for `device` to see `game_id`'s start card (not an earlier game's result card).
+async fn wait_game_start(device: &mut Device, game_id: [u8; 16]) {
     device
-        .wait_event(
-            "the game start tile",
-            |e| matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Game { .. })),
-        )
+        .wait_event("the game start tile", |e| {
+            matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Game { game_id: id, result: false } if id == game_id))
+        })
         .await;
 }
 
@@ -314,7 +313,7 @@ async fn referee_joins_as_a_visible_non_playing_member() {
         .client
         .start_game(ChatId::MAIN, 2, 2, &[user("bob")], 0, 0)
         .check("start game");
-    wait_game_start(&mut bob).await;
+    wait_game_start(&mut bob, game_id).await;
     bob.client.join_game(ChatId::MAIN, game_id).check("join");
     wait_active(&admin, ChatId::MAIN, game_id).await;
 
@@ -349,7 +348,7 @@ async fn referee_fold_matches_the_players() {
         .client
         .start_game(ChatId::MAIN, 2, 2, &[user("bob")], 0, 0)
         .check("start game");
-    wait_game_start(&mut bob).await;
+    wait_game_start(&mut bob, game_id).await;
     bob.client.join_game(ChatId::MAIN, game_id).check("join");
     wait_active(&admin, ChatId::MAIN, game_id).await;
     wait_active(&bob, ChatId::MAIN, game_id).await;
@@ -399,7 +398,7 @@ async fn referee_persists_one_result_row_per_player() {
         .client
         .start_game(ChatId::MAIN, 2, 2, &[user("bob")], 0, 0)
         .check("start game");
-    wait_game_start(&mut bob).await;
+    wait_game_start(&mut bob, game_id).await;
     bob.client.join_game(ChatId::MAIN, game_id).check("join");
     wait_active(&admin, ChatId::MAIN, game_id).await;
     wait_active(&bob, ChatId::MAIN, game_id).await;
@@ -437,7 +436,7 @@ async fn referee_tallies_a_win_and_a_loss() {
         .client
         .start_game(ChatId::MAIN, 2, 2, &[user("bob")], 0, 0)
         .check("start game");
-    wait_game_start(&mut bob).await;
+    wait_game_start(&mut bob, game_id).await;
     bob.client.join_game(ChatId::MAIN, game_id).check("join");
     wait_active(&admin, ChatId::MAIN, game_id).await;
     wait_active(&bob, ChatId::MAIN, game_id).await;
@@ -538,7 +537,7 @@ async fn referee_score_and_refold_survive_a_restart() {
         .client
         .start_game(ChatId::MAIN, 2, 2, &[user("bob")], 0, 0)
         .check("start finished game");
-    wait_game_start(&mut bob).await;
+    wait_game_start(&mut bob, finished_id).await;
     bob.client
         .join_game(ChatId::MAIN, finished_id)
         .check("join");
@@ -558,7 +557,7 @@ async fn referee_score_and_refold_survive_a_restart() {
         .client
         .start_game(ChatId::MAIN, 2, 2, &[user("bob")], 0, 0)
         .check("start open game");
-    wait_game_start(&mut bob).await;
+    wait_game_start(&mut bob, open_id).await;
     bob.client.join_game(ChatId::MAIN, open_id).check("join");
     wait_active(&admin, ChatId::MAIN, open_id).await;
     wait_active(&bob, ChatId::MAIN, open_id).await;
@@ -665,7 +664,7 @@ async fn play_completes_with_the_referee_offline_then_it_catches_up() {
         .client
         .start_game(ChatId::MAIN, 2, 2, &[user("bob")], 0, 0)
         .check("start game");
-    wait_game_start(&mut bob).await;
+    wait_game_start(&mut bob, game_id).await;
     bob.client.join_game(ChatId::MAIN, game_id).check("join");
     wait_active(&admin, ChatId::MAIN, game_id).await;
     wait_active(&bob, ChatId::MAIN, game_id).await;
@@ -841,7 +840,7 @@ async fn referee_on_its_own_server_folds_a_cross_server_game() {
         .client
         .start_game(group, 2, 2, &[bob.user()], 0, 0)
         .check("start the game");
-    wait_game_start(&mut bob).await;
+    wait_game_start(&mut bob, game_id).await;
     bob.client.join_game(group, game_id).check("bob joins");
     wait_active(&akhil, group, game_id).await;
     wait_active(&bob, group, game_id).await;
@@ -962,7 +961,7 @@ async fn a_game_group_is_a_distinct_kind_the_referee_folds_a_game_in_it() {
         .client
         .start_game(game, 2, 2, &[bob.user()], 0, 0)
         .check("start the game");
-    wait_game_start(&mut bob).await;
+    wait_game_start(&mut bob, game_id).await;
     bob.client.join_game(game, game_id).check("bob joins");
     wait_active(&admin, game, game_id).await;
     wait_active(&bob, game, game_id).await;
