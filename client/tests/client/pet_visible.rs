@@ -314,3 +314,22 @@ fn a_profile_from_an_older_client_shows_no_band_and_a_dead_pet_hides_when_off() 
     let stored = store.profile("alice@s").check("get").check("some");
     assert_eq!(stored.pet_share, Some(false));
 }
+
+// spec: app-ui/pet-sharing-is-opt-in
+#[tokio::test(flavor = "multi_thread")]
+async fn turning_sharing_on_refreshes_the_users_own_profile_at_once() {
+    let server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let mut alice = device::member_of_group(&admin, "alice").await;
+    alice
+        .client
+        .pick_pet(PetSpecies::Canary, "Tweety")
+        .check("pick");
+    alice.client.set_pet_sharing(true).check("share on");
+    alice
+        .wait_event(
+            "her own profile changed",
+            |e| matches!(e, Event::ProfileChanged { user: u, .. } if *u == user("alice")),
+        )
+        .await;
+}

@@ -3737,6 +3737,7 @@ impl Client {
         if self.send_content(&content).is_ok() {
             let _ = store.set_profile(own, &row, self.now());
             let _ = store.set_pet_coarse_sent_at(now_ms);
+            self.emit_own_profile_changed(own);
         }
     }
 
@@ -3783,6 +3784,7 @@ impl Client {
         row.pet_coarse = band;
         store.set_profile(own, &row, now)?;
         store.set_pet_published(false, ms(now))?;
+        self.emit_own_profile_changed(own);
         Ok(())
     }
 
@@ -3818,6 +3820,19 @@ impl Client {
             .set_pet_notifications(on, ms(self.now()))?)
     }
 
+    /// Tells the app this user's own profile changed (a pet or sharing change
+    /// made on this device), so its lists refresh without a restart.
+    fn emit_own_profile_changed(&self, own: &str) {
+        let Ok(Some(row)) = self.shared.store.profile(own) else {
+            return;
+        };
+        self.shared.events.emit(Event::ProfileChanged {
+            user: self.own_user().unwrap_or_else(|_| UserId::new("", "")),
+            display_name: row.display_name,
+            about: row.about,
+        });
+    }
+
     /// Whether other members may see this user's pet's mood; off until the user
     /// turns it on (app-ui: Pet sharing is opt-in).
     pub fn pet_sharing(&self) -> Result<bool, ClientError> {
@@ -3849,6 +3864,7 @@ impl Client {
         if on {
             let _ = self.pet_state(true)?;
         }
+        self.emit_own_profile_changed(&own);
         Ok(())
     }
 
