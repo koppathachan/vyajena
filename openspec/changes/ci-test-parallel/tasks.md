@@ -11,4 +11,4 @@
 ## 3. Evidence
 
 - [x] 3.1 Workspace under nextest three times locally, green
-- [ ] 3.2 CI green on the PR, before and after timings in its description
+- [x] 3.2 CI green on the PR, before and after timings in its description
