@@ -67,9 +67,10 @@ flowchart TD
 
 ## Risks / Trade-offs
 
-- **A device offline when read state changed.** → The signal is queued like any
-  message and delivered on next connect; the device converges then. Convergence
-  never blocks connect.
+- **A device offline when read state changed.** → It converges at its next
+  overlap with another own device (B9: the connect exchange). If the user's
+  devices are never online together it does not converge; accepted (owner,
+  2026-12-17). Convergence never blocks connect.
 - **Concurrent reads on two devices.** → Monotonic max merge; both converge to the
   furthest read with no regression.
 - **More client work than a server marker.** → Accepted: it is the price of
@@ -80,8 +81,50 @@ flowchart TD
 
 ## Open Questions
 
+Both resolved on 2026-12-17: keying by B9, mentions by B11.
+
 - **Keying to own devices** — encrypt per own-device-session vs a user-scoped
   self-key. Settled in the proto-first step; both keep the server blind.
 - **Mentions-seen representation** — a set of message ids vs "all mentions <=
   cursor seen". Resolve in the proto step; the cursor-based form is smaller and
   usually sufficient.
+
+## Build decisions (2026-12-17, owner)
+
+**B9 — Transport: the same-user relay, exchange on connect plus live push.** The
+server already relays `HistoryRequest`/`HistoryBundle` between a user's own
+connected devices and retains nothing (`device-history-sync` B2). Read state uses
+the same rule with two new stream frames:
+  - `ReadStateRequest` (device -> its own other connected devices): sent on every
+    connect (the already-connected devices answer, so one request is enough
+    for both sides to converge). Carries a
+    `request_id` and a fresh HPKE public key, like `HistoryRequest` (B1 there);
+    the keypair lives in memory only.
+  - `ReadStateUpdate` (device -> one own device): the sender's read state, HPKE-
+    sealed to the recipient's latest key and signed with the sender's device key,
+    verified as in `device-history-sync` (same user, pinned leaf). Sent in answer
+    to a request (all conversations) and, while connected, as a live push after a
+    read (only the changed conversations, debounced under a `protocol/` bound).
+    An answer also carries the answerer's own fresh public key, so the requester
+    can push back: both devices converge on any overlap.
+  A device whose key is not known (no exchange yet this session) is skipped; it
+  catches up at its next exchange. *Rejected:* an MLS application message in the
+  group (every member, not only the user's devices, could read the read position);
+  a durable per-device server queue (new storage, TTL and sweep; owner chose
+  against it for now).
+
+**B10 — The cursor is a `server_seq`.** The local read mark (`chat_reads.
+read_up_to`) is a local id, different on every device. A device sends, per
+conversation (group id), the `server_seq` of the newest message at or below its
+mark. A receiver advances its own mark, never backwards, to its newest row whose
+`server_seq` is at or below the received one. Same form as the history bundle's
+read mark (`device-history-sync` B7).
+
+**B11 — Mentions are cursor-based.** `mention_unseen` rows at or below the
+converged mark are cleared; no message-id set is sent. Resolves the open question.
+
+**B12 — Agrees with the one unread rule.** `unread_in` and `games_waiting_in`
+(change `notification-fixes`) both count from the read mark, so advancing it from
+a received update clears the message count and the games waiting on the user
+exactly as a local read does. Muted and closed chats keep their own counts and
+stay out of totals; no change here.

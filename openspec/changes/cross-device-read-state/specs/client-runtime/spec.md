@@ -15,5 +15,5 @@ device SHALL still track read state locally when offline and reconcile on connec
 
 #### Scenario: Local reading still works offline
 - **WHEN** Alice reads chats on her phone while it is offline
-- **THEN** the phone tracks the advanced read cursor locally and emits the
-  read-state signal once it reconnects
+- **THEN** the phone tracks the advanced read cursor locally and shares it the next
+  time it is connected together with another of Alice's devices

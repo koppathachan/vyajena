@@ -3,16 +3,15 @@
 ### Requirement: A joining device requests history for groups it lacks
 The core SHALL emit a history request when a device of user U becomes a member of a
 group (by a fresh link or by a re-add after inactivity) and holds no local history
-for that group; the request names the group and the user-chosen bound (full, or a
-recent window). A re-added device SHALL use the same request path as a freshly
-linked one. The request SHALL be addressed to the user's own other devices and
-carry no message content.
+for that group; the request names the group and asks for full history. A re-added
+device SHALL use the same request path as a freshly linked one. The request SHALL be
+addressed to the user's own other devices and carry no message content.
 
 #### Scenario: Freshly linked phone requests history
 - **WHEN** Alice links a second phone and it joins the lobby and a named group with
   no local messages
-- **THEN** it emits a history request for each of those groups carrying her chosen
-  bound
+- **THEN** it emits a full-history request for each of those groups, with no
+  choice screen at link time
 
 #### Scenario: Re-added device requests history for the gap
 - **WHEN** Alice's phone returns after being removed for inactivity and is re-added
@@ -21,19 +20,24 @@ carry no message content.
 
 ### Requirement: An online source device serves a bounded E2EE bundle
 Another device of user U that is online and holds the history SHALL answer a history
-request by sending a history bundle: the group's messages within the requested
-bound, as text and metadata plus blob *references*, never blob bytes. The bundle
-SHALL be encrypted to the requesting device and sent as a device-targeted message
-that the server queues to that one device's queue, never fanned out to the group.
-The server SHALL route the bundle as ciphertext, never see its plaintext, and
-delete it once delivered. A large bundle SHALL be chunked under the `protocol/`
-maximum and each conversation resumable.
+request by sending a history bundle: every stored chat message of the group, as text
+and metadata plus blob *references*, never blob bytes, together with the source's
+read mark for that group expressed as a `server_seq`. The bundle SHALL be encrypted
+to the requesting device and relayed by the server to that one device only, never
+fanned out to the group. The server SHALL route the bundle as ciphertext, never see
+its plaintext, and retain nothing once relayed. A large bundle SHALL be chunked under
+the `protocol/` maximum chunk size; full history SHALL NOT be capped by a message
+count.
 
 #### Scenario: Second device receives recent history, server stays blind
-- **WHEN** Alice's original phone is online and answers the new phone's request for
-  the last N messages
-- **THEN** the new phone receives those messages (text + blob references) and the
-  server stored only ciphertext addressed to the new phone
+- **WHEN** Alice's original phone is online and answers the new phone's request
+- **THEN** the new phone receives the whole history (text + blob references) and
+  the server relayed only ciphertext addressed to the new phone
+
+#### Scenario: Long history is sent in chunks, not truncated
+- **WHEN** a group holds more messages than fit in one chunk
+- **THEN** the source sends them in several chunks and the new phone ends up with
+  every message, none dropped by a window cap
 
 #### Scenario: Media travels as references only
 - **WHEN** a served message had a picture attached
@@ -60,3 +64,27 @@ bundle SHALL be idempotent across re-delivery and across chunks.
 #### Scenario: Backfilled and live messages interleave correctly
 - **WHEN** the new phone received some live messages before the bundle arrived
 - **THEN** after merging it shows one correctly ordered history with no duplicates
+
+### Requirement: Backfilled history arrives as read as it was on the source
+The joiner SHALL advance its read mark for the conversation, never backwards, to
+its newest merged message whose `server_seq` is at or below the source's read mark
+carried in the bundle. Backfilled messages after that mark SHALL count as unread by
+the one unread rule (local-notifications: One unread rule); backfilled messages
+SHALL never raise mentions as unseen. A bundle with no read mark (an older source)
+SHALL mark nothing read.
+
+#### Scenario: Already-read history is not unread on the new phone
+- **WHEN** Alice read the lobby up to sequence 900 on her phone, the lobby holds
+  messages up to 905, and her new phone merges the backfill
+- **THEN** the new phone shows the lobby with 5 unread messages, not 905
+
+### Requirement: Backfilled game events join the game log
+The joiner SHALL apply each backfilled game event to the conversation's game log
+exactly as it applies a live one, so a game started before the device joined shows
+its board and can be joined, played or resigned from the new device.
+
+#### Scenario: Invite sent before the device joined
+- **WHEN** Bob started a La Pipopipette game in the Work group inviting Alice before
+  her tablet was linked, and the tablet merges the Work backfill
+- **THEN** the tablet shows the game card with its board, Alice can join from the
+  tablet, and Bob's game goes on
