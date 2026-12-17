@@ -87,17 +87,31 @@ jobs:
           sha=$(git rev-parse "$against^{commit}")
           buf breaking --against ".git#ref=$sha"
 
-  rust:
-    name: cargo build
+  # ci-test-parallel D1: the selected crates' tests, split into partitions
+  # that run as parallel jobs, each test in its own process (cargo-nextest).
+  rust-test:
+    name: cargo test (${{ matrix.partition }}/4)
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        partition: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # One cache for all partitions, saved by the first only.
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: tests
+          save-if: ${{ matrix.partition == 1 }}
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
 
       # test-pyramid D1: only the crates a change can break, closed over
       # their dependents (ci-changes.sh).
@@ -106,15 +120,30 @@ jobs:
           CRATES: ${{ needs.changes.outputs.crates }}
         run: |
           args=(); for c in $CRATES; do args+=(-p "$c"); done
-          echo "crates: $CRATES"
-          cargo build --locked --tests "${args[@]}"
+          echo "crates: $CRATES; cores: $(nproc)"
+          cargo nextest run --locked --no-run "${args[@]}"
 
       - name: cargo test
         env:
           CRATES: ${{ needs.changes.outputs.crates }}
+          PARTITION: ${{ matrix.partition }}
         run: |
           args=(); for c in $CRATES; do args+=(-p "$c"); done
-          cargo test --locked "${args[@]}"
+          cargo nextest run --locked --profile ci --no-tests=pass --partition "count:$PARTITION/4" "${args[@]}"
+
+  # The required check: green when every partition passed or none ran.
+  rust:
+    name: cargo build
+    needs: [changes, rust-test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULT: ${{ needs.rust-test.result }}
+          CHANGES: ${{ needs.changes.result }}
+        run: |
+          echo "changes: $CHANGES, tests: $RESULT"
+          [ "$CHANGES" = success ] && { [ "$RESULT" = success ] || [ "$RESULT" = skipped ]; }
 
   # flutter-app task 7.1. Widget tests only (app/test/, over a fake core, no
   # Rust); integration_test/ needs a simulator and runs locally. Generated
