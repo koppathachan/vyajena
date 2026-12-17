@@ -458,6 +458,21 @@ Keys never enter the repo or CI. Store texts, privacy answers, icons
 (`app/store/icons.sh`) and screenshots (`app/store/screenshots.sh`, fake core
 only) live in `app/store/`.
 
+Each `app-v*` tag also makes a **draft GitHub Release** (change
+`github-release-distribution`) for the owner to publish:
+
+- **macOS**: `vyajena-<version>-macos-arm64.dmg`, Developer ID signed and
+  notarized. Apple Silicon only; Intel Macs are not supported yet. Open the
+  `.dmg` and drag the app to Applications. The Mac is one more device of the
+  same user: link it from the phone like a tablet.
+- **Android**: `vyajena-<version>-android.apk`, signed with the distribution
+  key (not Play's), so a Play install and an APK install cannot update each
+  other; uninstall one to switch. Allow installs from your browser or file
+  manager, then open the APK. Check the signer with
+  `apksigner verify --print-certs` against the fingerprint in
+  `app/store/signing.md`.
+- **Verify** a download with `shasum -a 256 -c SHA256SUMS --ignore-missing`.
+
 ## Development
 
 This project is spec-driven with [OpenSpec](https://github.com/Fission-AI/OpenSpec).

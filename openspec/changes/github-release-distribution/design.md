@@ -73,3 +73,21 @@ Additive to `release-app.yml`; no existing behavior changes. First real exercise
 ## Open Questions
 
 - Release-notes automation (changelog generation) — deferred, hand-written for now.
+
+## Verification (2026-12-18)
+
+- **Secrets (task 1.5):** the `release` environment holds `MACOS_DEVELOPER_ID_P12_B64`,
+  `MACOS_DEVELOPER_ID_P12_PASSWORD`, the `ANDROID_DISTRIBUTION_*` three and the reused
+  `ASC_*` notary key; the distribution key's public fingerprint is in
+  `app/store/signing.md`. No further secret is needed.
+- **Real tag (task 5.2):** `app-v1.12.0+22` ran every job green, including
+  `macos → notarized .dmg`, and its release carries `vyajena-1.12.0-22-macos-arm64.dmg`,
+  `vyajena-1.12.0-22-android.apk` and `SHA256SUMS`; each line of `SHA256SUMS` equals the
+  SHA-256 GitHub computed for that asset.
+- **Release notes (task 5.3):** README "Release" says arm64-only, how to install the
+  APK, and how to verify the download.
+- **One more device of the same user:** the Mac app runs the same core, so read marks
+  converge with the user's phones (change `cross-device-read-state`; its widget test runs
+  on macOS too). The Mac app posts no OS notifications yet, so there it is badges and
+  mention marks only.
+- **Still the owner's (task 3.3):** install the APK on a stock Android phone.

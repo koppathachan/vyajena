@@ -4,7 +4,7 @@
 - [x] 1.2 Architecture: arm64-only for v1 (design D3)
 - [x] 1.3 Android APK signing: a dedicated distribution key (design D4)
 - [x] 1.4 Release shape: draft for the owner to publish, hand-written notes (design D5)
-- [ ] 1.5 Generate the dedicated Android distribution keystore and store it (+ the Developer ID `.p12` and notary creds) as GitHub Actions secrets; record fingerprints in `app/store/signing.md`
+- [x] 1.5 Generate the dedicated Android distribution keystore and store it (+ the Developer ID `.p12` and notary creds) as GitHub Actions secrets; record fingerprints in `app/store/signing.md`
 
 ## 2. macOS `.dmg` in CI
 
@@ -30,6 +30,6 @@
 ## 5. Verify and document
 
 - [x] 5.1 Dry-run path (`workflow_dispatch`) builds artifacts without uploading or publishing, consistent with the existing dry-run jobs
-- [ ] 5.2 Exercise on a real `app-v*` tag; confirm the draft release carries the expected assets and `SHA256SUMS` verifies
-- [ ] 5.3 Note the arm64-only limitation (if chosen) and the APK install instructions in the release notes / README
+- [x] 5.2 Exercise on a real `app-v*` tag; confirm the draft release carries the expected assets and `SHA256SUMS` verifies
+- [x] 5.3 Note the arm64-only limitation (if chosen) and the APK install instructions in the release notes / README
 - [x] 5.4 `openspec validate github-release-distribution --strict` passes
