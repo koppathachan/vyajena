@@ -131,3 +131,7 @@ dropped.
   cert-valid member). The sound client-side defense is an **admin-signed** revocation
   that the client verifies against a pinned admin key before committing a Remove — out
   of scope here, tracked for change `roster-of-record` / admin-recovery.
+
+## Archive status (2026-12-16)
+
+All code and test tasks are done (6.3/6.4 re-run green before archive). Archived with one owner-only task outstanding: 7.1, the post-deploy check on the real server (collapsed named groups stay intact, an offline member stays a member, the admin's re-add prompt restores a group only on tap). Any repair of an already-collapsed group remains separate, owner-approved remediation.

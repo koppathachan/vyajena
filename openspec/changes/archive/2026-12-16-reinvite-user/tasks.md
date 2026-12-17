@@ -87,7 +87,7 @@
 
 ## 6. Verify
 
-- [ ] 6.1 `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D
+- [x] 6.1 `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D
   warnings`, `cargo fmt --check`, `flutter analyze`, `flutter test`, `openspec validate
   reinvite-user --strict`. No `buf`/`pbgen` step (no proto change, 1.1). Run only on an
   exclusive build slot (shared external-disk cargo target)

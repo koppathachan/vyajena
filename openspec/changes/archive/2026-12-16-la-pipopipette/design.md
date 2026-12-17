@@ -376,3 +376,10 @@ D1b above; its O3 (silent) as D6/OD8.
 - **Scarce `Content` field number**, contended with `audio-calls`. Resolved by the
   existing coordination rule in `message-content`; the apply step assigns the
   number against whatever has landed.
+
+## Archive status (2026-12-17)
+
+All tasks are done. 7.1 is `app/integration_test/game_test.dart` with its host peer
+`bridge/tests/app_peer_game.rs` (`run.sh <device> game`): the temp server advertises a
+2x3 cap, the app reads it, starts a lobby game inviting the admin and both play it to
+the end; it passed on an iOS 26.5 simulator. No owner-only task outstanding.

@@ -2,7 +2,7 @@
 # Runs the app's integration test (flutter-app task 6.2, design D6/D7) on one
 # iOS Simulator or Android emulator:
 #
-#   app/integration_test/run.sh <device id> [chat|images|closeddm]   # flutter devices lists them
+#   app/integration_test/run.sh <device id> [chat|images|closeddm|game]   # flutter devices lists them
 #
 # chat (the default) is chat_test.dart with bridge/tests/app_peer.rs; images is
 # images_test.dart with bridge/tests/app_peer_images.rs (the server gets a picture
@@ -11,6 +11,10 @@
 # closeddm is closed_dm_test.dart with bridge/tests/app_peer_closed_dm.rs
 # (change `remove-closed-dm`): the script also checks the server log for the
 # Dms.RemoveClosedDm call.
+#
+# game is game_test.dart with bridge/tests/app_peer_game.rs (change
+# `la-pipopipette`): the server advertises a 2x3 board cap, which the app must
+# read from GetServerInfo, and the app and the admin play one game to the end.
 #
 # 1. starts a temp server (cargo's debug/server) on a free port with its data in
 #    a temp folder: never server/local.toml, so the owner's invite is safe;
@@ -27,13 +31,14 @@
 # architecture and works.
 set -euo pipefail
 
-device="${1:?usage: $0 <device id> [chat|images|closeddm]}"
+device="${1:?usage: $0 <device id> [chat|images|closeddm|game]}"
 scenario="${2:-chat}"
 case "$scenario" in
   chat) peer_test=app_peer app_test=chat_test.dart ;;
   images) peer_test=app_peer_images app_test=images_test.dart ;;
   closeddm) peer_test=app_peer_closed_dm app_test=closed_dm_test.dart ;;
-  *) echo "usage: $0 <device id> [chat|images|closeddm]" >&2; exit 1 ;;
+  game) peer_test=app_peer_game app_test=game_test.dart ;;
+  *) echo "usage: $0 <device id> [chat|images|closeddm|game]" >&2; exit 1 ;;
 esac
 app_dir="$(cd "$(dirname "$0")/.." && pwd)"
 repo="$(cd "$app_dir/.." && pwd)"
@@ -77,6 +82,14 @@ key_dir = "keys"
 backend = "filesystem"
 path = "blobs"
 EOF
+if [[ $scenario == game ]]; then
+  cat >> "$work/server.toml" <<EOF
+
+[limits]
+max_game_box_rows = 3
+max_game_box_cols = 2
+EOF
+fi
 
 echo "== building the server and the host peer"
 (cd "$repo" && cargo build -q -p server)

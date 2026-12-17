@@ -8,16 +8,16 @@
 
 ## 1. App — dependency and session configurer
 
-- [ ] 1.1 `app/pubspec.yaml`: add `audio_session: ^0.2.4` as a direct dependency
+- [x] 1.1 `app/pubspec.yaml`: add `audio_session: ^0.2.4` as a direct dependency
       (already resolved transitively via `just_audio`); `flutter pub get`.
-- [ ] 1.2 `app/lib/chat/video_audio.dart`: `configureVideoPlaybackSession()` —
+- [x] 1.2 `app/lib/chat/video_audio.dart`: `configureVideoPlaybackSession()` —
       iOS-only; configures the `audio_session` to the playback category and
       `setActive(true)`, wrapped so a failure never throws into playback; a no-op
       off iOS. Tests `app-ui/video-bubble-and-player`.
 
 ## 2. App — wire the player
 
-- [ ] 2.1 `app/lib/chat/video_bubble.dart`: `VideoViewer` gains an optional
+- [x] 2.1 `app/lib/chat/video_bubble.dart`: `VideoViewer` gains an optional
       `configureAudio` seam (default `configureVideoPlaybackSession`) and calls it
       in `initState` before `play()`; the controller stays unmuted; the in-list
       `_FirstFrame` preview stays `setVolume(0)`. Tests
@@ -25,7 +25,7 @@
 
 ## 3. Tests
 
-- [ ] 3.1 `app/test/chat/video_audio_test.dart`: `configureVideoPlaybackSession`
+- [x] 3.1 `app/test/chat/video_audio_test.dart`: `configureVideoPlaybackSession`
       applies the session on iOS (`debugDefaultTargetPlatformOverride =
       TargetPlatform.iOS`, via the injectable `applyPlaybackSession` seam), is a
       no-op off iOS, and swallows a session failure without throwing into playback.
@@ -37,7 +37,7 @@
 
 ## 4. Checks
 
-- [ ] 4.1 `cd app && flutter analyze` (warnings = errors) and `flutter test` green.
-- [ ] 4.2 `openspec validate video-audio-playback --strict` passes.
+- [x] 4.1 `cd app && flutter analyze` (warnings = errors) and `flutter test` green.
+- [x] 4.2 `openspec validate video-audio-playback --strict` passes.
 - [ ] 4.3 On-device (iPhone 12 mini, the TEST device — never the 17): play a received
       video with the ring switch silent and confirm audible sound.
