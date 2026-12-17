@@ -32,3 +32,15 @@ fn healthy_band_is_inside_the_bucket_and_cutoffs_precede_the_removal() {
         assert!(INITIAL_FULLNESS < OVERFED_AT && OVERFED_AT < OVERFEED_CAP && OVERFEED_CAP <= 1.0);
     }
 }
+
+// spec: message-content/coarse-pet-state-travels-in-the-profile
+#[test]
+fn the_coarse_state_is_five_bands_re_sent_at_most_hourly() {
+    assert_eq!(PET_STATE_MIN_RESEND, Duration::from_secs(3600));
+    assert_eq!(PetBand::ALL.len(), 5);
+    for band in PetBand::ALL {
+        assert_eq!(PetBand::from_wire(band.to_wire()), Some(band));
+    }
+    assert_eq!(PetBand::from_wire(0), None);
+    assert_eq!(PetBand::from_wire(6), None);
+}

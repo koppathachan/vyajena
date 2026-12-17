@@ -25,6 +25,7 @@ import '../shell/avatars.dart';
 import '../shell/inline_title.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
+import '../pet/member_pet_indicator.dart';
 import '../app/arcade/motion.dart';
 import '../app/arcade/sketch.dart';
 import 'channel_screen.dart';
@@ -426,6 +427,25 @@ class _ChatListScreenState extends State<ChatListScreen> {
     return [for (final e in indexed) e.$2];
   }
 
+  /// A DM row also shows the counterpart's pet (app-ui: Other members' pets
+  /// show in lists); a member with no pet adds nothing.
+  Widget? _withPet(ChatSummary chat, Widget? trailing) {
+    final kind = chat.kind;
+    if (kind is! ChatKindInfo_Dm || kind.closed) return trailing;
+    final pet = _names.pet(kind.peer);
+    if (pet == null) return trailing;
+    final indicator = MemberPetIndicator(
+      key: ValueKey('chat-pet-${chat.chatId}'),
+      core: widget.core,
+      pet: pet,
+    );
+    if (trailing == null) return indicator;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [indicator, const SizedBox(width: 8), trailing],
+    );
+  }
+
   Widget? _trailing(ChatSummary chat) {
     final scheme = Theme.of(context).colorScheme;
     final at = chat.lastMessageAtMs;
@@ -638,7 +658,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         ],
         subtitle: _subtitle(chat, closedText),
       ),
-      trailing: _trailing(chat),
+      trailing: _withPet(chat, _trailing(chat)),
       onTap: () => _open(chat),
       onLongPress: () => chat.kind is ChatKindInfo_Channel
           ? _leaveSheet(chat)

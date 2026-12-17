@@ -9,10 +9,19 @@ import '../core/core_service.dart';
 
 /// An animated pet sprite, [size] logical pixels square.
 class PetSpriteView extends StatefulWidget {
-  const PetSpriteView({super.key, required this.sprite, this.size = 128});
+  const PetSpriteView({
+    super.key,
+    required this.sprite,
+    this.size = 128,
+    this.animate = true,
+  });
 
   final PetSprite sprite;
   final double size;
+
+  /// Whether the frames play; false holds the first (resting) frame, as for
+  /// another member's pet (activity-pet-visible-to-others).
+  final bool animate;
 
   @override
   State<PetSpriteView> createState() => _PetSpriteViewState();
@@ -31,7 +40,9 @@ class _PetSpriteViewState extends State<PetSpriteView> {
   @override
   void didUpdateWidget(PetSpriteView old) {
     super.didUpdateWidget(old);
-    if (old.sprite != widget.sprite) _restart();
+    if (old.sprite != widget.sprite || old.animate != widget.animate) {
+      _restart();
+    }
   }
 
   void _restart() {
@@ -40,7 +51,7 @@ class _PetSpriteViewState extends State<PetSpriteView> {
     _frame = 0;
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final frames = widget.sprite.frames.length;
-    if (still || frames < 2) return;
+    if (still || !widget.animate || frames < 2) return;
     _timer = Timer.periodic(
       Duration(milliseconds: widget.sprite.frameMs),
       (_) => setState(() => _frame = (_frame + 1) % frames),

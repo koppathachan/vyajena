@@ -25,6 +25,7 @@ import '../app/shell_app_bar.dart';
 import '../app/theme.dart';
 import '../chat/group_screen.dart';
 import '../core/core_service.dart';
+import '../pet/member_pet_indicator.dart';
 import '../shell/avatars.dart';
 import '../shell/inline_title.dart';
 import 'member.dart';
@@ -254,6 +255,7 @@ class _ContactsTabState extends State<ContactsTab> {
             named.serverId == m.user.serverId) ||
         (me && widget.admin);
     final about = _names.about(m.user);
+    final pet = _names.pet(m.user);
     return ListTile(
       key: ValueKey('contact-${m.user.username}'),
       dense: true,
@@ -309,6 +311,13 @@ class _ContactsTabState extends State<ContactsTab> {
         name: name,
         subtitle: about == null ? null : InlineAbout(about),
       ),
+      trailing: pet == null
+          ? null
+          : MemberPetIndicator(
+              key: ValueKey('contact-pet-${m.user.username}'),
+              core: widget.core,
+              pet: pet,
+            ),
       onTap: () => _tapMember(m),
     );
   }

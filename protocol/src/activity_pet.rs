@@ -53,6 +53,55 @@ pub const IDLE_CRITICAL_AFTER: Duration = Duration::from_secs(6 * DAY);
 /// With the app active, a message sent within this window reads `Happy`.
 pub const HAPPY_WINDOW: Duration = Duration::from_secs(60 * 60);
 
+/// The least time between two re-sends of the `Profile` that carry a changed
+/// coarse pet state (change `activity-pet-visible-to-others`, design D2).
+pub const PET_STATE_MIN_RESEND: Duration = Duration::from_secs(60 * 60);
+
+/// The coarse state of a pet that other members see (change
+/// `activity-pet-visible-to-others`, design D1): a band, never the live
+/// animation, the fullness or any count or timestamp.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PetBand {
+    /// Fit: the live animation is idle, happy or asleep.
+    Healthy,
+    /// Hungry from inactivity or an empty bucket.
+    Hungry,
+    /// Weak or critical: the inactivity removal is near.
+    Weak,
+    /// Overfed.
+    Overfed,
+    /// Dead.
+    Dead,
+}
+
+impl PetBand {
+    /// Every band.
+    pub const ALL: [PetBand; 5] = [
+        PetBand::Healthy,
+        PetBand::Hungry,
+        PetBand::Weak,
+        PetBand::Overfed,
+        PetBand::Dead,
+    ];
+
+    /// The wire value (`vyajena.v1.PetCoarseState`).
+    pub fn to_wire(self) -> i32 {
+        match self {
+            PetBand::Healthy => 1,
+            PetBand::Hungry => 2,
+            PetBand::Weak => 3,
+            PetBand::Overfed => 4,
+            PetBand::Dead => 5,
+        }
+    }
+
+    /// The band for a wire value; `None` for unspecified or one this version
+    /// does not know.
+    pub fn from_wire(value: i32) -> Option<PetBand> {
+        PetBand::ALL.into_iter().find(|b| b.to_wire() == value)
+    }
+}
+
 /// The longest pet name, in characters.
 pub const MAX_PET_NAME_CHARS: usize = 20;
 
