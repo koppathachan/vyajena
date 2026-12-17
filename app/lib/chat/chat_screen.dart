@@ -294,7 +294,7 @@ class _ChatScreenState extends State<ChatScreen> {
     for (final item in items) {
       if (item is! MessageItem) continue;
       final message = item.message;
-      final ms = (message.sentAtMs ?? message.acceptedAtMs)?.toInt();
+      final ms = messageTimeMs(message);
       if (ms == null) continue;
       final when = DateTime.fromMillisecondsSinceEpoch(ms);
       if (previous == null || !sameDay(previous, when)) {
@@ -680,6 +680,15 @@ class _ChatScreenState extends State<ChatScreen> {
     return isGroup ? widget.admin : message.ownUser;
   }
 
+  Future<void> _retryText(ChatMessage message) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _model.retryText(message);
+    } catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+    }
+  }
+
   Future<void> _resendVideo(ChatMessage message) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -951,6 +960,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                     onResendImage: () => _resendImage(message),
                                     onResendAudio: () => _resendAudio(message),
                                     onResendVideo: () => _resendVideo(message),
+                                    onRetryText: () => _retryText(message),
                                     playback: _playback,
                                     onReply: widget.core.removed.value
                                         ? null

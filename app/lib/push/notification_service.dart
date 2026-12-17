@@ -334,6 +334,7 @@ class NotificationService {
     }
     if (event is CoreEvent_ChatsChanged ||
         event is CoreEvent_MutePrefsChanged ||
+        event is CoreEvent_GameChanged ||
         (event is CoreEvent_Message && !event.message.ownUser)) {
       _scheduleBadge();
     }

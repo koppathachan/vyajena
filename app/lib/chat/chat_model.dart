@@ -337,7 +337,7 @@ class ChatModel extends ChangeNotifier {
     }
 
     noticesAfter(null);
-    for (final message in _messages) {
+    for (final message in _gameCardsByTime(_messages)) {
       out.add(MessageItem(message));
       noticesAfter(message.id);
     }
@@ -345,6 +345,30 @@ class ChatModel extends ChangeNotifier {
     for (final n in _notices) {
       if (n.afterId != null && !ids.contains(n.afterId)) {
         out.add(NoticeItem(n.notice));
+      }
+    }
+    return out;
+  }
+
+  /// [messages] with each game card moved below the messages right after it
+  /// that their senders stamped earlier: a card is placed by its real time, not
+  /// by when the server happened to accept it (app-ui: Game card by time).
+  /// Every other message keeps its place.
+  static List<ChatMessage> _gameCardsByTime(List<ChatMessage> messages) {
+    final out = [...messages];
+    for (var i = 0; i < out.length; i++) {
+      final card = out[i];
+      if (card.body is! ChatBody_Game) continue;
+      final at = card.sentAtMs?.toInt();
+      if (at == null) continue;
+      var pos = i;
+      while (pos + 1 < out.length) {
+        final next = out[pos + 1];
+        final sent = next.sentAtMs?.toInt();
+        if (next.body is ChatBody_Game || sent == null || sent >= at) break;
+        out[pos] = next;
+        out[pos + 1] = card;
+        pos++;
       }
     }
     return out;
@@ -854,6 +878,20 @@ class ChatModel extends ChangeNotifier {
   }
 
   /// Sends the clip of own video message [id] again, as a new message.
+  /// Sends the failed text message [message] again (same text, mentions and
+  /// reply), then clears the failed one.
+  Future<void> retryText(ChatMessage message) async {
+    final body = message.body;
+    if (body is! ChatBody_Text) return;
+    await send(
+      body.text,
+      mentions: message.mentions,
+      replyTo: message.reply?.originalId?.toInt(),
+    );
+    await core.deleteMessage(chatId, message.id);
+    await _reload();
+  }
+
   Future<void> resendVideo(int id) async {
     _lastId = await core.resendVideo(id);
     await _reload();

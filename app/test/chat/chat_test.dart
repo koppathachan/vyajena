@@ -236,7 +236,7 @@ void main() {
       const SendState.failed(reason: 'too large for the server'),
     );
     await settle(tester);
-    expect(find.text('Failed: too large for the server'), findsOneWidget);
+    expect(find.text('Not sent: too large for the server'), findsOneWidget);
   });
 
   // spec: app-ui/chat-screen

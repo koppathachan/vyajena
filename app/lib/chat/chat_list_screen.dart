@@ -125,6 +125,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
           _dirtyChats = {..._dirtyChats, message.chatId};
           _reload();
         case CoreEvent_ChatsChanged() ||
+            CoreEvent_GameChanged() ||
             CoreEvent_SendStatus() ||
             CoreEvent_MutePrefsChanged():
           _reload();
