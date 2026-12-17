@@ -1262,14 +1262,10 @@ class MemberPetView {
   /// Its name.
   final String name;
 
-  /// Its coarse state.
-  final PetBand band;
+  /// Its coarse state; unset when the member does not share their pet's mood.
+  final PetBand? band;
 
-  const MemberPetView({
-    required this.species,
-    required this.name,
-    required this.band,
-  });
+  const MemberPetView({required this.species, required this.name, this.band});
 
   @override
   int get hashCode => species.hashCode ^ name.hashCode ^ band.hashCode;

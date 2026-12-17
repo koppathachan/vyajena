@@ -230,8 +230,10 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              '${_names.pet(_user)!.name} is '
-              '${petBandLabel(_names.pet(_user)!.band)}',
+              _names.pet(_user)!.band == null
+                  ? _names.pet(_user)!.name
+                  : '${_names.pet(_user)!.name} is '
+                        '${petBandLabel(_names.pet(_user)!.band!)}',
               key: const Key('member-pet-label'),
               textAlign: TextAlign.center,
               style: Theme.of(

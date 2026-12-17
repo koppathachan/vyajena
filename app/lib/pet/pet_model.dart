@@ -28,6 +28,9 @@ class PetModel extends ChangeNotifier {
   /// Whether pet nudges are on (off until the user turns them on).
   bool nudgesOn = false;
 
+  /// Whether other members see this pet's mood (off until the user turns it on).
+  bool sharingOn = false;
+
   /// The user chose "Later" on the death screen; reset when the pet lives.
   bool deathDismissed = false;
 
@@ -62,10 +65,12 @@ class PetModel extends ChangeNotifier {
     try {
       final next = await core.petState(_active);
       final on = await core.petNotifications();
+      final sharing = await core.petSharing();
       if (_disposed) return;
       final before = view;
       view = next;
       nudgesOn = on;
+      sharingOn = sharing;
       if (next.status == PetStatus.alive) deathDismissed = false;
       _nudge(before, next);
       notifyListeners();
@@ -99,6 +104,14 @@ class PetModel extends ChangeNotifier {
     } else {
       await push?.cancelPetNudge();
     }
+  }
+
+  /// Lets other members see the pet's mood, or stops showing it.
+  Future<void> setSharing(bool on) async {
+    await core.setPetSharing(on);
+    sharingOn = on;
+    notifyListeners();
+    await refresh();
   }
 
   void _resumed() {

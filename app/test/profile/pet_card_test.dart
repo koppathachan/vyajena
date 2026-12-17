@@ -51,6 +51,7 @@ void main() {
         animation: PetAnimation.idle,
         fullness: 0.5,
       );
+    tall(tester);
     await openHome(tester, core);
     await openProfileTab(tester);
     expect(find.byKey(const Key('profile-header-avatar')), findsNothing);

@@ -411,6 +411,10 @@ abstract class Core implements RustOpaqueInterface {
   /// Whether pet nudges are on (off until the user turns them on).
   Future<bool> petNotifications();
 
+  /// Whether other members may see this user's pet's mood (off until the user
+  /// turns it on).
+  Future<bool> petSharing();
+
   /// The user's pet as the core derives it from activity (change
   /// `activity-pet-health`); `app_active` is whether the app is in the
   /// foreground. The app polls this to paint the Pet card.
@@ -720,6 +724,9 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Turns pet nudges on or off.
   Future<void> setPetNotifications({required bool on_});
+
+  /// Turns pet sharing on or off for every member.
+  Future<void> setPetSharing({required bool on_});
 
   /// manual-presence: Setting your status. Sets this user's own manual flag —
   /// `true` for Online, `false` for Offline — recording it on this device and

@@ -211,6 +211,7 @@ pub fn decode(content: &[u8]) -> DecodedContent {
             pet_coarse: profile
                 .pet_coarse_state
                 .and_then(crate::pet::PetBand::from_wire),
+            pet_share: profile.pet_share,
             display_name: profile.display_name,
             about: profile.about,
         }),
@@ -716,7 +717,11 @@ fn encode_profile_body(profile: &ProfileRow) -> pb::Profile {
         pet_born_at: pet.map(|p| ts(p.born_at_ms)),
         pet_died_at: pet.and_then(|p| p.died).map(|(at, _)| ts(at)),
         pet_death_cause: pet.and_then(|p| p.died).map(|(_, c)| c.to_wire()),
-        pet_coarse_state: profile.pet_coarse.map(crate::pet::PetBand::to_wire),
+        pet_coarse_state: profile
+            .pet_coarse
+            .filter(|_| profile.pet_share == Some(true))
+            .map(crate::pet::PetBand::to_wire),
+        pet_share: profile.pet_share,
     }
 }
 

@@ -699,13 +699,13 @@ pub(crate) fn member_pet(pet: client::MemberPet) -> crate::api::types::MemberPet
     crate::api::types::MemberPetView {
         species: pet_species_to_bridge(pet.species),
         name: pet.name,
-        band: match pet.band {
+        band: pet.band.map(|band| match band {
             C::Healthy => B::Healthy,
             C::Hungry => B::Hungry,
             C::Weak => B::Weak,
             C::Overfed => B::Overfed,
             C::Dead => B::Dead,
-        },
+        }),
     }
 }
 

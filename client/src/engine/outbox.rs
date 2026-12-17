@@ -475,7 +475,8 @@ impl Engine {
                 let user = self.user();
                 let stored = self.store().profile(&user.to_string())?.unwrap_or_default();
                 self.store().set_profile(&user.to_string(), &profile, now)?;
-                if !stored.same_shown(&profile) {
+                let changed = self.store().profile(&user.to_string())?.unwrap_or_default();
+                if changed != stored {
                     self.emit(Event::ProfileChanged {
                         user,
                         display_name: profile.display_name,

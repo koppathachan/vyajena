@@ -108,4 +108,28 @@ void main() {
     expect(find.text('Tweety is hungry'), findsOneWidget);
     expect(tester.getSize(find.byKey(const Key('member-pet'))).width, 72);
   });
+
+  // spec: app-ui/pet-sharing-is-opt-in
+  testWidgets(
+    'a member who does not share shows the species at rest, no ring, no mood',
+    (tester) async {
+      final core = group()
+        ..profiles = {
+          'bob@chat': const ProfileInfo(
+            displayName: 'Bobby',
+            pet: MemberPetView(species: PetSpecies.canary, name: 'Tweety'),
+          ),
+        };
+      await openHome(tester, core);
+      await tap(tester, find.byKey(const Key('tab-contacts')));
+      expect(core.petSprites, contains((PetSpecies.canary, PetAnimation.idle)));
+      expect(
+        core.petSprites,
+        isNot(contains((PetSpecies.canary, PetAnimation.hungry))),
+      );
+      await tap(tester, find.byKey(const Key('contact-bob')));
+      expect(find.text('Tweety'), findsOneWidget);
+      expect(find.textContaining('Tweety is'), findsNothing);
+    },
+  );
 }

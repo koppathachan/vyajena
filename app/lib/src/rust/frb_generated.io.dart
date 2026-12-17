@@ -88,6 +88,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PetAnimation dco_decode_box_autoadd_pet_animation(dynamic raw);
 
   @protected
+  PetBand dco_decode_box_autoadd_pet_band(dynamic raw);
+
+  @protected
   PetDeathCause dco_decode_box_autoadd_pet_death_cause(dynamic raw);
 
   @protected
@@ -313,6 +316,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PetAnimation? dco_decode_opt_box_autoadd_pet_animation(dynamic raw);
 
   @protected
+  PetBand? dco_decode_opt_box_autoadd_pet_band(dynamic raw);
+
+  @protected
   PetDeathCause? dco_decode_opt_box_autoadd_pet_death_cause(dynamic raw);
 
   @protected
@@ -497,6 +503,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PetAnimation sse_decode_box_autoadd_pet_animation(
     SseDeserializer deserializer,
   );
+
+  @protected
+  PetBand sse_decode_box_autoadd_pet_band(SseDeserializer deserializer);
 
   @protected
   PetDeathCause sse_decode_box_autoadd_pet_death_cause(
@@ -758,6 +767,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PetBand? sse_decode_opt_box_autoadd_pet_band(SseDeserializer deserializer);
+
+  @protected
   PetDeathCause? sse_decode_opt_box_autoadd_pet_death_cause(
     SseDeserializer deserializer,
   );
@@ -976,6 +988,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     PetAnimation self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_pet_band(PetBand self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_pet_death_cause(
@@ -1316,6 +1331,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_pet_animation(
     PetAnimation? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_pet_band(
+    PetBand? self,
     SseSerializer serializer,
   );
 

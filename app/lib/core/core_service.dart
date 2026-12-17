@@ -659,6 +659,13 @@ abstract class CoreService {
   /// Turns pet nudges on or off.
   Future<void> setPetNotifications(bool on);
 
+  /// Whether other members see this user's pet's mood; off until the user
+  /// turns it on (app-ui: Pet sharing is opt-in).
+  Future<bool> petSharing();
+
+  /// Turns pet sharing on or off for every member.
+  Future<void> setPetSharing(bool on);
+
   /// When the pet will start reading hungry from inactivity, for scheduling a
   /// local nudge; null before the first connect.
   Future<DateTime?> petHungryAt();
