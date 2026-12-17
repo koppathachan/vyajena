@@ -319,8 +319,9 @@ pub struct Chat {
     pub id: ChatId,
     /// Main group or DM.
     pub kind: ChatKind,
-    /// Received messages after the read mark that show as new content: no game
-    /// join/move/resign/timeout, delete tombstone or deleted message
+    /// Received messages after the read mark that show as new content (no game
+    /// event, delete tombstone or deleted message), plus one per game that
+    /// changed since the read mark and waits on this user's move or join
     /// (local-notifications: One unread rule).
     pub unread: u32,
     /// Mentions of this user not seen yet.

@@ -7,7 +7,7 @@
 use crate::support::Check;
 use crate::support::device::{self, Device, member, user};
 use crate::support::server::TestServer;
-use client::games::Edge;
+use client::games::{Edge, GameView};
 use client::{Chat, ChatId, ChatKind, Event, MessageBody, MuteTarget, UserId};
 
 async fn lobby(server: &TestServer) -> (Device, Device) {
@@ -43,10 +43,22 @@ async fn wait_moves(device: &Device, game_id: [u8; 16], moves: usize) {
         .await;
 }
 
+/// Waits until `device` sees `game_id` in the lobby in the state `ready`.
+async fn wait_game(device: &Device, what: &str, game_id: [u8; 16], ready: fn(&GameView) -> bool) {
+    device
+        .wait_until(what, |c| {
+            c.game_state(ChatId::MAIN, game_id)
+                .ok()
+                .flatten()
+                .is_some_and(|v| ready(&v))
+        })
+        .await;
+}
+
 // spec: local-notifications/one-unread-rule
 // spec: app-ui/last-move-blinks-in-the-movers-colour
 #[tokio::test(flavor = "multi_thread")]
-async fn game_moves_never_count_as_unread_and_the_view_names_the_last_move() {
+async fn a_game_counts_once_while_it_waits_on_you_and_the_view_names_the_last_move() {
     let server = TestServer::start().await;
     let (admin, mut bob) = lobby(&server).await;
     let game_id = admin
@@ -58,49 +70,45 @@ async fn game_moves_never_count_as_unread_and_the_view_names_the_last_move() {
         |e| matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Game { .. })),
     )
     .await;
-    // The start card is an invite: it counts once.
+    // The invite waits for Bob: the game counts once, the card itself not at all.
     assert_eq!(lobby_unread(&bob), 1);
+    assert_eq!(lobby_unread(&admin), 0);
+
     bob.client.join_game(ChatId::MAIN, game_id).check("join");
-    admin
-        .wait_until("the game is active", |c| {
-            c.game_state(ChatId::MAIN, game_id)
-                .ok()
-                .flatten()
-                .is_some_and(|v| v.active)
-        })
-        .await;
+    wait_game(&admin, "the game is active", game_id, |v| v.your_turn).await;
+    wait_game(&bob, "the game is active", game_id, |v| v.active).await;
     let before = admin
         .client
         .game_state(ChatId::MAIN, game_id)
         .check("state")
         .check("the game");
     assert_eq!(before.last_move, None, "nothing is drawn yet");
+    // The admin is on move; Bob, who joined, is not.
+    assert_eq!(lobby_unread(&admin), 1);
+    assert_eq!(lobby_unread(&bob), 0);
 
     admin
         .client
         .play_move(ChatId::MAIN, game_id, Edge::horizontal(0, 0))
         .check("admin moves");
     wait_moves(&bob, game_id, 1).await;
+    wait_moves(&admin, game_id, 1).await;
+    // A move hands the count over: never one per move.
+    assert_eq!(lobby_unread(&admin), 0);
+    assert_eq!(lobby_unread(&bob), 1);
+
     bob.client
         .play_move(ChatId::MAIN, game_id, Edge::horizontal(1, 0))
         .check("bob moves");
     wait_moves(&admin, game_id, 2).await;
-
-    // Bob's join and both moves leave every unread count as it was.
-    assert_eq!(lobby_unread(&bob), 1);
-    assert_eq!(lobby_unread(&admin), 0);
+    admin
+        .client
+        .play_move(ChatId::MAIN, game_id, Edge::vertical(0, 2))
+        .check("admin moves again");
+    wait_moves(&bob, game_id, 3).await;
+    assert_eq!(lobby_unread(&bob), 1, "the game still counts once");
 
     let bob_name = user("bob");
-    let seen_by_admin = admin
-        .client
-        .game_state(ChatId::MAIN, game_id)
-        .check("state")
-        .check("the game")
-        .last_move
-        .check("a last move");
-    assert_eq!(seen_by_admin.edge, Edge::horizontal(1, 0));
-    assert_eq!(seen_by_admin.mover, bob_name);
-    assert!(!seen_by_admin.yours);
     let seen_by_bob = bob
         .client
         .game_state(ChatId::MAIN, game_id)
@@ -108,7 +116,45 @@ async fn game_moves_never_count_as_unread_and_the_view_names_the_last_move() {
         .check("the game")
         .last_move
         .check("a last move");
-    assert!(seen_by_bob.yours);
+    assert_eq!(seen_by_bob.edge, Edge::vertical(0, 2));
+    assert!(!seen_by_bob.yours);
+    let seen_by_admin = admin
+        .client
+        .game_state(ChatId::MAIN, game_id)
+        .check("state")
+        .check("the game")
+        .last_move
+        .check("a last move");
+    assert!(seen_by_admin.yours);
+    assert_ne!(seen_by_admin.mover, bob_name);
+
+    // Reading the chat clears the game, as it does messages.
+    bob.client.mark_chat_read(ChatId::MAIN).check("read");
+    assert_eq!(lobby_unread(&bob), 0);
+
+    bob.client
+        .play_move(ChatId::MAIN, game_id, Edge::horizontal(2, 1))
+        .check("bob moves");
+    wait_moves(&admin, game_id, 4).await;
+    assert_eq!(lobby_unread(&admin), 1);
+    let last = admin
+        .client
+        .game_state(ChatId::MAIN, game_id)
+        .check("state")
+        .check("the game")
+        .last_move
+        .check("a last move");
+    assert_eq!(last.mover, bob_name);
+
+    // A finished game counts nothing.
+    admin
+        .client
+        .resign_game(ChatId::MAIN, game_id)
+        .check("resign");
+    wait_game(&admin, "the game is over", game_id, |v| v.finished).await;
+    wait_game(&bob, "the game is over", game_id, |v| v.finished).await;
+    assert_eq!(lobby_unread(&admin), 0);
+    assert_eq!(lobby_unread(&bob), 0);
 }
 
 // spec: local-notifications/one-unread-rule

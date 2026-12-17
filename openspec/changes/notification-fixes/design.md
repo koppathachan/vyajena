@@ -56,6 +56,19 @@ hidden = 0 AND deleted = 0 AND quiet = 0` after the read mark. `Chat::counts_in_
 (not muted, not closed) is the one rule for totals; the notification summary
 uses it, and the bridge passes it to the app's DM total.
 
+Games count by their state, not by their events (owner, 2026-12-17): every
+game event is quiet, including `GameStart` (migration 0028 re-runs the
+backfill, since 0027 already ran on the owner's phones with the start card
+counting). `Store::games_waiting_in` takes the games with an event stored after
+the read mark (`game_events` joined to `messages` on `server_seq`), folds each,
+and counts 1 per unfinished game where the user is on turn or can join. The
+chat's `unread` is the message count plus that. So a game is one unread while
+it waits on the user, opponent moves do not add, a move, end or resign clears
+it, and reading the chat clears it until a later event leaves the move with the
+user again. Only games touched since the read mark are folded, so the chat list
+stays cheap. Sounds are unchanged: the Arcade theme plays the message sounds
+for moves, other themes play none.
+
 ### D5: Last move from the engine
 
 `games_engine::Game` records the edge and actor of the last valid move.

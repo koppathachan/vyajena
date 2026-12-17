@@ -10,6 +10,7 @@
 - [x] 2.2 `Chat::counts_in_total`; summary totals use it; bridge `ChatSummary.counts_in_total` (spec: local-notifications/one-unread-rule)
 - [x] 2.3 Engine records the last move; core and bridge `GameView.last_move` (spec: app-ui/last-move-blinks-in-the-movers-colour)
 - [x] 2.4 Regenerate Flutter bindings
+- [x] 2.5 A game counts one unread while it waits on the user; every game event is quiet (migration 0028) (spec: local-notifications/one-unread-rule)
 
 ## 3. App
 

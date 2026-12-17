@@ -115,20 +115,19 @@ fn kind_of(content: &[u8]) -> &'static str {
 }
 
 /// Whether a received row with this content never counts as unread
-/// (local-notifications: One unread rule): a game event other than its
-/// `GameStart` card, and a delete tombstone.
+/// (local-notifications: One unread rule): any game event, since a game
+/// counts once by its own state ([`Store::games_waiting_in`]), and a delete
+/// tombstone.
 pub(super) fn quiet_of(content: &[u8]) -> bool {
     use crate::pb::content::Body;
-    use crate::pb::game_event::Event;
-    match crate::pb::Content::decode(content).map(|c| c.body) {
-        Ok(Some(Body::GameEvent(event))) => !matches!(event.event, Some(Event::Start(_))),
-        Ok(Some(Body::Delete(_))) => true,
-        _ => false,
-    }
+    matches!(
+        crate::pb::Content::decode(content).map(|c| c.body),
+        Ok(Some(Body::GameEvent(_) | Body::Delete(_)))
+    )
 }
 
 /// Sets `quiet` on every stored received row from its content (run once, by
-/// the migration that adds the column).
+/// the migrations that add the column and that make every game event quiet).
 pub(super) fn backfill_quiet(conn: &rusqlite::Connection) -> Result<(), StoreError> {
     let quiet: Vec<i64> = {
         let mut stmt = conn.prepare(

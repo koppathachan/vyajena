@@ -36,11 +36,16 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0025_game_groups.sql"),
     include_str!("migrations/0026_game_notified.sql"),
     include_str!("migrations/0027_message_quiet.sql"),
+    include_str!("migrations/0028_game_start_quiet.sql"),
 ];
 
 /// The migration that adds `messages.quiet`, after which existing rows are
 /// backfilled from their content.
 const QUIET_MIGRATION: usize = 27;
+
+/// The migration after which a game's start card is quiet too, so every row
+/// is backfilled again.
+const START_QUIET_MIGRATION: usize = 28;
 
 /// The schema version this library writes.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -63,6 +68,9 @@ pub(super) fn apply(conn: &mut Connection) -> Result<(), StoreError> {
             if !has_column(&tx, "messages", "quiet")? {
                 tx.execute_batch(sql)?;
             }
+            super::messages::backfill_quiet(&tx)?;
+        } else if version == START_QUIET_MIGRATION {
+            tx.execute_batch(sql)?;
             super::messages::backfill_quiet(&tx)?;
         } else {
             tx.execute_batch(sql)?;
