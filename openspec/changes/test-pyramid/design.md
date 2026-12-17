@@ -157,13 +157,28 @@ host peers for the simulator tests stay.
 
 ## Targets
 
-| Layer | Today | Target |
-|---|---|---|
-| client slow tests | ~240 | ~90 |
-| client suite | 309 s | < 120 s |
-| client fast tests | ~166 | ~350 |
-| bridge | 56 tests, 32 s | ~10 slow + mapping tests, < 10 s |
-| server | 18.6 s | unchanged |
+Planned against measured, after this change (developer Mac, run time after
+the build):
+
+| Layer | Before | Planned | After |
+|---|---|---|---|
+| client slow tests | ~240 | ~90 | ~205 |
+| client fast tests | ~166 | ~350 | ~220 |
+| client suite | 309 s | < 120 s | ~300 s |
+| bridge | 56 tests, 32 s | ~10 slow + mapping | 49 tests (1 smoke flow), 25 s |
+| server | 477 tests, 18.6 s | unchanged | 464 tests, 24 s |
+
+Revised by the owner during apply: the pure step moved the engine's rules
+into 42 fast tests, but only 2 slow tests matched a fast one in tag and
+scenario. The rest are distinct full-path flows (devices converging, MLS
+epochs across the real server, restart, TLS), so D3 keeps them. Their cost is
+the server-per-test, one at a time; making each cheaper (an in-memory
+transport, more server slots) is left to a later change.
+
+Found while slicing the step, for the owner: the invariant "every client
+refuses to commit a server Remove whose target leaf's certificate still
+verifies" is not what the client does today; it commits any server Remove
+except one of its own leaf. This change does not alter it.
 
 ## Risks / Trade-offs
 

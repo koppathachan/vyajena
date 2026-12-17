@@ -34,12 +34,15 @@ break a server test without CI noticing.
   engine's rules are then tested in `client/tests/` without a server.
 - **Bridge tests check the mapping without a server.** One bridge smoke test
   keeps the full path.
-- **Server commit review reads loaded rows.** `check_commit` and
-  `check_proposal` take the members they need as values, so the server's
-  commit rules are tested without a database.
+- **The server decides commits over values.** What `check_commit` decides
+  after its certificate checks (per-kind authority, re-add with its Remove,
+  a device added twice, the group-kind extension) is a pure function, tested
+  without a database.
 
-Targets: client slow tests 240 → about 90; client suite 309 s → under 120 s on
-a developer Mac.
+Targets were client slow tests 240 → about 90 and the client suite 309 s →
+under 120 s. The owner revised them during apply (see design, Targets): the
+remaining slow tests are distinct full-path flows, and speeding them up is a
+separate change.
 
 ## Capabilities
 

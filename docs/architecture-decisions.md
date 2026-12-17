@@ -512,6 +512,29 @@ sequenceDiagram
     Ref->>Ref: on finish → write result + player_stats
 ```
 
+## Testing (change `test-pyramid`)
+
+```mermaid
+flowchart TB
+  e2e["slow: one per flow<br/>client/bridge/bot tests that start TestServer"]
+  svc["server tests over the TLS harness (parallel, ~24 s)"]
+  unit["fast: protocol rules, engine::step, membership::decision,<br/>bridge::map, stores, pipelines"]
+  unit --> svc --> e2e
+```
+
+- **Rules are fast tests.** The engine decides in `client::engine::step`
+  (no network, store, clock or tokio; a test scans its imports). The
+  server's commit decision is `membership::decision`. Bridge mapping is
+  `bridge::map`. Pure cores are public modules, tested from `tests/`.
+- **One slow test per flow.** A test that starts a server proves only what
+  the full path can (devices converging, ordering, restart, TLS). Rule
+  variants are fast tests.
+- **CI runs what a change can break.** `.github/scripts/ci-changes.sh` reads
+  the crates and their path dependencies from the `Cargo.toml` files, tests
+  each changed crate and its dependents, and treats repo files a crate's
+  tests read as declared inputs; `server/tests/server/test_inputs.rs` fails
+  on an undeclared read. No nightly run.
+
 ## Future
 
 Nothing here is built in the MVP, but the protocol leaves room for each.
