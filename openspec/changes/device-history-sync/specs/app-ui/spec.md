@@ -21,20 +21,6 @@ notice (group-membership: Automatic re-add).
 - **WHEN** a history bundle arrives and populates the conversation
 - **THEN** the notice no longer applies to the portion now present
 
-### Requirement: The user chooses how much history to copy at link time
-When a device is being linked, the app SHALL ask the user whether to copy full
-history or recent history only, and SHALL carry that choice into the history
-request. The choice SHALL default to a safe recent-only bound if the user does not
-choose.
-
-#### Scenario: User picks full history
-- **WHEN** Alice links a new phone and chooses "copy full history"
-- **THEN** the history request carries the full-history bound
-
-#### Scenario: User picks recent only
-- **WHEN** Alice chooses "recent only"
-- **THEN** the request carries the recent-window bound
-
 ### Requirement: Unavailable transferred media shows a clear placeholder
 The app SHALL show a clear "media unavailable" placeholder when a backfilled message
 references a blob that no longer resolves (the server blob has expired past its TTL

@@ -1,5 +1,7 @@
-## 1. Floor — a joining device makes "no earlier history" clear (app-only)
+## 1. Floor — a joining device makes "no earlier history" clear
 
+- [ ] 1.0 Surface the core's `history_floor` flag (design B5) on the bridge
+  `ChatSummary`; regenerate bindings.
 - [ ] 1.1 On a device that has no local history for a conversation it is a member
   of, show a notice that messages from before it joined are not on it, rather than
   a silently empty chat. Distinct from the re-add "not kept" notice. Reuse the
@@ -50,15 +52,31 @@
   instead of staying on "No messages yet" until a restart. Widget test tagged
   `// spec: app-ui/a-joining-device-makes-missing-history-clear`.
 
-## 5. App — link-time choice + unavailable media
+## 5. App — unavailable media
 
-- [ ] 5.1 At link time, ask the user to copy full or recent-only history; carry the
-  choice into the request.
+- [x] 5.1 ~~At link time, ask the user to copy full or recent-only history.~~
+  Dropped by the owner (2026-12-17, design B6): always full, no link-time screen.
 - [ ] 5.2 Render a transferred blob reference whose blob has expired/been purged as
   a clear "media unavailable" placeholder, distinct from a loading blob.
-- [ ] 5.3 Widget tests tagged `// spec: app-ui/link-time-history-choice` and
-  `// spec: app-ui/unavailable-media-placeholder`. `flutter analyze` + `flutter
-  test` green.
+- [ ] 5.3 Widget test tagged `// spec: app-ui/unavailable-media-placeholder`.
+  `flutter analyze` + `flutter test` green.
+
+## 7. Core — full history, read mark, games (design B6–B8)
+
+- [ ] 7.1 Full history: the joiner requests `recent_limit = 0`; the source pages
+  through the whole chat (no `MAX_RECENT_WINDOW` cap for a full request), chunked
+  under `MAX_CHUNK_BYTES`. Test tagged
+  `// spec: device-history-sync/online-source-serves-a-bounded-bundle` (scenario:
+  long history is sent in chunks, not truncated).
+- [ ] 7.2 Proto-first: `HistoryPayload.read_up_to_seq` (additive). `cargo run -p
+  pbgen`; `buf lint` + `buf breaking` clean. Source fills it from its read mark;
+  joiner advances its mark monotonically to its newest merged row at or below it.
+  Test tagged
+  `// spec: device-history-sync/backfilled-history-arrives-as-read-as-it-was-on-the-source`.
+- [ ] 7.3 Merge applies backfilled `GameEvent`s to the game log
+  (`record_game_event`), like the live path. Test tagged
+  `// spec: device-history-sync/backfilled-game-events-join-the-game-log`: a game
+  started before the joiner linked is joinable from it.
 
 ## 6. Done
 

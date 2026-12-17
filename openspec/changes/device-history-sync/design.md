@@ -23,7 +23,7 @@ The owner has decided these devices SHOULD see the user's existing history (owne
 - Backfill a joining device with the user's existing text history for every group
   it belongs to, without the server ever holding history and without needing to
   decrypt pre-join epochs.
-- Let the user choose full vs recent-only history at link time.
+- Copy the full text history on every join (owner, 2026-12-17).
 - Degrade safely: when no source device is online, complete the join and show the
   floor notice; backfill later.
 
@@ -236,3 +236,40 @@ bridge `ChatSummary` and the Dart floor notice (Task 1 UI), the link-time
 full/recent choice (Task 5.1), and the unavailable-media placeholder (Task 5.2),
 with their widget tests. These need the Flutter toolchain and the Task 5.1 UX
 decision; they do not change the core wire contract above.
+
+## Decisions (2026-12-17, owner)
+
+A review of the built core found three gaps against the owner's goal of
+seamless device-switching.
+
+**B6 — Always full history (supersedes decision 2 and Task 5.1).** The joiner
+always requests full history (`recent_limit = 0`) and the source sends every
+stored chat message of the group, oldest chunk last, each chunk under
+`MAX_CHUNK_BYTES`. `MAX_RECENT_WINDOW` no longer caps a full request; the source
+pages through `history_in` rather than loading the whole chat at once. No
+link-time screen. *Why:* text-only bundles are small, the floor covers the
+offline case, and one less screen at link time.
+
+**B7 — The bundle carries the source's read mark.** The read mark is a local id
+(`chat_reads.read_up_to`), meaningless on another device, so the source sends it
+as `HistoryPayload.read_up_to_seq`: the `server_seq` of the newest message at or
+below its mark (0 if never read). The joiner advances its own mark, monotonically,
+to its newest merged row with `server_seq <= read_up_to_seq`. Backfilled messages
+the user already read on the source arrive read; later ones count by the one
+unread rule (change `notification-fixes`), games included. *Why:* without it a
+fresh device shows every backfilled message as unread. Additive proto field; an
+older source sends 0 and nothing is marked read. The same `server_seq` form is
+what `cross-device-read-state` sends, so the two agree.
+
+**B8 — Backfilled game events replay into the game log.** The core today merges
+backfilled rows with `insert_incoming_in` only. A live `GameEvent` also goes to
+`record_game_event` (the `(chat, game_id)` fold); a backfilled one does not, so a
+game started before the device joined shows a card with no board and its invite
+can never be joined from that device, leaving the starter waiting. The merge
+SHALL apply the same per-body side effects as the live path for game events
+(record each event, by its `server_seq` and `accepted_at`). Deletes need nothing
+extra: the source sends tombstoned rows as their `Delete` content. Profiles and
+group settings are not chat rows and are not in the bundle; profiles already
+reach a new device through the re-send after an Add.
+
+Tasks 7.x carry B6–B8.

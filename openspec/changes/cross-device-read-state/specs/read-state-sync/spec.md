@@ -1,13 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: Read state converges across a user's devices, zero-knowledge to the server
-The core SHALL emit a read-state signal when a device advances its read cursor or
-marks a mention seen in a conversation — `{conversation, last_read_server_seq,
-mentions_seen}` — encrypted to the user's own other devices and sent as a
-self-addressed message the server only routes. The server SHALL NOT be able to read
-the signal and SHALL store or learn no read position; it sees ciphertext only
-(invariant: the relay and the server see ciphertext only). The signal SHALL carry
-no message content.
+The core SHALL send a read-state signal when a device advances its read cursor in a
+conversation — the conversation and the `server_seq` of the newest message at or
+below its read mark — to each of the user's own other connected devices, sealed to
+that device and signed by the sender's device, through a relay the server only
+routes to the sender's own devices. Unseen mentions at or below the cursor count as
+seen; no separate mentions list is sent. The server SHALL NOT be able to read the
+signal and SHALL store or learn no read position; it sees ciphertext only
+(invariant: the relay and the server see ciphertext only). The signal SHALL carry no
+message content, and other members of the conversation SHALL NOT receive it.
 
 #### Scenario: Reading on the phone clears the badge on the tablet
 - **WHEN** Alice reads a chat on her phone up to sequence N
@@ -17,6 +19,12 @@ no message content.
 - **WHEN** a read-state signal passes through the server
 - **THEN** the server routes it as ciphertext and holds no per-conversation read
   position for any user
+
+#### Scenario: Reading clears a waiting game on the other device
+- **WHEN** it is Alice's move in a game in Work, Work counts 1 on both her phone and
+  tablet, and she opens Work on her phone
+- **THEN** her tablet, on applying the signal, counts the game 0, as the one unread
+  rule does after a local read
 
 ### Requirement: Read state merges monotonically and idempotently
 A device receiving a read-state signal SHALL merge it so read state only moves
@@ -33,13 +41,20 @@ SHALL be a no-op, and re-delivery of the same signal SHALL change nothing.
   at about the same time
 - **THEN** both devices converge to a read cursor of 60
 
-### Requirement: An offline device catches up on connect
-A device that was offline when a read-state signal was sent SHALL receive it from
-its queue on next connect and converge then. Convergence SHALL NOT block or delay
+### Requirement: A device catches up when it next overlaps with an own device
+On every connect a device SHALL ask the user's own other connected devices for their
+read state and SHALL send them its own, so both sides converge. A device that was
+offline when another read SHALL converge at its next connect while another own
+device is online. When no own device is online it SHALL keep its local read state
+and converge at a later overlap. Exchanging read state SHALL NOT block or delay
 connecting.
 
 #### Scenario: Tablet was off when the phone read
 - **WHEN** Alice's tablet was offline while she read several chats on her phone, and
-  the tablet later connects
-- **THEN** the tablet receives the queued read-state signals and clears those
-  chats' badges, without the connect being delayed
+  the tablet later connects while the phone is online
+- **THEN** the tablet clears those chats' badges, without the connect being delayed
+
+#### Scenario: No other device online
+- **WHEN** Alice's tablet connects while her phone is off
+- **THEN** the tablet keeps its own read state and converges the next time both are
+  online together

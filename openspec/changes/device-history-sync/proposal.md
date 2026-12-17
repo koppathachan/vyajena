@@ -48,6 +48,21 @@ decision, so it is build-ready:
    is a dead link — the joining device shows "media unavailable". **Text history is
    complete and permanent; old media is best-effort.**
 
+## Owner decisions (2026-12-17)
+
+Review of the built core against this spec:
+
+6. **Always full history; no link-time choice.** Supersedes decision 2. Text-only
+   bundles are small, so every join copies the whole history, chunked. The
+   link-time screen is dropped and "full" is no longer capped by the recent
+   window.
+7. **The joiner copies the source's read mark.** The bundle carries how far the
+   source has read; backfilled messages up to there arrive read, the rest unread.
+   Otherwise a new device shows every backfilled message as unread.
+8. **Backfilled game events replay into the game log** (spec fix, not a policy
+   choice). A game started before the device joined is playable on it, so a
+   pre-join invite no longer leaves the starter waiting.
+
 ## What Changes
 
 - **Build-ready floor (unchanged, still shipped):** a joining device that has no
@@ -59,8 +74,9 @@ decision, so it is build-ready:
   a member of but has no local history for; an online same-user device answers
   with a bounded, E2EE, device-targeted history bundle (text + blob references);
   the server routes ciphertext only and deletes the bundle once delivered.
-- **Link-time choice:** the app asks the user whether to copy full or recent-only
-  history; the chosen bound travels in the request.
+- **Full history, read mark, games:** every request asks for full history; the
+  bundle carries the source's read mark; backfilled game events feed the game log
+  exactly as live ones do.
 
 ## Capabilities
 
@@ -71,20 +87,19 @@ decision, so it is build-ready:
 
 ### Modified Capabilities
 
-- `app-ui`: the floor notice; the link-time full-vs-recent choice; and
-  "media unavailable" rendering for a transferred blob reference whose blob has
+- `app-ui`: the floor notice and "media unavailable" rendering for a transferred blob reference whose blob has
   expired or been purged.
 
 ## Proto files touched
 
 - A new device-targeted history request and history bundle message in
   `proto/vyajena/v1/` (proto-first), carried as a control/application kind the
-  server queues to a single device, plus a `protocol/` bound for the recent-window
-  size and the maximum bundle/chunk size.
+  server relays to a single device, plus a `protocol/` maximum chunk size. The
+  payload gains the source's read mark (`read_up_to_seq`, additive).
 
 ## Impact
 
 - `proto/` (new messages + `protocol/` bounds), `client/` (join trigger, select +
   bound + encrypt + send on the source; receive + merge + de-dup on the joiner),
-  `app/` (floor notice, link-time choice, unavailable-media rendering). Server
+  `app/` (floor notice, unavailable-media rendering). Server
   change is routing only — it already queues per device; it never sees plaintext.
