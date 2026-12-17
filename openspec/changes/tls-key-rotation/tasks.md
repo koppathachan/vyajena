@@ -4,7 +4,10 @@
       `admin.proto`: `InvitePayload.tls_rotation_authority`; `buf lint`,
       `buf breaking`, `cargo run -p pbgen`.
 - [ ] 1.2 `protocol::wire_transport`: the statement (encoding, signing label,
-      verify, chain walk), the certificate extension ids, limits.
+      verify, chain walk), the certificate extension ids, limits. Keep the
+      check free of client-only types so the server reuses it when a
+      federation link follows a peer's rotation (design D9; built in
+      `server-federation`).
 - [ ] 1.3 Tests in `protocol/tests/` (`// spec: wire-transport/tls-key-rotation`,
       `// spec: wire-transport/rotation-authority`): valid statement, wrong
       server id, wrong signer, sequence not higher, key hash mismatch, a chain
