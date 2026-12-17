@@ -29,6 +29,7 @@ ChatSummary dm(int id, UserRef peer, {bool closed = false}) => ChatSummary(
   countsInTotal: !closed,
   unseenMentions: 0,
   muted: false,
+  historyFloor: false,
 );
 
 /// Captures what the app copies to the clipboard, readable back through

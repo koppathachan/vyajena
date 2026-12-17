@@ -21,6 +21,7 @@ ChatSummary group(
   countsInTotal: !closed,
   unseenMentions: 0,
   muted: false,
+  historyFloor: false,
 );
 
 FakeCoreService adminWithGroups() => FakeCoreService(storedUser: akhil)
@@ -84,6 +85,7 @@ void main() {
           countsInTotal: true,
           unseenMentions: 0,
           muted: false,
+          historyFloor: false,
         ),
       ];
     await openHome(tester, core);

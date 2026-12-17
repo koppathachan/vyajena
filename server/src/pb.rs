@@ -3696,8 +3696,8 @@ pub struct Profile {
 }
 /// device-history-sync: An online source device serves a bounded E2EE bundle
 /// (change `device-history-sync`). The plaintext a source device HPKE-seals to a
-/// freshly joined or re-added device of the same user, carrying a bounded window
-/// of a group's past messages so the joiner can show history it was not present
+/// freshly joined or re-added device of the same user, carrying a chunk of
+/// a group's past messages so the joiner can show history it was not present
 /// for. It is never sent in the clear: the encoded `HistoryPayload` is sealed into
 /// a `SealedBundle` and travels in `HistoryBundle.sealed` (messaging.proto), which
 /// the server routes as opaque ciphertext. Only the Rust core encodes or decodes
@@ -3707,10 +3707,17 @@ pub struct HistoryPayload {
     /// The group these messages belong to (echoes the request's `group_id`).
     #[prost(bytes = "vec", tag = "1")]
     pub group_id: ::prost::alloc::vec::Vec<u8>,
-    /// The window of messages, ascending by `server_seq`. Blob bodies carry
+    /// This chunk's messages, ascending by `server_seq`. Blob bodies carry
     /// references only (the `Content`'s existing `blob_id`/`blob_key`), never bytes.
     #[prost(message, repeated, tag = "2")]
     pub messages: ::prost::alloc::vec::Vec<HistoryMessage>,
+    /// The source's read mark for this group, as the `server_seq` of the newest
+    /// message at or below it (0 when never read, or from an older source). The
+    /// joiner advances its own read mark, never backwards, to its newest merged
+    /// message at or below this sequence (Backfilled history arrives as read as
+    /// it was on the source).
+    #[prost(uint64, tag = "3")]
+    pub read_up_to_seq: u64,
 }
 /// device-history-sync: One backfilled message: the source's locally stored,
 /// already-decrypted `Content` plus the server-visible metadata the joiner needs
@@ -6058,8 +6065,9 @@ pub struct HistoryRequest {
     /// The group to backfill.
     #[prost(bytes = "vec", tag = "1")]
     pub group_id: ::prost::alloc::vec::Vec<u8>,
-    /// How much history to copy. 0 means full history; any other value is the
-    /// maximum number of most-recent messages to copy, clamped by the source to
+    /// How much history to copy. 0 means full history, sent in chunks with no
+    /// message-count cap (what current devices always ask for); any other value is
+    /// the maximum number of most-recent messages to copy, clamped by the source to
     /// `protocol::device_history_sync::MAX_RECENT_WINDOW`.
     #[prost(uint32, tag = "2")]
     pub recent_limit: u32,

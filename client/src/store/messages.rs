@@ -503,6 +503,28 @@ impl Store {
         Ok(newest_first)
     }
 
+    /// device-history-sync: An online source device serves a bounded E2EE
+    /// bundle. One page of `chat`'s server-accepted chat messages with a
+    /// `server_seq` above `after_seq`, oldest first, at most `limit`, so a full
+    /// backfill walks the chat in pages instead of loading it whole.
+    pub fn history_page_in(
+        &self,
+        chat: i64,
+        after_seq: u64,
+        limit: usize,
+    ) -> Result<Vec<StoredMessage>, StoreError> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        self.query(
+            &format!(
+                "SELECT {COLUMNS} FROM messages
+                 WHERE chat_id = ?1 AND server_seq IS NOT NULL AND server_seq > ?2
+                   AND kind = 'chat' AND hidden = 0
+                 ORDER BY server_seq ASC LIMIT ?3"
+            ),
+            params![chat, to_i64(after_seq)?, limit],
+        )
+    }
+
     /// The local id of the chat message `sender_device` sent with `msg_id`,
     /// if stored (client-runtime: Reply lookup).
     pub fn chat_message_by_ref(

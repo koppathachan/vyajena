@@ -17,6 +17,7 @@ ChatSummary group(int id, String? name) => ChatSummary(
   countsInTotal: true,
   unseenMentions: 0,
   muted: false,
+  historyFloor: false,
 );
 
 FakeCoreService adminWithGroups() => FakeCoreService(storedUser: akhil)

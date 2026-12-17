@@ -1,8 +1,9 @@
 // app-ui: Notices in the chat: gap, removed for inactivity (with the time
 // messages stop), rejoined, a changed safety number naming the user (with a
 // Re-trust action every member can take, admin-recovery), messages that could
-// not be read, this device removed, a group rename, and membership changes
-// (qa-fixes design D5).
+// not be read, this device removed, a group rename, membership changes
+// (qa-fixes design D5), and no history from before this device joined
+// (device-history-sync).
 import 'package:flutter/material.dart';
 
 import 'chat_model.dart';
@@ -10,6 +11,12 @@ import 'time_text.dart';
 
 /// What the chat says once this device was removed from the group.
 const deviceRemovedText = 'This device was removed from the group.';
+
+/// What the chat says while this device holds no history from before it
+/// joined (app-ui: A joining device makes missing history clear).
+const historyFloorText =
+    'Messages from before this phone joined are not on it yet. They copy '
+    'over when another of your devices is online.';
 
 /// The text of [notice]; [name] shows a user.
 String noticeText(
@@ -39,6 +46,7 @@ String noticeText(
     "The server's identity does not match. Not connecting: someone may be "
         'pretending to be the server.',
   DeviceRemovedNotice() => deviceRemovedText,
+  HistoryFloorNotice() => historyFloorText,
   MemberNotice(:final change, :final user, :final by) => switch (change) {
     MemberChange.joined => '${name(user)} joined',
     MemberChange.addedDevice => '${name(user)} added a device',

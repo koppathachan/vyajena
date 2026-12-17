@@ -273,3 +273,32 @@ group settings are not chat rows and are not in the bundle; profiles already
 reach a new device through the re-send after an Add.
 
 Tasks 7.x carry B6–B8.
+
+## Implementation notes (2026-12-17, B6–B8 and the app)
+
+- **Full history (B6).** The joiner sends `recent_limit = 0`. The source walks
+  the chat with `history_page_in` (pages of 500 by `server_seq`) and seals
+  chunks under `MAX_CHUNK_BYTES`; no message count caps it. A non-zero limit
+  from an older client is still clamped to `MAX_RECENT_WINDOW`.
+  `DEFAULT_RECENT_WINDOW` is gone.
+- **Read mark (B7).** Every chunk carries `read_up_to_seq` (the source's
+  `read_mark_seq`). The joiner calls `mark_chat_read_through_seq`, which raises
+  its mark, never lowers it, to the newest stored row at or below that
+  sequence. Backfilled rows get new local ids above any live row the joiner
+  already held. So a live row with a higher `server_seq` that arrived before
+  the bundle can end up under the mark. This is rare, since the request goes
+  out at join, and accepted. `cross-device-read-state` can reuse
+  `read_mark_seq` and `mark_chat_read_through_seq` as they are.
+- **Game events (B8).** The merge folds each backfilled `GameEvent` with
+  `record_game_event`. It does this for duplicates too, since the call is
+  idempotent by `(chat, game_id, server_seq)`.
+- **Floor notice (Task 1).** `Chat.history_floor` / bridge
+  `ChatSummary.history_floor`. `ChatModel` reads it on every `ChatsChanged` and
+  shows a `HistoryFloorNotice` at the top of the chat.
+- **Unavailable media (Task 5.2).** The existing expired-media placeholder
+  already covers this. A backfilled reference whose blob is gone fails its
+  download with `MediaExpired`, and the bubble shows the "Media expired" strip
+  over the blur, never a spinner, with the caption kept. No new widget.
+- **Not covered: channel posts.** A channel's posts live under per-channel
+  chat ids inside the one channels group. The backfill copies only the group's
+  own chat, so channel history does not travel yet. That is a follow-up.

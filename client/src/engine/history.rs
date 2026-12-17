@@ -2,9 +2,9 @@
 //! or re-added device (change `device-history-sync`).
 //!
 //! When a device of user U joins a group with no earlier local history, it asks
-//! its own other online devices for a bounded window of that group's messages
+//! its own other online devices for the whole of that group's messages
 //! (A joining device requests history for groups it lacks). A source device that
-//! holds the history seals the window to a fresh per-request HPKE key the joiner
+//! holds the history seals it, in chunks, to a fresh per-request HPKE key the joiner
 //! put in the request, signs it with its device key, and the server relays the
 //! ciphertext to the one joining device (An online source device serves a bounded
 //! E2EE bundle). The joiner verifies the signature against the source leaf's
@@ -41,6 +41,14 @@ const HISTORY_RETRY_BASE: Duration = Duration::from_secs(2);
 /// device to serve it (its floor never clears) does not re-ask forever; the next
 /// connect restarts the burst.
 const HISTORY_MAX_RETRIES: u8 = 4;
+
+/// The `HistoryRequest.recent_limit` that asks for the whole history (design
+/// B6: a new device always copies full history).
+const FULL_HISTORY: u32 = 0;
+
+/// How many stored messages a source reads per page while it walks a chat for
+/// a full backfill, so it never loads the whole chat at once.
+const HISTORY_PAGE: usize = 500;
 
 /// device-history-sync: a history request this device sent and is still awaiting
 /// an answer to (A joining device requests history for groups it lacks). Keyed by
@@ -192,7 +200,7 @@ impl Engine {
             request_id,
             PendingHistory {
                 group_id: group_id.to_vec(),
-                recent_limit: dhs::DEFAULT_RECENT_WINDOW,
+                recent_limit: FULL_HISTORY,
                 private_key,
                 public_key,
                 applied: BTreeSet::new(),
@@ -264,14 +272,12 @@ impl Engine {
             return Ok(());
         }
 
-        // Select the bounded window and build the sealed, signed chunks.
-        let limit = select_limit(req.recent_limit);
+        // Walk the requested history and build the sealed, signed chunks.
         let chat = self.store().chat_of(&group_id)?;
-        let stored = self.store().history_in(chat, limit)?;
-        let messages = build_history_messages(&stored);
         let chunks = self.seal_history(
             &group_id,
-            messages,
+            chat,
+            req.recent_limit,
             &req.recipient_hpke_key,
             &req.request_id,
         )?;
@@ -444,7 +450,28 @@ impl Engine {
             if matches!(outcome, InsertOutcome::Inserted(_)) {
                 merged += 1;
             }
+            // Backfilled game events join the game log: fold each into the
+            // (chat, game_id) log exactly as the live path does, so a game
+            // started before this device joined shows its board and can be
+            // joined here. Idempotent by (chat, game_id, server_seq).
+            if let Some(pb::content::Body::GameEvent(event)) = content.body.clone()
+                && let Some(event) = crate::games::content::decode_game_event(event)
+            {
+                self.store().record_game_event(
+                    chat,
+                    message.server_seq,
+                    &sender_user,
+                    crate::clock::unix_millis(accepted_at),
+                    &event,
+                )?;
+            }
         }
+
+        // Backfilled history arrives as read as it was on the source: advance
+        // the read mark, never backwards, to the newest merged message at or
+        // below the source's mark. An older source sends 0: nothing is marked.
+        self.store()
+            .mark_chat_read_through_seq(chat, payload.read_up_to_seq)?;
 
         // A valid bundle arrived, so earlier history is no longer missing: clear
         // the floor (Notice clears once history is backfilled). An empty bundle
@@ -483,14 +510,19 @@ impl Engine {
         Ok((keypair.private.to_vec(), keypair.public))
     }
 
-    /// Seals `messages` to `recipient_key`, signs each sealed bundle with this
-    /// device's MLS signature key, and splits the result into ordered chunks each
-    /// under [`dhs::MAX_CHUNK_BYTES`]. Always returns at least one chunk (an empty
-    /// one answers "no earlier history", so the joiner stops waiting).
+    /// Seals `chat`'s history to `recipient_key`, signs each sealed bundle with
+    /// this device's MLS signature key, and splits the result into ordered
+    /// chunks each under [`dhs::MAX_CHUNK_BYTES`]. A `recent_limit` of
+    /// [`FULL_HISTORY`] walks the whole chat in pages with no message-count cap
+    /// (design B6); any other value sends that many newest messages, clamped to
+    /// [`dhs::MAX_RECENT_WINDOW`]. Every chunk carries this device's read mark
+    /// as a `server_seq` (design B7). Always returns at least one chunk (an
+    /// empty one answers "no earlier history", so the joiner stops waiting).
     fn seal_history(
         &self,
         group_id: &[u8],
-        messages: Vec<pb::HistoryMessage>,
+        chat: i64,
+        recent_limit: u32,
         recipient_key: &[u8],
         request_id: &[u8],
     ) -> Result<Vec<Vec<u8>>, EngineError> {
@@ -499,22 +531,42 @@ impl Engine {
         // more. One chat message is far smaller than this margin, so a single
         // over-budget message still seals as its own chunk.
         let budget = dhs::MAX_CHUNK_BYTES.saturating_sub(4096);
+        let read_up_to_seq = self.store().read_mark_seq(chat)?;
+        let seal = |batch: Vec<pb::HistoryMessage>| {
+            self.seal_chunk(group_id, batch, read_up_to_seq, recipient_key, request_id)
+        };
 
         let mut chunks = Vec::new();
         let mut batch: Vec<pb::HistoryMessage> = Vec::new();
         let mut batch_bytes = 0usize;
-        for message in messages {
-            let len = message.encoded_len();
-            if !batch.is_empty() && batch_bytes + len > budget {
-                let taken = std::mem::take(&mut batch);
-                chunks.push(self.seal_chunk(group_id, taken, recipient_key, request_id)?);
-                batch_bytes = 0;
+        let mut after_seq = 0u64;
+        loop {
+            let page = if recent_limit == FULL_HISTORY {
+                self.store()
+                    .history_page_in(chat, after_seq, HISTORY_PAGE)?
+            } else {
+                let limit = recent_limit.min(dhs::MAX_RECENT_WINDOW) as usize;
+                self.store().history_in(chat, limit)?
+            };
+            let last_page = recent_limit != FULL_HISTORY || page.len() < HISTORY_PAGE;
+            if let Some(seq) = page.iter().filter_map(|m| m.server_seq).max() {
+                after_seq = seq;
             }
-            batch_bytes += len;
-            batch.push(message);
+            for message in build_history_messages(&page) {
+                let len = message.encoded_len();
+                if !batch.is_empty() && batch_bytes + len > budget {
+                    chunks.push(seal(std::mem::take(&mut batch))?);
+                    batch_bytes = 0;
+                }
+                batch_bytes += len;
+                batch.push(message);
+            }
+            if last_page {
+                break;
+            }
         }
         // Flush the remainder (possibly empty) as the last chunk.
-        chunks.push(self.seal_chunk(group_id, batch, recipient_key, request_id)?);
+        chunks.push(seal(batch)?);
         Ok(chunks)
     }
 
@@ -524,6 +576,7 @@ impl Engine {
         &self,
         group_id: &[u8],
         messages: Vec<pb::HistoryMessage>,
+        read_up_to_seq: u64,
         recipient_key: &[u8],
         request_id: &[u8],
     ) -> Result<Vec<u8>, EngineError> {
@@ -532,6 +585,7 @@ impl Engine {
         let payload = pb::HistoryPayload {
             group_id: group_id.to_vec(),
             messages,
+            read_up_to_seq,
         };
         let plaintext = payload.encode_to_vec();
         let ciphertext = self
@@ -567,18 +621,6 @@ impl Engine {
         }
         .encode_to_vec())
     }
-}
-
-/// Clamps a `HistoryRequest.recent_limit` to a window size: 0 (full history) maps
-/// to the full window cap; any other value is clamped to
-/// [`dhs::MAX_RECENT_WINDOW`].
-fn select_limit(recent_limit: u32) -> usize {
-    let bound = if recent_limit == 0 {
-        dhs::MAX_RECENT_WINDOW
-    } else {
-        recent_limit.min(dhs::MAX_RECENT_WINDOW)
-    };
-    bound as usize
 }
 
 /// Builds the `HistoryMessage` window from stored messages: only those the server

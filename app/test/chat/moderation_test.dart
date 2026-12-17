@@ -30,6 +30,7 @@ ChatSummary dmWithBob() => const ChatSummary(
   countsInTotal: true,
   unseenMentions: 0,
   muted: false,
+  historyFloor: false,
 );
 
 void main() {

@@ -395,6 +395,10 @@ class ChatSummary {
   /// conversation); whole-app mute is shown globally via [`Core::app_muted`].
   final bool muted;
 
+  /// This device holds no history from before it joined and no backfill has
+  /// arrived yet (app-ui: A joining device makes missing history clear).
+  final bool historyFloor;
+
   const ChatSummary({
     required this.chatId,
     required this.kind,
@@ -403,6 +407,7 @@ class ChatSummary {
     required this.unseenMentions,
     this.lastMessageAtMs,
     required this.muted,
+    required this.historyFloor,
   });
 
   @override
@@ -413,7 +418,8 @@ class ChatSummary {
       countsInTotal.hashCode ^
       unseenMentions.hashCode ^
       lastMessageAtMs.hashCode ^
-      muted.hashCode;
+      muted.hashCode ^
+      historyFloor.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -426,7 +432,8 @@ class ChatSummary {
           countsInTotal == other.countsInTotal &&
           unseenMentions == other.unseenMentions &&
           lastMessageAtMs == other.lastMessageAtMs &&
-          muted == other.muted;
+          muted == other.muted &&
+          historyFloor == other.historyFloor;
 }
 
 /// The connection to the server.

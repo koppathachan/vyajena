@@ -90,6 +90,13 @@ class DeviceRemovedNotice extends Notice {
   const DeviceRemovedNotice();
 }
 
+/// This device joined the conversation with no earlier history and none has
+/// been copied from another device of the user yet (app-ui: A joining device
+/// makes missing history clear). Shown at the top until a backfill arrives.
+class HistoryFloorNotice extends Notice {
+  const HistoryFloorNotice();
+}
+
 /// What a membership notice says (qa-fixes design D5).
 enum MemberChange {
   /// [MemberNotice.user]'s first device was added: "bob joined".
@@ -220,6 +227,12 @@ class ChatModel extends ChangeNotifier {
 
   bool _closed = false;
   bool _waiting = false;
+  bool _historyFloor = false;
+
+  /// This device holds no history from before it joined this chat, and none
+  /// has been copied over yet (app-ui: A joining device makes missing history
+  /// clear).
+  bool get historyFloor => _historyFloor;
 
   /// The server closed this DM: its peer was removed (app-ui: DM screen).
   bool get closed => _closed;
@@ -355,6 +368,7 @@ class ChatModel extends ChangeNotifier {
       }
     }
 
+    if (_historyFloor) out.add(const NoticeItem(HistoryFloorNotice()));
     noticesAfter(null);
     for (final message in _gameCardsByTime(_messages)) {
       out.add(MessageItem(message));
@@ -431,8 +445,10 @@ class ChatModel extends ChangeNotifier {
     _reloadRetrust();
     if (isMain) {
       try {
+        final chats = await core.chats();
+        _historyFloor = chats.any((c) => c.chatId == 0 && c.historyFloor);
         final dms = [
-          for (final c in await core.chats())
+          for (final c in chats)
             if (c.kind is ChatKindInfo_Dm || c.kind is ChatKindInfo_Group) c,
         ];
         _hasDms = dms.isNotEmpty;
@@ -464,6 +480,10 @@ class ChatModel extends ChangeNotifier {
     try {
       for (final chat in await core.chats()) {
         if (chat.chatId != chatId) continue;
+        if (chat.historyFloor != _historyFloor) {
+          _historyFloor = chat.historyFloor;
+          _changed();
+        }
         if (chat.kind case ChatKindInfo_Dm(:final closed, :final waiting)) {
           _closed = closed;
           _waiting = waiting;

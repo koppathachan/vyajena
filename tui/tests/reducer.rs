@@ -39,6 +39,7 @@ fn lobby_chat() -> Chat {
         kind: ChatKind::Lobby,
         unread: 0,
         unseen_mentions: 0,
+        history_floor: false,
         last_message_at: None,
         muted: false,
     }
