@@ -9,8 +9,9 @@ conversation's last-message preview across list reloads and SHALL re-query the
 core (`historyIn`) for a conversation's preview only when that conversation's
 newest message changed — its `lastMessageAtMs` differs from the cached value — or a
 `Message` event for that conversation invalidated its cached preview; a reload
-driven by a `SendStatus`, `MutePrefsChanged` or `ProfileChanged` event SHALL reuse
-the cached previews and issue no `historyIn` call. Loading the display names and
+driven by a `SendStatus` or `MutePrefsChanged` event SHALL reuse the cached
+previews and issue no `historyIn` call. A `ProfileChanged` event SHALL drop every
+cached preview, so a preview naming the renamed user is rebuilt with the new name. Loading the display names and
 `about` of the conversations' users (`UserNames.load`) SHALL fetch the uncached
 users concurrently rather than one user at a time. None of this changes what a row
 shows, the activity order, or any wire, server or core behaviour. The app enforces
@@ -38,3 +39,8 @@ this.
   for that DM
 - **THEN** the list re-queries `historyIn` for Bob's DM and shows the new preview,
   while every other conversation's preview is reused from the cache
+
+#### Scenario: A profile change rebuilds previews with the new name
+- **WHEN** Bob changes his display name, raising a `ProfileChanged` event
+- **THEN** the list drops its cached previews and re-queries them, so no preview
+  keeps Bob's old name

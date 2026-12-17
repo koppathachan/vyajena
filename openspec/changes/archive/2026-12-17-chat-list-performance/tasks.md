@@ -25,12 +25,11 @@
       leave the cache untouched for `SendStatus` / `MutePrefsChanged` /
       `ProfileChanged` / `ChatsChanged`; tests `app-shell/chats-list-efficiency`.
       Done (a8d7daf, #130), except `ProfileChanged` now clears the whole cache so
-      a renamed sender shows (ec12287, #139 FIX 1); the delta spec still says it
-      reuses the cache and must be updated before archive.
+      a renamed sender shows (ec12287, #139 FIX 1); the spec says so (design.md).
 
 ## 3. App — parallel name loading
 
-- [ ] 3.1 `app/lib/app/names.dart`: `load` gathers the uncached users and fetches
+- [x] 3.1 `app/lib/app/names.dart`: `load` gathers the uncached users and fetches
       their `displayName` + `profile` concurrently (`Future.wait`) instead of
       serially; cache, skip-if-cached guard, `forget` and getters unchanged; tests
       `app-shell/chats-list-efficiency` (and existing names tests stay green).

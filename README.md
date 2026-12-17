@@ -374,6 +374,40 @@ check       deploy/server/check.sh                    covers every instance; fai
   port and records it, then prints the owner-run steps to wire the relay (adding a
   rathole service and a GCP firewall rule touches GCP, so it is never automated).
 
+## Run your own server
+
+The published app has no server built in: the invite a user pastes carries the
+relay address, the server's TLS pin and its `server_id`, and the app trusts only
+that pin. Anyone can run a server and hand out invites to it.
+
+```
+operator: server (TOML) ──> relay (own or shared) ──> public host:port
+user:     paste invite  ──> app pins that server ──> joins its lobby
+```
+
+The server reads one TOML file (`--config`); `server/local.toml` and
+`deploy/server/config.toml` are examples. The fields an operator sets:
+
+| Field | What it is |
+|---|---|
+| `server_id` | The server's id: every user id is `name@server_id`. |
+| `admin_username` | The first admin; the bootstrap invite is for `admin_username@server_id`. |
+| `listen_address` | Where the server listens, e.g. `127.0.0.1:8443` behind a relay. |
+| `public_address` | The relay's public `host:port` written into invites (defaults to `listen_address`). |
+| `database_path` | The SQLite database. |
+| `key_dir` | The TLS and MLS signing keys, made on first start; the TLS pin never changes. |
+| `[blob_store]` | **Required for pictures, voice and video.** Without it the server carries text only and every `Blobs` call returns `UNAVAILABLE`. |
+
+- **First start** logs the bootstrap invite once (see "Run the server locally");
+  the admin joins with it, then invites everyone else from the app.
+- **Relay: own or shared, both work.** Run your own relay (`deploy/relay/`), or
+  get a tunnel slot on someone else's. A shared relay sees only TLS traffic
+  metadata, never content; the invite simply names whichever relay you use.
+- **Talking to another server's users** is federation between the two servers
+  (change `server-federation`), not one app holding two accounts.
+- **One server and one identity per install.** The app keeps a single server,
+  pin and user. Several servers or accounts in one install is out of scope.
+
 ## Release
 
 The app ships privately for now: Play internal testing, and TestFlight

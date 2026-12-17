@@ -99,7 +99,7 @@ default relay address, `server_id`, TLS pin, or bootstrap invite, and that
 onboarding copy names no single implied server. This is the durable form of the
 owner's request.
 
-### D5: Relay topology — own relay vs shared relay (OPEN, surfaced for the owner)
+### D5: Relay topology — own relay vs shared relay (RESOLVED: both)
 
 An operator's server sits behind a relay (rathole), and the invite's
 `relay_address`/`public_address` is that relay's public `host:port`. Two shapes,
@@ -115,8 +115,12 @@ An operator's server sits behind a relay (rathole), and the invite's
 
 The invite model is unaffected either way (it names whatever relay address the
 operator uses), so this does not block the spec. It changes **operator setup**
-(what the docs tell a new operator to stand up) and is the owner's call. Surfaced,
-not resolved.
+(what the docs tell a new operator to stand up) and is the owner's call.
+
+**Owner decision (2026-12-17): both.** An operator may run their own relay or take
+a slot on a shared one; the docs present both. Users on two different servers
+reach each other through server-to-server federation (change
+`server-federation`), not through a shared relay or a second account in the app.
 
 ## Operator setup (what the docs will say)
 
@@ -186,3 +190,19 @@ server in device state).
 
 - **D5 (relay topology):** own relay per operator vs a shared relay. Surfaced for
   the owner; does not block the spec. Affects operator-setup docs only.
+
+## Archive status (2026-12-17)
+
+Done: D5 answered (both, above); onboarding copy is "Join with your invite" /
+"the server you were invited to" (the `This device was removed` requirement's
+onboarding wording is updated with it); guard tests
+`client/tests/client/operator_agnostic.rs` and
+`app/test/release/operator_neutral_test.dart`; README "Run your own server"
+covers the TOML fields, `[blob_store]`, the bootstrap invite, own-or-shared relay
+and one server/identity per install; the trust-anchor wording reaches
+`device-identity` with this archive.
+
+Archived with 5.1 (a human-readable server display name) and 5.2 (several servers
+or accounts in one install) left open: both were deferred by this change's own
+scope (design D3) and need their own change if wanted. Cross-server messaging is
+`server-federation`.

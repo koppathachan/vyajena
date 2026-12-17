@@ -10,7 +10,7 @@ import '../support/fake_core_service.dart';
 
 final removedScreen = find.byKey(const Key('removed-screen'));
 final setUpAgain = find.byKey(const Key('removed-set-up-again'));
-final onboarding = find.text('Join the group');
+final onboarding = find.text('Join with your invite');
 
 void main() {
   // spec: app-ui/this-device-was-removed-set-up-again

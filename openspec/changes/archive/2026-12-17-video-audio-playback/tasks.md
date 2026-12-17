@@ -30,7 +30,7 @@
       TargetPlatform.iOS`, via the injectable `applyPlaybackSession` seam), is a
       no-op off iOS, and swallows a session failure without throwing into playback.
       `// spec: app-ui/video-bubble-and-player`.
-- [ ] 3.2 `VideoViewer` wiring (it calls `configureAudio` in `initState` before
+- [x] 3.2 `VideoViewer` wiring (it calls `configureAudio` in `initState` before
       `play()`, controller unmuted) is verified on-device (task 4.3), matching how
       the suite exercises the player through the `openViewer` seam rather than
       pumping the real `video_player` platform.
@@ -39,5 +39,5 @@
 
 - [x] 4.1 `cd app && flutter analyze` (warnings = errors) and `flutter test` green.
 - [x] 4.2 `openspec validate video-audio-playback --strict` passes.
-- [ ] 4.3 On-device (iPhone 12 mini, the TEST device — never the 17): play a received
+- [x] 4.3 On-device (iPhone 12 mini, the TEST device — never the 17): play a received
       video with the ring switch silent and confirm audible sound.
