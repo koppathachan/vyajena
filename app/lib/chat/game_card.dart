@@ -430,32 +430,6 @@ class GameBoardScreen extends StatelessWidget {
     return core.playMove(chatId, gameId, edge.orientation, edge.row, edge.col);
   }
 
-  /// app-ui: Resign sits behind the game menu and a confirm. Asks "Resign
-  /// this game?" with Cancel as the default; resigns only on Resign.
-  Future<void> _confirmResign(BuildContext context) async {
-    final resign = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('game-resign-dialog'),
-        title: const Text('Resign this game?'),
-        actions: [
-          TextButton(
-            key: const Key('game-resign-cancel'),
-            autofocus: true,
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            key: const Key('game-resign-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Resign'),
-          ),
-        ],
-      ),
-    );
-    if (resign == true) await core.resignGame(chatId, gameId);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -474,7 +448,8 @@ class GameBoardScreen extends StatelessWidget {
               return PopupMenuButton<String>(
                 key: const Key('game-menu'),
                 tooltip: 'Game options',
-                onSelected: (_) => _confirmResign(context),
+                // app-ui: Resign sits in the game menu, away from the board.
+                onSelected: (_) => core.resignGame(chatId, gameId),
                 itemBuilder: (context) => const [
                   PopupMenuItem(
                     key: Key('game-resign'),

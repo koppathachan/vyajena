@@ -98,8 +98,10 @@ void main() {
     expect(plays, 1);
   });
 
-  // spec: app-ui/resign-sits-behind-the-game-menu-and-a-confirm
-  testWidgets('resign is only in the game menu and asks first', (tester) async {
+  // spec: app-ui/resign-sits-in-the-game-menu
+  testWidgets('resign is only in the game menu and resigns at once', (
+    tester,
+  ) async {
     final core = _game(yourTurn: true);
     await _pumpBoard(tester, core);
     expect(find.widgetWithText(TextButton, 'Resign'), findsNothing);
@@ -108,25 +110,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('game-resign')));
     await tester.pumpAndSettle();
-    expect(find.text('Resign this game?'), findsOneWidget);
-    final cancel = tester.widget<TextButton>(
-      find.byKey(const Key('game-resign-cancel')),
-    );
-    expect(cancel.autofocus, isTrue);
-    await tester.tap(find.byKey(const Key('game-resign-cancel')));
-    await tester.pumpAndSettle();
-    expect(core.calls, isNot(contains('resignGame')));
-
-    await tester.tap(find.byKey(const Key('game-menu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('game-resign')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('game-resign-confirm')));
-    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(core.calls, contains('resignGame'));
   });
 
-  // spec: app-ui/resign-sits-behind-the-game-menu-and-a-confirm
+  // spec: app-ui/resign-sits-in-the-game-menu
   testWidgets('a spectator gets no game menu', (tester) async {
     final core = FakeCoreService(storedUser: alice);
     core.setGame(
