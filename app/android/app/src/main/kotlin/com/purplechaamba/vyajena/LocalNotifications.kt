@@ -34,8 +34,7 @@ object LocalNotifications {
      * its own channel; the toggle picks between this and [CHANNEL] (the default
      * sound, used when sounds are off or on the Calm theme) per notification.
      */
-    const val CHANNEL_ARCADE = "messages_arcade_2"
-    private const val CHANNEL_ARCADE_OLD = "messages_arcade"
+    const val CHANNEL_ARCADE = "messages_arcade"
     private const val GROUP = "vyajena-messages"
     private const val PENDING_ID = 0
     private const val SUMMARY_ID = 1
@@ -60,9 +59,6 @@ object LocalNotifications {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Messages", NotificationManager.IMPORTANCE_HIGH),
         )
-        // A channel keeps the sound it was created with: the receive sound changed,
-        // so the old arcade channel is dropped for a new id.
-        manager.deleteNotificationChannel(CHANNEL_ARCADE_OLD)
         // arcade-sounds: the sound-bearing channel. Same importance/visibility as
         // the default one, with the bundled receive sound set at creation (the
         // only time a channel's sound can be set).

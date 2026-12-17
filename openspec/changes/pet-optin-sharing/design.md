@@ -17,11 +17,3 @@ stop showing and drop the stored band; it cannot recall what was sent.
 ## D4: Species and name stay visible when off
 
 The owner's choice: only mood, animation and the dead state are opt-in.
-
-## D5: Sounds
-
-Both iPhone sounds were square blips from one synth around 135 to 390 Hz, below
-what the phone speaker reproduces, so they differed mainly in loudness. Send is a
-short soft rising blip near 1.0 to 1.5 kHz; receive a two-note descending chime
-near 880 and 660 Hz, louder. The Android channel id changes because a channel's
-sound cannot change after creation.

@@ -3701,10 +3701,10 @@ pub struct Profile {
     #[prost(enumeration = "PetCoarseState", optional, tag = "8")]
     pub pet_coarse_state: ::core::option::Option<i32>,
     /// message-content: Pet sharing is opt-in (change `pet-optin-sharing`).
-    /// Whether the user lets other members see their pet's mood. Present on every
-    /// pet-carrying `Profile` the user's devices send; absent (an older client) or
-    /// false means others show the pet's species and name only, never the band,
-    /// the animation or the dead state. A `Profile` without it leaves the stored
+    /// Whether the user lets other members see their pet's mood. Sent once the
+    /// user has made a choice; absent (never chosen, or an older client) or false
+    /// means others show the pet's species and name only, never the band, the
+    /// animation or the dead state. A `Profile` without it leaves the stored
     /// choice alone.
     #[prost(bool, optional, tag = "9")]
     pub pet_share: ::core::option::Option<bool>,

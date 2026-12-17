@@ -2,8 +2,7 @@
 
 Not everyone wants other members to see how often they use the app. The pet
 mood in Contacts, DM rows and profiles shows exactly that. Sharing becomes a
-choice, off by default, and a sharing member's pet now moves for others. The
-iPhone's send and receive sounds also read as one sound at two volumes.
+choice, off by default, and a sharing member's pet now moves for others.
 
 ## What Changes
 
@@ -12,5 +11,3 @@ iPhone's send and receive sounds also read as one sound at two volumes.
 - One global switch on the Profile tab, "Show my pet to others", default off.
   Turning it on sends the band at once; turning it off withdraws it.
 - A sharing member's pet in lists and profiles animates with its band.
-- New send and receive sounds in different registers and timbres; the Android
-  arcade channel gets a new id so installed phones pick up the new sound.
