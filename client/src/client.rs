@@ -44,7 +44,6 @@ use crate::pet::{
 };
 use crate::store::{AccountRow, OutgoingMessage, ProfileRow, Store, StoreError};
 use crate::verified_identity::{ChallengeOutcome, VerifiedState};
-use protocol::activity_pet::PET_STATE_MIN_RESEND;
 
 /// The typeable "paper invite" an admin shares out of band
 /// (invite-verified-identity: a paper invite is typeable and preserves pinned
@@ -3721,13 +3720,15 @@ impl Client {
         let Ok(Some(mut row)) = store.profile(own) else {
             return;
         };
-        if row.pet_share != Some(true) || row.pet_coarse == Some(band) {
-            return;
-        }
-        let min_resend = i64::try_from(PET_STATE_MIN_RESEND.as_millis()).unwrap_or(i64::MAX);
-        if let Ok(Some(at)) = store.pet_coarse_sent_at()
-            && now_ms - at < min_resend
-        {
+        // A failed read of the last send counts as never sent, as before.
+        let last_sent = store.pet_coarse_sent_at().ok().flatten();
+        if !crate::pet::coarse_band_due(
+            row.pet_share == Some(true),
+            row.pet_coarse,
+            band,
+            last_sent,
+            now_ms,
+        ) {
             return;
         }
         row.pet_coarse = Some(band);
