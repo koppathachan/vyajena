@@ -50,6 +50,10 @@ pub const ADMIN: &str = "akhil";
 /// heavy test's server runs at a time — while keeping the one-binary build and
 /// full parallelism for the light tests that start no server. Override with
 /// `VYAJENA_TEST_SERVER_LIMIT` (minimum 1).
+///
+/// The semaphore is per process, so it gates plain `cargo test` only: under
+/// `cargo nextest` (what CI runs, ci-test-parallel D2) each test is its own
+/// process and nextest's thread count bounds how many servers run at once.
 fn server_slots() -> &'static tokio::sync::Semaphore {
     static SLOTS: std::sync::LazyLock<tokio::sync::Semaphore> = std::sync::LazyLock::new(|| {
         let permits = std::env::var("VYAJENA_TEST_SERVER_LIMIT")

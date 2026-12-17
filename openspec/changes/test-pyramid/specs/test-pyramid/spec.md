@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: CI runs the tests of every crate a change can break
-CI SHALL run `cargo test -p <crate>` for every crate whose files changed, for
+CI SHALL run the tests (`-p <crate>`) of every crate whose files changed, for
 every crate that depends on one of them (protocol → server, client, bridge;
 server → client and bridge, whose tests start it; client → bridge), and for
 every crate whose declared test inputs changed; a change to a workspace file

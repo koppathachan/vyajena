@@ -315,6 +315,8 @@ expect_out "app: flutter" app/lib/main.dart "proto=false rust=false crates= flut
 expect_out "pubspec version bump: nothing runs" app/pubspec.yaml "$none"
 expect_out "pubspec.lock (dependency change): flutter" app/pubspec.lock "proto=false rust=false crates= flutter=true lint=false "
 expect_out "ci.yml: everything" .github/workflows/ci.yml "$all"
+# spec: test-build-speed/ci-runs-the-tests-in-parallel-partitions
+expect_out "nextest config: everything" .config/nextest.toml "$all"
 got="$(cd "$c" && CI_BASE=0000000000000000000000000000000000000000 "$here/ci-changes.sh" 2>/dev/null | tr "\n" " ")"
 if [ "$got" = "$all" ]; then ok "no base: everything"; else bad "no base: everything (got: $got)"; fi
 

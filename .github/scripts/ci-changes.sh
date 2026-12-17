@@ -83,7 +83,7 @@ while IFS= read -r path; do
   [ -z "$path" ] && continue
   case "$path" in
     .github/workflows/ci.yml | .github/scripts/ci-changes.sh | Cargo.toml | Cargo.lock | \
-      rust-toolchain* | .cargo/* | pbgen/*) all ;;
+      rust-toolchain* | .cargo/* | .config/* | pbgen/*) all ;;
   esac
   case "$path" in
     proto/* | buf.yaml | buf.lock) proto=true ;;
