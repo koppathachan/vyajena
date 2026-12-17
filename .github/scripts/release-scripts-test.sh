@@ -266,12 +266,21 @@ expect_fail "ios upload needs the API key" "ASC_KEY_ID is not set" \
   env -i PATH="$PATH" HOME="$HOME" bash -c "cd '$repo' && touch '$tmp/a.ipa' && '$here/ios-ipa.sh' upload '$tmp/a.ipa'"
 
 # --- ci.yml: each check runs only when its code changed (design D16) ---------
+# test-pyramid D1: Rust tests run per crate, closed over dependents, read from
+# the members' Cargo.toml path dependencies.
 c="$tmp/changes"
 git -C "$tmp" init -q -b main changes
 git -C "$c" config user.email t@example.invalid
 git -C "$c" config user.name test
 git -C "$c" config commit.gpgsign false
-echo a >"$c/README.md" && git -C "$c" add -A && git -C "$c" commit -qm base
+echo a >"$c/README.md"
+printf '[workspace]\nmembers = ["bridge", "client", "protocol", "server"]\n' >"$c/Cargo.toml"
+for crate in protocol server client bridge; do mkdir -p "$c/$crate"; done
+printf '[package]\n' >"$c/protocol/Cargo.toml"
+printf '[dependencies]\nprotocol = { path = "../protocol" }\n' >"$c/server/Cargo.toml"
+printf '[dependencies]\nprotocol = { path = "../protocol" }\n[dev-dependencies]\nserver = { path = "../server" }\n' >"$c/client/Cargo.toml"
+printf '[dependencies]\nclient = { path = "../client" }\n[dev-dependencies]\nserver = { path = "../server" }\n' >"$c/bridge/Cargo.toml"
+git -C "$c" add -A && git -C "$c" commit -qm base
 changes_for() { # changes_for <path> -> the detector's output for one changed file
   (
     cd "$c"
@@ -286,19 +295,28 @@ expect_out() { # expect_out <name> <path> <expected>
   got="$(changes_for "$2")"
   if [ "$got" = "$3" ]; then ok "$1"; else bad "$1 (got: $got)"; fi
 }
-expect_out "docs only: nothing runs" docs/x.md "proto=false rust=false flutter=false lint=false "
-expect_out "openspec only: just lint (validate)" openspec/changes/x/tasks.md "proto=false rust=false flutter=false lint=true "
-expect_out "release workflow only: nothing runs here" .github/workflows/release-app.yml "proto=false rust=false flutter=false lint=false "
-expect_out "server code: rust and lint" server/src/main.rs "proto=false rust=true flutter=false lint=true "
-expect_out "Cargo.lock: rust and lint" Cargo.lock "proto=false rust=true flutter=false lint=true "
-expect_out "deploy files: rust (server tests read them)" deploy/server/deploy.sh "proto=false rust=true flutter=false lint=true "
-expect_out "proto: proto, rust and lint" proto/vyajena/v1/x.proto "proto=true rust=true flutter=false lint=true "
-expect_out "app: flutter" app/lib/main.dart "proto=false rust=false flutter=true lint=false "
-expect_out "pubspec version bump: nothing runs" app/pubspec.yaml "proto=false rust=false flutter=false lint=false "
-expect_out "pubspec.lock (dependency change): flutter" app/pubspec.lock "proto=false rust=false flutter=true lint=false "
-expect_out "ci.yml: everything" .github/workflows/ci.yml "proto=true rust=true flutter=true lint=true "
+none="proto=false rust=false crates= flutter=false lint=false "
+all="proto=true rust=true crates=bridge client protocol server flutter=true lint=true "
+expect_out "docs only: nothing runs" docs/x.md "$none"
+expect_out "openspec change: just lint (validate)" openspec/changes/x/tasks.md "proto=false rust=false crates= flutter=false lint=true "
+# spec: test-pyramid/ci-runs-the-tests-of-every-crate-a-change-can-break
+expect_out "spec change: the server tests that read specs" openspec/specs/x/spec.md "proto=false rust=true crates=server flutter=false lint=true "
+expect_out "release workflow only: nothing runs here" .github/workflows/release-app.yml "$none"
+# spec: test-pyramid/ci-runs-the-tests-of-every-crate-a-change-can-break
+expect_out "server code: server and the crates whose tests start it" server/src/main.rs "proto=false rust=true crates=bridge client server flutter=false lint=true "
+# spec: test-pyramid/ci-runs-the-tests-of-every-crate-a-change-can-break
+expect_out "client code: client and bridge, not server" client/src/engine/mod.rs "proto=false rust=true crates=bridge client flutter=false lint=true "
+# spec: test-pyramid/ci-runs-the-tests-of-every-crate-a-change-can-break
+expect_out "protocol code: every crate" protocol/src/lib.rs "proto=false rust=true crates=bridge client protocol server flutter=false lint=true "
+expect_out "Cargo.lock: everything" Cargo.lock "$all"
+expect_out "deploy files: server (its tests read them)" deploy/server/deploy.sh "proto=false rust=true crates=server flutter=false lint=true "
+expect_out "proto: proto and the server tests that read it" proto/vyajena/v1/x.proto "proto=true rust=true crates=server flutter=false lint=true "
+expect_out "app: flutter" app/lib/main.dart "proto=false rust=false crates= flutter=true lint=false "
+expect_out "pubspec version bump: nothing runs" app/pubspec.yaml "$none"
+expect_out "pubspec.lock (dependency change): flutter" app/pubspec.lock "proto=false rust=false crates= flutter=true lint=false "
+expect_out "ci.yml: everything" .github/workflows/ci.yml "$all"
 got="$(cd "$c" && CI_BASE=0000000000000000000000000000000000000000 "$here/ci-changes.sh" 2>/dev/null | tr "\n" " ")"
-if [ "$got" = "proto=true rust=true flutter=true lint=true " ]; then ok "no base: everything"; else bad "no base: everything (got: $got)"; fi
+if [ "$got" = "$all" ]; then ok "no base: everything"; else bad "no base: everything (got: $got)"; fi
 
 # --- app-distribution: the APK's signer, from either apksigner format -----------
 signers() { printf '%b' "$1" | "$here/apk-signers.sh" | tr '\n' ' '; }

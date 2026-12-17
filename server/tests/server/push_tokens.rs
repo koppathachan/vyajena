@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::support::clients::TestDevice;
 use crate::support::harness::{Conn, TestServer, authed};
-use crate::support::messaging::{offline, say, wait_offline, world};
+use crate::support::messaging::{say, world};
 use crate::support::{Check, pb};
 use protocol::device_identity::DeviceId;
 use tonic::Code;
@@ -100,31 +100,6 @@ async fn a_revoked_device_loses_its_token_and_is_never_pinged() {
     say(&mut w.admin, &mut w.admin_stream, b"after").await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(w.server.pushes.count(&w.phone.device_id), 0);
-}
-
-// spec: server-runtime/push-errors
-#[tokio::test]
-async fn a_token_the_platform_calls_invalid_is_cleared() {
-    let mut w = world().await;
-    update(&w.conn, &w.phone, pb::PushPlatform::Fcm, "gone-token")
-        .await
-        .check("token");
-    w.server.pushes.answer_invalid("gone-token");
-    w.phone_stream = offline(&w.conn, &w.phone).await;
-    wait_offline(&w.server, &w.phone).await;
-    say(&mut w.admin, &mut w.admin_stream, b"hello").await;
-
-    let deadline = tokio::time::Instant::now() + crate::support::messaging::WAIT;
-    while stored(&w.server, w.phone.device_id).await.is_some() {
-        assert!(tokio::time::Instant::now() < deadline, "token not cleared");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    assert_eq!(w.server.pushes.count(&w.phone.device_id), 1);
-    // No token, no more pings (even after the 60 s limit).
-    w.server.clock.advance(Duration::from_secs(61));
-    say(&mut w.admin, &mut w.admin_stream, b"again").await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(w.server.pushes.count(&w.phone.device_id), 1);
 }
 
 // spec: server-runtime/push-errors

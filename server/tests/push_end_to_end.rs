@@ -194,6 +194,12 @@ async fn bobs_closed_iphone_gets_only_new_message_and_logs_name_nothing_else() {
         assert!(tokio::time::Instant::now() < deadline, "token not cleared");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    // No token, no more FCM pings (even after the 60 s limit).
+    let fcm_sends = fcm.requests_to("/v1/").len();
+    w.server.clock.advance(Duration::from_secs(61));
+    say(&mut w.admin, &mut w.admin_stream, b"third").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(fcm.requests_to("/v1/").len(), fcm_sends);
 
     // Logs: a redacted device id, platforms and outcomes; never the raw device
     // id, tokens, ids of the message at FCM/APNs, access tokens or response

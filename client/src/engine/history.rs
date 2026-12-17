@@ -214,10 +214,10 @@ impl Engine {
     /// The ids of the groups this device holds whose history floor is still set.
     fn history_floor_groups(&self) -> Result<Vec<Vec<u8>>, EngineError> {
         let mut groups: Vec<Vec<u8>> = Vec::new();
-        if let Some(group) = self.group.as_ref() {
+        if let Some(group) = self.main_group() {
             groups.push(group.group_id().as_slice().to_vec());
         }
-        groups.extend(self.dms.keys().cloned());
+        groups.extend(self.side_groups().map(|(group_id, _)| group_id.clone()));
         let mut floored = Vec::new();
         for group_id in groups {
             let chat = self.store().chat_of(&group_id)?;

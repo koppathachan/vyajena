@@ -183,7 +183,7 @@ Three facts about a device were once conflated; they are now kept apart, each wi
 
 - **Inactive = undeliverable, still a member.** The 7-day sweep and a full queue mark the device undeliverable: the server stops queueing for it and drops its queued entries. It writes no `pi_removes` row, proposes no Remove, and leaves `mls_members` unchanged.
 - **Only revoked/re-keyed leaves are server-removed.** `inactivity::needing_proposal` returns revoked devices only. A revoked device (account deletion, device revoke) is still removed from every group; its certificate no longer verifies against the user's pinned key, which is the signal every client checks.
-- **Every client enforces it.** A client refuses to commit a standalone server Remove whose target leaf's certificate still verifies against the pinned identity key — a still-valid member — except as part of an explicit admin/peer re-add. So even a buggy or hostile server cannot drive a liveness Remove through an honest client.
+- **The server enforces it; a client guards only itself.** The server issues an external Remove only for a revoked or re-keyed leaf, and any member commits it without re-checking the certificate: revocation and account deletion keep the identity key, so a still-valid certificate is no proof a device was not revoked. A client refuses only a server Remove of its own still-valid leaf, so no server can make a device evict itself. A compromised server could still have honest clients evict another valid member; that is an open follow-up (`membership-liveness-split` design).
 - **Forward secrecy of a lingering leaf (owner, D4).** A leaf that stays while its device is gone means new epochs still encrypt to a key that device holds (`max_past_epochs = 0` already bars past epochs). Accepted: the device is a legitimate member who was merely offline; no new policy.
 
 ```mermaid
@@ -511,6 +511,29 @@ sequenceDiagram
     Note over Ref: decrypt → games-engine.fold
     Ref->>Ref: on finish → write result + player_stats
 ```
+
+## Testing (change `test-pyramid`)
+
+```mermaid
+flowchart TB
+  e2e["slow: one per flow<br/>client/bridge/bot tests that start TestServer"]
+  svc["server tests over the TLS harness (parallel, ~24 s)"]
+  unit["fast: protocol rules, engine::step, membership::decision,<br/>bridge::map, stores, pipelines"]
+  unit --> svc --> e2e
+```
+
+- **Rules are fast tests.** The engine decides in `client::engine::step`
+  (no network, store, clock or tokio; a test scans its imports). The
+  server's commit decision is `membership::decision`. Bridge mapping is
+  `bridge::map`. Pure cores are public modules, tested from `tests/`.
+- **One slow test per flow.** A test that starts a server proves only what
+  the full path can (devices converging, ordering, restart, TLS). Rule
+  variants are fast tests.
+- **CI runs what a change can break.** `.github/scripts/ci-changes.sh` reads
+  the crates and their path dependencies from the `Cargo.toml` files, tests
+  each changed crate and its dependents, and treats repo files a crate's
+  tests read as declared inputs; `server/tests/server/test_inputs.rs` fails
+  on an undeclared read. No nightly run.
 
 ## Future
 

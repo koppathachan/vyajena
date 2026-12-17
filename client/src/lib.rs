@@ -21,8 +21,9 @@
 //! - [`membership`]: building commits (admin actions, re-add, server Removes,
 //!   rotation) and checking fetched KeyPackages.
 //! - [`keys`]: KeyPackages, the last-resort refresh, rotation timing.
-//! - `engine` (private): the one task that owns the connection, the
-//!   `Connect` stream and the group, and runs everything in order.
+//! - [`engine`]: the one task that owns the connection, the `Connect` stream
+//!   and the group, and runs everything in order. Only its pure decisions,
+//!   [`engine::step`], are public (an internal API for tests).
 //! - [`messaging`]: filled in by task group 6.
 //! - [`pet`]: the activity pet's sprites (change `activity-pet-sprites`).
 
@@ -30,7 +31,7 @@
 
 mod client;
 pub mod clock;
-mod engine;
+pub mod engine;
 mod events;
 pub mod games;
 pub mod identity;

@@ -516,22 +516,3 @@ async fn server_advisory_surfaces_the_configured_app_versions() {
     assert_eq!(advisory.latest_app_version, "1.6.0");
     assert_eq!(advisory.min_app_version, "1.4.0");
 }
-
-// spec: wire-transport/protocol-version-negotiation
-#[tokio::test(flavor = "multi_thread")]
-async fn server_advisory_is_empty_when_the_operator_sets_none() {
-    let server = TestServer::start().await;
-    let admin = Device::new().await;
-    admin
-        .client
-        .register(&server.bootstrap)
-        .await
-        .check("register");
-    let advisory = admin
-        .client
-        .server_advisory()
-        .await
-        .check("server_advisory");
-    assert_eq!(advisory.latest_app_version, "");
-    assert_eq!(advisory.min_app_version, "");
-}

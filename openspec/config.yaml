@@ -24,9 +24,9 @@ context: |
     devices only their own leaf update, adding or removing their own user's
     devices, and server-issued Removes of revoked or re-keyed leaves. Liveness
     never shrinks a group: an inactive (undeliverable) device is NOT a server
-    Remove — every client refuses to commit a server Remove whose target leaf's
-    certificate still verifies, except as part of an explicit admin/peer re-add
-    (change `membership-liveness-split`, owner 2026-12-12). In a DM every member device
+    Remove — the server issues Removes only for revoked or re-keyed leaves,
+    any member commits those, and a client refuses only a server Remove of its
+    own still-valid leaf (change `membership-liveness-split`, owner 2026-12-12). In a DM every member device
     commits only its own leaf update, Adds of either user's devices, Removes of
     its own user's devices and server-issued Removes of revoked or re-keyed leaves;
     no admin, never a third user
@@ -99,6 +99,7 @@ rules:
   tasks:
     - Proto tasks come first; a spike comes before code that relies on a risky assumption.
     - If an invariant changes, include updating docs/architecture-decisions.md and this config's context.
+    - "Each rule gets a fast test (no server) in its pure module: protocol/, client::engine::step, server membership::decision, bridge::map; a task needing a new rule there adds it there, not in the I/O shell (test-pyramid)."
 
 operations:
   apply:
@@ -106,6 +107,8 @@ operations:
       - "Every spec requirement gets at least one test naming it, // spec: <capability>/<title-slug>."
       - If the code shows a spec is wrong, fix the spec first and record why in design.md.
       - Spikes go in spikes/<name>/ (git-ignored, outside the workspace) and are deleted once their result is in design.md.
+      - "Test pyramid: rule variants (each refusal, limit, kind, timer) are fast tests that start no server; a test that starts a server proves only a full-path flow (devices converging, ordering, restart, TLS) and each flow has exactly one."
+      - "A test that reads a repo file outside its crate needs that path declared for the crate in .github/scripts/ci-changes.sh INPUTS (server/tests/server/test_inputs.rs fails otherwise)."
   archive:
     guidance:
       - Check that no spike code is left under spikes/ before archiving.

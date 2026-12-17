@@ -8,7 +8,7 @@ use crate::support::Check;
 use crate::support::device::{self, Device, user};
 use crate::support::server::TestServer;
 use client::messaging::{self, Decoded};
-use client::pet::{PetAnimation, PetBand, PetSpecies, PetState};
+use client::pet::{PetAnimation, PetBand, PetSpecies, PetState, coarse_band_due};
 use client::store::ProfileRow;
 use client::{Event, MemberPet};
 use protocol::activity_pet::{FILL_STEP, INITIAL_FULLNESS, PET_STATE_MIN_RESEND};
@@ -109,9 +109,47 @@ fn a_profile_without_a_band_keeps_the_stored_one_and_a_newer_pet_drops_it() {
 }
 
 // spec: message-content/coarse-pet-state-travels-in-the-profile
+#[test]
+fn the_band_is_sent_only_when_shared_changed_and_an_hour_has_passed() {
+    let hour = i64::try_from(PET_STATE_MIN_RESEND.as_millis()).expect("fits");
+    let now = 10 * hour;
+    // Never sent: a changed band goes out at once.
+    assert!(coarse_band_due(true, None, PetBand::Healthy, None, now));
+    // Not shared: nothing goes out.
+    assert!(!coarse_band_due(false, None, PetBand::Hungry, None, now));
+    // Unchanged: a healthy pet bobbing between Idle, Happy and Sleeping sends
+    // nothing.
+    assert!(!coarse_band_due(
+        true,
+        Some(PetBand::Healthy),
+        PetBand::Healthy,
+        Some(0),
+        now
+    ));
+    // Changed 30 minutes after the last send: held.
+    let half = now - hour / 2;
+    assert!(!coarse_band_due(
+        true,
+        Some(PetBand::Hungry),
+        PetBand::Healthy,
+        Some(half),
+        now
+    ));
+    // Exactly the interval later: sent.
+    assert!(coarse_band_due(
+        true,
+        Some(PetBand::Hungry),
+        PetBand::Healthy,
+        Some(now - hour),
+        now
+    ));
+    assert!(PET_STATE_MIN_RESEND >= HOUR);
+}
+
+// spec: message-content/coarse-pet-state-travels-in-the-profile
 // spec: app-ui/other-members-pets-show-in-lists
 #[tokio::test(flavor = "multi_thread")]
-async fn alices_band_reaches_bob_only_when_it_changes_and_at_most_hourly() {
+async fn alices_band_reaches_bob_when_it_changes() {
     let server = TestServer::start().await;
     let admin = device::admin_with_group(&server).await;
     let alice = device::member_of_group(&admin, "alice").await;
@@ -135,12 +173,8 @@ async fn alices_band_reaches_bob_only_when_it_changes_and_at_most_hourly() {
         })
         .await;
 
-    // A healthy pet bobbing between Idle, Happy and Sleeping sends nothing.
-    for active in [true, false, true] {
-        alice.client.pet_state(active).check("state");
-    }
-
     // Nine quiet hours drain the bucket: Hungry, sent (an hour has passed).
+    // When a band is held or sent is `coarse_band_due`, tested above.
     alice.clock.advance(9 * HOUR);
     alice.client.pet_state(true).check("state");
     admin
@@ -150,30 +184,6 @@ async fn alices_band_reaches_bob_only_when_it_changes_and_at_most_hourly() {
                     .map(|p| p.pet.and_then(|p| p.band)),
                 Ok(Some(PetBand::Hungry))
             )
-        })
-        .await;
-
-    // She sends and is Healthy again 30 minutes later: inside the minimum
-    // interval, so nothing is sent yet.
-    alice.clock.advance(HOUR / 2);
-    alice.client.send_text("back").check("send");
-    assert!(matches!(
-        alice.client.pet_state(true).check("state"),
-        PetState::Alive {
-            animation: PetAnimation::Happy,
-            ..
-        }
-    ));
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(band_of(&admin, "alice"), Some(PetBand::Hungry));
-
-    // Once the interval has passed the new band goes out.
-    assert!(PET_STATE_MIN_RESEND >= HOUR);
-    alice.clock.advance(HOUR);
-    alice.client.pet_state(true).check("state");
-    admin
-        .wait_until("Healthy again on Bob's device", |c| {
-            band_of_client(c, "alice") == Some(PetBand::Healthy)
         })
         .await;
 }

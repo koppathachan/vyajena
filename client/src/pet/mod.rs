@@ -16,6 +16,27 @@ pub use health::{
     Bucket, DeathCause, PetIdentity, PetState, Signals, clean_name, derive_animation, ms,
 };
 
+/// Whether this device sends the user's coarse pet band now (message-content:
+/// Coarse pet state travels in the profile): only while the user shares the
+/// pet (`sharing`), only when `band` differs from the band last stored
+/// (`stored`), and at most once per `PET_STATE_MIN_RESEND` since the last
+/// band sent (`last_sent_ms`; `None`: never sent). Times are Unix
+/// milliseconds.
+pub fn coarse_band_due(
+    sharing: bool,
+    stored: Option<PetBand>,
+    band: PetBand,
+    last_sent_ms: Option<i64>,
+    now_ms: i64,
+) -> bool {
+    if !sharing || stored == Some(band) {
+        return false;
+    }
+    let min_resend =
+        i64::try_from(protocol::activity_pet::PET_STATE_MIN_RESEND.as_millis()).unwrap_or(i64::MAX);
+    last_sent_ms.is_none_or(|at| now_ms - at >= min_resend)
+}
+
 /// Width and height of every frame, in pixels.
 pub const SPRITE_SIZE: usize = 32;
 

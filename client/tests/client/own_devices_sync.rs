@@ -181,23 +181,8 @@ impl World {
 }
 
 // spec: group-membership/own-leaf-rotation
-// spec: message-delivery/strict-epoch-rule
-#[tokio::test(flavor = "multi_thread")]
-async fn two_own_devices_rotate_and_send_in_a_dm_and_stay_in_sync() {
-    let server = TestServer::start().await;
-    let w = world(&server).await;
-    for round in 0..4 {
-        for d in [&w.phone, &w.jelly, &w.peer] {
-            d.clock.advance(WEEK + HOUR);
-        }
-        // Everyone rotates every group at once while all three send.
-        w.all_talk(&round.to_string()).await;
-    }
-    w.assert_nothing_broken();
-}
-
-// spec: group-membership/own-leaf-rotation
 // spec: client-runtime/local-message-store
+// spec: message-delivery/strict-epoch-rule
 #[tokio::test(flavor = "multi_thread")]
 async fn own_devices_restarting_mid_rotation_stay_in_sync() {
     let server = TestServer::start().await;

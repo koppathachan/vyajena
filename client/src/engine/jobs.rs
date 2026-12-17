@@ -12,9 +12,10 @@ use std::time::SystemTime;
 
 use ed25519_dalek::SigningKey;
 use openmls::prelude::tls_codec::Serialize as _;
-use openmls::prelude::{KeyPackage, LeafNodeIndex};
+use openmls::prelude::{KeyPackage, LeafNodeIndex, MlsGroup};
 use openmls_traits::OpenMlsProvider as _;
 
+use super::step::{JobSpec, ServerRemoves};
 use super::{Engine, EngineError, Reply};
 use crate::client::ClientError;
 use crate::events::{DeviceId, ReaddOutcome, UserId};
@@ -55,10 +56,12 @@ pub(crate) enum Job {
     /// device-identity: Device linking. Add a device this device linked,
     /// once it has uploaded KeyPackages.
     AddLinked { device: DeviceId },
-    /// Admin: commit the server's pending inactivity Removes.
-    CommitServerRemoves,
-    /// group-membership: Own leaf rotation.
-    Rotate,
+    /// Commit the server's pending Removes in `group_id`: the admin in the
+    /// lobby and named groups, any member in a DM (group-membership: Liveness
+    /// never shrinks a group; direct-messages: Inactivity across groups).
+    CommitServerRemoves { group_id: Vec<u8> },
+    /// group-membership: Own leaf rotation, in `group_id`.
+    Rotate { group_id: Vec<u8> },
     /// key-directory: upload KeyPackages. `Some(n)`: top up one-time
     /// KeyPackages from `n` (signup, linking, a low notice); `None`: only
     /// replace the last-resort one (weekly refresh). Every upload carries a
@@ -87,11 +90,6 @@ pub(crate) enum Job {
         user: UserId,
         device: DeviceId,
     },
-    /// direct-messages: Inactivity across groups. Commit the server's pending
-    /// Removes in the DM `group_id`.
-    CommitServerRemovesIn { group_id: Vec<u8> },
-    /// group-membership: Own leaf rotation, in the DM `group_id`.
-    RotateIn { group_id: Vec<u8> },
     /// multi-group: Named group creation. Admin: the named group `group_id` at
     /// epoch 0, then `Admin.CreateNamedGroup`; the name and the `members` are
     /// queued after it.
@@ -170,135 +168,57 @@ pub(crate) enum Job {
     },
 }
 
-fn parse_user(text: &str) -> Option<UserId> {
-    let (username, server_id) = text.split_once('@')?;
-    Some(UserId::new(username, server_id))
-}
-
-fn to_device(bytes: &[u8]) -> Option<DeviceId> {
-    DeviceId::try_from(bytes).ok()
-}
-
-/// The recoverable record of an own commit left in flight: the job that staged
-/// it, carrying just the fields [`Engine::prepare`] re-reads to redo it. It is
-/// serialised (serde JSON) into the `outgoing_commit.purpose` column so a
-/// restart can finish exactly the same commit. There is one variant per job
-/// that can stage a commit (the `Prepared::Commit` set); `after` carries the
-/// follow-up chained after a named-group removal, so the chain round-trips.
-///
-/// This enum, [`Job::commit_purpose`] and [`CommitPurpose::into_job`] are the
-/// two halves of one codec: keep them total over the commit-staging jobs. The
-/// round-trip is asserted by `client/tests/resume_across_restart.rs`.
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) enum CommitPurpose {
-    AddUser {
-        user: String,
-    },
-    RemoveUser {
-        user: String,
-    },
-    RemoveDevice {
-        device: Vec<u8>,
-    },
-    Readd {
-        user: String,
-        device: Vec<u8>,
-        seen: Option<Vec<u8>>,
-    },
-    AddNew {
-        user: String,
-        device: Vec<u8>,
-    },
-    AddLinked {
-        device: Vec<u8>,
-    },
-    CommitServerRemoves,
-    Rotate,
-    AddToDm {
-        group_id: Vec<u8>,
-        user: String,
-        device: Vec<u8>,
-    },
-    CommitServerRemovesIn {
-        group_id: Vec<u8>,
-    },
-    RotateIn {
-        group_id: Vec<u8>,
-    },
-    AddToGroup {
-        group_id: Vec<u8>,
-        user: String,
-    },
-    RemoveFromGroup {
-        group_id: Vec<u8>,
-        user: String,
-        after: Option<Box<CommitPurpose>>,
-    },
-}
-
-impl CommitPurpose {
-    /// Rebuilds the reply-less job behind the record (nobody waits for its
-    /// reply after a crash). `None` if a field no longer parses.
-    fn into_job(self) -> Option<Job> {
-        Some(match self {
-            CommitPurpose::AddUser { user } => Job::AddUser {
-                user: parse_user(&user)?,
+impl From<JobSpec> for Job {
+    fn from(spec: JobSpec) -> Self {
+        match spec {
+            JobSpec::AddUser { user } => Job::AddUser { user, reply: None },
+            JobSpec::RemoveUser { user } => Job::RemoveUser { user, reply: None },
+            JobSpec::RemoveDevice { device } => Job::RemoveDevice {
+                device,
                 reply: None,
             },
-            CommitPurpose::RemoveUser { user } => Job::RemoveUser {
-                user: parse_user(&user)?,
-                reply: None,
-            },
-            CommitPurpose::RemoveDevice { device } => Job::RemoveDevice {
-                device: to_device(&device)?,
-                reply: None,
-            },
-            CommitPurpose::Readd { user, device, seen } => Job::Readd {
-                user: parse_user(&user)?,
-                device: to_device(&device)?,
-                seen,
-            },
-            CommitPurpose::AddNew { user, device } => Job::AddNew {
-                user: parse_user(&user)?,
-                device: to_device(&device)?,
-            },
-            CommitPurpose::AddLinked { device } => Job::AddLinked {
-                device: to_device(&device)?,
-            },
-            CommitPurpose::CommitServerRemoves => Job::CommitServerRemoves,
-            CommitPurpose::Rotate => Job::Rotate,
-            CommitPurpose::AddToDm {
+            JobSpec::Readd { user, device, seen } => Job::Readd { user, device, seen },
+            JobSpec::AddNew { user, device } => Job::AddNew { user, device },
+            JobSpec::AddLinked { device } => Job::AddLinked { device },
+            JobSpec::CommitServerRemoves { group_id } => Job::CommitServerRemoves { group_id },
+            JobSpec::Rotate { group_id } => Job::Rotate { group_id },
+            JobSpec::AddToDm {
                 group_id,
                 user,
                 device,
             } => Job::AddToDm {
                 group_id,
-                user: parse_user(&user)?,
-                device: to_device(&device)?,
+                user,
+                device,
             },
-            CommitPurpose::CommitServerRemovesIn { group_id } => {
-                Job::CommitServerRemovesIn { group_id }
-            }
-            CommitPurpose::RotateIn { group_id } => Job::RotateIn { group_id },
-            CommitPurpose::AddToGroup { group_id, user } => Job::AddToGroup {
+            JobSpec::AddToGroup { group_id, user } => Job::AddToGroup {
                 group_id,
-                user: parse_user(&user)?,
+                user,
                 reply: None,
             },
-            CommitPurpose::RemoveFromGroup {
+            JobSpec::RemoveFromGroup {
                 group_id,
                 user,
                 after,
             } => Job::RemoveFromGroup {
                 group_id,
-                user: parse_user(&user)?,
+                user,
                 reply: None,
-                after: match after {
-                    Some(after) => Some(Box::new(after.into_job()?)),
-                    None => None,
-                },
+                after: after.map(|after| Box::new(Job::from(*after))),
             },
-        })
+            JobSpec::UploadKeyPackages { remaining } => Job::UploadKeyPackages { remaining },
+            JobSpec::RequestReadd {
+                refused_seq,
+                reason,
+                wedged,
+                group_id,
+            } => Job::RequestReadd {
+                refused_seq,
+                reason,
+                wedged,
+                group_id,
+            },
+        }
     }
 }
 
@@ -318,23 +238,22 @@ impl Job {
             Job::Readd { .. }
                 | Job::AddNew { .. }
                 | Job::AddLinked { .. }
-                | Job::CommitServerRemoves
-                | Job::Rotate
+                | Job::CommitServerRemoves { .. }
+                | Job::Rotate { .. }
                 | Job::UploadKeyPackages { .. }
                 | Job::AddToDm { .. }
-                | Job::CommitServerRemovesIn { .. }
-                | Job::RotateIn { .. }
         )
     }
 
-    /// The DM a job commits in; `None` for the main group (or no commit).
-    pub(crate) fn dm_group(&self) -> Option<&[u8]> {
+    /// The group a job names to commit in; `None` for a lobby-only job (or
+    /// no commit).
+    pub(crate) fn group_id(&self) -> Option<&[u8]> {
         match self {
             Job::AddToDm { group_id, .. }
             | Job::AddToGroup { group_id, .. }
             | Job::RemoveFromGroup { group_id, .. }
-            | Job::CommitServerRemovesIn { group_id }
-            | Job::RotateIn { group_id } => Some(group_id),
+            | Job::CommitServerRemoves { group_id }
+            | Job::Rotate { group_id } => Some(group_id),
             _ => None,
         }
     }
@@ -344,9 +263,7 @@ impl Job {
             (Job::Readd { device: a, .. }, Job::Readd { device: b, .. })
             | (Job::AddNew { device: a, .. }, Job::AddNew { device: b, .. }) => a == b,
             (Job::AddLinked { device: a }, Job::AddLinked { device: b }) => a == b,
-            (Job::CommitServerRemoves, Job::CommitServerRemoves)
-            | (Job::Rotate, Job::Rotate)
-            | (Job::UploadKeyPackages { .. }, Job::UploadKeyPackages { .. }) => true,
+            (Job::UploadKeyPackages { .. }, Job::UploadKeyPackages { .. }) => true,
             (
                 Job::AddToDm {
                     group_id: a,
@@ -360,71 +277,61 @@ impl Job {
                 },
             ) => a == b && x == y,
             (
-                Job::CommitServerRemovesIn { group_id: a },
-                Job::CommitServerRemovesIn { group_id: b },
+                Job::CommitServerRemoves { group_id: a },
+                Job::CommitServerRemoves { group_id: b },
             )
-            | (Job::RotateIn { group_id: a }, Job::RotateIn { group_id: b }) => a == b,
+            | (Job::Rotate { group_id: a }, Job::Rotate { group_id: b }) => a == b,
             _ => false,
         }
     }
 
-    /// The recoverable record of this job's staged commit, or `None` for a job
-    /// that never stages a commit (so never reaches the `outgoing_commit` row).
-    /// Exhaustive over `Job`: adding a variant forces a decision here, and the
-    /// `Some` arms are exactly the `Prepared::Commit` set.
-    pub(crate) fn commit_purpose(&self) -> Option<CommitPurpose> {
+    /// The recoverable record of this job's staged commit as data, or `None`
+    /// for a job that never stages a commit (so never reaches the
+    /// `outgoing_commit` row). Exhaustive over `Job`: adding a variant forces a
+    /// decision here, and the `Some` arms are exactly the `Prepared::Commit` set.
+    pub(crate) fn commit_spec(&self) -> Option<JobSpec> {
         Some(match self {
-            Job::AddUser { user, .. } => CommitPurpose::AddUser {
-                user: user.to_string(),
-            },
-            Job::RemoveUser { user, .. } => CommitPurpose::RemoveUser {
-                user: user.to_string(),
-            },
-            Job::RemoveDevice { device, .. } => CommitPurpose::RemoveDevice {
-                device: device.to_vec(),
-            },
-            Job::Readd { user, device, seen } => CommitPurpose::Readd {
-                user: user.to_string(),
-                device: device.to_vec(),
+            Job::AddUser { user, .. } => JobSpec::AddUser { user: user.clone() },
+            Job::RemoveUser { user, .. } => JobSpec::RemoveUser { user: user.clone() },
+            Job::RemoveDevice { device, .. } => JobSpec::RemoveDevice { device: *device },
+            Job::Readd { user, device, seen } => JobSpec::Readd {
+                user: user.clone(),
+                device: *device,
                 seen: seen.clone(),
             },
-            Job::AddNew { user, device } => CommitPurpose::AddNew {
-                user: user.to_string(),
-                device: device.to_vec(),
+            Job::AddNew { user, device } => JobSpec::AddNew {
+                user: user.clone(),
+                device: *device,
             },
-            Job::AddLinked { device } => CommitPurpose::AddLinked {
-                device: device.to_vec(),
+            Job::AddLinked { device } => JobSpec::AddLinked { device: *device },
+            Job::CommitServerRemoves { group_id } => JobSpec::CommitServerRemoves {
+                group_id: group_id.clone(),
             },
-            Job::CommitServerRemoves => CommitPurpose::CommitServerRemoves,
-            Job::Rotate => CommitPurpose::Rotate,
+            Job::Rotate { group_id } => JobSpec::Rotate {
+                group_id: group_id.clone(),
+            },
             Job::AddToDm {
                 group_id,
                 user,
                 device,
-            } => CommitPurpose::AddToDm {
+            } => JobSpec::AddToDm {
                 group_id: group_id.clone(),
-                user: user.to_string(),
-                device: device.to_vec(),
+                user: user.clone(),
+                device: *device,
             },
-            Job::CommitServerRemovesIn { group_id } => CommitPurpose::CommitServerRemovesIn {
+            Job::AddToGroup { group_id, user, .. } => JobSpec::AddToGroup {
                 group_id: group_id.clone(),
-            },
-            Job::RotateIn { group_id } => CommitPurpose::RotateIn {
-                group_id: group_id.clone(),
-            },
-            Job::AddToGroup { group_id, user, .. } => CommitPurpose::AddToGroup {
-                group_id: group_id.clone(),
-                user: user.to_string(),
+                user: user.clone(),
             },
             Job::RemoveFromGroup {
                 group_id,
                 user,
                 after,
                 ..
-            } => CommitPurpose::RemoveFromGroup {
+            } => JobSpec::RemoveFromGroup {
                 group_id: group_id.clone(),
-                user: user.to_string(),
-                after: after.as_deref().and_then(Job::commit_purpose).map(Box::new),
+                user: user.clone(),
+                after: after.as_deref().and_then(Job::commit_spec).map(Box::new),
             },
             // Jobs handled directly in `run_job`: they never stage a commit, so
             // they never reach `send_commit` or the `outgoing_commit` row.
@@ -444,24 +351,12 @@ impl Job {
     }
 
     /// The stored record of a staged commit, for the `outgoing_commit` row, so
-    /// a restart can finish exactly this commit. Only called for a job that
-    /// staged a commit (its `commit_purpose` is `Some`); an unexpected `None`
-    /// yields an empty record, which [`Job::recovered`] rejects.
+    /// a restart can finish exactly this commit. An unexpected `None` yields an
+    /// empty record, which [`super::step::resume`] rejects.
     pub(crate) fn stored_purpose(&self) -> String {
-        match self.commit_purpose() {
-            Some(purpose) => serde_json::to_string(&purpose).unwrap_or_default(),
-            None => String::new(),
-        }
-    }
-
-    /// The job behind a stored commit record (after a crash; nobody waits for
-    /// its reply any more), or `None` if the record does not parse into a known
-    /// job — in which case the caller clears the stale commit rather than
-    /// resuming a different one.
-    pub(crate) fn recovered(purpose: &str) -> Option<Job> {
-        serde_json::from_str::<CommitPurpose>(purpose)
-            .ok()
-            .and_then(CommitPurpose::into_job)
+        self.commit_spec()
+            .and_then(|spec| spec.stored_purpose())
+            .unwrap_or_default()
     }
 
     /// A short, stable name for logs, total over every job (unlike the commit
@@ -475,14 +370,12 @@ impl Job {
             Job::Readd { .. } => "readd",
             Job::AddNew { .. } => "add_new",
             Job::AddLinked { .. } => "add_linked",
-            Job::CommitServerRemoves => "commit_server_removes",
-            Job::Rotate => "rotate",
+            Job::CommitServerRemoves { .. } => "commit_server_removes",
+            Job::Rotate { .. } => "rotate",
             Job::UploadKeyPackages { .. } => "upload_key_packages",
             Job::RequestReadd { .. } => "request_readd",
             Job::OpenDm { .. } => "open_dm",
             Job::AddToDm { .. } => "dm_add",
-            Job::CommitServerRemovesIn { .. } => "dm_server_removes",
-            Job::RotateIn { .. } => "dm_rotate",
             Job::CreateNamedGroup { .. } => "ng_create",
             Job::AddToGroup { .. } => "ng_add",
             Job::RemoveFromGroup { .. } => "ng_remove",
@@ -742,8 +635,7 @@ impl Engine {
                 // multi-group: Named group membership. A member adds their own
                 // new device to the named groups they are in too.
                 let named: Vec<Vec<u8>> = self
-                    .dms
-                    .iter()
+                    .side_groups()
                     .filter(|(_, group)| mls_group::is_named_like(group.extensions()))
                     .map(|(group_id, _)| group_id.clone())
                     .collect();
@@ -909,7 +801,7 @@ impl Engine {
     ) -> Result<StagedOwnCommit, ClientError> {
         let store = std::sync::Arc::clone(&self.shared.store);
         let signer = self.keys.mls_signer();
-        let Some(group) = super::group_in(&mut self.group, &mut self.dms, group_id) else {
+        let Some(group) = self.groups.get_mut(group_id) else {
             return Err(ClientError::NoGroup);
         };
         let staged = store.transaction(|| -> Result<StagedOwnCommit, EngineError> {
@@ -959,16 +851,15 @@ impl Engine {
         }
     }
 
-    /// Checks fetched KeyPackages of `user` against the identity key the
-    /// fetch returned, after pinning it (key-directory: Clients verify the
-    /// identity chain). Devices already in the group are left out.
-    fn checked_key_packages(
+    /// The KeyPackages in `response` whose certificates chain to the identity
+    /// key the fetch returned, with their devices, kept where `keep` accepts
+    /// the device. One entry failing the check fails them all.
+    fn verified_key_packages(
         &self,
         user: &UserId,
         response: &pb::FetchKeyPackagesResponse,
+        keep: impl Fn(&DeviceId) -> bool,
     ) -> Result<Vec<(KeyPackage, pb::DeviceRef)>, ClientError> {
-        self.check_pin(user, &response.identity_public_key)?;
-        let group = self.group.as_ref().ok_or(ClientError::NoGroup)?;
         let mut checked = Vec::new();
         for entry in &response.devices {
             let (key_package, cert) = check_fetched(
@@ -978,391 +869,58 @@ impl Engine {
                 entry,
             )
             .map_err(|problem| ClientError::Certificate(problem.to_string()))?;
-            if leaf_of(group, &cert.device_id).is_some() {
-                continue;
+            if keep(&cert.device_id) {
+                checked.push((key_package, device_ref(user, &cert.device_id)));
             }
-            checked.push((key_package, device_ref(user, &cert.device_id)));
         }
         Ok(checked)
     }
 
+    /// Checks fetched KeyPackages of `user` against the identity key the
+    /// fetch returned, after pinning it (key-directory: Clients verify the
+    /// identity chain). Devices already in `group` are left out.
+    fn checked_key_packages(
+        &self,
+        group: &MlsGroup,
+        user: &UserId,
+        response: &pb::FetchKeyPackagesResponse,
+    ) -> Result<Vec<(KeyPackage, pb::DeviceRef)>, ClientError> {
+        self.check_pin(user, &response.identity_public_key)?;
+        self.verified_key_packages(user, response, |device| leaf_of(group, device).is_none())
+    }
+
+    /// [`Engine::checked_key_packages`] for the lobby.
+    fn checked_for_lobby(
+        &self,
+        user: &UserId,
+        response: &pb::FetchKeyPackagesResponse,
+    ) -> Result<Vec<(KeyPackage, pb::DeviceRef)>, ClientError> {
+        let group = self.main_group().ok_or(ClientError::NoGroup)?;
+        self.checked_key_packages(group, user, response)
+    }
+
     async fn prepare(&mut self, job: &Job) -> Result<Prepared, ClientError> {
         match job {
-            Job::AddUser { user, .. } => {
-                self.require_admin()?;
-                self.usable_group()?;
-                let Some(response) = self.fetch(user, &[]).await? else {
-                    return Err(ClientError::UnknownUser(user.clone()));
-                };
-                let checked = self.checked_key_packages(user, &response)?;
-                if checked.is_empty() {
-                    let all_in = !response.devices.is_empty();
-                    return if all_in {
-                        Ok(Prepared::Nothing)
-                    } else {
-                        Err(ClientError::NoKeyPackages(user.clone()))
-                    };
-                }
-                let (adds, recipients): (Vec<_>, Vec<_>) = checked.into_iter().unzip();
-                // reinvite-user: Re-key evicts the user's old group leaves. If
-                // this add re-admits a re-keyed user, drop their stale leaves
-                // (certificates that no longer verify against the new pinned
-                // key) in the same COMMIT, so no epoch holds both leaves. A
-                // normal add of a user with no stale leaves removes nothing.
-                let group = self.group.as_ref().ok_or(ClientError::NoGroup)?;
-                let removes = stale_leaves(group, user, &response.identity_public_key);
-                let staged = self.stage(CommitPlan {
-                    adds,
-                    removes,
-                    ..Default::default()
-                })?;
-                Ok(Prepared::Commit(staged, recipients))
-            }
-            Job::RemoveUser { user, .. } => {
-                self.require_admin()?;
-                self.usable_group()?;
-                let group = self.group.as_ref().ok_or(ClientError::NoGroup)?;
-                let pending = pending_removals(group);
-                let removes: Vec<LeafNodeIndex> = leaves_of_user(group, user)
-                    .into_iter()
-                    .map(|(leaf, _)| leaf)
-                    .filter(|leaf| !pending.contains(leaf))
-                    .collect();
-                if removes.is_empty()
-                    && !membership::has_pending_server_removes(group, self.server_index())
-                {
-                    return Ok(Prepared::Nothing);
-                }
-                let staged = self.stage(CommitPlan {
-                    removes,
-                    ..Default::default()
-                })?;
-                Ok(Prepared::Commit(staged, Vec::new()))
-            }
-            Job::RemoveDevice { device, .. } => {
-                self.usable_group()?;
-                let group = self.group.as_ref().ok_or(ClientError::NoGroup)?;
-                let Some(leaf) = leaf_of(group, device) else {
-                    return Ok(Prepared::Nothing);
-                };
-                if pending_removals(group).contains(&LeafNodeIndex::new(leaf)) {
-                    return Ok(Prepared::Nothing);
-                }
-                let staged = self.stage(CommitPlan {
-                    removes: vec![LeafNodeIndex::new(leaf)],
-                    ..Default::default()
-                })?;
-                Ok(Prepared::Commit(staged, Vec::new()))
-            }
+            Job::AddUser { user, .. } => self.prepare_add_user(user).await,
+            Job::RemoveUser { user, .. } => self.prepare_remove_user(user),
+            Job::RemoveDevice { device, .. } => self.prepare_remove_device(device),
             Job::Readd { user, device, seen } => {
-                self.usable_group()?;
-                let group = self.group.as_ref().ok_or(ClientError::NoGroup)?;
-                let current = leaf_fingerprint(group, device);
-                if let Some((_, key)) = &current
-                    && Some(key) != seen.as_ref()
-                {
-                    // Someone else re-added it already.
-                    tracing::info!("the device is already back; nothing to re-add");
-                    return Ok(Prepared::Nothing);
-                }
-                let Some(response) = self.fetch(user, &[*device]).await? else {
-                    return Ok(Prepared::Nothing);
-                };
-                let mut checked = self.checked_key_packages(user, &response)?;
-                // The old leaf is still in the tree, so `checked_key_packages`
-                // left it out; check it against the identity key directly.
-                if checked.is_empty() && current.is_some() {
-                    for entry in &response.devices {
-                        let (key_package, cert) = check_fetched(
-                            self.store().mls(),
-                            &response.identity_public_key,
-                            user,
-                            entry,
-                        )
-                        .map_err(|problem| ClientError::Certificate(problem.to_string()))?;
-                        if cert.device_id == *device {
-                            checked.push((key_package, device_ref(user, device)));
-                        }
-                    }
-                }
-                let Some((key_package, recipient)) = checked.into_iter().next() else {
-                    return Ok(Prepared::Nothing);
-                };
-                let group = self.group.as_ref().ok_or(ClientError::NoGroup)?;
-                let pending = pending_removals(group);
-                let removes = current
-                    .map(|(leaf, _)| leaf)
-                    .filter(|leaf| !pending.contains(leaf))
-                    .into_iter()
-                    .collect();
-                let staged = self.stage(CommitPlan {
-                    adds: vec![key_package],
-                    removes,
-                    force_path: false,
-                })?;
-                Ok(Prepared::Commit(staged, vec![recipient]))
+                self.prepare_readd(user, device, seen.as_ref()).await
             }
-            Job::AddNew { user, device } => {
-                self.require_admin()?;
-                self.usable_group()?;
-                let group = self.group.as_ref().ok_or(ClientError::NoGroup)?;
-                if leaf_of(group, device).is_some() {
-                    // Another admin device added it first (it lost the race
-                    // with STALE_EPOCH and caught up), or it is in already.
-                    tracing::info!("the new device is already a member; nothing to add");
-                    return Ok(Prepared::Nothing);
-                }
-                let Some(response) = self.fetch(user, &[*device]).await? else {
-                    return Ok(Prepared::Nothing);
-                };
-                // Pins the user's identity key on first sight; a changed key
-                // fails with IdentityKeyChanged (after the warning event) and
-                // the add waits for the admin to accept it.
-                let checked = self.checked_key_packages(user, &response)?;
-                let wanted = device.to_vec();
-                let Some((key_package, recipient)) = checked
-                    .into_iter()
-                    .find(|(_, recipient)| recipient.device_id == wanted)
-                else {
-                    return Ok(Prepared::Nothing);
-                };
-                // reinvite-user: Re-key evicts the user's old group leaves. When
-                // the JoinNotice is for a re-keyed user, Remove their stale
-                // leaves (certificates that no longer verify against the new
-                // pinned key) in the same COMMIT as the Add. A first-time join
-                // with no prior leaves removes nothing.
-                let group = self.group.as_ref().ok_or(ClientError::NoGroup)?;
-                let removes = stale_leaves(group, user, &response.identity_public_key);
-                let staged = self.stage(CommitPlan {
-                    adds: vec![key_package],
-                    removes,
-                    ..Default::default()
-                })?;
-                Ok(Prepared::Commit(staged, vec![recipient]))
-            }
-            Job::AddLinked { device } => {
-                if self.group.is_none() || self.store().group()?.is_none() {
-                    // No group yet: it stays pending until there is one.
-                    return Err(ClientError::NotYet);
-                }
-                self.usable_group()?;
-                let group = self.group.as_ref().ok_or(ClientError::NoGroup)?;
-                if leaf_of(group, device).is_some() {
-                    self.store().remove_pending_link(device)?;
-                    return Ok(Prepared::Nothing);
-                }
-                let user = self.user();
-                let Some(response) = self.fetch(&user, &[*device]).await? else {
-                    // Revoked meanwhile.
-                    self.store().remove_pending_link(device)?;
-                    return Ok(Prepared::Nothing);
-                };
-                if response.devices.is_empty() {
-                    // No KeyPackages yet: the next poll tries again. Keep it
-                    // pending by not finishing the link.
-                    return Err(ClientError::NotYet);
-                }
-                let checked = self.checked_key_packages(&user, &response)?;
-                let (adds, recipients): (Vec<_>, Vec<_>) = checked.into_iter().unzip();
-                if adds.is_empty() {
-                    return Ok(Prepared::Nothing);
-                }
-                let staged = self.stage(CommitPlan {
-                    adds,
-                    ..Default::default()
-                })?;
-                Ok(Prepared::Commit(staged, recipients))
-            }
-            Job::CommitServerRemoves => {
-                self.usable_group()?;
-                let server = self.server_index();
-                let group = self.group.as_ref().ok_or(ClientError::NoGroup)?;
-                if !membership::has_pending_server_removes(group, server) {
-                    return Ok(Prepared::Nothing);
-                }
-                // group-membership: Liveness never shrinks a group. Every server
-                // Remove is of a revoked / re-keyed leaf (inactivity issues
-                // none), so any member commits it; the one it refuses is of its
-                // own leaf, so a server cannot trick it into evicting itself.
-                if self.server_removes_own_leaf(group, server) {
-                    tracing::warn!("refusing to commit a server Remove of our own leaf");
-                    return Ok(Prepared::Nothing);
-                }
-                let staged = self.stage(CommitPlan::default())?;
-                Ok(Prepared::Commit(staged, Vec::new()))
-            }
-            Job::Rotate => {
-                self.usable_group()?;
-                let Some(row) = self.store().group()? else {
-                    return Ok(Prepared::Nothing);
-                };
-                if !crate::keys::rotation_due(row.own_leaf_updated_at, self.now()) {
-                    return Ok(Prepared::Nothing);
-                }
-                let staged = self.stage(CommitPlan {
-                    force_path: true,
-                    ..Default::default()
-                })?;
-                Ok(Prepared::Commit(staged, Vec::new()))
-            }
+            Job::AddNew { user, device } => self.prepare_add_new(user, device).await,
+            Job::AddLinked { device } => self.prepare_add_linked(device).await,
+            Job::CommitServerRemoves { group_id } => self.prepare_server_removes(group_id),
+            Job::Rotate { group_id } => self.prepare_rotate(group_id),
             Job::AddToDm {
                 group_id,
                 user,
                 device,
-            } => {
-                let Some(group) = self.dms.get(group_id) else {
-                    // Closed, or not joined (yet): nothing to add to.
-                    return Ok(Prepared::Nothing);
-                };
-                let current = leaf_fingerprint(group, device);
-                let pending = pending_removals(group);
-                if let Some((leaf, _)) = &current
-                    && !pending.contains(leaf)
-                {
-                    tracing::info!("the device is in the DM already; nothing to add");
-                    return Ok(Prepared::Nothing);
-                }
-                let Some(response) = self.fetch_in(user, &[*device], group_id).await? else {
-                    return Ok(Prepared::Nothing);
-                };
-                self.check_pin(user, &response.identity_public_key)?;
-                let mut checked = None;
-                for entry in &response.devices {
-                    let (key_package, cert) = check_fetched(
-                        self.store().mls(),
-                        &response.identity_public_key,
-                        user,
-                        entry,
-                    )
-                    .map_err(|problem| ClientError::Certificate(problem.to_string()))?;
-                    if cert.device_id == *device {
-                        checked = Some((key_package, device_ref(user, device)));
-                    }
-                }
-                let Some((key_package, recipient)) = checked else {
-                    return Ok(Prepared::Nothing);
-                };
-                // The server's pending Remove of an old leaf goes in by
-                // reference (the stage consumes the proposal store).
-                let staged = self.stage_in(
-                    group_id,
-                    CommitPlan {
-                        adds: vec![key_package],
-                        ..Default::default()
-                    },
-                )?;
-                Ok(Prepared::Commit(staged, vec![recipient]))
-            }
-            Job::CommitServerRemovesIn { group_id } => {
-                let server = self.server_index_in(group_id);
-                let Some(group) = self.dms.get(group_id) else {
-                    return Ok(Prepared::Nothing);
-                };
-                if !membership::has_pending_server_removes(group, server) {
-                    return Ok(Prepared::Nothing);
-                }
-                // group-membership: Liveness never shrinks a group. As in the
-                // lobby: every server Remove here is of a revoked / re-keyed leaf
-                // and any member commits it; the one it refuses is of its own
-                // leaf, so a server cannot trick it into evicting itself.
-                if self.server_removes_own_leaf(group, server) {
-                    tracing::warn!(
-                        "refusing to commit a server Remove of our own leaf in a conversation"
-                    );
-                    return Ok(Prepared::Nothing);
-                }
-                let staged = self.stage_in(group_id, CommitPlan::default())?;
-                Ok(Prepared::Commit(staged, Vec::new()))
-            }
-            Job::RotateIn { group_id } => {
-                let Some(dm) = self.store().dm_by_group(group_id)? else {
-                    return Ok(Prepared::Nothing);
-                };
-                if !self.dms.contains_key(group_id)
-                    || dm.state.stalled.is_some()
-                    || !crate::keys::rotation_due(dm.state.own_leaf_updated_at, self.now())
-                {
-                    return Ok(Prepared::Nothing);
-                }
-                let staged = self.stage_in(
-                    group_id,
-                    CommitPlan {
-                        force_path: true,
-                        ..Default::default()
-                    },
-                )?;
-                Ok(Prepared::Commit(staged, Vec::new()))
-            }
+            } => self.prepare_add_to_dm(group_id, user, device).await,
             Job::AddToGroup { group_id, user, .. } => {
-                self.require_admin()?;
-                let Some(group) = self.dms.get(group_id) else {
-                    return Err(ClientError::NoSuchChat);
-                };
-                let Some(response) = self.fetch_in(user, &[], group_id).await? else {
-                    return Err(ClientError::UnknownUser(user.clone()));
-                };
-                self.check_pin(user, &response.identity_public_key)?;
-                let mut checked = Vec::new();
-                for entry in &response.devices {
-                    let (key_package, cert) = check_fetched(
-                        self.store().mls(),
-                        &response.identity_public_key,
-                        user,
-                        entry,
-                    )
-                    .map_err(|problem| ClientError::Certificate(problem.to_string()))?;
-                    if leaf_of(group, &cert.device_id).is_some() {
-                        continue;
-                    }
-                    checked.push((key_package, device_ref(user, &cert.device_id)));
-                }
-                if checked.is_empty() {
-                    return if response.devices.is_empty() {
-                        Err(ClientError::NoKeyPackages(user.clone()))
-                    } else {
-                        Ok(Prepared::Nothing)
-                    };
-                }
-                let (adds, recipients): (Vec<_>, Vec<_>) = checked.into_iter().unzip();
-                // reinvite-user: Re-key evicts the user's old group leaves — in
-                // named groups too. When the admin re-adds a re-keyed user to a
-                // named group, drop their stale leaves there (certificates that
-                // no longer verify against the new pinned key) in the same
-                // COMMIT. A normal add removes nothing.
-                let group = self.dms.get(group_id).ok_or(ClientError::NoSuchChat)?;
-                let removes = stale_leaves(group, user, &response.identity_public_key);
-                let staged = self.stage_in(
-                    group_id,
-                    CommitPlan {
-                        adds,
-                        removes,
-                        ..Default::default()
-                    },
-                )?;
-                Ok(Prepared::Commit(staged, recipients))
+                self.prepare_add_to_group(group_id, user).await
             }
             Job::RemoveFromGroup { group_id, user, .. } => {
-                self.require_admin()?;
-                let Some(group) = self.dms.get(group_id) else {
-                    return Ok(Prepared::Nothing);
-                };
-                let pending = pending_removals(group);
-                let removes: Vec<LeafNodeIndex> = leaves_of_user(group, user)
-                    .into_iter()
-                    .map(|(leaf, _)| leaf)
-                    .filter(|leaf| !pending.contains(leaf))
-                    .collect();
-                if removes.is_empty() {
-                    return Ok(Prepared::Nothing);
-                }
-                let staged = self.stage_in(
-                    group_id,
-                    CommitPlan {
-                        removes,
-                        ..Default::default()
-                    },
-                )?;
-                Ok(Prepared::Commit(staged, Vec::new()))
+                self.prepare_remove_from_group(group_id, user)
             }
             Job::CreateGroup { .. }
             | Job::CreateNamedGroup { .. }
@@ -1379,10 +937,362 @@ impl Engine {
         }
     }
 
+    async fn prepare_add_user(&mut self, user: &UserId) -> Result<Prepared, ClientError> {
+        self.require_admin()?;
+        self.usable_group()?;
+        let Some(response) = self.fetch(user, &[]).await? else {
+            return Err(ClientError::UnknownUser(user.clone()));
+        };
+        let checked = self.checked_for_lobby(user, &response)?;
+        if checked.is_empty() {
+            let all_in = !response.devices.is_empty();
+            return if all_in {
+                Ok(Prepared::Nothing)
+            } else {
+                Err(ClientError::NoKeyPackages(user.clone()))
+            };
+        }
+        let (adds, recipients): (Vec<_>, Vec<_>) = checked.into_iter().unzip();
+        // reinvite-user: Re-key evicts the user's old group leaves. If
+        // this add re-admits a re-keyed user, drop their stale leaves
+        // (certificates that no longer verify against the new pinned
+        // key) in the same COMMIT, so no epoch holds both leaves. A
+        // normal add of a user with no stale leaves removes nothing.
+        let group = self.main_group().ok_or(ClientError::NoGroup)?;
+        let removes = stale_leaves(group, user, &response.identity_public_key);
+        let staged = self.stage(CommitPlan {
+            adds,
+            removes,
+            ..Default::default()
+        })?;
+        Ok(Prepared::Commit(staged, recipients))
+    }
+
+    fn prepare_remove_user(&mut self, user: &UserId) -> Result<Prepared, ClientError> {
+        self.require_admin()?;
+        self.usable_group()?;
+        let group = self.main_group().ok_or(ClientError::NoGroup)?;
+        let pending = pending_removals(group);
+        let removes: Vec<LeafNodeIndex> = leaves_of_user(group, user)
+            .into_iter()
+            .map(|(leaf, _)| leaf)
+            .filter(|leaf| !pending.contains(leaf))
+            .collect();
+        if removes.is_empty() && !membership::has_pending_server_removes(group, self.server_index())
+        {
+            return Ok(Prepared::Nothing);
+        }
+        let staged = self.stage(CommitPlan {
+            removes,
+            ..Default::default()
+        })?;
+        Ok(Prepared::Commit(staged, Vec::new()))
+    }
+
+    fn prepare_remove_device(&mut self, device: &DeviceId) -> Result<Prepared, ClientError> {
+        self.usable_group()?;
+        let group = self.main_group().ok_or(ClientError::NoGroup)?;
+        let Some(leaf) = leaf_of(group, device) else {
+            return Ok(Prepared::Nothing);
+        };
+        if pending_removals(group).contains(&LeafNodeIndex::new(leaf)) {
+            return Ok(Prepared::Nothing);
+        }
+        let staged = self.stage(CommitPlan {
+            removes: vec![LeafNodeIndex::new(leaf)],
+            ..Default::default()
+        })?;
+        Ok(Prepared::Commit(staged, Vec::new()))
+    }
+
+    async fn prepare_readd(
+        &mut self,
+        user: &UserId,
+        device: &DeviceId,
+        seen: Option<&Vec<u8>>,
+    ) -> Result<Prepared, ClientError> {
+        self.usable_group()?;
+        let group = self.main_group().ok_or(ClientError::NoGroup)?;
+        let current = leaf_fingerprint(group, device);
+        if let Some((_, key)) = &current
+            && Some(key) != seen
+        {
+            // Someone else re-added it already.
+            tracing::info!("the device is already back; nothing to re-add");
+            return Ok(Prepared::Nothing);
+        }
+        let Some(response) = self.fetch(user, &[*device]).await? else {
+            return Ok(Prepared::Nothing);
+        };
+        let mut checked = self.checked_for_lobby(user, &response)?;
+        // The old leaf is still in the tree, so `checked_for_lobby` left it
+        // out; check it against the identity key directly.
+        if checked.is_empty() && current.is_some() {
+            checked = self.verified_key_packages(user, &response, |id| id == device)?;
+        }
+        let Some((key_package, recipient)) = checked.into_iter().next() else {
+            return Ok(Prepared::Nothing);
+        };
+        let group = self.main_group().ok_or(ClientError::NoGroup)?;
+        let pending = pending_removals(group);
+        let removes = current
+            .map(|(leaf, _)| leaf)
+            .filter(|leaf| !pending.contains(leaf))
+            .into_iter()
+            .collect();
+        let staged = self.stage(CommitPlan {
+            adds: vec![key_package],
+            removes,
+            force_path: false,
+        })?;
+        Ok(Prepared::Commit(staged, vec![recipient]))
+    }
+
+    async fn prepare_add_new(
+        &mut self,
+        user: &UserId,
+        device: &DeviceId,
+    ) -> Result<Prepared, ClientError> {
+        self.require_admin()?;
+        self.usable_group()?;
+        let group = self.main_group().ok_or(ClientError::NoGroup)?;
+        if leaf_of(group, device).is_some() {
+            // Another admin device added it first (it lost the race
+            // with STALE_EPOCH and caught up), or it is in already.
+            tracing::info!("the new device is already a member; nothing to add");
+            return Ok(Prepared::Nothing);
+        }
+        let Some(response) = self.fetch(user, &[*device]).await? else {
+            return Ok(Prepared::Nothing);
+        };
+        // Pins the user's identity key on first sight; a changed key
+        // fails with IdentityKeyChanged (after the warning event) and
+        // the add waits for the admin to accept it.
+        let checked = self.checked_for_lobby(user, &response)?;
+        let wanted = device.to_vec();
+        let Some((key_package, recipient)) = checked
+            .into_iter()
+            .find(|(_, recipient)| recipient.device_id == wanted)
+        else {
+            return Ok(Prepared::Nothing);
+        };
+        // reinvite-user: Re-key evicts the user's old group leaves. When
+        // the JoinNotice is for a re-keyed user, Remove their stale
+        // leaves (certificates that no longer verify against the new
+        // pinned key) in the same COMMIT as the Add. A first-time join
+        // with no prior leaves removes nothing.
+        let group = self.main_group().ok_or(ClientError::NoGroup)?;
+        let removes = stale_leaves(group, user, &response.identity_public_key);
+        let staged = self.stage(CommitPlan {
+            adds: vec![key_package],
+            removes,
+            ..Default::default()
+        })?;
+        Ok(Prepared::Commit(staged, vec![recipient]))
+    }
+
+    async fn prepare_add_linked(&mut self, device: &DeviceId) -> Result<Prepared, ClientError> {
+        if self.main_group().is_none() || self.store().group()?.is_none() {
+            // No group yet: it stays pending until there is one.
+            return Err(ClientError::NotYet);
+        }
+        self.usable_group()?;
+        let group = self.main_group().ok_or(ClientError::NoGroup)?;
+        if leaf_of(group, device).is_some() {
+            self.store().remove_pending_link(device)?;
+            return Ok(Prepared::Nothing);
+        }
+        let user = self.user();
+        let Some(response) = self.fetch(&user, &[*device]).await? else {
+            // Revoked meanwhile.
+            self.store().remove_pending_link(device)?;
+            return Ok(Prepared::Nothing);
+        };
+        if response.devices.is_empty() {
+            // No KeyPackages yet: the next poll tries again. Keep it
+            // pending by not finishing the link.
+            return Err(ClientError::NotYet);
+        }
+        let checked = self.checked_for_lobby(&user, &response)?;
+        let (adds, recipients): (Vec<_>, Vec<_>) = checked.into_iter().unzip();
+        if adds.is_empty() {
+            return Ok(Prepared::Nothing);
+        }
+        let staged = self.stage(CommitPlan {
+            adds,
+            ..Default::default()
+        })?;
+        Ok(Prepared::Commit(staged, recipients))
+    }
+
+    /// group-membership: Liveness never shrinks a group. Every server Remove
+    /// is of a revoked / re-keyed leaf (inactivity issues none), so any member
+    /// commits it; the one it refuses is of its own leaf, so a server cannot
+    /// trick it into evicting itself. In the lobby only a usable group commits.
+    fn prepare_server_removes(&mut self, group_id: &[u8]) -> Result<Prepared, ClientError> {
+        if self.is_main(group_id) {
+            self.usable_group()?;
+        }
+        let server = self.server_index_in(group_id);
+        let Some(group) = self.group_ref(group_id) else {
+            return Ok(Prepared::Nothing);
+        };
+        match self.server_removes(group, server) {
+            ServerRemoves::Nothing => return Ok(Prepared::Nothing),
+            ServerRemoves::RefuseOwnLeaf => {
+                tracing::warn!("refusing to commit a server Remove of our own leaf");
+                return Ok(Prepared::Nothing);
+            }
+            ServerRemoves::Commit => {}
+        }
+        let staged = self.stage_in(group_id, CommitPlan::default())?;
+        Ok(Prepared::Commit(staged, Vec::new()))
+    }
+
+    /// group-membership: Own leaf rotation, once due in `group_id` and only in
+    /// a group this device still follows.
+    fn prepare_rotate(&mut self, group_id: &[u8]) -> Result<Prepared, ClientError> {
+        let updated_at = if self.is_main(group_id) {
+            self.usable_group()?;
+            let Some(row) = self.store().group()? else {
+                return Ok(Prepared::Nothing);
+            };
+            row.own_leaf_updated_at
+        } else {
+            let Some(dm) = self.store().dm_by_group(group_id)? else {
+                return Ok(Prepared::Nothing);
+            };
+            if self.side_group(group_id).is_none() || dm.state.stalled.is_some() {
+                return Ok(Prepared::Nothing);
+            }
+            dm.state.own_leaf_updated_at
+        };
+        if !crate::keys::rotation_due(updated_at, self.now()) {
+            return Ok(Prepared::Nothing);
+        }
+        let staged = self.stage_in(
+            group_id,
+            CommitPlan {
+                force_path: true,
+                ..Default::default()
+            },
+        )?;
+        Ok(Prepared::Commit(staged, Vec::new()))
+    }
+
+    async fn prepare_add_to_dm(
+        &mut self,
+        group_id: &[u8],
+        user: &UserId,
+        device: &DeviceId,
+    ) -> Result<Prepared, ClientError> {
+        let Some(group) = self.side_group(group_id) else {
+            // Closed, or not joined (yet): nothing to add to.
+            return Ok(Prepared::Nothing);
+        };
+        let current = leaf_fingerprint(group, device);
+        let pending = pending_removals(group);
+        if let Some((leaf, _)) = &current
+            && !pending.contains(leaf)
+        {
+            tracing::info!("the device is in the DM already; nothing to add");
+            return Ok(Prepared::Nothing);
+        }
+        let Some(response) = self.fetch_in(user, &[*device], group_id).await? else {
+            return Ok(Prepared::Nothing);
+        };
+        self.check_pin(user, &response.identity_public_key)?;
+        let Some((key_package, recipient)) = self
+            .verified_key_packages(user, &response, |id| id == device)?
+            .into_iter()
+            .next_back()
+        else {
+            return Ok(Prepared::Nothing);
+        };
+        // The server's pending Remove of an old leaf goes in by
+        // reference (the stage consumes the proposal store).
+        let staged = self.stage_in(
+            group_id,
+            CommitPlan {
+                adds: vec![key_package],
+                ..Default::default()
+            },
+        )?;
+        Ok(Prepared::Commit(staged, vec![recipient]))
+    }
+
+    async fn prepare_add_to_group(
+        &mut self,
+        group_id: &[u8],
+        user: &UserId,
+    ) -> Result<Prepared, ClientError> {
+        self.require_admin()?;
+        if self.side_group(group_id).is_none() {
+            return Err(ClientError::NoSuchChat);
+        }
+        let Some(response) = self.fetch_in(user, &[], group_id).await? else {
+            return Err(ClientError::UnknownUser(user.clone()));
+        };
+        let group = self.side_group(group_id).ok_or(ClientError::NoSuchChat)?;
+        let checked = self.checked_key_packages(group, user, &response)?;
+        if checked.is_empty() {
+            return if response.devices.is_empty() {
+                Err(ClientError::NoKeyPackages(user.clone()))
+            } else {
+                Ok(Prepared::Nothing)
+            };
+        }
+        let (adds, recipients): (Vec<_>, Vec<_>) = checked.into_iter().unzip();
+        // reinvite-user: Re-key evicts the user's old group leaves — in
+        // named groups too. When the admin re-adds a re-keyed user to a
+        // named group, drop their stale leaves there (certificates that
+        // no longer verify against the new pinned key) in the same
+        // COMMIT. A normal add removes nothing.
+        let group = self.side_group(group_id).ok_or(ClientError::NoSuchChat)?;
+        let removes = stale_leaves(group, user, &response.identity_public_key);
+        let staged = self.stage_in(
+            group_id,
+            CommitPlan {
+                adds,
+                removes,
+                ..Default::default()
+            },
+        )?;
+        Ok(Prepared::Commit(staged, recipients))
+    }
+
+    fn prepare_remove_from_group(
+        &mut self,
+        group_id: &[u8],
+        user: &UserId,
+    ) -> Result<Prepared, ClientError> {
+        self.require_admin()?;
+        let Some(group) = self.side_group(group_id) else {
+            return Ok(Prepared::Nothing);
+        };
+        let pending = pending_removals(group);
+        let removes: Vec<LeafNodeIndex> = leaves_of_user(group, user)
+            .into_iter()
+            .map(|(leaf, _)| leaf)
+            .filter(|leaf| !pending.contains(leaf))
+            .collect();
+        if removes.is_empty() {
+            return Ok(Prepared::Nothing);
+        }
+        let staged = self.stage_in(
+            group_id,
+            CommitPlan {
+                removes,
+                ..Default::default()
+            },
+        )?;
+        Ok(Prepared::Commit(staged, Vec::new()))
+    }
+
     /// The id of an open named group this device is in that `user` has a
     /// device in, if any.
     fn named_group_with(&self, user: &UserId) -> Option<Vec<u8>> {
-        self.dms.iter().find_map(|(group_id, group)| {
+        self.side_groups().find_map(|(group_id, group)| {
             (mls_group::is_named_like(group.extensions())
                 && !leaves_of_user(group, user).is_empty())
             .then(|| group_id.clone())
@@ -1463,7 +1373,8 @@ impl Engine {
             self.store().set_named_joined(&group_slice, now, 0)?
         };
         tracing::info!(game, "created a named group");
-        self.dms.insert(group.group_id().as_slice().to_vec(), group);
+        self.groups
+            .insert(group.group_id().as_slice().to_vec(), group);
         if let Some(name) = name {
             self.store().set_named_name(group_id, name)?;
             self.queue_named_name(chat, name)?;
@@ -1597,7 +1508,7 @@ impl Engine {
         self.store()
             .set_channels_group_joined(&group_slice, self.now(), 0)?;
         tracing::info!("created the channels group");
-        self.dms.insert(group_slice, group);
+        self.groups.insert(group_slice, group);
         Ok(())
     }
 
@@ -1744,7 +1655,9 @@ impl Engine {
         group_id: &[u8],
     ) -> Result<(), crate::store::StoreError> {
         if self.store().remove_closed_dm(group_id)? {
-            self.dms.remove(group_id);
+            if !self.is_main(group_id) {
+                self.groups.remove(group_id);
+            }
             self.emit(crate::events::Event::ChatsChanged);
         }
         Ok(())
@@ -1828,7 +1741,8 @@ impl Engine {
             self.store()
                 .set_dm_joined(group.group_id().as_slice(), &other, now, 0)?;
             tracing::info!("opened a DM");
-            self.dms.insert(group.group_id().as_slice().to_vec(), group);
+            self.groups
+                .insert(group.group_id().as_slice().to_vec(), group);
         } else {
             let _ = group.delete(self.store().mls().storage());
             self.store().set_dm_waiting(&answer.group_id, &other, now)?;
@@ -1839,8 +1753,7 @@ impl Engine {
     }
 
     fn server_index(&self) -> Option<u32> {
-        self.group
-            .as_ref()
+        self.main_group()
             .and_then(|g| mls_group::pi_sender_index(g.extensions(), &self.server))
     }
 
@@ -1913,7 +1826,7 @@ impl Engine {
         self.store()
             .set_group(group.group_id().as_slice(), self.now(), 0)?;
         tracing::info!("created the group");
-        self.group = Some(group);
+        self.set_main(group);
         self.emit(crate::events::Event::MembersChanged {
             added: Vec::new(),
             removed: Vec::new(),
@@ -2003,7 +1916,7 @@ impl Engine {
             let joined = if group_id.is_empty() {
                 self.store().group()?.is_some()
             } else {
-                self.dms.contains_key(group_id)
+                self.side_group(group_id).is_some()
             };
             if joined {
                 return Ok(());

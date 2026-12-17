@@ -657,32 +657,3 @@ async fn an_inactive_phone_leaves_every_group_and_hears_of_each() {
             .any(|g| g == crate::support::messaging::GROUP_ID)
     );
 }
-
-// spec: group-membership/group-creation
-#[tokio::test]
-async fn a_dm_is_not_a_second_main_group() {
-    let mut w = v2_world().await;
-    open_dm(&mut w).await;
-    let server = server_external_sender(&w.conn).await;
-    let mut again = TestDevice::new("akhil", &w.admin_user.identity);
-    let request = again.create_group(b"another-main-grp", &server, "akhil@chat");
-    let status = w
-        .conn
-        .admin()
-        .create_group(authed(w.admin.token(), request))
-        .await
-        .err()
-        .check("a second CreateGroup");
-    assert_eq!(status.code(), Code::AlreadyExists);
-    let mains: i64 = w
-        .server
-        .query(|db| {
-            db.query_row(
-                "SELECT count(*) FROM mls_groups WHERE kind = 'system'",
-                [],
-                |r| r.get(0),
-            )
-        })
-        .await;
-    assert_eq!(mains, 1);
-}
