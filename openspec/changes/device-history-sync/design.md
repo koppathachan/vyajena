@@ -299,6 +299,42 @@ Tasks 7.x carry B6–B8.
   already covers this. A backfilled reference whose blob is gone fails its
   download with `MediaExpired`, and the bubble shows the "Media expired" strip
   over the blur, never a spinner, with the caption kept. No new widget.
-- **Not covered: channel posts.** A channel's posts live under per-channel
-  chat ids inside the one channels group. The backfill copies only the group's
-  own chat, so channel history does not travel yet. That is a follow-up.
+- **Channel posts.** Covered by B9 below (a follow-up to this milestone).
+
+## Decision (2026-12-18): channel posts
+
+**B9 — Channel posts travel in the channels group's backfill.** A channel is
+an encrypted label inside the one channels group (change `channels`), and its
+posts are stored under a per-channel chat id, not the group's own chat. The
+backfill copied only `chat_of(group_id)`, so a new device saw every channel
+empty. Now, for the channels group, the source walks the group's own chat and
+then every channel chat it stores, each in `server_seq` order and chunked
+under `MAX_CHUNK_BYTES` as before, and tags each channel post with
+`HistoryMessage.channel_id` (16 bytes; empty for the group's own chat). Every
+chunk carries `HistoryPayload.channel_reads`: one `ChannelReadMark` per
+channel the source has read, in the B7 `server_seq` form. The joiner files a
+tagged message under that channel through `ensure_channel`, the store path
+the live receive uses, so a channel not yet in its directory is recorded
+unnamed and named when the directory arrives. Game folding and de-duplication
+are unchanged. It advances each channel's mark monotonically with
+`mark_chat_read_through_seq`. Unjoined channels still never count.
+
+- *Why the explicit tag and not the stored `Content.channel_id`:* a received
+  post's stored content carries the id, but the source's own outgoing posts
+  are stored without it (the outbox adds it when encrypting). The tag is how
+  the source filed the post, which is what the joiner must reproduce.
+- *Routing rule* (`protocol::device_history_sync::history_target`): an empty
+  id is the group's own chat; a 16-byte id in the channels group is that
+  channel. Anything else, a malformed id or a channel id in another group, is
+  skipped and counted in the merge log, never filed in the wrong chat.
+- *Trigger:* joining the channels group now emits `RequestHistory` like any
+  named group (it emitted none, "it has no history"). Its own chat holds only
+  the directory (`settings` rows), so a fresh device always requests it. A
+  user with no other device gets no answer, the same bounded retry as the
+  lobby. The floor flag is set on the hidden group chat, so no floor notice
+  shows in a channel. That is acceptable for this follow-up.
+- *Compatibility:* both fields are additive. An older source sends no tags and
+  no channel marks, and behaviour is unchanged. An older joiner never requested
+  the channels group.
+
+Task 8 carries B9.
