@@ -175,10 +175,13 @@ epochs across the real server, restart, TLS), so D3 keeps them. Their cost is
 the server-per-test, one at a time; making each cheaper (an in-memory
 transport, more server slots) is left to a later change.
 
-Found while slicing the step, for the owner: the invariant "every client
-refuses to commit a server Remove whose target leaf's certificate still
-verifies" is not what the client does today; it commits any server Remove
-except one of its own leaf. This change does not alter it.
+Found while slicing the step: the `openspec/config.yaml` invariant said every
+client refuses a server Remove whose target leaf's certificate still
+verifies. That gate was dropped by `membership-liveness-split` (its design:
+revocation keeps the identity key, so the gate blocked legitimate Removes);
+the spec and the code refuse only a Remove of the device's own still-valid
+leaf. The invariant text and `docs/architecture-decisions.md` were updated to
+match, with the owner's approval; no code changed.
 
 ## Risks / Trade-offs
 
