@@ -74,6 +74,14 @@ pub enum CoreErrorKind {
     DmsUnavailable,
     /// The server does not support named groups yet.
     GroupsUnavailable,
+    /// The server does not support channels yet.
+    ChannelsUnavailable,
+    /// A channel name is not 1 to 32 of `a-z`, `0-9` and `-`, or is `lobby`.
+    InvalidChannelName,
+    /// A channel with that name exists already.
+    ChannelExists,
+    /// The server holds the most channels it allows.
+    TooManyChannels,
     /// The picked file is not an image the app can send (JPEG, PNG, GIF or
     /// WebP).
     ImageUnsupported,

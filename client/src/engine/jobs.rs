@@ -146,6 +146,28 @@ pub(crate) enum Job {
     /// own delete was accepted. Best effort: a lost purge leaves the blob its
     /// 7 days.
     PurgeBlob { group_id: Vec<u8>, blob_id: Vec<u8> },
+    /// channels: Admin creates a channel. Creates the channels group first if
+    /// there is none (`Admin.CreateChannelsGroup`), then records the channel,
+    /// queues the directory and joins it.
+    CreateChannel {
+        channel_id: [u8; 16],
+        name: String,
+        reply: Option<Reply>,
+    },
+    /// channels: Admin archives a channel. Records it archived and queues the
+    /// directory.
+    ArchiveChannel {
+        channel_id: [u8; 16],
+        reply: Option<Reply>,
+    },
+    /// channels: Join and leave a channel. `Prefs.SetChannelSubscription`, then
+    /// the local update; with no reply (posting joins you) it is retried after
+    /// a lost connection.
+    SetChannelSubscription {
+        channel_id: [u8; 16],
+        subscribed: bool,
+        reply: Option<Reply>,
+    },
 }
 
 fn parse_user(text: &str) -> Option<UserId> {
@@ -414,7 +436,10 @@ impl Job {
             | Job::CloseGroup { .. }
             | Job::RemoveClosedDm { .. }
             | Job::SetMutePref { .. }
-            | Job::PurgeBlob { .. } => return None,
+            | Job::PurgeBlob { .. }
+            | Job::CreateChannel { .. }
+            | Job::ArchiveChannel { .. }
+            | Job::SetChannelSubscription { .. } => return None,
         })
     }
 
@@ -465,6 +490,9 @@ impl Job {
             Job::RemoveClosedDm { .. } => "dm_remove",
             Job::SetMutePref { .. } => "mute",
             Job::PurgeBlob { .. } => "purge_blob",
+            Job::CreateChannel { .. } => "channel_create",
+            Job::ArchiveChannel { .. } => "channel_archive",
+            Job::SetChannelSubscription { .. } => "channel_subscription",
         }
     }
 
@@ -480,7 +508,10 @@ impl Job {
             | Job::RemoveFromGroup { reply, .. }
             | Job::CloseGroup { reply, .. }
             | Job::RemoveClosedDm { reply, .. }
-            | Job::SetMutePref { reply, .. } => reply.take(),
+            | Job::SetMutePref { reply, .. }
+            | Job::CreateChannel { reply, .. }
+            | Job::ArchiveChannel { reply, .. }
+            | Job::SetChannelSubscription { reply, .. } => reply.take(),
             _ => None,
         }
     }
@@ -567,6 +598,42 @@ impl Engine {
                 let result = self.remove_closed_dm(&group_id).await;
                 match result {
                     Ok(()) => job.succeed(),
+                    Err(error) => job.fail(error),
+                }
+                Ok(())
+            }
+            Job::CreateChannel {
+                channel_id,
+                ref name,
+                ..
+            } => {
+                let name = name.clone();
+                let result = self.create_channel(channel_id, &name).await;
+                match result {
+                    Ok(()) => job.succeed(),
+                    Err(error) => job.fail(error),
+                }
+                Ok(())
+            }
+            Job::ArchiveChannel { channel_id, .. } => {
+                let result = self.archive_channel(channel_id);
+                match result {
+                    Ok(()) => job.succeed(),
+                    Err(error) => job.fail(error),
+                }
+                Ok(())
+            }
+            Job::SetChannelSubscription {
+                channel_id,
+                subscribed,
+                ref reply,
+            } => {
+                let retry = reply.is_none();
+                match self.set_channel_subscription(channel_id, subscribed).await {
+                    Ok(()) => job.succeed(),
+                    Err(ClientError::Net(NetError::Connect(_)) | ClientError::Offline) if retry => {
+                        self.jobs.push_back(job);
+                    }
                     Err(error) => job.fail(error),
                 }
                 Ok(())
@@ -1305,6 +1372,9 @@ impl Engine {
             | Job::UploadKeyPackages { .. }
             | Job::RequestReadd { .. }
             | Job::PurgeBlob { .. }
+            | Job::CreateChannel { .. }
+            | Job::ArchiveChannel { .. }
+            | Job::SetChannelSubscription { .. }
             | Job::OpenDm { .. } => Ok(Prepared::Nothing),
         }
     }
@@ -1473,6 +1543,162 @@ impl Engine {
         }
         self.emit(crate::events::Event::MutePrefsChanged);
         tracing::info!(scope = scope.as_str_name(), muted, "set a mute preference");
+        Ok(())
+    }
+
+    /// channels: The channels group. Admin: creates it at epoch 0 with this
+    /// device as its only member and registers it (`Admin.CreateChannelsGroup`);
+    /// the server then announces every lobby device to add. Nothing if this
+    /// device already has it.
+    async fn ensure_channels_group(&mut self) -> Result<(), ClientError> {
+        if self.store().channels_group()?.is_some() {
+            return Ok(());
+        }
+        if !self
+            .shared
+            .server_knows_channels
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return Err(ClientError::ChannelsUnavailable);
+        }
+        let session = self.session().map_err(ClientError::from)?;
+        let admin = self.user().to_string();
+        let signer = self.keys.mls_signer();
+        let group_id = mls_group::new_group_id()?;
+        let mut group = mls_group::create_channels(
+            self.store().mls(),
+            &signer,
+            self.credential(),
+            group_id,
+            self.server.clone(),
+            &admin,
+        )?;
+        let group_info = group
+            .export_group_info(self.store().mls().crypto(), &signer, false)
+            .map_err(|e| crate::mls::MlsError::new("exporting the GroupInfo", e))?;
+        let request = pb::CreateChannelsGroupRequest {
+            group_id: group.group_id().as_slice().to_vec(),
+            group_info: mls_group::wire(&group_info)?,
+            ratchet_tree: group
+                .export_ratchet_tree()
+                .tls_serialize_detached()
+                .map_err(|e| crate::mls::MlsError::new("serializing the ratchet tree", e))?,
+        };
+        let created = session
+            .conn()
+            .admin()
+            .create_channels_group(session.request(request)?)
+            .await;
+        if let Err(status) = created {
+            let _ = group.delete(self.store().mls().storage());
+            return Err(NetError::from(status).into());
+        }
+        let group_slice = group.group_id().as_slice().to_vec();
+        self.store()
+            .set_channels_group_joined(&group_slice, self.now(), 0)?;
+        tracing::info!("created the channels group");
+        self.dms.insert(group_slice, group);
+        Ok(())
+    }
+
+    /// channels: Admin creates a channel. The channels group first if needed,
+    /// then the channel here, the directory to every member, and the creator
+    /// joins it.
+    async fn create_channel(
+        &mut self,
+        channel_id: [u8; 16],
+        name: &str,
+    ) -> Result<(), ClientError> {
+        self.require_admin()?;
+        if !protocol::channels::valid_channel_name(name) {
+            return Err(ClientError::InvalidChannelName);
+        }
+        let known = self.store().channels()?;
+        if known.iter().any(|c| c.name.as_deref() == Some(name)) {
+            return Err(ClientError::ChannelExists);
+        }
+        if known.len() >= protocol::channels::MAX_CHANNELS {
+            return Err(ClientError::TooManyChannels);
+        }
+        self.ensure_channels_group().await?;
+        let now = self.now();
+        self.store().merge_channel_directory(
+            &[crate::store::DirectoryEntry {
+                channel_id,
+                name: name.to_owned(),
+                archived: false,
+            }],
+            now,
+        )?;
+        if let Some(group) = self.store().channels_group()? {
+            self.resend_channel_directory(&group.group_id)?;
+        }
+        tracing::info!("created a channel");
+        self.emit(crate::events::Event::ChatsChanged);
+        if let Err(error) = self.set_channel_subscription(channel_id, true).await {
+            tracing::warn!(%error, "joining the new channel failed; retrying");
+            self.push_job(Job::SetChannelSubscription {
+                channel_id,
+                subscribed: true,
+                reply: None,
+            });
+        }
+        Ok(())
+    }
+
+    /// channels: Admin archives a channel. Read-only for everyone, history
+    /// kept; the directory carries it.
+    fn archive_channel(&mut self, channel_id: [u8; 16]) -> Result<(), ClientError> {
+        self.require_admin()?;
+        let Some(channel) = self.store().channel(&channel_id)? else {
+            return Err(ClientError::NoSuchChat);
+        };
+        let Some(name) = channel.name else {
+            return Err(ClientError::NoSuchChat);
+        };
+        if channel.archived_at.is_some() {
+            return Ok(());
+        }
+        self.store().merge_channel_directory(
+            &[crate::store::DirectoryEntry {
+                channel_id,
+                name,
+                archived: true,
+            }],
+            self.now(),
+        )?;
+        if let Some(group) = self.store().channels_group()? {
+            self.resend_channel_directory(&group.group_id)?;
+        }
+        tracing::info!("archived a channel");
+        self.emit(crate::events::Event::ChatsChanged);
+        Ok(())
+    }
+
+    /// channels: Join and leave a channel. The server first, so the set
+    /// reaches this user's other devices and gates wake pushes; then here.
+    async fn set_channel_subscription(
+        &mut self,
+        channel_id: [u8; 16],
+        subscribed: bool,
+    ) -> Result<(), ClientError> {
+        let session = self.session().map_err(ClientError::from)?;
+        session
+            .conn()
+            .prefs()
+            .set_channel_subscription(session.request(pb::SetChannelSubscriptionRequest {
+                channel_id: channel_id.to_vec(),
+                subscribed,
+            })?)
+            .await
+            .map_err(NetError::from)?;
+        if self
+            .store()
+            .set_channel_joined(&channel_id, subscribed, self.now())?
+        {
+            self.emit(crate::events::Event::ChatsChanged);
+        }
+        tracing::info!(subscribed, "set a channel subscription");
         Ok(())
     }
 

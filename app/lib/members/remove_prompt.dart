@@ -73,6 +73,7 @@ class _RemovePromptHostState extends State<RemovePromptHost> {
         if (chat.chatId != chatId) continue;
         return switch (chat.kind) {
           ChatKindInfo_Group(:final name) => name ?? 'the group',
+          ChatKindInfo_Channel(:final name) => '#${name ?? 'channel'}',
           ChatKindInfo_Dm(:final peer) => 'your chat with ${peer.username}',
           ChatKindInfo_Lobby() => 'the lobby',
         };

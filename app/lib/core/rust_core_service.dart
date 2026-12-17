@@ -564,6 +564,24 @@ class RustCoreService extends CoreService {
   Future<void> removeClosedDm(int chatId) => _c.removeClosedDm(chatId: chatId);
 
   @override
+  Future<bool> channelsAvailable() => _c.channelsAvailable();
+
+  @override
+  Future<List<ChannelInfo>> channels() => _c.channels();
+
+  @override
+  Future<int> createChannel(String name) => _c.createChannel(name: name);
+
+  @override
+  Future<void> archiveChannel(int chatId) => _c.archiveChannel(chatId: chatId);
+
+  @override
+  Future<void> joinChannel(int chatId) => _c.joinChannel(chatId: chatId);
+
+  @override
+  Future<void> leaveChannel(int chatId) => _c.leaveChannel(chatId: chatId);
+
+  @override
   Future<void> blockUser(UserRef user) => _c.blockUser(user: user);
 
   @override

@@ -118,6 +118,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChallengeResult dco_decode_challenge_result(dynamic raw);
 
   @protected
+  ChannelInfo dco_decode_channel_info(dynamic raw);
+
+  @protected
   ChatBody dco_decode_chat_body(dynamic raw);
 
   @protected
@@ -199,6 +202,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AdminEventNotification> dco_decode_list_admin_event_notification(
     dynamic raw,
   );
+
+  @protected
+  List<ChannelInfo> dco_decode_list_channel_info(dynamic raw);
 
   @protected
   List<ChatMessage> dco_decode_list_chat_message(dynamic raw);
@@ -511,6 +517,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChallengeResult sse_decode_challenge_result(SseDeserializer deserializer);
 
   @protected
+  ChannelInfo sse_decode_channel_info(SseDeserializer deserializer);
+
+  @protected
   ChatBody sse_decode_chat_body(SseDeserializer deserializer);
 
   @protected
@@ -598,6 +607,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AdminEventNotification> sse_decode_list_admin_event_notification(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<ChannelInfo> sse_decode_list_channel_info(SseDeserializer deserializer);
 
   @protected
   List<ChatMessage> sse_decode_list_chat_message(SseDeserializer deserializer);
@@ -983,6 +995,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_channel_info(ChannelInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_chat_body(ChatBody self, SseSerializer serializer);
 
   @protected
@@ -1087,6 +1102,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_admin_event_notification(
     List<AdminEventNotification> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_channel_info(
+    List<ChannelInfo> self,
     SseSerializer serializer,
   );
 

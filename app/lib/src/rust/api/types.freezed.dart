@@ -686,12 +686,13 @@ extension ChatKindInfoPatterns on ChatKindInfo {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ChatKindInfo_Lobby value)?  lobby,TResult Function( ChatKindInfo_Group value)?  group,TResult Function( ChatKindInfo_Dm value)?  dm,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ChatKindInfo_Lobby value)?  lobby,TResult Function( ChatKindInfo_Group value)?  group,TResult Function( ChatKindInfo_Channel value)?  channel,TResult Function( ChatKindInfo_Dm value)?  dm,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case ChatKindInfo_Lobby() when lobby != null:
 return lobby(_that);case ChatKindInfo_Group() when group != null:
-return group(_that);case ChatKindInfo_Dm() when dm != null:
+return group(_that);case ChatKindInfo_Channel() when channel != null:
+return channel(_that);case ChatKindInfo_Dm() when dm != null:
 return dm(_that);case _:
   return orElse();
 
@@ -710,12 +711,13 @@ return dm(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ChatKindInfo_Lobby value)  lobby,required TResult Function( ChatKindInfo_Group value)  group,required TResult Function( ChatKindInfo_Dm value)  dm,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ChatKindInfo_Lobby value)  lobby,required TResult Function( ChatKindInfo_Group value)  group,required TResult Function( ChatKindInfo_Channel value)  channel,required TResult Function( ChatKindInfo_Dm value)  dm,}){
 final _that = this;
 switch (_that) {
 case ChatKindInfo_Lobby():
 return lobby(_that);case ChatKindInfo_Group():
-return group(_that);case ChatKindInfo_Dm():
+return group(_that);case ChatKindInfo_Channel():
+return channel(_that);case ChatKindInfo_Dm():
 return dm(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
@@ -730,12 +732,13 @@ return dm(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ChatKindInfo_Lobby value)?  lobby,TResult? Function( ChatKindInfo_Group value)?  group,TResult? Function( ChatKindInfo_Dm value)?  dm,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ChatKindInfo_Lobby value)?  lobby,TResult? Function( ChatKindInfo_Group value)?  group,TResult? Function( ChatKindInfo_Channel value)?  channel,TResult? Function( ChatKindInfo_Dm value)?  dm,}){
 final _that = this;
 switch (_that) {
 case ChatKindInfo_Lobby() when lobby != null:
 return lobby(_that);case ChatKindInfo_Group() when group != null:
-return group(_that);case ChatKindInfo_Dm() when dm != null:
+return group(_that);case ChatKindInfo_Channel() when channel != null:
+return channel(_that);case ChatKindInfo_Dm() when dm != null:
 return dm(_that);case _:
   return null;
 
@@ -753,11 +756,12 @@ return dm(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  lobby,TResult Function( String? name,  bool closed)?  group,TResult Function( UserRef peer,  bool waiting,  bool closed)?  dm,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  lobby,TResult Function( String? name,  bool closed)?  group,TResult Function( String? name,  bool archived)?  channel,TResult Function( UserRef peer,  bool waiting,  bool closed)?  dm,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case ChatKindInfo_Lobby() when lobby != null:
 return lobby();case ChatKindInfo_Group() when group != null:
-return group(_that.name,_that.closed);case ChatKindInfo_Dm() when dm != null:
+return group(_that.name,_that.closed);case ChatKindInfo_Channel() when channel != null:
+return channel(_that.name,_that.archived);case ChatKindInfo_Dm() when dm != null:
 return dm(_that.peer,_that.waiting,_that.closed);case _:
   return orElse();
 
@@ -776,11 +780,12 @@ return dm(_that.peer,_that.waiting,_that.closed);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  lobby,required TResult Function( String? name,  bool closed)  group,required TResult Function( UserRef peer,  bool waiting,  bool closed)  dm,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  lobby,required TResult Function( String? name,  bool closed)  group,required TResult Function( String? name,  bool archived)  channel,required TResult Function( UserRef peer,  bool waiting,  bool closed)  dm,}) {final _that = this;
 switch (_that) {
 case ChatKindInfo_Lobby():
 return lobby();case ChatKindInfo_Group():
-return group(_that.name,_that.closed);case ChatKindInfo_Dm():
+return group(_that.name,_that.closed);case ChatKindInfo_Channel():
+return channel(_that.name,_that.archived);case ChatKindInfo_Dm():
 return dm(_that.peer,_that.waiting,_that.closed);}
 }
 /// A variant of `when` that fallback to returning `null`
@@ -795,11 +800,12 @@ return dm(_that.peer,_that.waiting,_that.closed);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  lobby,TResult? Function( String? name,  bool closed)?  group,TResult? Function( UserRef peer,  bool waiting,  bool closed)?  dm,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  lobby,TResult? Function( String? name,  bool closed)?  group,TResult? Function( String? name,  bool archived)?  channel,TResult? Function( UserRef peer,  bool waiting,  bool closed)?  dm,}) {final _that = this;
 switch (_that) {
 case ChatKindInfo_Lobby() when lobby != null:
 return lobby();case ChatKindInfo_Group() when group != null:
-return group(_that.name,_that.closed);case ChatKindInfo_Dm() when dm != null:
+return group(_that.name,_that.closed);case ChatKindInfo_Channel() when channel != null:
+return channel(_that.name,_that.archived);case ChatKindInfo_Dm() when dm != null:
 return dm(_that.peer,_that.waiting,_that.closed);case _:
   return null;
 
@@ -904,6 +910,76 @@ class _$ChatKindInfo_GroupCopyWithImpl<$Res>
   return _then(ChatKindInfo_Group(
 name: freezed == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String?,closed: null == closed ? _self.closed : closed // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class ChatKindInfo_Channel extends ChatKindInfo {
+  const ChatKindInfo_Channel({this.name, required this.archived}): super._();
+  
+
+/// Its name without `#`; unset until the admin's directory names it.
+ final  String? name;
+/// The admin archived it: history only.
+ final  bool archived;
+
+/// Create a copy of ChatKindInfo
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ChatKindInfo_ChannelCopyWith<ChatKindInfo_Channel> get copyWith => _$ChatKindInfo_ChannelCopyWithImpl<ChatKindInfo_Channel>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatKindInfo_Channel&&(identical(other.name, name) || other.name == name)&&(identical(other.archived, archived) || other.archived == archived));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,name,archived);
+
+@override
+String toString() {
+  return 'ChatKindInfo.channel(name: $name, archived: $archived)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ChatKindInfo_ChannelCopyWith<$Res> implements $ChatKindInfoCopyWith<$Res> {
+  factory $ChatKindInfo_ChannelCopyWith(ChatKindInfo_Channel value, $Res Function(ChatKindInfo_Channel) _then) = _$ChatKindInfo_ChannelCopyWithImpl;
+@useResult
+$Res call({
+ String? name, bool archived
+});
+
+
+
+
+}
+/// @nodoc
+class _$ChatKindInfo_ChannelCopyWithImpl<$Res>
+    implements $ChatKindInfo_ChannelCopyWith<$Res> {
+  _$ChatKindInfo_ChannelCopyWithImpl(this._self, this._then);
+
+  final ChatKindInfo_Channel _self;
+  final $Res Function(ChatKindInfo_Channel) _then;
+
+/// Create a copy of ChatKindInfo
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? name = freezed,Object? archived = null,}) {
+  return _then(ChatKindInfo_Channel(
+name: freezed == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String?,archived: null == archived ? _self.archived : archived // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
 }

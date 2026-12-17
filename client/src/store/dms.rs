@@ -41,6 +41,13 @@ pub struct DmRow {
     /// A named group's last-known name (message-content: Group settings travel
     /// encrypted).
     pub name: Option<String>,
+    /// Whether this is the channels group (channels: The channels group). It
+    /// is named-like for every MLS flow and never listed as a chat.
+    pub channels_group: bool,
+    /// Set when this row is a channel's view of the channels group
+    /// ([`Store::dm_by_chat`] with a channel's chat id): the channel's id. Then
+    /// `chat`, `name` and `closed_at` are the channel's.
+    pub channel: Option<[u8; 16]>,
 }
 
 fn seq_sql(seq: u64) -> i64 {
@@ -49,7 +56,8 @@ fn seq_sql(seq: u64) -> i64 {
 
 const DM_COLUMNS: &str = "chat_id, group_id, peer, created_at, joined, own_leaf_updated_at, \
                           processed_seq, stalled, closed_at, kind, name, \
-                          group_id IN (SELECT group_id FROM game_group)";
+                          group_id IN (SELECT group_id FROM game_group), \
+                          group_id IN (SELECT group_id FROM channels_group)";
 
 type RawDm = (
     i64,
@@ -63,6 +71,7 @@ type RawDm = (
     Option<i64>,
     String,
     Option<String>,
+    bool,
     bool,
 );
 
@@ -80,11 +89,26 @@ fn raw_dm(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawDm> {
         row.get(9)?,
         row.get(10)?,
         row.get(11)?,
+        row.get(12)?,
     ))
 }
 
 fn dm(
-    (chat, group_id, peer, created_at, joined, leaf, processed, stalled, closed, kind, name, game): RawDm,
+    (
+        chat,
+        group_id,
+        peer,
+        created_at,
+        joined,
+        leaf,
+        processed,
+        stalled,
+        closed,
+        kind,
+        name,
+        game,
+        channels_group,
+    ): RawDm,
 ) -> DmRow {
     DmRow {
         chat,
@@ -102,6 +126,8 @@ fn dm(
         named: kind == "named",
         game,
         name,
+        channels_group,
+        channel: None,
     }
 }
 
@@ -132,8 +158,13 @@ impl Store {
             .pop())
     }
 
-    /// The DM with chat id `chat`.
+    /// The DM with chat id `chat`. A channel's chat id (negative) gives the
+    /// channels group's row seen as that channel (channels design D6), so
+    /// sending, deleting and members work on it unchanged.
     pub fn dm_by_chat(&self, chat: i64) -> Result<Option<DmRow>, StoreError> {
+        if chat < 0 {
+            return self.channel_view(chat);
+        }
         Ok(self.dm_where("WHERE chat_id = ?1", params![chat])?.pop())
     }
 

@@ -4,6 +4,7 @@
 // is gone: it opens the chat list.
 import 'package:flutter/material.dart';
 
+import '../chat/channel_screen.dart';
 import '../chat/chat_model.dart';
 import '../chat/chat_screen.dart';
 import '../chat/dm_screen.dart';
@@ -38,6 +39,9 @@ Future<void> openTappedConversation({
     case ChatKindInfo_Group():
       // ignore: use_build_context_synchronously
       await showGroup(context, core, id, admin: admin);
+    case ChatKindInfo_Channel():
+      // ignore: use_build_context_synchronously
+      await showChannel(context, core, id, admin: admin);
     case ChatKindInfo_Dm(:final peer):
       // ignore: use_build_context_synchronously
       await showDm(context, core, id, peer);
