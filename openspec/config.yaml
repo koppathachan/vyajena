@@ -24,9 +24,9 @@ context: |
     devices only their own leaf update, adding or removing their own user's
     devices, and server-issued Removes of revoked or re-keyed leaves. Liveness
     never shrinks a group: an inactive (undeliverable) device is NOT a server
-    Remove — every client refuses to commit a server Remove whose target leaf's
-    certificate still verifies, except as part of an explicit admin/peer re-add
-    (change `membership-liveness-split`, owner 2026-12-12). In a DM every member device
+    Remove — the server issues Removes only for revoked or re-keyed leaves,
+    any member commits those, and a client refuses only a server Remove of its
+    own still-valid leaf (change `membership-liveness-split`, owner 2026-12-12). In a DM every member device
     commits only its own leaf update, Adds of either user's devices, Removes of
     its own user's devices and server-issued Removes of revoked or re-keyed leaves;
     no admin, never a third user
