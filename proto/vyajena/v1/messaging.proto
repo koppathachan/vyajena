@@ -475,8 +475,9 @@ message PresenceUpdate {
 message HistoryRequest {
   // The group to backfill.
   bytes group_id = 1;
-  // How much history to copy. 0 means full history; any other value is the
-  // maximum number of most-recent messages to copy, clamped by the source to
+  // How much history to copy. 0 means full history, sent in chunks with no
+  // message-count cap (what current devices always ask for); any other value is
+  // the maximum number of most-recent messages to copy, clamped by the source to
   // `protocol::device_history_sync::MAX_RECENT_WINDOW`.
   uint32 recent_limit = 2;
   // Client-generated, 16 bytes

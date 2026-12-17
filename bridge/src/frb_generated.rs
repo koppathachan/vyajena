@@ -7974,6 +7974,7 @@ impl SseDecode for crate::api::types::ChatSummary {
         let mut var_unseenMentions = <u32>::sse_decode(deserializer);
         let mut var_lastMessageAtMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_muted = <bool>::sse_decode(deserializer);
+        let mut var_historyFloor = <bool>::sse_decode(deserializer);
         return crate::api::types::ChatSummary {
             chat_id: var_chatId,
             kind: var_kind,
@@ -7982,6 +7983,7 @@ impl SseDecode for crate::api::types::ChatSummary {
             unseen_mentions: var_unseenMentions,
             last_message_at_ms: var_lastMessageAtMs,
             muted: var_muted,
+            history_floor: var_historyFloor,
         };
     }
 }
@@ -9946,6 +9948,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::ChatSummary {
             self.unseen_mentions.into_into_dart().into_dart(),
             self.last_message_at_ms.into_into_dart().into_dart(),
             self.muted.into_into_dart().into_dart(),
+            self.history_floor.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -11410,6 +11413,7 @@ impl SseEncode for crate::api::types::ChatSummary {
         <u32>::sse_encode(self.unseen_mentions, serializer);
         <Option<i64>>::sse_encode(self.last_message_at_ms, serializer);
         <bool>::sse_encode(self.muted, serializer);
+        <bool>::sse_encode(self.history_floor, serializer);
     }
 }
 

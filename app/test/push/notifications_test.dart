@@ -418,6 +418,7 @@ void main() {
           countsInTotal: true,
           unseenMentions: 0,
           muted: false,
+          historyFloor: false,
         ),
       ]
       ..groupMemberDevices = {100: []};
@@ -446,6 +447,7 @@ void main() {
           countsInTotal: true,
           unseenMentions: 0,
           muted: false,
+          historyFloor: false,
         ),
       ]
       ..groupMemberDevices = {100: []};

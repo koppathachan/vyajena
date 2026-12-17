@@ -31,6 +31,7 @@ ChatSummary dm(
   unseenMentions: 0,
   lastMessageAtMs: at,
   muted: false,
+  historyFloor: false,
 );
 
 ChatSummary group(int id, String name, {int? at}) => ChatSummary(
@@ -41,6 +42,7 @@ ChatSummary group(int id, String name, {int? at}) => ChatSummary(
   unseenMentions: 0,
   lastMessageAtMs: at,
   muted: false,
+  historyFloor: false,
 );
 
 List<String?> titles(WidgetTester tester) =>

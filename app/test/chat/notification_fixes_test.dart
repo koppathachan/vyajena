@@ -210,6 +210,7 @@ void main() {
       countsInTotal: !muted && !closed,
       unseenMentions: 0,
       muted: muted,
+      historyFloor: false,
     );
     final core = FakeCoreService(storedUser: alice)
       ..dmChats = [dm(1, 2), dm(2, 3, closed: true)];

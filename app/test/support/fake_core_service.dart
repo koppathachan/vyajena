@@ -1148,6 +1148,10 @@ class FakeCoreService extends CoreService {
   /// The lobby's `lastMessageAtMs` in [chats] (null: nothing said yet).
   int? lobbyLastMessageAtMs;
 
+  /// Whether the lobby has no history from before this device joined
+  /// (app-ui: A joining device makes missing history clear).
+  bool lobbyHistoryFloor = false;
+
   /// The DMs [chats] lists after the group, as the core lists them.
   List<ChatSummary> dmChats = [];
 
@@ -1170,6 +1174,7 @@ class FakeCoreService extends CoreService {
     unseenMentions: summary.unseenMentions,
     lastMessageAtMs: summary.lastMessageAtMs,
     muted: mutedChats.contains(summary.chatId),
+    historyFloor: summary.historyFloor,
   );
 
   /// Whether a chat is not closed (local-notifications: One unread rule).
@@ -1190,6 +1195,7 @@ class FakeCoreService extends CoreService {
         unseenMentions: (await unseenMentionsIn(0)).length,
         lastMessageAtMs: lobbyLastMessageAtMs,
         muted: mutedChats.contains(0),
+        historyFloor: lobbyHistoryFloor,
       ),
     for (final c in groupChats) _withMuteState(c),
     // channels: Joined channels in the chat list.
@@ -1203,6 +1209,7 @@ class FakeCoreService extends CoreService {
           unseenMentions: 0,
           lastMessageAtMs: c.lastMessageAtMs,
           muted: false,
+          historyFloor: false,
         ),
     // moderation: A blocked user is hidden — a DM with a blocked peer is hidden
     // from the chat list; it reappears on unblock.
@@ -1539,6 +1546,7 @@ class FakeCoreService extends CoreService {
         countsInTotal: true,
         unseenMentions: 0,
         muted: false,
+        historyFloor: false,
       ),
     );
     emit(const CoreEvent.chatsChanged());
@@ -1560,6 +1568,7 @@ class FakeCoreService extends CoreService {
         countsInTotal: true,
         unseenMentions: 0,
         muted: false,
+        historyFloor: false,
       ),
     );
     gameChatIds.add(chatId);
@@ -1604,6 +1613,7 @@ class FakeCoreService extends CoreService {
             countsInTotal: !(c.kind as ChatKindInfo_Group).closed,
             unseenMentions: c.unseenMentions,
             muted: c.muted,
+            historyFloor: c.historyFloor,
           )
         else
           c,
@@ -1643,6 +1653,7 @@ class FakeCoreService extends CoreService {
             countsInTotal: false,
             unseenMentions: c.unseenMentions,
             muted: c.muted,
+            historyFloor: c.historyFloor,
           )
         else
           c,
@@ -1673,6 +1684,7 @@ class FakeCoreService extends CoreService {
         countsInTotal: true,
         unseenMentions: 0,
         muted: false,
+        historyFloor: false,
       ),
     );
     emit(const CoreEvent.chatsChanged());

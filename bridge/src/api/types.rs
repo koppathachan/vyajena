@@ -501,6 +501,9 @@ pub struct ChatSummary {
     /// This conversation is individually muted (notification-prefs: Mute a
     /// conversation); whole-app mute is shown globally via [`Core::app_muted`].
     pub muted: bool,
+    /// This device holds no history from before it joined and no backfill has
+    /// arrived yet (app-ui: A joining device makes missing history clear).
+    pub history_floor: bool,
 }
 
 /// What kind of conversation a notification is about (local-notifications: The

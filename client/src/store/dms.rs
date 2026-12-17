@@ -429,6 +429,47 @@ impl Store {
         Ok(up_to.unwrap_or(0))
     }
 
+    /// device-history-sync: Backfilled history arrives as read as it was on the
+    /// source. The read mark of `chat` as a `server_seq`, which means the same
+    /// on every device: the sequence of the newest server-accepted message at
+    /// or below the local mark, or 0 when the chat was never read.
+    pub fn read_mark_seq(&self, chat: i64) -> Result<u64, StoreError> {
+        let seq: Option<i64> = self.db.with(|conn| {
+            conn.query_row(
+                "SELECT max(server_seq) FROM messages
+                 WHERE chat_id = ?1 AND server_seq IS NOT NULL
+                   AND local_id <= coalesce(
+                       (SELECT read_up_to FROM chat_reads WHERE chat_id = ?1), 0)",
+                params![chat],
+                |row| row.get(0),
+            )
+        })?;
+        Ok(seq.and_then(|s| u64::try_from(s).ok()).unwrap_or(0))
+    }
+
+    /// device-history-sync: Backfilled history arrives as read as it was on the
+    /// source. Advances `chat`'s read mark, never backwards, to the newest
+    /// stored message whose `server_seq` is at or below `seq`. A `seq` of 0
+    /// marks nothing.
+    pub fn mark_chat_read_through_seq(&self, chat: i64, seq: u64) -> Result<(), StoreError> {
+        if seq == 0 {
+            return Ok(());
+        }
+        let seq = i64::try_from(seq).unwrap_or(i64::MAX);
+        let newest: Option<i64> = self.db.with(|conn| {
+            conn.query_row(
+                "SELECT max(local_id) FROM messages
+                 WHERE chat_id = ?1 AND server_seq IS NOT NULL AND server_seq <= ?2",
+                params![chat, seq],
+                |row| row.get(0),
+            )
+        })?;
+        match newest {
+            Some(up_to) => self.mark_chat_read(chat, up_to),
+            None => Ok(()),
+        }
+    }
+
     /// Received messages in `chat` after its read mark that show as new
     /// content (local-notifications: One unread rule): not a game join, move,
     /// resign or timeout, not a delete tombstone, not deleted.

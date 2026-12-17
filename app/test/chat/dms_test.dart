@@ -37,6 +37,7 @@ ChatSummary dmWithBob({
   countsInTotal: !closed,
   unseenMentions: 0,
   muted: false,
+  historyFloor: false,
 );
 
 final composer = find.byKey(const Key('composer'));
