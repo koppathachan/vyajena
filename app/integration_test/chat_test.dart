@@ -73,7 +73,7 @@ void main() {
     await core.open();
 
     // Join: the invite names bob@chat on the temp server before anything is sent.
-    await waitFor(tester, find.text('Join the group'));
+    await waitFor(tester, find.text('Join with your invite'));
     await tester.enterText(find.byKey(const Key('invite')), invite);
     await tap(tester, find.text('Check invite'));
     await waitFor(tester, find.text('bob@chat'));

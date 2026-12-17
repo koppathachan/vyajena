@@ -1328,7 +1328,8 @@ and named-group tombstones SHALL offer no reveal. The app enforces this.
 The app SHALL, on the core's `Removed` event, replace the chat with a notice
 that this device was removed from the group and a single **Set up again**
 action; the action SHALL call the core's `logout()` and return the app to
-onboarding ("Join the group" / "I already have an account: link this device").
+onboarding ("Join with your invite" / "I already have an account: link this
+device").
 The app SHALL NOT wipe local state until the user taps Set up again, so the
 cached history stays readable until then. The client presents this; the removal
 itself is enforced by the server (`device-identity: Device revocation`).
@@ -1859,14 +1860,29 @@ A video message SHALL show as a bubble at the clip's aspect ratio
 (`width`/`height`), first the first-frame ThumbHash blur with a play overlay and the
 duration, then the clip once downloaded. The clip SHALL download on tap (no
 auto-download), and playback SHALL open a full-screen player; one video SHALL play at
-a time. When the core reports the video expired the bubble SHALL show "Video expired"
-and download nothing. A message this device sent SHALL offer resend in its long-press
-menu. The app enforces this.
+a time. The full-screen player SHALL play the clip unmuted (only the in-list
+first-frame preview is muted), and on iOS the app SHALL set the audio session
+category to **playback** and activate it around video playback so the clip's audio
+is heard even when the device's ringer/silent switch is set to silent; on other
+platforms this configuration is a no-op. When the core reports the video expired the
+bubble SHALL show "Video expired" and download nothing. A message this device sent
+SHALL offer resend in its long-press menu. The app enforces this.
 
 #### Scenario: Blur then play
 - **WHEN** Bob receives a video
 - **THEN** the bubble shows the ThumbHash blur at the right aspect ratio with a play
   overlay and the duration; tapping it downloads and plays the clip full-screen
+
+#### Scenario: Video audio is heard through the iOS silent switch
+- **WHEN** Bob, on an iPhone whose ringer switch is set to silent, taps a video that
+  has an audio track
+- **THEN** the app configures the iOS audio session for playback and the full-screen
+  player plays the clip with its sound audible, not muted by the silent switch
+
+#### Scenario: Playback-session configuration is iOS-only
+- **WHEN** the full-screen player opens on Android
+- **THEN** the playback-session configuration is a no-op and the clip plays with its
+  sound as before
 
 #### Scenario: Expired video
 - **WHEN** Bob opens a video whose blob the server has deleted
@@ -2049,4 +2065,23 @@ confirm gate.
 #### Scenario: Non-admin sees no re-invite action
 - **WHEN** a non-admin opens the members screen
 - **THEN** no admin members actions are shown, "Re-invite" among them
+
+### Requirement: Published build is operator-neutral in the UI
+The app's onboarding copy SHALL name no single implied server or group: it SHALL
+refer to "the server you were invited to" rather than assume one owner-run group.
+There SHALL be no pre-invite "choose a server" step (design D2, option A2): the
+invite the user pastes is the only thing that names the server, so onboarding goes
+straight to the invite. The app's store identity (bundle id, display name) is the
+publisher's and is out of scope for this requirement; only server identity is
+runtime-chosen, and it comes from the invite.
+
+#### Scenario: Onboarding text carries no server host
+- **WHEN** the onboarding screen is rendered on a fresh install
+- **THEN** no server host, `server_id`, or group name is baked into its strings,
+  and the only server shown is the one the pasted invite names
+
+#### Scenario: No choose-server step precedes the invite
+- **WHEN** Bob opens the app for the first time
+- **THEN** the app shows the invite step directly, with no screen asking him to
+  type a server address before the invite
 

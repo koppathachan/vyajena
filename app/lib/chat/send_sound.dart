@@ -20,32 +20,81 @@ abstract class SendSound {
   Future<void> dispose();
 }
 
-/// The phone's speaker, over `just_audio`, on the bundled `send.wav`.
-class DeviceSendSound implements SendSound {
-  DeviceSendSound({String asset = 'assets/sounds/send.wav'}) {
-    unawaited(_load(asset));
+/// One voice of a short sound: loads its asset once, then replays it from the
+/// start on demand.
+abstract class SoundVoice {
+  Future<void> load(String asset);
+
+  /// Plays from the start, even if the last play finished or is still going.
+  Future<void> replay();
+
+  Future<void> dispose();
+}
+
+/// A [SoundVoice] over one `just_audio` player.
+class JustAudioVoice implements SoundVoice {
+  final AudioPlayer _player = AudioPlayer();
+
+  @override
+  Future<void> load(String asset) async {
+    await _freshAssets;
+    await _player.setAsset(asset);
   }
 
-  final AudioPlayer _player = AudioPlayer();
-  bool _ready = false;
-
-  Future<void> _load(String asset) async {
-    try {
-      await _freshAssets;
-      await _player.setAsset(asset);
-      _ready = true;
-    } catch (_) {
-      // No blip this run; the send still proceeds.
-    }
+  /// After a play completes `just_audio` still reports `playing`, so a bare
+  /// `play()` is a no-op and a seek alone does not always restart on Android:
+  /// pause first, rewind, then play.
+  @override
+  Future<void> replay() async {
+    await _player.pause();
+    await _player.seek(Duration.zero);
+    unawaited(_player.play());
   }
 
   @override
+  Future<void> dispose() => _player.dispose();
+}
+
+/// The phone's speaker on a bundled sound (`send.wav` by default). Plays
+/// rotate over a few voices, so quick sends in a row each get their own blip
+/// instead of cutting into, or being dropped by, the one still playing.
+class DeviceSendSound implements SendSound {
+  DeviceSendSound({
+    String asset = 'assets/sounds/send.wav',
+    int voices = 3,
+    SoundVoice Function()? voice,
+  }) : _voices = List.generate(voices, (_) => (voice ?? JustAudioVoice.new)()) {
+    loaded = _load(asset);
+  }
+
+  final List<SoundVoice> _voices;
+  final Set<SoundVoice> _ready = {};
+  int _next = 0;
+
+  Future<void> _load(String asset) async {
+    for (final voice in _voices) {
+      try {
+        await voice.load(asset);
+        _ready.add(voice);
+      } catch (_) {
+        // This voice stays silent; the send still proceeds.
+      }
+    }
+  }
+
+  /// Resolves once every voice has tried to load.
+  @visibleForTesting
+  late final Future<void> loaded;
+
+  @override
   void playSend() {
-    if (!_ready) return;
+    if (_voices.isEmpty) return;
+    final voice = _voices[_next];
+    _next = (_next + 1) % _voices.length;
+    if (!_ready.contains(voice)) return;
     unawaited(() async {
       try {
-        await _player.seek(Duration.zero);
-        unawaited(_player.play());
+        await voice.replay();
       } catch (_) {
         // Swallowed: the sound is incidental to the send.
       }
@@ -53,7 +102,11 @@ class DeviceSendSound implements SendSound {
   }
 
   @override
-  Future<void> dispose() => _player.dispose();
+  Future<void> dispose() async {
+    for (final voice in _voices) {
+      await voice.dispose();
+    }
+  }
 }
 
 /// `setAsset` copies an asset into the plugin's cache once and then reuses that

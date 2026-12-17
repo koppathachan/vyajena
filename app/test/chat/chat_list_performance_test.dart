@@ -14,8 +14,10 @@ final _now = DateTime.now().millisecondsSinceEpoch;
 
 /// The chat ids the Chats LIST re-queried (it uses `historyIn(chatId, 1)`),
 /// isolated from the group chat model's larger-limit history reads.
-List<int> _listQueries(FakeCoreService core) =>
-    [for (final c in core.historyInCalls) if (c.limit == 1) c.chatId];
+List<int> _listQueries(FakeCoreService core) => [
+  for (final c in core.historyInCalls)
+    if (c.limit == 1) c.chatId,
+];
 
 ChatMessage _received(int chatId, UserRef sender, String text) => ChatMessage(
   id: 9000 + chatId,
@@ -67,6 +69,26 @@ void main() {
     await settle(tester);
 
     expect(_listQueries(core).sublist(before), isEmpty);
+  });
+
+  // spec: app-shell/chats-list-efficiency
+  testWidgets('a profile change re-queries the cached previews', (
+    tester,
+  ) async {
+    final core = aliceInGroup()
+      ..lobbyLastMessageAtMs = _now - 3600 * 1000
+      ..dmChats = [dm(1, bob, at: _now), dm(2, carol, at: _now - 1000)];
+    await openHome(tester, core);
+    final before = _listQueries(core).length;
+
+    core.emit(const CoreEvent.profileChanged(user: bob, displayName: 'Bobby'));
+    await settle(tester);
+
+    expect(
+      _listQueries(core).sublist(before),
+      containsAll(const [1, 2]),
+      reason: 'a preview may name the renamed user, so none is reused',
+    );
   });
 
   // spec: app-shell/chats-list-efficiency

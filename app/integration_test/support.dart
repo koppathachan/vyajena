@@ -168,7 +168,7 @@ Future<RustCoreService> joinFresh(WidgetTester tester) async {
   final core = RustCoreService();
   await tester.pumpWidget(VyajenaApp(core: core, pictures: const TestPicker()));
   await core.open();
-  await waitFor(tester, find.text('Join the group'));
+  await waitFor(tester, find.text('Join with your invite'));
   await tester.enterText(find.byKey(const Key('invite')), invite);
   await tap(tester, find.text('Check invite'));
   await waitFor(tester, find.text('bob@chat'));
