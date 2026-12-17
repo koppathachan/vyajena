@@ -1,5 +1,7 @@
 # Tasks — white-label-artifact
 
+**Parked (owner, 2026-12-17)** until a second publisher exists.
+
 App build config + one server startup check. No `protocol/`, `proto/`, or core-crypto
 change. Verifiable here: builds + `shellcheck`; store submission is out of scope.
 
@@ -19,7 +21,7 @@ change. Verifiable here: builds + `shellcheck`; store submission is out of scope
 
 ## 4. Server binding check
 - [ ] 4.1 `server/src/push/config.rs`: at startup assert `apns_topic` == the configured
-  bundle id and that creds match that app; warn or refuse per policy.
+  bundle id and that creds match that app; warn, never refuse (spec).
 - [ ] 4.2 Test `// spec: white-label/binding` (mismatch is reported).
 
 ## 5. Compatibility guard + docs

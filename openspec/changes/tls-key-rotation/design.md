@@ -272,10 +272,12 @@ stores the new pin and sequence for the link in its database. Each side reports
 in `LinkHello` the authority it holds for the other, so the readiness gate can
 count links as it counts devices. Rejected: peer operators editing their pin by
 hand (the link stays down until they do), and refusing rotation while any link
-exists. Federation is dormant and built after this change, so the requirement
-lives in `server-federation` ("A link follows the peer's TLS key rotation");
-this change keeps the statement check in `protocol/` free of anything
-client-only so the server can reuse it.
+exists. The requirement ("A link follows the peer's TLS key rotation") and its
+tasks (section 7) moved here from `server-federation` on 2026-12-17 (owner):
+federation is parked, but its link code is on main, and keeping the requirement
+there tied that change's archive to this one. Section 7 can ship with this change
+or right after it; the statement check in `protocol/` stays free of anything
+client-only so the server reuses it.
 
 ## Risks / Trade-offs
 

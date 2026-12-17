@@ -6,8 +6,7 @@
 - [ ] 1.2 `protocol::wire_transport`: the statement (encoding, signing label,
       verify, chain walk), the certificate extension ids, limits. Keep the
       check free of client-only types so the server reuses it when a
-      federation link follows a peer's rotation (design D9; built in
-      `server-federation`).
+      federation link follows a peer's rotation (design D9; section 7).
 - [ ] 1.3 Tests in `protocol/tests/` (`// spec: wire-transport/tls-key-rotation`,
       `// spec: wire-transport/rotation-authority`): valid statement, wrong
       server id, wrong signer, sequence not higher, key hash mismatch, a chain
@@ -86,3 +85,20 @@
       ready.
 - [ ] 6.2 When `rotate-tls status` is clean and the owner chooses: rotate;
       every device reconnects without re-joining and keeps its history.
+
+## 7. Federation links follow a peer's rotation (moved from `server-federation`)
+
+The link code is on main (#148, #151) but dormant: federation is parked until a
+second real server exists. Build this with the rest of the change, or right after.
+
+- [ ] 7.1 Proto: `LinkHello.rotation_authority_sha256` (the authority this side
+      holds for the peer); `buf lint`, `buf breaking`, `cargo run -p pbgen`.
+- [ ] 7.2 Config: optional `peer_rotation_authority` on `[[federation_link]]`.
+- [ ] 7.3 Migration: per-link followed pin and sequence; dial and accept sides
+      verify a rotated peer key with the `protocol::wire_transport` statement
+      check and store it.
+- [ ] 7.4 Readiness gate: count a link whose peer has not reported this server's
+      authority as not ready; the override can name a peer `server_id`.
+- [ ] 7.5 Tests `// spec: server-federation/a-link-follows-the-peers-tls-key-rotation`:
+      follow with no operator action, old key replayed, link without authority,
+      gate.

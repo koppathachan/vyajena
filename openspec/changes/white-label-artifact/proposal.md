@@ -1,5 +1,8 @@
 ## Why
 
+**Parked (owner, 2026-12-17)** until a second operator wants to publish their own app.
+Nothing here is built; the bundle id, branding and safety contact are still hard-coded.
+
 To let operators **truly self-host** — their own server, relay, *and* their own
 published app — the one thing that must stay fixed for two builds to interoperate is the
 **protocol**. The build already externalizes push creds; the remaining per-publisher
@@ -46,5 +49,5 @@ existing requirement re-stated.)
   branding file, `app/assets/`, `app/lib/app/moderation.dart` (safety contact).
 - `server/src/push/config.rs` (binding check). No `protocol/`, `proto/`, or core-crypto
   change.
-- Explore basis: `openspec/changes/multi-tenant-server/exploration.md` §14 (OQ-G3) and
+- Explore basis: `docs/multi-tenant-exploration.md` §14 (OQ-G3) and
   the push designs D6/D8.

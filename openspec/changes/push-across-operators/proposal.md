@@ -1,5 +1,8 @@
 ## Why
 
+**Parked (owner, 2026-12-17)** with `server-federation`, until a second real server
+exists and a second operator publishes their own app. Nothing here is built.
+
 Push credentials (APNs `.p8`, FCM service account) belong to the **published app**, not
 a server — only the server holding the creds for the app a user installed can wake that
 user. In a federation of servers that don't all publish their own app, remote users
@@ -48,4 +51,4 @@ is touched in implementation only.)
   `runtime/config.rs` (tiers, trusted peers, tokens).
 - Depends on `server-federation` (reuses the link + peer identity). T3 billing is out of
   scope here beyond the token mechanism.
-- Explore basis: `openspec/changes/multi-tenant-server/exploration.md` §13.
+- Explore basis: `docs/multi-tenant-exploration.md` §13.

@@ -51,7 +51,11 @@ and `support@purplechaamba.com` (`moderation.dart`). Realizes exploration OQ-G3.
 3. Add the server binding check.
 4. Document how an operator supplies a profile + their own push creds.
 
+## Parked (2026-12-17)
+
+Parked by the owner until a second publisher exists. No dependency on another change.
+
 ## Open Questions
 
-- Whether the binding check is a hard refuse or a warning by default (lean: warn, since
-  a dev build may intentionally run without push).
+None open. Resolved: the binding check warns and does not refuse, since a dev build may
+run without push (the spec says so).

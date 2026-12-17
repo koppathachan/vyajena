@@ -35,7 +35,8 @@ The MVP is old-school messaging, text and one picture at a time, in a system lob
 
 **Out**
 
-- User-created groups, roles or co-admins in a group; blocking, muting one chat, leaving a DM
+- User-created groups; blocking, muting one chat, leaving a DM
+- Co-admins and server-admins (change `co-admins`, owner 2026-12-17: ready to build after `tls-key-rotation`; today each server instance has one admin)
 - Read receipts, typing indicators, "last seen" / "online N min ago" timestamps; presence derived from connection or activity
 - Video calls (change `audio-calls`); albums, multiple clips per message, GIFs and animated images; stickers, cutouts and picture editing (the next media changes)
 - Server-side message history
@@ -545,8 +546,12 @@ Nothing here is built in the MVP, but the protocol leaves room for each.
 - A second blob backend (an object-storage bucket) behind the same trait
 - P2P under conditions (media, voice, video) via iroh, server or relay as iroh-relay
 - Encrypted per-user history store on the server, which also gives new devices history
-- Federation between servers using `user@<server>` ids — now shipped
-  (`server-federation` #148, used by the game referee's 2b transport above)
+- Federation between servers using `user@<server>` ids — substrate built and hardened
+  (`server-federation` #148, #151, used by the game referee's 2b transport above);
+  parked until a second real server exists (owner, 2026-12-17), with
+  `push-across-operators`. Several server instances on one host are built
+  (`server-instances` #149, live from server 0.10.0); the exploration behind both is
+  `docs/multi-tenant-exploration.md`
 - gRPC over HTTP/3 (tonic-h3) once it matures
 
 ## Open decisions
