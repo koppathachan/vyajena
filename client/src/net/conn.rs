@@ -203,6 +203,12 @@ impl Session {
         self.expires_at
     }
 
+    /// When the token should be renewed (client clock):
+    /// [`TOKEN_RENEW_BEFORE`] before it expires.
+    pub fn renew_at(&self) -> SystemTime {
+        self.renew_at
+    }
+
     /// Whether the token should be renewed at `now` (client clock):
     /// [`TOKEN_RENEW_BEFORE`] before it expires.
     pub fn needs_renewal(&self, now: SystemTime) -> bool {

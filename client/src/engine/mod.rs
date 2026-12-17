@@ -36,6 +36,8 @@ mod guard;
 mod history;
 mod jobs;
 mod outbox;
+mod run;
+pub mod step;
 mod uploads;
 
 use std::collections::{BTreeMap, VecDeque};
@@ -50,10 +52,7 @@ use openmls::prelude::{
 use openmls_traits::OpenMlsProvider as _;
 use parking_lot::Mutex;
 use prost::Message as _;
-use protocol::wire_transport::{
-    HEARTBEAT_INTERVAL, STREAM_IDLE_TIMEOUT, SUPPORTED_PROTOCOL_VERSIONS,
-    negotiate_protocol_version,
-};
+use protocol::wire_transport::{SUPPORTED_PROTOCOL_VERSIONS, negotiate_protocol_version};
 use tokio::sync::{mpsc, oneshot};
 use tokio_stream::wrappers::ReceiverStream;
 
@@ -76,31 +75,15 @@ use crate::store::{AccountRow, OutgoingCommitRow, PinOutcome, Store, StoreError}
 pub(crate) use guard::EngineGuard;
 pub(crate) use jobs::Job;
 
+use step::{EnvelopeKind, Input, OwnCommit, Sequenced};
+
 /// How often the engine looks at its timers. Deadlines are read from the
 /// injectable clock (design D7), so tests move time without waiting.
 pub(crate) const TICK: Duration = Duration::from_millis(100);
 
-/// How long a queued image waits before its upload is tried again after a
-/// failure that may pass (media-blobs: Blob crypto and send order).
-pub(crate) const UPLOAD_RETRY_DELAY: Duration = Duration::from_secs(3);
-
 /// Jobs run only once the stream has been quiet this long, so a burst of
 /// catch-up is processed first.
 pub(crate) const JOB_QUIET: Duration = Duration::from_millis(100);
-
-/// How often a device retries adding a device it linked that has not
-/// uploaded KeyPackages yet.
-pub(crate) const PENDING_LINK_POLL: Duration = Duration::from_secs(1);
-
-/// group-membership: Orphaned device self-recovery. How long a device behind
-/// the epoch the server named in `STALE_EPOCH` stays idle, with no frame
-/// received, before the group counts as wedged (change `fix-device-send-wedge`).
-pub(crate) const WEDGE_GRACE: Duration = Duration::from_secs(5);
-
-/// client-runtime: No commit is skipped. How many times the core tries to apply
-/// the same envelope (or merge its own accepted commit) before it stalls the
-/// group and recovers it with a re-add.
-pub(crate) const MAX_COMMIT_APPLY_FAILURES: u32 = 3;
 
 /// The longest a TCP + TLS + HTTP/2 connect may take.
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -115,7 +98,7 @@ pub(crate) enum Command {
     /// The upload of a queued image's blob ended.
     Uploaded {
         id: MessageId,
-        outcome: uploads::Outcome,
+        outcome: step::UploadEnd,
     },
     /// The network is back: skip the current backoff wait if disconnected
     /// (client-runtime: Connection lifecycle, `reconnect_now`).
@@ -180,29 +163,32 @@ pub(crate) struct Shared {
 /// A reply to a job.
 pub(crate) type Reply = oneshot::Sender<Result<(), ClientError>>;
 
-/// One open `Connect` stream on an authenticated connection.
+/// One open `Connect` stream on an authenticated connection (its timers are
+/// in the step's [`step::LinkClock`]).
 struct Link {
     session: Session,
     tx: mpsc::Sender<pb::ClientFrame>,
     rx: tonic::Streaming<pb::ServerFrame>,
-    last_sent: Instant,
-    last_received: Instant,
 }
 
-/// The own commit in flight.
-struct InFlight {
-    row: OutgoingCommitRow,
-    job: Job,
-    /// The group the commit is for (change `dms`).
-    group_id: Vec<u8>,
-    /// Whether it went out on the current link.
-    sent: bool,
-    /// `Accepted` arrived with this `server_seq`; merged once the held
-    /// envelopes below it are read.
-    accepted: Option<u64>,
-    /// How many times merging it after `Accepted` failed (client-runtime: No
-    /// commit is skipped).
-    merge_failures: u32,
+impl Sequenced for pb::Envelope {
+    fn group_id(&self) -> &[u8] {
+        &self.group_id
+    }
+
+    fn server_seq(&self) -> u64 {
+        self.server_seq
+    }
+
+    fn kind(&self) -> EnvelopeKind {
+        match Kind::try_from(self.kind).unwrap_or(Kind::Unspecified) {
+            Kind::Commit => EnvelopeKind::Commit,
+            Kind::Proposal => EnvelopeKind::Proposal,
+            Kind::Application => EnvelopeKind::Application,
+            Kind::Welcome => EnvelopeKind::Welcome,
+            Kind::Unspecified => EnvelopeKind::Other,
+        }
+    }
 }
 
 /// Why the engine loop stopped processing a frame or job.
@@ -245,8 +231,8 @@ pub(crate) struct Engine {
     commands: mpsc::Receiver<Command>,
     /// Lets a task the engine started (an image upload) report back.
     command_tx: mpsc::Sender<Command>,
-    /// The blob uploads of queued image messages, by message.
-    uploads: BTreeMap<MessageId, uploads::Upload>,
+    /// The engine's bookkeeping and decisions (test-pyramid D4).
+    step: step::State<Job, pb::Envelope>,
     /// Every group this device has MLS state for, by group id: the lobby,
     /// the DMs, named groups and channels (change `dms`).
     groups: BTreeMap<Vec<u8>, MlsGroup>,
@@ -267,41 +253,6 @@ pub(crate) struct Engine {
     /// starts again.
     halted: bool,
     jobs: VecDeque<Job>,
-    inflight: Option<InFlight>,
-    /// Incoming envelopes held while an own commit waits for its result.
-    deferred: VecDeque<pb::Envelope>,
-    /// The held envelopes are being processed (so one taken from the front
-    /// is not held again behind the rest).
-    draining: bool,
-    /// Own application messages sent on the current link and waiting for
-    /// their result, by msg_id.
-    apps_in_flight: BTreeMap<[u8; 16], MessageId>,
-    /// The epoch the server said each group is at (from `STALE_EPOCH`).
-    server_epochs: BTreeMap<Vec<u8>, u64>,
-    quiet_since: Instant,
-    last_rotation_check: Option<SystemTime>,
-    rotation_at: Option<SystemTime>,
-    last_link_poll: Instant,
-    /// Groups the core has already surfaced as out of sync (so it emits the
-    /// event once, not every tick). Cleared on re-add.
-    out_of_sync: std::collections::BTreeSet<Vec<u8>>,
-    /// Own messages already reported out of sync, so a held message is marked
-    /// once (and a message typed after the banner shows is marked too), without
-    /// re-emitting every tick. Cleared on re-add.
-    out_of_sync_msgs: std::collections::BTreeSet<MessageId>,
-    /// Groups the core has already self-requested re-add for on this link while
-    /// wedged, so it asks once per connect, not every tick. Cleared on a new
-    /// link, so a restart re-asks (group-membership: Orphaned device
-    /// self-recovery, "Restart does not dead-end a stale group").
-    wedged_readd_asked: std::collections::BTreeSet<Vec<u8>>,
-    /// Groups this device cannot follow until it is re-added, with why
-    /// (group-membership: Orphaned device self-recovery, every group kind): an
-    /// application message at another epoch, an encrypt failure, or behind the
-    /// server's epoch while idle. Cleared when it joins the group again.
-    wedged: BTreeMap<Vec<u8>, String>,
-    /// Failed attempts to process an envelope, by group and `server_seq`
-    /// (client-runtime: No commit is skipped).
-    apply_failures: BTreeMap<(Vec<u8>, u64), u32>,
     /// device-history-sync: history requests this device has sent and is still
     /// awaiting an answer to, keyed by `request_id`. Holds the per-request
     /// ephemeral HPKE private key (in memory only, never persisted — forward
@@ -310,11 +261,6 @@ pub(crate) struct Engine {
     /// answer is complete.
     history_requests:
         BTreeMap<[u8; protocol::device_history_sync::REQUEST_ID_LEN], history::PendingHistory>,
-    /// group-membership: Manual re-add by explicit action. Re-add prompts this
-    /// device raised to its user and is waiting for an explicit confirmation of,
-    /// keyed by (group id, device) with the device's user. A `ConfirmReadd` is
-    /// honoured only for a pending one, so the app cannot drive an arbitrary add.
-    readd_prompts: BTreeMap<(Vec<u8>, DeviceId), UserId>,
 }
 
 fn random_msg_id() -> Result<[u8; 16], MlsError> {
@@ -411,7 +357,7 @@ impl Engine {
             server,
             commands,
             command_tx,
-            uploads: BTreeMap::new(),
+            step: step::State::new(Instant::now()),
             groups,
             main,
             link: None,
@@ -421,58 +367,38 @@ impl Engine {
             next_attempt: Instant::now(),
             halted: false,
             jobs: VecDeque::new(),
-            inflight: None,
-            deferred: VecDeque::new(),
-            draining: false,
-            apps_in_flight: BTreeMap::new(),
-            server_epochs: BTreeMap::new(),
-            quiet_since: Instant::now(),
-            last_rotation_check: None,
-            rotation_at: None,
-            last_link_poll: Instant::now(),
-            out_of_sync: std::collections::BTreeSet::new(),
-            out_of_sync_msgs: std::collections::BTreeSet::new(),
-            wedged_readd_asked: std::collections::BTreeSet::new(),
-            wedged: BTreeMap::new(),
-            apply_failures: BTreeMap::new(),
             history_requests: BTreeMap::new(),
-            readd_prompts: BTreeMap::new(),
         };
         if let Some(row) = engine.shared.store.outgoing_commit()? {
             let group_id = pb::Envelope::decode(row.envelope.as_slice())
                 .map(|e| e.group_id)
                 .unwrap_or_default();
-            let pending = engine
+            let staged = engine
                 .group_ref(&group_id)
                 .is_some_and(|g| g.pending_commit().is_some());
-            if pending {
-                match Job::recovered(&row.purpose, engine.main.as_deref()) {
-                    Some(job) => {
-                        tracing::info!(
-                            job = job.label(),
-                            "resending the own commit left in flight"
-                        );
-                        engine.inflight = Some(InFlight {
-                            row,
-                            job,
-                            group_id,
-                            sent: false,
-                            accepted: None,
-                            merge_failures: 0,
-                        });
-                    }
-                    // An unrecognised record must never be reinterpreted as a
-                    // different commit (the old codec resumed it as a rotation).
-                    // Drop the staged commit and the row instead.
-                    None => {
-                        tracing::warn!(
-                            "the own commit left in flight has an unreadable record; clearing it"
-                        );
-                        engine.clear_pending_in(&group_id)?;
-                    }
+            let stored = step::StoredCommit {
+                purpose: &row.purpose,
+                staged,
+            };
+            match step::resume(stored, engine.main.as_deref()) {
+                step::Resume::Resume(spec) => {
+                    let job = Job::from(spec);
+                    tracing::info!(job = job.label(), "resending the own commit left in flight");
+                    engine.step.own_commit = Some(OwnCommit::new(
+                        row.msg_id,
+                        row.envelope,
+                        row.purpose,
+                        group_id,
+                        job,
+                    ));
                 }
-            } else {
-                engine.shared.store.clear_outgoing_commit()?;
+                step::Resume::ClearStaged => {
+                    tracing::warn!(
+                        "the own commit left in flight has an unreadable record; clearing it"
+                    );
+                    engine.clear_pending_in(&group_id)?;
+                }
+                step::Resume::ClearRow => engine.shared.store.clear_outgoing_commit()?,
             }
         }
         // direct-messages: Old apps never join a DM. A version 2 core uploads
@@ -660,7 +586,7 @@ impl Engine {
                 self.connect().await;
             }
             let can_run_job = self.can_run_job();
-            let job_at = tokio::time::Instant::from_std(self.quiet_since + JOB_QUIET);
+            let job_at = tokio::time::Instant::from_std(self.step.quiet_since + JOB_QUIET);
             let reconnect_at = tokio::time::Instant::from_std(self.next_attempt);
             let waiting_to_connect = self.link.is_none() && !self.halted;
             tokio::select! {
@@ -672,10 +598,7 @@ impl Engine {
                     }
                 } => match frame {
                     Ok(Some(frame)) => {
-                        if let Some(link) = self.link.as_mut() {
-                            link.last_received = Instant::now();
-                        }
-                        self.quiet_since = Instant::now();
+                        self.step.received(Instant::now());
                         if let Err(error) = self.on_frame(frame).await {
                             self.on_error(error);
                         }
@@ -706,12 +629,14 @@ impl Engine {
                     }
                     Some(Command::ReconnectNow) => self.reconnect_now(),
                     Some(Command::Resync) => {
-                        if let Err(error) = self.resync() {
+                        if let Err(error) = self.resync().await {
                             self.on_error(error);
                         }
                     }
                     Some(Command::ConfirmReadd { group_id, device }) => {
-                        self.confirm_readd(&group_id, &device);
+                        if let Err(error) = self.confirm_readd(group_id, device).await {
+                            self.on_error(error);
+                        }
                     }
                     Some(Command::SetPresence(status)) => {
                         if let Err(error) = self.on_set_presence(status).await {
@@ -736,6 +661,7 @@ impl Engine {
         if self.link.take().is_some() {
             self.touch_connect();
         }
+        self.step.step(Input::LinkLost);
         *self.shared.session.lock() = None;
         self.emit(Event::Connection(ConnectionState::Disconnected));
     }
@@ -769,15 +695,17 @@ impl Engine {
                 // Keep the token to resume the next reconnect with (wire-transport:
                 // Session resume).
                 self.resume = Some(link.session.to_resume());
+                let renew_at = link.session.renew_at();
                 self.link = Some(link);
-                self.quiet_since = Instant::now();
-                self.last_rotation_check = None;
+                let resend = self.step.step(Input::LinkUp {
+                    now: Instant::now(),
+                    renew_at,
+                });
                 tracing::info!("connected");
                 self.touch_connect();
                 self.emit(Event::Connection(ConnectionState::Connected));
                 self.save_resume().await;
-                self.retry_uploads_now();
-                if let Err(error) = self.resend_inflight().await {
+                if let Err(error) = self.run_effects(resend).await {
                     self.on_error(error);
                 }
                 if let Err(error) = self.flush_outbox().await {
@@ -827,11 +755,7 @@ impl Engine {
         *self.shared.session.lock() = None;
         self.resume = None;
         self.forget_saved_resume();
-        self.deferred.clear();
-        self.apps_in_flight.clear();
-        if let Some(inflight) = self.inflight.as_mut() {
-            inflight.sent = false;
-        }
+        self.step.step(Input::Revoked);
         self.emit(Event::Removed);
         self.emit(Event::Connection(ConnectionState::Disconnected));
     }
@@ -973,13 +897,7 @@ impl Engine {
             .connect(request)
             .await?
             .into_inner();
-        Ok(Link {
-            session,
-            tx,
-            rx,
-            last_sent: Instant::now(),
-            last_received: Instant::now(),
-        })
+        Ok(Link { session, tx, rx })
     }
 
     /// activity-pet: the device's idle age counts from its last connect, the
@@ -998,18 +916,7 @@ impl Engine {
         self.touch_connect();
         tracing::info!(why, "disconnected; reconnecting");
         *self.shared.session.lock() = None;
-        // Held envelopes were not acked (acks are cumulative and stop before
-        // the first held one), so the server delivers them again; own messages
-        // in flight are sent again with the same bytes.
-        self.deferred.clear();
-        self.apps_in_flight.clear();
-        // Each new link re-detects the wedge and re-asks, so a restart does not
-        // dead-end a stale group (group-membership: Orphaned device
-        // self-recovery).
-        self.wedged_readd_asked.clear();
-        if let Some(inflight) = self.inflight.as_mut() {
-            inflight.sent = false;
-        }
+        self.step.step(Input::LinkLost);
         self.next_attempt = Instant::now() + self.backoff.next_delay();
         self.emit(Event::Connection(ConnectionState::Connecting));
     }
@@ -1020,7 +927,7 @@ impl Engine {
             .send(pb::ClientFrame { frame: Some(frame) })
             .await
             .map_err(|_| EngineError::LinkLost)?;
-        link.last_sent = Instant::now();
+        self.step.sent(Instant::now());
         Ok(())
     }
 
@@ -1071,313 +978,198 @@ impl Engine {
         Ok(())
     }
 
-    /// Heartbeats, liveness, token renewal and the timed checks.
+    /// Heartbeats, liveness, token renewal and the timed checks: the step
+    /// decides, this runs its effects.
     async fn on_tick(&mut self) -> Result<(), EngineError> {
-        // Held envelopes left by a step that failed.
-        if !self.deferred.is_empty() && self.inflight.as_ref().is_none_or(|f| f.accepted.is_some())
-        {
-            self.process_deferred().await?;
-        }
-        // A queued image whose upload waited to retry.
-        if self.link.is_some() && self.upload_due() {
-            self.flush_outbox().await?;
-        }
-        let Some(link) = self.link.as_ref() else {
-            return Ok(());
-        };
-        // wire-transport: Heartbeats.
-        if link.last_sent.elapsed() >= HEARTBEAT_INTERVAL {
-            self.send(Out::Heartbeat(pb::Heartbeat {})).await?;
-        }
-        let Some(link) = self.link.as_ref() else {
-            return Ok(());
-        };
-        if link.last_received.elapsed() > STREAM_IDLE_TIMEOUT {
-            self.drop_link("the server went quiet");
-            return Ok(());
-        }
-        // Renew the session token before it expires, on the same connection.
-        if link.session.needs_renewal(self.now()) {
-            let conn = link.session.conn().clone();
-            match conn
-                .authenticate(&self.keys, self.device_ref(), self.now())
-                .await
-            {
-                Ok(session) => {
-                    *self.shared.session.lock() = Some(session.clone());
-                    // Resume the next reconnect with the renewed token.
-                    self.resume = Some(session.to_resume());
-                    self.save_resume().await;
-                    if let Some(link) = self.link.as_mut() {
-                        link.session = session;
-                    }
-                    tracing::debug!("renewed the session token");
-                }
-                Err(NetError::Rpc(status)) if status.code() == tonic::Code::PermissionDenied => {
-                    self.removed();
-                    return Ok(());
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "token renewal failed");
-                    self.drop_link("token renewal failed");
-                    return Ok(());
-                }
-            }
-        }
-        // device-history-sync: retry any unanswered backfill request (bounded).
-        self.retry_history_requests().await?;
-        self.timed_checks()?;
-        self.flush_outbox().await
-    }
-
-    /// Own-leaf rotation, last-resort refresh (decision #4, design D6) and
-    /// linked devices waiting to be added.
-    fn timed_checks(&mut self) -> Result<(), EngineError> {
-        let now = self.now();
-        let due_check = self.last_rotation_check.is_none_or(|last| {
-            now.duration_since(last).unwrap_or_default()
-                >= protocol::group_membership::ROTATION_CHECK_INTERVAL
+        let effects = self.step.step(Input::Tick {
+            now: Instant::now(),
         });
-        if due_check && self.idle() {
-            self.last_rotation_check = Some(now);
-            if let Some(row) = self.store().group()?
-                && row.stalled.is_none()
-                && self.rotation_at.is_none()
-                && crate::keys::rotation_due(row.own_leaf_updated_at, now)
-            {
-                let at = now + crate::keys::rotation_jitter();
-                tracing::info!("own leaf is due for rotation");
-                self.rotation_at = Some(at);
-            }
-            if crate::keys::last_resort_due(self.store().last_resort_uploaded_at()?, now) {
-                self.push_job(Job::UploadKeyPackages { remaining: None });
-            }
-            if self.account.is_admin
-                && self.main_group().is_some_and(|g| {
-                    crate::membership::has_pending_server_removes(
-                        g,
-                        mls_group::pi_sender_index(g.extensions(), &self.server),
-                    )
-                })
-                && let Some(group_id) = self.main_id()
-            {
-                self.push_job(Job::CommitServerRemoves { group_id });
-            }
-            // change `dms`: the same upkeep in each DM. Any member commits a
-            // DM's pending server Removes; no admin is in a DM.
-            for dm in self.store().dms()? {
-                if !dm.joined || dm.closed_at.is_some() || dm.state.stalled.is_some() {
-                    continue;
-                }
-                if crate::keys::rotation_due(dm.state.own_leaf_updated_at, now) {
-                    self.push_job(Job::Rotate {
-                        group_id: dm.group_id.clone(),
-                    });
-                }
-                if self.side_group(&dm.group_id).is_some_and(|g| {
-                    crate::membership::has_pending_server_removes(
-                        g,
-                        mls_group::pi_sender_index(g.extensions(), &self.server),
-                    )
-                }) {
-                    self.push_job(Job::CommitServerRemoves {
-                        group_id: dm.group_id,
-                    });
-                }
-            }
-        }
-        if let Some(at) = self.rotation_at
-            && now >= at
+        self.run_effects(effects).await
+    }
+
+    /// Renews the session token on the open link. `false` when the link is
+    /// gone or the renewal failed (the rest of the tick is skipped).
+    async fn renew_token(&mut self) -> bool {
+        let Some(link) = self.link.as_ref() else {
+            return false;
+        };
+        let conn = link.session.conn().clone();
+        match conn
+            .authenticate(&self.keys, self.device_ref(), self.now())
+            .await
         {
-            self.rotation_at = None;
-            if let Some(group_id) = self.main_id() {
-                self.push_job(Job::Rotate { group_id });
+            Ok(session) => {
+                *self.shared.session.lock() = Some(session.clone());
+                // Resume the next reconnect with the renewed token.
+                self.resume = Some(session.to_resume());
+                self.save_resume().await;
+                let renew_at = session.renew_at();
+                if let Some(link) = self.link.as_mut() {
+                    link.session = session;
+                }
+                self.step.step(Input::Renewed { renew_at });
+                tracing::debug!("renewed the session token");
+                true
+            }
+            Err(NetError::Rpc(status)) if status.code() == tonic::Code::PermissionDenied => {
+                self.removed();
+                false
+            }
+            Err(error) => {
+                tracing::warn!(%error, "token renewal failed");
+                self.drop_link("token renewal failed");
+                false
             }
         }
-        if self.last_link_poll.elapsed() >= PENDING_LINK_POLL {
-            self.last_link_poll = Instant::now();
-            for device in self.store().pending_links()? {
-                self.push_job(Job::AddLinked { device });
-            }
-        }
-        self.check_wedged()?;
-        Ok(())
     }
 
-    /// group-membership: Orphaned device self-recovery, in every group kind
-    /// (change `fix-device-send-wedge`). Once caught up (idle: link up, no own
-    /// commit in flight, nothing held), each group this device cannot follow is
-    /// surfaced and recovered: its chat and the own messages held in it are
-    /// reported out of sync once, and the core asks to be re-added to that group
-    /// once per connection (bounded by the server's daily limit), even though it
-    /// still holds the group's state. Its other chats and jobs go on.
-    fn check_wedged(&mut self) -> Result<(), EngineError> {
-        if !self.idle() {
-            return Ok(());
-        }
-        // Behind the epoch the server named, and nothing has arrived for a
-        // while: the commit that would move it on is not coming.
-        if self.quiet_since.elapsed() >= WEDGE_GRACE {
-            let behind: Vec<(Vec<u8>, u64, u64)> = self
-                .server_epochs
-                .iter()
-                .filter(|(group_id, _)| !self.wedged.contains_key(*group_id))
-                .filter_map(|(group_id, hint)| {
-                    let epoch = self.group_ref(group_id)?.epoch().as_u64();
-                    (epoch < *hint).then(|| (group_id.clone(), epoch, *hint))
-                })
-                .collect();
-            for (group_id, epoch, hint) in behind {
-                self.mark_wedged(
-                    &group_id,
-                    format!("behind the group: at epoch {epoch}, the server is at {hint}"),
-                );
-            }
-        }
-        for (group_id, reason) in self.wedged_groups()? {
-            self.surface_wedged(&group_id, &reason)?;
-        }
-        Ok(())
+    /// Own-leaf rotation, last-resort refresh (decision #4, design D6), linked
+    /// devices waiting to be added and wedged groups: reads what the step
+    /// needs and runs what it decides.
+    async fn timed_checks(&mut self) -> Result<(), EngineError> {
+        let wall = self.now();
+        let upkeep = if self.step.upkeep_due(wall) {
+            Some(self.upkeep()?)
+        } else {
+            None
+        };
+        let local_epochs = self
+            .step
+            .server_epochs
+            .keys()
+            .filter_map(|group_id| {
+                let epoch = self.group_ref(group_id)?.epoch().as_u64();
+                Some((group_id.clone(), epoch))
+            })
+            .collect();
+        let stalled = if self.step.idle() {
+            self.stored_stalled()?
+        } else {
+            Vec::new()
+        };
+        let effects = self.step.step(Input::Timers(step::Timers {
+            now: Instant::now(),
+            wall,
+            main_id: self.main_id(),
+            upkeep,
+            local_epochs,
+            stalled,
+        }));
+        self.run_effects(effects).await
     }
 
-    /// Every group this device holds but cannot follow, with why: the sticky
-    /// wedges and groups stalled on a refused or unappliable commit. Inactivity
-    /// no longer wedges a group (Liveness never shrinks a group): an
-    /// undeliverable device keeps its leaf and follows the group once it is
-    /// back.
-    fn wedged_groups(&self) -> Result<Vec<(Vec<u8>, String)>, EngineError> {
-        let mut groups: BTreeMap<Vec<u8>, String> = self.wedged.clone();
+    /// The facts of the rotation and last-resort checks.
+    fn upkeep(&self) -> Result<step::Upkeep, EngineError> {
+        let lobby = self.store().group()?.map(|row| step::LobbyUpkeep {
+            stalled: row.stalled.is_some(),
+            own_leaf_updated_at: row.own_leaf_updated_at,
+        });
+        let last_resort_uploaded_at = self.store().last_resort_uploaded_at()?;
+        let is_admin = self.account.is_admin;
+        let lobby_has_server_removes = is_admin
+            && self.main_group().is_some_and(|g| {
+                crate::membership::has_pending_server_removes(
+                    g,
+                    mls_group::pi_sender_index(g.extensions(), &self.server),
+                )
+            });
+        let mut dms = Vec::new();
+        for dm in self.store().dms()? {
+            if !dm.joined || dm.closed_at.is_some() || dm.state.stalled.is_some() {
+                continue;
+            }
+            let has_server_removes = self.side_group(&dm.group_id).is_some_and(|g| {
+                crate::membership::has_pending_server_removes(
+                    g,
+                    mls_group::pi_sender_index(g.extensions(), &self.server),
+                )
+            });
+            dms.push(step::DmUpkeep {
+                group_id: dm.group_id,
+                own_leaf_updated_at: dm.state.own_leaf_updated_at,
+                has_server_removes,
+            });
+        }
+        Ok(step::Upkeep {
+            jitter: crate::keys::rotation_jitter(),
+            lobby,
+            last_resort_uploaded_at,
+            is_admin,
+            lobby_has_server_removes,
+            dms,
+        })
+    }
+
+    /// The stored groups this device stopped following, with why: the lobby
+    /// and the joined, open DMs and named groups.
+    fn stored_stalled(&self) -> Result<Vec<(Vec<u8>, String)>, EngineError> {
+        let mut stalled = Vec::new();
         if let Some(row) = self.store().group()?
             && let Some(why) = row.stalled
         {
-            groups.entry(row.group_id).or_insert(why);
+            stalled.push((row.group_id, why));
         }
         for dm in self.store().dms()? {
             if let Some(why) = dm.state.stalled
                 && dm.joined
                 && dm.closed_at.is_none()
             {
-                groups.entry(dm.group_id).or_insert(why);
+                stalled.push((dm.group_id, why));
             }
         }
-        Ok(groups.into_iter().collect())
+        Ok(stalled)
     }
 
-    /// Records that this device cannot follow `group_id` until re-added.
-    pub(super) fn mark_wedged(&mut self, group_id: &[u8], reason: String) {
-        if self.wedged.contains_key(group_id) {
-            return;
-        }
-        tracing::warn!(reason = %reason, "this device cannot follow a group; it will ask to be re-added");
-        self.wedged.insert(group_id.to_vec(), reason);
-    }
-
-    /// Reports wedged `group_id`'s chat and held messages out of sync (once
-    /// each) and asks to be re-added to it (once per connection).
-    fn surface_wedged(&mut self, group_id: &[u8], reason: &str) -> Result<(), EngineError> {
-        let is_main = self.store().is_main(group_id)?;
+    /// Reads a wedged group's chat and the own messages held in it, for the
+    /// step to surface (once each) and ask to be re-added (once per link).
+    async fn surface_wedged(
+        &mut self,
+        group_id: Vec<u8>,
+        reason: String,
+    ) -> Result<(), EngineError> {
+        let is_main = self.store().is_main(&group_id)?;
         let chat = if is_main {
             crate::store::MAIN_CHAT
         } else {
-            self.store().chat_of(group_id)?
+            self.store().chat_of(&group_id)?
         };
-        if self.wedged_readd_asked.insert(group_id.to_vec()) {
-            tracing::info!(reason, "wedged behind a group; asking to be re-added");
-            self.push_job(Job::RequestReadd {
-                refused_seq: 0,
-                reason: reason.to_owned(),
-                wedged: true,
-                group_id: if is_main {
-                    Vec::new()
-                } else {
-                    group_id.to_vec()
-                },
-            });
-        }
-        if self.out_of_sync.insert(group_id.to_vec()) {
-            self.emit(Event::OutOfSync {
-                chat: crate::events::ChatId(chat),
-            });
-        }
-        // Each held message once, including one typed after the banner showed.
-        let held: Vec<MessageId> = self
+        let held = self
             .store()
             .outgoing_in_flight()?
             .into_iter()
-            .filter(|m| m.chat == chat && !self.apps_in_flight.contains_key(&m.msg_id))
-            .map(|m| m.id)
+            .filter(|m| m.chat == chat)
+            .map(|m| (m.id, m.msg_id))
             .collect();
-        for id in held {
-            if self.out_of_sync_msgs.insert(id) {
-                self.emit(Event::SendStatus {
-                    id,
-                    status: crate::events::SendStatus::OutOfSync,
-                });
-            }
-        }
-        Ok(())
+        let effects = self.step.step(Input::Surface(step::Surface {
+            group_id,
+            reason,
+            is_main,
+            chat,
+            held,
+        }));
+        self.run_effects(effects).await
     }
 
     /// app-ui: Out-of-sync re-sync affordance. Asks again to be re-added to
     /// every wedged group; with none, to the lobby, as before.
-    fn resync(&mut self) -> Result<(), EngineError> {
-        let groups = self.wedged_groups()?;
-        if groups.is_empty() {
-            self.push_job(Job::RequestReadd {
-                refused_seq: 0,
-                reason: "re-sync".into(),
-                wedged: true,
-                group_id: Vec::new(),
-            });
-            return Ok(());
-        }
-        for (group_id, _) in groups {
-            self.wedged_readd_asked.remove(&group_id);
-        }
-        // The next idle tick asks for each of them.
-        Ok(())
-    }
-
-    /// This device joined `group_id` again from a Welcome: whatever wedged it
-    /// is over. Returns whether it was out of sync.
-    fn rejoined(&mut self, group_id: &[u8]) -> bool {
-        self.wedged.remove(group_id);
-        self.server_epochs.remove(group_id);
-        self.wedged_readd_asked.remove(group_id);
-        self.apply_failures.retain(|(g, _), _| g != group_id);
-        let was = self.out_of_sync.remove(group_id);
-        if was {
-            self.out_of_sync_msgs.clear();
-        }
-        was
-    }
-
-    /// Connected, nothing in flight, nothing deferred.
-    fn idle(&self) -> bool {
-        self.link.is_some() && self.inflight.is_none() && self.deferred.is_empty()
+    async fn resync(&mut self) -> Result<(), EngineError> {
+        let stalled = self.stored_stalled()?;
+        let effects = self.step.step(Input::Resync { stalled });
+        self.run_effects(effects).await
     }
 
     fn can_run_job(&self) -> bool {
-        if !self.idle() || self.jobs.is_empty() {
-            return false;
-        }
-        // After STALE_EPOCH, wait for the commits that moved each group on
-        // (unless this device stopped following it). A group this device is
-        // wedged behind never catches up, so it does not block the queue —
-        // otherwise the wedged device's own re-add could never run
-        // (group-membership: Orphaned device self-recovery).
-        self.server_epochs.iter().all(|(group_id, hint)| {
-            self.wedged.contains_key(group_id)
-                || self
-                    .group_ref(group_id)
-                    .is_none_or(|g| g.epoch().as_u64() >= *hint)
-                || self
-                    .store()
+        self.step.can_run_job(
+            !self.jobs.is_empty(),
+            |group_id| self.group_ref(group_id).map(|g| g.epoch().as_u64()),
+            |group_id| {
+                self.store()
                     .group_for(group_id)
                     .ok()
                     .flatten()
-                    .is_none_or(|r| r.stalled.is_some())
-        })
+                    .is_some_and(|row| row.stalled.is_none())
+            },
+        )
     }
 
     // --- Frames ---
@@ -1442,60 +1234,38 @@ impl Engine {
                 Ok(())
             }
             Some(In::RemovedNotice(notice)) => {
-                // group-membership: Inactive devices are kept out; Liveness
-                // never shrinks a group (change `membership-liveness-split`).
-                // Being marked undeliverable does NOT remove this device: its
-                // leaf stays in the tree. The notice is a durable "you were
-                // unreachable since X", not a removal — the device is still a
-                // member and keeps following the group once it is back, so
-                // nothing is stalled or wedged here. A genuine epoch-behind
-                // wedge (a commit pruned while away) is caught by the sync
-                // check (Orphaned device self-recovery), not by this notice.
-                if self.store().dm_by_group(&notice.group_id)?.is_some() {
-                    return Ok(());
-                }
-                // A device in no group (it asked to be re-added after an
-                // unusable Welcome) was told of nothing it holds.
-                if self.store().group()?.is_none() {
-                    return Ok(());
-                }
-                // activity-pet: The pet can die and be chosen again. Being
-                // unreachable for the inactivity window starves the pet.
-                let now_ms = crate::pet::ms(self.now());
-                let missed_ms = notice.missed_since.as_ref().map_or(now_ms, |at| {
-                    crate::pet::ms(crate::identity::certificate::from_timestamp(at))
-                });
-                if let Err(error) = crate::pet::record_inactivity_death(
-                    self.store(),
-                    &self.user().to_string(),
-                    missed_ms,
-                    now_ms,
-                ) {
-                    tracing::warn!(%error, "could not record the pet's death");
-                }
-                if let Some(at) = notice.missed_since.as_ref() {
-                    self.emit(Event::RemovedForInactivity {
-                        missed_since: crate::identity::certificate::from_timestamp(at),
-                    });
-                }
-                Ok(())
+                let in_dm = self.store().dm_by_group(&notice.group_id)?.is_some();
+                let has_group = in_dm || self.store().group()?.is_some();
+                let effects = self.step.step(Input::RemovedNotice(step::RemovedNotice {
+                    in_dm,
+                    has_group,
+                    missed_since: notice
+                        .missed_since
+                        .as_ref()
+                        .map(crate::identity::certificate::from_timestamp),
+                    wall: self.now(),
+                }));
+                self.run_effects(effects).await
             }
             Some(In::RejoinNotice(notice)) => {
-                self.on_rejoin_notice(notice);
-                Ok(())
+                match self.device_notice(notice.group_id, notice.device) {
+                    Some(notice) => {
+                        let effects = self.step.step(Input::RejoinNotice(notice));
+                        self.run_effects(effects).await
+                    }
+                    None => Ok(()),
+                }
             }
             Some(In::RemovePrompt(prompt)) => {
-                self.on_remove_prompt(prompt);
-                Ok(())
-            }
-            Some(In::JoinNotice(notice)) => {
-                if self.side_group(&notice.group_id).is_some() {
-                    self.on_dm_join_notice(notice);
-                } else {
-                    self.on_join_notice(notice);
+                match self.device_notice(prompt.group_id, prompt.device) {
+                    Some(notice) => {
+                        let effects = self.step.step(Input::RemovePrompt(notice));
+                        self.run_effects(effects).await
+                    }
+                    None => Ok(()),
                 }
-                Ok(())
             }
+            Some(In::JoinNotice(notice)) => self.on_join_notice(notice).await,
             Some(In::PresenceUpdate(update)) => {
                 // manual-presence: Latest value wins. Keep the latest flag per
                 // user and tell the UI once when it changes; ignore unknown
@@ -1533,90 +1303,27 @@ impl Engine {
         }
     }
 
-    /// group-membership: Manual re-add by explicit action. A device of this
-    /// user (or, on admin devices, of anyone; in a DM, the peer) may be
-    /// re-added. The server's rejoin notice is advisory: it raises a prompt on
-    /// this device and NOTHING is committed without an explicit
-    /// [`Command::ConfirmReadd`]. The old auto-commit is gone — a returning or
-    /// stuck device never rejoins a group without a person confirming it.
-    fn on_rejoin_notice(&mut self, notice: pb::RejoinNotice) {
-        let Some(device) = notice.device else {
-            return;
-        };
-        let Some(user) = device.user_id.as_ref().map(UserId::from_pb) else {
-            return;
-        };
-        let Ok(device_id) = DeviceId::try_from(device.device_id.as_slice()) else {
-            return;
-        };
-        if device_id == self.account.device_id {
-            return;
-        }
-        // In a DM either member may re-add the other's device (the server only
-        // sends the notice to a device that may). In the lobby and named groups
-        // only an admin may — an admin owns lobby and named membership, and there
-        // is no own-device-adds-own shortcut (design D3).
-        let is_dm = self
-            .store()
-            .dm_by_group(&notice.group_id)
-            .ok()
-            .flatten()
-            .is_some();
-        if !is_dm && !self.account.is_admin {
-            return;
-        }
-        let chat = match self.chat_of(&notice.group_id) {
-            Ok(Some(chat)) => chat,
-            _ => return,
-        };
-        tracing::info!(user = %user, "rejoin notice; prompting to re-add the device");
-        self.readd_prompts
-            .insert((notice.group_id, device_id), user.clone());
-        self.emit(Event::ReaddPrompt {
-            chat,
+    /// A rejoin notice or remove prompt as data: `None` if it names no
+    /// readable device.
+    fn device_notice(
+        &self,
+        group_id: Vec<u8>,
+        device: Option<pb::DeviceRef>,
+    ) -> Option<step::DeviceNotice> {
+        let device = device?;
+        let user = device.user_id.as_ref().map(UserId::from_pb)?;
+        let device_id = DeviceId::try_from(device.device_id.as_slice()).ok()?;
+        let is_dm = self.store().dm_by_group(&group_id).ok().flatten().is_some();
+        let chat = self.chat_of(&group_id).ok().flatten();
+        Some(step::DeviceNotice {
+            group_id,
             user,
             device: device_id,
-        });
-    }
-
-    /// group-roster: Reconciler surfaces drift (change `roster-of-record`). The
-    /// server reported an extra non-roster device; raise an advisory prompt on
-    /// this admin (or DM peer) device so a person may remove it. The group is
-    /// unchanged until the admin acts.
-    fn on_remove_prompt(&mut self, prompt: pb::RemovePrompt) {
-        let Some(device) = prompt.device else {
-            return;
-        };
-        let Some(user) = device.user_id.as_ref().map(UserId::from_pb) else {
-            return;
-        };
-        let Ok(device_id) = DeviceId::try_from(device.device_id.as_slice()) else {
-            return;
-        };
-        if device_id == self.account.device_id {
-            return;
-        }
-        // Only an admin removes in the lobby or a named group; a DM peer removes
-        // in a DM. The server sends the prompt only to a device that may.
-        let is_dm = self
-            .store()
-            .dm_by_group(&prompt.group_id)
-            .ok()
-            .flatten()
-            .is_some();
-        if !is_dm && !self.account.is_admin {
-            return;
-        }
-        let chat = match self.chat_of(&prompt.group_id) {
-            Ok(Some(chat)) => chat,
-            _ => return,
-        };
-        tracing::info!(user = %user, "remove prompt; an extra device is not a roster member");
-        self.emit(Event::RemovePrompt {
+            own_device: self.account.device_id,
+            is_dm,
+            is_admin: self.account.is_admin,
             chat,
-            user,
-            device: device_id,
-        });
+        })
     }
 
     /// The [`ChatId`] of a group this device holds, or `None` if it holds no
@@ -1633,99 +1340,75 @@ impl Engine {
     }
 
     /// group-membership: Manual re-add by explicit action. The user confirmed a
-    /// re-add prompt: re-add `device` to the group with id `group_id`. Honoured
-    /// only for a pending prompt. The queued job verifies the device's
-    /// certificate against the user's pinned identity key before committing the
-    /// Add (and the Remove of any stale old leaf) with its Welcome.
-    fn confirm_readd(&mut self, group_id: &[u8], device: &DeviceId) {
-        let Some(user) = self.readd_prompts.remove(&(group_id.to_vec(), *device)) else {
-            tracing::debug!("a re-add was confirmed but no prompt is pending");
-            return;
+    /// re-add prompt; the step honours it only for a pending prompt.
+    async fn confirm_readd(
+        &mut self,
+        group_id: Vec<u8>,
+        device: DeviceId,
+    ) -> Result<(), EngineError> {
+        let side = self.side_group(&group_id).is_some();
+        let seen = if side {
+            None
+        } else {
+            self.main_group()
+                .and_then(|g| crate::membership::leaf_fingerprint(g, &device))
+                .map(|(_, key)| key)
         };
-        if self.side_group(group_id).is_some() {
-            tracing::info!(user = %user, "re-add confirmed; adding the device to the conversation");
-            self.push_job(Job::AddToDm {
-                group_id: group_id.to_vec(),
-                user,
-                device: *device,
-            });
-            return;
-        }
-        let seen = self
-            .main_group()
-            .and_then(|g| crate::membership::leaf_fingerprint(g, device))
-            .map(|(_, key)| key);
-        tracing::info!(user = %user, "re-add confirmed; re-adding the device to the lobby");
-        self.push_job(Job::Readd {
-            user,
-            device: *device,
+        let effects = self.step.step(Input::ConfirmReadd {
+            group_id,
+            device,
+            side,
             seen,
         });
+        self.run_effects(effects).await
     }
 
     /// group-membership: Liveness never shrinks a group. Whether the server's
     /// pending Removes in `group` (external sender `server`) target this device's
-    /// own leaf. With inactivity issuing no proposal, every server Remove is of a
-    /// revoked or re-keyed leaf and any member commits it (Revoked devices leave
-    /// every group) — a still-valid certificate is no proof a leaf was not
-    /// revoked, so the client does not re-verify each. The one Remove it refuses
-    /// is of its own leaf: a device leaves only by its own leaf rotation or a
-    /// deliberate leave, so a server can never trick it into evicting itself.
-    pub(super) fn server_removes_own_leaf(&self, group: &MlsGroup, server: Option<u32>) -> bool {
-        let own = group.own_leaf_index();
-        crate::membership::server_removed_leaves(group, server).contains(&own)
+    /// own leaf: the one server Remove a device refuses to commit.
+    pub(super) fn server_removes(
+        &self,
+        group: &MlsGroup,
+        server: Option<u32>,
+    ) -> step::ServerRemoves {
+        let pending = crate::membership::has_pending_server_removes(group, server);
+        let removed: Vec<u32> = crate::membership::server_removed_leaves(group, server)
+            .into_iter()
+            .map(|leaf| leaf.u32())
+            .collect();
+        step::server_removes(pending, &removed, group.own_leaf_index().u32())
     }
 
-    /// group-membership: Automatic add of new users. On admin devices: a new
-    /// user's device waits for its first add; add it with no user action.
-    fn on_join_notice(&mut self, notice: pb::JoinNotice) {
-        if !self.account.is_admin {
-            return;
+    /// group-membership: Automatic add of new users; direct-messages: DM
+    /// members kept complete.
+    async fn on_join_notice(&mut self, notice: pb::JoinNotice) -> Result<(), EngineError> {
+        let side = self.side_group(&notice.group_id).is_some();
+        if !side && !self.account.is_admin {
+            return Ok(());
         }
         let Some(device) = notice.device else {
-            return;
+            return Ok(());
         };
         let Some(user) = device.user_id.as_ref().map(UserId::from_pb) else {
-            return;
+            return Ok(());
         };
         let Ok(device_id) = DeviceId::try_from(device.device_id.as_slice()) else {
-            return;
+            return Ok(());
         };
-        if self
-            .main_group()
-            .is_some_and(|g| crate::mls::verify::leaf_of(g, &device_id).is_some())
-        {
-            return;
-        }
-        tracing::info!(user = %user, "join notice; adding the new device");
-        self.push_job(Job::AddNew {
-            user,
-            device: device_id,
-        });
-    }
-
-    /// direct-messages: DM members kept complete. A device of either user
-    /// waits to be added to this DM (its peer at first, a new or upgraded
-    /// device, or one back from inactivity): add it with no user action.
-    fn on_dm_join_notice(&mut self, notice: pb::JoinNotice) {
-        let Some(device) = notice.device else {
-            return;
-        };
-        let Some(user) = device.user_id.as_ref().map(UserId::from_pb) else {
-            return;
-        };
-        let Ok(device_id) = DeviceId::try_from(device.device_id.as_slice()) else {
-            return;
-        };
-        if device_id == self.account.device_id {
-            return;
-        }
-        tracing::info!(user = %user, "DM join notice; adding the device");
-        self.push_job(Job::AddToDm {
+        let in_lobby = !side
+            && self
+                .main_group()
+                .is_some_and(|g| crate::mls::verify::leaf_of(g, &device_id).is_some());
+        let effects = self.step.step(Input::JoinNotice(step::JoinNotice {
             group_id: notice.group_id,
             user,
             device: device_id,
-        });
+            side,
+            is_admin: self.account.is_admin,
+            own_device: self.account.device_id,
+            in_lobby,
+        }));
+        self.run_effects(effects).await
     }
 
     /// direct-messages: DM closed on user removal. The peer was removed: the
@@ -1784,117 +1467,69 @@ impl Engine {
 
     /// One envelope from the stream, in order. If it cannot be processed (a
     /// store error, a failed merge), nothing after it is processed or acked: the
-    /// link drops and the server delivers it again. After
-    /// [`MAX_COMMIT_APPLY_FAILURES`] tries the group is stalled with the reason,
-    /// which surfaces it and starts its re-add (client-runtime: No commit is
-    /// skipped).
+    /// link drops and the server delivers it again; the step decides when the
+    /// group stalls instead (client-runtime: No commit is skipped).
     async fn on_envelope(&mut self, envelope: pb::Envelope) -> Result<(), EngineError> {
-        let key = (envelope.group_id.clone(), envelope.server_seq);
-        let kind = Kind::try_from(envelope.kind).unwrap_or(Kind::Unspecified);
-        let error = match self.on_envelope_inner(envelope).await {
-            Ok(()) => {
-                self.apply_failures.remove(&key);
-                return Ok(());
-            }
+        let group_id = envelope.group_id.clone();
+        let server_seq = envelope.server_seq;
+        let welcome = Sequenced::kind(&envelope) == EnvelopeKind::Welcome;
+        let outcome = match self.on_envelope_inner(envelope).await {
+            Ok(()) => Ok(()),
             Err(EngineError::LinkLost) => return Err(EngineError::LinkLost),
-            Err(error) => error,
+            Err(error) => Err(error.to_string()),
         };
-        let failures = self.apply_failures.entry(key.clone()).or_default();
-        *failures += 1;
-        let failures = *failures;
-        let (group_id, server_seq) = key;
-        tracing::warn!(
-            server_seq,
-            failures,
-            kind = kind.as_str_name(),
-            %error,
-            "an envelope could not be processed; it will be delivered again"
-        );
-        if failures < MAX_COMMIT_APPLY_FAILURES {
-            return Err(EngineError::LinkLost);
-        }
-        self.apply_failures.remove(&(group_id.clone(), server_seq));
-        let reason = format!("could not apply an update: {error}");
-        if kind == Kind::Welcome {
-            return self.refuse_welcome(&group_id, server_seq, reason).await;
-        }
-        let stub = pb::Envelope {
+        let effects = self.step.step(Input::Applied {
             group_id,
             server_seq,
-            ..Default::default()
-        };
-        self.stall(&stub, reason).await
+            welcome,
+            outcome,
+        });
+        self.run_effects(effects).await
     }
 
     async fn on_envelope_inner(&mut self, envelope: pb::Envelope) -> Result<(), EngineError> {
-        let kind = Kind::try_from(envelope.kind).unwrap_or(Kind::Unspecified);
-        let waiting = self.inflight.as_ref().is_some_and(|f| f.accepted.is_none());
-        let held = !self.deferred.is_empty() && !self.draining;
-        if kind == Kind::Welcome {
-            // The Welcome this device already joined from, delivered again
-            // because its ACK was lost to a crash or a drop (client-runtime:
-            // Local message store, "Crash before ack"): its KeyPackage is used
-            // up, so staging it again would fail and ask for a needless
-            // re-add. A real re-add's Welcome always comes later.
-            if self
-                .store()
-                .group_for(&envelope.group_id)?
-                .is_some_and(|row| envelope.server_seq <= row.processed_seq)
-            {
-                return self.ack(&envelope.group_id, envelope.server_seq).await;
-            }
-            if held || waiting {
-                self.deferred.push_back(envelope);
-                return Ok(());
-            }
-            return self.on_welcome(envelope).await;
+        let group = self
+            .store()
+            .group_for(&envelope.group_id)?
+            .map(|row| step::GroupRow {
+                processed_seq: row.processed_seq,
+                stalled: row.stalled.is_some(),
+            });
+        let effects = self.step.step(Input::Envelope { envelope, group });
+        self.run_effects(effects).await
+    }
+
+    /// A commit, proposal or application message the step routed here.
+    async fn process(&mut self, envelope: pb::Envelope) -> Result<(), EngineError> {
+        match Sequenced::kind(&envelope) {
+            EnvelopeKind::Commit => self.on_commit(envelope).await,
+            EnvelopeKind::Proposal => self.on_proposal(envelope).await,
+            EnvelopeKind::Application => self.on_application(envelope).await,
+            EnvelopeKind::Welcome | EnvelopeKind::Other => self.skip(&envelope).await,
         }
-        let Some(row) = self.store().group_for(&envelope.group_id)? else {
-            // Not in that group (yet): nothing here is for this device.
-            return self.ack(&envelope.group_id, envelope.server_seq).await;
-        };
-        if envelope.server_seq <= row.processed_seq {
-            return self.ack(&envelope.group_id, envelope.server_seq).await;
-        }
-        if let Some(accepted_seq) = self.inflight.as_ref().and_then(|f| f.accepted)
-            && envelope.server_seq > accepted_seq
-        {
-            self.merge_own().await?;
-        }
-        if held || waiting {
-            tracing::debug!(
-                server_seq = envelope.server_seq,
-                "holding an envelope while the own commit waits"
-            );
-            self.deferred.push_back(envelope);
-            return Ok(());
-        }
-        if row.stalled.is_some() {
-            self.store()
-                .set_processed_seq_in(&envelope.group_id, envelope.server_seq)?;
-            return self.ack(&envelope.group_id, envelope.server_seq).await;
-        }
-        match kind {
-            Kind::Commit => self.on_commit(envelope).await,
-            Kind::Proposal => self.on_proposal(envelope).await,
-            Kind::Application => self.on_application(envelope).await,
-            Kind::Welcome | Kind::Unspecified => {
-                self.store()
-                    .set_processed_seq_in(&envelope.group_id, envelope.server_seq)?;
-                self.ack(&envelope.group_id, envelope.server_seq).await
-            }
-        }
+    }
+
+    /// Records an envelope as processed and acknowledges it.
+    async fn skip(&mut self, envelope: &pb::Envelope) -> Result<(), EngineError> {
+        self.store()
+            .set_processed_seq_in(&envelope.group_id, envelope.server_seq)?;
+        self.ack(&envelope.group_id, envelope.server_seq).await
     }
 
     /// Envelopes held while an own commit waited, in order.
     async fn process_deferred(&mut self) -> Result<(), EngineError> {
-        if self.draining {
+        if self.step.draining {
             return Ok(());
         }
-        self.draining = true;
+        self.step.draining = true;
         let mut result = Ok(());
-        while self.inflight.as_ref().is_none_or(|f| f.accepted.is_some()) {
-            let Some(envelope) = self.deferred.pop_front() else {
+        while self
+            .step
+            .own_commit
+            .as_ref()
+            .is_none_or(|own| own.accepted.is_some())
+        {
+            let Some(envelope) = self.step.deferred.pop_front() else {
                 break;
             };
             result = Box::pin(self.on_envelope(envelope)).await;
@@ -1902,7 +1537,7 @@ impl Engine {
                 break;
             }
         }
-        self.draining = false;
+        self.step.draining = false;
         result
     }
 
@@ -2057,32 +1692,16 @@ impl Engine {
             removed = review.removed.len(),
             "merged a commit"
         );
-        if mls_group::kind_of(group.extensions()) != protocol::group_membership::GroupKind::System {
-            // local-notifications: Admin-event notifications. Another user (the
-            // admin) removed this device from a named group; not the server's
-            // inactivity Remove and not the user unlinking its own device.
-            let own_device = self.account.device_id;
-            if mls_group::kind_named_like(mls_group::kind_of(group.extensions()))
-                && review
-                    .removed
-                    .iter()
-                    .any(|(_, device)| *device == own_device)
-                && by.as_ref() != Some(&self.user())
-                && !automatic.iter().any(|m| m.device == own_device)
-            {
-                self.store().add_admin_event(
-                    crate::notification::AdminEventKind::Removed,
-                    &envelope.group_id,
-                    now,
-                )?;
-            }
-            if !review.added.is_empty() || !review.removed.is_empty() {
-                self.emit(Event::ChatsChanged);
-            }
-            self.named_devices_added(&envelope.group_id, &review);
-        } else {
-            self.members_changed(&review, by, automatic);
-        }
+        let kind = mls_group::kind_of(group.extensions());
+        let effects = self.step.step(Input::CommitMerged(self.merged(
+            &envelope.group_id,
+            kind != protocol::group_membership::GroupKind::System,
+            mls_group::kind_named_like(kind),
+            review,
+            by,
+            automatic,
+        )));
+        self.run_effects(effects).await?;
         self.ack(&envelope.group_id, seq).await
     }
 
@@ -2130,16 +1749,14 @@ impl Engine {
                 return Err(error);
             }
         };
-        if from_server && (is_dm || is_admin) {
-            // group-membership: Inactive devices are kept out. Admin devices
-            // commit the server's pending Removes in the lobby and in named
-            // groups; no admin is in a DM, so its members do (direct-messages:
-            // Inactivity across groups).
-            self.push_job(Job::CommitServerRemoves {
-                group_id: envelope.group_id.clone(),
-            });
-        }
-        self.ack(&envelope.group_id, seq).await
+        let effects = self.step.step(Input::ProposalStored {
+            group_id: envelope.group_id,
+            server_seq: seq,
+            from_server,
+            is_dm,
+            is_admin,
+        });
+        self.run_effects(effects).await
     }
 
     /// An application message: decrypt and store it before the ack, then
@@ -2191,7 +1808,7 @@ impl Engine {
             self.wipe_cached_media(&store, &blob_id)?;
         }
         if wrong_epoch {
-            self.mark_wedged(
+            self.step.mark_wedged(
                 &envelope.group_id,
                 format!(
                     "a message at epoch {} while this device is at {local_epoch}",
@@ -2226,8 +1843,13 @@ impl Engine {
             Ok(staged) => staged,
             Err(error) => {
                 tracing::warn!(server_seq = seq, %error, "cannot use a Welcome");
-                let reason = format!("a Welcome could not be used: {error}");
-                return self.refuse_welcome(&envelope.group_id, seq, reason).await;
+                let effects = self.step.step(Input::WelcomeUnusable {
+                    group_id: envelope.group_id,
+                    server_seq: seq,
+                    reason: format!("a Welcome could not be used: {error}"),
+                    kind: None,
+                });
+                return self.run_effects(effects).await;
             }
         };
         // change `dms`: a DM's Welcome names its two users instead of an
@@ -2280,14 +1902,13 @@ impl Engine {
             let Some((user, key)) = new_key else {
                 self.note_key_change(&problem).await;
                 tracing::warn!(server_seq = seq, %problem, "refused a Welcome");
-                if is_dm || is_named {
-                    // Nothing to ask the server for: a DM or named group is
-                    // not worth a re-add of this device to the lobby.
-                    return self.ack(&envelope.group_id, seq).await;
-                }
-                return self
-                    .refuse_welcome(&envelope.group_id, seq, problem.to_string())
-                    .await;
+                let effects = self.step.step(Input::WelcomeUnusable {
+                    group_id: envelope.group_id,
+                    server_seq: seq,
+                    reason: problem.to_string(),
+                    kind: Some(group_kind),
+                });
+                return self.run_effects(effects).await;
             };
             tracing::info!(user = %user, "a Welcome uses a new identity key; checking it");
             pinned.insert(user.clone(), key.clone());
@@ -2321,46 +1942,21 @@ impl Engine {
                     "joined the group"
                 );
                 self.set_main(group);
-                self.rotation_at = None;
-                // Re-synced: the wedge is cleared (group-membership: Orphaned
-                // device self-recovery). The held messages flush in the new
-                // epoch and go to accepted.
-                self.rejoined(&envelope.group_id);
-                self.out_of_sync_msgs.clear();
-                // group-roster: Pseudonymous member reference (change
-                // `roster-of-record`). Record this device's ref in the roster of
-                // record; advisory, so a failure must not wedge the join.
-                if let Err(error) = self.present_member_ref(&envelope.group_id).await {
-                    tracing::warn!(%error, "could not present the member_ref");
-                }
             }
             Err(error) => {
                 self.reload_group()?;
                 return Err(error);
             }
         }
-        self.emit(if rejoined {
-            Event::Rejoined
-        } else {
-            Event::JoinedGroup
-        });
-        for (user, _) in repinned {
-            self.identity_key_changed(user);
-        }
-        // qa-fixes D5: no notices for the commit that added this device.
-        self.emit(Event::MembersChanged {
-            added: Vec::new(),
-            removed: Vec::new(),
-            by: None,
-            automatic: Vec::new(),
-        });
-        // device-history-sync: A joining device requests history for groups it
-        // lacks. This device joined at the current epoch with no earlier local
-        // history, so ask an online own device to backfill it.
-        if let Err(error) = self.request_history_if_needed(&envelope.group_id).await {
-            tracing::warn!(%error, "could not request history backfill");
-        }
-        self.ack(&envelope.group_id, seq).await
+        // Re-synced: the wedge is cleared (group-membership: Orphaned device
+        // self-recovery); the held messages flush in the new epoch.
+        let effects = self.step.step(Input::Joined(step::Joined {
+            group_id: envelope.group_id,
+            server_seq: seq,
+            kind: step::JoinedKind::Lobby { rejoined },
+            repinned: repinned.into_iter().map(|(user, _)| user).collect(),
+        }));
+        self.run_effects(effects).await
     }
 
     /// Joins a DM from its checked Welcome (direct-messages: Several groups
@@ -2399,19 +1995,13 @@ impl Engine {
         );
         self.groups
             .insert(group.group_id().as_slice().to_vec(), group);
-        if self.rejoined(&envelope.group_id) {
-            self.emit(Event::Rejoined);
-        }
-        for (user, _) in repinned {
-            self.identity_key_changed(user);
-        }
-        self.emit(Event::ChatsChanged);
-        // device-history-sync: A joining device requests history for groups it
-        // lacks. A freshly joined DM has no earlier local history here.
-        if let Err(error) = self.request_history_if_needed(&envelope.group_id).await {
-            tracing::warn!(%error, "could not request DM history backfill");
-        }
-        self.ack(&envelope.group_id, seq).await
+        let effects = self.step.step(Input::Joined(step::Joined {
+            group_id: envelope.group_id.clone(),
+            server_seq: seq,
+            kind: step::JoinedKind::Dm,
+            repinned: repinned.into_iter().map(|(user, _)| user).collect(),
+        }));
+        self.run_effects(effects).await
     }
 
     /// Joins a named group from its checked Welcome (multi-group: Named group
@@ -2456,44 +2046,22 @@ impl Engine {
             epoch = group.epoch().as_u64(),
             "joined a named group"
         );
-        let is_channels = mls_group::is_channels(group.extensions());
+        let channels = mls_group::is_channels(group.extensions());
         self.groups
             .insert(group.group_id().as_slice().to_vec(), group);
-        if self.rejoined(&envelope.group_id) {
-            self.emit(Event::Rejoined);
-        }
-        for (user, _) in repinned {
-            self.identity_key_changed(user);
-        }
-        if is_channels {
-            // channels: Everyone is in the channels group. Joining it is no
-            // event for the user and it has no history to ask for.
-            self.emit(Event::ChatsChanged);
-            return self.ack(&envelope.group_id, seq).await;
-        }
-        // local-notifications: Admin-event notifications. "Added to a new named
-        // group"; the group's name arrives later in its settings.
-        self.store().add_admin_event(
-            crate::notification::AdminEventKind::Added,
-            &envelope.group_id,
-            now,
-        )?;
-        self.emit(Event::ChatsChanged);
-        // device-history-sync: A joining device requests history for groups it
-        // lacks. A freshly joined named group has no earlier local history here.
-        if let Err(error) = self.request_history_if_needed(&envelope.group_id).await {
-            tracing::warn!(%error, "could not request named-group history backfill");
-        }
-        self.ack(&envelope.group_id, seq).await
+        let effects = self.step.step(Input::Joined(step::Joined {
+            group_id: envelope.group_id.clone(),
+            server_seq: seq,
+            kind: step::JoinedKind::Named { channels },
+            repinned: repinned.into_iter().map(|(user, _)| user).collect(),
+        }));
+        self.run_effects(effects).await
     }
 
-    /// multi-group: after a commit added devices to the named group
-    /// `group_id`, an admin device re-sends the group's name so they learn it
-    /// (message-content: Group settings travel encrypted).
-    pub(super) fn named_devices_added(&self, group_id: &[u8], review: &verify::CommitReview) {
-        if review.added.is_empty() || !self.account.is_admin {
-            return;
-        }
+    /// multi-group: an admin device re-sends the named group's name and
+    /// channel directory so devices just added learn them (message-content:
+    /// Group settings travel encrypted).
+    fn resend_named_state(&self, group_id: &[u8]) {
         if let Err(error) = self.resend_named_name(group_id) {
             tracing::error!(%error, "cannot queue the re-send of a group's name");
         }
@@ -2502,25 +2070,28 @@ impl Engine {
         }
     }
 
-    /// A Welcome this device cannot use: say why, ACK it, and ask the server to
-    /// be added again (group-membership: Re-add after an unusable Welcome).
-    async fn refuse_welcome(
-        &mut self,
+    /// A merged commit's review as data for the step.
+    fn merged(
+        &self,
         group_id: &[u8],
-        seq: u64,
-        reason: String,
-    ) -> Result<(), EngineError> {
-        self.emit(Event::CommitRefused {
-            reason: reason.clone(),
-        });
-        self.ack(group_id, seq).await?;
-        self.push_job(Job::RequestReadd {
-            refused_seq: seq,
-            reason,
-            wedged: false,
+        side: bool,
+        named_like: bool,
+        review: verify::CommitReview,
+        by: Option<UserId>,
+        automatic: Vec<Member>,
+    ) -> step::Merged {
+        step::Merged {
             group_id: group_id.to_vec(),
-        });
-        Ok(())
+            side,
+            named_like,
+            added: review.added,
+            removed: review.removed,
+            by,
+            automatic,
+            own_user: self.user(),
+            own_device: self.account.device_id,
+            is_admin: self.account.is_admin,
+        }
     }
 
     // --- Identity keys (key-directory: Clients verify the identity chain) ---
@@ -2656,8 +2227,8 @@ impl Engine {
         // Only commit-staging jobs reach here (via `Prepared::Commit`), so the
         // job always has a recoverable record; the assert documents the invariant.
         debug_assert!(
-            job.commit_purpose().is_some(),
-            "a job that reached send_commit has no commit_purpose: {}",
+            job.commit_spec().is_some(),
+            "a job that reached send_commit has no commit record: {}",
             job.label()
         );
         let row = OutgoingCommitRow {
@@ -2667,33 +2238,33 @@ impl Engine {
         };
         self.store().set_outgoing_commit(&row)?;
         tracing::info!(epoch, job = job.label(), "sending a commit");
-        self.inflight = Some(InFlight {
-            row,
-            job,
+        self.step.own_commit = Some(OwnCommit::new(
+            row.msg_id,
+            row.envelope,
+            row.purpose,
             group_id,
-            sent: false,
-            accepted: None,
-            merge_failures: 0,
-        });
+            job,
+        ));
         self.resend_inflight().await
     }
 
-    /// Sends the own commit in flight on the current link, if not yet sent.
+    /// Sends the own commit in flight on the current link, if not yet sent
+    /// (or merges it if it was accepted).
     async fn resend_inflight(&mut self) -> Result<(), EngineError> {
-        let Some(inflight) = self.inflight.as_ref() else {
+        let effects = self.step.resend_own().into_iter().collect();
+        self.run_effects(effects).await
+    }
+
+    /// Sends the stored envelope of the own commit in flight.
+    async fn send_own(&mut self) -> Result<(), EngineError> {
+        let Some(own) = self.step.own_commit.as_ref() else {
             return Ok(());
         };
-        if inflight.sent || self.link.is_none() {
-            return Ok(());
-        }
-        if inflight.accepted.is_some() {
-            return self.merge_own().await;
-        }
-        let envelope = pb::Envelope::decode(inflight.row.envelope.as_slice())
+        let envelope = pb::Envelope::decode(own.envelope.as_slice())
             .map_err(|e| StoreError::Inconsistent(format!("stored commit envelope: {e}")))?;
         self.send(Out::Envelope(envelope)).await?;
-        if let Some(inflight) = self.inflight.as_mut() {
-            inflight.sent = true;
+        if let Some(own) = self.step.own_commit.as_mut() {
+            own.sent = true;
         }
         Ok(())
     }
@@ -2718,69 +2289,45 @@ impl Engine {
         if self.on_app_result(&result)? {
             return Ok(());
         }
-        let ours = self
-            .inflight
-            .as_ref()
-            .is_some_and(|f| f.row.msg_id.as_slice() == result.msg_id.as_slice());
-        if !ours {
+        let Ok(msg_id) = <[u8; 16]>::try_from(result.msg_id.as_slice()) else {
             return Ok(());
-        }
-        match result.result {
-            Some(pb::send_result::Result::Accepted(accepted)) => {
-                // Everything below the commit was delivered before this
-                // result: read what is held below it in the old epoch (the
-                // first envelope after it merges), then merge.
-                if let Some(inflight) = self.inflight.as_mut() {
-                    inflight.accepted = Some(accepted.server_seq);
-                }
-                self.process_deferred().await?;
-                self.merge_own().await?;
-                self.process_deferred().await
-            }
+        };
+        let outcome = match result.result {
+            Some(pb::send_result::Result::Accepted(accepted)) => step::OwnOutcome::Accepted {
+                server_seq: accepted.server_seq,
+            },
             Some(pb::send_result::Result::Rejected(rejected)) => {
-                let group_id = self
-                    .inflight
-                    .as_ref()
-                    .map(|f| f.group_id.clone())
-                    .unwrap_or_default();
-                self.clear_pending_in(&group_id)?;
-                let Some(inflight) = self.inflight.take() else {
-                    return Ok(());
-                };
                 let reason = pb::RejectionReason::try_from(rejected.reason)
                     .unwrap_or(pb::RejectionReason::Unspecified);
-                if reason == pb::RejectionReason::StaleEpoch {
+                step::OwnOutcome::Rejected(if reason == pb::RejectionReason::StaleEpoch {
                     // message-delivery: Strict epoch rule. Catch up, then
                     // build the commit again.
-                    tracing::info!(
-                        current_epoch = rejected.current_epoch,
-                        "commit was stale; retrying after catching up"
-                    );
-                    let hint = self.server_epochs.entry(group_id).or_default();
-                    *hint = (*hint).max(rejected.current_epoch);
-                    self.jobs.push_front(inflight.job);
+                    step::Rejection::StaleEpoch {
+                        current_epoch: rejected.current_epoch,
+                    }
                 } else {
-                    tracing::warn!(reason = reason.as_str_name(), "commit rejected");
-                    inflight
-                        .job
-                        .fail(ClientError::Rejected(reason.as_str_name().to_owned()));
-                }
-                self.process_deferred().await
+                    step::Rejection::Other(reason.as_str_name().to_owned())
+                })
             }
-            None => Ok(()),
-        }
+            None => step::OwnOutcome::Empty,
+        };
+        let effects = self.step.step(Input::OwnResult { msg_id, outcome });
+        self.run_effects(effects).await
     }
 
     /// The server accepted the own commit: merge it and finish its job.
     async fn merge_own(&mut self) -> Result<(), EngineError> {
-        let Some(inflight) = self.inflight.take() else {
+        let Some(own) = self.step.own_commit.take() else {
             return Ok(());
         };
         let now = self.now();
         let store = Arc::clone(&self.shared.store);
         let server = self.server.clone();
-        let group_id = inflight.group_id.clone();
-        let is_dm = self.side_group(&group_id).is_some();
+        let group_id = own.group_id.clone();
+        let side = self.side_group(&group_id).is_some();
+        let named_like = self
+            .side_group(&group_id)
+            .is_some_and(|g| mls_group::is_named_like(g.extensions()));
         let merged = match self.group_mut(&group_id) {
             Some(group) => store.transaction(|| -> Result<_, EngineError> {
                 let server_index = mls_group::pi_sender_index(group.extensions(), &server);
@@ -2806,76 +2353,29 @@ impl Engine {
         let (review, automatic) = match merged {
             Ok(merged) => merged,
             Err(error) => {
-                // client-runtime: No commit is skipped. The server has this
-                // commit: dropping it would leave this device a commit behind
-                // with a pending commit that blocks every send in the group.
                 self.reload_group_in(&group_id)?;
-                let mut inflight = inflight;
-                inflight.merge_failures += 1;
-                tracing::warn!(
-                    failures = inflight.merge_failures,
-                    %error,
-                    "could not merge the own accepted commit"
-                );
-                if inflight.merge_failures < MAX_COMMIT_APPLY_FAILURES {
-                    // Try again after a reconnect (`resend_inflight`).
-                    inflight.sent = false;
-                    self.inflight = Some(inflight);
-                    return Err(EngineError::LinkLost);
-                }
-                let reason = format!("could not apply an own update: {error}");
-                self.clear_pending_in(&group_id)?;
-                self.store().set_stalled_in(&group_id, &reason)?;
-                self.emit(Event::CommitRefused {
-                    reason: reason.clone(),
+                self.step.own_commit = Some(own);
+                let effects = self.step.step(Input::OwnMergeFailed {
+                    error: error.to_string(),
                 });
-                inflight.job.fail(ClientError::Stalled(reason));
-                return Ok(());
+                return self.run_effects(effects).await;
             }
         };
         if let Some(group) = self.group_ref(&group_id) {
             tracing::info!(epoch = group.epoch().as_u64(), "own commit merged");
         }
-        if is_dm {
-            if !review.added.is_empty() || !review.removed.is_empty() {
-                self.emit(Event::ChatsChanged);
-            }
-            self.named_devices_added(&group_id, &review);
-        } else {
-            self.members_changed(&review, Some(self.user()), automatic);
-        }
-        self.finish(inflight.job).await;
-        Ok(())
-    }
-
-    /// Tells the UI what a merged commit changed (client-runtime: Events in
-    /// order) and, when it added devices, queues the re-sends they need
-    /// (qa-fixes D2).
-    fn members_changed(
-        &self,
-        review: &verify::CommitReview,
-        by: Option<UserId>,
-        automatic: Vec<Member>,
-    ) {
-        let members = |list: &[(UserId, DeviceId)]| -> Vec<Member> {
-            list.iter()
-                .map(|(user, device)| Member {
-                    user: user.clone(),
-                    device: *device,
-                })
-                .collect()
-        };
-        self.emit(Event::MembersChanged {
-            added: members(&review.added),
-            removed: members(&review.removed),
-            by,
+        let merged = self.merged(
+            &group_id,
+            side,
+            named_like,
+            review,
+            Some(self.user()),
             automatic,
-        });
-        if !review.added.is_empty()
-            && let Err(error) = self.resend_state()
-        {
-            tracing::error!(%error, "cannot queue the re-sends after an add");
-        }
+        );
+        let effects = self.step.step(Input::CommitMerged(merged));
+        self.run_effects(effects).await?;
+        self.finish(own.job).await;
+        Ok(())
     }
 
     /// A user's identity key changed (a reset user): drop their stored

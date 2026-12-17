@@ -15,6 +15,7 @@ use openmls::prelude::tls_codec::Serialize as _;
 use openmls::prelude::{KeyPackage, LeafNodeIndex, MlsGroup};
 use openmls_traits::OpenMlsProvider as _;
 
+use super::step::{JobSpec, ServerRemoves};
 use super::{Engine, EngineError, Reply};
 use crate::client::ClientError;
 use crate::events::{DeviceId, ReaddOutcome, UserId};
@@ -167,148 +168,57 @@ pub(crate) enum Job {
     },
 }
 
-fn parse_user(text: &str) -> Option<UserId> {
-    let (username, server_id) = text.split_once('@')?;
-    Some(UserId::new(username, server_id))
-}
-
-fn to_device(bytes: &[u8]) -> Option<DeviceId> {
-    DeviceId::try_from(bytes).ok()
-}
-
-/// The recoverable record of an own commit left in flight: the job that staged
-/// it, carrying just the fields [`Engine::prepare`] re-reads to redo it. It is
-/// serialised (serde JSON) into the `outgoing_commit.purpose` column so a
-/// restart can finish exactly the same commit. There is one variant per job
-/// that can stage a commit (the `Prepared::Commit` set); `after` carries the
-/// follow-up chained after a named-group removal, so the chain round-trips.
-///
-/// This enum, [`Job::commit_purpose`] and [`CommitPurpose::into_job`] are the
-/// two halves of one codec: keep them total over the commit-staging jobs.
-/// Records already stored on devices keep decoding: the serialized names are
-/// fixed, and the lobby-only records written before the lobby joined the group
-/// map decode into the per-group job for the lobby.
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) enum CommitPurpose {
-    AddUser {
-        user: String,
-    },
-    RemoveUser {
-        user: String,
-    },
-    RemoveDevice {
-        device: Vec<u8>,
-    },
-    Readd {
-        user: String,
-        device: Vec<u8>,
-        seen: Option<Vec<u8>>,
-    },
-    AddNew {
-        user: String,
-        device: Vec<u8>,
-    },
-    AddLinked {
-        device: Vec<u8>,
-    },
-    /// The lobby's server Removes, as stored before every group shared one job.
-    #[serde(rename = "CommitServerRemoves")]
-    MainCommitServerRemoves,
-    /// The lobby's rotation, as stored before every group shared one job.
-    #[serde(rename = "Rotate")]
-    MainRotate,
-    AddToDm {
-        group_id: Vec<u8>,
-        user: String,
-        device: Vec<u8>,
-    },
-    #[serde(rename = "CommitServerRemovesIn")]
-    CommitServerRemoves {
-        group_id: Vec<u8>,
-    },
-    #[serde(rename = "RotateIn")]
-    Rotate {
-        group_id: Vec<u8>,
-    },
-    AddToGroup {
-        group_id: Vec<u8>,
-        user: String,
-    },
-    RemoveFromGroup {
-        group_id: Vec<u8>,
-        user: String,
-        after: Option<Box<CommitPurpose>>,
-    },
-}
-
-impl CommitPurpose {
-    /// Rebuilds the reply-less job behind the record (nobody waits for its
-    /// reply after a crash); `main` is the lobby's group id. `None` if a field
-    /// no longer parses, or a lobby record finds no lobby.
-    fn into_job(self, main: Option<&[u8]>) -> Option<Job> {
-        Some(match self {
-            CommitPurpose::AddUser { user } => Job::AddUser {
-                user: parse_user(&user)?,
+impl From<JobSpec> for Job {
+    fn from(spec: JobSpec) -> Self {
+        match spec {
+            JobSpec::AddUser { user } => Job::AddUser { user, reply: None },
+            JobSpec::RemoveUser { user } => Job::RemoveUser { user, reply: None },
+            JobSpec::RemoveDevice { device } => Job::RemoveDevice {
+                device,
                 reply: None,
             },
-            CommitPurpose::RemoveUser { user } => Job::RemoveUser {
-                user: parse_user(&user)?,
-                reply: None,
-            },
-            CommitPurpose::RemoveDevice { device } => Job::RemoveDevice {
-                device: to_device(&device)?,
-                reply: None,
-            },
-            CommitPurpose::Readd { user, device, seen } => Job::Readd {
-                user: parse_user(&user)?,
-                device: to_device(&device)?,
-                seen,
-            },
-            CommitPurpose::AddNew { user, device } => Job::AddNew {
-                user: parse_user(&user)?,
-                device: to_device(&device)?,
-            },
-            CommitPurpose::AddLinked { device } => Job::AddLinked {
-                device: to_device(&device)?,
-            },
-            CommitPurpose::MainCommitServerRemoves => Job::CommitServerRemoves {
-                group_id: main?.to_vec(),
-            },
-            CommitPurpose::MainRotate => Job::Rotate {
-                group_id: main?.to_vec(),
-            },
-            CommitPurpose::AddToDm {
+            JobSpec::Readd { user, device, seen } => Job::Readd { user, device, seen },
+            JobSpec::AddNew { user, device } => Job::AddNew { user, device },
+            JobSpec::AddLinked { device } => Job::AddLinked { device },
+            JobSpec::CommitServerRemoves { group_id } => Job::CommitServerRemoves { group_id },
+            JobSpec::Rotate { group_id } => Job::Rotate { group_id },
+            JobSpec::AddToDm {
                 group_id,
                 user,
                 device,
             } => Job::AddToDm {
                 group_id,
-                user: parse_user(&user)?,
-                device: to_device(&device)?,
+                user,
+                device,
             },
-            CommitPurpose::CommitServerRemoves { group_id } => {
-                Job::CommitServerRemoves { group_id }
-            }
-            CommitPurpose::Rotate { group_id } => Job::Rotate { group_id },
-            CommitPurpose::AddToGroup { group_id, user } => Job::AddToGroup {
+            JobSpec::AddToGroup { group_id, user } => Job::AddToGroup {
                 group_id,
-                user: parse_user(&user)?,
+                user,
                 reply: None,
             },
-            CommitPurpose::RemoveFromGroup {
+            JobSpec::RemoveFromGroup {
                 group_id,
                 user,
                 after,
             } => Job::RemoveFromGroup {
                 group_id,
-                user: parse_user(&user)?,
+                user,
                 reply: None,
-                after: match after {
-                    Some(after) => Some(Box::new(after.into_job(main)?)),
-                    None => None,
-                },
+                after: after.map(|after| Box::new(Job::from(*after))),
             },
-        })
+            JobSpec::UploadKeyPackages { remaining } => Job::UploadKeyPackages { remaining },
+            JobSpec::RequestReadd {
+                refused_seq,
+                reason,
+                wedged,
+                group_id,
+            } => Job::RequestReadd {
+                refused_seq,
+                reason,
+                wedged,
+                group_id,
+            },
+        }
     }
 }
 
@@ -375,61 +285,53 @@ impl Job {
         }
     }
 
-    /// The recoverable record of this job's staged commit, or `None` for a job
-    /// that never stages a commit (so never reaches the `outgoing_commit` row).
-    /// Exhaustive over `Job`: adding a variant forces a decision here, and the
-    /// `Some` arms are exactly the `Prepared::Commit` set.
-    pub(crate) fn commit_purpose(&self) -> Option<CommitPurpose> {
+    /// The recoverable record of this job's staged commit as data, or `None`
+    /// for a job that never stages a commit (so never reaches the
+    /// `outgoing_commit` row). Exhaustive over `Job`: adding a variant forces a
+    /// decision here, and the `Some` arms are exactly the `Prepared::Commit` set.
+    pub(crate) fn commit_spec(&self) -> Option<JobSpec> {
         Some(match self {
-            Job::AddUser { user, .. } => CommitPurpose::AddUser {
-                user: user.to_string(),
-            },
-            Job::RemoveUser { user, .. } => CommitPurpose::RemoveUser {
-                user: user.to_string(),
-            },
-            Job::RemoveDevice { device, .. } => CommitPurpose::RemoveDevice {
-                device: device.to_vec(),
-            },
-            Job::Readd { user, device, seen } => CommitPurpose::Readd {
-                user: user.to_string(),
-                device: device.to_vec(),
+            Job::AddUser { user, .. } => JobSpec::AddUser { user: user.clone() },
+            Job::RemoveUser { user, .. } => JobSpec::RemoveUser { user: user.clone() },
+            Job::RemoveDevice { device, .. } => JobSpec::RemoveDevice { device: *device },
+            Job::Readd { user, device, seen } => JobSpec::Readd {
+                user: user.clone(),
+                device: *device,
                 seen: seen.clone(),
             },
-            Job::AddNew { user, device } => CommitPurpose::AddNew {
-                user: user.to_string(),
-                device: device.to_vec(),
+            Job::AddNew { user, device } => JobSpec::AddNew {
+                user: user.clone(),
+                device: *device,
             },
-            Job::AddLinked { device } => CommitPurpose::AddLinked {
-                device: device.to_vec(),
-            },
-            Job::CommitServerRemoves { group_id } => CommitPurpose::CommitServerRemoves {
+            Job::AddLinked { device } => JobSpec::AddLinked { device: *device },
+            Job::CommitServerRemoves { group_id } => JobSpec::CommitServerRemoves {
                 group_id: group_id.clone(),
             },
-            Job::Rotate { group_id } => CommitPurpose::Rotate {
+            Job::Rotate { group_id } => JobSpec::Rotate {
                 group_id: group_id.clone(),
             },
             Job::AddToDm {
                 group_id,
                 user,
                 device,
-            } => CommitPurpose::AddToDm {
+            } => JobSpec::AddToDm {
                 group_id: group_id.clone(),
-                user: user.to_string(),
-                device: device.to_vec(),
+                user: user.clone(),
+                device: *device,
             },
-            Job::AddToGroup { group_id, user, .. } => CommitPurpose::AddToGroup {
+            Job::AddToGroup { group_id, user, .. } => JobSpec::AddToGroup {
                 group_id: group_id.clone(),
-                user: user.to_string(),
+                user: user.clone(),
             },
             Job::RemoveFromGroup {
                 group_id,
                 user,
                 after,
                 ..
-            } => CommitPurpose::RemoveFromGroup {
+            } => JobSpec::RemoveFromGroup {
                 group_id: group_id.clone(),
-                user: user.to_string(),
-                after: after.as_deref().and_then(Job::commit_purpose).map(Box::new),
+                user: user.clone(),
+                after: after.as_deref().and_then(Job::commit_spec).map(Box::new),
             },
             // Jobs handled directly in `run_job`: they never stage a commit, so
             // they never reach `send_commit` or the `outgoing_commit` row.
@@ -449,24 +351,12 @@ impl Job {
     }
 
     /// The stored record of a staged commit, for the `outgoing_commit` row, so
-    /// a restart can finish exactly this commit. Only called for a job that
-    /// staged a commit (its `commit_purpose` is `Some`); an unexpected `None`
-    /// yields an empty record, which [`Job::recovered`] rejects.
+    /// a restart can finish exactly this commit. An unexpected `None` yields an
+    /// empty record, which [`super::step::resume`] rejects.
     pub(crate) fn stored_purpose(&self) -> String {
-        match self.commit_purpose() {
-            Some(purpose) => serde_json::to_string(&purpose).unwrap_or_default(),
-            None => String::new(),
-        }
-    }
-
-    /// The job behind a stored commit record (after a crash; nobody waits for
-    /// its reply any more), `main` being the lobby's group id, or `None` if the
-    /// record does not parse into a known job — in which case the caller
-    /// clears the stale commit rather than resuming a different one.
-    pub(crate) fn recovered(purpose: &str, main: Option<&[u8]>) -> Option<Job> {
-        serde_json::from_str::<CommitPurpose>(purpose)
-            .ok()
-            .and_then(|purpose| purpose.into_job(main))
+        self.commit_spec()
+            .and_then(|spec| spec.stored_purpose())
+            .unwrap_or_default()
     }
 
     /// A short, stable name for logs, total over every job (unlike the commit
@@ -1247,12 +1137,13 @@ impl Engine {
         let Some(group) = self.group_ref(group_id) else {
             return Ok(Prepared::Nothing);
         };
-        if !membership::has_pending_server_removes(group, server) {
-            return Ok(Prepared::Nothing);
-        }
-        if self.server_removes_own_leaf(group, server) {
-            tracing::warn!("refusing to commit a server Remove of our own leaf");
-            return Ok(Prepared::Nothing);
+        match self.server_removes(group, server) {
+            ServerRemoves::Nothing => return Ok(Prepared::Nothing),
+            ServerRemoves::RefuseOwnLeaf => {
+                tracing::warn!("refusing to commit a server Remove of our own leaf");
+                return Ok(Prepared::Nothing);
+            }
+            ServerRemoves::Commit => {}
         }
         let staged = self.stage_in(group_id, CommitPlan::default())?;
         Ok(Prepared::Commit(staged, Vec::new()))

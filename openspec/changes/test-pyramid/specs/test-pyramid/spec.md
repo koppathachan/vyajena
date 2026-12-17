@@ -65,12 +65,13 @@ import `tokio`, `crate::net` or `crate::store`, nor read the system clock. MLS
 processing results reach the step as data. A fast test in `client/tests/` that
 scans the module's imports enforces it.
 
-#### Scenario: A commit is decided without a server
-- **WHEN** a test feeds the step a commit from Bob's device at the group's
-  current epoch, whose processing result says it removes a leaf whose
-  certificate still verifies, with no admin re-add
-- **THEN** the step returns effects that refuse it and surface it, and no
-  network, store or clock is touched
+#### Scenario: An envelope waits behind an own commit without a server
+- **WHEN** a test feeds the step a commit from Bob's device while this
+  device's own commit awaits its `SendResult`, then `Accepted` for the own
+  commit at a higher `server_seq`
+- **THEN** the step holds Bob's commit, and on `Accepted` returns effects that
+  process it in the old epoch before merging the own commit, with no network,
+  store or clock touched
 
 #### Scenario: The import check catches I/O
 - **WHEN** a developer adds `use crate::store::Store;` to the step module

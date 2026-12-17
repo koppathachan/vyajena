@@ -7,7 +7,9 @@
 use crate::support::Check;
 use crate::support::device::{self, Device, member, user};
 use crate::support::server::TestServer;
+use client::engine::step::{RowKind, UnreadRow, is_unread};
 use client::games::{Edge, GameView};
+use client::store::{IncomingMessage, InsertOutcome, MAIN_CHAT, OutgoingMessage};
 use client::{Chat, ChatId, ChatKind, Event, MessageBody, UserId};
 
 async fn lobby(server: &TestServer) -> (Device, Device) {
@@ -184,4 +186,104 @@ fn closed_and_muted_chats_never_count_toward_a_total() {
     assert!(chat(group(false), false).counts_in_total());
     assert!(!chat(group(true), false).counts_in_total());
     assert!(chat(ChatKind::Lobby, false).counts_in_total());
+}
+
+fn row(local_id: i64, kind: RowKind) -> UnreadRow {
+    UnreadRow {
+        local_id,
+        kind,
+        outgoing: false,
+        quiet: false,
+        hidden: false,
+        deleted: false,
+    }
+}
+
+// spec: local-notifications/one-unread-rule
+// spec: test-pyramid/engine-rules-are-tested-without-a-server
+#[test]
+fn only_received_chat_content_after_the_read_mark_is_unread() {
+    let text = row(5, RowKind::Chat);
+    assert!(is_unread(&text, 0));
+    assert!(is_unread(&text, 4));
+    assert!(!is_unread(&text, 5), "read up to it");
+    assert!(!is_unread(&row(5, RowKind::Profile), 0));
+    assert!(!is_unread(&row(5, RowKind::Settings), 0));
+    for flag in 0..4 {
+        let mut r = text;
+        match flag {
+            0 => r.outgoing = true,
+            1 => r.quiet = true,
+            2 => r.hidden = true,
+            _ => r.deleted = true,
+        }
+        assert!(!is_unread(&r, 0), "{r:?}");
+    }
+}
+
+// spec: local-notifications/one-unread-rule
+// spec: test-pyramid/engine-rules-are-tested-without-a-server
+#[test]
+fn the_stored_unread_count_follows_the_rule() {
+    let dir = crate::support::temp_dir();
+    let keys = client::keystore::MemoryKeyStore::new();
+    let store = crate::support::open_store(dir.path(), &keys);
+    let at = crate::support::start_time();
+    let text = client::messaging::encode_text("hi", at).check("encode");
+    // Field 4 (Profile) and field 7 (Delete) of `Content`, each empty.
+    let profile: &[u8] = &[0x22, 0x00];
+    let delete: &[u8] = &[0x3a, 0x00];
+    let mut rows = Vec::new();
+    let mut receive = |seq: u64, content: &[u8], kind: RowKind, quiet: bool| {
+        let incoming = IncomingMessage {
+            server_seq: seq,
+            msg_id: [u8::try_from(seq).check("seq"); 16],
+            sender_user: "bob@s",
+            sender_device: [2; 16],
+            content,
+            accepted_at: at,
+            received_at: at,
+            mentions_me: false,
+        };
+        let InsertOutcome::Inserted(id) = store.insert_incoming(&incoming).check("insert") else {
+            panic!("a duplicate");
+        };
+        let mut r = row(id.0, kind);
+        r.quiet = quiet;
+        rows.push(r);
+        id
+    };
+    let read = receive(1, &text, RowKind::Chat, false);
+    receive(2, &text, RowKind::Chat, false);
+    receive(3, profile, RowKind::Profile, false);
+    receive(4, delete, RowKind::Chat, true);
+    let hidden = receive(5, &text, RowKind::Chat, false);
+    let deleted = receive(6, &text, RowKind::Chat, false);
+    receive(7, &text, RowKind::Chat, false);
+    store.hide_message(hidden).check("hide");
+    store.mark_delete_tombstone(deleted, false).check("delete");
+    for r in rows.iter_mut() {
+        r.hidden = r.local_id == hidden.0;
+        r.deleted = r.local_id == deleted.0;
+    }
+    let own = store
+        .insert_outgoing(&OutgoingMessage {
+            msg_id: [99; 16],
+            sender_user: "akhil@s",
+            sender_device: [1; 16],
+            content: &text,
+            created_at: at,
+        })
+        .check("own");
+    let mut own_row = row(own.0, RowKind::Chat);
+    own_row.outgoing = true;
+    rows.push(own_row);
+    store.mark_chat_read(MAIN_CHAT, read.0).check("read");
+
+    let expected = rows.iter().filter(|r| is_unread(r, read.0)).count();
+    assert_eq!(expected, 2);
+    assert_eq!(
+        store.unread_in(MAIN_CHAT).check("unread"),
+        u32::try_from(expected).check("count")
+    );
 }

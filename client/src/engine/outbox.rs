@@ -197,14 +197,14 @@ impl Engine {
     /// each in its chat's group (change `dms`). A chat that cannot send now
     /// holds its later messages, so their order stays; other chats go on.
     pub(super) async fn flush_outbox(&mut self) -> Result<(), EngineError> {
-        if self.link.is_none() || self.inflight.is_some() || !self.deferred.is_empty() {
+        if !self.step.idle() {
             return Ok(());
         }
         let waiting: Vec<StoredMessage> = self
             .store()
             .outgoing_in_flight()?
             .into_iter()
-            .filter(|m| !self.apps_in_flight.contains_key(&m.msg_id))
+            .filter(|m| !self.step.apps_in_flight.contains_key(&m.msg_id))
             .collect();
         let mut held = std::collections::BTreeSet::new();
         for message in waiting {
@@ -238,7 +238,7 @@ impl Engine {
                 _ => {
                     // After STALE_EPOCH, wait for the commits that moved the
                     // group on; keep the order of own messages.
-                    if epoch < self.server_epochs.get(&group_id).copied().unwrap_or(0) {
+                    if epoch < self.step.server_epochs.get(&group_id).copied().unwrap_or(0) {
                         held.insert(message.chat);
                         continue;
                     }
@@ -256,7 +256,7 @@ impl Engine {
                         Ok(None) => continue,
                         Err(EngineError::Mls(error)) => {
                             held.insert(message.chat);
-                            self.mark_wedged(
+                            self.step.mark_wedged(
                                 &group_id,
                                 format!("cannot encrypt at epoch {epoch}: {error}"),
                             );
@@ -285,7 +285,7 @@ impl Engine {
             };
             self.send(Out::Envelope(envelope)).await?;
             tracing::debug!(id = message.id.0, epoch = sent_epoch, "sent an own message");
-            self.apps_in_flight.insert(message.msg_id, message.id);
+            self.step.apps_in_flight.insert(message.msg_id, message.id);
         }
         Ok(())
     }
@@ -302,7 +302,7 @@ impl Engine {
             // A wedged group waits for its re-add (group-membership: Orphaned
             // device self-recovery).
             return Ok(
-                (row.stalled.is_none() && !self.wedged.contains_key(&row.group_id))
+                (row.stalled.is_none() && !self.step.wedged.contains_key(&row.group_id))
                     .then_some(row.group_id),
             );
         }
@@ -312,7 +312,7 @@ impl Engine {
         if !dm.joined
             || dm.closed_at.is_some()
             || dm.state.stalled.is_some()
-            || self.wedged.contains_key(&dm.group_id)
+            || self.step.wedged.contains_key(&dm.group_id)
         {
             return Ok(None);
         }
@@ -397,7 +397,7 @@ impl Engine {
         let Ok(msg_id) = <[u8; 16]>::try_from(result.msg_id.as_slice()) else {
             return Ok(false);
         };
-        let Some(id) = self.apps_in_flight.remove(&msg_id) else {
+        let Some(id) = self.step.apps_in_flight.remove(&msg_id) else {
             return Ok(false);
         };
         // delete-unsent: the user may have cleared this message while its
@@ -439,7 +439,7 @@ impl Engine {
                     self.store().clear_sent(id)?;
                     let chat = self.store().message(id)?.map_or(0, |m| m.chat);
                     if let Some(group_id) = self.sendable_group(chat)? {
-                        let hint = self.server_epochs.entry(group_id).or_default();
+                        let hint = self.step.server_epochs.entry(group_id).or_default();
                         *hint = (*hint).max(rejected.current_epoch);
                     }
                 } else {

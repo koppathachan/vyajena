@@ -23,9 +23,9 @@ Wave 1 runs S1, S2 and S3 in parallel. Wave 2 runs S4 (after S2 and S3) and S5
 
 ## 4. Engine pure step (session S4, after S2 and S3: `client/src/engine/`, `client/tests/`)
 
-- [ ] 4.1 `client::engine::step`: state, inputs, effects; the async engine runs the effects; the existing slow tests pass unchanged
-- [ ] 4.2 Step-purity test; tests `test-pyramid/the-engine-decides-in-a-pure-step`
-- [ ] 4.3 Fast tests for commit, proposal and Welcome handling, re-add, inactivity, recovery and the unread rule, under their existing spec tags; tests `test-pyramid/engine-rules-are-tested-without-a-server`
+- [x] 4.1 `client::engine::step`: state, inputs, effects; the async engine runs the effects; the existing slow tests pass unchanged
+- [x] 4.2 Step-purity test; tests `test-pyramid/the-engine-decides-in-a-pure-step`
+- [x] 4.3 Fast tests for commit, proposal and Welcome handling, re-add, inactivity, recovery and the unread rule, under their existing spec tags; tests `test-pyramid/engine-rules-are-tested-without-a-server`
 - [ ] 4.4 Remove the slow tests the new fast tests replace, keeping one per flow; client suite under 120 s and about 90 slow tests, recorded in the PR
 
 ## 5. Server commit review over values (session S5, after S1: `server/src/membership/group.rs`, `server/tests/`)
