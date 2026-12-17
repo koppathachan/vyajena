@@ -15,8 +15,8 @@ this.
 
 ### Requirement: Failed send is readable
 A failed own message SHALL say "Not sent:" with the reason in plain words, in the
-bubble's own text colour, and tapping it SHALL open the sheet with Delete, which
-removes it. The app enforces this.
+bubble's own text colour, and tapping it SHALL open the sheet with Retry, which sends
+the text again and clears the failed one, and Delete, which removes it. The app enforces this.
 
 #### Scenario: Policy rejection
 - **WHEN** the server rejects a message as a policy violation

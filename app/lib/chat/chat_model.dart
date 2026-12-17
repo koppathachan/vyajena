@@ -878,6 +878,20 @@ class ChatModel extends ChangeNotifier {
   }
 
   /// Sends the clip of own video message [id] again, as a new message.
+  /// Sends the failed text message [message] again (same text, mentions and
+  /// reply), then clears the failed one.
+  Future<void> retryText(ChatMessage message) async {
+    final body = message.body;
+    if (body is! ChatBody_Text) return;
+    await send(
+      body.text,
+      mentions: message.mentions,
+      replyTo: message.reply?.originalId?.toInt(),
+    );
+    await core.deleteMessage(chatId, message.id);
+    await _reload();
+  }
+
   Future<void> resendVideo(int id) async {
     _lastId = await core.resendVideo(id);
     await _reload();

@@ -230,6 +230,31 @@ void main() {
     expect(core.calls, contains('deleteMessage'));
   });
 
+  // spec: app-ui/failed-send-is-readable
+  testWidgets(
+    'Retry on a failed text sends it again and clears the failed one',
+    (tester) async {
+      final core = FakeCoreService(storedUser: alice)
+        ..messages = [
+          message(
+            1,
+            ChatBody.text(text: 'Test message'),
+            sent: ms(today(10, 0)),
+            outgoing: true,
+            status: const SendState.failed(reason: 'the message is too long'),
+          ),
+        ]
+        ..readMarks[0] = 1;
+      await openApp(tester, core);
+      await tap(tester, find.text('Test message'));
+      await tap(tester, find.text(retryTextLabel));
+      await settle(tester);
+      expect(core.calls, containsAll(['sendText', 'deleteMessage']));
+      expect(find.text('Test message'), findsOneWidget);
+      expect(find.textContaining('Not sent'), findsNothing);
+    },
+  );
+
   // spec: app-ui/image-bubble-and-viewer
   testWidgets('the picture viewer draws no bar border across the picture', (
     tester,

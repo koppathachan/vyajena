@@ -89,6 +89,9 @@ const resendVoiceLabel = 'Resend voice message';
 /// What the long-press sheet's entry for sending a video again says.
 const resendVideoLabel = 'Resend video';
 
+/// What the sheet's entry for sending a failed text message again says.
+const retryTextLabel = 'Retry';
+
 /// What a reply to a video quotes.
 const videoQuote = 'Video';
 
@@ -147,6 +150,7 @@ class MessageTile extends StatelessWidget {
     this.onResendImage,
     this.onResendAudio,
     this.onResendVideo,
+    this.onRetryText,
     this.onDelete,
     this.onReport,
     this.onBlock,
@@ -211,6 +215,9 @@ class MessageTile extends StatelessWidget {
   /// Resends an own video as a new message (long-press → "Resend video").
   final VoidCallback? onResendVideo;
 
+  /// Sends a failed text message again (long-press or tap → Retry).
+  final VoidCallback? onRetryText;
+
   /// Deletes this message (long-press → Delete), when this device may: an admin
   /// device in the lobby or a named group (any message), or the user's own
   /// message in a DM. The sheet shows Delete only when this is set
@@ -251,6 +258,12 @@ class MessageTile extends StatelessWidget {
         : null;
     final resendVideo = message.outgoing && message.body is ChatBody_Video
         ? onResendVideo
+        : null;
+    final retry =
+        message.outgoing &&
+            message.body is ChatBody_Text &&
+            message.status is SendState_Failed
+        ? onRetryText
         : null;
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -298,6 +311,13 @@ class MessageTile extends StatelessWidget {
                 title: const Text(resendVideoLabel),
                 onTap: () => Navigator.of(context).pop('resend-video'),
               ),
+            if (retry != null)
+              ListTile(
+                key: const Key('retry-text'),
+                leading: const Icon(Icons.refresh),
+                title: const Text(retryTextLabel),
+                onTap: () => Navigator.of(context).pop('retry-text'),
+              ),
             if (onDelete != null)
               ListTile(
                 key: const Key('delete'),
@@ -343,6 +363,8 @@ class MessageTile extends StatelessWidget {
         resendVoice?.call();
       case 'resend-video':
         resendVideo?.call();
+      case 'retry-text':
+        retry?.call();
       case 'delete':
         onDelete?.call();
       case 'report':
