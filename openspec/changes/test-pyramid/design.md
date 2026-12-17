@@ -1,0 +1,172 @@
+## Context
+
+Measured on 2026-12-17 on a developer Mac (own cargo target, tests run after a
+build; CI's 2-core runners are slower):
+
+| Layer | Tests | Start a server | Run time |
+|---|---|---|---|
+| `protocol` | 134 | 0 | 1.1 s |
+| `server` | 477 | ~360 (TLS harness on a random port) | 18.6 s |
+| `client` | 406 | ~240 (`TestServer` + relay, one at a time) | 309 s |
+| `bridge` | 56 | ~53 | 32 s |
+| Flutter widget (`app/test/`, fake core) | 571 | 0 | 193 s |
+| Simulator (`app/integration_test/`) | 4 flows | yes, plus a host peer | manual |
+
+The server suite is fast because its tests run in parallel. The client suite
+is slow because `client/tests/support/server.rs` lets one `TestServer` run at a
+time: since all client tests became one binary, co-running heavy tests starved
+a 2-core runner.
+
+Which checks only slow tests prove today: the engine's handling of commits,
+Welcomes and proposals (`on_commit_in`, `on_welcome`, `on_proposal`), re-add
+and inactivity decisions, staged-commit recovery across a restart, connection
+lifecycle and event order, and the unread rule (an SQL query reached through
+`Client::chats()`). Commit authority itself is already pure in `protocol` and
+has 27 fast tests.
+
+A review of 247 slow tests whose spec tags also have fast tests (verdicts per
+test kept outside the repo, in the session notes) found:
+
+- 14 server and 32 client/bridge tests that repeat another test (DUP: a fast
+  test makes the same check; DUP-HEAVY: another slow test does).
+- About 85 PARTIAL: they overlap but also prove a full-path property.
+- The rest check something no fast test does.
+
+Main clusters: 12 of 13 bridge flow tests re-run a client test and add only a
+type mapping; the outbox, resend and refusal tests run once per media kind
+(image, audio, video); six server tests start six servers to read one
+configured limit that is already tested without a server; revocation, "a second
+main group is refused" and "federation link refused after hello" are each
+tested three times.
+
+## Goals / Non-Goals
+
+**Goals:** fast tests prove the rules; slow tests prove the wiring, once per
+flow; CI runs everything a change can break and nothing else.
+
+**Non-Goals:** no behaviour change; no nightly run; no change to the Flutter
+widget suite or the simulator tests in this change; no new test framework
+(nextest, mocks crate).
+
+## Decisions
+
+### D1: CI selects tests per crate, by dependency
+
+```mermaid
+flowchart LR
+  proto[proto/ + protocol/] --> server
+  proto --> client
+  server --> client
+  client --> bridge
+  server --> bridge
+  inputs_s[deploy/ openspec/ proto/] -. declared inputs .-> server
+```
+
+`ci-changes.sh` maps changed paths to crates, closes over dependents, and
+prints one output per crate. `ci.yml` runs `cargo test -p <crate>` for each
+selected crate. Workspace files (`Cargo.toml`, `Cargo.lock`, toolchain,
+`.cargo/`, `pbgen/`) select every crate. Lint (fmt, clippy, `openspec
+validate`) keeps its own trigger.
+
+Alternative kept: a fast tier on every PR plus a nightly full run. Rejected by
+the owner: tests run for what a change touches, and nothing runs only at night.
+
+### D2: Declared test inputs, checked by a test
+
+`ci-changes.sh` holds one list per crate of the repo paths outside the crate
+that its tests read (for `server` today: `deploy/`, `openspec/specs/`,
+`proto/`). A fast test in `server/tests/` scans every crate's `tests/` for
+paths reached through `CARGO_MANIFEST_DIR` plus `..` or a `repo()` helper and
+fails if one is not declared for that crate. A test that starts reading a
+file CI does not watch then fails on the PR that adds the read.
+
+### D3: One slow test per flow
+
+A slow test (one that starts a server) MUST prove something only the full path
+can: two devices converging, ordering across connections, durability across a
+restart, TLS and auth, gRPC status mapping. Rule variants (each refusal, each
+limit, each media kind) are fast tests. Media keeps one end-to-end test per
+path (send, resend after expiry, refusal), run for one kind; the other kinds'
+differences are content and pipeline tests, which are fast already.
+
+The 46 DUP and DUP-HEAVY tests are deleted. The server's config-limit cluster
+becomes one test that reads all limits from one server.
+
+### D4: The engine's pure step (after H2)
+
+```mermaid
+flowchart LR
+  net[stream / commands / tick] --> shell[Engine: async shell]
+  shell -->|Input + now| step[engine::step: pure]
+  step -->|Effects| shell
+  shell --> io[send, store txn, emit, schedule, MLS storage]
+```
+
+First the lobby becomes an ordinary entry in the id-keyed group map with a
+`main_id()` (audit H2), so each membership job exists once (`Rotate` and
+`RotateIn` merge, and the like). Then decisions move into `client::engine::step`:
+
+- input: a parsed server frame, a job, a tick carrying `now`, a send result;
+- state: the engine's bookkeeping (in flight, deferred, server epochs, wedged
+  groups, re-add prompts, job queue) as plain data;
+- output: a list of effects for the shell to run in order.
+
+MLS processing stays in the shell as an effect boundary: the step receives the
+verification and processing result as data (for example "commit from leaf 3,
+adds [..], removes [..], certificate check passed") and decides what follows.
+The step never imports `tokio`, `crate::net`, `crate::store`, or reads the
+clock. A fast test checks those imports, the way `operator_agnostic.rs` already
+scans sources.
+
+Alternative kept: an in-memory transport so the slow tests run faster
+unchanged. Rejected for now: it speeds the top of the pyramid without moving
+checks down.
+
+### D5: Pure cores are public modules, tested from `tests/`
+
+The tests-only-in-`tests/` rule stays. A pure core is a `pub` module of its
+crate (`client::engine::step`), documented as an internal API; the app still
+goes only through `Client`. A separate crate was rejected as more Cargo setup
+for no extra safety today.
+
+### D6: Server commit review takes values
+
+`Group::check_commit` and `check_proposal` load the members they need first and
+pass them to a pure review, so the server's commit checks (added leaf, peer
+add, group-kind extension, removed member) are tested without SQLite.
+
+### D7: Bridge tests check the mapping
+
+`bridge/src/map.rs` conversions and error mapping get fast tests over values.
+One bridge smoke test keeps the full path (join, send, receive). The ignored
+host peers for the simulator tests stay.
+
+## Targets
+
+| Layer | Today | Target |
+|---|---|---|
+| client slow tests | ~240 | ~90 |
+| client suite | 309 s | < 120 s |
+| client fast tests | ~166 | ~350 |
+| bridge | 56 tests, 32 s | ~10 slow + mapping tests, < 10 s |
+| server | 18.6 s | unchanged |
+
+## Risks / Trade-offs
+
+- [Deleting a test that proved more than the review saw] → delete only DUP and
+  DUP-HEAVY, each against a named surviving test, in a PR that lists both.
+- [The step refactor changes engine behaviour] → it lands after H2 in small
+  moves, each with the existing slow tests still passing before any is
+  removed; slow tests are removed only once a fast test names the same spec
+  tag and scenario.
+- [Dependency selection skips a needed run] → the selection closes over
+  dependents, any workspace file selects all, and D2's test catches new file
+  reads.
+
+## Migration Plan
+
+Order and sessions are in `tasks.md`. Nothing deploys.
+
+## Open Questions
+
+None.
