@@ -10,6 +10,7 @@ class UserNames {
   final Map<String, String> _names = {};
   final Map<String, String> _short = {};
   final Map<String, String?> _about = {};
+  final Map<String, MemberPetView?> _pet = {};
 
   static String _key(UserRef user) => '${user.username}@${user.serverId}';
 
@@ -23,6 +24,10 @@ class UserNames {
   /// The cached `about` of [user] (message-content: User-owned profiles), or
   /// null when they set none (or [load] has not fetched it).
   String? about(UserRef user) => _about[_key(user)];
+
+  /// The cached pet of [user] as other members see it
+  /// (activity-pet-visible-to-others), or null when they have none to show.
+  MemberPetView? pet(UserRef user) => _pet[_key(user)];
 
   /// Fetches the names of [users] not cached yet. The uncached users are
   /// fetched concurrently, not one at a time, so a list with many users loads
@@ -64,6 +69,7 @@ class UserNames {
       _names[key] = name;
       final display = profile.displayName?.trim();
       final about = profile.about?.trim();
+      _pet[key] = profile.pet;
       _about[key] = about == null || about.isEmpty ? null : about;
       _short[key] = display == null || display.isEmpty
           ? user.username
@@ -76,5 +82,6 @@ class UserNames {
     _names.remove(_key(user));
     _short.remove(_key(user));
     _about.remove(_key(user));
+    _pet.remove(_key(user));
   }
 }

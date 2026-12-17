@@ -6095,6 +6095,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MemberPetView dco_decode_box_autoadd_member_pet_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_member_pet_view(raw);
+  }
+
+  @protected
   PetAnimation dco_decode_box_autoadd_pet_animation(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_pet_animation(raw);
@@ -6777,6 +6783,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MemberPetView dco_decode_member_pet_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return MemberPetView(
+      species: dco_decode_pet_species(arr[0]),
+      name: dco_decode_String(arr[1]),
+      band: dco_decode_pet_band(arr[2]),
+    );
+  }
+
+  @protected
   MentionSpan dco_decode_mention_span(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -6865,6 +6884,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MemberPetView? dco_decode_opt_box_autoadd_member_pet_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_member_pet_view(raw);
+  }
+
+  @protected
   PetAnimation? dco_decode_opt_box_autoadd_pet_animation(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_pet_animation(raw);
@@ -6945,6 +6970,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PetBand dco_decode_pet_band(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PetBand.values[raw as int];
+  }
+
+  @protected
   PetDeathCause dco_decode_pet_death_cause(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return PetDeathCause.values[raw as int];
@@ -7002,11 +7033,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ProfileInfo dco_decode_profile_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return ProfileInfo(
       displayName: dco_decode_opt_String(arr[0]),
       about: dco_decode_opt_String(arr[1]),
+      pet: dco_decode_opt_box_autoadd_member_pet_view(arr[2]),
     );
   }
 
@@ -7336,6 +7368,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_i_64(deserializer));
+  }
+
+  @protected
+  MemberPetView sse_decode_box_autoadd_member_pet_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_member_pet_view(deserializer));
   }
 
   @protected
@@ -8195,6 +8235,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MemberPetView sse_decode_member_pet_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_species = sse_decode_pet_species(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_band = sse_decode_pet_band(deserializer);
+    return MemberPetView(species: var_species, name: var_name, band: var_band);
+  }
+
+  @protected
   MentionSpan sse_decode_mention_span(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_target = sse_decode_mention_target(deserializer);
@@ -8320,6 +8369,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_i_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  MemberPetView? sse_decode_opt_box_autoadd_member_pet_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_member_pet_view(deserializer));
     } else {
       return null;
     }
@@ -8470,6 +8532,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PetBand sse_decode_pet_band(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return PetBand.values[inner];
+  }
+
+  @protected
   PetDeathCause sse_decode_pet_death_cause(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -8538,7 +8607,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_displayName = sse_decode_opt_String(deserializer);
     var var_about = sse_decode_opt_String(deserializer);
-    return ProfileInfo(displayName: var_displayName, about: var_about);
+    var var_pet = sse_decode_opt_box_autoadd_member_pet_view(deserializer);
+    return ProfileInfo(
+      displayName: var_displayName,
+      about: var_about,
+      pet: var_pet,
+    );
   }
 
   @protected
@@ -8893,6 +8967,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_member_pet_view(
+    MemberPetView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_member_pet_view(self, serializer);
   }
 
   @protected
@@ -9655,6 +9738,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_member_pet_view(
+    MemberPetView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_pet_species(self.species, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_pet_band(self.band, serializer);
+  }
+
+  @protected
   void sse_encode_mention_span(MentionSpan self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_mention_target(self.target, serializer);
@@ -9767,6 +9861,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_i_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_member_pet_view(
+    MemberPetView? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_member_pet_view(self, serializer);
     }
   }
 
@@ -9910,6 +10017,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_pet_band(PetBand self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_pet_death_cause(
     PetDeathCause self,
     SseSerializer serializer,
@@ -9964,6 +10077,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_String(self.displayName, serializer);
     sse_encode_opt_String(self.about, serializer);
+    sse_encode_opt_box_autoadd_member_pet_view(self.pet, serializer);
   }
 
   @protected

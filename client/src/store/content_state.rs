@@ -8,7 +8,7 @@ use rusqlite::{OptionalExtension, params};
 
 use super::{Store, StoreError};
 use crate::clock::unix_millis;
-use crate::pet::{DeathCause, PetIdentity, PetSpecies};
+use crate::pet::{DeathCause, PetBand, PetIdentity, PetSpecies};
 
 /// A user's profile as their devices last set it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -20,6 +20,10 @@ pub struct ProfileRow {
     /// The user's pet identity, if they have picked one (change
     /// `activity-pet-health`). Merged on apply, never replaced.
     pub pet: Option<PetIdentity>,
+    /// The coarse band of the user's living pet as they last sent it (change
+    /// `activity-pet-visible-to-others`). A newer pet drops the old one's band;
+    /// otherwise an incoming profile without one leaves it alone.
+    pub pet_coarse: Option<PetBand>,
 }
 
 impl ProfileRow {
@@ -40,10 +44,17 @@ impl Store {
     ) -> Result<(), StoreError> {
         // message-content: Pet identity merges, never replaces: the display
         // fields replace wholesale, the pet only when the incoming one is newer.
-        let pet = PetIdentity::merge(
-            self.profile(user_id)?.and_then(|p| p.pet),
-            profile.pet.clone(),
-        );
+        let stored = self.profile(user_id)?;
+        let stored_pet = stored.as_ref().and_then(|p| p.pet.clone());
+        let pet = PetIdentity::merge(stored_pet.clone(), profile.pet.clone());
+        let same_pet =
+            pet.as_ref().map(|p| p.born_at_ms) == stored_pet.as_ref().map(|p| p.born_at_ms);
+        let coarse = if same_pet {
+            profile.pet_coarse.or(stored.and_then(|p| p.pet_coarse))
+        } else {
+            profile.pet_coarse
+        }
+        .map(PetBand::to_wire);
         let (species, name, born, died, cause) = match &pet {
             Some(p) => (
                 Some(p.species.to_wire()),
@@ -58,14 +69,15 @@ impl Store {
             conn.execute(
                 "INSERT INTO profiles (user_id, display_name, about, updated_at,
                                        pet_species, pet_name, pet_born_at, pet_died_at,
-                                       pet_death_cause)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                                       pet_death_cause, pet_coarse)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
                  ON CONFLICT (user_id) DO UPDATE
                  SET display_name = excluded.display_name, about = excluded.about,
                      updated_at = excluded.updated_at,
                      pet_species = excluded.pet_species, pet_name = excluded.pet_name,
                      pet_born_at = excluded.pet_born_at, pet_died_at = excluded.pet_died_at,
-                     pet_death_cause = excluded.pet_death_cause",
+                     pet_death_cause = excluded.pet_death_cause,
+                     pet_coarse = excluded.pet_coarse",
                 params![
                     user_id,
                     profile.display_name,
@@ -76,6 +88,7 @@ impl Store {
                     born,
                     died,
                     cause,
+                    coarse,
                 ],
             )
         })?;
@@ -121,7 +134,7 @@ impl Store {
         Ok(self.db.with(|conn| {
             conn.query_row(
                 "SELECT display_name, about, pet_species, pet_name, pet_born_at,
-                        pet_died_at, pet_death_cause
+                        pet_died_at, pet_death_cause, pet_coarse
                  FROM profiles WHERE user_id = ?1",
                 params![user_id],
                 |row| {
@@ -130,6 +143,7 @@ impl Store {
                     let born: Option<i64> = row.get(4)?;
                     let died: Option<i64> = row.get(5)?;
                     let cause: Option<i32> = row.get(6)?;
+                    let coarse: Option<i32> = row.get(7)?;
                     let pet = match (species.and_then(PetSpecies::from_wire), name, born) {
                         (Some(species), Some(name), Some(born)) => Some(PetIdentity {
                             species,
@@ -150,6 +164,7 @@ impl Store {
                         display_name: row.get(0)?,
                         about: row.get(1)?,
                         pet,
+                        pet_coarse: coarse.and_then(PetBand::from_wire),
                     })
                 },
             )

@@ -90,6 +90,8 @@ mod own_devices_sync;
 mod pet_health;
 #[path = "client/pet_sprites.rs"]
 mod pet_sprites;
+#[path = "client/pet_visible.rs"]
+mod pet_visible;
 #[path = "client/pipopipette.rs"]
 mod pipopipette;
 #[path = "client/pipopipette_engine.rs"]

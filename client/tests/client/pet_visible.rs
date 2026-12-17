@@ -1,0 +1,228 @@
+//! Activity pet visible to others (change `activity-pet-visible-to-others`):
+//! the coarse band, its profile body, the rate-limited re-send, other
+//! members' stored bands and one pet health per user.
+
+use std::time::Duration;
+
+use crate::support::Check;
+use crate::support::device::{self, Device, user};
+use crate::support::server::TestServer;
+use client::messaging::{self, Decoded};
+use client::pet::{PetAnimation, PetBand, PetSpecies, PetState};
+use client::store::ProfileRow;
+use client::{Event, MemberPet};
+use protocol::activity_pet::{FILL_STEP, INITIAL_FULLNESS, PET_STATE_MIN_RESEND};
+
+const HOUR: Duration = Duration::from_secs(3600);
+
+fn band_of(viewer: &Device, name: &str) -> Option<PetBand> {
+    viewer
+        .client
+        .profile(&user(name))
+        .ok()?
+        .pet
+        .map(|MemberPet { band, .. }| band)
+}
+
+// spec: activity-pet/live-state-maps-to-a-coarse-broadcast-state
+#[test]
+fn live_animations_collapse_to_five_bands_and_critical_is_weak() {
+    use PetAnimation as A;
+    use PetBand as B;
+    let expected = [
+        (A::Idle, B::Healthy),
+        (A::Happy, B::Healthy),
+        (A::Sleeping, B::Healthy),
+        (A::Hungry, B::Hungry),
+        (A::Weak, B::Weak),
+        (A::Critical, B::Weak),
+        (A::Overfed, B::Overfed),
+    ];
+    for animation in A::ALL {
+        let (_, band) = expected
+            .iter()
+            .find(|(a, _)| *a == animation)
+            .check("mapped");
+        assert_eq!(animation.band(), *band, "{animation:?}");
+    }
+}
+
+// spec: message-content/coarse-pet-state-travels-in-the-profile
+#[test]
+fn the_profile_body_carries_only_a_band_and_an_old_profile_carries_none() {
+    let row = ProfileRow {
+        pet_coarse: Some(PetBand::Weak),
+        ..ProfileRow::default()
+    };
+    let bytes = messaging::encode_profile(&row, crate::support::start_time()).check("encode");
+    let Decoded::Profile(decoded) = messaging::decode(&bytes).body else {
+        panic!("not a profile");
+    };
+    assert_eq!(decoded.pet_coarse, Some(PetBand::Weak));
+    let bytes = messaging::encode_profile(&ProfileRow::default(), crate::support::start_time())
+        .check("encode");
+    let Decoded::Profile(decoded) = messaging::decode(&bytes).body else {
+        panic!("not a profile");
+    };
+    assert_eq!(decoded.pet_coarse, None);
+}
+
+// spec: message-content/coarse-pet-state-travels-in-the-profile
+#[test]
+fn a_profile_without_a_band_keeps_the_stored_one_and_a_newer_pet_drops_it() {
+    let dir = crate::support::temp_dir();
+    let store = crate::support::open_store(dir.path(), &client::keystore::MemoryKeyStore::new());
+    let now = crate::support::start_time();
+    let pet = |born| {
+        Some(client::pet::PetIdentity::born(
+            PetSpecies::Canary,
+            "Tweety".to_owned(),
+            born,
+        ))
+    };
+    let hungry = ProfileRow {
+        pet: pet(100),
+        pet_coarse: Some(PetBand::Hungry),
+        ..ProfileRow::default()
+    };
+    store.set_profile("alice@s", &hungry, now).check("set");
+    let name_edit = ProfileRow {
+        display_name: Some("Ali".to_owned()),
+        pet: pet(100),
+        ..ProfileRow::default()
+    };
+    store.set_profile("alice@s", &name_edit, now).check("set");
+    let stored = store.profile("alice@s").check("get").check("some");
+    assert_eq!(stored.pet_coarse, Some(PetBand::Hungry));
+    let reborn = ProfileRow {
+        pet: pet(200),
+        ..ProfileRow::default()
+    };
+    store.set_profile("alice@s", &reborn, now).check("set");
+    let stored = store.profile("alice@s").check("get").check("some");
+    assert_eq!(
+        stored.pet_coarse, None,
+        "a new pet starts without the old band"
+    );
+}
+
+// spec: message-content/coarse-pet-state-travels-in-the-profile
+// spec: app-ui/other-members-pets-show-in-lists
+#[tokio::test(flavor = "multi_thread")]
+async fn alices_band_reaches_bob_only_when_it_changes_and_at_most_hourly() {
+    let server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let alice = device::member_of_group(&admin, "alice").await;
+    assert_eq!(band_of(&admin, "alice"), None, "no pet, no indicator");
+
+    alice
+        .client
+        .pick_pet(PetSpecies::Canary, "Tweety")
+        .check("pick");
+    admin
+        .wait_until("Alice's healthy canary on Bob's device", |c| {
+            matches!(
+                c.profile(&user("alice")).map(|p| p.pet),
+                Ok(Some(MemberPet {
+                    species: PetSpecies::Canary,
+                    band: PetBand::Healthy,
+                    ..
+                }))
+            )
+        })
+        .await;
+
+    // A healthy pet bobbing between Idle, Happy and Sleeping sends nothing.
+    for active in [true, false, true] {
+        alice.client.pet_state(active).check("state");
+    }
+
+    // Nine quiet hours drain the bucket: Hungry, sent (an hour has passed).
+    alice.clock.advance(9 * HOUR);
+    alice.client.pet_state(true).check("state");
+    admin
+        .wait_until("Hungry on Bob's device", |c| {
+            matches!(
+                c.profile(&user("alice")).map(|p| p.pet.map(|p| p.band)),
+                Ok(Some(PetBand::Hungry))
+            )
+        })
+        .await;
+
+    // She sends and is Healthy again 30 minutes later: inside the minimum
+    // interval, so nothing is sent yet.
+    alice.clock.advance(HOUR / 2);
+    alice.client.send_text("back").check("send");
+    assert!(matches!(
+        alice.client.pet_state(true).check("state"),
+        PetState::Alive {
+            animation: PetAnimation::Happy,
+            ..
+        }
+    ));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(band_of(&admin, "alice"), Some(PetBand::Hungry));
+
+    // Once the interval has passed the new band goes out.
+    assert!(PET_STATE_MIN_RESEND >= HOUR);
+    alice.clock.advance(HOUR);
+    alice.client.pet_state(true).check("state");
+    admin
+        .wait_until("Healthy again on Bob's device", |c| {
+            band_of_client(c, "alice") == Some(PetBand::Healthy)
+        })
+        .await;
+}
+
+fn band_of_client(client: &client::Client, name: &str) -> Option<PetBand> {
+    client.profile(&user(name)).ok()?.pet.map(|p| p.band)
+}
+
+// spec: activity-pet/activity-drives-the-pet-s-state
+#[tokio::test(flavor = "multi_thread")]
+async fn alices_tablet_is_fed_by_her_phones_messages_and_both_agree() {
+    let server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let phone = device::member_of_group(&admin, "alice").await;
+    phone
+        .client
+        .pick_pet(PetSpecies::Axolotl, "Noodle")
+        .check("pick");
+    let mut tablet = Device::new().await;
+    let request = tablet.client.link_request().await.check("link request");
+    let approval = phone.client.approve_link(&request).await.check("approve");
+    tablet
+        .client
+        .complete_link(&approval)
+        .await
+        .check("complete");
+    tablet.client.start().await.check("start tablet");
+    tablet
+        .wait_event("the tablet joined", |e| matches!(e, Event::JoinedGroup))
+        .await;
+    tablet
+        .wait_until("Noodle on the tablet", |c| {
+            matches!(c.pet_state(true), Ok(PetState::Alive { .. }))
+        })
+        .await;
+
+    phone.client.send_text("only from the phone").check("send");
+    let fullness = |d: &Device| match d.client.pet_state(true).check("state") {
+        PetState::Alive { fullness, .. } => fullness,
+        other => panic!("{other:?}"),
+    };
+    tablet
+        .wait_until("the tablet fed by the phone's message", |c| {
+            matches!(
+                c.pet_state(true),
+                Ok(PetState::Alive { fullness, .. }) if fullness > INITIAL_FULLNESS + FILL_STEP / 2.0
+            )
+        })
+        .await;
+    assert!((fullness(&tablet) - fullness(&phone)).abs() < 0.05);
+    let band = |d: &Device| match d.client.pet_state(true).check("state") {
+        PetState::Alive { animation, .. } => animation.band(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(band(&tablet), band(&phone));
+}

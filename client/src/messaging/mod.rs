@@ -208,6 +208,9 @@ pub fn decode(content: &[u8]) -> DecodedContent {
         },
         Some(Body::Profile(profile)) => Decoded::Profile(ProfileRow {
             pet: decode_pet(&profile),
+            pet_coarse: profile
+                .pet_coarse_state
+                .and_then(crate::pet::PetBand::from_wire),
             display_name: profile.display_name,
             about: profile.about,
         }),
@@ -713,6 +716,7 @@ fn encode_profile_body(profile: &ProfileRow) -> pb::Profile {
         pet_born_at: pet.map(|p| ts(p.born_at_ms)),
         pet_died_at: pet.and_then(|p| p.died).map(|(at, _)| ts(at)),
         pet_death_cause: pet.and_then(|p| p.died).map(|(_, c)| c.to_wire()),
+        pet_coarse_state: profile.pet_coarse.map(crate::pet::PetBand::to_wire),
     }
 }
 
@@ -1174,6 +1178,14 @@ pub(crate) fn receive_application(
         InsertOutcome::Duplicate(_) => return Ok(Received::Nothing),
     };
     let sent_at = decoded.sent_at;
+    // activity-pet: one pet health per user. A message from another device of
+    // the user feeds this device's bucket and resets its danger clock.
+    if sender_user == *own_user && !is_silent_content(&content) {
+        let now_ms = crate::clock::unix_millis(now);
+        let bucket = store.pet_bucket(now_ms)?;
+        store.set_pet_bucket(&bucket.fed(now_ms))?;
+        store.touch_pet_connect(now_ms)?;
+    }
     Ok(match decoded.body {
         body @ (Decoded::Text(_)
         | Decoded::Image(_)
@@ -1292,9 +1304,9 @@ pub(crate) fn receive_application(
         Decoded::Profile(profile) => {
             // message-content: User-owned profiles. Applied to the sending
             // user only.
-            let stored = store.profile(&sender_text)?;
+            let stored = store.profile(&sender_text)?.unwrap_or_default();
             store.set_profile(&sender_text, &profile, now)?;
-            if stored.unwrap_or_default().same_shown(&profile) {
+            if store.profile(&sender_text)?.unwrap_or_default() == stored {
                 Received::Nothing
             } else {
                 Received::Profile {

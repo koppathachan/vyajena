@@ -451,6 +451,23 @@ message Profile {
   optional google.protobuf.Timestamp pet_born_at = 5;
   optional google.protobuf.Timestamp pet_died_at = 6;
   optional PetDeathCause pet_death_cause = 7;
+  // message-content: Coarse pet state travels in the profile (change
+  // `activity-pet-visible-to-others`). The band of the user's living pet, so
+  // other members can show it; never the live animation, fullness, idle days
+  // or any count or timestamp. Optional: an older client ignores it, and a
+  // `Profile` without it leaves the stored band alone.
+  optional PetCoarseState pet_coarse_state = 8;
+}
+
+// message-content: The coarse pet state a profile carries (change
+// `activity-pet-visible-to-others`).
+enum PetCoarseState {
+  PET_COARSE_STATE_UNSPECIFIED = 0;
+  PET_COARSE_STATE_HEALTHY = 1;
+  PET_COARSE_STATE_HUNGRY = 2;
+  PET_COARSE_STATE_WEAK = 3;
+  PET_COARSE_STATE_OVERFED = 4;
+  PET_COARSE_STATE_DEAD = 5;
 }
 
 // message-content: A pet species (change `activity-pet-health`).
