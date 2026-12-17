@@ -1,7 +1,8 @@
 // app-ui: Other members' pets show in lists (change
 // `activity-pet-visible-to-others`). A member's pet as a small indicator: the
-// species sprite in a resting frame inside a ring tinted by the coarse band.
-// Others never see a live animation, the fullness or any count.
+// species sprite inside a ring tinted by the coarse band, moving with it, but
+// only for a member who shares their pet (change `pet-optin-sharing`); without
+// that, just the sprite at rest. Never the fullness or any count.
 import 'package:flutter/material.dart';
 
 import '../core/core_service.dart';
@@ -52,7 +53,7 @@ class MemberPetIndicator extends StatefulWidget {
 }
 
 class _MemberPetIndicatorState extends State<MemberPetIndicator> {
-  (PetSpecies, PetBand)? _key;
+  (PetSpecies, PetBand?)? _key;
   PetSprite? _sprite;
 
   PetSprite _spriteFor(MemberPetView pet) {
@@ -61,7 +62,7 @@ class _MemberPetIndicatorState extends State<MemberPetIndicator> {
       _key = key;
       _sprite = widget.core.petSprite(
         pet.species,
-        petRestingAnimation(pet.band),
+        pet.band == null ? PetAnimation.idle : petRestingAnimation(pet.band!),
       );
     }
     return _sprite!;
@@ -70,15 +71,26 @@ class _MemberPetIndicatorState extends State<MemberPetIndicator> {
   @override
   Widget build(BuildContext context) {
     final pet = widget.pet;
-    final colour = petBandColor(pet.band);
-    final dead = pet.band == PetBand.dead;
+    final band = pet.band;
+    final dead = band == PetBand.dead;
     final sprite = PetSpriteView(
       sprite: _spriteFor(pet),
       size: widget.size * 0.78,
-      animate: false,
+      animate: band != null && !dead,
     );
+    if (band == null) {
+      return Semantics(
+        label: pet.name,
+        child: SizedBox(
+          width: widget.size,
+          height: widget.size,
+          child: Center(child: sprite),
+        ),
+      );
+    }
+    final colour = petBandColor(band);
     return Semantics(
-      label: '${pet.name}, ${petBandLabel(pet.band)}',
+      label: '${pet.name}, ${petBandLabel(band)}',
       child: Container(
         width: widget.size,
         height: widget.size,

@@ -128,6 +128,32 @@ void main() {
     expect(push.asked, greaterThan(0));
   });
 
+  // spec: app-ui/pet-sharing-is-opt-in
+  testWidgets('sharing is off by default and the toggle tells the core', (
+    tester,
+  ) async {
+    tall(tester);
+    final core = FakeCoreService(storedUser: alice)
+      ..pet = _alive(PetAnimation.idle);
+    await openWithPush(tester, core);
+    await openProfileTab(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('pet-sharing')),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('profile-list')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(core.petSharingOn, isFalse);
+    await tap(tester, find.byKey(const Key('pet-sharing')));
+    expect(core.petSharingOn, isTrue);
+    await tap(tester, find.byKey(const Key('pet-sharing')));
+    expect(core.petSharingOn, isFalse);
+  });
+
   // spec: app-ui/pet-nudges-are-opt-in
   testWidgets(
     'leaving the app schedules the hungry nudge, returning cancels it',

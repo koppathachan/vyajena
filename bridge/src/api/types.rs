@@ -870,8 +870,8 @@ pub struct MemberPetView {
     pub species: PetSpecies,
     /// Its name.
     pub name: String,
-    /// Its coarse state.
-    pub band: PetBand,
+    /// Its coarse state; unset when the member does not share their pet's mood.
+    pub band: Option<PetBand>,
 }
 
 /// A report the admin received, parsed from a report `Content.Text`

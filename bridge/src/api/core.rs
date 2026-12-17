@@ -986,6 +986,17 @@ impl Core {
         forward(self.client.set_pet_notifications(on))
     }
 
+    /// Whether other members may see this user's pet's mood (off until the user
+    /// turns it on).
+    pub fn pet_sharing(&self) -> Result<bool, CoreError> {
+        forward(self.client.pet_sharing())
+    }
+
+    /// Turns pet sharing on or off for every member.
+    pub fn set_pet_sharing(&self, on: bool) -> Result<(), CoreError> {
+        forward(self.client.set_pet_sharing(on))
+    }
+
     /// When the pet starts reading hungry from inactivity, in Unix
     /// milliseconds, for the app to schedule a nudge; unset before the first
     /// connect.
