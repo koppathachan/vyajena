@@ -98,6 +98,50 @@ void main() {
     expect(plays, 1);
   });
 
+  // spec: app-ui/resign-sits-behind-the-game-menu-and-a-confirm
+  testWidgets('resign is only in the game menu and asks first', (tester) async {
+    final core = _game(yourTurn: true);
+    await _pumpBoard(tester, core);
+    expect(find.widgetWithText(TextButton, 'Resign'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('game-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('game-resign')));
+    await tester.pumpAndSettle();
+    expect(find.text('Resign this game?'), findsOneWidget);
+    final cancel = tester.widget<TextButton>(
+      find.byKey(const Key('game-resign-cancel')),
+    );
+    expect(cancel.autofocus, isTrue);
+    await tester.tap(find.byKey(const Key('game-resign-cancel')));
+    await tester.pumpAndSettle();
+    expect(core.calls, isNot(contains('resignGame')));
+
+    await tester.tap(find.byKey(const Key('game-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('game-resign')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('game-resign-confirm')));
+    await tester.pumpAndSettle();
+    expect(core.calls, contains('resignGame'));
+  });
+
+  // spec: app-ui/resign-sits-behind-the-game-menu-and-a-confirm
+  testWidgets('a spectator gets no game menu', (tester) async {
+    final core = FakeCoreService(storedUser: alice);
+    core.setGame(
+      0,
+      core.gameView(
+        gameId: _gameId,
+        players: const [bob, akhil],
+        active: true,
+        playerOnTurn: bob,
+      ),
+    );
+    await _pumpBoard(tester, core);
+    expect(find.byKey(const Key('game-menu')), findsNothing);
+  });
+
   // spec: arcade-sounds/game-moves-reuse-the-message-sounds
   test(
     'another player\'s move in an open chat plays the receive sound once',

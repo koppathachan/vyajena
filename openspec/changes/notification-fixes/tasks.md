@@ -21,6 +21,7 @@
 - [x] 3.5 "La Pipopipette" in the UI (spec: app-ui/the-game-is-named-la-pipopipette)
 - [x] 3.6 Picture viewer dismiss in `onInteractionEnd` (spec: app-ui/a-zoomed-picture-pans-freely)
 - [x] 3.7 Closed group menu (spec: app-ui/a-closed-group-offers-no-admin-actions)
+- [x] 3.8 Resign moves to the game menu with a confirm (spec: app-ui/resign-sits-behind-the-game-menu-and-a-confirm)
 
 ## 4. Verify
 

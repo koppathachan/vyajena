@@ -430,11 +430,63 @@ class GameBoardScreen extends StatelessWidget {
     return core.playMove(chatId, gameId, edge.orientation, edge.row, edge.col);
   }
 
+  /// app-ui: Resign sits behind the game menu and a confirm. Asks "Resign
+  /// this game?" with Cancel as the default; resigns only on Resign.
+  Future<void> _confirmResign(BuildContext context) async {
+    final resign = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('game-resign-dialog'),
+        title: const Text('Resign this game?'),
+        actions: [
+          TextButton(
+            key: const Key('game-resign-cancel'),
+            autofocus: true,
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const Key('game-resign-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Resign'),
+          ),
+        ],
+      ),
+    );
+    if (resign == true) await core.resignGame(chatId, gameId);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       key: const Key('game-screen'),
-      appBar: AppBar(title: const Text('La Pipopipette')),
+      appBar: AppBar(
+        title: const Text('La Pipopipette'),
+        actions: [
+          GameWatcher(
+            core: core,
+            chatId: chatId,
+            gameId: gameId,
+            builder: (context, view, loaded) {
+              if (view == null || !view.youArePlayer || view.waiting || view.finished) {
+                return const SizedBox.shrink();
+              }
+              return PopupMenuButton<String>(
+                key: const Key('game-menu'),
+                tooltip: 'Game options',
+                onSelected: (_) => _confirmResign(context),
+                itemBuilder: (context) => const [
+                  PopupMenuItem(
+                    key: Key('game-resign'),
+                    value: 'resign',
+                    child: Text('Resign'),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
       body: GameWatcher(
         core: core,
         chatId: chatId,
@@ -593,13 +645,6 @@ class GameBoardScreen extends StatelessWidget {
             ),
           ),
         ],
-        const Spacer(),
-        if (view.youArePlayer)
-          TextButton(
-            key: const Key('game-resign'),
-            onPressed: () => core.resignGame(chatId, gameId),
-            child: const Text('Resign'),
-          ),
       ],
     );
   }

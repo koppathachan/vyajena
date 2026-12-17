@@ -55,6 +55,23 @@ pan. The app enforces this.
 - **WHEN** Alice swipes down fast on a fitted picture
 - **THEN** the viewer closes
 
+### Requirement: Resign sits behind the game menu and a confirm
+The game screen SHALL NOT place a Resign control beside the board or the move
+controls. A player of an active game SHALL find Resign in the game screen's
+overflow (⋯) menu, and choosing it SHALL ask "Resign this game?" with Cancel and
+Resign, Cancel the default; the game SHALL be resigned only on Resign. Cancelling
+an unstarted game (the starter's Cancel while waiting) is unchanged. The app
+enforces this.
+
+#### Scenario: A tap after a move cannot resign
+- **WHEN** Alice draws a line and taps where a Done button would be, below the board
+- **THEN** nothing resigns; no Resign control is there
+
+#### Scenario: Resign asks first
+- **WHEN** Alice opens the game menu and chooses Resign
+- **THEN** a dialog asks "Resign this game?"; Cancel closes it and the game goes
+  on, Resign resigns her
+
 ### Requirement: A closed group offers no admin actions
 The menu of a closed named group SHALL show only Members and the mute toggle,
 even on the admin's devices; add member, remove member, rename and close SHALL be

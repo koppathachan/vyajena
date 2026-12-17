@@ -81,3 +81,11 @@ no blink until the next move. The bridge exposes `last_move` with `mine`
 The vertical-drag recognizer was always in the gesture arena, so once zoomed a
 mostly vertical pan went to it. Dismiss now reads `onInteractionEnd`: one
 finger, fitted size, downward velocity over 700 px/s.
+
+### D7: Resign behind the menu (owner, 2026-12-17)
+
+After a move the owner's thumb went to where a "Done" button would sit and hit
+Resign, which sat at the end of the turn row under the board. Resign now lives
+in the game screen's app-bar overflow menu, shown only to a player of an active
+game, and asks "Resign this game?" with Cancel autofocused. The starter's Cancel
+of a waiting game stays where it was: there are no move controls then.
