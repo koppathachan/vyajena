@@ -60,6 +60,15 @@ message ClientFrame {
     // (change `device-history-sync`). Routed by the server, as opaque ciphertext,
     // to the one recipient device of the sender's own user.
     HistoryBundle history_bundle = 7;
+    // read-state-sync: Read state converges across a user's devices (change
+    // `cross-device-read-state`). Sent on every connect; relayed by the server
+    // to the sender's own other connected devices only; carries no read
+    // position.
+    ReadStateRequest read_state_request = 8;
+    // read-state-sync: Read state converges across a user's devices. The
+    // sender's sealed read state, routed by the server as opaque ciphertext to
+    // the one recipient device of the sender's own user.
+    ReadStateUpdate read_state_update = 9;
   }
 }
 
@@ -99,6 +108,15 @@ message ServerFrame {
     // extra non-revoked leaf — a device in the tree whose user is not a current
     // roster member — that an admin (or DM peer) is prompted to remove.
     RemovePrompt remove_prompt = 16;
+    // read-state-sync: A device catches up when it next overlaps with an own
+    // device (change `cross-device-read-state`). Another device of this user
+    // connected and asks for this device's read state; `requester` is
+    // server-filled.
+    ReadStateRequest read_state_request = 17;
+    // read-state-sync: Read state converges across a user's devices. Another
+    // device of this user's sealed read state, addressed to this device;
+    // `source` is server-filled.
+    ReadStateUpdate read_state_update = 18;
   }
 }
 
@@ -525,4 +543,46 @@ message HistoryBundle {
   // The device that sent the bundle. The server fills it from the authenticated
   // sending stream, so the joiner knows which leaf credential to verify against.
   DeviceRef source = 7;
+}
+
+// read-state-sync: A device catches up when it next overlaps with an own device
+// (change `cross-device-read-state`, design B9). A device sends this on every
+// connect; the server relays it to the sender's own other connected devices only
+// (never to other users, never fanned out to a group), filling `requester`, and
+// retains nothing. Each device that receives it answers with a `ReadStateUpdate`
+// holding its whole read state, sealed to `recipient_hpke_key`. It carries no read
+// position and no message content.
+message ReadStateRequest {
+  // A fresh HPKE public key (TLS-serialized, the group ciphersuite's X25519 KEM)
+  // the requester generated for this connection; its own devices seal their
+  // read state to it, and the requester keeps the private key in memory only.
+  bytes recipient_hpke_key = 1;
+  // The requester's device signature over
+  // `protocol::read_state_sync::request_transcript(recipient_hpke_key)`,
+  // verified against the requester's leaf credential, so a relayed request
+  // cannot swap in a key the requester does not hold.
+  bytes signature = 2;
+  // --- Set by the server on delivery; ignored if a client sets it. ---
+  // The device that sent the request, filled from the authenticated stream.
+  DeviceRef requester = 3;
+}
+
+// read-state-sync: Read state converges across a user's devices (change
+// `cross-device-read-state`, design B9). One device's read state, sealed to
+// another device of the same user: the answer to a `ReadStateRequest` (every
+// conversation) or a live push after a local read (the changed conversations).
+// The server verifies `recipient` is another connected device of the sender's own
+// user, routes `sealed` as opaque ciphertext to that one device, and retains
+// nothing; when the recipient is not connected the update is dropped and the
+// devices converge at their next overlap.
+message ReadStateUpdate {
+  // The device to deliver to, a device of the sender's own user.
+  DeviceRef recipient = 1;
+  // The HPKE-sealed, sender-signed encoded `ReadStatePayload` (content.proto:
+  // `SealedReadState`), opaque to the server.
+  bytes sealed = 2;
+  // --- Set by the server on delivery; ignored if a client sets it. ---
+  // The device that sent the update, filled from the authenticated stream, so
+  // the recipient knows which leaf credential to verify against.
+  DeviceRef source = 3;
 }

@@ -3809,6 +3809,59 @@ pub struct SealedBundle {
     #[prost(bytes = "vec", tag = "3")]
     pub sender_signature: ::prost::alloc::vec::Vec<u8>,
 }
+/// read-state-sync: Read state converges across a user's devices (change
+/// `cross-device-read-state`, design B9-B11). The plaintext a device seals to
+/// another device of the same user. Never sent in the clear: the encoded
+/// `ReadStatePayload` is sealed into a `SealedReadState` and travels in
+/// `ReadStateUpdate.sealed` (messaging.proto). Only the Rust core reads it. It
+/// carries read positions only, never message content; unseen mentions at or below
+/// a mark count as seen, so no mention list is sent (design B11).
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ReadStatePayload {
+    /// One mark per conversation the sender has read, at most
+    /// `protocol::read_state_sync::MAX_MARKS_PER_UPDATE`.
+    #[prost(message, repeated, tag = "1")]
+    pub reads: ::prost::alloc::vec::Vec<ConversationReadMark>,
+    /// The sender's own current read-state HPKE public key (the one it put in its
+    /// `ReadStateRequest`), so the recipient can push its read state back.
+    #[prost(bytes = "vec", tag = "2")]
+    pub reply_hpke_key: ::prost::alloc::vec::Vec<u8>,
+}
+/// read-state-sync: one conversation's read mark (design B10). The receiver
+/// advances its own mark, never backwards, to its newest message at or below
+/// `read_up_to_seq`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ConversationReadMark {
+    /// The conversation's group: the lobby, a DM, a named group or the channels
+    /// group.
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// Empty for the group's own chat; the channel's 16-byte id for a channel of
+    /// the channels group.
+    #[prost(bytes = "vec", tag = "2")]
+    pub channel_id: ::prost::alloc::vec::Vec<u8>,
+    /// The `server_seq` of the newest message at or below the sender's read mark.
+    #[prost(uint64, tag = "3")]
+    pub read_up_to_seq: u64,
+}
+/// read-state-sync: The HPKE-sealed form of an encoded `ReadStatePayload`, sealed
+/// to the recipient's read-state public key and authenticated by the sender
+/// device's signature. Carried as opaque bytes in `ReadStateUpdate.sealed`; the
+/// server never opens it.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SealedReadState {
+    /// The HPKE encapsulated key (the KEM output).
+    #[prost(bytes = "vec", tag = "1")]
+    pub kem_output: ::prost::alloc::vec::Vec<u8>,
+    /// The HPKE ciphertext of the encoded `ReadStatePayload`.
+    #[prost(bytes = "vec", tag = "2")]
+    pub ciphertext: ::prost::alloc::vec::Vec<u8>,
+    /// The sender device's signature over
+    /// `protocol::read_state_sync::update_transcript(kem_output, ciphertext,  recipient key)`, verified against the sender leaf's credential; binds the
+    /// seal to the recipient key so it cannot be redirected.
+    #[prost(bytes = "vec", tag = "3")]
+    pub sender_signature: ::prost::alloc::vec::Vec<u8>,
+}
 /// la-pipopipette: The game kind inside a `GameEvent` (change `la-pipopipette`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]
@@ -5615,7 +5668,7 @@ pub mod dms_server {
 /// A frame from the device to the server.
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ClientFrame {
-    #[prost(oneof = "client_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7")]
+    #[prost(oneof = "client_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9")]
     pub frame: ::core::option::Option<client_frame::Frame>,
 }
 /// Nested message and enum types in `ClientFrame`.
@@ -5646,6 +5699,17 @@ pub mod client_frame {
         /// to the one recipient device of the sender's own user.
         #[prost(message, tag = "7")]
         HistoryBundle(super::HistoryBundle),
+        /// read-state-sync: Read state converges across a user's devices (change
+        /// `cross-device-read-state`). Sent on every connect; relayed by the server
+        /// to the sender's own other connected devices only; carries no read
+        /// position.
+        #[prost(message, tag = "8")]
+        ReadStateRequest(super::ReadStateRequest),
+        /// read-state-sync: Read state converges across a user's devices. The
+        /// sender's sealed read state, routed by the server as opaque ciphertext to
+        /// the one recipient device of the sender's own user.
+        #[prost(message, tag = "9")]
+        ReadStateUpdate(super::ReadStateUpdate),
     }
 }
 /// A frame from the server to the device.
@@ -5653,7 +5717,7 @@ pub mod client_frame {
 pub struct ServerFrame {
     #[prost(
         oneof = "server_frame::Frame",
-        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16"
+        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18"
     )]
     pub frame: ::core::option::Option<server_frame::Frame>,
 }
@@ -5710,6 +5774,17 @@ pub mod server_frame {
         /// roster member — that an admin (or DM peer) is prompted to remove.
         #[prost(message, tag = "16")]
         RemovePrompt(super::RemovePrompt),
+        /// read-state-sync: A device catches up when it next overlaps with an own
+        /// device (change `cross-device-read-state`). Another device of this user
+        /// connected and asks for this device's read state; `requester` is
+        /// server-filled.
+        #[prost(message, tag = "17")]
+        ReadStateRequest(super::ReadStateRequest),
+        /// read-state-sync: Read state converges across a user's devices. Another
+        /// device of this user's sealed read state, addressed to this device;
+        /// `source` is server-filled.
+        #[prost(message, tag = "18")]
+        ReadStateUpdate(super::ReadStateUpdate),
     }
 }
 /// wire-transport: Protocol version negotiation.
@@ -6218,6 +6293,54 @@ pub struct HistoryBundle {
     /// The device that sent the bundle. The server fills it from the authenticated
     /// sending stream, so the joiner knows which leaf credential to verify against.
     #[prost(message, optional, tag = "7")]
+    pub source: ::core::option::Option<DeviceRef>,
+}
+/// read-state-sync: A device catches up when it next overlaps with an own device
+/// (change `cross-device-read-state`, design B9). A device sends this on every
+/// connect; the server relays it to the sender's own other connected devices only
+/// (never to other users, never fanned out to a group), filling `requester`, and
+/// retains nothing. Each device that receives it answers with a `ReadStateUpdate`
+/// holding its whole read state, sealed to `recipient_hpke_key`. It carries no read
+/// position and no message content.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ReadStateRequest {
+    /// A fresh HPKE public key (TLS-serialized, the group ciphersuite's X25519 KEM)
+    /// the requester generated for this connection; its own devices seal their
+    /// read state to it, and the requester keeps the private key in memory only.
+    #[prost(bytes = "vec", tag = "1")]
+    pub recipient_hpke_key: ::prost::alloc::vec::Vec<u8>,
+    /// The requester's device signature over
+    /// `protocol::read_state_sync::request_transcript(recipient_hpke_key)`,
+    /// verified against the requester's leaf credential, so a relayed request
+    /// cannot swap in a key the requester does not hold.
+    #[prost(bytes = "vec", tag = "2")]
+    pub signature: ::prost::alloc::vec::Vec<u8>,
+    /// --- Set by the server on delivery; ignored if a client sets it. ---
+    /// The device that sent the request, filled from the authenticated stream.
+    #[prost(message, optional, tag = "3")]
+    pub requester: ::core::option::Option<DeviceRef>,
+}
+/// read-state-sync: Read state converges across a user's devices (change
+/// `cross-device-read-state`, design B9). One device's read state, sealed to
+/// another device of the same user: the answer to a `ReadStateRequest` (every
+/// conversation) or a live push after a local read (the changed conversations).
+/// The server verifies `recipient` is another connected device of the sender's own
+/// user, routes `sealed` as opaque ciphertext to that one device, and retains
+/// nothing; when the recipient is not connected the update is dropped and the
+/// devices converge at their next overlap.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ReadStateUpdate {
+    /// The device to deliver to, a device of the sender's own user.
+    #[prost(message, optional, tag = "1")]
+    pub recipient: ::core::option::Option<DeviceRef>,
+    /// The HPKE-sealed, sender-signed encoded `ReadStatePayload` (content.proto:
+    /// `SealedReadState`), opaque to the server.
+    #[prost(bytes = "vec", tag = "2")]
+    pub sealed: ::prost::alloc::vec::Vec<u8>,
+    /// --- Set by the server on delivery; ignored if a client sets it. ---
+    /// The device that sent the update, filled from the authenticated stream, so
+    /// the recipient knows which leaf credential to verify against.
+    #[prost(message, optional, tag = "3")]
     pub source: ::core::option::Option<DeviceRef>,
 }
 /// manual-presence: Manual status, never inferred (change `manual-presence`). A

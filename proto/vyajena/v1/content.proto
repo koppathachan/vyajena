@@ -570,3 +570,49 @@ message SealedBundle {
   // this request and recipient key so it cannot be replayed or redirected.
   bytes sender_signature = 3;
 }
+
+// read-state-sync: Read state converges across a user's devices (change
+// `cross-device-read-state`, design B9-B11). The plaintext a device seals to
+// another device of the same user. Never sent in the clear: the encoded
+// `ReadStatePayload` is sealed into a `SealedReadState` and travels in
+// `ReadStateUpdate.sealed` (messaging.proto). Only the Rust core reads it. It
+// carries read positions only, never message content; unseen mentions at or below
+// a mark count as seen, so no mention list is sent (design B11).
+message ReadStatePayload {
+  // One mark per conversation the sender has read, at most
+  // `protocol::read_state_sync::MAX_MARKS_PER_UPDATE`.
+  repeated ConversationReadMark reads = 1;
+  // The sender's own current read-state HPKE public key (the one it put in its
+  // `ReadStateRequest`), so the recipient can push its read state back.
+  bytes reply_hpke_key = 2;
+}
+
+// read-state-sync: one conversation's read mark (design B10). The receiver
+// advances its own mark, never backwards, to its newest message at or below
+// `read_up_to_seq`.
+message ConversationReadMark {
+  // The conversation's group: the lobby, a DM, a named group or the channels
+  // group.
+  bytes group_id = 1;
+  // Empty for the group's own chat; the channel's 16-byte id for a channel of
+  // the channels group.
+  bytes channel_id = 2;
+  // The `server_seq` of the newest message at or below the sender's read mark.
+  uint64 read_up_to_seq = 3;
+}
+
+// read-state-sync: The HPKE-sealed form of an encoded `ReadStatePayload`, sealed
+// to the recipient's read-state public key and authenticated by the sender
+// device's signature. Carried as opaque bytes in `ReadStateUpdate.sealed`; the
+// server never opens it.
+message SealedReadState {
+  // The HPKE encapsulated key (the KEM output).
+  bytes kem_output = 1;
+  // The HPKE ciphertext of the encoded `ReadStatePayload`.
+  bytes ciphertext = 2;
+  // The sender device's signature over
+  // `protocol::read_state_sync::update_transcript(kem_output, ciphertext,
+  // recipient key)`, verified against the sender leaf's credential; binds the
+  // seal to the recipient key so it cannot be redirected.
+  bytes sender_signature = 3;
+}

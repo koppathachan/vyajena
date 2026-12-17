@@ -128,3 +128,67 @@ converged mark are cleared; no message-id set is sent. Resolves the open questio
 a received update clears the message count and the games waiting on the user
 exactly as a local read does. Muted and closed chats keep their own counts and
 stay out of totals; no change here.
+
+## Implementation notes (2026-12-18)
+
+```mermaid
+sequenceDiagram
+    participant T as Tablet (connects)
+    participant S as Server (relay only)
+    participant P as Phone (online)
+    T->>S: ReadStateRequest(key_T, sig_T)
+    S->>P: ReadStateRequest(key_T, sig_T, requester = tablet)
+    P->>S: ReadStateUpdate(seal_key_T(all marks + key_P), sig_P)
+    S->>T: ReadStateUpdate(..., source = phone)
+    T->>S: ReadStateUpdate(seal_key_P(all marks + key_T)) [key_P was new]
+    S->>P: ReadStateUpdate(...)
+    Note over P: local read -> after PUSH_DELAY
+    P->>S: ReadStateUpdate(seal_key_T(changed marks))
+    S->>T: ReadStateUpdate(...)
+```
+
+- **Frames (B9).** `ReadStateRequest { recipient_hpke_key, signature, requester }`
+  and `ReadStateUpdate { recipient, sealed, source }` on the `Connect` stream;
+  the sealed `ReadStatePayload { reads: [ConversationReadMark { group_id,
+  channel_id, read_up_to_seq }], reply_hpke_key }` in content.proto. A
+  conversation is a group id, plus a 16-byte channel id for a channel of the
+  channels group, so channel marks converge too.
+- **No `request_id`; the request is signed instead (deviation from B9's text).**
+  The fresh key itself identifies the exchange, and an answer is bound to it by
+  the sender's signature over `kem | ciphertext | recipient key`. Unlike
+  `HistoryRequest`, the request carries the requester's signature over its key
+  (`protocol::read_state_sync::request_transcript`), checked against its leaf
+  credential, so a server cannot swap in a key of its own and read the answer.
+  Replaying an old request is harmless: nobody holds its private key.
+- **One keypair per connection.** Made on connect, in memory only, and carried
+  in the request and in every update this device sends (`reply_hpke_key`). A
+  device pushes its own marks back to a key it learns from an answer, so one
+  request converges both sides; a key it already knew triggers nothing, so
+  there is no echo loop. A merged update is never pushed on.
+- **Re-asked after a join.** An own device ignores a request from a device it
+  shares no group with, which is the case for a freshly linked device at its
+  first connect. The engine sends the same request again on each group join
+  (the `RequestHistory` effect), once it can be verified.
+- **Push (debounce).** `protocol::read_state_sync::PUSH_DELAY` (1 s): every
+  chat read within that window of the first unsent read goes in one push
+  (`client::engine::step::ReadPush`), to each own device whose key is known.
+  With none known the reads are dropped; the next connect's exchange carries
+  them.
+- **Merge.** `protocol::read_state_sync::merge_mark` (forward only) then
+  `mark_chat_read_through_seq`; when the mark moved, `mention_unseen` rows at
+  or below it clear (B11) and the engine emits `ChatRead` for the chat and one
+  `ChatsChanged`, the events the app already uses for a local read (badges,
+  mention marks, posted notifications, the app badge). A mark is taken only for
+  a group this device holds and the sender's device is a member of; an
+  unknown channel is skipped. A mark beyond the newest message this device
+  holds is remembered in memory and applied again when a message of that chat
+  arrives, before the app hears of it, so a message read elsewhere does not
+  arrive unread.
+- **Mentions on the reading device.** A local read still leaves the local
+  mention flags to the app (client-runtime: Unseen mentions); only a received
+  mark clears mentions by cursor.
+- **macOS.** The desktop is one more device of the user and runs the same core
+  path. The app on macOS has no OS notifications to dismiss (no native
+  `vyajena/push` handler; desktop-macos-runtime: Persistent connection without
+  push), so on macOS convergence shows as the chat list's badges and mention
+  marks; `NotificationService` reacts to the same events on every platform.

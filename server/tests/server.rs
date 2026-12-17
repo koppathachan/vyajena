@@ -99,6 +99,8 @@ mod push_payload;
 mod push_proxy;
 #[path = "server/push_tokens.rs"]
 mod push_tokens;
+#[path = "server/read_state_sync.rs"]
+mod read_state_sync;
 #[path = "server/readd.rs"]
 mod readd;
 #[path = "server/reinvite.rs"]

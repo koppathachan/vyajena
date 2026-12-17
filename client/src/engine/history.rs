@@ -543,7 +543,7 @@ impl Engine {
 
     /// Derives a fresh ephemeral HPKE keypair for one request, returning
     /// `(private, public)` byte vectors (design B1).
-    fn derive_request_keypair(&self) -> Result<(Vec<u8>, Vec<u8>), EngineError> {
+    pub(super) fn derive_request_keypair(&self) -> Result<(Vec<u8>, Vec<u8>), EngineError> {
         let mut ikm = [0u8; 32];
         getrandom::fill(&mut ikm)
             .map_err(|e| crate::mls::MlsError::new("history keypair randomness", e))?;
