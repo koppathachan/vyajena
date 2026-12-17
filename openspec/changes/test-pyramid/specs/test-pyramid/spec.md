@@ -91,13 +91,23 @@ enforces it.
   client-runtime/resume-a-staged-own-commit-across-a-restart`, with no
   `TestServer`
 
-### Requirement: The server reviews commits over loaded values
-The server's commit and proposal review SHALL take the group members it needs
-as values loaded beforehand, so its rules (added leaf, peer add, group-kind
-extension, removed member) are callable without a database. Server tests that
-start no server enforce it.
+### Requirement: The server decides commits over values
+The server's commit decision SHALL be a public pure function over the reviewed
+proposals as values: the group kind, the committer, each proposal's sender and
+kind, the added and removed devices, each added leaf's extensions, and whether
+an added device is still a member. It SHALL apply the per-kind commit
+authority (with the DM's two users), refuse a device added twice, refuse
+re-adding a member whose old leaf is not removed, and refuse an added leaf
+without its group kind's extension. Certificate checks, which need the OpenMLS
+leaf, stay in `GroupState`. Server tests that open no database enforce it.
 
-#### Scenario: A peer add is refused without SQLite
-- **WHEN** a test reviews a commit in a DM in which Bob's device adds a
-  third user's device, given the two members as values
-- **THEN** the review refuses it without opening a database
+#### Scenario: A peer add in a DM is refused without SQLite
+- **WHEN** a test decides a commit in Alice and Bob's DM in which Bob's device
+  adds a device of Carol, given as values
+- **THEN** the decision is a policy rejection, and no database is opened
+
+#### Scenario: A re-add without the Remove is refused
+- **WHEN** a test decides an admin's commit in the lobby that adds Bob's tablet
+  while Bob's tablet is still a member and no Remove of its old leaf is in the
+  commit
+- **THEN** the decision is a policy rejection

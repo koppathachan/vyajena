@@ -35,11 +35,13 @@ client bridge/src/api
 root="$(git rev-parse --show-toplevel)"
 
 members() {
+  [ -f "$root/Cargo.toml" ] || return 0
   sed -n 's/^members *= *\[\(.*\)\]/\1/p' "$root/Cargo.toml" | tr -d '" ' | tr ',' '\n'
 }
 
 # The path dependencies of crate $1, one per line.
 deps_of() {
+  [ -f "$root/$1/Cargo.toml" ] || return 0
   sed -n 's/.*path *= *"\.\.\/\([A-Za-z0-9_-]*\)".*/\1/p' "$root/$1/Cargo.toml"
 }
 

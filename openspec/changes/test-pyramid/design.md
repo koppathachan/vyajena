@@ -7,6 +7,7 @@ build; CI's 2-core runners are slower):
 |---|---|---|---|
 | `protocol` | 134 | 0 | 1.1 s |
 | `server` | 477 | ~360 (TLS harness on a random port) | 18.6 s |
+| `bot`, `tui`, `referee` | 27 | most (`bot`) | small |
 | `client` | 406 | ~240 (`TestServer` + relay, one at a time) | 309 s |
 | `bridge` | 56 | ~53 | 32 s |
 | Flutter widget (`app/test/`, fake core) | 571 | 0 | 193 s |
@@ -62,9 +63,13 @@ flowchart LR
   inputs_s[deploy/ openspec/ proto/] -. declared inputs .-> server
 ```
 
-`ci-changes.sh` maps changed paths to crates, closes over dependents, and
-prints one output per crate. `ci.yml` runs `cargo test -p <crate>` for each
-selected crate. Workspace files (`Cargo.toml`, `Cargo.lock`, toolchain,
+`ci-changes.sh` reads the members and their path dependencies (dev ones
+included) from the `Cargo.toml` files, so a new crate (`bot`, `tui`,
+`referee`, `refereed`, `games-engine` today) is covered without editing the
+script. It maps changed paths to crates, closes over dependents, and prints
+the selected crates. A changed declared input selects only the crate whose
+tests read it, not its dependents: it changes a test, not the crate's code.
+`ci.yml` runs one `cargo test --locked -p <crate>...` over the selection. Workspace files (`Cargo.toml`, `Cargo.lock`, toolchain,
 `.cargo/`, `pbgen/`) select every crate. Lint (fmt, clippy, `openspec
 validate`) keeps its own trigger.
 
@@ -129,11 +134,20 @@ crate (`client::engine::step`), documented as an internal API; the app still
 goes only through `Client`. A separate crate was rejected as more Cargo setup
 for no extra safety today.
 
-### D6: Server commit review takes values
+### D6: Server commit decision over values
 
-`Group::check_commit` and `check_proposal` load the members they need first and
-pass them to a pure review, so the server's commit checks (added leaf, peer
-add, group-kind extension, removed member) are tested without SQLite.
+`Group::check_commit` keeps parsing, the epoch check, OpenMLS processing and
+certificate checks, which need OpenMLS leaves and the device rows. What it
+decides afterwards becomes a public pure function over values
+(`membership::decide_commit`): per-kind commit authority with the DM's two
+users, a device added twice, a re-add whose old leaf is not removed, and the
+group-kind extension of each added leaf. Fast tests cover each rule.
+
+Spec fixed during apply: the first draft asked the whole review to read
+loaded rows. The certificate checks take OpenMLS `LeafNode`s and look up
+devices that are known only after parsing, so a snapshot loaded beforehand
+does not fit; the decision after the review is where the server's own rules
+live, and that is what moved.
 
 ### D7: Bridge tests check the mapping
 

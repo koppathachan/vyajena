@@ -1,10 +1,10 @@
-//! test-pyramid: which crates' tests CI runs for a change
-//! (`.github/scripts/ci-changes.sh`), and that every repo path outside a
-//! crate that its tests read is declared there.
+//! test-pyramid: every repo path outside a crate that its tests read is
+//! declared in `.github/scripts/ci-changes.sh`, so CI runs those tests when
+//! the path changes. Which crates a change selects is tested with the script,
+//! in `.github/scripts/release-scripts-test.sh`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::support::Check;
 
@@ -196,79 +196,4 @@ fn a_new_read_would_be_caught() {
     assert_eq!(repo_path(".gitignore", &top).as_deref(), Some(".gitignore"));
     assert_eq!(repo_path("client", &top), None, "a bare word is no path");
     assert_eq!(repo_path("akhil/x", &top), None);
-}
-
-/// The crates the script selects for `paths`.
-fn selected(paths: &[&str]) -> BTreeSet<String> {
-    let output = Command::new("bash")
-        .arg(repo().join(SCRIPT))
-        .current_dir(repo())
-        .env("CI_PATHS", paths.join("\n"))
-        .output()
-        .check("run ci-changes.sh");
-    assert!(output.status.success(), "ci-changes.sh failed: {output:?}");
-    let stdout = String::from_utf8(output.stdout).check("utf-8");
-    stdout
-        .lines()
-        .find_map(|l| l.strip_prefix("crates="))
-        .check("crates output")
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect()
-}
-
-fn set(names: &[&str]) -> BTreeSet<String> {
-    names.iter().map(|n| (*n).to_owned()).collect()
-}
-
-// spec: test-pyramid/ci-runs-the-tests-of-every-crate-a-change-can-break
-#[test]
-fn a_client_only_change_skips_the_server_tests() {
-    let crates = selected(&["client/src/engine/mod.rs"]);
-    assert!(crates.contains("client") && crates.contains("bridge"));
-    assert!(!crates.contains("server"), "{crates:?}");
-    assert!(!crates.contains("protocol"), "{crates:?}");
-}
-
-// spec: test-pyramid/ci-runs-the-tests-of-every-crate-a-change-can-break
-#[test]
-fn a_protocol_change_runs_every_crate() {
-    let crates = selected(&["protocol/src/group_membership.rs"]);
-    for name in ["protocol", "server", "client", "bridge"] {
-        assert!(crates.contains(name), "{name} missing from {crates:?}");
-    }
-}
-
-// spec: test-pyramid/ci-runs-the-tests-of-every-crate-a-change-can-break
-#[test]
-fn a_server_change_runs_the_crates_whose_tests_start_it() {
-    let crates = selected(&["server/src/messaging/write.rs"]);
-    for name in ["server", "client", "bridge"] {
-        assert!(crates.contains(name), "{name} missing from {crates:?}");
-    }
-    assert!(!crates.contains("protocol"), "{crates:?}");
-}
-
-// spec: test-pyramid/ci-runs-the-tests-of-every-crate-a-change-can-break
-#[test]
-fn a_spec_only_change_runs_the_tests_that_read_specs() {
-    assert_eq!(
-        selected(&["openspec/specs/server-instances/spec.md"]),
-        set(&["server"])
-    );
-}
-
-// spec: test-pyramid/ci-runs-the-tests-of-every-crate-a-change-can-break
-#[test]
-fn a_workspace_file_runs_every_crate() {
-    assert_eq!(
-        selected(&["Cargo.lock"]),
-        members().into_iter().collect::<BTreeSet<_>>()
-    );
-}
-
-// spec: test-pyramid/ci-runs-the-tests-of-every-crate-a-change-can-break
-#[test]
-fn a_docs_or_app_change_runs_no_rust_tests() {
-    assert!(selected(&["README.md", "app/lib/main.dart"]).is_empty());
 }
