@@ -37,10 +37,8 @@ use openmls_traits::types::SignatureScheme;
 use protocol::device_identity::DeviceId;
 use protocol::group_membership::{
     ADMIN_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, Committer, DM_EXTENSION_TYPE,
-    NAMED_EXTENSION_TYPE, ProposalKind, ProposalSender, admin_extension_data,
-    check_channels_commit_authority, check_commit_authority, check_dm_commit_authority,
-    check_named_commit_authority, parse_channels_extension, parse_dm_extension,
-    parse_named_extension,
+    NAMED_EXTENSION_TYPE, ProposalSender, admin_extension_data, parse_channels_extension,
+    parse_dm_extension, parse_named_extension,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use tonic::Status;
@@ -53,6 +51,7 @@ use crate::store::StoreError;
 use crate::store::records::{self, DeviceRow};
 
 use super::certificate::{self, claimed_device_id, claimed_user};
+use super::decision::{ReviewedKind, ReviewedProposal, check_kind_extension, decide_commit};
 use crate::federation::{identities, members};
 
 /// The only ciphersuite the group and KeyPackages may use (key-directory:
@@ -830,47 +829,25 @@ impl GroupState {
             Err(rejection) => return Ok(Err(rejection)),
         };
 
-        // A device can hold only one leaf: re-adding a member needs the Remove
-        // of its old leaf in the same commit (group-membership: Automatic
-        // re-add).
+        let mut members = Vec::new();
         for added in &review.added {
-            let device_id = &added.device_id;
-            let still_member = self.leaf_of(conn, device_id)?.is_some()
-                && !review.removed.iter().any(|m| m.device_id == *device_id);
-            if still_member {
-                return Ok(Err(policy(
-                    "an added device is already a member and its old leaf is not removed",
-                )));
+            if self.leaf_of(conn, &added.device_id)?.is_some() {
+                members.push(added.device_id);
             }
         }
-
-        let proposals: Vec<protocol::group_membership::Proposal<'_>> = review
-            .proposals
-            .iter()
-            .map(|(sender, kind)| protocol::group_membership::Proposal {
-                sender: *sender,
-                kind: kind.as_kind(),
-            })
-            .collect();
         let rule = Committer {
             user: &caller.user_id,
             is_admin: caller.is_admin,
             leaf_index: committer_leaf,
         };
-        let checked = match &self.kind {
-            GroupKind::System => check_commit_authority(&rule, &proposals),
-            GroupKind::Named { .. } => check_named_commit_authority(&rule, &proposals),
-            GroupKind::Channels => check_channels_commit_authority(&rule, &proposals),
-            GroupKind::Dm { users, .. } => {
-                let pair = (
-                    format!("{}@{server_id}", users.0),
-                    format!("{}@{server_id}", users.1),
-                );
-                check_dm_commit_authority(&rule, (&pair.0, &pair.1), &proposals)
-            }
-        };
-        if let Err(error) = checked {
-            return Ok(Err(policy(error.to_string())));
+        if let Err(rejection) = decide_commit(
+            &self.kind,
+            server_id,
+            &rule,
+            &review.proposals,
+            |device_id| members.contains(device_id),
+        ) {
+            return Ok(Err(rejection));
         }
 
         self.group
@@ -1129,15 +1106,13 @@ impl GroupState {
                     let leaf = add.key_package().leaf_node();
                     match self.check_added_leaf(conn, server_id, leaf)? {
                         Ok(added) => {
-                            if review.added.iter().any(|a| a.device_id == added.device_id) {
-                                return Ok(Err(policy("the same device is added twice")));
-                            }
                             // server-federation: a @peer member carries its own
                             // server_id, so the commit-authority user id uses the
                             // leaf's server_id, not this server's.
                             let user_id = format!("{}@{}", added.username, added.server_id);
+                            let device_id = added.device_id;
                             review.added.push(added);
-                            Kind::Add(user_id)
+                            ReviewedKind::Add { user_id, device_id }
                         }
                         Err(rejection) => return Ok(Err(rejection)),
                     }
@@ -1145,8 +1120,9 @@ impl GroupState {
                 Proposal::Remove(remove) => {
                     match self.removed_member(conn, server_id, remove.removed())? {
                         Ok((member, user_id)) => {
+                            let device_id = member.device_id;
                             review.removed.push(member);
-                            Kind::Remove(user_id)
+                            ReviewedKind::Remove { user_id, device_id }
                         }
                         Err(rejection) => return Ok(Err(rejection)),
                     }
@@ -1157,8 +1133,9 @@ impl GroupState {
                     };
                     match self.removed_member(conn, server_id, LeafNodeIndex::new(leaf_index))? {
                         Ok((member, user_id)) => {
+                            let device_id = member.device_id;
                             review.removed.push(member);
-                            Kind::Remove(user_id)
+                            ReviewedKind::Remove { user_id, device_id }
                         }
                         Err(rejection) => return Ok(Err(rejection)),
                     }
@@ -1178,11 +1155,11 @@ impl GroupState {
                     {
                         return Ok(Err(policy("an Update changes a leaf's certificate or key")));
                     }
-                    Kind::Update
+                    ReviewedKind::Update
                 }
-                other => Kind::Other(u16::from(other.proposal_type())),
+                other => ReviewedKind::Other(u16::from(other.proposal_type())),
             };
-            review.proposals.push((sender, kind));
+            review.proposals.push(ReviewedProposal { sender, kind });
         }
         Ok(Ok(review))
     }
@@ -1286,41 +1263,15 @@ impl GroupState {
     }
 
     /// Rejects an added leaf that does not list the capability extension its
-    /// group kind requires: the DM extension 0xF0A2 for a DM (direct-messages:
-    /// Old apps never join a DM), the named-group extension 0xF0A3 for a named
-    /// group (multi-group: Named groups reach only v3 apps), the channels
-    /// extension 0xF0A5 for the channels group (channels: Channels reach only
-    /// version 5 apps).
+    /// group kind requires ([`check_kind_extension`]).
     fn check_group_kind_extension(&self, leaf: &LeafNode) -> Result<(), HandshakeRejection> {
-        if self.kind.is_channels()
-            && !leaf.capabilities().extensions().contains(
-                &openmls::prelude::ExtensionType::Unknown(CHANNELS_EXTENSION_TYPE),
-            )
-        {
-            return Err(policy(
-                "an added leaf does not list the channels extension 0xF0A5",
-            ));
-        }
-        if self.kind.is_dm()
-            && !leaf
-                .capabilities()
-                .extensions()
-                .contains(&openmls::prelude::ExtensionType::Unknown(DM_EXTENSION_TYPE))
-        {
-            return Err(policy(
-                "an added leaf does not list the DM extension 0xF0A2",
-            ));
-        }
-        if self.kind.is_named()
-            && !leaf.capabilities().extensions().contains(
-                &openmls::prelude::ExtensionType::Unknown(NAMED_EXTENSION_TYPE),
-            )
-        {
-            return Err(policy(
-                "an added leaf does not list the named-group extension 0xF0A3",
-            ));
-        }
-        Ok(())
+        let extensions: Vec<u16> = leaf
+            .capabilities()
+            .extensions()
+            .iter()
+            .map(|extension| u16::from(*extension))
+            .collect();
+        check_kind_extension(&self.kind, &extensions)
     }
 
     /// The member at a removed leaf and its user id.
@@ -1346,30 +1297,9 @@ enum Processed {
     Proposal,
 }
 
-/// An owned description of one proposal, for the commit authority rule.
-enum Kind {
-    Add(String),
-    Update,
-    Remove(String),
-    Other(u16),
-}
-
-impl Kind {
-    fn as_kind(&self) -> ProposalKind<'_> {
-        match self {
-            Kind::Add(user) => ProposalKind::Add { target_user: user },
-            Kind::Update => ProposalKind::Update,
-            Kind::Remove(user) => ProposalKind::Remove { target_user: user },
-            Kind::Other(proposal_type) => ProposalKind::Other {
-                proposal_type: *proposal_type,
-            },
-        }
-    }
-}
-
 #[derive(Default)]
 struct Review {
-    proposals: Vec<(ProposalSender, Kind)>,
+    proposals: Vec<ReviewedProposal>,
     added: Vec<AddedLeaf>,
     removed: Vec<MemberDevice>,
 }

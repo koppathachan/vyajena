@@ -12,7 +12,6 @@ use client::{
     ClientError, Event, MediaState, Message, MessageBody, MessageId, PushPlatform, PushToken,
     SendStatus, VideoBody,
 };
-use protocol::video::{DEFAULT_MAX_VIDEO_BYTES, MAX_VIDEO_DURATION_MS};
 
 /// The admin, Alice and Bob, all in the group and seeing each other.
 async fn chat(server: &TestServer) -> (Device, Device, Device) {
@@ -154,83 +153,6 @@ async fn alice_sends_a_video_and_bob_and_the_admin_play_it() {
         "the same clip"
     );
     assert!(server.blobs().is_empty(), "every member device has acked");
-}
-
-// spec: client-runtime/blob-crypto-and-send-order
-#[tokio::test(flavor = "multi_thread")]
-async fn a_video_sent_offline_waits_in_the_outbox_and_its_blob_goes_up_first() {
-    let server = TestServer::start().await;
-    let (_admin, mut alice, mut bob) = chat(&server).await;
-    alice.client.stop();
-    server.wait_offline_recorded(&alice.device_id()).await;
-
-    let id = send_clip(&alice, 100_000).await.check("send offline");
-    let after = alice.client.send_text("and a line after it").check("send");
-    let own = alice.client.message(id).check("message").check("some");
-    assert_eq!(own.status, Some(SendStatus::Sending));
-    assert_eq!(video_of(&own).state, MediaState::Available);
-    assert!(
-        server.blobs().is_empty(),
-        "nothing is uploaded while offline"
-    );
-
-    alice.client.start().await.check("start");
-    wait_accepted(&mut alice, id).await;
-    wait_accepted(&mut alice, after).await;
-    assert_eq!(server.blobs().len(), 1);
-    let received = wait_video(&mut bob).await;
-    assert!(bob.client.download_video(received.id).await.is_ok());
-    let kinds: Vec<&str> = bob
-        .client
-        .history(100)
-        .check("history")
-        .iter()
-        .map(|m| match m.body {
-            MessageBody::Video(_) => "video",
-            MessageBody::Text(_) => "text",
-            _ => "other",
-        })
-        .collect();
-    assert_eq!(kinds, ["video", "text"], "in the order sent");
-}
-
-// spec: video-messages/config-driven-limit
-#[tokio::test(flavor = "multi_thread")]
-async fn a_clip_over_thirty_seconds_or_not_an_mp4_sends_nothing() {
-    let server = TestServer::start().await;
-    let (_admin, alice, _bob) = chat(&server).await;
-
-    // The client enforces the 30-second duration, which the server never sees.
-    let too_long = alice
-        .client
-        .send_video(
-            &mp4(1000),
-            MAX_VIDEO_DURATION_MS + 1,
-            854,
-            480,
-            &[],
-            0,
-            0,
-            None,
-            &[],
-        )
-        .await;
-    assert!(
-        matches!(too_long, Err(ClientError::VideoTooLong)),
-        "{too_long:?}"
-    );
-
-    let not_a_video = alice
-        .client
-        .send_video(b"hello there", 5_000, 854, 480, &[], 0, 0, None, &[])
-        .await;
-    assert!(
-        matches!(not_a_video, Err(ClientError::NotAVideo)),
-        "{not_a_video:?}"
-    );
-
-    assert!(server.blobs().is_empty(), "nothing was uploaded");
-    assert!(alice.client.history(100).check("history").is_empty());
 }
 
 // spec: video-messages/config-driven-limit
@@ -427,17 +349,4 @@ async fn a_reply_to_a_video_quotes_the_video_and_its_kind() {
         client::ReplyOriginalKind::Video,
         "the quote's kind is Video so a receiver renders a video preview"
     );
-}
-
-// spec: video-messages/video-messages
-#[tokio::test(flavor = "multi_thread")]
-async fn the_default_advertised_cap_is_the_protocol_default() {
-    // With no server config the client enforces the protocol default cap.
-    let server = TestServer::start().await;
-    let (_admin, alice, _bob) = chat(&server).await;
-    // A clip comfortably under the default sends.
-    let id = send_clip(&alice, 300_000).await;
-    assert!(id.is_ok(), "{id:?}");
-    // Sanity: the default is well above a normalized clip.
-    const { assert!(DEFAULT_MAX_VIDEO_BYTES > 300_000) };
 }

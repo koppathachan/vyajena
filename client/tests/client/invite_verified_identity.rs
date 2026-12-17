@@ -156,6 +156,16 @@ async fn challenge_answer_upgrades_to_a_challenge_badge() {
     let server = TestServer::start().await;
     let admin = device::admin_with_group(&server).await;
 
+    // A weak answer is refused at invite creation.
+    let weak = admin
+        .client
+        .create_invite_with_challenge("dave", "Our agreed phrase?", "short")
+        .await;
+    assert!(
+        matches!(weak, Err(ClientError::WeakChallengeAnswer(_))),
+        "{weak:?}"
+    );
+
     let info = admin
         .client
         .create_invite_with_challenge("dave", "Our agreed phrase?", ANSWER)
@@ -178,6 +188,27 @@ async fn challenge_answer_upgrades_to_a_challenge_badge() {
         dave.client.challenge_question().await.check("question"),
         Some("Our agreed phrase?".to_string())
     );
+    // A wrong (but strong) answer uploads a proof that does not verify: the
+    // badge stays at INVITE.
+    dave.client
+        .answer_challenge(WRONG)
+        .await
+        .check("wrong answer");
+    assert_eq!(
+        admin
+            .client
+            .verify_challenge(&user("dave"))
+            .await
+            .check("verify wrong"),
+        ChallengeOutcome::WrongAnswer
+    );
+    assert_eq!(
+        admin
+            .client
+            .verified_state(&user("dave"))
+            .check("dave still invite"),
+        VerifiedState::Invite
+    );
     dave.client.answer_challenge(ANSWER).await.check("answer");
 
     // The admin verifies and mints CHALLENGE.
@@ -195,62 +226,6 @@ async fn challenge_answer_upgrades_to_a_challenge_badge() {
             .verified_state(&user("dave"))
             .check("dave challenge"),
         VerifiedState::Challenge
-    );
-}
-
-// A too-weak answer is refused up front, and a wrong (but strong) answer
-// uploads a proof that does not verify — the badge stays at INVITE.
-//
-// spec: invite-verified-identity/challenge-answer-strength-and-offline-guess-resistance
-#[tokio::test(flavor = "multi_thread")]
-async fn weak_and_wrong_answers_do_not_verify() {
-    let server = TestServer::start().await;
-    let admin = device::admin_with_group(&server).await;
-
-    // A weak answer is refused at invite creation.
-    let weak = admin
-        .client
-        .create_invite_with_challenge("erin", "q?", "short")
-        .await;
-    assert!(
-        matches!(weak, Err(ClientError::WeakChallengeAnswer(_))),
-        "{weak:?}"
-    );
-
-    let info = admin
-        .client
-        .create_invite_with_challenge("erin", "q?", ANSWER)
-        .await
-        .check("challenge invite");
-    let erin = join_from(&info.payload, "erin").await;
-    admin
-        .wait_until("erin invite-verified", |c| {
-            c.verified_state(&user("erin"))
-                .unwrap_or(VerifiedState::Unverified)
-                == VerifiedState::Invite
-        })
-        .await;
-
-    // The joiner answers with the wrong phrase.
-    erin.client
-        .answer_challenge(WRONG)
-        .await
-        .check("wrong answer");
-    assert_eq!(
-        admin
-            .client
-            .verify_challenge(&user("erin"))
-            .await
-            .check("verify wrong"),
-        ChallengeOutcome::WrongAnswer
-    );
-    // The badge is unchanged: still only invite-verified.
-    assert_eq!(
-        admin
-            .client
-            .verified_state(&user("erin"))
-            .check("erin still invite"),
-        VerifiedState::Invite
     );
 }
 

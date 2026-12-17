@@ -5,6 +5,7 @@ pub mod device;
 pub mod mls;
 pub mod relay;
 pub mod server;
+pub mod step;
 
 use std::path::Path;
 use std::sync::Arc;

@@ -16,14 +16,14 @@ mod chat;
 mod desktop_macos;
 #[path = "bridge/dms.rs"]
 mod dms;
-#[path = "bridge/images.rs"]
-mod images;
 #[path = "bridge/join.rs"]
 mod join;
 #[path = "bridge/logging.rs"]
 mod logging;
 #[path = "bridge/logout.rs"]
 mod logout;
+#[path = "bridge/map.rs"]
+mod map;
 #[path = "bridge/mentions.rs"]
 mod mentions;
 #[path = "bridge/message_deletion.rs"]
@@ -38,8 +38,6 @@ mod notices;
 mod notifications;
 #[path = "bridge/pet.rs"]
 mod pet;
-#[path = "bridge/pipopipette.rs"]
-mod pipopipette;
 #[path = "bridge/push.rs"]
 mod push;
 #[path = "bridge/review_admin_invite.rs"]

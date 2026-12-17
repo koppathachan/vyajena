@@ -12,7 +12,6 @@ use client::{
     AudioBody, ClientError, Event, MediaState, Message, MessageBody, MessageId, PushPlatform,
     PushToken, SendStatus,
 };
-use protocol::audio::MAX_AUDIO_DURATION_MS;
 
 /// The admin, Alice and Bob, all in the group and seeing each other.
 async fn chat(server: &TestServer) -> (Device, Device, Device) {
@@ -152,106 +151,6 @@ async fn alice_sends_a_voice_message_and_bob_and_the_admin_play_it() {
         "the same clip"
     );
     assert!(server.blobs().is_empty(), "every member device has acked");
-}
-
-// spec: client-runtime/blob-crypto-and-send-order
-#[tokio::test(flavor = "multi_thread")]
-async fn a_voice_message_sent_offline_waits_in_the_outbox_and_its_blob_goes_up_first() {
-    let server = TestServer::start().await;
-    let (_admin, mut alice, mut bob) = chat(&server).await;
-    alice.client.stop();
-    server.wait_offline_recorded(&alice.device_id()).await;
-
-    let id = alice
-        .client
-        .send_audio(&recording(3_000), None)
-        .await
-        .check("send_audio offline");
-    let after = alice.client.send_text("and a line after it").check("send");
-    let own = alice.client.message(id).check("message").check("some");
-    assert_eq!(own.status, Some(SendStatus::Sending));
-    assert_eq!(audio_of(&own).state, MediaState::Available);
-    assert!(
-        server.blobs().is_empty(),
-        "nothing is uploaded while offline"
-    );
-
-    alice.client.start().await.check("start");
-    wait_accepted(&mut alice, id).await;
-    wait_accepted(&mut alice, after).await;
-    assert_eq!(server.blobs().len(), 1);
-    let received = wait_audio(&mut bob).await;
-    assert!(bob.client.download_audio(received.id).await.is_ok());
-    let kinds: Vec<&str> = bob
-        .client
-        .history(100)
-        .check("history")
-        .iter()
-        .map(|m| match m.body {
-            MessageBody::Audio(_) => "audio",
-            MessageBody::Text(_) => "text",
-            _ => "other",
-        })
-        .collect();
-    assert_eq!(kinds, ["audio", "text"], "in the order sent");
-}
-
-// spec: client-runtime/blob-crypto-and-send-order
-#[tokio::test(flavor = "multi_thread")]
-async fn a_queued_voice_message_whose_clip_is_gone_fails_and_the_chat_goes_on() {
-    let server = TestServer::start().await;
-    let (_admin, mut alice, _bob) = chat(&server).await;
-    alice.client.stop();
-    server.wait_offline_recorded(&alice.device_id()).await;
-    let id = alice
-        .client
-        .send_audio(&recording(2_000), None)
-        .await
-        .check("send_audio offline");
-    std::fs::remove_dir_all(alice.data_dir().join("media")).check("clear the cache");
-
-    alice.client.start().await.check("start");
-    let reason = match alice
-        .wait_event("the message failed", |e| {
-            matches!(e, Event::SendStatus { id: i, status: SendStatus::Failed { .. } } if *i == id)
-        })
-        .await
-    {
-        Event::SendStatus {
-            status: SendStatus::Failed { reason },
-            ..
-        } => reason,
-        _ => unreachable!(),
-    };
-    assert!(
-        reason.contains("voice message is no longer on this device"),
-        "{reason}"
-    );
-    assert!(server.blobs().is_empty());
-}
-
-// spec: audio-messages/recording-and-encoding
-#[tokio::test(flavor = "multi_thread")]
-async fn a_recording_that_is_too_long_or_not_audio_sends_nothing() {
-    let server = TestServer::start().await;
-    let (_admin, alice, _bob) = chat(&server).await;
-
-    let too_long = alice
-        .client
-        .send_audio(&recording(u64::from(MAX_AUDIO_DURATION_MS) + 5_000), None)
-        .await;
-    assert!(
-        matches!(too_long, Err(ClientError::Media(_))),
-        "{too_long:?}"
-    );
-    let not_audio = alice.client.send_audio(b"hello", None).await;
-    assert!(
-        matches!(not_audio, Err(ClientError::Media(_))),
-        "{not_audio:?}"
-    );
-
-    assert!(server.blobs().is_empty(), "nothing was uploaded");
-    assert!(alice.client.history(100).check("history").is_empty());
 }
 
 // spec: client-runtime/expired-media

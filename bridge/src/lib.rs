@@ -10,7 +10,8 @@
 //! - [`api`]: what Dart sees. `flutter_rust_bridge_codegen generate` (run in
 //!   `app/`) reads it and writes `src/frb_generated.rs` and
 //!   `app/lib/src/rust/`; both are committed and never edited by hand.
-//! - `map` (private): core types to bridge types.
+//! - [`map`]: core types to bridge types. An internal API, public only so
+//!   `bridge/tests/` can check the mapping without a server.
 //! - [`spans`]: mention ranges, UTF-8 bytes to UTF-16 code units and back.
 //!
 //! The generated FFI file and the logcat call in [`logging`] are the only
@@ -24,5 +25,5 @@ pub mod api;
 #[allow(clippy::all, clippy::pedantic, unreachable_pub, unused, missing_docs)]
 mod frb_generated;
 pub mod logging;
-mod map;
+pub mod map;
 pub mod spans;

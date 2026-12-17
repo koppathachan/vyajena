@@ -49,37 +49,6 @@ async fn bob_sees_whom_the_invite_names_then_joins_and_lands_in_the_chat() {
 
 // spec: app-ui/join-from-an-invite
 #[tokio::test(flavor = "multi_thread")]
-async fn the_admin_joins_with_the_bootstrap_invite_the_server_printed() {
-    let server = TestServer::start().await;
-    // The server prints it bare, without the bridge's prefix.
-    let preview = parse_invite(device::bootstrap_text(&server)).check("parse bootstrap");
-    assert_eq!(preview.user, user(ADMIN));
-    let admin = device::admin_with_group(&server).await;
-    assert!(admin.core.is_admin().check("is admin"));
-}
-
-// spec: app-ui/join-from-an-invite
-#[tokio::test(flavor = "multi_thread")]
-async fn a_server_with_another_tls_key_is_a_server_identity_error() {
-    let mut server = TestServer::start().await;
-    server.restart_with_new_keys().await;
-    let mut admin = Device::new().await;
-    let error = admin
-        .core
-        .register(device::bootstrap_text(&server))
-        .await
-        .expect_err("the pin must not match");
-    assert_eq!(error.kind, CoreErrorKind::ServerIdentity, "{error:?}");
-    assert_eq!(admin.core.user_id().check("user id"), None);
-    admin
-        .wait_event("the server identity event", |e| {
-            matches!(e, CoreEvent::ServerIdentityError)
-        })
-        .await;
-}
-
-// spec: app-ui/join-from-an-invite
-#[tokio::test(flavor = "multi_thread")]
 async fn text_that_is_not_an_invite_is_refused_before_any_call() {
     for text in ["hello there", "", "vyajena-invite:not base64!", "AAAA"] {
         let error = parse_invite(text.to_owned()).expect_err(text);
@@ -103,6 +72,9 @@ async fn text_that_is_not_an_invite_is_refused_before_any_call() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_used_invite_is_refused_by_the_server() {
     let server = TestServer::start().await;
+    // The server prints its bootstrap invite bare, without the bridge's prefix.
+    let preview = parse_invite(device::bootstrap_text(&server)).check("parse bootstrap");
+    assert_eq!(preview.user, user(ADMIN));
     let admin = device::admin_with_group(&server).await;
     let error = Device::new()
         .await

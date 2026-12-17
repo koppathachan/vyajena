@@ -27,6 +27,8 @@ mod bootstrap_admin;
 mod channels;
 #[path = "server/clock.rs"]
 mod clock;
+#[path = "server/commit_decision.rs"]
+mod commit_decision;
 #[path = "server/commit_retention.rs"]
 mod commit_retention;
 #[path = "server/configuration.rs"]
@@ -115,5 +117,7 @@ mod server_info;
 mod session_authentication;
 #[path = "server/signup.rs"]
 mod signup;
+#[path = "server/test_inputs.rs"]
+mod test_inputs;
 #[path = "server/wake_pings.rs"]
 mod wake_pings;

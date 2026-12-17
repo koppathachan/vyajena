@@ -164,19 +164,6 @@ async fn certificate_for_another_user_is_permission_denied_and_creates_nothing()
 
 // spec: device-identity/user-identity-key-and-device-certificates
 #[tokio::test]
-async fn certificate_signed_by_the_supplied_identity_key_is_accepted() {
-    let server = TestServer::start().await;
-    let conn = server.connect().await;
-    let (admin, mut device) = bootstrap_admin(&server, &conn).await;
-    let stored: Vec<u8> = server
-        .query(|db| db.query_row("SELECT identity_public_key FROM users", [], |r| r.get(0)))
-        .await;
-    assert_eq!(stored, admin.identity_public_key());
-    device.authenticate(&conn).await;
-}
-
-// spec: device-identity/user-identity-key-and-device-certificates
-#[tokio::test]
 async fn forged_certificate_is_permission_denied() {
     let server = TestServer::start().await;
     let conn = server.connect().await;

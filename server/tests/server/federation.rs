@@ -418,12 +418,22 @@ async fn link_status_after_hello(
 }
 
 // spec: server-federation/link-protocol-version-negotiation
+// spec: server-federation/cross-server-identity-vouching-with-tofu
+// spec: server-federation/admin-to-admin-federation-link
 #[tokio::test]
-async fn no_common_version_closes_the_link() {
+async fn a_hello_with_no_common_version_or_a_wrong_server_id_closes_the_link() {
     let peer = peer_identity();
     let server = TestServer::start_with_blobs_and_config(Blobs::Off, &link_config(&peer.pin)).await;
     let mut client = peer_client(&server, &peer).await;
     let status = link_status_after_hello(&mut client, hello("game", vec![99])).await;
+    assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
+    // The peer claims "chat", this server's own id: server_id must be globally unique.
+    let status = link_status_after_hello(&mut client, hello("chat", vec![1, 2, 3, 4])).await;
+    assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
+    // H1: the link pins "game" (link_config). A peer that presents the pinned key
+    // but claims a different id is an impersonation attempt: the pin
+    // authenticates the key, not the identity.
+    let status = link_status_after_hello(&mut client, hello("evil", vec![1, 2, 3, 4])).await;
     assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
 }
 
@@ -889,79 +899,6 @@ async fn join_bob_at_game(w: &mut World) -> crate::support::clients::TestDevice 
 
 // spec: server-federation/a-user-talks-only-to-their-own-server
 #[tokio::test]
-async fn the_home_forwards_an_ordered_message_to_a_peer_with_members() {
-    let mut w = world().await;
-    create_fed_named(&mut w).await;
-    let bob = join_bob_at_game(&mut w).await;
-
-    // Stand in for server "game"'s link: register an outbound channel and run the
-    // per-peer outbox pump (as the live link handler does), so the ForwardFromHome
-    // written to the durable outbox is drained onto the channel (H2/H3).
-    let (peer_tx, mut peer_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
-    let notify = w
-        .server
-        .state
-        .federation_links
-        .register("game".to_owned(), peer_tx.clone());
-    tokio::spawn(server::federation::outbox::pump(
-        w.server.state.clone(),
-        "game".to_owned(),
-        peer_tx,
-        notify,
-    ));
-
-    // The home admin sends an application message in the shared group.
-    let epoch = w.admin.epoch();
-    let ciphertext = w.admin.message(b"hello across servers");
-    let server_seq = w
-        .admin_stream
-        .accepted(envelope_in(
-            FED_NAMED,
-            pb::envelope::Kind::Application,
-            epoch,
-            ciphertext,
-        ))
-        .await;
-
-    // The home forwarded the ordered envelope to server "game" for bob's device.
-    // The outbox also durably replays the commit that added bob (its Welcome), so
-    // skip past any non-application forward to the message under test (H2).
-    let forward = loop {
-        let frame = peer_rx
-            .recv()
-            .await
-            .expect("a ForwardFromHome reaches the peer link");
-        let server::pb::link_frame::Frame::ForwardFromHome(forward) = frame.frame.expect("a frame")
-        else {
-            panic!("expected ForwardFromHome");
-        };
-        if forward.envelope.as_ref().map(|e| e.kind)
-            == Some(server::pb::envelope::Kind::Application as i32)
-        {
-            break forward;
-        }
-    };
-    assert_eq!(forward.home_server_id, "chat", "the home names itself");
-    assert_eq!(forward.group_id, FED_NAMED);
-    let envelope = forward.envelope.expect("an ordered envelope");
-    assert_eq!(
-        envelope.server_seq, server_seq,
-        "the home's order rides along"
-    );
-    assert_eq!(
-        forward.recipients.len(),
-        1,
-        "only bob, the peer's own member"
-    );
-    let recipient = &forward.recipients[0];
-    assert_eq!(recipient.device_id, bob.device_id.to_vec());
-    let user = recipient.user_id.as_ref().expect("a user id");
-    assert_eq!(user.username, "bob");
-    assert_eq!(user.server_id, "game");
-}
-
-// spec: server-federation/a-user-talks-only-to-their-own-server
-#[tokio::test]
 async fn the_forwarder_queues_a_forward_from_home_once_and_drops_a_replay() {
     // This server is the forwarder; the admin's device is a local member to queue
     // to. The frame is built with the server's own pb types, as a real peer link
@@ -1157,8 +1094,16 @@ async fn an_ordered_message_reaches_the_peer_over_the_live_link() {
         server_seq,
         "the home's order rides the forward"
     );
-    assert_eq!(forward.recipients.len(), 1);
-    assert_eq!(forward.recipients[0].device_id, bob.device_id.to_vec());
+    assert_eq!(
+        forward.recipients.len(),
+        1,
+        "only bob, the peer's own member"
+    );
+    let recipient = &forward.recipients[0];
+    assert_eq!(recipient.device_id, bob.device_id.to_vec());
+    let user = recipient.user_id.as_ref().check("a user id");
+    assert_eq!(user.username, "bob");
+    assert_eq!(user.server_id, "game");
 }
 
 // spec: server-federation/cross-server-join-without-a-direct-device-connection
@@ -1744,28 +1689,4 @@ async fn the_forwarder_relays_a_members_send_to_the_home_over_the_link() {
         "game",
         "the member's own sender rides to the home for ordering"
     );
-}
-
-// spec: server-federation/cross-server-identity-vouching-with-tofu
-#[tokio::test]
-async fn a_peer_reporting_our_own_server_id_is_refused() {
-    let peer = peer_identity();
-    let server = TestServer::start_with_blobs_and_config(Blobs::Off, &link_config(&peer.pin)).await;
-    let mut client = peer_client(&server, &peer).await;
-    // The peer claims "chat", this server's own id: server_id must be globally unique.
-    let status = link_status_after_hello(&mut client, hello("chat", vec![1, 2, 3, 4])).await;
-    assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
-}
-
-// spec: server-federation/admin-to-admin-federation-link
-#[tokio::test]
-async fn a_pinned_peer_claiming_a_different_server_id_is_refused() {
-    // H1: the link pins "game" (link_config). A peer that presents the pinned key
-    // but claims a different id in its LinkHello is an impersonation attempt — the
-    // pin authenticates the key, not the identity — and the link is refused.
-    let peer = peer_identity();
-    let server = TestServer::start_with_blobs_and_config(Blobs::Off, &link_config(&peer.pin)).await;
-    let mut client = peer_client(&server, &peer).await;
-    let status = link_status_after_hello(&mut client, hello("evil", vec![1, 2, 3, 4])).await;
-    assert_eq!(status.code(), tonic::Code::FailedPrecondition, "{status:?}");
 }

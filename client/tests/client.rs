@@ -36,6 +36,14 @@ mod device_history_sync;
 mod devices;
 #[path = "client/dms.rs"]
 mod dms;
+#[path = "client/engine_membership.rs"]
+mod engine_membership;
+#[path = "client/engine_order.rs"]
+mod engine_order;
+#[path = "client/engine_recovery.rs"]
+mod engine_recovery;
+#[path = "client/engine_tick.rs"]
+mod engine_tick;
 #[path = "client/federation.rs"]
 mod federation;
 #[path = "client/group_membership.rs"]
@@ -114,6 +122,8 @@ mod resume_across_restart;
 mod rotation_and_key_packages;
 #[path = "client/size_limits.rs"]
 mod size_limits;
+#[path = "client/step_purity.rs"]
+mod step_purity;
 #[path = "client/sticker_library.rs"]
 mod sticker_library;
 #[path = "client/sticker_pipeline.rs"]

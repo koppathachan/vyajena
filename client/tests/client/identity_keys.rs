@@ -10,65 +10,6 @@ use crate::support::device::{self, Device, member, user};
 use crate::support::server::TestServer;
 use client::{ClientError, Event};
 
-// spec: key-directory/clients-verify-the-identity-chain
-// spec: group-membership/removing-a-user
-#[tokio::test(flavor = "multi_thread")]
-async fn a_changed_identity_key_blocks_the_add_until_accepted() {
-    let server = TestServer::start().await;
-    let mut admin = device::admin_with_group(&server).await;
-    let bob = device::member_of_group(&admin, "bob").await;
-    bob.wait_epoch(1).await;
-
-    // The admin resets Bob: removes him and invites bob@chat again. Bob's new
-    // phone signs up with a new identity key.
-    admin
-        .client
-        .remove_user(&user("bob"))
-        .await
-        .check("remove bob");
-    drop(bob);
-    let mut new_bob = device::invited(&admin, "bob").await;
-
-    let refused = admin.client.add_user(&user("bob")).await;
-    assert!(
-        matches!(&refused, Err(ClientError::IdentityKeyChanged(u)) if *u == user("bob")),
-        "{refused:?}"
-    );
-    admin
-        .wait_event(
-            "the warning",
-            |e| matches!(e, Event::IdentityKeyChanged { user: u } if *u == user("bob")),
-        )
-        .await;
-    assert_eq!(admin.members(), vec![member(&admin)]);
-
-    // The admin accepts the new key; now Bob's new phone can be added.
-    assert!(
-        admin
-            .client
-            .accept_identity_key(&user("bob"))
-            .check("accept")
-    );
-    assert!(
-        !admin
-            .client
-            .accept_identity_key(&user("bob"))
-            .check("again")
-    );
-    admin
-        .client
-        .add_user(&user("bob"))
-        .await
-        .check("add new bob");
-    new_bob
-        .wait_event("joined", |e| matches!(e, Event::JoinedGroup))
-        .await;
-    admin
-        .wait_members(&[member(&admin), member(&new_bob)])
-        .await;
-    let _ = Device::new;
-}
-
 /// The one-time KeyPackages the server holds for `device`.
 async fn one_time(server: &TestServer, device: &Device) -> i64 {
     let id = device.device_id();
@@ -134,14 +75,21 @@ async fn members_follow_the_admins_re_add_of_a_reset_user() {
     let mut new_bob = device::invited(&admin, "bob").await;
     let refused = admin.client.add_user(&user("bob")).await;
     assert!(
-        matches!(&refused, Err(ClientError::IdentityKeyChanged(_))),
+        matches!(&refused, Err(ClientError::IdentityKeyChanged(u)) if *u == user("bob")),
         "{refused:?}"
     );
+    assert_eq!(admin.members(), vec![member(&admin), member(&alice)]);
     assert!(
         admin
             .client
             .accept_identity_key(&user("bob"))
             .check("accept")
+    );
+    assert!(
+        !admin
+            .client
+            .accept_identity_key(&user("bob"))
+            .check("again")
     );
     admin
         .client

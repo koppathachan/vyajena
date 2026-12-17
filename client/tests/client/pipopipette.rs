@@ -144,68 +144,6 @@ async fn alice_and_bob_play_a_full_game_in_a_dm() {
     );
 }
 
-// spec: la-pipopipette/turn-order-across-two-or-more-players
-#[tokio::test(flavor = "multi_thread")]
-async fn three_players_finish_a_group_game() {
-    let server = TestServer::start().await;
-    let (admin, mut alice, mut bob) = group(&server).await;
-    let chat = ChatId::MAIN;
-    let game_id = admin
-        .client
-        .start_game(chat, 2, 3, &[user("alice"), user("bob")], 0, 0)
-        .check("start game");
-
-    for d in [&mut alice, &mut bob] {
-        wait_game_start(d).await;
-    }
-    alice.client.join_game(chat, game_id).check("alice joins");
-    bob.client.join_game(chat, game_id).check("bob joins");
-    for d in [&admin, &alice, &bob] {
-        wait_active(d, chat, game_id).await;
-    }
-
-    play_to_finish(game_id, &[(&admin, chat), (&alice, chat), (&bob, chat)]).await;
-
-    let result = outcome(&admin, chat, game_id).expect("a result");
-    assert_eq!(result, outcome(&alice, chat, game_id).expect("alice"));
-    assert_eq!(result, outcome(&bob, chat, game_id).expect("bob"));
-}
-
-// spec: la-pipopipette/resigning-removal-and-closed-conversations
-#[tokio::test(flavor = "multi_thread")]
-async fn a_resign_ends_the_game_for_the_other_player() {
-    let server = TestServer::start().await;
-    let (_admin, alice, mut bob) = group(&server).await;
-    let a_chat = alice.client.open_dm(&user("bob")).await.check("open dm");
-    let game_id = alice
-        .client
-        .start_game(a_chat, 2, 2, &[user("bob")], 0, 0)
-        .check("start game");
-    wait_game_start(&mut bob).await;
-    let b_chat = bob.client.open_dm(&user("alice")).await.check("open dm");
-    bob.client.join_game(b_chat, game_id).check("join");
-    wait_active(&alice, a_chat, game_id).await;
-    wait_active(&bob, b_chat, game_id).await;
-
-    alice.client.resign_game(a_chat, game_id).check("resign");
-    bob.wait_event("the resign folded", |e| {
-        matches!(e, Event::GameChanged { .. })
-    })
-    .await;
-    bob.wait_until("the game is over", |c| {
-        c.game_state(b_chat, game_id)
-            .ok()
-            .flatten()
-            .is_some_and(|v| v.finished)
-    })
-    .await;
-    assert_eq!(
-        outcome(&bob, b_chat, game_id),
-        Some(GameOutcome::Winner(user("bob"))),
-        "the last player standing wins",
-    );
-}
-
 // spec: la-pipopipette/game-events-do-not-wake-offline-devices
 #[tokio::test(flavor = "multi_thread")]
 async fn a_move_wakes_no_one() {

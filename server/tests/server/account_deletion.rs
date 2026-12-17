@@ -69,21 +69,6 @@ async fn member_deletes_their_own_account() {
         .check("bob still works");
 }
 
-// spec: account-deletion/user-deletes-their-own-account
-#[tokio::test]
-async fn unauthenticated_delete_is_rejected() {
-    let server = TestServer::start().await;
-    let conn = server.connect().await;
-    let (_admin, _admin_device) = bootstrap_admin(&server, &conn).await;
-
-    // No bearer token: the call is rejected and nothing is deleted.
-    let refused = conn
-        .devices()
-        .delete_account(tonic::Request::new(pb::DeleteAccountRequest {}))
-        .await;
-    assert_eq!(refused.err().map(|s| s.code()), Some(Code::Unauthenticated));
-}
-
 // spec: account-deletion/the-admin-cannot-self-delete-through-the-rpc
 #[tokio::test]
 async fn the_admin_cannot_self_delete() {

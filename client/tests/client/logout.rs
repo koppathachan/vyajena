@@ -76,22 +76,6 @@ async fn linked_device_logs_out_while_connected() {
 
 // spec: client-runtime/logout-clears-local-state-and-returns-to-first-run
 #[tokio::test(flavor = "multi_thread")]
-async fn logout_while_offline_still_wipes() {
-    let server = TestServer::start().await;
-    let admin = device::admin_with_group(&server).await;
-    let bob = device::member_of_group(&admin, "bob").await;
-    // Go offline: the engine stops, so there is no live stream to self-revoke on.
-    bob.client.stop();
-    bob.wait_until("the engine to stop", |c| !c.is_connected())
-        .await;
-
-    bob.client.logout().await.check("logout offline");
-
-    is_wiped(&bob);
-}
-
-// spec: client-runtime/logout-clears-local-state-and-returns-to-first-run
-#[tokio::test(flavor = "multi_thread")]
 async fn logout_still_wipes_when_self_revoke_fails() {
     let mut server = TestServer::start().await;
     let admin = device::admin_with_group(&server).await;

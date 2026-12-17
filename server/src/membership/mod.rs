@@ -5,6 +5,7 @@
 //! re-add after an unusable Welcome (welcome-recovery).
 
 pub mod certificate;
+pub mod decision;
 pub mod group;
 pub mod inactivity;
 pub mod joins;
