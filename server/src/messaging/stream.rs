@@ -570,6 +570,10 @@ fn connect_info(
                 for (waiting, user) in joins::waiting(conn)? {
                     frames.push(joins::notice(&group_id, &waiting, &user, server_id));
                 }
+                // channels: Everyone is in the channels group.
+                frames.extend(crate::channels::notices_for(
+                    conn, &device_id, admin, server_id,
+                )?);
             }
             // group-membership: Admin is told when a member goes inactive. The
             // admin learns of every member of this group still undeliverable and

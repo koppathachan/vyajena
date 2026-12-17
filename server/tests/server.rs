@@ -23,6 +23,8 @@ mod blob_filesystem_store;
 mod blobs;
 #[path = "server/bootstrap_admin.rs"]
 mod bootstrap_admin;
+#[path = "server/channels.rs"]
+mod channels;
 #[path = "server/clock.rs"]
 mod clock;
 #[path = "server/commit_retention.rs"]

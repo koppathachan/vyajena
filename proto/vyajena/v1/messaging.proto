@@ -206,6 +206,15 @@ message Envelope {
   // treats the envelope as not silent (the pre-fix behaviour).
   bool silent = 12;
 
+  // channels: Channel posts carry the channel id. On an `APPLICATION` envelope in
+  // the channels group, the 16-byte id of the channel the post is in, equal to
+  // the encrypted `Content.channel_id`. The server reads it only to wake the
+  // channel's subscribers (channels: Only subscribers are woken) and rejects it
+  // with `REJECTION_REASON_MALFORMED` anywhere else, when not 16 bytes, or when
+  // missing on a non-`silent` channels-group `APPLICATION`. Receivers file the
+  // post by the encrypted id, never by this one. Empty everywhere else.
+  bytes channel_id = 13;
+
   // --- Set by the server when it accepts the envelope; ignored if a client sets
   // them. ---
 
@@ -407,6 +416,9 @@ message MutePrefs {
   repeated bytes muted_group_ids = 1;
   // Whole-app mute: suppresses every conversation, overriding the id set.
   bool muted_all = 2;
+  // channels: Join and leave a channel. The channel ids the user has joined
+  // (`Prefs.SetChannelSubscription`); the device adopts the set wholesale.
+  repeated bytes subscribed_channel_ids = 3;
 }
 
 // multi-group: Closing a named group. Sent to each member device of a closed

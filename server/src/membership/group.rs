@@ -36,9 +36,11 @@ use openmls_traits::signatures::{Signer, SignerError};
 use openmls_traits::types::SignatureScheme;
 use protocol::device_identity::DeviceId;
 use protocol::group_membership::{
-    ADMIN_EXTENSION_TYPE, Committer, DM_EXTENSION_TYPE, NAMED_EXTENSION_TYPE, ProposalKind,
-    ProposalSender, admin_extension_data, check_commit_authority, check_dm_commit_authority,
-    check_named_commit_authority, parse_dm_extension, parse_named_extension,
+    ADMIN_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, Committer, DM_EXTENSION_TYPE,
+    NAMED_EXTENSION_TYPE, ProposalKind, ProposalSender, admin_extension_data,
+    check_channels_commit_authority, check_commit_authority, check_dm_commit_authority,
+    check_named_commit_authority, parse_channels_extension, parse_dm_extension,
+    parse_named_extension,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use tonic::Status;
@@ -103,6 +105,9 @@ pub enum GroupKind {
         /// When the server closed it (direct-messages: DM closed on user removal).
         closed_at: Option<std::time::SystemTime>,
     },
+    /// The one channels group that carries every channel (channels: The
+    /// channels group). Never closed.
+    Channels,
 }
 
 impl GroupKind {
@@ -114,6 +119,11 @@ impl GroupKind {
     /// Whether this is a named group.
     pub fn is_named(&self) -> bool {
         matches!(self, Self::Named { .. })
+    }
+
+    /// Whether this is the channels group (channels: The channels group).
+    pub fn is_channels(&self) -> bool {
+        matches!(self, Self::Channels)
     }
 
     /// Whether the server closed this group.
@@ -429,6 +439,73 @@ impl GroupState {
         tx.execute(
             "INSERT INTO mls_groups (group_id, kind, epoch, pi_sender_index, created_at)
              VALUES (?1, 'named', 0, ?2, ?3)",
+            params![request.group_id, state.pi_sender_index, unix_millis(now)],
+        )
+        .map_err(StoreError::from)?;
+        state.save(tx)?;
+        Ok(state)
+    }
+
+    /// `Admin.CreateChannelsGroup` (channels: The channels group): builds the
+    /// channels group from its epoch-0 state, checks it and stores it in `tx`.
+    /// The caller checks that the device is the admin's.
+    ///
+    /// Checks: at most one channels group, those of
+    /// [`GroupState::from_epoch_zero`], the [`ADMIN_EXTENSION_TYPE`] extension
+    /// names `admin_user_id`, the [`CHANNELS_EXTENSION_TYPE`] marker is present,
+    /// and neither the DM nor the named-group extension is.
+    pub fn create_channels(
+        tx: &Transaction<'_>,
+        caller: &Caller,
+        admin_user_id: &str,
+        server: &ExternalSender,
+        request: &pb::CreateChannelsGroupRequest,
+        now: std::time::SystemTime,
+    ) -> Result<Self, CreateGroupError> {
+        let exists: bool = tx
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM mls_groups WHERE kind = 'channels')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(StoreError::from)?;
+        if exists || row(tx, &request.group_id)?.is_some() {
+            return Err(CreateGroupError::AlreadyExists);
+        }
+        let mut state = Self::from_epoch_zero(
+            tx,
+            caller,
+            server,
+            &request.group_id,
+            &request.group_info,
+            &request.ratchet_tree,
+        )?;
+        let extensions = state.group.group_context().extensions();
+        if !extensions
+            .unknown(ADMIN_EXTENSION_TYPE)
+            .is_some_and(|ext| ext.0 == admin_extension_data(admin_user_id))
+        {
+            return Err(invalid("the group context does not name the admin"));
+        }
+        if !extensions
+            .unknown(CHANNELS_EXTENSION_TYPE)
+            .is_some_and(|ext| parse_channels_extension(&ext.0))
+        {
+            return Err(invalid(
+                "the group context does not carry the channels extension 0xF0A5",
+            ));
+        }
+        if extensions.unknown(DM_EXTENSION_TYPE).is_some()
+            || extensions.unknown(NAMED_EXTENSION_TYPE).is_some()
+        {
+            return Err(invalid(
+                "the channels group must not carry the DM or named-group extension",
+            ));
+        }
+        state.kind = GroupKind::Channels;
+        tx.execute(
+            "INSERT INTO mls_groups (group_id, kind, epoch, pi_sender_index, created_at)
+             VALUES (?1, 'channels', 0, ?2, ?3)",
             params![request.group_id, state.pi_sender_index, unix_millis(now)],
         )
         .map_err(StoreError::from)?;
@@ -783,6 +860,7 @@ impl GroupState {
         let checked = match &self.kind {
             GroupKind::System => check_commit_authority(&rule, &proposals),
             GroupKind::Named { .. } => check_named_commit_authority(&rule, &proposals),
+            GroupKind::Channels => check_channels_commit_authority(&rule, &proposals),
             GroupKind::Dm { users, .. } => {
                 let pair = (
                     format!("{}@{server_id}", users.0),
@@ -1210,8 +1288,19 @@ impl GroupState {
     /// Rejects an added leaf that does not list the capability extension its
     /// group kind requires: the DM extension 0xF0A2 for a DM (direct-messages:
     /// Old apps never join a DM), the named-group extension 0xF0A3 for a named
-    /// group (multi-group: Named groups reach only v3 apps).
+    /// group (multi-group: Named groups reach only v3 apps), the channels
+    /// extension 0xF0A5 for the channels group (channels: Channels reach only
+    /// version 5 apps).
     fn check_group_kind_extension(&self, leaf: &LeafNode) -> Result<(), HandshakeRejection> {
+        if self.kind.is_channels()
+            && !leaf.capabilities().extensions().contains(
+                &openmls::prelude::ExtensionType::Unknown(CHANNELS_EXTENSION_TYPE),
+            )
+        {
+            return Err(policy(
+                "an added leaf does not list the channels extension 0xF0A5",
+            ));
+        }
         if self.kind.is_dm()
             && !leaf
                 .capabilities()
@@ -1335,6 +1424,7 @@ fn finish_row(
 ) -> Result<GroupRow, StoreError> {
     let kind = match (kind.as_str(), user_a, user_b) {
         ("system", None, None) => GroupKind::System,
+        ("channels", None, None) => GroupKind::Channels,
         ("named", None, None) => GroupKind::Named {
             closed_at: closed_at.map(crate::runtime::clock::from_unix_millis),
         },

@@ -38,8 +38,8 @@ fn the_first_launch_default_is_offline() {
 // spec: presence/broadcasting-a-status-change
 #[test]
 fn presence_is_gated_to_protocol_version_4() {
-    assert_eq!(PROTOCOL_VERSION, 4);
-    assert_eq!(SUPPORTED_PROTOCOL_VERSIONS, [1, 2, 3, 4]);
+    assert_eq!(PROTOCOL_VERSION, 5);
+    assert_eq!(SUPPORTED_PROTOCOL_VERSIONS, [1, 2, 3, 4, 5]);
     assert_eq!(PRESENCE_MIN_PROTOCOL_VERSION, 4);
     assert!(server_knows_presence(&[1, 2, 3, 4]));
     assert!(!server_knows_presence(&[1, 2, 3]));

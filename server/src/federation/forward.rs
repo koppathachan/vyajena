@@ -81,6 +81,8 @@ pub(crate) fn receive_from_home(
             ciphertext: &envelope.ciphertext,
             welcome: envelope.welcome.as_ref().map(|b| b.welcome.as_slice()),
             silent: kind == pb::envelope::Kind::Application && envelope.silent,
+            // channels are never federated.
+            channel_id: None,
             accepted_at: now,
         },
     )?;

@@ -465,10 +465,10 @@ async fn the_server_stores_kind_epoch_members_and_no_name() {
 
 // spec: wire-transport/protocol-version-negotiation
 #[tokio::test]
-async fn hello_accepts_versions_1_through_4_and_refuses_5() {
+async fn hello_accepts_versions_1_through_5_and_refuses_6() {
     let w = world().await;
-    // Version 4 adds manual presence (change `manual-presence`).
-    for version in [1, 2, 3, 4] {
+    // Version 4 adds manual presence (change `manual-presence`), 5 channels.
+    for version in [1, 2, 3, 4, 5] {
         let hello = pb::ClientFrame {
             frame: Some(crate::support::pb::client_frame::Frame::Hello(pb::Hello {
                 protocol_version: version,
@@ -481,7 +481,7 @@ async fn hello_accepts_versions_1_through_4_and_refuses_5() {
     }
     let hello = pb::ClientFrame {
         frame: Some(crate::support::pb::client_frame::Frame::Hello(pb::Hello {
-            protocol_version: 5,
+            protocol_version: 6,
         })),
     };
     match Stream::open_with(&w.conn, w.phone.token(), Some(hello)).await {

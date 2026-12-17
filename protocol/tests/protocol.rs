@@ -12,6 +12,8 @@ mod activity_pet;
 mod audio;
 #[path = "protocol/blob_store.rs"]
 mod blob_store;
+#[path = "protocol/channels.rs"]
+mod channels;
 #[path = "protocol/device_history_sync.rs"]
 mod device_history_sync;
 #[path = "protocol/device_identity.rs"]

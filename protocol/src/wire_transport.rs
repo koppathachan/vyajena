@@ -12,11 +12,14 @@ use crate::device_identity::{ED25519_PUBLIC_KEY_LEN, ED25519_SIGNATURE_LEN};
 /// lists it knows the `Dms` service. Version 3 adds named groups (change
 /// `lobby-multi-group`). Version 4 adds manual presence (change
 /// `manual-presence`): the server sends `PresenceUpdate` only to a stream that
-/// negotiated 4 or above. On the stream all versions behave the same otherwise.
-pub const PROTOCOL_VERSION: u32 = 4;
+/// negotiated 4 or above. Version 5 adds channels (change `channels`): a server
+/// that lists it knows the channels group, `Envelope.channel_id` and
+/// `Prefs.SetChannelSubscription`. On the stream all versions behave the same
+/// otherwise.
+pub const PROTOCOL_VERSION: u32 = 5;
 
 /// Every version the server accepts in `Hello`: version 1 is what 1.0.0 apps speak.
-pub const SUPPORTED_PROTOCOL_VERSIONS: [u32; 4] = [1, 2, 3, 4];
+pub const SUPPORTED_PROTOCOL_VERSIONS: [u32; 5] = [1, 2, 3, 4, 5];
 
 /// manual-presence: the server sends `PresenceUpdate` only to a stream whose
 /// `Hello.protocol_version` is at least this (change `manual-presence`, D7).
@@ -30,6 +33,11 @@ pub fn negotiate_protocol_version(supported: &[u32]) -> Option<u32> {
         .rev()
         .find(|v| supported.contains(v))
         .copied()
+}
+
+/// Whether a server that lists `supported` knows channels (channels).
+pub fn server_knows_channels(supported: &[u32]) -> bool {
+    supported.contains(&5)
 }
 
 /// Whether a server that lists `supported` knows named groups (multi-group).
