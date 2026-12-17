@@ -1754,6 +1754,7 @@ impl Client {
                 // notification-prefs: Mute a conversation. Per-conversation
                 // marker; whole-app mute is shown globally, not per row.
                 muted: store.is_conversation_muted(group_id)?,
+                history_floor: store.has_history_floor(id.0)?,
             })
         };
         let mut chats = Vec::new();

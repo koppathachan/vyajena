@@ -1,6 +1,4 @@
-use protocol::device_history_sync::{
-    DEFAULT_RECENT_WINDOW, MAX_CHUNK_BYTES, MAX_RECENT_WINDOW, REQUEST_ID_LEN,
-};
+use protocol::device_history_sync::{MAX_CHUNK_BYTES, MAX_RECENT_WINDOW, REQUEST_ID_LEN};
 
 // spec: device-history-sync/a-joining-device-requests-and-merges-history
 #[test]
@@ -8,15 +6,11 @@ fn request_id_is_sixteen_bytes() {
     assert_eq!(REQUEST_ID_LEN, 16);
 }
 
-// spec: app-ui/link-time-history-choice
+// spec: device-history-sync/an-online-source-device-serves-a-bounded-e2ee-bundle
 #[test]
-fn recent_window_bounds_are_sane() {
-    // 0 means full history; a positive bound is the recent window.
+fn a_recent_only_request_has_a_positive_cap() {
+    // 0 means full history, uncapped; a positive limit is clamped to this.
     const { assert!(MAX_RECENT_WINDOW > 0) };
-    // The safe default used when the user does not choose is recent-only and no
-    // larger than the hard cap.
-    const { assert!(DEFAULT_RECENT_WINDOW > 0) };
-    const { assert!(DEFAULT_RECENT_WINDOW <= MAX_RECENT_WINDOW) };
 }
 
 // spec: device-history-sync/an-online-source-device-serves-a-bounded-e2ee-bundle

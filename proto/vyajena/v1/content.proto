@@ -472,8 +472,8 @@ enum PetDeathCause {
 
 // device-history-sync: An online source device serves a bounded E2EE bundle
 // (change `device-history-sync`). The plaintext a source device HPKE-seals to a
-// freshly joined or re-added device of the same user, carrying a bounded window
-// of a group's past messages so the joiner can show history it was not present
+// freshly joined or re-added device of the same user, carrying a chunk of
+// a group's past messages so the joiner can show history it was not present
 // for. It is never sent in the clear: the encoded `HistoryPayload` is sealed into
 // a `SealedBundle` and travels in `HistoryBundle.sealed` (messaging.proto), which
 // the server routes as opaque ciphertext. Only the Rust core encodes or decodes
@@ -481,9 +481,15 @@ enum PetDeathCause {
 message HistoryPayload {
   // The group these messages belong to (echoes the request's `group_id`).
   bytes group_id = 1;
-  // The window of messages, ascending by `server_seq`. Blob bodies carry
+  // This chunk's messages, ascending by `server_seq`. Blob bodies carry
   // references only (the `Content`'s existing `blob_id`/`blob_key`), never bytes.
   repeated HistoryMessage messages = 2;
+  // The source's read mark for this group, as the `server_seq` of the newest
+  // message at or below it (0 when never read, or from an older source). The
+  // joiner advances its own read mark, never backwards, to its newest merged
+  // message at or below this sequence (Backfilled history arrives as read as
+  // it was on the source).
+  uint64 read_up_to_seq = 3;
 }
 
 // device-history-sync: One backfilled message: the source's locally stored,

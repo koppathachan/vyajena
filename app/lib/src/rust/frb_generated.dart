@@ -6262,8 +6262,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChatSummary dco_decode_chat_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return ChatSummary(
       chatId: dco_decode_i_64(arr[0]),
       kind: dco_decode_chat_kind_info(arr[1]),
@@ -6272,6 +6272,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       unseenMentions: dco_decode_u_32(arr[4]),
       lastMessageAtMs: dco_decode_opt_box_autoadd_i_64(arr[5]),
       muted: dco_decode_bool(arr[6]),
+      historyFloor: dco_decode_bool(arr[7]),
     );
   }
 
@@ -7538,6 +7539,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_unseenMentions = sse_decode_u_32(deserializer);
     var var_lastMessageAtMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_muted = sse_decode_bool(deserializer);
+    var var_historyFloor = sse_decode_bool(deserializer);
     return ChatSummary(
       chatId: var_chatId,
       kind: var_kind,
@@ -7546,6 +7548,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       unseenMentions: var_unseenMentions,
       lastMessageAtMs: var_lastMessageAtMs,
       muted: var_muted,
+      historyFloor: var_historyFloor,
     );
   }
 
@@ -9078,6 +9081,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.unseenMentions, serializer);
     sse_encode_opt_box_autoadd_i_64(self.lastMessageAtMs, serializer);
     sse_encode_bool(self.muted, serializer);
+    sse_encode_bool(self.historyFloor, serializer);
   }
 
   @protected

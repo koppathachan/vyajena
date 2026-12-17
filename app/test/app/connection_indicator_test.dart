@@ -156,6 +156,7 @@ void main() {
           countsInTotal: true,
           unseenMentions: 0,
           muted: false,
+          historyFloor: false,
         ),
       ];
     await openApp(tester, core);

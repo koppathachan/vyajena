@@ -7,7 +7,7 @@
 use crate::support::device::{self, Device, member};
 use crate::support::server::TestServer;
 use crate::support::{Check, contains, database_bytes};
-use client::{Event, MessageBody};
+use client::{ChatId, Event, MessageBody};
 
 /// Waits until any chat on `device` holds the text `text`.
 async fn wait_text(device: &Device, text: &str) {
@@ -163,4 +163,158 @@ async fn backfill_never_blocks_the_join_and_retries_when_a_source_reconnects() {
     for i in 0..2 {
         wait_text(&second, &format!("h{i}")).await;
     }
+}
+
+/// Waits until `device` holds `count` chat messages in the lobby.
+async fn wait_lobby_count(device: &Device, count: usize) {
+    device
+        .wait_until(&format!("{count} lobby messages"), |c| {
+            c.history_in(ChatId::MAIN, count + 100)
+                .is_ok_and(|h| h.len() >= count)
+        })
+        .await;
+}
+
+// device-history-sync: An online source device serves a bounded E2EE bundle.
+// A long history crosses both the chunk cap and the old recent-window cap; the
+// new device still ends up with every message.
+// spec: device-history-sync/online-source-serves-a-bounded-bundle
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_history_arrives_whole_in_several_chunks() {
+    let server = TestServer::start().await;
+    let phone = device::admin_with_group(&server).await;
+
+    // More messages than the old 500-message window, and enough bytes for
+    // several chunks: a few large texts on top of many short ones.
+    let big = "x".repeat(40 * 1024);
+    let mut last = None;
+    for i in 0..8 {
+        last = Some(
+            phone
+                .client
+                .send_text(&format!("big {i} {big}"))
+                .check("send"),
+        );
+    }
+    for i in 0..520 {
+        last = Some(phone.client.send_text(&format!("short {i}")).check("send"));
+    }
+    wait_accepted(&phone, last.check("a message was sent")).await;
+    let total = phone
+        .client
+        .history_in(ChatId::MAIN, 2000)
+        .check("history")
+        .len();
+    assert!(total >= 528, "the phone holds the whole history");
+
+    let jelly = linked(&phone).await;
+    wait_lobby_count(&jelly, total).await;
+    let history = jelly.client.history_in(ChatId::MAIN, 2000).check("history");
+    for i in [0, 259, 519] {
+        let wanted = MessageBody::Text(format!("short {i}"));
+        assert!(
+            history.iter().any(|m| m.body == wanted),
+            "'short {i}' is missing on the new device"
+        );
+    }
+    assert!(
+        history
+            .iter()
+            .any(|m| matches!(&m.body, MessageBody::Text(t) if t.starts_with("big 0 "))),
+        "the oldest large message is missing on the new device"
+    );
+}
+
+// device-history-sync: Backfilled history arrives as read as it was on the source.
+// spec: device-history-sync/backfilled-history-arrives-as-read-as-it-was-on-the-source
+#[tokio::test(flavor = "multi_thread")]
+async fn backfilled_history_arrives_as_read_as_it_was_on_the_source() {
+    let server = TestServer::start().await;
+    let phone = device::admin_with_group(&server).await;
+    let alice = device::member_of_group(&phone, "alice").await;
+
+    // Alice writes four messages; the phone reads them all.
+    for i in 0..4 {
+        let id = alice.client.send_text(&format!("read {i}")).check("send");
+        wait_accepted(&alice, id).await;
+    }
+    wait_text(&phone, "read 3").await;
+    phone.client.mark_chat_read(ChatId::MAIN).check("mark read");
+
+    // Then two more the phone has not read.
+    for i in 0..2 {
+        let id = alice.client.send_text(&format!("unread {i}")).check("send");
+        wait_accepted(&alice, id).await;
+    }
+    wait_text(&phone, "unread 1").await;
+    let lobby_unread = |d: &Device| {
+        d.client
+            .chats()
+            .check("chats")
+            .into_iter()
+            .find(|c| c.id == ChatId::MAIN)
+            .check("the lobby")
+            .unread
+    };
+    assert_eq!(lobby_unread(&phone), 2, "the phone has two unread");
+
+    // The new device merges the backfill and shows the same two unread, not six.
+    let jelly = linked(&phone).await;
+    wait_text(&jelly, "unread 1").await;
+    jelly
+        .wait_until("the backfilled read mark", |c| {
+            c.chats().is_ok_and(|chats| {
+                chats
+                    .iter()
+                    .any(|chat| chat.id == ChatId::MAIN && chat.unread == 2)
+            })
+        })
+        .await;
+}
+
+// device-history-sync: Backfilled game events join the game log.
+// spec: device-history-sync/backfilled-game-events-join-the-game-log
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_started_before_the_device_linked_is_joinable_from_it() {
+    let server = TestServer::start().await;
+    let phone = device::admin_with_group(&server).await;
+    let alice = device::member_of_group(&phone, "alice").await;
+    phone.wait_members(&[member(&phone), member(&alice)]).await;
+
+    // Alice invites the phone's user to a lobby game before the new device exists.
+    let game_id = alice
+        .client
+        .start_game(ChatId::MAIN, 2, 2, &[phone.user()], 0, 0)
+        .check("start game");
+    phone
+        .wait_until("the game reached the phone", |c| {
+            c.game_state(ChatId::MAIN, game_id).ok().flatten().is_some()
+        })
+        .await;
+
+    // The new device backfills the lobby, game events included: it shows the
+    // game's board and the user can join it from there.
+    let jelly = linked(&phone).await;
+    jelly
+        .wait_until("the backfilled game can be joined", |c| {
+            c.game_state(ChatId::MAIN, game_id)
+                .ok()
+                .flatten()
+                .is_some_and(|v| v.you_can_join)
+        })
+        .await;
+    jelly
+        .client
+        .join_game(ChatId::MAIN, game_id)
+        .check("join from the new device");
+
+    // Alice's game goes on: it is active for her.
+    alice
+        .wait_until("the game is active", |c| {
+            c.game_state(ChatId::MAIN, game_id)
+                .ok()
+                .flatten()
+                .is_some_and(|v| v.active)
+        })
+        .await;
 }

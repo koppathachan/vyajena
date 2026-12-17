@@ -210,6 +210,7 @@ fn closed_and_muted_chats_never_count_toward_a_total() {
         kind,
         unread: 3,
         unseen_mentions: 0,
+        history_floor: false,
         last_message_at: None,
         muted,
     };

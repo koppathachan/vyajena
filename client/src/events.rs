@@ -340,6 +340,10 @@ pub struct Chat {
     /// conversation). Per-conversation only: it does not reflect whole-app mute,
     /// which [`MutePrefs::muted_all`] carries and the UI shows globally.
     pub muted: bool,
+    /// This device joined the conversation's group with no earlier history and
+    /// no backfill has arrived yet (device-history-sync: A joining device makes
+    /// missing history clear): the app shows the floor notice.
+    pub history_floor: bool,
 }
 
 impl Chat {

@@ -10,16 +10,11 @@
 /// bundle cannot be replayed against a later request.
 pub const REQUEST_ID_LEN: usize = 16;
 
-/// The most recent messages per conversation a "recent only" backfill copies
-/// (The user chooses how much history to copy at link time). A
-/// `HistoryRequest.recent_limit` of 0 means full history; any other value is
-/// clamped to this. Text-only history is small, so this is generous; it mainly
-/// caps transfer time for heavy accounts.
+/// The most recent messages a `HistoryRequest` with a non-zero `recent_limit`
+/// copies; the source clamps any such limit to this. A `recent_limit` of 0
+/// means full history, which no message count caps (a new device always asks
+/// for it).
 pub const MAX_RECENT_WINDOW: u32 = 500;
-
-/// The safe default bound when the user does not choose at link time (The user
-/// chooses how much history to copy): recent-only, this many messages.
-pub const DEFAULT_RECENT_WINDOW: u32 = 200;
 
 /// The most bytes of sealed payload (`HistoryBundle.sealed`) in one chunk (An
 /// online source device serves a bounded E2EE bundle). A larger bundle is split

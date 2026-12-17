@@ -345,6 +345,7 @@ pub(crate) fn chat(chat: client::Chat) -> ChatSummary {
         last_message_at_ms: chat.last_message_at.map(millis),
         counts_in_total,
         muted: chat.muted,
+        history_floor: chat.history_floor,
     }
 }
 
