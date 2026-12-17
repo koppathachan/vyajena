@@ -297,6 +297,14 @@ impl Devices for DevicesService {
                 }
                 let tx = conn.transaction()?;
                 let issued = auth::issue_session(&tx, &row.device_id, now)?;
+                // wire-transport: Rotation readiness report. The authority hash
+                // the device holds; absent or malformed counts as none.
+                let reported =
+                    Some(request.tls_rotation_authority_sha256).filter(|hash| hash.len() == 32);
+                tx.execute(
+                    "UPDATE devices SET tls_rotation_authority_sha256 = ?2 WHERE device_id = ?1",
+                    params![row.device_id.as_slice(), reported],
+                )?;
                 tx.commit()?;
                 Ok(Authenticated::Issued(issued))
             })

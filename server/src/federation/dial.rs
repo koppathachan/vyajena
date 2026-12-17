@@ -11,12 +11,14 @@
 //! over the one link. [`spawn_dialers`] starts one reconnecting dial task per
 //! configured link whose `dial` is true.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use hyper_util::rt::TokioIo;
 use protocol::server_federation::{FederationLink, LinkError, negotiate_link};
-use protocol::wire_transport::SUPPORTED_PROTOCOL_VERSIONS;
+use protocol::wire_transport::{
+    HeldTrust, PinDecision, SUPPORTED_PROTOCOL_VERSIONS, decide_pin, rotation_extensions,
+};
 use rustls::ClientConfig;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, verify_tls13_signature};
@@ -103,11 +105,30 @@ async fn dial_forever(link: &FederationLink, state: State) {
                 continue;
             }
         };
+        // server-federation: A link follows the peer's TLS key rotation. The
+        // pin and sequence this server followed take precedence over the
+        // configured pin.
+        let peer = link.peer_server_id.clone();
+        let followed = match state
+            .store
+            .call(move |conn| super::link_tls::followed(conn, &peer))
+            .await
+        {
+            Ok(followed) => followed,
+            Err(error) => {
+                tracing::warn!(%error, "federation dial-out: cannot read the followed pin");
+                tokio::time::sleep(RECONNECT_BACKOFF).await;
+                continue;
+            }
+        };
+        let held = super::link_tls::held(link, followed);
         match dial_and_run(
             DialPeer {
                 relay_address: &link.peer_relay_address,
-                tls_spki_sha256: link.peer_tls_spki_sha256,
+                tls_spki_sha256: held.pin,
                 server_id: &link.peer_server_id,
+                rotation_authority: held.authority,
+                rotation_seq: held.seq,
             },
             cert,
             key,
@@ -133,11 +154,15 @@ async fn dial_forever(link: &FederationLink, state: State) {
 
 /// The peer a dialer connects to: where to reach it, the TLS key it must present
 /// (the pin), and the `server_id` bound to that key — the hello must claim exactly
-/// it (H1).
+/// it (H1). With a rotation authority, a key the authority vouches for with a
+/// sequence above `rotation_seq` is accepted too (server-federation: A link
+/// follows the peer's TLS key rotation).
 pub struct DialPeer<'a> {
     pub relay_address: &'a str,
     pub tls_spki_sha256: [u8; 32],
     pub server_id: &'a str,
+    pub rotation_authority: Option<[u8; 32]>,
+    pub rotation_seq: u64,
 }
 
 /// Dials `peer.relay_address` over mutual TLS (presenting `cert`/`key`, pinning the
@@ -159,14 +184,37 @@ pub async fn dial_and_run(
         relay_address: peer_relay_address,
         tls_spki_sha256: peer_pin,
         server_id: expected_peer_server_id,
+        rotation_authority,
+        rotation_seq,
     } = peer;
-    let config = client_config(cert, key, peer_pin)?;
+    let decision = Arc::new(Mutex::new(None));
+    let verifier = PinVerifier {
+        pin: peer_pin,
+        authority: rotation_authority,
+        seq: rotation_seq,
+        server_id: expected_peer_server_id.to_owned(),
+        decision: decision.clone(),
+        provider: Arc::new(rustls::crypto::ring::default_provider()),
+    };
+    let config = client_config(cert, key, verifier)?;
     let channel = connect(peer_relay_address, config).await?;
+    // The handshake has completed: store a followed rotation now.
+    let decided = *decision.lock().unwrap_or_else(PoisonError::into_inner);
+    if let (Some(state), Some(decided)) = (&state, decided) {
+        let peer = expected_peer_server_id.to_owned();
+        if let Err(error) = state
+            .store
+            .call(move |conn| super::link_tls::record_decision(conn, &peer, &decided))
+            .await
+        {
+            tracing::warn!(%error, "federation dial-out: cannot store the followed pin");
+        }
+    }
     let mut client = FederationClient::new(channel);
 
     let (tx, rx) = mpsc::channel(OUTGOING_BUFFER);
     // Send our opening hello before the server responds with its own.
-    tx.send(hello_frame(local_server_id))
+    tx.send(hello_frame(local_server_id, rotation_authority))
         .await
         .map_err(|_| DialError::Closed)?;
     let mut inbound = client.link(ReceiverStream::new(rx)).await?.into_inner();
@@ -189,6 +237,9 @@ pub async fn dial_and_run(
         link_version = version,
         "federation link established (dial-out)"
     );
+    if let Some(state) = &state {
+        super::record_peer_report(state, &peer_hello).await;
+    }
     if let Some(signal) = on_established {
         let _ = signal.send(version);
     }
@@ -249,20 +300,17 @@ pub async fn dial_and_run(
 
 /// Builds the rustls client configuration for a dial-out: TLS 1.3 only, ALPN
 /// `h2`, presenting `cert`/`key` as the client certificate and accepting only the
-/// peer key whose SPKI SHA-256 is `peer_pin` (no CA, as clients pin a server).
+/// peer key `verifier` accepts (no CA, as clients pin a server).
 fn client_config(
     cert: CertificateDer<'static>,
     key: PrivateKeyDer<'static>,
-    peer_pin: [u8; 32],
+    verifier: PinVerifier,
 ) -> Result<ClientConfig, rustls::Error> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let mut config = ClientConfig::builder_with_provider(provider.clone())
+    let provider = verifier.provider.clone();
+    let mut config = ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(PinVerifier {
-            pin: peer_pin,
-            provider,
-        }))
+        .with_custom_certificate_verifier(Arc::new(verifier))
         .with_client_auth_cert(vec![cert], key)?;
     config.alpn_protocols = vec![b"h2".to_vec()];
     Ok(config)
@@ -292,8 +340,8 @@ async fn connect(
         .await
 }
 
-/// Our opening `LinkHello`.
-fn hello_frame(local_server_id: &str) -> pb::LinkFrame {
+/// Our opening `LinkHello`, reporting the authority we hold for the peer.
+fn hello_frame(local_server_id: &str, authority_for_peer: Option<[u8; 32]>) -> pb::LinkFrame {
     let top = SUPPORTED_PROTOCOL_VERSIONS
         .iter()
         .copied()
@@ -304,6 +352,7 @@ fn hello_frame(local_server_id: &str) -> pb::LinkFrame {
             protocol_version: top,
             supported_protocol_versions: SUPPORTED_PROTOCOL_VERSIONS.to_vec(),
             server_id: local_server_id.to_owned(),
+            rotation_authority_sha256: super::link_tls::reported_hash(authority_for_peer),
         })),
     }
 }
@@ -315,10 +364,16 @@ fn heartbeat_frame() -> pb::LinkFrame {
     }
 }
 
-/// Accepts exactly the peer server key whose SPKI SHA-256 is `pin` (no CA).
+/// Accepts the peer server key the pin rule accepts: its SPKI SHA-256 is `pin`,
+/// or a statement from `authority` vouches for it (no CA). Records what it
+/// decided, for the dialer to store once the handshake completes.
 #[derive(Debug)]
 struct PinVerifier {
     pin: [u8; 32],
+    authority: Option<[u8; 32]>,
+    seq: u64,
+    server_id: String,
+    decision: Arc<Mutex<Option<PinDecision>>>,
     provider: Arc<CryptoProvider>,
 }
 
@@ -333,11 +388,23 @@ impl ServerCertVerifier for PinVerifier {
     ) -> Result<ServerCertVerified, rustls::Error> {
         let cert = webpki::EndEntityCert::try_from(end_entity)
             .map_err(|e| rustls::Error::General(format!("bad certificate: {e}")))?;
-        if Sha256::digest(cert.subject_public_key_info().as_ref()).as_slice() == self.pin {
-            Ok(ServerCertVerified::assertion())
-        } else {
-            Err(rustls::Error::General("TLS pin mismatch".into()))
+        let spki: [u8; 32] = Sha256::digest(cert.subject_public_key_info().as_ref()).into();
+        let presented = rotation_extensions(end_entity.as_ref()).unwrap_or_default();
+        let decision = decide_pin(
+            &spki,
+            &HeldTrust {
+                pin: self.pin,
+                authority: self.authority,
+                seq: self.seq,
+                server_id: &self.server_id,
+            },
+            &presented,
+        );
+        if decision == PinDecision::Refuse {
+            return Err(rustls::Error::General("TLS pin mismatch".into()));
         }
+        *self.decision.lock().unwrap_or_else(PoisonError::into_inner) = Some(decision);
+        Ok(ServerCertVerified::assertion())
     }
 
     fn verify_tls12_signature(

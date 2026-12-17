@@ -3,11 +3,27 @@
 //!
 //! - `tls_key.pem`: the TLS key (ECDSA P-256, PKCS#8 PEM). The certificate is
 //!   self-signed and rebuilt from it on every start; clients pin only the
-//!   SHA-256 of its SubjectPublicKeyInfo, so the pin never changes.
+//!   SHA-256 of its SubjectPublicKeyInfo, so the pin changes only through a TLS
+//!   key rotation.
 //! - `mls_external_sender_key.pem`: the Ed25519 key (PKCS#8 PEM) the server signs
 //!   its MLS external Remove proposals with.
 //!
 //! Both are written with mode 0600 into a key folder created with mode 0700.
+//!
+//! TLS key rotation (change `tls-key-rotation`, design D2-D4, D7) adds, all
+//! optional:
+//!
+//! - `tls_rotation_authority.pub`: the rotation authority's public key as 64
+//!   lowercase hex digits, installed by deploy. It is the root the statement
+//!   chain is verified from; the server never holds the private half.
+//! - `tls_rotation_chain.bin`: the encoded statement chain
+//!   (`protocol::wire_transport::encode_chain`), written by `rotate-tls commit`.
+//! - `tls_key.next.pem`: the key `rotate-tls prepare` made, until a commit
+//!   renames it over `tls_key.pem`.
+//!
+//! At every load the chain is verified strictly from the root and its last
+//! statement must name `tls_key.pem`; a load that finds a commit interrupted
+//! between writing the chain and renaming the key finishes the rename.
 
 use std::fmt;
 use std::fs::{self, OpenOptions};
@@ -17,6 +33,9 @@ use std::path::{Path, PathBuf};
 
 use ed25519_dalek::SigningKey;
 use ed25519_dalek::pkcs8::{DecodePrivateKey, EncodePrivateKey, spki::der::pem::LineEnding};
+use protocol::wire_transport::{
+    ROTATION_AUTHORITY_LEN, RotationStatement, decode_chain, verify_chain,
+};
 use rcgen::{KeyPair, PKCS_ECDSA_P256_SHA256, PublicKeyData};
 use sha2::{Digest, Sha256};
 
@@ -24,6 +43,13 @@ use sha2::{Digest, Sha256};
 pub const TLS_KEY_FILE: &str = "tls_key.pem";
 /// File name of the MLS external sender private key in the key folder.
 pub const EXTERNAL_SENDER_KEY_FILE: &str = "mls_external_sender_key.pem";
+
+/// File name of the rotation authority's public key in the key folder.
+pub const ROTATION_AUTHORITY_FILE: &str = "tls_rotation_authority.pub";
+/// File name of the rotation statement chain in the key folder.
+pub const ROTATION_CHAIN_FILE: &str = "tls_rotation_chain.bin";
+/// File name of the prepared next TLS key in the key folder.
+pub const NEXT_TLS_KEY_FILE: &str = "tls_key.next.pem";
 
 /// Mode of every private key file.
 pub const KEY_FILE_MODE: u32 = 0o600;
@@ -72,6 +98,15 @@ pub enum KeyError {
         /// The parser's complaint.
         reason: String,
     },
+    /// The rotation authority or the statement chain in the key folder does
+    /// not check out (server-runtime: Rotation statement in the certificate).
+    #[error("{path}: the TLS rotation statement is not valid: {reason}")]
+    Rotation {
+        /// The authority or chain file.
+        path: PathBuf,
+        /// What is wrong.
+        reason: String,
+    },
     /// Key generation failed.
     #[error("generating the {kind} key failed: {reason}")]
     Generate {
@@ -82,12 +117,37 @@ pub enum KeyError {
     },
 }
 
+/// The rotation authority and statements of the key folder, verified.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rotation {
+    /// The authority the chain is verified from (`tls_rotation_authority.pub`).
+    pub root: [u8; ROTATION_AUTHORITY_LEN],
+    /// The statements (`tls_rotation_chain.bin`), oldest first; empty before
+    /// the first rotation.
+    pub chain: Vec<RotationStatement>,
+    /// The authority after the chain: what the certificate and invites carry.
+    pub current: [u8; ROTATION_AUTHORITY_LEN],
+}
+
+impl Rotation {
+    /// The sequence of the last statement, 0 before the first rotation.
+    pub fn last_seq(&self) -> u64 {
+        self.chain.last().map_or(0, |s| s.seq)
+    }
+
+    /// The server id the chain names, if it has a statement.
+    pub fn server_id(&self) -> Option<&str> {
+        self.chain.first().map(|s| s.server_id.as_str())
+    }
+}
+
 /// The server's private keys, loaded into memory.
 pub struct ServerKeys {
     tls_key: KeyPair,
     tls_spki_sha256: SpkiPin,
     external_sender: SigningKey,
     created: bool,
+    rotation: Option<Rotation>,
 }
 
 impl fmt::Debug for ServerKeys {
@@ -101,12 +161,25 @@ impl fmt::Debug for ServerKeys {
 
 impl ServerKeys {
     /// Loads both keys from `dir`, or creates both when neither exists.
+    /// Also loads and verifies the rotation files, finishing an interrupted
+    /// `rotate-tls commit` first.
     pub fn load_or_create(dir: &Path) -> Result<Self, KeyError> {
         ensure_dir(dir)?;
         let tls_path = dir.join(TLS_KEY_FILE);
         let sender_path = dir.join(EXTERNAL_SENDER_KEY_FILE);
+        let root = read_authority(dir)?;
+        let chain = read_chain(dir)?;
+        if root.is_none() && !chain.is_empty() {
+            return Err(KeyError::Rotation {
+                path: dir.join(ROTATION_CHAIN_FILE),
+                reason: format!("there is a chain but no {ROTATION_AUTHORITY_FILE}"),
+            });
+        }
+        if let Some(root) = &root {
+            finish_interrupted_commit(dir, root, &chain)?;
+        }
 
-        match (exists(&tls_path)?, exists(&sender_path)?) {
+        let mut keys = match (exists(&tls_path)?, exists(&sender_path)?) {
             (false, false) => Self::create(dir, &tls_path, &sender_path),
             (true, true) => Self::load(&tls_path, &sender_path),
             (true, false) => Err(KeyError::Incomplete {
@@ -117,7 +190,23 @@ impl ServerKeys {
                 present: sender_path,
                 missing: tls_path,
             }),
+        }?;
+        if let Some(root) = root {
+            let server_id = chain.first().map_or("", |s| s.server_id.as_str());
+            let current =
+                verify_chain(&root, &chain, server_id, &keys.tls_spki_sha256).map_err(|e| {
+                    KeyError::Rotation {
+                        path: dir.join(ROTATION_CHAIN_FILE),
+                        reason: e.to_string(),
+                    }
+                })?;
+            keys.rotation = Some(Rotation {
+                root,
+                chain,
+                current,
+            });
         }
+        Ok(keys)
     }
 
     fn create(dir: &Path, tls_path: &Path, sender_path: &Path) -> Result<Self, KeyError> {
@@ -173,7 +262,20 @@ impl ServerKeys {
             tls_spki_sha256,
             external_sender,
             created,
+            rotation: None,
         }
+    }
+
+    /// The verified rotation authority and chain, when the key folder holds an
+    /// authority.
+    pub fn rotation(&self) -> Option<&Rotation> {
+        self.rotation.as_ref()
+    }
+
+    /// The rotation authority the certificate and invites carry: the root
+    /// moved along the chain.
+    pub fn rotation_authority(&self) -> Option<[u8; ROTATION_AUTHORITY_LEN]> {
+        self.rotation.as_ref().map(|r| r.current)
     }
 
     /// Whether this call created the keys (first start).
@@ -217,6 +319,130 @@ pub fn hex(bytes: &[u8]) -> String {
             let _ = write!(s, "{b:02x}");
             s
         })
+}
+
+/// 64 hex digits as 32 bytes.
+pub fn parse_hex32(text: &str) -> Option<[u8; 32]> {
+    let text = text.trim();
+    if text.len() != 64 || !text.is_ascii() {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (slot, pair) in out.iter_mut().zip(text.as_bytes().chunks(2)) {
+        let pair = std::str::from_utf8(pair).ok()?;
+        *slot = u8::from_str_radix(pair, 16).ok()?;
+    }
+    Some(out)
+}
+
+/// SHA-256 of a TLS key's SubjectPublicKeyInfo.
+pub fn spki_sha256(key: &KeyPair) -> SpkiPin {
+    Sha256::digest(key.subject_public_key_info()).into()
+}
+
+fn read_authority(dir: &Path) -> Result<Option<[u8; ROTATION_AUTHORITY_LEN]>, KeyError> {
+    let path = dir.join(ROTATION_AUTHORITY_FILE);
+    if !exists(&path)? {
+        return Ok(None);
+    }
+    let text = fs::read_to_string(&path).map_err(io_err(&path))?;
+    parse_hex32(&text).map(Some).ok_or(KeyError::Rotation {
+        path,
+        reason: "the authority is not 64 hex digits".into(),
+    })
+}
+
+/// The chain in the key folder; empty when there is none.
+pub(crate) fn read_chain(dir: &Path) -> Result<Vec<RotationStatement>, KeyError> {
+    let path = dir.join(ROTATION_CHAIN_FILE);
+    if !exists(&path)? {
+        return Ok(Vec::new());
+    }
+    let bytes = fs::read(&path).map_err(io_err(&path))?;
+    decode_chain(&bytes).map_err(|e| KeyError::Rotation {
+        path,
+        reason: e.to_string(),
+    })
+}
+
+/// The prepared next key, if there is one.
+pub(crate) fn read_next_key(dir: &Path) -> Result<Option<KeyPair>, KeyError> {
+    let path = dir.join(NEXT_TLS_KEY_FILE);
+    if !exists(&path)? {
+        return Ok(None);
+    }
+    let pem = read_private(&path)?;
+    KeyPair::from_pem(&pem)
+        .map(Some)
+        .map_err(|e| KeyError::Invalid {
+            path,
+            kind: "TLS",
+            reason: e.to_string(),
+        })
+}
+
+/// A commit writes the chain, then renames the prepared key over
+/// `tls_key.pem`. Stopped in between, the chain names the prepared key: verify
+/// it and do the rename.
+fn finish_interrupted_commit(
+    dir: &Path,
+    root: &[u8; ROTATION_AUTHORITY_LEN],
+    chain: &[RotationStatement],
+) -> Result<(), KeyError> {
+    let Some(last) = chain.last() else {
+        return Ok(());
+    };
+    let Some(next) = read_next_key(dir)? else {
+        return Ok(());
+    };
+    let next_spki = spki_sha256(&next);
+    if last.spki_sha256 != next_spki {
+        return Ok(());
+    }
+    verify_chain(root, chain, &last.server_id, &next_spki).map_err(|e| KeyError::Rotation {
+        path: dir.join(ROTATION_CHAIN_FILE),
+        reason: e.to_string(),
+    })?;
+    let next_path = dir.join(NEXT_TLS_KEY_FILE);
+    fs::rename(&next_path, dir.join(TLS_KEY_FILE)).map_err(io_err(&next_path))?;
+    sync_dir(dir)?;
+    tracing::info!(seq = last.seq, "finished an interrupted TLS key rotation");
+    Ok(())
+}
+
+/// Writes `contents` to `path` through a temporary file and a rename, so the
+/// file is either the old or the new one.
+pub(crate) fn replace_file(path: &Path, contents: &[u8], mode: u32) -> Result<(), KeyError> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = path.with_file_name(format!(".{name}.tmp"));
+    match fs::remove_file(&tmp) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            return Err(KeyError::Io {
+                path: tmp,
+                source: e,
+            });
+        }
+    }
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(&tmp)
+        .map_err(io_err(&tmp))?;
+    file.set_permissions(fs::Permissions::from_mode(mode))
+        .map_err(io_err(&tmp))?;
+    file.write_all(contents).map_err(io_err(&tmp))?;
+    file.sync_all().map_err(io_err(&tmp))?;
+    fs::rename(&tmp, path).map_err(io_err(&tmp))
+}
+
+pub(crate) fn rename_into_place(from: &Path, to: &Path) -> Result<(), KeyError> {
+    fs::rename(from, to).map_err(io_err(from))
 }
 
 fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> KeyError + '_ {
@@ -270,7 +496,7 @@ fn read_private(path: &Path) -> Result<String, KeyError> {
     fs::read_to_string(path).map_err(io_err(path))
 }
 
-fn sync_dir(dir: &Path) -> Result<(), KeyError> {
+pub(crate) fn sync_dir(dir: &Path) -> Result<(), KeyError> {
     fs::File::open(dir)
         .and_then(|d| d.sync_all())
         .map_err(io_err(dir))

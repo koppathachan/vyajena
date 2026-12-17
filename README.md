@@ -215,7 +215,8 @@ logs      ssh <user>@<server-address> sudo journalctl -u vyajena -u vyajena-tunn
   It creates the admin `ADMIN_USERNAME@purplechaamba.com` (`deploy/server/config.toml`) and
   is valid for 7 days.
 - **TLS pin:** every deploy prints `tls_spki_sha256`. Upgrades keep
-  `/var/lib/vyajena` (database and keys), so it changes only with `--reset`.
+  `/var/lib/vyajena` (database and keys), so it changes only with `--reset`
+  or a rotation (below).
 - **Reset** (`--reset`): type `server` to confirm, `backup.sh` runs first (and a
   failed backup stops everything), then the database and keys are deleted and
   the server starts fresh: new pin, new bootstrap invite, every device re-joins.
@@ -246,6 +247,35 @@ logs      ssh <user>@<server-address> sudo journalctl -u vyajena -u vyajena-tunn
   `deploy.sh` installs it and owns the display's overlay in one marked block
   of `/boot/firmware/config.txt`; it never reboots, and says when a reboot is
   needed. Leave the setting empty for no screen; the next deploy removes it.
+
+### Rotate the TLS key
+
+Devices pin the server's TLS key. A rotation replaces it without re-joining
+anyone: the new certificate carries a statement signed by the owner's
+**rotation authority**, an Ed25519 key that lives only on the Mac
+(`~/.vyajena-relay/tls-rotation.key`), and every device and federation peer
+that holds the authority follows the new key (change `tls-key-rotation`).
+
+1. **Once:** `deploy/relay/secrets.sh` makes the key. Back it up and prove the
+   copy: `deploy/relay/secrets.sh rotation-key show` (terminal only), store the
+   line in the password manager, then `deploy/relay/secrets.sh rotation-key
+   verify` and paste it back. Only then does `deploy.sh` install the public
+   half on the server; `check.sh` fails `rotation-authority` while the
+   certificate lacks it. On a new Mac, `rotation-key restore` writes the key
+   from the stored line.
+2. **Wait for the devices:** each device learns the authority on its next
+   connection and reports it. `vyajena-server rotate-tls status --config
+   /etc/vyajena/config.toml` on the server lists every device (and federation
+   link) as ready, not ready or inactive.
+3. **Rotate:** `deploy/server/deploy.sh --rotate-tls` backs up, stops while any
+   active device is not ready, has the server prepare the next key, signs the
+   statement on the Mac, commits it on the server, restarts the service and
+   checks that the relay presents the new key. In an emergency,
+   `--strand alice@<server_id>,bob@<server_id>` goes ahead when every not-ready
+   device belongs to a named user; those devices need a new invite.
+
+There is no way back to an old key after a rotation. The review server and
+each instance have their own key folder and rotate separately.
 
 ## Push
 

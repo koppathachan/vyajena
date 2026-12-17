@@ -20,7 +20,27 @@ use crate::pb;
 use crate::store::{Store, StoreError};
 
 use super::config::Config;
-use super::server_keys::SpkiPin;
+use super::server_keys::{ServerKeys, SpkiPin};
+
+/// What an invite tells a device about the server: the TLS pin and, when the
+/// key folder holds one, the rotation authority (device-identity: Invites).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InviteTrust {
+    /// SHA-256 of the TLS SubjectPublicKeyInfo.
+    pub tls_spki_sha256: SpkiPin,
+    /// The rotation authority's public key the certificate carries.
+    pub rotation_authority: Option<[u8; 32]>,
+}
+
+impl InviteTrust {
+    /// What `keys` say.
+    pub fn of(keys: &ServerKeys) -> Self {
+        Self {
+            tls_spki_sha256: keys.tls_spki_sha256(),
+            rotation_authority: keys.rotation_authority(),
+        }
+    }
+}
 
 /// What the bootstrap step found or did.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,11 +93,11 @@ pub fn encode_payload(payload: &pb::InvitePayload) -> String {
 pub async fn ensure_bootstrap_invite(
     store: &Store,
     config: &Config,
-    tls_spki_sha256: SpkiPin,
+    trust: InviteTrust,
     now: SystemTime,
 ) -> Result<Bootstrap, StoreError> {
     if config.review.reusable_admin_invite {
-        return ensure_reusable_admin_invite(store, config, tls_spki_sha256, now)
+        return ensure_reusable_admin_invite(store, config, trust, now)
             .await
             .map(Bootstrap::Reusable);
     }
@@ -103,7 +123,7 @@ pub async fn ensure_bootstrap_invite(
             }
             let invite = invites::create(&tx, &admin, now, invite_ttl, true)?;
             tx.commit()?;
-            let payload = payload_for(&invite, relay_address, tls_spki_sha256, server_id);
+            let payload = payload_for(&invite, relay_address, trust, server_id);
             Ok(Bootstrap::Created(BootstrapInvite { invite, payload }))
         })
         .await
@@ -115,7 +135,7 @@ pub async fn ensure_bootstrap_invite(
 pub async fn ensure_reusable_admin_invite(
     store: &Store,
     config: &Config,
-    tls_spki_sha256: SpkiPin,
+    trust: InviteTrust,
     now: SystemTime,
 ) -> Result<BootstrapInvite, StoreError> {
     let admin = config.admin_username.clone();
@@ -126,7 +146,7 @@ pub async fn ensure_reusable_admin_invite(
             let tx = conn.transaction()?;
             let invite = invites::ensure_reusable(&tx, &admin, now)?;
             tx.commit()?;
-            let payload = payload_for(&invite, relay_address, tls_spki_sha256, server_id);
+            let payload = payload_for(&invite, relay_address, trust, server_id);
             Ok(BootstrapInvite { invite, payload })
         })
         .await
@@ -136,16 +156,20 @@ pub async fn ensure_reusable_admin_invite(
 fn payload_for(
     invite: &Invite,
     relay_address: String,
-    tls_spki_sha256: SpkiPin,
+    trust: InviteTrust,
     server_id: String,
 ) -> pb::InvitePayload {
     pb::InvitePayload {
         relay_address,
-        tls_spki_sha256: tls_spki_sha256.to_vec(),
+        tls_spki_sha256: trust.tls_spki_sha256.to_vec(),
         invite_code: invite.code.clone(),
         user_id: Some(pb::UserId {
             username: invite.username.clone(),
             server_id,
         }),
+        tls_rotation_authority: trust
+            .rotation_authority
+            .map(|a| a.to_vec())
+            .unwrap_or_default(),
     }
 }

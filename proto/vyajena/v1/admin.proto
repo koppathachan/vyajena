@@ -95,6 +95,13 @@ message InvitePayload {
   // still uses the id it stored for the invite (device-identity: Admin-owned
   // usernames).
   UserId user_id = 4;
+  // wire-transport: Rotation authority. The Ed25519 public key (32 bytes) of the
+  // server's TLS rotation authority, empty when the server has none. The device
+  // stores it beside `tls_spki_sha256` before its first connection and from then
+  // on accepts a new server TLS key only with a rotation statement signed by it.
+  // A device-link approval (this message without `invite_code`) carries the one
+  // the approving device holds.
+  bytes tls_rotation_authority = 5;
 }
 
 message ListInvitesRequest {}

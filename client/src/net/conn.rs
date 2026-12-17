@@ -9,6 +9,7 @@ use protocol::wire_transport::{
     AUTH_TLS_EXPORTER_LEN, AUTHORIZATION_BEARER_PREFIX, AUTHORIZATION_METADATA_KEY,
     SESSION_TOKEN_MAX_LIFETIME, sign_auth_challenge,
 };
+use sha2::{Digest, Sha256};
 use tonic::transport::{Channel, Endpoint};
 
 use super::NetError;
@@ -34,6 +35,7 @@ pub const TOKEN_RENEW_BEFORE: Duration = Duration::from_secs(5 * 60);
 pub struct Conn {
     channel: Channel,
     exporter: [u8; AUTH_TLS_EXPORTER_LEN],
+    trust: tls::ServerTrust,
 }
 
 impl std::fmt::Debug for Conn {
@@ -43,9 +45,14 @@ impl std::fmt::Debug for Conn {
 }
 
 impl Conn {
-    /// Connects to `address` over TLS pinned to `pin` and starts HTTP/2 on it.
-    pub async fn open(address: &str, pin: [u8; 32]) -> Result<Self, NetError> {
-        let tls::PinnedStream { stream, exporter } = tls::connect(address, pin).await?;
+    /// Connects to `address` over TLS, accepting the key `trust` accepts, and
+    /// starts HTTP/2 on it.
+    pub async fn open(address: &str, trust: &tls::ServerTrust) -> Result<Self, NetError> {
+        let tls::PinnedStream {
+            stream,
+            exporter,
+            trust,
+        } = tls::connect(address, trust).await?;
         let slot = Arc::new(Mutex::new(Some(stream)));
         let channel = Endpoint::from_static("http://vyajena2-server")
             .connect_with_connector(tower::service_fn(move |_| {
@@ -58,7 +65,17 @@ impl Conn {
             }))
             .await
             .map_err(|e| NetError::Connect(format!("HTTP/2: {e}")))?;
-        Ok(Self { channel, exporter })
+        Ok(Self {
+            channel,
+            exporter,
+            trust,
+        })
+    }
+
+    /// What the device trusts about the server after this connection's
+    /// handshake; the caller stores it when it differs from what it had.
+    pub fn trust(&self) -> &tls::ServerTrust {
+        &self.trust
     }
 
     /// This connection's TLS exporter value.
@@ -136,6 +153,12 @@ impl Conn {
                 device: Some(device),
                 nonce,
                 signature,
+                // wire-transport: Rotation readiness report.
+                tls_rotation_authority_sha256: self
+                    .trust
+                    .authority
+                    .map(|authority| Sha256::digest(authority).to_vec())
+                    .unwrap_or_default(),
             })
             .await?
             .into_inner();

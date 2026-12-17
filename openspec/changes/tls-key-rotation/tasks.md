@@ -1,28 +1,28 @@
 ## 1. Proto and shared rules
 
-- [ ] 1.1 `devices.proto`: `AuthenticateRequest.tls_rotation_authority_sha256`;
+- [x] 1.1 `devices.proto`: `AuthenticateRequest.tls_rotation_authority_sha256`;
       `admin.proto`: `InvitePayload.tls_rotation_authority`; `buf lint`,
       `buf breaking`, `cargo run -p pbgen`.
-- [ ] 1.2 `protocol::wire_transport`: the statement (encoding, signing label,
+- [x] 1.2 `protocol::wire_transport`: the statement (encoding, signing label,
       verify, chain walk), the certificate extension ids, limits. Keep the
       check free of client-only types so the server reuses it when a
       federation link follows a peer's rotation (design D9; section 7).
-- [ ] 1.3 Tests in `protocol/tests/` (`// spec: wire-transport/tls-key-rotation`,
+- [x] 1.3 Tests in `protocol/tests/` (`// spec: wire-transport/tls-key-rotation`,
       `// spec: wire-transport/rotation-authority`): valid statement, wrong
       server id, wrong signer, sequence not higher, key hash mismatch, a chain
       that changes the authority, malformed bytes.
 
 ## 2. Server
 
-- [ ] 2.1 Key folder: authority public key and statements beside the keys;
+- [x] 2.1 Key folder: authority public key and statements beside the keys;
       start-up verification; the two certificate extensions.
-- [ ] 2.2 Per-device record of the reported authority (migration), set in
+- [x] 2.2 Per-device record of the reported authority (migration), set in
       `Devices.Authenticate`.
-- [ ] 2.2b Invites and the bootstrap invite carry the authority's public key
+- [x] 2.2b Invites and the bootstrap invite carry the authority's public key
       when the key folder holds one.
-- [ ] 2.3 `rotate-tls status | prepare | commit`: host-only, atomic swap, old
+- [x] 2.3 `rotate-tls status | prepare | commit`: host-only, atomic swap, old
       private key removed.
-- [ ] 2.4 Tests in `server/tests/`
+- [x] 2.4 Tests in `server/tests/`
       (`// spec: server-runtime/rotation-statement-in-the-certificate`,
       `// spec: server-runtime/rotation-commands`,
       `// spec: server-runtime/first-start`,
@@ -31,13 +31,13 @@
 
 ## 3. Core
 
-- [ ] 3.1 Migration: authority and sequence beside `tls_pin`.
-- [ ] 3.2 Verifier: the D5 rule; store only after the handshake completes;
+- [x] 3.1 Migration: authority and sequence beside `tls_pin`.
+- [x] 3.2 Verifier: the D5 rule; store only after the handshake completes;
       learn the authority on a pinned connection when none is held.
-- [ ] 3.2b Invite and link-approval payloads: read the authority and store it
+- [x] 3.2b Invite and link-approval payloads: read the authority and store it
       with the pin; an approving device writes the one it holds.
-- [ ] 3.3 Send the held authority's hash in `AuthenticateRequest`.
-- [ ] 3.4 Tests in `client/tests/` against the real server
+- [x] 3.3 Send the held authority's hash in `AuthenticateRequest`.
+- [x] 3.4 Tests in `client/tests/` against the real server
       (`// spec: wire-transport/tls-key-rotation`,
       `// spec: wire-transport/rotation-authority`,
       `// spec: wire-transport/grpc-over-http-2-and-pinned-tls-on-tcp-443`):
@@ -50,27 +50,27 @@
 
 ## 4. Deploy
 
-- [ ] 4.1 `secrets.sh`: create the authority key once, owner-only, never
+- [x] 4.1 `secrets.sh`: create the authority key once, owner-only, never
       printed; `deploy.sh` installs its public half.
-- [ ] 4.1b `secrets.sh rotation-key show | verify | restore`: the one-line
+- [x] 4.1b `secrets.sh rotation-key show | verify | restore`: the one-line
       form, terminal only, no echo on paste, the verified marker; `deploy.sh`
       installs the public half only with a matching marker; tests with a
       throwaway folder and a throwaway key.
-- [ ] 4.2 `deploy.sh --rotate-tls`: backup, gate, prepare, sign, commit,
+- [x] 4.2 `deploy.sh --rotate-tls`: backup, gate, prepare, sign, commit,
       restart, verify; refuses when the backup fails or a device is not ready.
-- [ ] 4.2b `--strand <user>[,<user>...]`: goes ahead only when every not-ready
+- [x] 4.2b `--strand <user>[,<user>...]`: goes ahead only when every not-ready
       device belongs to a named user; prints who must be re-invited.
-- [ ] 4.3 `check.sh`: the certificate carries the owner's authority; the relay
+- [x] 4.3 `check.sh`: the certificate carries the owner's authority; the relay
       presents the server's current key (as today).
-- [ ] 4.4 Tests in `server/tests/deploy_files.rs`
+- [x] 4.4 Tests in `server/tests/deploy_files.rs`
       (`// spec: server-deployment/rotation-authority-key`,
       `// spec: server-deployment/scripted-tls-key-rotation`).
 
 ## 5. Docs and verify
 
-- [ ] 5.1 `docs/architecture-decisions.md` (transport: who vouches for a new
+- [x] 5.1 `docs/architecture-decisions.md` (transport: who vouches for a new
       server key), README ("Rotate the TLS key"), `CLAUDE.md`.
-- [ ] 5.2 `cargo test --workspace`, clippy, `cargo fmt --check`, `buf lint`,
+- [x] 5.2 `cargo test --workspace`, clippy, `cargo fmt --check`, `buf lint`,
       `shellcheck`, `openspec validate tls-key-rotation --strict`.
 
 ## 6. Roll out (after the owner's sign-off)
@@ -89,16 +89,16 @@
 ## 7. Federation links follow a peer's rotation (moved from `server-federation`)
 
 The link code is on main (#148, #151) but dormant: federation is parked until a
-second real server exists. Build this with the rest of the change, or right after.
+second real server exists. Built with the rest of this change (design D9, D10).
 
-- [ ] 7.1 Proto: `LinkHello.rotation_authority_sha256` (the authority this side
+- [x] 7.1 Proto: `LinkHello.rotation_authority_sha256` (the authority this side
       holds for the peer); `buf lint`, `buf breaking`, `cargo run -p pbgen`.
-- [ ] 7.2 Config: optional `peer_rotation_authority` on `[[federation_link]]`.
-- [ ] 7.3 Migration: per-link followed pin and sequence; dial and accept sides
+- [x] 7.2 Config: optional `peer_rotation_authority` on `[[federation_link]]`.
+- [x] 7.3 Migration: per-link followed pin and sequence; dial and accept sides
       verify a rotated peer key with the `protocol::wire_transport` statement
       check and store it.
-- [ ] 7.4 Readiness gate: count a link whose peer has not reported this server's
+- [x] 7.4 Readiness gate: count a link whose peer has not reported this server's
       authority as not ready; the override can name a peer `server_id`.
-- [ ] 7.5 Tests `// spec: server-federation/a-link-follows-the-peers-tls-key-rotation`:
+- [x] 7.5 Tests `// spec: server-federation/a-link-follows-the-peers-tls-key-rotation`:
       follow with no operator action, old key replayed, link without authority,
       gate.

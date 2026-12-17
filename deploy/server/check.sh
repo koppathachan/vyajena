@@ -12,6 +12,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/../network.sh"
 readonly SERVER
 readonly HOST="$SERVER_ADDRESS"
+# The owner's rotation authority (change tls-key-rotation).
+# shellcheck source=rotation.sh
+. "$HERE/rotation.sh"
 # shellcheck source=../relay/relay.conf
 . "$HERE/../relay/relay.conf"
 # STATUS_DISPLAY: the status screen (empty: none). SERVER_CONF overrides.
@@ -575,6 +578,26 @@ pin_check() {
   fi
 }
 
+# rotation_authority_check: once the owner verified the backup of the TLS
+# rotation authority, the certificate the relay presents for the real server
+# carries it (server-deployment: Rotation authority key).
+rotation_authority_check() {
+  local relay public
+  if ! rotation_key_verified; then
+    echo "WARN rotation-authority: the backup of $ROTATION_KEY is not verified (deploy/relay/secrets.sh rotation-key verify); the server carries no authority yet"
+    return 0
+  fi
+  relay="$(ssh -o BatchMode=yes "$SERVER" "sed -n 's/^public_address = \"\(.*\)\"\$/\1/p' /etc/vyajena/config.toml")"
+  public="$(rotation_public 2>/dev/null || true)"
+  if [ -z "$public" ]; then
+    echo "FAIL rotation-authority: cannot read the public key of $ROTATION_KEY"
+  elif cert_carries_authority "$relay" "$public"; then
+    echo "ok   rotation-authority: the server's certificate carries the owner's authority ${public:0:16}…"
+  else
+    echo "FAIL rotation-authority: the server's certificate does not carry the owner's authority ${public:0:16}… (deploy again)"
+  fi
+}
+
 mac_checks() {
   local port i
   for port in "$SERVER_PORT" "$REVIEW_SERVER_PORT" "$EGRESS_PORT"; do
@@ -600,6 +623,7 @@ mac_checks() {
   # D3), and the two servers never share a key.
   pin_check relay-pin /etc/vyajena/config.toml "$SERVER_PORT"
   local real_pin="$PIN"
+  rotation_authority_check
   pin_check review-pin /etc/vyajena/review.toml "$REVIEW_SERVER_PORT"
   if [ -n "$real_pin" ] && [ -n "$PIN" ] && [ "$real_pin" != "$PIN" ]; then
     echo "ok   pins differ (real ${real_pin:0:16}…, review ${PIN:0:16}…)"

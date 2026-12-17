@@ -17,6 +17,7 @@ fn link(pin: [u8; TLS_SPKI_SHA256_LEN]) -> FederationLink {
         peer_server_id: "game".to_owned(),
         peer_relay_address: "relay.peer.example:443".to_owned(),
         peer_tls_spki_sha256: pin,
+        peer_rotation_authority: None,
         scope: String::new(),
     }
 }

@@ -107,6 +107,12 @@ message LinkHello {
   // `server_id` to be globally unique (by DNS convention); a link whose two
   // servers report the same `server_id` is refused (D5, clash surfaced).
   string server_id = 3;
+  // server-federation: A link follows the peer's TLS key rotation. SHA-256
+  // (32 bytes) of the TLS rotation authority public key this side holds for the
+  // receiving server (its link's `peer_rotation_authority`), empty when none.
+  // The receiver records it per link; its rotation readiness gate counts a link
+  // that has not reported its current authority as not ready.
+  bytes rotation_authority_sha256 = 4;
 }
 
 // server-federation: A user talks only to their own server. A forwarder sends its

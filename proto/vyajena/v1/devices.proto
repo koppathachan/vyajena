@@ -186,6 +186,12 @@ message AuthenticateRequest {
   bytes nonce = 2;
   // Ed25519 signature (64 bytes) by the device auth key.
   bytes signature = 3;
+  // wire-transport: Rotation readiness report. SHA-256 (32 bytes) of the TLS
+  // rotation authority public key this device holds, empty when it holds none.
+  // The server records it per device and uses it only to tell whether a TLS
+  // key rotation would strand the device (`rotate-tls status`); a device that
+  // never sends it counts as holding none.
+  bytes tls_rotation_authority_sha256 = 4;
 }
 
 // wire-transport: Session authentication. The token expires after at most 1 hour

@@ -108,6 +108,7 @@ fn hello(server_id: &str, supported: Vec<u32>) -> pb::LinkFrame {
             protocol_version: supported.iter().copied().max().unwrap_or(0),
             supported_protocol_versions: supported,
             server_id: server_id.to_owned(),
+            rotation_authority_sha256: Vec::new(),
         })),
     }
 }
@@ -257,6 +258,8 @@ async fn the_server_dials_a_pinned_peer_and_negotiates() {
                 relay_address: &addr,
                 tls_spki_sha256: pin,
                 server_id: "chat",
+                rotation_authority: None,
+                rotation_seq: 0,
             },
             cert,
             key,
@@ -298,6 +301,8 @@ async fn the_server_refuses_to_dial_a_peer_with_the_wrong_pin() {
                 relay_address: &addr,
                 tls_spki_sha256: wrong_pin,
                 server_id: "chat",
+                rotation_authority: None,
+                rotation_seq: 0,
             },
             cert,
             key,
@@ -1689,4 +1694,275 @@ async fn the_forwarder_relays_a_members_send_to_the_home_over_the_link() {
         "game",
         "the member's own sender rides to the home for ordering"
     );
+}
+
+mod rotation {
+    use std::os::unix::fs::DirBuilderExt;
+    use std::path::Path;
+    use std::time::Duration;
+
+    use protocol::server_federation::FederationLink;
+    use protocol::wire_transport::{
+        PinDecision, ROTATION_AUTHORITY_EXTENSION_OID, ROTATION_CHAIN_EXTENSION_OID,
+        RotationExtensions, authority_extension_value, chain_extension_value,
+    };
+    use rcgen::PublicKeyData as _;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+    use server::federation::link_for_peer;
+    use server::federation::link_tls::Followed;
+    use server::runtime::config::ConfiguredLink;
+    use server::runtime::rotation::{self, AuthorityKey, Readiness, Subject};
+    use server::runtime::server_keys::{ROTATION_AUTHORITY_FILE, hex};
+    use sha2::{Digest, Sha256};
+
+    use super::{PeerIdentity, link_rejected, peer_client, peer_identity};
+    use crate::support::Check;
+    use crate::support::harness::{Blobs, TestServer};
+    use server::runtime::Config;
+
+    fn authority(n: u8) -> AuthorityKey {
+        AuthorityKey::from_seed([n; 32])
+    }
+
+    /// A rotated peer server's identity: a new key whose certificate carries
+    /// `authority` and a statement of sequence `seq` from it naming that key.
+    fn rotated_identity(authority: &AuthorityKey, seq: u64) -> PeerIdentity {
+        let keypair = rcgen::KeyPair::generate().expect("keypair");
+        let pin: [u8; 32] = Sha256::digest(keypair.subject_public_key_info()).into();
+        let statement = authority.sign("game", seq, pin, None).expect("sign");
+        let mut params =
+            rcgen::CertificateParams::new(vec!["vyajena2-server".to_owned()]).expect("cert params");
+        params.custom_extensions = vec![
+            rcgen::CustomExtension::from_oid_content(
+                ROTATION_AUTHORITY_EXTENSION_OID,
+                authority_extension_value(&authority.public()),
+            ),
+            rcgen::CustomExtension::from_oid_content(
+                ROTATION_CHAIN_EXTENSION_OID,
+                chain_extension_value(&[statement]),
+            ),
+        ];
+        let cert = params.self_signed(&keypair).expect("self-signed cert");
+        PeerIdentity {
+            cert: cert.der().clone(),
+            key: PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(keypair.serialize_der())),
+            pin,
+        }
+    }
+
+    fn configured(authority: Option<[u8; 32]>) -> ConfiguredLink {
+        ConfiguredLink {
+            link: FederationLink {
+                peer_server_id: "game".to_owned(),
+                peer_relay_address: "peer.example:443".to_owned(),
+                peer_tls_spki_sha256: [0x10; 32],
+                peer_rotation_authority: authority,
+                scope: String::new(),
+            },
+            dial: false,
+        }
+    }
+
+    fn presented(signer: &AuthorityKey, seq: u64, spki: [u8; 32]) -> RotationExtensions {
+        RotationExtensions {
+            authority: Some(signer.public()),
+            chain: Some(vec![signer.sign("game", seq, spki, None).check("sign")]),
+        }
+    }
+
+    // spec: server-federation/a-link-follows-the-peers-tls-key-rotation
+    #[test]
+    fn a_link_follows_a_vouched_key_and_never_goes_back() {
+        let b = authority(2);
+        let with = [configured(Some(b.public()))];
+        let found = link_for_peer(
+            &with,
+            &[Followed::default()],
+            &[0x11; 32],
+            &presented(&b, 1, [0x11; 32]),
+        );
+        assert!(matches!(
+            found.map(|(_, decision)| decision),
+            Some(PinDecision::Rotated { seq: 1, .. })
+        ));
+        // Once followed, the configured (old) key with no statement is refused.
+        let followed = [Followed {
+            pin: Some([0x11; 32]),
+            seq: 1,
+        }];
+        assert!(
+            link_for_peer(
+                &with,
+                &followed,
+                &[0x10; 32],
+                &RotationExtensions::default()
+            )
+            .is_none()
+        );
+        // ... and so is an old key with its older statement.
+        assert!(
+            link_for_peer(&with, &followed, &[0x10; 32], &presented(&b, 1, [0x10; 32])).is_none()
+        );
+    }
+
+    // spec: server-federation/a-link-follows-the-peers-tls-key-rotation
+    #[test]
+    fn a_link_without_an_authority_accepts_only_its_pin() {
+        let b = authority(2);
+        let without = [configured(None)];
+        assert!(link_for_peer(&without, &[], &[0x11; 32], &presented(&b, 1, [0x11; 32])).is_none());
+        assert!(
+            link_for_peer(&without, &[], &[0x10; 32], &RotationExtensions::default()).is_some()
+        );
+    }
+
+    // spec: server-federation/a-link-follows-the-peers-tls-key-rotation
+    #[test]
+    fn the_link_config_takes_the_peers_authority_in_hex() {
+        let dir = tempfile::tempdir().check("temp dir");
+        let base = crate::support::config_text();
+        let link = |authority: &str| {
+            format!(
+                "{base}[[federation_link]]\npeer_server_id = \"game\"\npeer_relay_address = \"peer.example:443\"\n\
+                 peer_tls_spki_sha256 = \"{}\"\npeer_rotation_authority = \"{authority}\"\n",
+                base64::Engine::encode(
+                    &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+                    [0x10u8; 32]
+                )
+            )
+        };
+        let b = authority(2);
+        let config = Config::from_toml(&link(&hex(&b.public())), dir.path()).check("config");
+        assert_eq!(
+            config.federation_links[0].link.peer_rotation_authority,
+            Some(b.public())
+        );
+        let error = Config::from_toml(&link("not hex"), dir.path()).expect_err("bad authority");
+        assert!(
+            error.to_string().contains("peer_rotation_authority"),
+            "{error}"
+        );
+    }
+
+    fn install_authority(key_dir: &Path, authority: &AuthorityKey) {
+        if !key_dir.is_dir() {
+            std::fs::DirBuilder::new()
+                .mode(0o700)
+                .create(key_dir)
+                .check("key folder");
+        }
+        std::fs::write(
+            key_dir.join(ROTATION_AUTHORITY_FILE),
+            hex(&authority.public()),
+        )
+        .check("authority file");
+    }
+
+    // spec: server-federation/a-link-follows-the-peers-tls-key-rotation
+    #[tokio::test]
+    async fn both_ends_of_a_link_follow_a_rotation_with_no_operator_action() {
+        let chat_authority = authority(1);
+        let game_authority = authority(2);
+        let game_before = peer_identity();
+        let config = format!(
+            "{}peer_rotation_authority = \"{}\"\ndial = false\n",
+            super::link_config(&game_before.pin),
+            hex(&game_authority.public())
+        );
+        let mut chat = TestServer::start_with_blobs_and_config(Blobs::Off, &config).await;
+        let chat_before = chat.pin;
+
+        // The owner of chat installs its authority and rotates once.
+        let key_dir = chat.state.config.key_dir.clone();
+        install_authority(&key_dir, &chat_authority);
+        let prepared = rotation::prepare(&key_dir, "chat").check("prepare");
+        let statement = chat_authority
+            .sign("chat", prepared.seq, prepared.spki_sha256, None)
+            .check("sign");
+        rotation::commit(&key_dir, "chat", &statement.encode()).check("commit");
+        chat.restart().await;
+        assert_eq!(chat.pin, prepared.spki_sha256);
+
+        // game rotated too: its certificate carries a statement from its authority.
+        let game_after = rotated_identity(&game_authority, 1);
+
+        // game still pins chat's old key but holds chat's authority: it dials.
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let addr = chat.addr.to_string();
+        let cert: CertificateDer<'static> = game_after.cert.clone();
+        let key = game_after.key.clone_key();
+        let chat_authority_public = chat_authority.public();
+        let handle = tokio::spawn(async move {
+            server::federation::dial::dial_and_run(
+                server::federation::dial::DialPeer {
+                    relay_address: &addr,
+                    tls_spki_sha256: chat_before,
+                    server_id: "chat",
+                    rotation_authority: Some(chat_authority_public),
+                    rotation_seq: 0,
+                },
+                cert,
+                key,
+                "game",
+                Some(tx),
+                None,
+            )
+            .await
+        });
+        tokio::time::timeout(Duration::from_secs(10), rx)
+            .await
+            .check("dial handshake timed out")
+            .check("link established");
+
+        // chat stored game's new key, and game's report of chat's authority.
+        let reported = Sha256::digest(chat_authority.public()).to_vec();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let row = chat
+                .query(|conn| {
+                    conn.query_row(
+                        "SELECT followed_pin, seq, reported_authority_sha256
+                         FROM federation_link_tls WHERE peer_server_id = 'game'",
+                        [],
+                        |row| {
+                            Ok((
+                                row.get::<_, Option<Vec<u8>>>(0)?,
+                                row.get::<_, i64>(1)?,
+                                row.get::<_, Option<Vec<u8>>>(2)?,
+                            ))
+                        },
+                    )
+                    .map(Some)
+                    .or_else(|e| match e {
+                        rusqlite::Error::QueryReturnedNoRows => Ok(None),
+                        other => Err(other),
+                    })
+                })
+                .await;
+            if let Some((pin, seq, Some(got))) = row {
+                assert_eq!(pin, Some(game_after.pin.to_vec()));
+                assert_eq!(seq, 1);
+                assert_eq!(got, reported);
+                break;
+            }
+            assert!(tokio::time::Instant::now() < deadline, "no report recorded");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        handle.abort();
+
+        // The readiness gate counts the link as ready.
+        let report = rotation::status(&chat.state.config, chat.clock_now(), &[])
+            .await
+            .check("status");
+        assert!(report.entries.iter().any(|e| e.subject
+            == Subject::Link {
+                peer: "game".to_owned()
+            }
+            && e.readiness == Readiness::Ready));
+
+        // Someone holding game's old key is refused now.
+        let mut old = peer_client(&chat, &game_before).await;
+        let status = link_rejected(&mut old).await;
+        assert_eq!(status.code(), tonic::Code::PermissionDenied, "{status:?}");
+    }
 }
