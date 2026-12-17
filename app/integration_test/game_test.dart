@@ -123,7 +123,10 @@ void main() {
 
     // Every line is drawn and the result shows on the full-screen board.
     final last = (await core.gameState(_lobby, game))!;
-    expect(last.drawn.length, (_capRows + 1) * _capCols + _capRows * (_capCols + 1));
+    expect(
+      last.drawn.length,
+      (_capRows + 1) * _capCols + _capRows * (_capCols + 1),
+    );
     expect(last.outcome, isNotNull);
     await waitFor(tester, find.byKey(const Key('game-result')));
 

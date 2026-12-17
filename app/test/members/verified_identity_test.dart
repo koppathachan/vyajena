@@ -122,7 +122,7 @@ void main() {
     tester,
   ) async {
     final core = await openApp(tester);
-    expect(find.text('Join the group'), findsOneWidget);
+    expect(find.text('Join with your invite'), findsOneWidget);
     await tap(tester, find.byKey(const Key('type-invite')));
 
     await tester.enterText(
