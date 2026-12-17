@@ -36,7 +36,7 @@
 
 ## 5. Checks
 
-- [ ] 5.1 Coordinate the shared cargo target with the ios-locked-db session, then
+- [x] 5.1 Coordinate the shared cargo target with the ios-locked-db session, then
       `cargo test -p protocol -p client`, `cargo clippy --workspace --all-targets -D
       warnings`, `cargo fmt --check`.
-- [ ] 5.2 `openspec validate pet-feed-cadence --strict` passes.
+- [x] 5.2 `openspec validate pet-feed-cadence --strict` passes.

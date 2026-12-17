@@ -112,17 +112,23 @@ notices that DM then owes.
   new phone, and the new phone joins from a Welcome it accepts
 
 ### Requirement: Inactivity across groups
-When the server marks a device inactive, it SHALL issue an external Remove for it
-in every group the device is a member of, delete its queue in every group, and
-on its return send `RemovedNotice` and `RejoinNotice` per group: in a DM the
-`RejoinNotice` goes to the DM's connected member devices, which re-add it under
-the DM commit authority rule. The queue limit of 1,000 entries SHALL count all
-groups together.
+When the server marks a device undeliverable it SHALL delete the device's queue in
+every group but SHALL NOT issue an external Remove in any group (Liveness never
+shrinks a group): the device stays a member of every group it was in, with its leaf
+intact. The queue limit of 1,000 entries SHALL count all groups together. On the
+device's return the server SHALL send a `RemovedNotice` per group — the durable
+"undeliverable since" notice — but because the device is still a member of each, the
+notice is informational, not a removal: the device resumes following every group and
+its DMs and keeps sending, with no re-add and nothing stalled. Going quiet SHALL raise
+no re-add prompt of itself; a DM peer or admin is prompted only when the device itself
+asks to be re-added (Re-add into a DM or named group), while the admin is separately
+told a member fell out of reach (Admin is told when a member goes inactive).
 
 #### Scenario: Bob back from holiday
 - **WHEN** Bob's only phone returns after 10 days and Alice's phone is online
-- **THEN** the admin's phone re-adds it to the main group, Alice's phone re-adds
-  it to the Alice–Bob DM, and Bob sees the gap in both chats
+- **THEN** the phone is still a member of the main group and of the Alice–Bob DM, it
+  hears it was undeliverable in each, and it goes on reading and sending in both with
+  no re-add — Alice's next DM message reaches it directly
 
 ### Requirement: DM closed on user removal
 When `Admin.RemoveUser` removes a user, the server SHALL close every open DM of

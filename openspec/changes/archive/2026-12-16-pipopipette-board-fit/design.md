@@ -63,3 +63,7 @@ left the dialog opens on Custom.
   in exchange for pinches and drags never playing.
 - Phones of other aspects leave a little margin on one side; that is the cost of
   square cells.
+
+## Archive status (2026-12-16)
+
+All code and test tasks are done and the checks pass on main. Archived with one owner-only task outstanding: 3.3, the owner confirms the preset sizes (D4) on a device.

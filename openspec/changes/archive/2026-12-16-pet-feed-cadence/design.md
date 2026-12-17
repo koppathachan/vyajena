@@ -53,3 +53,7 @@ dormant mechanic covered.
   existing DB. No server/proto/wire change, so no cross-version concern.
 - Changes pet feel for everyone (slower fill, no overfeed death). Intended; constants are
   in the table above for review.
+
+## Archive status (2026-12-16)
+
+All code, test and spec tasks are done; 5.1 and 5.2 re-run green before archive (the ios-locked-db coordination is moot: that work has landed). No owner-only task outstanding.

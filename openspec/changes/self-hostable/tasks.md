@@ -17,7 +17,7 @@ gated on the shared external-disk cargo target being free (builds serialise).
 - [ ] 2.1 Audit onboarding/link copy for any single implied server or group;
   neutralise to "the server you were invited to". Leave bundle id / display name
   alone.
-- [ ] 2.2 Confirm onboarding goes straight to the invite with no choose-server
+- [x] 2.2 Confirm onboarding goes straight to the invite with no choose-server
   step (A2). Keep the invite preview that shows the user id + relay address the
   invite names before Join.
 
@@ -48,4 +48,4 @@ gated on the shared external-disk cargo target being free (builds serialise).
 
 ## 6. Validate
 
-- [ ] 6.1 `openspec validate self-hostable --strict` passes.
+- [x] 6.1 `openspec validate self-hostable --strict` passes.

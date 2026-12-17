@@ -63,3 +63,7 @@ Removed with it: `Client::reveal`, `messaging::revealed_message`, the bridge `re
 API, and the `revealable` field on the deleted-message body (core, bridge and app). The
 `hidden` flag on the applied delete row stays (it still hides the delete row whose target
 carries the tombstone).
+
+## Archive status (2026-12-16)
+
+All code, test and doc tasks are done; 3.3 and 3.4 re-run green before archive. Owner-only: decision D2 (task 2.1, restore excludes deleted blobs rather than reconciling) is shipped as flagged for the owner's confirmation.

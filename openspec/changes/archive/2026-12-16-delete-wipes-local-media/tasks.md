@@ -41,9 +41,9 @@
 - [x] 3.2 `server/tests/server/blob_backup.rs` (registered in `server/tests/server.rs`):
   restoring a pre-delete backup (the database row returns, the blob file does not) still
   answers `NOT_FOUND`.
-- [ ] 3.3 `cargo test --workspace --locked` green; fmt + clippy clean; `cd app &&
+- [x] 3.3 `cargo test --workspace --locked` green; fmt + clippy clean; `cd app &&
   flutter analyze` and `flutter test` clean; `shellcheck deploy/server/*.sh`.
-- [ ] 3.4 `openspec validate delete-wipes-local-media --strict` passes.
+- [x] 3.4 `openspec validate delete-wipes-local-media --strict` passes.
 
 ## 4. Docs
 

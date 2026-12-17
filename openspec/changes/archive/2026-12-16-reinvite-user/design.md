@@ -277,3 +277,11 @@ sequenceDiagram
   Confirm the admin client recognises the stale leaves (certificate no longer verifies
   against the new pinned identity key) without a separate `Admin.RemoveUser`. Result →
   here.
+
+## Archive status (2026-12-16)
+
+Code and tests (1.1-5.1) shipped; 6.1 re-run green before archive. Archived with owner-only tasks outstanding:
+- 0.1 owner approval of the new requirements (the shipped behaviour follows them).
+- 0.2 reconcile with `replace-user` (0/18 tasks, not started): that change must build its removed-user re-key on the present-user branch this change added to `register()` (server/src/devices/mod.rs).
+- 5.2 OQ4, the per-user activity hint on the members screen: scope still open; if wanted it is a follow-up change (possibly proto-first for a new admin read RPC).
+- 6.2 manual QA on a local throwaway server on both platforms.
