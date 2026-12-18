@@ -413,6 +413,9 @@ impl Keys for KeysService {
                 else {
                     return Ok(Ok((outcome, Vec::new(), Vec::new())));
                 };
+                // group-membership: Advisory prompts are not repeated. A fresh ask
+                // makes each device that may re-add it due the prompt once more.
+                crate::membership::prompts::clear_target(&tx, &group_id, &caller.device_id)?;
                 tx.execute(
                     "DELETE FROM key_packages WHERE device_id = ?1",
                     params![caller.device_id.as_slice()],

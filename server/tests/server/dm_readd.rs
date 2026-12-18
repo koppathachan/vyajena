@@ -6,7 +6,9 @@
 
 use crate::support::clients::TestDevice;
 use crate::support::harness::{Conn, authed};
-use crate::support::messaging::{Stream, World, commit_envelope_in, world};
+use crate::support::messaging::{
+    Stream, World, commit_envelope_in, offline, reconnect, wait_offline, world,
+};
 use crate::support::pb::envelope::Kind;
 use crate::support::pb::server_frame::Frame as Out;
 use crate::support::{Check, pb, server_external_sender};
@@ -291,4 +293,40 @@ async fn the_daily_re_add_limit_counts_each_group_apart() {
         ask_in(&w.conn, &w.phone, b"", 0).await,
         pb::ReaddOutcome::Asked
     );
+}
+
+/// The laptop's next connect, after its peer's phone asked while it was away:
+/// the DM proposal and the re-add prompt for the phone.
+async fn laptop_away_while_phone_asks(w: &mut World, refused_seq: u64) {
+    w.laptop_stream = offline(&w.conn, &w.laptop).await;
+    wait_offline(&w.server, &w.laptop).await;
+    assert_eq!(
+        ask_in(&w.conn, &w.phone, DM_ID, refused_seq).await,
+        pb::ReaddOutcome::Asked
+    );
+    w.laptop_stream = reconnect(&w.conn, &mut w.laptop).await;
+    assert_eq!(
+        hears_rejoin(&mut w.laptop_stream).await,
+        w.phone.device_ref()
+    );
+}
+
+// spec: group-membership/re-add-into-a-dm-or-named-group
+// spec: group-membership/advisory-prompts-are-not-repeated
+#[tokio::test]
+async fn an_offline_confirmer_is_prompted_once_per_ask() {
+    let mut w = v2_world().await;
+    open_dm(&mut w).await;
+    let seq = add_bob_without_joining(&mut w).await;
+    laptop_away_while_phone_asks(&mut w, seq).await;
+
+    // Later connects in the same epoch carry no further prompt for that ask.
+    for _ in 0..2 {
+        w.laptop_stream = reconnect(&w.conn, &mut w.laptop).await;
+        w.laptop_stream.sync().await;
+        w.laptop_stream.assert_quiet().await;
+    }
+
+    // A fresh ask reaches the confirmer that was away once more.
+    laptop_away_while_phone_asks(&mut w, seq).await;
 }
