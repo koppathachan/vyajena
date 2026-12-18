@@ -28,6 +28,7 @@
 
 mod handshake;
 mod order;
+mod read_state;
 mod recovery;
 mod tick;
 mod unread;
@@ -44,6 +45,7 @@ pub use handshake::{
     server_removes,
 };
 pub use order::{GroupRow, OwnOutcome, Rejection};
+pub use read_state::ReadPush;
 pub use recovery::{JobSpec, Resume, StoredCommit, recover_job, resume};
 pub use tick::{DmUpkeep, LobbyUpkeep, Surface, Timers, Upkeep};
 pub use unread::{RowKind, UnreadRow, is_unread};

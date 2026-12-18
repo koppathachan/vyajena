@@ -651,6 +651,20 @@ impl Store {
         Ok(changed == 1)
     }
 
+    /// read-state-sync: mentions are cursor-based (design B11). Marks every
+    /// unseen mention in `chat` at or below its read mark seen; returns how many.
+    pub fn clear_mentions_through_read_mark(&self, chat: i64) -> Result<usize, StoreError> {
+        Ok(self.db.with(|conn| {
+            conn.execute(
+                "UPDATE messages SET mention_unseen = 0
+                 WHERE chat_id = ?1 AND mention_unseen = 1
+                   AND local_id <= coalesce(
+                       (SELECT read_up_to FROM chat_reads WHERE chat_id = ?1), 0)",
+                params![chat],
+            )
+        })?)
+    }
+
     /// The highest `server_seq` of any stored message.
     pub fn highest_message_seq(&self) -> Result<Option<u64>, StoreError> {
         let seq: Option<i64> = self.db.with(|conn| {
