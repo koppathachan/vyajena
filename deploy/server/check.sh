@@ -364,6 +364,7 @@ remote_checks() {
   # Listening: SSH, and the two servers and the egress proxy on loopback only. NetworkManager's DHCP
   # client sockets (UDP 68, 546) are clients, not services.
   local listeners extra iports="" irow
+  listeners="$(ss -H -tulnp)"
   for irow in $instances; do iports="$iports${iports:+|}${irow##*:}"; done
   extra="$(awk -v a="127.0.0.1:$SERVER_PORT" -v b="127.0.0.1:$REVIEW_SERVER_PORT" -v c="127.0.0.1:$EGRESS_PORT" -v ip="$iports" '
     $1 == "tcp" && $5 ~ /:22$/ && /"sshd"/ {next}

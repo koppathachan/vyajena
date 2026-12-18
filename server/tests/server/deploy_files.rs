@@ -742,6 +742,21 @@ fn the_server_check_covers_the_tunnel_and_the_relay_path() {
     }
 }
 
+// spec: server-deployment/hardening-check
+#[test]
+fn the_listening_checks_read_the_hosts_sockets() {
+    // The listening checks match against `$listeners`; unset, every one of them
+    // fails on an empty string whatever the host listens on (lost in #149).
+    let check = read("deploy/server/check.sh");
+    let assigned = check
+        .find("listeners=\"$(ss -H -tulnp)\"")
+        .expect("check.sh never reads the host's sockets into $listeners");
+    let used = check
+        .find("<<<\"$listeners\"")
+        .expect("check.sh matches no listeners");
+    assert!(assigned < used, "$listeners is read before it is set");
+}
+
 // --- review-server -----------------------------------------------------------
 
 // spec: server-deployment/review-admin-invite-hand-off
