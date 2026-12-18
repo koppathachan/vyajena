@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/chat/chat_screen.dart';
 import 'package:vyajena/core/core_service.dart';
 import 'package:vyajena/members/contacts_tab.dart';
+import 'package:vyajena/profile/profile_screen.dart' show serverLabel;
 import 'package:vyajena/shell/avatars.dart';
 
 import '../chat/dms_test.dart' show aliceInGroup, dmWithBob;
@@ -518,5 +519,37 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  // spec: app-shell/profile-tab
+  testWidgets('the server display name shows next to the server id', (
+    tester,
+  ) async {
+    tall(tester);
+    final core = aliceInGroup()
+      ..advisory = const UpdateAdvisory(
+        latestAppVersion: '',
+        minAppVersion: '',
+        displayName: 'Family',
+      );
+    await openHome(tester, core);
+    await tap(tester, profileTab);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('server-id')),
+        matching: find.text('Family (chat)'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  // spec: app-shell/profile-tab
+  test('the server label falls back to the server id alone', () {
+    expect(
+      serverLabel('Family', 'chat.example.org'),
+      'Family (chat.example.org)',
+    );
+    expect(serverLabel('', 'chat.example.org'), 'chat.example.org');
+    expect(serverLabel('  ', 'chat.example.org'), 'chat.example.org');
   });
 }

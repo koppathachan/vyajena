@@ -74,6 +74,9 @@ pub struct ServerAdvisory {
     pub latest_app_version: String,
     /// The minimum app version the server still speaks to, or empty when none.
     pub min_app_version: String,
+    /// The server's human-readable name, or empty when the operator set none.
+    /// A label the server asserts, never an identity (app-shell: Profile tab).
+    pub display_name: String,
 }
 
 /// The database file inside [`ClientConfig::data_dir`].
@@ -905,6 +908,7 @@ impl Client {
         Ok(ServerAdvisory {
             latest_app_version: info.latest_app_version,
             min_app_version: info.min_app_version,
+            display_name: info.display_name,
         })
     }
 

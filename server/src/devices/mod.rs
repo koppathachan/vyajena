@@ -122,6 +122,7 @@ impl Devices for DevicesService {
                     .min_version
                     .clone()
                     .unwrap_or_default(),
+                display_name: self.state.config.display_name.clone().unwrap_or_default(),
             }),
         }))
     }

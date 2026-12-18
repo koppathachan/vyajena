@@ -100,6 +100,12 @@ message ServerInfo {
   // before `Connect` (app-ui: Update nudge). The server fills this from config
   // and never acts on it; `Connect` protocol-version negotiation is unchanged.
   string min_app_version = 6;
+  // The operator's human-readable name for this server (e.g. "Family"), at
+  // most 40 characters with no control characters. Empty when unset. A label
+  // the server asserts, never an identity: the app always shows it next to
+  // `server_id` (wire-transport: Protocol version negotiation; app-shell:
+  // Profile tab).
+  string display_name = 7;
 }
 
 // wire-transport: Size limits. The client refuses to send an envelope over its

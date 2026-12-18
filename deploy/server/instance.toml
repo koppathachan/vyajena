@@ -22,6 +22,10 @@ listen_address = "127.0.0.1:@LOOPBACK_PORT@"
 public_address = "@RELAY_HOST@:@PUBLIC_PORT@"
 database_path = "/var/lib/vyajena-@NAME@/server.sqlite"
 key_dir = "/var/lib/vyajena-@NAME@/keys"
+# Optional: the server's human-readable name, shown in the app as
+# "Family (server_id)". At most 40 characters, no control characters, no quotes
+# or backslashes. provision.sh's optional [display name] argument fills it in.
+# display_name = "Family"
 
 # A new instance NEVER sets [review]: that reusable-admin-invite flag is only for
 # the store reviewers' server. provision.sh and check.sh both refuse it here.

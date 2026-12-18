@@ -155,11 +155,11 @@ listen_address = "127.0.0.1:0"
 public_address = "{relay}"
 database_path = "server.sqlite"
 key_dir = "keys"
+{extra}
 
 [blob_store]
 backend = "filesystem"
 path = "blobs"
-{extra}
 "#
     );
     Config::from_toml(&text, dir).check("test config")

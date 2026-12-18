@@ -22,6 +22,15 @@ import '../pet/pet_card.dart';
 import '../shell/avatars.dart';
 import 'safety_screen.dart';
 
+/// The server as the Profile tab shows it: "Family (chat.example.org)", or the
+/// server id alone when the server has no display name (app-shell: Profile
+/// tab). The id is always shown, so a name cannot pass for another server.
+String serverLabel(String displayName, String serverId) {
+  final name = displayName.trim();
+  if (name.isEmpty) return serverId;
+  return '$name ($serverId)';
+}
+
 /// Edit this user's profile.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -460,7 +469,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.dns_outlined),
       title: const Text('Server id'),
-      subtitle: Text(user?.serverId ?? ''),
+      subtitle: ValueListenableBuilder<String>(
+        valueListenable: widget.core.serverDisplayName,
+        builder: (context, name, _) =>
+            Text(serverLabel(name, user?.serverId ?? '')),
+      ),
     ),
     ValueListenableBuilder<ConnectionStatus>(
       valueListenable: widget.core.connection,
