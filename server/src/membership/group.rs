@@ -36,9 +36,10 @@ use openmls_traits::signatures::{Signer, SignerError};
 use openmls_traits::types::SignatureScheme;
 use protocol::device_identity::DeviceId;
 use protocol::group_membership::{
-    ADMIN_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, Committer, DM_EXTENSION_TYPE,
-    NAMED_EXTENSION_TYPE, ProposalSender, admin_extension_data, parse_channels_extension,
-    parse_dm_extension, parse_named_extension,
+    ADMIN_EXTENSION_TYPE, ADMIN_SET_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, Committer,
+    DM_EXTENSION_TYPE, NAMED_EXTENSION_TYPE, ProposalSender, admin_extension_data,
+    check_admin_set_gate, is_group_admin, parse_channels_extension, parse_dm_extension,
+    parse_named_extension,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use tonic::Status;
@@ -364,7 +365,7 @@ impl GroupState {
             .group_context()
             .extensions()
             .unknown(ADMIN_EXTENSION_TYPE)
-            .is_some_and(|ext| ext.0 == admin_extension_data(admin_user_id));
+            .is_some_and(|ext| ext.0 == admin_extension_data(&[admin_user_id]));
         if !names_admin {
             return Err(invalid("the group context does not name the admin"));
         }
@@ -419,7 +420,7 @@ impl GroupState {
         let extensions = state.group.group_context().extensions();
         let names_admin = extensions
             .unknown(ADMIN_EXTENSION_TYPE)
-            .is_some_and(|ext| ext.0 == admin_extension_data(admin_user_id));
+            .is_some_and(|ext| ext.0 == admin_extension_data(&[admin_user_id]));
         if !names_admin {
             return Err(invalid("the group context does not name the admin"));
         }
@@ -482,7 +483,7 @@ impl GroupState {
         let extensions = state.group.group_context().extensions();
         if !extensions
             .unknown(ADMIN_EXTENSION_TYPE)
-            .is_some_and(|ext| ext.0 == admin_extension_data(admin_user_id))
+            .is_some_and(|ext| ext.0 == admin_extension_data(&[admin_user_id]))
         {
             return Err(invalid("the group context does not name the admin"));
         }
@@ -668,8 +669,12 @@ impl GroupState {
             }
         }
         tx.execute(
-            "UPDATE mls_groups SET epoch = ?2 WHERE group_id = ?1",
-            params![group_id, i64::try_from(self.epoch()).unwrap_or(i64::MAX)],
+            "UPDATE mls_groups SET epoch = ?2, admin_set = ?3 WHERE group_id = ?1",
+            params![
+                group_id,
+                i64::try_from(self.epoch()).unwrap_or(i64::MAX),
+                self.admin_set().unwrap_or_default()
+            ],
         )?;
         tx.execute(
             "DELETE FROM mls_members WHERE group_id = ?1",
@@ -748,6 +753,23 @@ impl GroupState {
     /// The OpenMLS public group (read only).
     pub fn public_group(&self) -> &PublicGroup {
         &self.group
+    }
+
+    /// The group's `0xF0A1` admin set as stored in its context, if any (a DM
+    /// has none).
+    pub fn admin_set(&self) -> Option<Vec<u8>> {
+        self.group
+            .group_context()
+            .extensions()
+            .unknown(ADMIN_EXTENSION_TYPE)
+            .map(|ext| ext.0.clone())
+    }
+
+    /// Whether `user_id` is a group-admin here: in this group's own `0xF0A1`
+    /// set (admin-roles: Group admin set in the group context). Never true in
+    /// a DM.
+    pub fn is_group_admin(&self, user_id: &str) -> bool {
+        !self.kind.is_dm() && is_group_admin(self.admin_set().as_deref(), user_id)
     }
 
     /// The member devices of the main group and their leaves, as last saved.
@@ -835,9 +857,12 @@ impl GroupState {
                 members.push(added.device_id);
             }
         }
+        // admin-roles: the committer is an admin of this group exactly when its
+        // user is in the group's own 0xF0A1 set, as the epoch it commits from
+        // has it; the owner-admin is no admin of a group it is not in the set of.
         let rule = Committer {
             user: &caller.user_id,
-            is_admin: caller.is_admin,
+            is_admin: self.is_group_admin(&caller.user_id),
             leaf_index: committer_leaf,
         };
         if let Err(rejection) = decide_commit(
@@ -847,6 +872,9 @@ impl GroupState {
             &review.proposals,
             |device_id| members.contains(device_id),
         ) {
+            return Ok(Err(rejection));
+        }
+        if let Err(rejection) = self.check_admin_set(conn, &staged, &review)? {
             return Ok(Err(rejection));
         }
 
@@ -1262,6 +1290,73 @@ impl GroupState {
         }))
     }
 
+    /// The admin-set gate (admin-roles: Group admin set in the group context;
+    /// Admin sets reach only version 6 apps): outside a DM the group context a
+    /// commit leaves must hold a parsable, non-empty `0xF0A1`, and if it holds
+    /// more than one admin every leaf the commit leaves must list `0xF0A6`, in
+    /// its own capabilities or its device's last-resort KeyPackage.
+    fn check_admin_set(
+        &self,
+        conn: &Connection,
+        staged: &StagedCommit,
+        review: &Review,
+    ) -> Result<Result<(), HandshakeRejection>, StoreError> {
+        if self.kind.is_dm() {
+            return Ok(Ok(()));
+        }
+        let Some(set) = staged
+            .group_context()
+            .extensions()
+            .unknown(ADMIN_EXTENSION_TYPE)
+            .map(|ext| ext.0.clone())
+        else {
+            return Ok(Err(policy("the commit drops the admin set 0xF0A1")));
+        };
+        let needs_capable = protocol::group_membership::parse_admin_set(&set)
+            .map(|admins| admins.len() > 1)
+            .unwrap_or(false);
+        let capable = needs_capable && self.every_leaf_capable(conn, staged, review)?;
+        Ok(check_admin_set_gate(&set, capable || !needs_capable)
+            .map_err(|error| policy(error.to_string())))
+    }
+
+    /// Whether every leaf the staged commit leaves lists `0xF0A6`: the current
+    /// leaves it does not remove (the committer's as its new path leaf has
+    /// it) and the leaves it adds.
+    fn every_leaf_capable(
+        &self,
+        conn: &Connection,
+        staged: &StagedCommit,
+        review: &Review,
+    ) -> Result<bool, StoreError> {
+        let removed: Vec<u32> = review.removed.iter().map(|m| m.leaf_index).collect();
+        for member in self.group.members() {
+            let index = member.index.u32();
+            if removed.contains(&index) {
+                continue;
+            }
+            let Some(leaf) = self.group.leaf(member.index) else {
+                continue;
+            };
+            let path_leaf = staged
+                .update_path_leaf_node()
+                .filter(|path| path.signature_key() == leaf.signature_key());
+            if !leaf_admin_set_capable(conn, path_leaf.unwrap_or(leaf))?
+                && !leaf_admin_set_capable(conn, leaf)?
+            {
+                return Ok(false);
+            }
+        }
+        for queued in staged.queued_proposals() {
+            if let Proposal::Add(add) = queued.proposal()
+                && !leaf_admin_set_capable(conn, add.key_package().leaf_node())?
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     /// Rejects an added leaf that does not list the capability extension its
     /// group kind requires ([`check_kind_extension`]).
     fn check_group_kind_extension(&self, leaf: &LeafNode) -> Result<(), HandshakeRejection> {
@@ -1295,6 +1390,32 @@ impl GroupState {
 enum Processed {
     Commit(Box<StagedCommit>),
     Proposal,
+}
+
+/// Whether `leaf` lists the admin-set marker `0xF0A6`, in its own capabilities
+/// or, for a local device, in the device's last-resort KeyPackage (a version 6
+/// core re-uploads once after upgrade, before its leaves are refreshed).
+fn leaf_admin_set_capable(conn: &Connection, leaf: &LeafNode) -> Result<bool, StoreError> {
+    if leaf
+        .capabilities()
+        .extensions()
+        .iter()
+        .any(|extension| u16::from(*extension) == ADMIN_SET_EXTENSION_TYPE)
+    {
+        return Ok(true);
+    }
+    let Some(device_id) = certificate::from_credential(leaf.credential())
+        .as_ref()
+        .and_then(claimed_device_id)
+    else {
+        return Ok(false);
+    };
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM key_packages
+                        WHERE device_id = ?1 AND last_resort = 1 AND admin_set_capable = 1)",
+        params![device_id.as_slice()],
+        |row| row.get(0),
+    )?)
 }
 
 #[derive(Default)]
@@ -1382,6 +1503,38 @@ fn raw_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawRow> {
         row.get(4)?,
         row.get(5)?,
     ))
+}
+
+/// The usernames of this server's users in `group_id`'s `0xF0A1` admin set
+/// (admin-roles: Group admin set in the group context): empty for a DM, a
+/// closed or unknown group. Reads the copy [`GroupState::save`] keeps, or the
+/// group's state when none is kept yet.
+pub fn admin_usernames(
+    conn: &Connection,
+    group_id: &[u8],
+    server_id: &str,
+) -> Result<Vec<String>, StoreError> {
+    let kept: Option<Option<Vec<u8>>> = conn
+        .query_row(
+            "SELECT admin_set FROM mls_groups WHERE group_id = ?1",
+            params![group_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let set = match kept {
+        None => return Ok(Vec::new()),
+        Some(Some(set)) => set,
+        Some(None) => match GroupState::load(conn, group_id)? {
+            Some(state) => state.admin_set().unwrap_or_default(),
+            None => return Ok(Vec::new()),
+        },
+    };
+    let suffix = format!("@{server_id}");
+    Ok(protocol::group_membership::parse_admin_set(&set)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|id| id.strip_suffix(&suffix).map(str::to_owned))
+        .collect())
 }
 
 /// The `mls_groups` row of `group_id`.

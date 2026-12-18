@@ -11,6 +11,8 @@ mod support;
 mod account_deletion;
 #[path = "server/admin_recovery.rs"]
 mod admin_recovery;
+#[path = "server/admin_roles.rs"]
+mod admin_roles;
 #[path = "server/automatic_add.rs"]
 mod automatic_add;
 #[path = "server/backup.rs"]

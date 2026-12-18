@@ -66,6 +66,13 @@ impl Engine {
             Effect::Queue(spec) => self.push_job(Job::from(spec)),
             Effect::QueueFront(job) => self.jobs.push_front(job),
             Effect::FailJob { job, failure } => job.fail(match failure {
+                JobFailure::Rejected(reason)
+                    if reason.contains(
+                        &protocol::group_membership::AdminSetGateError::OldLeaf.to_string(),
+                    ) =>
+                {
+                    ClientError::MemberAppTooOld
+                }
                 JobFailure::Rejected(reason) => ClientError::Rejected(reason),
                 JobFailure::Stalled(reason) => ClientError::Stalled(reason),
             }),

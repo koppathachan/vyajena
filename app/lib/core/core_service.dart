@@ -741,6 +741,28 @@ abstract class CoreService {
   /// before this device is in the group.
   Future<UserRef?> adminUser();
 
+  /// admin-roles: the admins of the lobby (chat 0) or named group [chatId],
+  /// sorted; empty for a DM.
+  Future<List<UserRef>> groupAdmins(int chatId);
+
+  /// Whether this user is an admin of the lobby or named group [chatId].
+  Future<bool> isGroupAdmin(int chatId);
+
+  /// A group admin sets the admin set of the lobby or named group [chatId].
+  Future<void> setGroupAdmins(int chatId, List<UserRef> admins);
+
+  /// Whether this user is a server-admin (the owner always is).
+  Future<bool> isServerAdmin();
+
+  /// The owner makes [user] a server-admin; no group changes.
+  Future<void> promoteServerAdmin(UserRef user);
+
+  /// The owner takes [user]'s server-admin role.
+  Future<void> demoteServerAdmin(UserRef user);
+
+  /// The owner and the promoted server-admins.
+  Future<ServerAdminsInfo> listServerAdmins();
+
   /// Admin: creates the group.
   Future<void> createGroup();
 

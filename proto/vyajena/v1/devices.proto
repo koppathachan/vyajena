@@ -229,6 +229,14 @@ message GetSelfResponse {
   // so the admin's app knows to create the group with `Admin.CreateGroup`
   // before any group exists (device-identity: Admin awareness).
   bool is_admin = 3;
+  // admin-roles: True when the caller's user is a server-admin: the owner-admin
+  // or a user the owner promoted (change `co-admins`). Group-admin authority is
+  // not here: it is the group's own `0xF0A1` set.
+  bool is_server_admin = 4;
+  // admin-roles: The owner-admin's user id, so a member's app knows whose key
+  // signs attestations and where reports go once the lobby has more than one
+  // admin (change `co-admins`).
+  UserId owner = 5;
 }
 
 // device-identity: Device revocation. Any authenticated device of a user may

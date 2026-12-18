@@ -58,17 +58,106 @@ pub fn own_leaf_rotation_due(leaf_age: Duration) -> bool {
 }
 
 /// MLS extension type (RFC 9420 private-use range) of the group context
-/// extension that names the admin (Group creation). Its `extension_data` is the
-/// admin's user id in its textual form `<username>@<server_id>`, as UTF-8. The
-/// Server checks it at `Admin.CreateGroup`. Because it is a group context extension,
-/// every device lists this type in its leaf `capabilities.extensions` (in each
-/// KeyPackage and leaf update), or OpenMLS refuses to add it.
+/// extension that names the group's admins (admin-roles: Group admin set in the
+/// group context). Its `extension_data` is [`admin_extension_data`]: the admins'
+/// user ids `<username>@<server_id>`, sorted and joined by a newline, as UTF-8.
+/// A one-admin set is that one id, as before co-admins. Because it is a group
+/// context extension, every device lists this type in its leaf
+/// `capabilities.extensions` (in each KeyPackage and leaf update), or OpenMLS
+/// refuses to add it.
 pub const ADMIN_EXTENSION_TYPE: u16 = 0xF0A1;
 
-/// The `extension_data` of the [`ADMIN_EXTENSION_TYPE`] extension for an admin
-/// user id.
-pub fn admin_extension_data(admin_user_id: &str) -> Vec<u8> {
-    admin_user_id.as_bytes().to_vec()
+/// The admin-set capability marker (admin-roles: Admin sets reach only version
+/// 6 apps). A version 6 core lists it in the capabilities of every KeyPackage
+/// and leaf; it carries no data and never appears in a group context. The
+/// server lets a group's [`ADMIN_EXTENSION_TYPE`] hold more than one id only
+/// when every leaf lists it.
+pub const ADMIN_SET_EXTENSION_TYPE: u16 = 0xF0A6;
+
+/// The `extension_data` of the [`ADMIN_EXTENSION_TYPE`] extension for a set of
+/// admin user ids: sorted, duplicates dropped, joined by a newline. One id
+/// encodes as exactly its bytes.
+pub fn admin_extension_data<S: AsRef<str>>(admins: &[S]) -> Vec<u8> {
+    let mut ids: Vec<&str> = admins.iter().map(AsRef::as_ref).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids.join("\n").into_bytes()
+}
+
+/// Why an [`ADMIN_EXTENSION_TYPE`] value is not an admin set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum AdminSetError {
+    /// It names no admin.
+    #[error("the admin set is empty")]
+    Empty,
+    /// It is not UTF-8.
+    #[error("the admin set is not UTF-8")]
+    NotUtf8,
+    /// One of its lines is empty.
+    #[error("the admin set has an empty id")]
+    EmptyId,
+    /// An id appears twice.
+    #[error("the admin set repeats an id")]
+    Duplicate,
+    /// The ids are not in sorted order.
+    #[error("the admin set is not sorted")]
+    Unsorted,
+}
+
+/// Parses an [`ADMIN_EXTENSION_TYPE`] value into its admin user ids, in order.
+/// Rejects an empty set, an empty id, a duplicate and unsorted input, so every
+/// set has exactly one encoding.
+pub fn parse_admin_set(data: &[u8]) -> Result<Vec<String>, AdminSetError> {
+    if data.is_empty() {
+        return Err(AdminSetError::Empty);
+    }
+    let text = std::str::from_utf8(data).map_err(|_| AdminSetError::NotUtf8)?;
+    let ids: Vec<&str> = text.split('\n').collect();
+    for pair in ids.windows(2) {
+        match pair[0].cmp(pair[1]) {
+            std::cmp::Ordering::Less => {}
+            std::cmp::Ordering::Equal => return Err(AdminSetError::Duplicate),
+            std::cmp::Ordering::Greater => return Err(AdminSetError::Unsorted),
+        }
+    }
+    if ids.iter().any(|id| id.is_empty()) {
+        return Err(AdminSetError::EmptyId);
+    }
+    Ok(ids.into_iter().map(str::to_owned).collect())
+}
+
+/// Whether `user` is a group-admin of a group whose [`ADMIN_EXTENSION_TYPE`]
+/// value is `data` (admin-roles: Group admin set in the group context). A
+/// missing or malformed set makes nobody an admin.
+pub fn is_group_admin(data: Option<&[u8]>, user: &str) -> bool {
+    data.and_then(|data| parse_admin_set(data).ok())
+        .is_some_and(|set| set.iter().any(|admin| admin == user))
+}
+
+/// Why a commit's resulting admin set may not reach the group (admin-roles:
+/// Admin sets reach only version 6 apps).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum AdminSetGateError {
+    /// The new admin set does not parse or is empty.
+    #[error("the group's admin set 0xF0A1 is invalid: {0}")]
+    Invalid(AdminSetError),
+    /// The set holds more than one admin while a leaf does not list `0xF0A6`.
+    #[error("a member's app does not list the admin-set marker 0xF0A6; it must update first")]
+    OldLeaf,
+}
+
+/// The admin-set gate over the group as a commit leaves it: its `0xF0A1` value
+/// `admin_set` must parse and be non-empty, and if it holds more than one id
+/// every leaf must list [`ADMIN_SET_EXTENSION_TYPE`] (`every_leaf_capable`).
+pub fn check_admin_set_gate(
+    admin_set: &[u8],
+    every_leaf_capable: bool,
+) -> Result<(), AdminSetGateError> {
+    let set = parse_admin_set(admin_set).map_err(AdminSetGateError::Invalid)?;
+    if set.len() > 1 && !every_leaf_capable {
+        return Err(AdminSetGateError::OldLeaf);
+    }
+    Ok(())
 }
 
 /// MLS extension type of the group context extension that marks a DM and
@@ -249,7 +338,8 @@ pub struct Committer<'a> {
     /// The committing device's user id, in its textual form
     /// `<username>@<server_id>`.
     pub user: &'a str,
-    /// Whether that user is the admin.
+    /// Whether that user is in the group's admin set (`0xF0A1`), never
+    /// whether it is the owner-admin or a server-admin.
     pub is_admin: bool,
     /// The committing device's leaf index in the ratchet tree.
     pub leaf_index: u32,

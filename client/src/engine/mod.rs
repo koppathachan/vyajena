@@ -320,7 +320,11 @@ fn automatic_changes(
 /// extension it supports, the channels extension included (version 5; an older
 /// core's "named_key_packages" flag does not count, so it uploads a fresh set on
 /// its first version 5 run).
-pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "channels_key_packages";
+pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "admin_set_key_packages";
+
+/// admin-roles: Server-admins. Set while `Devices.GetSelf` last said this user
+/// is a server-admin (the owner always is).
+pub(crate) const SERVER_ADMIN_FLAG: &str = "server_admin";
 
 fn pending_forever<T>() -> std::future::Pending<T> {
     std::future::pending()
@@ -411,8 +415,9 @@ impl Engine {
                 step::Resume::ClearRow => engine.shared.store.clear_outgoing_commit()?,
             }
         }
-        // direct-messages: Old apps never join a DM. A version 2 core uploads
-        // a fresh set of KeyPackages that list 0xF0A2 the first time it runs.
+        // direct-messages: Old apps never join a DM; admin-roles: Admin sets
+        // reach only version 6 apps. A core of a new version uploads a fresh
+        // set of KeyPackages that list its markers the first time it runs.
         if engine.shared.store.last_resort_uploaded_at()?.is_none()
             || !engine.shared.store.flag(DM_KEY_PACKAGES_FLAG)?
         {
@@ -489,6 +494,23 @@ impl Engine {
     /// The lobby, once this device has it.
     fn main_group(&self) -> Option<&MlsGroup> {
         self.main.as_ref().and_then(|id| self.groups.get(id))
+    }
+
+    /// admin-roles: Group admin set lives in the group context. Whether this
+    /// user is in the admin set of the group `group_id` this device holds.
+    pub(crate) fn admin_in(&self, group_id: &[u8]) -> bool {
+        self.groups
+            .get(group_id)
+            .is_some_and(|g| mls_group::is_admin_of(g.extensions(), &self.user().to_string()))
+    }
+
+    /// Whether this user is a lobby admin: in the lobby's admin set, or the
+    /// owner before the lobby exists (the owner's first device creates it).
+    pub(crate) fn lobby_admin(&self) -> bool {
+        match self.main_group() {
+            Some(group) => mls_group::is_admin_of(group.extensions(), &self.user().to_string()),
+            None => self.account.is_admin,
+        }
     }
 
     /// The DM, named group or channels group with id `group_id`; `None` for
@@ -577,6 +599,42 @@ impl Engine {
             .as_ref()
             .map(|l| l.session.clone())
             .ok_or(EngineError::LinkLost)
+    }
+
+    /// admin-roles: Server-admins; the owner-admin seat. Learns from
+    /// `Devices.GetSelf` whether this user is a server-admin and who the owner
+    /// is. Best effort: a failure keeps what the store knew.
+    pub(crate) async fn refresh_roles(&mut self) {
+        let Ok(session) = self.session() else {
+            return;
+        };
+        let request = match session.request(pb::GetSelfRequest {}) {
+            Ok(request) => request,
+            Err(error) => {
+                tracing::warn!(%error, "cannot ask for this user's roles");
+                return;
+            }
+        };
+        let me = match session.conn().devices().get_self(request).await {
+            Ok(response) => response.into_inner(),
+            Err(error) => {
+                tracing::warn!(%error, "cannot read this user's roles");
+                return;
+            }
+        };
+        let store = self.store();
+        let result = if me.is_server_admin || me.is_admin {
+            store.set_flag(SERVER_ADMIN_FLAG, self.now())
+        } else {
+            store.clear_flag(SERVER_ADMIN_FLAG)
+        }
+        .and_then(|()| match me.owner.as_ref() {
+            Some(owner) => store.set_owner_user_id(&UserId::from_pb(owner).to_string()),
+            None => Ok(()),
+        });
+        if let Err(error) = result {
+            tracing::warn!(%error, "cannot store this user's roles");
+        }
     }
 
     /// Queues `job` unless an equal one is queued already.
@@ -716,6 +774,7 @@ impl Engine {
                 self.touch_connect();
                 self.emit(Event::Connection(ConnectionState::Connected));
                 self.save_resume().await;
+                self.refresh_roles().await;
                 if let Err(error) = self.run_effects(resend).await {
                     self.on_error(error);
                 }
@@ -1108,7 +1167,7 @@ impl Engine {
             own_leaf_updated_at: row.own_leaf_updated_at,
         });
         let last_resort_uploaded_at = self.store().last_resort_uploaded_at()?;
-        let is_admin = self.account.is_admin;
+        let is_admin = self.lobby_admin();
         let lobby_has_server_removes = is_admin
             && self.main_group().is_some_and(|g| {
                 crate::membership::has_pending_server_removes(
@@ -1360,13 +1419,14 @@ impl Engine {
         let device_id = DeviceId::try_from(device.device_id.as_slice()).ok()?;
         let is_dm = self.store().dm_by_group(&group_id).ok().flatten().is_some();
         let chat = self.chat_of(&group_id).ok().flatten();
+        let is_admin = self.admin_in(&group_id);
         Some(step::DeviceNotice {
             group_id,
             user,
             device: device_id,
             own_device: self.account.device_id,
             is_dm,
-            is_admin: self.account.is_admin,
+            is_admin,
             chat,
         })
     }
@@ -1428,7 +1488,12 @@ impl Engine {
     /// members kept complete.
     async fn on_join_notice(&mut self, notice: pb::JoinNotice) -> Result<(), EngineError> {
         let side = self.side_group(&notice.group_id).is_some();
-        if !side && !self.account.is_admin {
+        let is_admin = if side {
+            self.admin_in(&notice.group_id)
+        } else {
+            self.lobby_admin()
+        };
+        if !side && !is_admin {
             return Ok(());
         }
         let Some(device) = notice.device else {
@@ -1449,7 +1514,7 @@ impl Engine {
             user,
             device: device_id,
             side,
-            is_admin: self.account.is_admin,
+            is_admin,
             own_device: self.account.device_id,
             in_lobby,
         }));
@@ -1467,6 +1532,7 @@ impl Engine {
         closed_at: Option<prost_types::Timestamp>,
         what: &str,
     ) -> Result<(), EngineError> {
+        let closed_by_this_user = what != "DM" && self.admin_in(&group_id);
         let notice = pb::DmClosed {
             group_id,
             closed_at,
@@ -1498,7 +1564,7 @@ impl Engine {
             tracing::info!(what, "a chat was closed");
             // local-notifications: Admin-event notifications. The admin closed it
             // (or removed the peer), so only other users are told.
-            if !self.account.is_admin {
+            if !self.account.is_admin && !closed_by_this_user {
                 self.store().add_admin_event(
                     crate::notification::AdminEventKind::Closed,
                     &notice.group_id,
@@ -1705,6 +1771,7 @@ impl Engine {
         let by = verify::member_claim(group, committer)
             .ok()
             .map(|claim| claim.claimed.user);
+        let admins_before = mls_group::admin_set(group.extensions());
         let merged = self
             .store()
             .transaction(|| -> Result<Vec<Member>, EngineError> {
@@ -1738,14 +1805,21 @@ impl Engine {
             "merged a commit"
         );
         let kind = mls_group::kind_of(group.extensions());
-        let effects = self.step.step(Input::CommitMerged(self.merged(
+        // admin-roles: a changed admin set changes what the app offers.
+        if mls_group::admin_set(group.extensions()) != admins_before {
+            self.emit(Event::ChatsChanged);
+        }
+        let mut merged = self.merged(
             &envelope.group_id,
             kind != protocol::group_membership::GroupKind::System,
             mls_group::kind_named_like(kind),
             review,
             by,
             automatic,
-        )));
+        );
+        // The group is out of `self.groups` while it is processed.
+        merged.is_admin = mls_group::is_admin_of(group.extensions(), &self.user().to_string());
+        let effects = self.step.step(Input::CommitMerged(merged));
         self.run_effects(effects).await?;
         self.ack(&envelope.group_id, seq).await
     }
@@ -1755,7 +1829,7 @@ impl Engine {
     async fn on_proposal(&mut self, envelope: pb::Envelope) -> Result<(), EngineError> {
         let seq = envelope.server_seq;
         let server = self.server.clone();
-        let is_admin = self.account.is_admin;
+        let is_admin = self.admin_in(&envelope.group_id);
         let is_dm = self.side_group(&envelope.group_id).is_some_and(|g| {
             mls_group::kind_of(g.extensions()) == protocol::group_membership::GroupKind::Dm
         });
@@ -1823,7 +1897,7 @@ impl Engine {
         // forked): it cannot follow this group until re-added.
         let local_epoch = group.epoch().as_u64();
         let wrong_epoch = envelope.epoch != local_epoch;
-        let admin = mls_group::admin_user_id(group.extensions());
+        let admins = mls_group::admin_set(group.extensions());
         // client-runtime: Deleted media is wiped from the cache. A group/lobby
         // media delete sets this to the blob to erase; the wipe runs after the
         // transaction commits (the media cache takes the store's writer lock,
@@ -1834,7 +1908,7 @@ impl Engine {
                 &store,
                 group,
                 &envelope,
-                admin.as_deref(),
+                admins.as_deref(),
                 &own_user,
                 now,
                 &mut wipe_media,
@@ -2135,7 +2209,7 @@ impl Engine {
             automatic,
             own_user: self.user(),
             own_device: self.account.device_id,
-            is_admin: self.account.is_admin,
+            is_admin: self.admin_in(group_id),
         }
     }
 
@@ -2373,6 +2447,9 @@ impl Engine {
         let named_like = self
             .side_group(&group_id)
             .is_some_and(|g| mls_group::is_named_like(g.extensions()));
+        let admins_before = self
+            .group_ref(&group_id)
+            .and_then(|g| mls_group::admin_set(g.extensions()));
         let merged = match self.group_mut(&group_id) {
             Some(group) => store.transaction(|| -> Result<_, EngineError> {
                 let server_index = mls_group::pi_sender_index(group.extensions(), &server);
@@ -2408,6 +2485,9 @@ impl Engine {
         };
         if let Some(group) = self.group_ref(&group_id) {
             tracing::info!(epoch = group.epoch().as_u64(), "own commit merged");
+            if mls_group::admin_set(group.extensions()) != admins_before {
+                self.emit(Event::ChatsChanged);
+            }
         }
         let merged = self.merged(
             &group_id,

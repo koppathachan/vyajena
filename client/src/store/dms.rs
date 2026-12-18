@@ -554,6 +554,13 @@ impl Store {
             .is_some())
     }
 
+    /// Clears the flag `name`.
+    pub fn clear_flag(&self, name: &str) -> Result<(), StoreError> {
+        self.db
+            .with(|conn| conn.execute("DELETE FROM core_flags WHERE name = ?1", params![name]))?;
+        Ok(())
+    }
+
     /// The one-time step `name` was done at `now`.
     pub fn set_flag(&self, name: &str, now: SystemTime) -> Result<(), StoreError> {
         self.db.with(|conn| {

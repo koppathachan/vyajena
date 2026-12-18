@@ -1,7 +1,7 @@
 // app-ui: Named group screen; Admin screens (change `lobby-multi-group`). The
-// named group's menu: everyone sees its members; the admin's devices also see
-// add member, remove member, rename and close group (the server rejects other
-// devices' admin calls anyway).
+// named group's menu: everyone sees its members; its admins' devices also see
+// add member, remove member, admins, rename and close group (the server
+// rejects other devices' admin calls anyway; change `co-admins`).
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
@@ -14,6 +14,7 @@ enum GroupMenuEntry {
   members('Members', false),
   addMember('Add member', true),
   removeMember('Remove member', true),
+  admins('Admins', true),
   rename('Rename group', true),
   close('Close group', true);
 
@@ -167,6 +168,28 @@ class GroupMenu extends StatelessWidget {
     }
   }
 
+  /// admin-roles: Group admins manage their own group. Any admin of the group
+  /// picks its admin set from its members, themselves included.
+  Future<void> _admins(BuildContext context) async {
+    try {
+      final users = await _members();
+      final current = {
+        for (final u in await core.groupAdmins(chatId))
+          '${u.username}@${u.serverId}',
+      };
+      if (!context.mounted) return;
+      final picked = await showDialog<List<UserRef>>(
+        context: context,
+        builder: (dialog) =>
+            _AdminsDialog(users: users, current: current, names: names),
+      );
+      if (picked == null) return;
+      await core.setGroupAdmins(chatId, picked);
+    } catch (error) {
+      if (context.mounted) _fail(context, error);
+    }
+  }
+
   Future<void> _rename(BuildContext context) async {
     final controller = TextEditingController();
     final name = await showDialog<String>(
@@ -240,6 +263,7 @@ class GroupMenu extends StatelessWidget {
       GroupMenuEntry.members => _show(context),
       GroupMenuEntry.addMember => _add(context),
       GroupMenuEntry.removeMember => _remove(context),
+      GroupMenuEntry.admins => _admins(context),
       GroupMenuEntry.rename => _rename(context),
       GroupMenuEntry.close => _close(context),
     },
@@ -258,6 +282,75 @@ class GroupMenu extends StatelessWidget {
                   : entry.label,
             ),
           ),
+    ],
+  );
+}
+
+/// Picks a group's admins from its [users]; pops the picked list, or null.
+class _AdminsDialog extends StatefulWidget {
+  const _AdminsDialog({
+    required this.users,
+    required this.current,
+    required this.names,
+  });
+
+  final List<UserRef> users;
+
+  /// The current admins as `username@serverId`.
+  final Set<String> current;
+  final UserNames names;
+
+  @override
+  State<_AdminsDialog> createState() => _AdminsDialogState();
+}
+
+class _AdminsDialogState extends State<_AdminsDialog> {
+  late final Set<String> _picked = {...widget.current};
+
+  String _id(UserRef u) => '${u.username}@${u.serverId}';
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('Admins'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'Admins add and remove members, rename and close the group, and '
+          'choose its admins. Every member needs the latest app first.',
+        ),
+        for (final user in widget.users)
+          CheckboxListTile(
+            key: ValueKey('group-admin-${user.username}'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(widget.names.of(user)),
+            value: _picked.contains(_id(user)),
+            onChanged: (on) => setState(() {
+              if (on ?? false) {
+                _picked.add(_id(user));
+              } else {
+                _picked.remove(_id(user));
+              }
+            }),
+          ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('group-admins-save'),
+        onPressed: _picked.isEmpty
+            ? null
+            : () => Navigator.of(context).pop([
+                for (final user in widget.users)
+                  if (_picked.contains(_id(user))) user,
+              ]),
+        child: const Text('Save'),
+      ),
     ],
   );
 }

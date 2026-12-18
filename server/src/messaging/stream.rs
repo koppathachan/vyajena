@@ -125,14 +125,13 @@ impl Session {
     /// is owed; also tells the devices that can re-add it that it is back.
     async fn on_connect(&mut self) -> Result<(), Ended> {
         let caller = self.caller.clone();
-        let admin = self.state.config.admin_username.clone();
         let now = self.state.clock.now();
         let server_id = self.state.config.server_id.clone();
         let protocol_version = self.protocol_version;
         let info = self
             .store(move |conn| {
                 let tx = conn.transaction()?;
-                let info = connect_info(&tx, &caller, &admin, &server_id, protocol_version, now)?;
+                let info = connect_info(&tx, &caller, &server_id, protocol_version, now)?;
                 tx.commit()?;
                 Ok(info)
             })
@@ -362,7 +361,6 @@ impl Session {
                 let caller = self.caller.clone();
                 let keys = self.state.keys.clone();
                 let server_id = self.state.config.server_id.clone();
-                let admin_username = self.state.config.admin_username.clone();
                 let now = self.state.clock.now();
                 let limits = self.state.config.limits;
                 let gid = group_id.clone();
@@ -434,7 +432,6 @@ impl Session {
                         }
                         let ctx = Context {
                             server_id: &server_id,
-                            admin_username: &admin_username,
                             keys: &keys,
                             now,
                             limits,
@@ -565,27 +562,27 @@ pub(crate) fn remove_prompt(group_id: &[u8], device: pb::DeviceRef) -> pb::Serve
 }
 
 /// Whether `helper` (of `helper_user`) may re-add a device of `user`: one of
-/// the user's own other devices, or an admin device (group-membership:
-/// Automatic re-add).
+/// the user's own other devices, or a device of a user in the group's admin set
+/// `admins` (group-membership: Automatic re-add; admin-roles).
 pub(crate) fn can_readd(
     helper: &DeviceId,
     helper_user: &str,
     device: &DeviceId,
     user: &str,
-    admin: &str,
+    admins: &[String],
     is_dm: bool,
 ) -> bool {
     // In a DM either member may re-add the other's stuck device (DM commit
     // authority: a member Adds either user's devices and commits a server Remove;
     // change `dm-welcome-recovery`). In the lobby and named groups it is the user's
     // own device or an admin.
-    helper != device && (is_dm || helper_user == user || helper_user == admin)
+    helper != device
+        && (is_dm || helper_user == user || admins.iter().any(|admin| admin == helper_user))
 }
 
 fn connect_info(
     conn: &rusqlite::Connection,
     caller: &Caller,
-    admin: &str,
     server_id: &str,
     protocol_version: u32,
     now: std::time::SystemTime,
@@ -626,25 +623,31 @@ fn connect_info(
             .iter()
             .any(|(id, _)| *id == device_id)
         {
-            // group-membership: Automatic add of new users. An admin member
-            // device hears about every device still waiting for its first
-            // add.
-            if caller.username == admin {
+            // group-membership: Automatic add of new users. A lobby admin's
+            // member device hears about every device still waiting for its
+            // first add.
+            let lobby_admins = group::admin_usernames(conn, &group_id, server_id)?;
+            if lobby_admins.contains(&caller.username) {
                 for (waiting, user) in joins::waiting(conn)? {
                     frames.push(joins::notice(&group_id, &waiting, &user, server_id));
                 }
-                // channels: Everyone is in the channels group.
-                frames.extend(crate::channels::notices_for(
-                    conn, &device_id, admin, server_id,
-                )?);
             }
+            // channels: Everyone is in the channels group; its admins add.
+            frames.extend(crate::channels::notices_for(conn, &device_id, server_id)?);
             // group-membership: Admin is told when a member goes inactive. The
             // admin learns of every member of this group still undeliverable and
             // may re-add one it judges gone — durable, so an admin that was
             // offline at the sweep still hears. A member that came back on its
             // own was already cleared and is not offered.
             for (down, user) in inactivity::undeliverable(conn, &group_id)? {
-                if can_readd(&device_id, &caller.username, &down, &user, admin, false) {
+                if can_readd(
+                    &device_id,
+                    &caller.username,
+                    &down,
+                    &user,
+                    &lobby_admins,
+                    false,
+                ) {
                     frames.push(rejoin_notice(
                         &group_id,
                         device_ref(&down, &user, server_id),
@@ -664,8 +667,16 @@ fn connect_info(
                     continue;
                 }
                 let is_dm = row.kind.is_dm();
+                let admins = group::admin_usernames(conn, &row.group_id, server_id)?;
                 for (waiting, user) in inactivity::awaiting_readd(conn, &row.group_id)? {
-                    if can_readd(&device_id, &caller.username, &waiting, &user, admin, is_dm) {
+                    if can_readd(
+                        &device_id,
+                        &caller.username,
+                        &waiting,
+                        &user,
+                        &admins,
+                        is_dm,
+                    ) {
                         frames.push(rejoin_notice(
                             &row.group_id,
                             device_ref(&waiting, &user, server_id),

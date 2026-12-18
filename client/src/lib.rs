@@ -53,7 +53,9 @@ mod pb;
 pub mod store;
 pub mod verified_identity;
 
-pub use client::{Client, ClientConfig, ClientError, DATABASE_FILE, PaperInvite, ServerAdvisory};
+pub use client::{
+    Client, ClientConfig, ClientError, DATABASE_FILE, PaperInvite, ServerAdmins, ServerAdvisory,
+};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use events::{
     AudioBody, Channel, Chat, ChatId, ChatKind, ConnectionState, DeviceId, Event, EventStream,

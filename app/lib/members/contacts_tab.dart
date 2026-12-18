@@ -14,6 +14,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../admin/create_named_group_screen.dart';
+import '../admin/server_admins_screen.dart';
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/tokens.dart';
 import '../app/arcade/motion.dart';
@@ -62,6 +63,7 @@ class _ContactsTabState extends State<ContactsTab> {
   UserRef? _admin;
   String? _error;
   bool _groups = false;
+  bool _serverAdmin = false;
   StreamSubscription<CoreEvent>? _subscription;
 
   @override
@@ -120,11 +122,13 @@ class _ContactsTabState extends State<ContactsTab> {
       await _names.load(members.map((m) => m.user));
       final adminUser = await widget.core.adminUser();
       final groups = await widget.core.namedGroupsAvailable();
+      final serverAdmin = await widget.core.isServerAdmin();
       if (mounted) {
         setState(() {
           _members = members;
           _admin = adminUser;
           _groups = groups;
+          _serverAdmin = serverAdmin;
           _error = null;
         });
       }
@@ -198,8 +202,9 @@ class _ContactsTabState extends State<ContactsTab> {
     );
   }
 
-  /// The admin's actions at the top of the tab: a square of four square tiles,
-  /// two by two (an empty slot when the server offers no named groups).
+  /// The admin's actions at the top of the tab: square tiles two by two (an
+  /// empty slot when the server offers no named groups); the owner's Server
+  /// admins tile starts a third row.
   Widget _adminSquare() {
     final tiles = <Widget>[
       _action(
@@ -222,6 +227,18 @@ class _ContactsTabState extends State<ContactsTab> {
         'Remove a user',
         () => Navigator.of(context).pushNamed(Routes.removeUser),
       ),
+      // admin-roles: Server-admins. Only the owner promotes and demotes.
+      if (widget.admin)
+        _action(
+          'contacts-server-admins',
+          Icons.admin_panel_settings_outlined,
+          'Server admins',
+          () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ServerAdminsScreen(core: widget.core),
+            ),
+          ),
+        ),
     ];
     Widget slot(int i) =>
         Expanded(child: i < tiles.length ? tiles[i] : const SizedBox.shrink());
@@ -235,7 +252,12 @@ class _ContactsTabState extends State<ContactsTab> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            children: [pair(0), const SizedBox(height: 12), pair(2)],
+            children: [
+              for (var i = 0; i < tiles.length; i += 2) ...[
+                if (i > 0) const SizedBox(height: 12),
+                pair(i),
+              ],
+            ],
           ),
         ),
       ),
@@ -334,7 +356,10 @@ class _ContactsTabState extends State<ContactsTab> {
           children: arcadeEntrances([
             // TODO(replace-user): the admin's "Replace user" entry goes here
             // once that change ships; it is not offered before then.
-            if (widget.admin) ...[_adminSquare(), const SketchDivider(seed: 5)],
+            if (widget.admin || _serverAdmin) ...[
+              _adminSquare(),
+              const SketchDivider(seed: 5),
+            ],
             for (final m in members) _member(m),
           ]),
         ),

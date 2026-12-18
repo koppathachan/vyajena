@@ -484,8 +484,9 @@ async fn create_group_flush_announces_waiting_but_not_already_added_members() {
         server
             .query(move |conn| {
                 conn.execute(
-                    "INSERT INTO mls_groups (group_id, kind, epoch, pi_sender_index, created_at)
-                     VALUES (?1, 'system', 0, 0, 0)",
+                    "INSERT INTO mls_groups (group_id, kind, epoch, pi_sender_index, created_at,
+                                             admin_set)
+                     VALUES (?1, 'system', 0, 0, 0, CAST('akhil@chat' AS BLOB))",
                     params![g],
                 )?;
                 conn.execute(
@@ -516,21 +517,19 @@ async fn create_group_flush_announces_waiting_but_not_already_added_members() {
     let g = group_id.clone();
     let notices: Vec<(Vec<u8>, Vec<u8>)> = server
         .query(move |conn| {
-            Ok(
-                server::membership::joins::waiting_notices(conn, &g, "akhil", "chat")
-                    .expect("waiting notices")
-                    .into_iter()
-                    .map(|(recipient, frame)| {
-                        let announced = match frame.frame {
-                            Some(server::pb::server_frame::Frame::JoinNotice(n)) => {
-                                n.device.expect("device").device_id
-                            }
-                            other => panic!("expected a JoinNotice, got {other:?}"),
-                        };
-                        (recipient.to_vec(), announced)
-                    })
-                    .collect::<Vec<_>>(),
-            )
+            Ok(server::membership::joins::waiting_notices(conn, &g, "chat")
+                .expect("waiting notices")
+                .into_iter()
+                .map(|(recipient, frame)| {
+                    let announced = match frame.frame {
+                        Some(server::pb::server_frame::Frame::JoinNotice(n)) => {
+                            n.device.expect("device").device_id
+                        }
+                        other => panic!("expected a JoinNotice, got {other:?}"),
+                    };
+                    (recipient.to_vec(), announced)
+                })
+                .collect::<Vec<_>>())
         })
         .await;
 

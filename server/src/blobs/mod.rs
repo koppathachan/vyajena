@@ -335,7 +335,8 @@ impl Blobs for BlobsService {
         let now_ms = unix_millis(self.state.clock.now());
         let group_id = request.group_id;
         let device = caller.device_id.to_vec();
-        let is_admin = caller.is_admin;
+        let username = caller.username.clone();
+        let server_id = self.state.config.server_id.clone();
         // Authorise with the same authority as the message delete
         // (message-deletion: Who may delete): an admin device of the group in
         // the lobby or a named group, or the device that uploaded the blob in a
@@ -368,6 +369,9 @@ impl Blobs for BlobsService {
                     return Ok(Ok(false));
                 };
                 let is_uploader = blob.uploader_device_id == device;
+                // admin-roles: an admin of this group, a user in its 0xF0A1 set.
+                let is_admin = authority == DeleteAuthority::Group
+                    && group::admin_usernames(conn, &group_id, &server_id)?.contains(&username);
                 if !may_delete(authority, is_admin, is_uploader) {
                     return Ok(Err(Status::permission_denied(
                         "this device may not delete that blob",

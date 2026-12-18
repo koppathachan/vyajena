@@ -1061,6 +1061,34 @@ pub struct PutAttestationRequest {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct PutAttestationResponse {}
+/// admin-roles: Server-admin status is server state. `NOT_FOUND` for an unknown
+/// user of this server.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PromoteServerAdminRequest {
+    #[prost(message, optional, tag = "1")]
+    pub user_id: ::core::option::Option<UserId>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PromoteServerAdminResponse {}
+/// admin-roles: Model A, the owner-admin is the root of promotion.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DemoteServerAdminRequest {
+    #[prost(message, optional, tag = "1")]
+    pub user_id: ::core::option::Option<UserId>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DemoteServerAdminResponse {}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ListAdminsRequest {}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ListAdminsResponse {
+    /// The owner-admin (`admin_username` in the server's config).
+    #[prost(message, optional, tag = "1")]
+    pub owner: ::core::option::Option<UserId>,
+    /// The promoted server-admins, sorted by username; the owner is not listed.
+    #[prost(message, repeated, tag = "2")]
+    pub server_admins: ::prost::alloc::vec::Vec<UserId>,
+}
 /// Generated client implementations.
 pub mod admin_client {
     #![allow(
@@ -1370,6 +1398,83 @@ pub mod admin_client {
             let mut req = request.into_request();
             req.extensions_mut()
                 .insert(GrpcMethod::new("vyajena.v1.Admin", "PutAttestation"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// admin-roles: Server-admin status is server state. Owner-admin only; makes
+        /// no group commit. Promoting a server-admin again is a no-op.
+        pub async fn promote_server_admin(
+            &mut self,
+            request: impl tonic::IntoRequest<super::PromoteServerAdminRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::PromoteServerAdminResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Admin/PromoteServerAdmin",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Admin", "PromoteServerAdmin"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// admin-roles: Model A. Owner-admin only; the owner-admin seat itself is
+        /// refused with `FAILED_PRECONDITION`. Demoting a non-admin is a no-op.
+        pub async fn demote_server_admin(
+            &mut self,
+            request: impl tonic::IntoRequest<super::DemoteServerAdminRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::DemoteServerAdminResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Admin/DemoteServerAdmin",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Admin", "DemoteServerAdmin"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// admin-roles: the owner-admin and the server-admin set. Any server-admin.
+        pub async fn list_admins(
+            &mut self,
+            request: impl tonic::IntoRequest<super::ListAdminsRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::ListAdminsResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Admin/ListAdmins",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Admin", "ListAdmins"));
             self.inner.unary(req, path, codec).await
         }
     }
@@ -2718,6 +2823,16 @@ pub struct GetSelfResponse {
     /// before any group exists (device-identity: Admin awareness).
     #[prost(bool, tag = "3")]
     pub is_admin: bool,
+    /// admin-roles: True when the caller's user is a server-admin: the owner-admin
+    /// or a user the owner promoted (change `co-admins`). Group-admin authority is
+    /// not here: it is the group's own `0xF0A1` set.
+    #[prost(bool, tag = "4")]
+    pub is_server_admin: bool,
+    /// admin-roles: The owner-admin's user id, so a member's app knows whose key
+    /// signs attestations and where reports go once the lobby has more than one
+    /// admin (change `co-admins`).
+    #[prost(message, optional, tag = "5")]
+    pub owner: ::core::option::Option<UserId>,
 }
 /// device-identity: Device revocation. Any authenticated device of a user may
 /// revoke another device of the same user. A revoked device fails authentication

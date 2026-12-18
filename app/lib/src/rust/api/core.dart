@@ -229,6 +229,9 @@ abstract class Core implements RustOpaqueInterface {
   /// stickers). Messages already sent are untouched.
   Future<void> deleteSavedSticker({required PlatformInt64 id});
 
+  /// The owner takes `user`'s server-admin role.
+  Future<void> demoteServerAdmin({required UserRef user});
+
   /// This device's id (hex), once registered or linked.
   Future<String?> deviceId();
 
@@ -281,6 +284,10 @@ abstract class Core implements RustOpaqueInterface {
   /// Every game id in `chat_id`, oldest first.
   Future<List<Uint8List>> gamesInChat({required PlatformInt64 chatId});
 
+  /// admin-roles: the admins of the lobby (`chat_id` 0) or named group
+  /// `chat_id`, sorted; empty for a DM.
+  Future<List<UserRef>> groupAdmins({required PlatformInt64 chatId});
+
   /// The member devices of the named group `chat_id`.
   Future<List<MemberDevice>> groupMembers({required PlatformInt64 chatId});
 
@@ -323,6 +330,12 @@ abstract class Core implements RustOpaqueInterface {
   /// from a chat named group.
   Future<bool> isGameChat({required PlatformInt64 chatId});
 
+  /// Whether this user is an admin of the lobby or named group `chat_id`.
+  Future<bool> isGroupAdmin({required PlatformInt64 chatId});
+
+  /// Whether this user is a server-admin (the owner always is).
+  Future<bool> isServerAdmin();
+
   /// Joins the channel `chat_id`: it shows in the chat list and notifies.
   Future<void> joinChannel({required PlatformInt64 chatId});
 
@@ -343,6 +356,9 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Admin: the unused invites (without text).
   Future<List<InviteInfo>> listInvites();
+
+  /// The owner and the promoted server-admins.
+  Future<ServerAdminsInfo> listServerAdmins();
 
   /// client-runtime: Logout clears local state and returns to first-run.
   /// Best-effort self-revoke if connected, then wipes this device's keys and
@@ -440,6 +456,9 @@ abstract class Core implements RustOpaqueInterface {
 
   /// `user`'s profile.
   Future<ProfileInfo> profile({required UserRef user});
+
+  /// The owner makes `user` a server-admin; no group changes.
+  Future<void> promoteServerAdmin({required UserRef user});
 
   /// The network is back (a connectivity change): connect now instead of
   /// waiting out the backoff; does nothing while connected or after
@@ -721,6 +740,14 @@ abstract class Core implements RustOpaqueInterface {
   /// with [`CoreErrorKind::VideoUnsupported`]. Receiving, downloading and
   /// playing video are unaffected, as are text and image send.
   void setDesktop({required bool desktop});
+
+  /// A group admin sets the admin set of the lobby or named group `chat_id`
+  /// (promote and demote group-admins). `MemberAppTooOld` when a member's
+  /// app must update first.
+  Future<void> setGroupAdmins({
+    required PlatformInt64 chatId,
+    required List<UserRef> admins,
+  });
 
   /// Turns pet nudges on or off.
   Future<void> setPetNotifications({required bool on_});

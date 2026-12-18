@@ -26,6 +26,7 @@ fn caller(device: &TestDevice) -> Caller {
         username: device.username.clone(),
         user_id: format!("{}@chat", device.username),
         is_admin: device.username == "akhil",
+        is_server_admin: device.username == "akhil",
     }
 }
 

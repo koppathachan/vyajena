@@ -589,13 +589,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _onLogOut(UserRef user) async {
     final holdsIdentity = _holdsIdentity;
     if (holdsIdentity == null) return;
+    // admin-roles: A lobby co-admin unblocks owner logout (design D11).
+    var owner = false;
     if (holdsIdentity && widget.admin) {
-      await _showAdminIdentityBlock();
-      return;
+      if (!await _lobbyHasAnotherAdmin(user)) {
+        await _showAdminIdentityBlock();
+        return;
+      }
+      owner = true;
     }
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => _LogOutDialog(identityDevice: holdsIdentity),
+      builder: (context) =>
+          _LogOutDialog(identityDevice: holdsIdentity, owner: owner),
     );
     if (confirmed != true || !mounted) return;
     try {
@@ -608,6 +615,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
           context,
         ).showSnackBar(SnackBar(content: Text(errorText(error))));
       }
+    }
+  }
+
+  /// Whether the lobby's admin set names a user other than [user].
+  Future<bool> _lobbyHasAnotherAdmin(UserRef user) async {
+    try {
+      final admins = await widget.core.groupAdmins(0);
+      return admins.any(
+        (a) => a.username != user.username || a.serverId != user.serverId,
+      );
+    } on Object {
+      return false;
     }
   }
 
@@ -743,10 +762,14 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
 /// invite (`reinvite-user`). The admin's identity device never reaches this
 /// dialog — it is blocked and steered to operator recovery.
 class _LogOutDialog extends StatelessWidget {
-  const _LogOutDialog({required this.identityDevice});
+  const _LogOutDialog({required this.identityDevice, this.owner = false});
 
   /// Whether this device holds the user identity key (a member's first device).
   final bool identityDevice;
+
+  /// Whether this is the owner-admin's identity device, allowed out because
+  /// the lobby has another admin (admin-roles, design D11).
+  final bool owner;
 
   @override
   Widget build(BuildContext context) {
@@ -764,7 +787,17 @@ class _LogOutDialog extends StatelessWidget {
             'account is kept — you can link this device again later from '
             'another of your devices.',
           ),
-          if (identityDevice) ...[
+          if (owner) ...[
+            const SizedBox(height: 16),
+            Text(
+              "This is the owner's main device — the one that holds the "
+              "owner's identity key. Logging it out loses that key. The "
+              "lobby's other admins keep running it, but coming back as the "
+              'owner needs `server admin-reset` on the server host.',
+              key: const Key('log-out-owner-warning'),
+              style: TextStyle(color: error),
+            ),
+          ] else if (identityDevice) ...[
             const SizedBox(height: 16),
             Text(
               'This is your main device — the one that holds the key that '

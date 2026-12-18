@@ -130,7 +130,7 @@ impl Engine {
     /// after devices were added to the channels group or a channel changed);
     /// nothing for another group.
     pub(super) fn resend_channel_directory(&self, group_id: &[u8]) -> Result<(), EngineError> {
-        if !self.account.is_admin || !self.store().is_channels_group(group_id)? {
+        if !self.admin_in(group_id) || !self.store().is_channels_group(group_id)? {
             return Ok(());
         }
         let Some(row) = self.store().dm_by_group(group_id)? else {
@@ -490,12 +490,13 @@ impl Engine {
                     });
                 }
             }
-            Decoded::GroupSettings { name: Some(name) } if self.account.is_admin => {
+            Decoded::GroupSettings { name: Some(name) } => {
                 // multi-group: a named group's name applies here too; the
                 // lobby's name is fixed.
                 if stored.chat != crate::store::MAIN_CHAT
                     && let Some(group_id) =
                         self.store().dm_by_chat(stored.chat)?.map(|g| g.group_id)
+                    && self.admin_in(&group_id)
                     && self.store().set_named_name(&group_id, &name)?
                 {
                     self.emit(Event::ChatsChanged);

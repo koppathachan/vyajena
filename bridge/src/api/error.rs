@@ -64,6 +64,11 @@ pub enum CoreErrorKind {
     PetAlive,
     /// The server rejected the commit.
     Rejected,
+    /// admin-roles: a member's app must update before the group can have
+    /// another admin.
+    MemberAppTooOld,
+    /// admin-roles: a group keeps at least one admin.
+    LastAdmin,
     /// Not possible yet; the core retries.
     NotYet,
     /// No chat with that id (change `dms`).

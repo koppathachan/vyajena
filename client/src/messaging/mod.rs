@@ -1094,12 +1094,13 @@ pub(crate) enum Received {
 /// Decrypts an `APPLICATION` envelope, checks that its MLS sender is the
 /// device the server names, stores it and applies a profile or group settings,
 /// inside the caller's store transaction (client-runtime: Local message
-/// store). `admin` is the admin's user id from the group context.
+/// store). `admins` is the group's admin set from the group context (`None`
+/// in a DM).
 pub(crate) fn receive_application(
     store: &Store,
     group: &mut MlsGroup,
     envelope: &pb::Envelope,
-    admin: Option<&str>,
+    admins: Option<&[String]>,
     own_user: &UserId,
     now: SystemTime,
     wipe_media: &mut Option<Vec<u8>>,
@@ -1222,8 +1223,8 @@ pub(crate) fn receive_application(
             // group (the group context names an admin), or the target's original
             // sender in a DM. An unauthorised one is kept for dedup but hidden
             // and never applied.
-            let authorised = match admin {
-                Some(admin) => sender_text == admin,
+            let authorised = match admins {
+                Some(admins) => admins.contains(&sender_text),
                 None => sender_user == del.target_user && sender_device == del.target_device,
             };
             if !authorised {
@@ -1232,7 +1233,7 @@ pub(crate) fn receive_application(
                 return Ok(Received::Nothing);
             }
             // "by the admin" only when an admin deleted another user's message.
-            let by_admin = admin.is_some()
+            let by_admin = admins.is_some()
                 && (sender_user != del.target_user || sender_device != del.target_device);
             // client-runtime: Deleted media is wiped from the cache. Capture the
             // target's blob before its content is replaced, so the engine can
@@ -1323,7 +1324,7 @@ pub(crate) fn receive_application(
         Decoded::ChannelDirectory(entries) => {
             // channels: The channel directory. Only an admin device's
             // directory, and only in the channels group, is applied.
-            if admin != Some(sender_text.as_str())
+            if !admins.is_some_and(|admins| admins.contains(&sender_text))
                 || !store.is_channels_group(&envelope.group_id)?
             {
                 tracing::info!(server_seq = seq, "ignored a channel directory");
@@ -1337,7 +1338,7 @@ pub(crate) fn receive_application(
         Decoded::GroupSettings { name } => {
             // message-content: Group settings travel encrypted. Only admin
             // devices change them.
-            if admin != Some(sender_text.as_str()) {
+            if !admins.is_some_and(|admins| admins.contains(&sender_text)) {
                 tracing::info!(
                     server_seq = seq,
                     "ignored group settings from a non-admin device"

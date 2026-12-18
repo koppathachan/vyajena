@@ -31,18 +31,40 @@ pub struct AdminService {
     state: State,
 }
 
-/// The authenticated caller, if it is an admin device.
-fn admin<T>(request: &Request<T>) -> Result<Caller, Status> {
+/// The authenticated caller, if it is a device of the owner-admin (admin-roles:
+/// Model A, the owner-admin is the root of promotion).
+fn owner<T>(request: &Request<T>) -> Result<Caller, Status> {
     let caller = caller(request)?;
     if !caller.is_admin {
         return Err(Status::permission_denied(
-            "only the admin's devices may do this",
+            "only the owner-admin's devices may do this",
+        ));
+    }
+    Ok(caller.clone())
+}
+
+/// The authenticated caller, if it is a device of a server-admin (admin-roles:
+/// Two admin tiers by scope).
+fn server_admin<T>(request: &Request<T>) -> Result<Caller, Status> {
+    let caller = caller(request)?;
+    if !caller.is_server_admin {
+        return Err(Status::permission_denied(
+            "only a server-admin's devices may do this",
         ));
     }
     Ok(caller.clone())
 }
 
 impl AdminService {
+    /// The username of `user_id`, a user of this server.
+    fn local_username(&self, user_id: Option<pb::UserId>) -> Result<String, Status> {
+        let user_id = user_id.ok_or_else(|| Status::invalid_argument("user_id is required"))?;
+        if user_id.server_id != self.state.config.server_id {
+            return Err(Status::not_found("unknown user"));
+        }
+        Ok(user_id.username)
+    }
+
     fn to_pb(&self, invite: &invites::Invite) -> pb::Invite {
         pb::Invite {
             code: invite.code.clone(),
@@ -62,7 +84,7 @@ impl Admin for AdminService {
         &self,
         request: Request<pb::CreateInviteRequest>,
     ) -> Result<Response<pb::CreateInviteResponse>, Status> {
-        admin(&request)?;
+        server_admin(&request)?;
         let request = request.into_inner();
         let username = request.username;
         // invite-verified-identity: Challenge invite binds a shared-secret
@@ -151,7 +173,7 @@ impl Admin for AdminService {
         &self,
         request: Request<pb::ListInvitesRequest>,
     ) -> Result<Response<pb::ListInvitesResponse>, Status> {
-        admin(&request)?;
+        server_admin(&request)?;
         let now = self.state.clock.now();
         let list = self
             .state
@@ -167,7 +189,7 @@ impl Admin for AdminService {
         &self,
         request: Request<pb::RevokeInviteRequest>,
     ) -> Result<Response<pb::RevokeInviteResponse>, Status> {
-        admin(&request)?;
+        server_admin(&request)?;
         let code = request.into_inner().code;
         let now = self.state.clock.now();
         let outcome = self
@@ -196,10 +218,9 @@ impl Admin for AdminService {
         &self,
         request: Request<pb::CreateGroupRequest>,
     ) -> Result<Response<pb::CreateGroupResponse>, Status> {
-        let caller = admin(&request)?;
+        let caller = owner(&request)?;
         let request = request.into_inner();
         let admin_user_id = self.state.config.admin_user_id();
-        let admin_username = self.state.config.admin_username.clone();
         let server_id = self.state.config.server_id.clone();
         let server = membership::external_sender(&self.state.config.server_id, &self.state.keys);
         let now = self.state.clock.now();
@@ -217,12 +238,8 @@ impl Admin for AdminService {
                         // nothing else re-sends it. Idempotent (joins::waiting
                         // skips devices already in the lobby), so this is a no-op
                         // on an ordinary first-ever CreateGroup.
-                        let notices = membership::joins::waiting_notices(
-                            &tx,
-                            state.group_id(),
-                            &admin_username,
-                            &server_id,
-                        )?;
+                        let notices =
+                            membership::joins::waiting_notices(&tx, state.group_id(), &server_id)?;
                         tx.commit()?;
                         Ok(Ok(notices))
                     }
@@ -242,9 +259,11 @@ impl Admin for AdminService {
         &self,
         request: Request<pb::CreateNamedGroupRequest>,
     ) -> Result<Response<pb::CreateNamedGroupResponse>, Status> {
-        let caller = admin(&request)?;
+        let caller = server_admin(&request)?;
         let request = request.into_inner();
-        let admin_user_id = self.state.config.admin_user_id();
+        // multi-group: Named group creation. The creator is the group's first
+        // and only admin (admin-roles: Group admin set in the group context).
+        let admin_user_id = caller.user_id.clone();
         let server = membership::external_sender(&self.state.config.server_id, &self.state.keys);
         let now = self.state.clock.now();
         self.state
@@ -270,10 +289,9 @@ impl Admin for AdminService {
         &self,
         request: Request<pb::CreateChannelsGroupRequest>,
     ) -> Result<Response<pb::CreateChannelsGroupResponse>, Status> {
-        let caller = admin(&request)?;
+        let caller = owner(&request)?;
         let request = request.into_inner();
         let admin_user_id = self.state.config.admin_user_id();
-        let admin_username = self.state.config.admin_username.clone();
         let server_id = self.state.config.server_id.clone();
         let server = membership::external_sender(&self.state.config.server_id, &self.state.keys);
         let now = self.state.clock.now();
@@ -293,7 +311,7 @@ impl Admin for AdminService {
                     Ok(_) => {
                         // channels: Everyone is in the channels group. The lobby's
                         // members are announced to the admin right away.
-                        let notices = crate::channels::notices(&tx, &admin_username, &server_id)?;
+                        let notices = crate::channels::notices(&tx, &server_id)?;
                         tx.commit()?;
                         Ok(Ok(notices))
                     }
@@ -313,7 +331,7 @@ impl Admin for AdminService {
         &self,
         request: Request<pb::CloseGroupRequest>,
     ) -> Result<Response<pb::CloseGroupResponse>, Status> {
-        admin(&request)?;
+        let caller = caller(&request)?.clone();
         let group_id = request.into_inner().group_id;
         let now = self.state.clock.now();
         let notices = self
@@ -321,6 +339,16 @@ impl Admin for AdminService {
             .store
             .call(move |conn| {
                 let tx = conn.transaction()?;
+                // multi-group: Closing a named group. Only a group-admin of
+                // that group, a user in its 0xF0A1 set, may close it.
+                if let Some(state) = GroupState::load(&tx, &group_id)?
+                    && state.kind().is_named()
+                    && !state.is_group_admin(&caller.user_id)
+                {
+                    return Ok(Err(Status::permission_denied(
+                        "only an admin of this group may close it",
+                    )));
+                }
                 let owed = match membership::named::close_named_group(&tx, &group_id, now)? {
                     Ok(owed) => owed,
                     Err(status) => return Ok(Err(status)),
@@ -344,7 +372,7 @@ impl Admin for AdminService {
         &self,
         request: Request<pb::RemoveUserRequest>,
     ) -> Result<Response<pb::RemoveUserResponse>, Status> {
-        admin(&request)?;
+        server_admin(&request)?;
         let user_id = request
             .into_inner()
             .user_id
@@ -372,6 +400,7 @@ impl Admin for AdminService {
                     "UPDATE users SET removed_at = coalesce(removed_at, ?2) WHERE username = ?1",
                     rusqlite::params![user_id.username, unix_millis(now)],
                 )?;
+                crate::store::server_admins::demote(&tx, &user_id.username)?;
                 let invites = invites::revoke_unused_for(&tx, &user_id.username, now)?;
                 // direct-messages: DM closed on user removal.
                 let owed = crate::dms::close_dms_of(&tx, &user_id.username, now)?;
@@ -408,7 +437,7 @@ impl Admin for AdminService {
         &self,
         request: Request<pb::PutAttestationRequest>,
     ) -> Result<Response<pb::PutAttestationResponse>, Status> {
-        admin(&request)?;
+        owner(&request)?;
         let attestation = request
             .into_inner()
             .attestation
@@ -444,5 +473,85 @@ impl Admin for AdminService {
             .await??;
         tracing::info!(subject = %subject, kind, "stored an attestation");
         Ok(Response::new(pb::PutAttestationResponse {}))
+    }
+
+    // admin-roles: Server-admin status is server state, never a group roster.
+    // Owner-only (Model A); a server-state write with no group commit.
+    async fn promote_server_admin(
+        &self,
+        request: Request<pb::PromoteServerAdminRequest>,
+    ) -> Result<Response<pb::PromoteServerAdminResponse>, Status> {
+        owner(&request)?;
+        let username = self.local_username(request.into_inner().user_id)?;
+        if username == self.state.config.admin_username {
+            return Ok(Response::new(pb::PromoteServerAdminResponse {}));
+        }
+        let now = self.state.clock.now();
+        let promoted = username.clone();
+        self.state
+            .store
+            .call(move |conn| {
+                let tx = conn.transaction()?;
+                match records::user(&tx, &promoted)? {
+                    Some(user) if !user.removed => {}
+                    _ => return Ok(Err(Status::not_found("unknown user"))),
+                }
+                crate::store::server_admins::promote(&tx, &promoted, now)?;
+                tx.commit()?;
+                Ok(Ok(()))
+            })
+            .await??;
+        tracing::info!(username = %username, "promoted a server-admin");
+        Ok(Response::new(pb::PromoteServerAdminResponse {}))
+    }
+
+    // admin-roles: Model A. The owner-admin seat is permanent.
+    async fn demote_server_admin(
+        &self,
+        request: Request<pb::DemoteServerAdminRequest>,
+    ) -> Result<Response<pb::DemoteServerAdminResponse>, Status> {
+        caller(&request)?;
+        let username = self.local_username(request.get_ref().user_id.clone())?;
+        // admin-roles: Model A. The owner-admin seat is permanent, whoever asks.
+        if username == self.state.config.admin_username {
+            return Err(Status::failed_precondition(
+                "the owner-admin cannot be demoted",
+            ));
+        }
+        owner(&request)?;
+        let demoted = username.clone();
+        self.state
+            .store
+            .call(move |conn| {
+                let tx = conn.transaction()?;
+                crate::store::server_admins::demote(&tx, &demoted)?;
+                tx.commit()?;
+                Ok(())
+            })
+            .await?;
+        tracing::info!(username = %username, "demoted a server-admin");
+        Ok(Response::new(pb::DemoteServerAdminResponse {}))
+    }
+
+    // admin-roles: the owner-admin and the server-admin set.
+    async fn list_admins(
+        &self,
+        request: Request<pb::ListAdminsRequest>,
+    ) -> Result<Response<pb::ListAdminsResponse>, Status> {
+        server_admin(&request)?;
+        let usernames = self
+            .state
+            .store
+            .call(|conn| crate::store::server_admins::list(conn))
+            .await?;
+        let server_id = &self.state.config.server_id;
+        let user = |username: String| pb::UserId {
+            username,
+            server_id: server_id.clone(),
+        };
+        Ok(Response::new(pb::ListAdminsResponse {
+            owner: Some(user(self.state.config.admin_username.clone())),
+            server_admins: usernames.into_iter().map(user).collect(),
+        }))
     }
 }

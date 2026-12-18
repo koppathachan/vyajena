@@ -127,7 +127,10 @@ including the owner-admin, SHALL demote it. Recovery of a lost owner-admin devic
 `admin-recovery` / `replace-user`, not a demotion. The lobby (`Admin.CreateGroup`) and
 the channels group (`Admin.CreateChannelsGroup`) SHALL be created only by the
 owner-admin. Each instance has its own owner-admin and server-admin set; nothing is
-shared across instances. The server enforces this.
+shared across instances. `Devices.GetSelf` SHALL name the owner-admin to every
+member, so a member's app verifies attestations against the owner's key and sends
+reports to the owner even when the lobby has several admins. The server enforces
+this.
 
 #### Scenario: Co-admin cannot promote
 - **WHEN** Carol, a server-admin who is not the owner-admin, calls
@@ -138,6 +141,11 @@ shared across instances. The server enforces this.
 - **WHEN** any device, the owner-admin's included, calls `Admin.DemoteServerAdmin` for
   the owner-admin
 - **THEN** the server rejects it with `FAILED_PRECONDITION` and the owner-admin stays
+
+#### Scenario: Members learn the owner
+- **WHEN** Alice, a member, calls `Devices.GetSelf` while the lobby's `0xF0A1` names
+  the owner-admin and Carol
+- **THEN** the response names the owner-admin, and Alice's app sends reports to them
 
 #### Scenario: Co-admin cannot create the lobby
 - **WHEN** Carol, a server-admin, calls `Admin.CreateGroup` after an `admin-reset`

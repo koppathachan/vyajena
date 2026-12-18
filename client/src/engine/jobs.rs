@@ -118,6 +118,13 @@ pub(crate) enum Job {
         reply: Option<Reply>,
         after: Option<Box<Job>>,
     },
+    /// admin-roles: Group admins change their group's admin set. A group
+    /// admin commits `admins` as the group's `0xF0A1` set.
+    SetGroupAdmins {
+        group_id: Vec<u8>,
+        admins: Vec<UserId>,
+        reply: Option<Reply>,
+    },
     /// multi-group: Closing a named group. Admin: `Admin.CloseGroup`.
     CloseGroup {
         group_id: Vec<u8>,
@@ -196,6 +203,11 @@ impl From<JobSpec> for Job {
                 user,
                 reply: None,
             },
+            JobSpec::SetGroupAdmins { group_id, admins } => Job::SetGroupAdmins {
+                group_id,
+                admins,
+                reply: None,
+            },
             JobSpec::RemoveFromGroup {
                 group_id,
                 user,
@@ -252,6 +264,7 @@ impl Job {
             Job::AddToDm { group_id, .. }
             | Job::AddToGroup { group_id, .. }
             | Job::RemoveFromGroup { group_id, .. }
+            | Job::SetGroupAdmins { group_id, .. }
             | Job::CommitServerRemoves { group_id }
             | Job::Rotate { group_id } => Some(group_id),
             _ => None,
@@ -333,6 +346,12 @@ impl Job {
                 user: user.clone(),
                 after: after.as_deref().and_then(Job::commit_spec).map(Box::new),
             },
+            Job::SetGroupAdmins {
+                group_id, admins, ..
+            } => JobSpec::SetGroupAdmins {
+                group_id: group_id.clone(),
+                admins: admins.clone(),
+            },
             // Jobs handled directly in `run_job`: they never stage a commit, so
             // they never reach `send_commit` or the `outgoing_commit` row.
             Job::CreateGroup { .. }
@@ -379,6 +398,7 @@ impl Job {
             Job::CreateNamedGroup { .. } => "ng_create",
             Job::AddToGroup { .. } => "ng_add",
             Job::RemoveFromGroup { .. } => "ng_remove",
+            Job::SetGroupAdmins { .. } => "set_admins",
             Job::CloseGroup { .. } => "ng_close",
             Job::RemoveClosedDm { .. } => "dm_remove",
             Job::SetMutePref { .. } => "mute",
@@ -399,6 +419,7 @@ impl Job {
             | Job::CreateNamedGroup { reply, .. }
             | Job::AddToGroup { reply, .. }
             | Job::RemoveFromGroup { reply, .. }
+            | Job::SetGroupAdmins { reply, .. }
             | Job::CloseGroup { reply, .. }
             | Job::RemoveClosedDm { reply, .. }
             | Job::SetMutePref { reply, .. }
@@ -922,6 +943,9 @@ impl Engine {
             Job::RemoveFromGroup { group_id, user, .. } => {
                 self.prepare_remove_from_group(group_id, user)
             }
+            Job::SetGroupAdmins {
+                group_id, admins, ..
+            } => self.prepare_set_group_admins(group_id, admins),
             Job::CreateGroup { .. }
             | Job::CreateNamedGroup { .. }
             | Job::CloseGroup { .. }
@@ -938,7 +962,7 @@ impl Engine {
     }
 
     async fn prepare_add_user(&mut self, user: &UserId) -> Result<Prepared, ClientError> {
-        self.require_admin()?;
+        self.require_lobby_admin()?;
         self.usable_group()?;
         let Some(response) = self.fetch(user, &[]).await? else {
             return Err(ClientError::UnknownUser(user.clone()));
@@ -969,7 +993,7 @@ impl Engine {
     }
 
     fn prepare_remove_user(&mut self, user: &UserId) -> Result<Prepared, ClientError> {
-        self.require_admin()?;
+        self.require_lobby_admin()?;
         self.usable_group()?;
         let group = self.main_group().ok_or(ClientError::NoGroup)?;
         let pending = pending_removals(group);
@@ -1043,7 +1067,7 @@ impl Engine {
         let staged = self.stage(CommitPlan {
             adds: vec![key_package],
             removes,
-            force_path: false,
+            ..Default::default()
         })?;
         Ok(Prepared::Commit(staged, vec![recipient]))
     }
@@ -1053,7 +1077,7 @@ impl Engine {
         user: &UserId,
         device: &DeviceId,
     ) -> Result<Prepared, ClientError> {
-        self.require_admin()?;
+        self.require_lobby_admin()?;
         self.usable_group()?;
         let group = self.main_group().ok_or(ClientError::NoGroup)?;
         if leaf_of(group, device).is_some() {
@@ -1226,10 +1250,10 @@ impl Engine {
         group_id: &[u8],
         user: &UserId,
     ) -> Result<Prepared, ClientError> {
-        self.require_admin()?;
         if self.side_group(group_id).is_none() {
             return Err(ClientError::NoSuchChat);
         }
+        self.require_admin_in(group_id)?;
         let Some(response) = self.fetch_in(user, &[], group_id).await? else {
             return Err(ClientError::UnknownUser(user.clone()));
         };
@@ -1266,7 +1290,10 @@ impl Engine {
         group_id: &[u8],
         user: &UserId,
     ) -> Result<Prepared, ClientError> {
-        self.require_admin()?;
+        if self.side_group(group_id).is_none() {
+            return Ok(Prepared::Nothing);
+        }
+        self.require_admin_in(group_id)?;
         let Some(group) = self.side_group(group_id) else {
             return Ok(Prepared::Nothing);
         };
@@ -1283,6 +1310,43 @@ impl Engine {
             group_id,
             CommitPlan {
                 removes,
+                ..Default::default()
+            },
+        )?;
+        Ok(Prepared::Commit(staged, Vec::new()))
+    }
+
+    /// admin-roles: Group admins change their group's admin set. One
+    /// GroupContextExtensions commit replacing `0xF0A1` with `admins`; the
+    /// server refuses it while a member's app is older than version 6 and
+    /// the set has more than one admin.
+    fn prepare_set_group_admins(
+        &mut self,
+        group_id: &[u8],
+        admins: &[UserId],
+    ) -> Result<Prepared, ClientError> {
+        let Some(group) = self.groups.get(group_id) else {
+            return Err(ClientError::NoSuchChat);
+        };
+        if mls_group::kind_of(group.extensions()) == protocol::group_membership::GroupKind::Dm {
+            return Err(ClientError::NoSuchChat);
+        }
+        self.require_admin_in(group_id)?;
+        let mut admins: Vec<String> = admins.iter().map(ToString::to_string).collect();
+        admins.sort();
+        admins.dedup();
+        if admins.is_empty() {
+            return Err(ClientError::LastAdmin);
+        }
+        let group = self.groups.get(group_id).ok_or(ClientError::NoSuchChat)?;
+        if mls_group::admin_set(group.extensions()).as_deref() == Some(admins.as_slice()) {
+            return Ok(Prepared::Nothing);
+        }
+        let context = mls_group::with_admin_set(group.extensions(), &admins)?;
+        let staged = self.stage_in(
+            group_id,
+            CommitPlan {
+                context: Some(context),
                 ..Default::default()
             },
         )?;
@@ -1314,7 +1378,11 @@ impl Engine {
             return Ok(());
         };
         let game = *game;
-        self.require_admin()?;
+        if self.require_server_admin().is_err() {
+            // admin-roles: a promotion since the last connect counts at once.
+            self.refresh_roles().await;
+            self.require_server_admin()?;
+        }
         if !self
             .shared
             .server_knows_named_groups
@@ -1413,7 +1481,10 @@ impl Engine {
     /// `GroupClosed` notice then marks the chat closed everywhere, this device
     /// included.
     async fn close_named_group(&mut self, group_id: &[u8]) -> Result<(), ClientError> {
-        self.require_admin()?;
+        // A closed group is no longer held here: the server answers a repeat.
+        if self.groups.contains_key(group_id) {
+            self.require_admin_in(group_id)?;
+        }
         let session = self.session().map_err(ClientError::from)?;
         session
             .conn()
@@ -1520,7 +1591,7 @@ impl Engine {
         channel_id: [u8; 16],
         name: &str,
     ) -> Result<(), ClientError> {
-        self.require_admin()?;
+        self.require_channels_admin()?;
         if !protocol::channels::valid_channel_name(name) {
             return Err(ClientError::InvalidChannelName);
         }
@@ -1560,7 +1631,7 @@ impl Engine {
     /// channels: Admin archives a channel. Read-only for everyone, history
     /// kept; the directory carries it.
     fn archive_channel(&mut self, channel_id: [u8; 16]) -> Result<(), ClientError> {
-        self.require_admin()?;
+        self.require_channels_admin()?;
         let Some(channel) = self.store().channel(&channel_id)? else {
             return Err(ClientError::NoSuchChat);
         };
@@ -1759,6 +1830,43 @@ impl Engine {
 
     fn require_admin(&self) -> Result<(), ClientError> {
         if self.account.is_admin {
+            Ok(())
+        } else {
+            Err(ClientError::NotAdmin)
+        }
+    }
+
+    /// admin-roles: Group admins manage their own group. This user is in the
+    /// admin set of `group_id`.
+    fn require_admin_in(&self, group_id: &[u8]) -> Result<(), ClientError> {
+        if self.admin_in(group_id) {
+            Ok(())
+        } else {
+            Err(ClientError::NotAdmin)
+        }
+    }
+
+    /// channels: an admin of the channels group, or the owner before it exists
+    /// (the owner creates it).
+    fn require_channels_admin(&self) -> Result<(), ClientError> {
+        match self.store().channels_group()? {
+            Some(group) => self.require_admin_in(&group.group_id),
+            None => self.require_admin(),
+        }
+    }
+
+    /// This user is a lobby admin.
+    fn require_lobby_admin(&self) -> Result<(), ClientError> {
+        if self.lobby_admin() {
+            Ok(())
+        } else {
+            Err(ClientError::NotAdmin)
+        }
+    }
+
+    /// admin-roles: Server-admins. This user is a server-admin.
+    fn require_server_admin(&self) -> Result<(), ClientError> {
+        if self.account.is_admin || self.store().flag(super::SERVER_ADMIN_FLAG)? {
             Ok(())
         } else {
             Err(ClientError::NotAdmin)

@@ -123,6 +123,13 @@ enum CoreErrorKind {
   /// The server rejected the commit.
   rejected,
 
+  /// admin-roles: a member's app must update before the group can have
+  /// another admin.
+  memberAppTooOld,
+
+  /// admin-roles: a group keeps at least one admin.
+  lastAdmin,
+
   /// Not possible yet; the core retries.
   notYet,
 
