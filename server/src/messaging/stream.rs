@@ -25,7 +25,7 @@ use super::log;
 use super::write::{self, Context, Outcome};
 use crate::auth::Caller;
 use crate::dms;
-use crate::membership::{group, inactivity, joins};
+use crate::membership::{group, inactivity, joins, prompts};
 use crate::pb;
 use crate::pb::client_frame::Frame as In;
 use crate::pb::envelope::Kind;
@@ -592,7 +592,7 @@ fn connect_info(
     let cursor = log::cursor(conn, &device_id)?;
     let mut frames = Vec::new();
     let mut gaps_sent = Vec::new();
-    if let Some((group_id, _)) = log::group_row(conn)? {
+    if let Some((group_id, lobby_epoch)) = log::group_row(conn)? {
         if let Some(inactive) = inactivity::get(conn, &device_id)? {
             // It was undeliverable while away. Liveness never shrinks a group,
             // so it never left: tell it once it was unreachable and since when
@@ -638,7 +638,8 @@ fn connect_info(
             // admin learns of every member of this group still undeliverable and
             // may re-add one it judges gone — durable, so an admin that was
             // offline at the sweep still hears. A member that came back on its
-            // own was already cleared and is not offered.
+            // own was already cleared and is not offered. Once per lobby epoch
+            // (Advisory prompts are not repeated).
             for (down, user) in inactivity::undeliverable(conn, &group_id)? {
                 if can_readd(
                     &device_id,
@@ -647,7 +648,14 @@ fn connect_info(
                     &user,
                     &lobby_admins,
                     false,
-                ) {
+                ) && prompts::due(
+                    conn,
+                    &device_id,
+                    &group_id,
+                    &down,
+                    prompts::Kind::Rejoin,
+                    lobby_epoch,
+                )? {
                     frames.push(rejoin_notice(
                         &group_id,
                         device_ref(&down, &user, server_id),
@@ -661,7 +669,8 @@ fn connect_info(
             // asked to be re-added while nobody who could add it was online is
             // re-prompted now: for each group this device may re-add into, every
             // member there awaiting re-add is surfaced again, so the ask is not
-            // lost when the confirming device was offline at the time.
+            // lost when the confirming device was offline at the time — once per
+            // group epoch, not on every connect (Advisory prompts are not repeated).
             for row in group::groups_of(conn, &device_id)? {
                 if row.kind.is_closed() {
                     continue;
@@ -676,7 +685,14 @@ fn connect_info(
                         &user,
                         &admins,
                         is_dm,
-                    ) {
+                    ) && prompts::due(
+                        conn,
+                        &device_id,
+                        &row.group_id,
+                        &waiting,
+                        prompts::Kind::Rejoin,
+                        row.epoch,
+                    )? {
                         frames.push(rejoin_notice(
                             &row.group_id,
                             device_ref(&waiting, &user, server_id),

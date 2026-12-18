@@ -261,3 +261,38 @@ async fn a_normal_join_raises_no_remove_prompt() {
     );
     assert!(drift.missing.is_empty());
 }
+
+// spec: group-membership/advisory-prompts-are-not-repeated
+// spec: group-roster/reconciler-surfaces-drift
+#[tokio::test]
+async fn the_sweep_does_not_repeat_a_drift_prompt() {
+    let mut w = world().await;
+    present(&w, &w.alice, &w.laptop)
+        .await
+        .check("PresentMemberRef");
+    // Alice's leaf disappears from the tree without a revoke (a collapse).
+    let id = w.laptop.device_id.to_vec();
+    w.server
+        .query(move |db| {
+            db.execute(
+                "DELETE FROM mls_members WHERE group_id = ?1 AND device_id = ?2",
+                params![GROUP_ID, id],
+            )
+        })
+        .await;
+
+    // The admin stays connected across many sweeps and is prompted once.
+    w.server.sweep().await;
+    match w.admin_stream.next().await {
+        pb::server_frame::Frame::RejoinNotice(notice) => {
+            assert_eq!(notice.group_id, GROUP_ID);
+            assert_eq!(notice.device, Some(w.laptop.device_ref()));
+        }
+        other => panic!("expected a rejoin notice, got {other:?}"),
+    }
+    for _ in 0..3 {
+        w.server.sweep().await;
+    }
+    w.admin_stream.sync().await;
+    w.admin_stream.assert_quiet().await;
+}

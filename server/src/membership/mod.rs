@@ -10,6 +10,7 @@ pub mod group;
 pub mod inactivity;
 pub mod joins;
 pub mod named;
+pub mod prompts;
 pub mod readd;
 pub mod roster;
 
