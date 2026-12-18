@@ -8,6 +8,9 @@
 //! public_address = "relay.example:443"   # optional: put in invite payloads
 //! database_path = "data/server.sqlite"       # relative paths: from the config file's folder
 //! key_dir = "data/keys"
+//! display_name = "Family"                # optional: the server's human name,
+//!                                        #   shown as "Family (chat)". At most 40
+//!                                        #   characters, no control characters.
 //!
 //! [blob_store]                           # optional: without it, images are off
 //! backend = "filesystem"
@@ -129,6 +132,9 @@ pub struct Config {
     pub database_path: PathBuf,
     /// The folder holding the TLS and MLS external sender private keys.
     pub key_dir: PathBuf,
+    /// The operator's human-readable name for this server, advertised as
+    /// `ServerInfo.display_name`. `None` when unset or empty.
+    pub display_name: Option<String>,
     /// Where encrypted image blobs are kept; `None` turns images off
     /// (blob-store: Pluggable storage backend).
     pub blob_store: Option<BlobStoreConfig>,
@@ -327,6 +333,8 @@ pub mod field {
     pub const DATABASE_PATH: &str = "database_path";
     /// `key_dir`
     pub const KEY_DIR: &str = "key_dir";
+    /// `display_name`
+    pub const DISPLAY_NAME: &str = "display_name";
     /// `[blob_store]`
     pub const BLOB_STORE: &str = "blob_store";
     /// `blob_store.backend`
@@ -372,6 +380,7 @@ pub mod field {
         PUBLIC_ADDRESS,
         DATABASE_PATH,
         KEY_DIR,
+        DISPLAY_NAME,
         BLOB_STORE,
         LIMITS,
         RECOVERY,
@@ -494,6 +503,7 @@ impl Config {
 
         let database_path = base.join(required_str(&table, field::DATABASE_PATH)?);
         let key_dir = base.join(required_str(&table, field::KEY_DIR)?);
+        let display_name = display_name(&table)?;
         let blob_store = blob_store(&table, base)?;
         let limits = limits(&table)?;
         let recovery = recovery(&table)?;
@@ -508,6 +518,7 @@ impl Config {
             public_address,
             database_path,
             key_dir,
+            display_name,
             blob_store,
             limits,
             recovery,
@@ -520,6 +531,46 @@ impl Config {
     /// The admin's user id in its textual form, `<admin_username>@<server_id>`.
     pub fn admin_user_id(&self) -> String {
         format!("{}@{}", self.admin_username, self.server_id)
+    }
+}
+
+/// The longest server display name, in characters, after trimming.
+pub const MAX_DISPLAY_NAME_CHARS: usize = 40;
+
+/// Checks a server display name: trimmed, at most
+/// [`MAX_DISPLAY_NAME_CHARS`] characters, no control characters. An empty
+/// value is unset (`None`).
+pub fn check_display_name(value: &str) -> Result<Option<String>, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err("must not contain control characters".into());
+    }
+    let chars = trimmed.chars().count();
+    if chars > MAX_DISPLAY_NAME_CHARS {
+        return Err(format!(
+            "is {chars} characters, at most {MAX_DISPLAY_NAME_CHARS} allowed"
+        ));
+    }
+    Ok(Some(trimmed.to_owned()))
+}
+
+/// The optional top-level `display_name`.
+fn display_name(table: &toml::Table) -> Result<Option<String>, ConfigError> {
+    match table.get(field::DISPLAY_NAME) {
+        None => Ok(None),
+        Some(toml::Value::String(value)) => {
+            check_display_name(value).map_err(|reason| ConfigError::Invalid {
+                field: field::DISPLAY_NAME,
+                reason,
+            })
+        }
+        Some(other) => Err(ConfigError::Invalid {
+            field: field::DISPLAY_NAME,
+            reason: format!("must be a string, found {}", other.type_str()),
+        }),
     }
 }
 

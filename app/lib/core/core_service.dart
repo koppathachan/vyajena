@@ -55,6 +55,10 @@ abstract class CoreService {
     UpdateStatus.none,
   );
 
+  /// The server's human-readable name from `GetServerInfo`, or empty when the
+  /// operator set none or it could not be read (app-shell: Profile tab).
+  final ValueNotifier<String> _serverDisplayName = ValueNotifier('');
+
   /// This user's own manual presence flag (manual-presence, change
   /// `manual-presence`). Offline is the first-launch default; kept in step with
   /// the core via [setMyPresence] and `PresenceChanged` events.
@@ -102,6 +106,10 @@ abstract class CoreService {
   /// [UpdateStatus.updateAvailable].
   ValueListenable<UpdateStatus> get updateStatus => _updateStatus;
 
+  /// The server's display name, empty when unset (app-shell: Profile tab). A
+  /// label the server asserts: always shown next to the server id.
+  ValueListenable<String> get serverDisplayName => _serverDisplayName;
+
   /// Opens the core and, when this device has a user, starts it (app-ui:
   /// Foreground and background: the core starts when the app opens).
   Future<void> open() async {
@@ -139,6 +147,7 @@ abstract class CoreService {
       _updateStatus.value = UpdateStatus.none;
       return false;
     }
+    _serverDisplayName.value = advisory.displayName;
     String running;
     try {
       running = await runningVersion();
@@ -300,6 +309,7 @@ abstract class CoreService {
     _removed.dispose();
     _myPresence.dispose();
     _updateStatus.dispose();
+    _serverDisplayName.dispose();
   }
 
   // --- Implemented by the real core and the fake ---

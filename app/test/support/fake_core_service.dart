@@ -20,6 +20,7 @@ class FakeCoreService extends CoreService {
   UpdateAdvisory advisory = const UpdateAdvisory(
     latestAppVersion: '',
     minAppVersion: '',
+    displayName: '',
   );
 
   /// Thrown by [serverAdvisory], to exercise the fail-open path.

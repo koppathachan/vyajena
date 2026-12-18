@@ -237,6 +237,7 @@ impl Core {
         Ok(UpdateAdvisory {
             latest_app_version: advisory.latest_app_version,
             min_app_version: advisory.min_app_version,
+            display_name: advisory.display_name,
         })
     }
 
