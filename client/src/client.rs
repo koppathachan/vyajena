@@ -35,7 +35,7 @@ use crate::messaging::ContentError;
 use crate::mls::MlsError;
 use crate::mls::verify;
 use crate::moderation::{Report, ReportKind};
-use crate::net::{Conn, NetError, Session};
+use crate::net::{Conn, NetError, ServerTrust, Session, account_trust};
 use crate::notification::{ConversationKind, NotificationSummary};
 use crate::pb;
 use crate::pet::{
@@ -532,13 +532,16 @@ impl Client {
             return Err(ClientError::AlreadyRegistered);
         }
         let invite = Invite::decode(invite)?;
-        self.register_core(
-            &invite.relay_address,
-            invite.tls_pin,
-            &invite.code,
-            &invite.user,
-        )
-        .await
+        // wire-transport: Rotation authority. Stored with the pin before the
+        // first connection.
+        let trust = ServerTrust {
+            pin: invite.tls_pin,
+            authority: invite.tls_rotation_authority,
+            seq: 0,
+            server_id: invite.user.server_id.clone(),
+        };
+        self.register_core(&invite.relay_address, &trust, &invite.code, &invite.user)
+            .await
     }
 
     /// Signs up this device from a typeable "paper invite" (invite-verified-identity:
@@ -566,7 +569,13 @@ impl Client {
             }
             Err(error) => return Err(error.into()),
         };
-        self.register_core(relay_address, tls_pin, code, user_id)
+        let trust = ServerTrust {
+            pin: tls_pin,
+            authority: None,
+            seq: 0,
+            server_id: user_id.server_id.clone(),
+        };
+        self.register_core(relay_address, &trust, code, user_id)
             .await
     }
 
@@ -596,7 +605,7 @@ impl Client {
     async fn register_core(
         &self,
         relay_address: &str,
-        tls_pin: [u8; 32],
+        trust: &ServerTrust,
         code: &str,
         expected: &UserId,
     ) -> Result<UserId, ClientError> {
@@ -615,7 +624,7 @@ impl Client {
             &keys.mls_public(),
             self.now(),
         );
-        let conn = self.open_conn(relay_address, tls_pin).await?;
+        let conn = self.open_conn(relay_address, trust).await?;
         let info = checked_server_info(&conn, &expected.server_id).await?;
         let identity_public = identity.verifying_key().to_bytes().to_vec();
         let registered = match conn
@@ -647,16 +656,8 @@ impl Client {
             )));
         }
         tracing::info!(user = %user, "registered");
-        self.finish_signup(
-            &conn,
-            &keys,
-            &user,
-            relay_address,
-            tls_pin,
-            &info,
-            &identity_public,
-        )
-        .await?;
+        self.finish_signup(&conn, &keys, &user, relay_address, &info, &identity_public)
+            .await?;
         Ok(user)
     }
 
@@ -719,6 +720,7 @@ impl Client {
         Ok(LinkApproval {
             relay_address: account.relay_address,
             tls_pin: account.tls_pin,
+            tls_rotation_authority: account.tls_rotation_authority,
             user,
         }
         .encode())
@@ -738,9 +740,13 @@ impl Client {
         let keys =
             blocking(move || DeviceKeys::load(store.as_ref())?.ok_or(ClientError::NoLinkRequest))
                 .await?;
-        let conn = self
-            .open_conn(&approval.relay_address, approval.tls_pin)
-            .await?;
+        let trust = ServerTrust {
+            pin: approval.tls_pin,
+            authority: approval.tls_rotation_authority,
+            seq: 0,
+            server_id: approval.user.server_id.clone(),
+        };
+        let conn = self.open_conn(&approval.relay_address, &trust).await?;
         let info = checked_server_info(&conn, &approval.user.server_id).await?;
         let session = conn
             .authenticate(
@@ -762,7 +768,6 @@ impl Client {
             &keys,
             &approval.user,
             &approval.relay_address,
-            approval.tls_pin,
             &info,
             &identity,
         )
@@ -771,8 +776,8 @@ impl Client {
         Ok(approval.user)
     }
 
-    async fn open_conn(&self, address: &str, pin: [u8; 32]) -> Result<Conn, ClientError> {
-        match Conn::open(address, pin).await {
+    async fn open_conn(&self, address: &str, trust: &ServerTrust) -> Result<Conn, ClientError> {
+        match Conn::open(address, trust).await {
             Ok(conn) => Ok(conn),
             Err(NetError::ServerIdentity) => {
                 self.shared.events.emit(Event::ServerIdentityError);
@@ -785,14 +790,12 @@ impl Client {
     /// Shared end of signup and linking: authenticate, `GetSelf`, check the
     /// certificate, pin the own identity key, save the account, upload
     /// KeyPackages.
-    #[allow(clippy::too_many_arguments)]
     async fn finish_signup(
         &self,
         conn: &Conn,
         keys: &DeviceKeys,
         user: &UserId,
         relay_address: &str,
-        tls_pin: [u8; 32],
         info: &pb::ServerInfo,
         identity_public: &[u8],
     ) -> Result<(), ClientError> {
@@ -830,9 +833,14 @@ impl Client {
         let now = self.now();
         let store = &self.shared.store;
         store.pin_identity_key(&user.to_string(), identity_public, now)?;
+        // The trust after this connection's handshake: what the payload said,
+        // plus an authority or sequence learned from the pinned key.
+        let trust = conn.trust();
         store.save_account(&AccountRow {
             relay_address: relay_address.to_owned(),
-            tls_pin,
+            tls_pin: trust.pin,
+            tls_rotation_authority: trust.authority,
+            tls_rotation_seq: trust.seq,
             username: user.username.clone(),
             server_id: user.server_id.clone(),
             device_id: keys.device_id(),
@@ -885,9 +893,14 @@ impl Client {
     /// advisory" (fail-open).
     pub async fn server_advisory(&self) -> Result<ServerAdvisory, ClientError> {
         let account = self.account()?;
-        let conn = self
-            .open_conn(&account.relay_address, account.tls_pin)
-            .await?;
+        let trust = account_trust(&account);
+        let conn = self.open_conn(&account.relay_address, &trust).await?;
+        if *conn.trust() != trust {
+            let after = conn.trust();
+            self.shared
+                .store
+                .set_tls_trust(&after.pin, after.authority.as_ref(), after.seq)?;
+        }
         let info = conn.server_info().await?;
         Ok(ServerAdvisory {
             latest_app_version: info.latest_app_version,

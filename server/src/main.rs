@@ -19,6 +19,17 @@
 //!   (server-deployment: Review admin invite hand-off). It refuses unless the
 //!   config sets `[review] reusable_admin_invite = true`. Host access is the
 //!   authority; there is no RPC for it.
+//! - `server rotate-tls ...` rotates the TLS key (server-runtime: Rotation
+//!   commands; change `tls-key-rotation`). On the host, with host access as the
+//!   authority and no network path: `status --config <file> [--strand
+//!   <user@server>|<peer server id>[,...]]` lists every device and federation
+//!   link as ready, not ready or inactive and exits non-zero while one that is
+//!   not named is not ready; `prepare --config <file>` makes the next key and
+//!   prints its pin and the next sequence; `commit --config <file>
+//!   <statement hex>` checks the signed statement and swaps the key in. On the
+//!   owner's Mac, with the authority key file: `sign --key <file> --server-id
+//!   <id> --seq <n> --spki <hex> [--next-authority <hex>]` prints the statement
+//!   in hex, and `public --key <file>` the authority's public key in hex.
 
 #![forbid(unsafe_code)]
 
@@ -42,6 +53,7 @@ fn main() -> Result<()> {
         Command::EgressProxy { listen } => return egress_proxy(listen),
         Command::AdminReset { config, passphrase } => return admin_reset(config, passphrase),
         Command::ReviewInvite { config } => return review_invite(config),
+        Command::RotateTls(rotate) => return rotate_tls(rotate),
         Command::Backup { config, to } => {
             let config = Config::load(&config)?;
             let snapshot = backup::snapshot(&config.database_path, &to)
@@ -92,6 +104,11 @@ const USAGE: &str = "usage: Server --config <file.toml> [--push <push.toml>]
        server backup --config <file.toml> --to <file>
        server admin-reset --config <file.toml> [--passphrase <p>]
        server review-invite --config <file.toml>
+       server rotate-tls status --config <file.toml> [--strand <user@server|peer>[,...]]
+       server rotate-tls prepare --config <file.toml>
+       server rotate-tls commit --config <file.toml> <statement hex>
+       server rotate-tls sign --key <file> --server-id <id> --seq <n> --spki <hex> [--next-authority <hex>]
+       server rotate-tls public --key <file>
        server egress-proxy --listen <addr>";
 
 /// admin-recovery: Operator break-glass reset, run locally on the box. Opens the
@@ -190,6 +207,200 @@ enum Command {
         config: PathBuf,
         passphrase: Option<String>,
     },
+    /// TLS key rotation (server-runtime: Rotation commands).
+    RotateTls(RotateTls),
+}
+
+/// A `rotate-tls` subcommand.
+enum RotateTls {
+    Status {
+        config: PathBuf,
+        strand: Vec<String>,
+    },
+    Prepare {
+        config: PathBuf,
+    },
+    Commit {
+        config: PathBuf,
+        statement: String,
+    },
+    Sign {
+        key: PathBuf,
+        server_id: String,
+        seq: u64,
+        spki: [u8; 32],
+        next_authority: Option<[u8; 32]>,
+    },
+    Public {
+        key: PathBuf,
+    },
+}
+
+/// server-runtime: Rotation commands.
+fn rotate_tls(command: RotateTls) -> Result<()> {
+    use server::runtime::rotation;
+    use server::runtime::server_keys::hex;
+    match command {
+        RotateTls::Status { config, strand } => {
+            let config = Config::load(&config)?;
+            let report = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .context("starting the async runtime")?
+                .block_on(rotation::status(
+                    &config,
+                    std::time::SystemTime::now(),
+                    &strand,
+                ))
+                .context("rotate-tls status")?;
+            for line in report.lines() {
+                println!("{line}");
+            }
+            if !report.passes() {
+                bail!("a rotation now would strand a device or link that is not ready");
+            }
+            Ok(())
+        }
+        RotateTls::Prepare { config } => {
+            let config = Config::load(&config)?;
+            let prepared = rotation::prepare(&config.key_dir, &config.server_id)
+                .context("rotate-tls prepare")?;
+            println!("spki_sha256={}", hex(&prepared.spki_sha256));
+            println!("seq={}", prepared.seq);
+            Ok(())
+        }
+        RotateTls::Commit { config, statement } => {
+            let config = Config::load(&config)?;
+            let bytes = hex_bytes(&statement).context("the statement is not hex")?;
+            let committed = rotation::commit(&config.key_dir, &config.server_id, &bytes)
+                .context("rotate-tls commit")?;
+            println!("spki_sha256={}", hex(&committed.spki_sha256));
+            println!("seq={}", committed.seq);
+            Ok(())
+        }
+        RotateTls::Sign {
+            key,
+            server_id,
+            seq,
+            spki,
+            next_authority,
+        } => {
+            let authority = read_authority_key(&key)?;
+            let statement = authority
+                .sign(&server_id, seq, spki, next_authority)
+                .context("signing the statement")?;
+            println!("{}", hex(&statement.encode()));
+            Ok(())
+        }
+        RotateTls::Public { key } => {
+            println!("{}", hex(&read_authority_key(&key)?.public()));
+            Ok(())
+        }
+    }
+}
+
+fn read_authority_key(path: &std::path::Path) -> Result<server::runtime::rotation::AuthorityKey> {
+    let line = std::fs::read_to_string(path)
+        .with_context(|| format!("reading the authority key {}", path.display()))?;
+    server::runtime::rotation::AuthorityKey::from_line(&line)
+        .with_context(|| format!("the authority key {}", path.display()))
+}
+
+/// Hex text as bytes.
+fn hex_bytes(text: &str) -> Result<Vec<u8>> {
+    let text = text.trim();
+    if !text.len().is_multiple_of(2) || !text.is_ascii() {
+        bail!("odd length or not ASCII");
+    }
+    text.as_bytes()
+        .chunks(2)
+        .map(|pair| {
+            std::str::from_utf8(pair)
+                .ok()
+                .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+                .context("not a hex digit")
+        })
+        .collect()
+}
+
+fn hex32_after(
+    args: &mut impl Iterator<Item = std::ffi::OsString>,
+    flag: &str,
+) -> Result<[u8; 32]> {
+    let text = string_after(args, flag)?;
+    server::runtime::server_keys::parse_hex32(&text)
+        .with_context(|| format!("{flag} needs 64 hex digits"))
+}
+
+fn rotate_tls_from_args(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<Command> {
+    let action = args
+        .next()
+        .and_then(|a| a.into_string().ok())
+        .context(format!(
+            "rotate-tls needs status, prepare, commit, sign or public\n{USAGE}"
+        ))?;
+    let mut config = None;
+    let mut strand = Vec::new();
+    let mut statement = None;
+    let mut key = None;
+    let mut server_id = None;
+    let mut seq = None;
+    let mut spki = None;
+    let mut next_authority = None;
+    let host = matches!(action.as_str(), "status" | "prepare" | "commit");
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--config") if host => config = Some(path_after(&mut args, "--config")?),
+            Some("--strand") if action == "status" => strand.extend(
+                string_after(&mut args, "--strand")?
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_owned),
+            ),
+            Some("--key") if !host => key = Some(path_after(&mut args, "--key")?),
+            Some("--server-id") if action == "sign" => {
+                server_id = Some(string_after(&mut args, "--server-id")?)
+            }
+            Some("--seq") if action == "sign" => {
+                seq = Some(
+                    string_after(&mut args, "--seq")?
+                        .parse::<u64>()
+                        .context("--seq needs a number")?,
+                )
+            }
+            Some("--spki") if action == "sign" => spki = Some(hex32_after(&mut args, "--spki")?),
+            Some("--next-authority") if action == "sign" => {
+                next_authority = Some(hex32_after(&mut args, "--next-authority")?)
+            }
+            Some(text) if action == "commit" && !text.starts_with('-') && statement.is_none() => {
+                statement = Some(text.to_owned())
+            }
+            _ => bail!("unknown argument {arg:?}\n{USAGE}"),
+        }
+    }
+    let config = || config.clone().context("missing --config <file.toml>");
+    let key = || key.clone().context("missing --key <file>");
+    Ok(Command::RotateTls(match action.as_str() {
+        "status" => RotateTls::Status {
+            config: config()?,
+            strand,
+        },
+        "prepare" => RotateTls::Prepare { config: config()? },
+        "commit" => RotateTls::Commit {
+            config: config()?,
+            statement: statement.context("missing the statement (hex)")?,
+        },
+        "sign" => RotateTls::Sign {
+            key: key()?,
+            server_id: server_id.context("missing --server-id <id>")?,
+            seq: seq.context("missing --seq <n>")?,
+            spki: spki.context("missing --spki <hex>")?,
+            next_authority,
+        },
+        "public" => RotateTls::Public { key: key()? },
+        other => bail!("unknown rotate-tls action {other:?}\n{USAGE}"),
+    }))
 }
 
 fn command_from_args() -> Result<Command> {
@@ -199,6 +410,10 @@ fn command_from_args() -> Result<Command> {
     let egress = sub.as_deref() == Some("egress-proxy");
     let reset = sub.as_deref() == Some("admin-reset");
     let review = sub.as_deref() == Some("review-invite");
+    if sub.as_deref() == Some("rotate-tls") {
+        args.next();
+        return rotate_tls_from_args(args);
+    }
     if backup || egress || reset || review {
         args.next();
     }

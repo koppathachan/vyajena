@@ -938,6 +938,14 @@ pub struct InvitePayload {
     /// usernames).
     #[prost(message, optional, tag = "4")]
     pub user_id: ::core::option::Option<UserId>,
+    /// wire-transport: Rotation authority. The Ed25519 public key (32 bytes) of the
+    /// server's TLS rotation authority, empty when the server has none. The device
+    /// stores it beside `tls_spki_sha256` before its first connection and from then
+    /// on accepts a new server TLS key only with a rotation statement signed by it.
+    /// A device-link approval (this message without `invite_code`) carries the one
+    /// the approving device holds.
+    #[prost(bytes = "vec", tag = "5")]
+    pub tls_rotation_authority: ::prost::alloc::vec::Vec<u8>,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ListInvitesRequest {}
@@ -2583,6 +2591,13 @@ pub struct AuthenticateRequest {
     /// Ed25519 signature (64 bytes) by the device auth key.
     #[prost(bytes = "vec", tag = "3")]
     pub signature: ::prost::alloc::vec::Vec<u8>,
+    /// wire-transport: Rotation readiness report. SHA-256 (32 bytes) of the TLS
+    /// rotation authority public key this device holds, empty when it holds none.
+    /// The server records it per device and uses it only to tell whether a TLS
+    /// key rotation would strand the device (`rotate-tls status`); a device that
+    /// never sends it counts as holding none.
+    #[prost(bytes = "vec", tag = "4")]
+    pub tls_rotation_authority_sha256: ::prost::alloc::vec::Vec<u8>,
 }
 /// wire-transport: Session authentication. The token expires after at most 1 hour
 /// (vyajena_proto::SESSION_TOKEN_MAX_LIFETIME) and is sent as
@@ -4055,6 +4070,13 @@ pub struct LinkHello {
     /// servers report the same `server_id` is refused (D5, clash surfaced).
     #[prost(string, tag = "3")]
     pub server_id: ::prost::alloc::string::String,
+    /// server-federation: A link follows the peer's TLS key rotation. SHA-256
+    /// (32 bytes) of the TLS rotation authority public key this side holds for the
+    /// receiving server (its link's `peer_rotation_authority`), empty when none.
+    /// The receiver records it per link; its rotation readiness gate counts a link
+    /// that has not reported its current authority as not ready.
+    #[prost(bytes = "vec", tag = "4")]
+    pub rotation_authority_sha256: ::prost::alloc::vec::Vec<u8>,
 }
 /// server-federation: A user talks only to their own server. A forwarder sends its
 /// own user's outgoing envelope to the home server, which assigns `server_seq` and

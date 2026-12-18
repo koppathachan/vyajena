@@ -18,6 +18,17 @@ pub mod tls;
 
 pub use backoff::Backoff;
 pub use conn::{Conn, ResumeToken, Session};
+pub use tls::ServerTrust;
+
+/// What a stored account says about the server.
+pub(crate) fn account_trust(account: &crate::store::AccountRow) -> ServerTrust {
+    ServerTrust {
+        pin: account.tls_pin,
+        authority: account.tls_rotation_authority,
+        seq: account.tls_rotation_seq,
+        server_id: account.server_id.clone(),
+    }
+}
 
 /// Why talking to the server failed.
 #[derive(Debug, Clone, thiserror::Error)]

@@ -42,6 +42,11 @@
 //! peer_tls_spki_sha256 = "..."           #   the peer's 32-byte TLS SPKI SHA-256
 //!                                        #   pin, base64url without padding (the
 //!                                        #   same value a client pins).
+//! peer_rotation_authority = "..."        # optional: the peer's TLS rotation
+//!                                        #   authority public key, 64 hex digits
+//!                                        #   (its `rotate-tls public`). With it
+//!                                        #   the link follows the peer's TLS key
+//!                                        #   rotations; without it only the pin.
 //! scope = "games"                        # optional operator label; empty is
 //!                                        #   unrestricted.
 //! dial = true                            # optional, default true: whether this
@@ -352,6 +357,9 @@ pub mod field {
     pub const FEDERATION_LINK_PEER_RELAY_ADDRESS: &str = "federation_link.peer_relay_address";
     /// `federation_link.peer_tls_spki_sha256`
     pub const FEDERATION_LINK_PEER_TLS_SPKI_SHA256: &str = "federation_link.peer_tls_spki_sha256";
+    /// `federation_link.peer_rotation_authority`
+    pub const FEDERATION_LINK_PEER_ROTATION_AUTHORITY: &str =
+        "federation_link.peer_rotation_authority";
     /// `federation_link.scope`
     pub const FEDERATION_LINK_SCOPE: &str = "federation_link.scope";
     /// `federation_link.dial`
@@ -794,6 +802,7 @@ fn federation_links(table: &toml::Table) -> Result<Vec<ConfiguredLink>, ConfigEr
         "peer_server_id",
         "peer_relay_address",
         "peer_tls_spki_sha256",
+        "peer_rotation_authority",
         "scope",
         "dial",
     ];
@@ -843,6 +852,24 @@ fn federation_links(table: &toml::Table) -> Result<Vec<ConfiguredLink>, ConfigEr
                 reason: format!("must decode to exactly {TLS_SPKI_SHA256_LEN} bytes"),
             })?;
 
+        let peer_rotation_authority = match sub.get("peer_rotation_authority") {
+            None => None,
+            Some(toml::Value::String(value)) => {
+                Some(super::server_keys::parse_hex32(value).ok_or_else(|| {
+                    ConfigError::Invalid {
+                        field: field::FEDERATION_LINK_PEER_ROTATION_AUTHORITY,
+                        reason: "must be the 32-byte public key as 64 hex digits".into(),
+                    }
+                })?)
+            }
+            Some(other) => {
+                return Err(ConfigError::Invalid {
+                    field: field::FEDERATION_LINK_PEER_ROTATION_AUTHORITY,
+                    reason: format!("must be a string, found {}", other.type_str()),
+                });
+            }
+        };
+
         let scope = match sub.get("scope") {
             None => String::new(),
             Some(toml::Value::String(value)) => value.clone(),
@@ -870,6 +897,7 @@ fn federation_links(table: &toml::Table) -> Result<Vec<ConfiguredLink>, ConfigEr
                 peer_server_id,
                 peer_relay_address,
                 peer_tls_spki_sha256,
+                peer_rotation_authority,
                 scope,
             },
             dial,

@@ -441,6 +441,46 @@ impl TestServer {
         self.restart().await;
     }
 
+    /// The server's key folder.
+    pub fn key_dir(&self) -> std::path::PathBuf {
+        self.dir.path().join("keys")
+    }
+
+    /// Installs the public half of the TLS rotation authority with `seed` in
+    /// the key folder, as deploy does; the certificate carries it from the
+    /// next start (change `tls-key-rotation`).
+    pub fn install_rotation_authority(&self, seed: [u8; 32]) {
+        let authority = server::runtime::rotation::AuthorityKey::from_seed(seed);
+        std::fs::write(
+            self.key_dir()
+                .join(server::runtime::server_keys::ROTATION_AUTHORITY_FILE),
+            server::runtime::server_keys::hex(&authority.public()),
+        )
+        .check("install the rotation authority");
+    }
+
+    /// Stops the server, rotates its TLS key as `deploy.sh --rotate-tls` does
+    /// (prepare, a statement signed by the authority with `seed`, commit) and
+    /// starts it again on the same database: devices that hold the authority
+    /// follow the new key.
+    pub async fn restart_rotated(&mut self, seed: [u8; 32]) {
+        use server::runtime::rotation;
+        self.stop().await;
+        let key_dir = self.key_dir();
+        let server_id = self.state.config.server_id.clone();
+        let prepared = rotation::prepare(&key_dir, &server_id).check("rotate-tls prepare");
+        let statement = rotation::AuthorityKey::from_seed(seed)
+            .sign(&server_id, prepared.seq, prepared.spki_sha256, None)
+            .check("rotate-tls sign");
+        rotation::commit(&key_dir, &server_id, &statement.encode()).check("rotate-tls commit");
+        self.restart().await;
+        assert_eq!(
+            self.state.keys.tls_spki_sha256(),
+            prepared.spki_sha256,
+            "the server presents the rotated key"
+        );
+    }
+
     /// The server's current time.
     pub fn now(&self) -> SystemTime {
         self.clock.now()

@@ -1,10 +1,22 @@
-//! wire-transport: versioning, session authentication, size limits, heartbeats.
+//! wire-transport: versioning, session authentication, size limits, heartbeats,
+//! and TLS key rotation (the statement, its chain and the pin rule).
 
 use std::time::Duration;
 
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 
 use crate::device_identity::{ED25519_PUBLIC_KEY_LEN, ED25519_SIGNATURE_LEN};
+
+mod rotation;
+
+pub use rotation::{
+    HeldTrust, MAX_ROTATION_CHAIN_BYTES, MAX_ROTATION_CHAIN_LEN, MAX_ROTATION_SERVER_ID_LEN,
+    MAX_ROTATION_STATEMENT_LEN, PinDecision, ROTATION_AUTHORITY_EXTENSION_OID,
+    ROTATION_AUTHORITY_LEN, ROTATION_CHAIN_EXTENSION_OID, ROTATION_STATEMENT_LABEL,
+    ROTATION_STATEMENT_VERSION, RotationError, RotationExtensions, RotationStatement,
+    authority_extension_value, chain_extension_value, check_next_statement, decide_pin,
+    decode_chain, encode_chain, pruned_chain, rotation_extensions, verify_chain,
+};
 
 /// The protocol version this contract defines, sent in `Hello.protocol_version`
 /// and listed in `ServerInfo.supported_protocol_versions`

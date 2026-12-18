@@ -9,6 +9,7 @@ pub mod config;
 pub mod logging;
 pub mod redact;
 pub mod review_invite;
+pub mod rotation;
 pub mod server_keys;
 pub mod tls;
 
@@ -169,6 +170,26 @@ impl Server {
             tls_spki_sha256 = %keys.tls_spki_sha256_hex(),
             "TLS key pin (SHA-256 of the SubjectPublicKeyInfo)"
         );
+        // server-runtime: Rotation statement in the certificate. The chain was
+        // verified on load; it must also be for this server.
+        if let Some(rotation) = keys.rotation() {
+            if let Some(named) = rotation.server_id()
+                && named != config.server_id
+            {
+                return Err(StartError::Keys(KeyError::Rotation {
+                    path: config.key_dir.join(server_keys::ROTATION_CHAIN_FILE),
+                    reason: format!(
+                        "it names server {named:?}, the config {:?}",
+                        config.server_id
+                    ),
+                }));
+            }
+            tracing::info!(
+                tls_rotation_seq = rotation.last_seq(),
+                tls_rotation_statements = rotation.chain.len(),
+                "TLS rotation authority installed"
+            );
+        }
 
         let store = Store::open(&config.database_path)?;
         check_server_id(&store, &config.server_id).await?;
@@ -177,7 +198,7 @@ impl Server {
         let bootstrap = bootstrap::ensure_bootstrap_invite(
             &store,
             &config,
-            keys.tls_spki_sha256(),
+            bootstrap::InviteTrust::of(&keys),
             clock.now(),
         )
         .await?;

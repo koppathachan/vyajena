@@ -198,6 +198,8 @@ impl TestServer {
             self.bootstrap_code = invite.invite.code.clone();
         }
         self.addr = server.local_addr();
+        // The pin changes only through a TLS key rotation in the key folder.
+        self.pin = server.state().keys.tls_spki_sha256();
         self.state = server.state().clone();
         let (stop, stopped) = oneshot::channel::<()>();
         tokio::spawn(server.serve(async {

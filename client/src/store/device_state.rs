@@ -17,6 +17,12 @@ pub struct AccountRow {
     pub relay_address: String,
     /// SHA-256 of the server's TLS SubjectPublicKeyInfo.
     pub tls_pin: [u8; 32],
+    /// The server's TLS rotation authority public key, once this device holds
+    /// one (wire-transport: Rotation authority).
+    pub tls_rotation_authority: Option<[u8; 32]>,
+    /// The highest rotation statement sequence accepted (wire-transport: TLS
+    /// key rotation); 0 before any.
+    pub tls_rotation_seq: u64,
     /// This device's user: username.
     pub username: String,
     /// This device's user: server id.
@@ -78,7 +84,7 @@ impl Store {
             conn.query_row(
                 "SELECT relay_address, tls_pin, username, server_id, device_id, certificate,
                         certificate_signature, is_admin, pi_sender_key, pi_sender_credential,
-                        created_at
+                        created_at, tls_rotation_authority, tls_rotation_seq
                  FROM account WHERE id = 1",
                 [],
                 |row| {
@@ -94,18 +100,38 @@ impl Store {
                         row.get::<_, Vec<u8>>(8)?,
                         row.get::<_, Vec<u8>>(9)?,
                         row.get::<_, i64>(10)?,
+                        row.get::<_, Option<Vec<u8>>>(11)?,
+                        row.get::<_, i64>(12)?,
                     ))
                 },
             )
             .optional()
         })?;
-        let Some((relay, pin, username, server_id, device, cert, sig, admin, key, cred, at)) = row
+        let Some((
+            relay,
+            pin,
+            username,
+            server_id,
+            device,
+            cert,
+            sig,
+            admin,
+            key,
+            cred,
+            at,
+            authority,
+            rotation_seq,
+        )) = row
         else {
             return Ok(None);
         };
         Ok(Some(AccountRow {
             relay_address: relay,
             tls_pin: fixed(pin, "tls_pin")?,
+            tls_rotation_authority: authority
+                .map(|a| fixed(a, "tls_rotation_authority"))
+                .transpose()?,
+            tls_rotation_seq: u64::try_from(rotation_seq).unwrap_or(0),
             username,
             server_id,
             device_id: fixed(device, "device_id")?,
@@ -125,8 +151,8 @@ impl Store {
             conn.execute(
                 "INSERT INTO account (id, relay_address, tls_pin, username, server_id, device_id,
                      certificate, certificate_signature, is_admin, pi_sender_key,
-                     pi_sender_credential, created_at)
-                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                     pi_sender_credential, created_at, tls_rotation_authority, tls_rotation_seq)
+                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                 params![
                     account.relay_address,
                     account.tls_pin.as_slice(),
@@ -139,6 +165,36 @@ impl Store {
                     account.pi_sender_key,
                     account.pi_sender_credential,
                     unix_millis(account.created_at),
+                    account
+                        .tls_rotation_authority
+                        .as_ref()
+                        .map(<[u8; 32]>::as_slice),
+                    seq_to_sql(account.tls_rotation_seq),
+                ],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// Stores what a completed TLS handshake decided about the server (wire-
+    /// transport: TLS key rotation, Rotation authority): the pin, the
+    /// authority and the sequence. Sequences only go up: a write with a lower
+    /// one than stored is ignored.
+    pub fn set_tls_trust(
+        &self,
+        pin: &[u8; 32],
+        authority: Option<&[u8; 32]>,
+        seq: u64,
+    ) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "UPDATE account SET tls_pin = ?1, tls_rotation_authority = ?2,
+                     tls_rotation_seq = ?3
+                 WHERE id = 1 AND tls_rotation_seq <= ?3",
+                params![
+                    pin.as_slice(),
+                    authority.map(<[u8; 32]>::as_slice),
+                    seq_to_sql(seq)
                 ],
             )
         })?;

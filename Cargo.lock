@@ -3544,6 +3544,7 @@ dependencies = [
  "data-encoding",
  "ed25519-dalek",
  "hmac 0.12.1",
+ "rcgen",
  "sha2 0.10.9",
  "thiserror 2.0.21",
 ]

@@ -8,12 +8,15 @@
 //! source of truth):
 //!
 //! - invite: `InvitePayload` with the relay address, the TLS pin, the invite
-//!   code and the user id (`Admin.CreateInvite`, or the server's bootstrap log);
+//!   code, the user id and, when the server has one, the TLS rotation authority
+//!   (`Admin.CreateInvite`, or the server's bootstrap log);
 //! - link request (shown by the new device): `DeviceCertificate` holding only
 //!   the device id, the auth public key and the MLS signature public key;
 //! - link approval (shown by the identity device after `Devices.LinkDevice`):
-//!   `InvitePayload` with the relay address, the TLS pin and the user id and
-//!   no invite code, so the new device knows where to connect and as whom.
+//!   `InvitePayload` with the relay address, the TLS pin, the user id and the
+//!   rotation authority the approving device holds, and no invite code, so the
+//!   new device knows where to connect, as whom, and whom to believe about a
+//!   new server key.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -56,6 +59,18 @@ fn pin(bytes: &[u8]) -> Result<[u8; 32], PayloadError> {
         .map_err(|_| PayloadError::Invalid("the TLS pin is not 32 bytes"))
 }
 
+/// `InvitePayload.tls_rotation_authority`: empty is none (an older invite or a
+/// server without an authority).
+fn authority(bytes: &[u8]) -> Result<Option<[u8; 32]>, PayloadError> {
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    bytes
+        .try_into()
+        .map(Some)
+        .map_err(|_| PayloadError::Invalid("the TLS rotation authority is not 32 bytes"))
+}
+
 fn user(user: Option<&pb::UserId>) -> Result<UserId, PayloadError> {
     let user = user.ok_or(PayloadError::Invalid("no user id"))?;
     if user.username.is_empty() || user.server_id.is_empty() {
@@ -72,6 +87,9 @@ pub struct Invite {
     pub relay_address: String,
     /// SHA-256 of the server's TLS SubjectPublicKeyInfo.
     pub tls_pin: [u8; 32],
+    /// The server's TLS rotation authority public key, when the payload
+    /// carries one (wire-transport: Rotation authority).
+    pub tls_rotation_authority: Option<[u8; 32]>,
     /// The single-use invite code.
     pub code: String,
     /// The user id the invite creates.
@@ -93,6 +111,7 @@ impl Invite {
         Ok(Self {
             relay_address: payload.relay_address,
             tls_pin: pin(&payload.tls_spki_sha256)?,
+            tls_rotation_authority: authority(&payload.tls_rotation_authority)?,
             code: payload.invite_code,
             user: user(payload.user_id.as_ref())?,
         })
@@ -103,6 +122,10 @@ impl Invite {
         pb::InvitePayload {
             relay_address: self.relay_address.clone(),
             tls_spki_sha256: self.tls_pin.to_vec(),
+            tls_rotation_authority: self
+                .tls_rotation_authority
+                .map(|a| a.to_vec())
+                .unwrap_or_default(),
             invite_code: self.code.clone(),
             user_id: Some(self.user.to_pb()),
         }
@@ -174,6 +197,9 @@ pub struct LinkApproval {
     pub relay_address: String,
     /// SHA-256 of the server's TLS SubjectPublicKeyInfo.
     pub tls_pin: [u8; 32],
+    /// The server's TLS rotation authority public key, when the payload
+    /// carries one (wire-transport: Rotation authority).
+    pub tls_rotation_authority: Option<[u8; 32]>,
     /// The user the new device now belongs to.
     pub user: UserId,
 }
@@ -193,6 +219,7 @@ impl LinkApproval {
         Ok(Self {
             relay_address: payload.relay_address,
             tls_pin: pin(&payload.tls_spki_sha256)?,
+            tls_rotation_authority: authority(&payload.tls_rotation_authority)?,
             user: user(payload.user_id.as_ref())?,
         })
     }
@@ -202,6 +229,10 @@ impl LinkApproval {
         pb::InvitePayload {
             relay_address: self.relay_address.clone(),
             tls_spki_sha256: self.tls_pin.to_vec(),
+            tls_rotation_authority: self
+                .tls_rotation_authority
+                .map(|a| a.to_vec())
+                .unwrap_or_default(),
             invite_code: String::new(),
             user_id: Some(self.user.to_pb()),
         }

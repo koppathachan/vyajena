@@ -44,6 +44,8 @@ mod presence;
 mod server_federation;
 #[path = "protocol/sticker_library.rs"]
 mod sticker_library;
+#[path = "protocol/tls_key_rotation.rs"]
+mod tls_key_rotation;
 #[path = "protocol/video.rs"]
 mod video;
 #[path = "protocol/wire_transport.rs"]

@@ -580,6 +580,19 @@ impl TestDevice {
         nonce: &[u8],
         exporter: &[u8],
     ) -> Result<pb::AuthenticateResponse, tonic::Status> {
+        self.answer_reporting(conn, nonce, exporter, Vec::new())
+            .await
+    }
+
+    /// [`TestDevice::answer`], reporting `authority_sha256` as the rotation
+    /// authority this device holds (wire-transport: Rotation readiness report).
+    pub async fn answer_reporting(
+        &self,
+        conn: &Conn,
+        nonce: &[u8],
+        exporter: &[u8],
+        authority_sha256: Vec<u8>,
+    ) -> Result<pb::AuthenticateResponse, tonic::Status> {
         let signature = sign_auth_challenge(&self.auth, nonce, exporter).to_vec();
         Ok(conn
             .devices()
@@ -587,6 +600,7 @@ impl TestDevice {
                 device: Some(self.device_ref()),
                 nonce: nonce.to_vec(),
                 signature,
+                tls_rotation_authority_sha256: authority_sha256,
             })
             .await?
             .into_inner())
