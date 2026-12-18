@@ -88,3 +88,27 @@ its board and can be joined, played or resigned from the new device.
   her tablet was linked, and the tablet merges the Work backfill
 - **THEN** the tablet shows the game card with its board, Alice can join from the
   tablet, and Bob's game goes on
+
+### Requirement: Channel posts travel in the channels group's backfill
+A device joining the channels group SHALL request its history like any group's.
+The client acting as source SHALL include every channel's stored posts in the
+channels group's `HistoryBundle`, each `HistoryMessage` tagged with its 16-byte
+`channel_id`, together with a `ChannelReadMark` for each channel it has read. The
+joiner SHALL file each tagged post under that channel, the same way the live path
+files a post for a channel not yet in its directory, and SHALL advance each
+channel's read mark, never backwards, as for a group. The joiner SHALL skip a
+message whose channel id is not 16 bytes or names a channel outside the channels
+group. Unjoined channels SHALL still never count as unread. A message with no
+channel id (an older source) SHALL go to the group's own chat as before.
+
+#### Scenario: Alice links her tablet and gets her channels
+- **WHEN** the admin posted in #games and #books, Alice joined #games and read it
+  on her phone up to one later post, and she then links her tablet
+- **THEN** the tablet shows the #games posts under #games and the #books posts
+  under #books. Through the `ChannelReadMark`, #games shows 1 unread. Unjoined
+  #books shows none.
+
+#### Scenario: A malformed channel id is skipped
+- **WHEN** a merged `HistoryMessage` carries a `channel_id` that is not 16 bytes
+- **THEN** the joiner skips that message and files the rest
+

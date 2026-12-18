@@ -437,3 +437,30 @@ fn a_re_sync_asks_again_for_each_wedged_group_or_else_the_lobby() {
     assert!(effects.is_empty());
     assert!(state.wedged_readd_asked.is_empty());
 }
+
+// spec: device-history-sync/channel-posts-travel-in-the-channels-group-backfill
+// spec: test-pyramid/engine-rules-are-tested-without-a-server
+#[test]
+fn joining_the_channels_group_requests_its_history_and_is_no_admin_event() {
+    const CHANNELS: &[u8] = b"channels";
+    let mut state: Step = connected(Instant::now());
+    let effects: Effects = state.step(Input::Joined(Joined {
+        group_id: CHANNELS.to_vec(),
+        server_seq: 4,
+        kind: JoinedKind::Named { channels: true },
+        repinned: Vec::new(),
+    }));
+    assert_eq!(
+        effects,
+        vec![
+            Effect::Emit(Event::ChatsChanged),
+            Effect::RequestHistory {
+                group_id: CHANNELS.to_vec()
+            },
+            Effect::Ack {
+                group_id: CHANNELS.to_vec(),
+                server_seq: 4
+            },
+        ]
+    );
+}
