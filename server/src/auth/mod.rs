@@ -58,8 +58,13 @@ pub struct Caller {
     pub username: String,
     /// The user id in its textual form, `<username>@<server_id>`.
     pub user_id: String,
-    /// Whether the user is the admin named in the config.
+    /// Whether the user is the owner-admin named in the config
+    /// (`admin_username`). Never group-admin authority: that is the group's
+    /// own `0xF0A1` set (admin-roles: Group admin set in the group context).
     pub is_admin: bool,
+    /// Whether the user is a server-admin: the owner-admin, or a user the
+    /// owner promoted (admin-roles: Server-admin status is server state).
+    pub is_server_admin: bool,
 }
 
 /// The [`Caller`] that [`AuthLayer`] attached to `request`. Every handler of an
@@ -162,21 +167,23 @@ pub async fn lookup(
     now: SystemTime,
 ) -> Result<Option<Caller>, StoreError> {
     let hash = token_hash(token);
-    let found: Option<(Vec<u8>, String)> = store
+    let found: Option<(Vec<u8>, String, bool)> = store
         .call(move |conn| {
             Ok(conn
                 .query_row(
-                    "SELECT s.device_id, d.username FROM sessions s
+                    "SELECT s.device_id, d.username,
+                            EXISTS (SELECT 1 FROM server_admins a WHERE a.username = d.username)
+                     FROM sessions s
                      JOIN devices d ON d.device_id = s.device_id
                      WHERE s.token_sha256 = ?1 AND s.expires_at > ?2
                        AND d.revoked_at IS NULL",
                     params![hash.as_slice(), unix_millis(now)],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
                 .optional()?)
         })
         .await?;
-    let Some((device_id, username)) = found else {
+    let Some((device_id, username, promoted)) = found else {
         return Ok(None);
     };
     let device_id: DeviceId = device_id
@@ -187,6 +194,7 @@ pub async fn lookup(
         device_id,
         user_id: format!("{username}@{}", config.server_id),
         is_admin: username == config.admin_username,
+        is_server_admin: promoted || username == config.admin_username,
         username,
     }))
 }

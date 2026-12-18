@@ -308,7 +308,10 @@ fn admin_extension_is_private_use_and_holds_the_user_id() {
     use protocol::group_membership::{ADMIN_EXTENSION_TYPE, admin_extension_data};
     // RFC 9420 section 17.3: 0xF000-0xFFFF is reserved for private use.
     const { assert!(ADMIN_EXTENSION_TYPE >= 0xF000) };
-    assert_eq!(admin_extension_data("akhil@chat"), b"akhil@chat".to_vec());
+    assert_eq!(
+        admin_extension_data(&["akhil@chat"]),
+        b"akhil@chat".to_vec()
+    );
 }
 
 // spec: group-membership/own-leaf-rotation

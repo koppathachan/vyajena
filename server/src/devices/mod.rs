@@ -136,7 +136,6 @@ impl Devices for DevicesService {
             .certificate
             .ok_or_else(|| Status::invalid_argument("certificate is required"))?;
         let server_id = self.state.config.server_id.clone();
-        let admin_username = self.state.config.admin_username.clone();
         let reusable_on = self.state.config.review.reusable_admin_invite;
         let now = self.state.clock.now();
         let keys = self.state.keys.clone();
@@ -165,7 +164,6 @@ impl Devices for DevicesService {
                 // it is committed before, or with, the Add of the new device.
                 let ctx = crate::messaging::Context {
                     server_id: &server_id,
-                    admin_username: &admin_username,
                     keys: &keys,
                     now,
                     limits,
@@ -373,6 +371,7 @@ impl Devices for DevicesService {
             }),
             certificate: Some(signed_certificate(&device)),
             is_admin: caller.is_admin,
+            is_server_admin: caller.is_server_admin,
         }))
     }
 
@@ -466,7 +465,6 @@ impl Devices for DevicesService {
         let now = self.state.clock.now();
         let username = caller.username.clone();
         let server_id = self.state.config.server_id.clone();
-        let admin_username = self.state.config.admin_username.clone();
         let keys = self.state.keys.clone();
         let limits = self.state.config.limits;
         let (revoked, notify, invites, closed) = self
@@ -505,7 +503,6 @@ impl Devices for DevicesService {
                 // leave every group).
                 let ctx = crate::messaging::Context {
                     server_id: &server_id,
-                    admin_username: &admin_username,
                     keys: &keys,
                     now,
                     limits,

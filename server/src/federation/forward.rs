@@ -259,7 +259,6 @@ pub async fn on_forward_from_home(state: &State, peer_server_id: &str, frame: pb
         return;
     }
     let server_id = state.config.server_id.clone();
-    let admin_username = state.config.admin_username.clone();
     let keys = state.keys.clone();
     let limits = state.config.limits;
     let now = state.clock.now();
@@ -274,7 +273,6 @@ pub async fn on_forward_from_home(state: &State, peer_server_id: &str, frame: pb
             let tx = conn.transaction()?;
             let ctx = write::Context {
                 server_id: &server_id,
-                admin_username: &admin_username,
                 keys: &keys,
                 now,
                 limits,
@@ -365,6 +363,7 @@ fn forwarded_caller(peer_server_id: &str, envelope: &pb::Envelope) -> Option<Cal
         username: user.username.clone(),
         user_id: format!("{}@{}", user.username, user.server_id),
         is_admin: false,
+        is_server_admin: false,
     })
 }
 
@@ -394,7 +393,6 @@ pub async fn on_forward_to_home(state: &State, peer_server_id: String, frame: pb
         return;
     };
     let server_id = state.config.server_id.clone();
-    let admin_username = state.config.admin_username.clone();
     let keys = state.keys.clone();
     let limits = state.config.limits;
     let now = state.clock.now();
@@ -418,7 +416,6 @@ pub async fn on_forward_to_home(state: &State, peer_server_id: String, frame: pb
             }
             let ctx = write::Context {
                 server_id: &server_id,
-                admin_username: &admin_username,
                 keys: &keys,
                 now,
                 limits,

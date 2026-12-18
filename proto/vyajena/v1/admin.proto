@@ -1,9 +1,12 @@
 // Admin service: invites, the group and user removal.
 //
-// Every RPC requires a session token (wire-transport: Session authentication)
-// and may be called only by a device of the admin user, whose id is set in the
-// server's config (design D13). Any other device is rejected with
-// `PERMISSION_DENIED` (device-identity: Invites).
+// Every RPC requires a session token (wire-transport: Session authentication).
+// Who may call each one (admin-roles, change `co-admins`): a server-admin (the
+// owner-admin named in the server's config, or a user the owner promoted) for
+// invites, named groups, user removal and `ListAdmins`; the owner-admin only for
+// the lobby, the channels group, attestations and the server-admin set; a
+// group-admin of the group (a user in its `0xF0A1` set) for `CloseGroup`. Any
+// other device is rejected with `PERMISSION_DENIED`.
 syntax = "proto3";
 
 package vyajena.v1;
@@ -45,6 +48,17 @@ service Admin {
   // against the admin's pinned identity key and the signer is the admin, and
   // serves it from `Keys.GetAttestations`. Admin-only. Additive.
   rpc PutAttestation(PutAttestationRequest) returns (PutAttestationResponse);
+
+  // admin-roles: Server-admin status is server state. Owner-admin only; makes
+  // no group commit. Promoting a server-admin again is a no-op.
+  rpc PromoteServerAdmin(PromoteServerAdminRequest) returns (PromoteServerAdminResponse);
+
+  // admin-roles: Model A. Owner-admin only; the owner-admin seat itself is
+  // refused with `FAILED_PRECONDITION`. Demoting a non-admin is a no-op.
+  rpc DemoteServerAdmin(DemoteServerAdminRequest) returns (DemoteServerAdminResponse);
+
+  // admin-roles: the owner-admin and the server-admin set. Any server-admin.
+  rpc ListAdmins(ListAdminsRequest) returns (ListAdminsResponse);
 }
 
 // device-identity: Admin-owned usernames. The admin chooses the username; the
@@ -203,3 +217,27 @@ message PutAttestationRequest {
 }
 
 message PutAttestationResponse {}
+
+// admin-roles: Server-admin status is server state. `NOT_FOUND` for an unknown
+// user of this server.
+message PromoteServerAdminRequest {
+  UserId user_id = 1;
+}
+
+message PromoteServerAdminResponse {}
+
+// admin-roles: Model A, the owner-admin is the root of promotion.
+message DemoteServerAdminRequest {
+  UserId user_id = 1;
+}
+
+message DemoteServerAdminResponse {}
+
+message ListAdminsRequest {}
+
+message ListAdminsResponse {
+  // The owner-admin (`admin_username` in the server's config).
+  UserId owner = 1;
+  // The promoted server-admins, sorted by username; the owner is not listed.
+  repeated UserId server_admins = 2;
+}

@@ -9,8 +9,8 @@ use openmls::prelude::{ExtensionType, KeyPackageIn, ProtocolVersion};
 use openmls_rust_crypto::RustCrypto;
 use protocol::device_identity::DeviceId;
 use protocol::group_membership::{
-    ADMIN_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, DM_EXTENSION_TYPE, MAX_READD_REASON_BYTES,
-    NAMED_EXTENSION_TYPE,
+    ADMIN_EXTENSION_TYPE, ADMIN_SET_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, DM_EXTENSION_TYPE,
+    MAX_READD_REASON_BYTES, NAMED_EXTENSION_TYPE,
 };
 use protocol::invite_verified_identity::CHALLENGE_PROOF_LEN;
 use protocol::key_directory::KEY_PACKAGES_LOW_WATER_MARK;
@@ -92,6 +92,7 @@ fn check_key_package(
         dm: extensions.contains(&ExtensionType::Unknown(DM_EXTENSION_TYPE)),
         named: extensions.contains(&ExtensionType::Unknown(NAMED_EXTENSION_TYPE)),
         channels: extensions.contains(&ExtensionType::Unknown(CHANNELS_EXTENSION_TYPE)),
+        admin_set: extensions.contains(&ExtensionType::Unknown(ADMIN_SET_EXTENSION_TYPE)),
     })
 }
 
@@ -101,6 +102,7 @@ struct Caps {
     dm: bool,
     named: bool,
     channels: bool,
+    admin_set: bool,
 }
 
 /// Which capability a fetch for a group needs (key-directory: KeyPackage fetch).
@@ -138,8 +140,8 @@ fn store_key_packages(
 ) -> Result<(), StoreError> {
     let mut insert = tx.prepare(
         "INSERT INTO key_packages (device_id, key_package, last_resort, uploaded_at, dm_capable,
-                                   named_group_capable, channels_capable)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                                   named_group_capable, channels_capable, admin_set_capable)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
     )?;
     for (key_package, caps) in one_time.iter().zip(&flags.0) {
         insert.execute(params![
@@ -149,7 +151,8 @@ fn store_key_packages(
             unix_millis(now),
             caps.dm,
             caps.named,
-            caps.channels
+            caps.channels,
+            caps.admin_set
         ])?;
     }
     // The new last-resort KeyPackage replaces the old one.
@@ -164,7 +167,8 @@ fn store_key_packages(
         unix_millis(now),
         flags.1.dm,
         flags.1.named,
-        flags.1.channels
+        flags.1.channels,
+        flags.1.admin_set
     ])?;
     Ok(())
 }
@@ -275,7 +279,6 @@ impl Keys for KeysService {
         }
         let now = self.state.clock.now();
         let count = request.key_packages.len();
-        let admin = self.state.config.admin_username.clone();
         let server_id = self.state.config.server_id.clone();
         let announce = self
             .state
@@ -305,12 +308,11 @@ impl Keys for KeysService {
                 )?;
                 // group-membership: Automatic add of new users;
                 // direct-messages: DM members kept complete.
-                let mut announce = joins::after_upload(&tx, &caller.device_id, &admin, &server_id)?;
+                let mut announce = joins::after_upload(&tx, &caller.device_id, &server_id)?;
                 // channels: Everyone is in the channels group.
                 announce.extend(crate::channels::notices_about(
                     &tx,
                     &caller.device_id,
-                    &admin,
                     &server_id,
                 )?);
                 tx.commit()?;
@@ -354,7 +356,6 @@ impl Keys for KeysService {
             .state
             .readd_asks
             .allowed(&caller.device_id, &limit_group, now);
-        let admin = self.state.config.admin_username.clone();
         let server_id = self.state.config.server_id.clone();
         let keys = self.state.keys.clone();
         let limits = self.state.config.limits;
@@ -426,7 +427,6 @@ impl Keys for KeysService {
                 )?;
                 let ctx = messaging::Context {
                     server_id: &server_id,
-                    admin_username: &admin,
                     keys: &keys,
                     now,
                     limits,
@@ -450,6 +450,7 @@ impl Keys for KeysService {
                     messaging::propose_remove_in(&tx, &ctx, &group_id, &caller.device_id)?
                 };
                 let me = messaging::device_ref(&caller.device_id, &caller.username, &server_id);
+                let admins = crate::membership::group::admin_usernames(&tx, &group_id, &server_id)?;
                 let rejoin = inactivity::active_members(&tx, &group_id)?
                     .into_iter()
                     .filter(|(helper, helper_user)| {
@@ -458,7 +459,7 @@ impl Keys for KeysService {
                             helper_user,
                             &caller.device_id,
                             &caller.username,
-                            &admin,
+                            &admins,
                             is_dm,
                         )
                     })

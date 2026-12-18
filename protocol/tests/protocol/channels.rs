@@ -44,7 +44,7 @@ fn the_channels_marker_is_its_own_extension() {
 // spec: channels/channels-reach-only-version-5-apps
 #[test]
 fn channels_need_protocol_version_5() {
-    assert_eq!(PROTOCOL_VERSION, 5);
+    assert_eq!(PROTOCOL_VERSION, 6);
     assert!(server_knows_channels(&[1, 2, 3, 4, 5]));
     assert!(!server_knows_channels(&[1, 2, 3, 4]));
 }
