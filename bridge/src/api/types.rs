@@ -295,8 +295,12 @@ pub struct GameView {
     pub player_on_turn: Option<UserRef>,
     /// Whether this user is a player (false for a spectator).
     pub you_are_player: bool,
-    /// Whether it is this user's turn now.
+    /// Whether it is this user's turn now: false while their own move is still
+    /// sending.
     pub your_turn: bool,
+    /// Whether this user's own move in this game is still sending (the board is
+    /// read-only until it is accepted or fails).
+    pub move_sending: bool,
     /// Whether the game is still gathering its roster (defined, not active, not
     /// finished).
     pub waiting: bool,

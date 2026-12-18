@@ -319,4 +319,79 @@ void main() {
       expect((choice.boxCols, choice.boxRows), (3, 3));
     });
   });
+
+  group('turn', () {
+    const boxEdges = [
+      GameEdgeView(orientation: _h, row: 0, col: 0),
+      GameEdgeView(orientation: _h, row: 1, col: 0),
+      GameEdgeView(orientation: _v, row: 0, col: 0),
+      GameEdgeView(orientation: _v, row: 0, col: 1),
+    ];
+
+    Future<FakeCoreService> pumpTurn(
+      WidgetTester tester,
+      GameView Function(FakeCoreService core) view,
+    ) async {
+      tester.view.physicalSize = _phone;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final core = FakeCoreService(storedUser: alice);
+      core.setGame(0, view(core));
+      await tester.pumpWidget(
+        MaterialApp(home: GameBoardScreen(core: core, chatId: 0, gameId: _gameId)),
+      );
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      return core;
+    }
+
+    // spec: la-pipopipette/making-a-move-and-capturing-boxes
+    testWidgets("the board refuses input on the opponent's extra turn", (tester) async {
+      final core = await pumpTurn(
+        tester,
+        (core) => core.gameView(
+          gameId: _gameId,
+          players: const [alice, bob],
+          active: true,
+          youArePlayer: true,
+          drawn: boxEdges,
+          boxes: const [GameBoxView(row: 0, col: 0, owner: bob)],
+          playerOnTurn: bob,
+          lastMove: const GameLastMoveView(
+            edge: GameEdgeView(orientation: _v, row: 0, col: 1),
+            mover: bob,
+            yours: false,
+          ),
+        ),
+      );
+      expect(find.text("bob's turn"), findsOneWidget);
+      expect(find.byKey(const Key('game-board-input')), findsNothing);
+      await tester.tapAt(_at(tester, 2, 2, 1.5, 2));
+      await tester.pump();
+      expect(core.calls, isNot(contains('playMove')));
+    });
+
+    // spec: la-pipopipette/one-move-in-flight-per-game
+    testWidgets('a second tap waits while the first move is sending', (tester) async {
+      final core = await pumpTurn(
+        tester,
+        (core) => core.gameView(
+          gameId: _gameId,
+          players: const [alice, bob],
+          active: true,
+          youArePlayer: true,
+          drawn: boxEdges,
+          boxes: const [GameBoxView(row: 0, col: 0, owner: alice)],
+          playerOnTurn: alice,
+          moveSending: true,
+        ),
+      );
+      expect(find.text(kMoveSending), findsOneWidget);
+      expect(find.byKey(const Key('game-board-input')), findsNothing);
+      await tester.tapAt(_at(tester, 2, 2, 1.5, 2));
+      await tester.pump();
+      expect(core.calls, isNot(contains('playMove')));
+    });
+  });
 }
