@@ -407,6 +407,7 @@ fn log_config(config: &Config) {
         // that field, and the test harness scrapes it; avoid the collision.
         config_listen_address = %config.listen_address,
         public_address = %config.public_address,
+        display_name = config.display_name.as_deref().unwrap_or("-"),
         blob_store = config.blob_store.is_some(),
         inactivity_timeout_secs = l.inactivity_timeout.as_secs(),
         queue_entry_ttl_secs = l.queue_entry_ttl.as_secs(),

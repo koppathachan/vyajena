@@ -496,12 +496,15 @@ async fn reconnect_now_skips_the_backoff_wait() {
 // spec: wire-transport/protocol-version-negotiation
 // The core surfaces the server's app-version advisory (update-nudge) from the
 // unauthenticated GetServerInfo it fetches before Connect, so the app can nudge
-// or block an outdated version.
+// or block an outdated version, and the server's display name for the
+// Profile tab.
+// spec: app-shell/profile-tab
 #[tokio::test(flavor = "multi_thread")]
 async fn server_advisory_surfaces_the_configured_app_versions() {
-    let server =
-        TestServer::start_with("[app]\nlatest_version = \"1.6.0\"\nmin_version = \"1.4.0\"\n")
-            .await;
+    let server = TestServer::start_with(
+        "display_name = \"Family\"\n[app]\nlatest_version = \"1.6.0\"\nmin_version = \"1.4.0\"\n",
+    )
+    .await;
     let admin = Device::new().await;
     admin
         .client
@@ -515,4 +518,5 @@ async fn server_advisory_surfaces_the_configured_app_versions() {
         .check("server_advisory");
     assert_eq!(advisory.latest_app_version, "1.6.0");
     assert_eq!(advisory.min_app_version, "1.4.0");
+    assert_eq!(advisory.display_name, "Family");
 }

@@ -1890,16 +1890,23 @@ class UpdateAdvisory {
   /// The minimum app version the server still speaks to, or empty when none.
   final String minAppVersion;
 
+  /// The server's human-readable name from `ServerInfo`, or empty when the
+  /// operator set none. The app shows it next to the server id, never in its
+  /// place (app-shell: Profile tab).
+  final String displayName;
+
   const UpdateAdvisory({
     required this.latestAppVersion,
     required this.minAppVersion,
+    required this.displayName,
   });
 
   static Future<UpdateAdvisory> default_() =>
       RustLib.instance.api.crateApiTypesUpdateAdvisoryDefault();
 
   @override
-  int get hashCode => latestAppVersion.hashCode ^ minAppVersion.hashCode;
+  int get hashCode =>
+      latestAppVersion.hashCode ^ minAppVersion.hashCode ^ displayName.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1907,7 +1914,8 @@ class UpdateAdvisory {
       other is UpdateAdvisory &&
           runtimeType == other.runtimeType &&
           latestAppVersion == other.latestAppVersion &&
-          minAppVersion == other.minAppVersion;
+          minAppVersion == other.minAppVersion &&
+          displayName == other.displayName;
 }
 
 /// A user id `<username>@<server_id>`.

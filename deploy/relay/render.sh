@@ -11,7 +11,8 @@
 #                                          deploy/server/instance.toml and the
 #                                          INSTANCE_SERVER_ID / INSTANCE_ADMIN /
 #                                          INSTANCE_LOOPBACK_PORT /
-#                                          INSTANCE_PUBLIC_PORT environment
+#                                          INSTANCE_PUBLIC_PORT (and optional
+#                                          INSTANCE_DISPLAY_NAME) environment
 #                                          (set by deploy/server/provision.sh)
 #   deploy/relay/render.sh server-tunnel-unit  deploy/server/vyajena-tunnel.service
 #   deploy/relay/render.sh server-file <name>  harden.sh, nftables.conf, push.toml or
@@ -130,9 +131,21 @@ case "${1:-}" in
     [[ "$admin" =~ ^[a-zA-Z0-9_]+$ ]] || die "INSTANCE_ADMIN '$admin' is not a plain username"
     loopback="${INSTANCE_LOOPBACK_PORT:?instance-config needs INSTANCE_LOOPBACK_PORT}"
     public="${INSTANCE_PUBLIC_PORT:?instance-config needs INSTANCE_PUBLIC_PORT}"
-    render "$HERE/../server/instance.toml" NAME "$name" SERVER_ID "$server_id" \
+    display_name="${INSTANCE_DISPLAY_NAME:-}"
+    if [ -n "$display_name" ]; then
+      [ "${#display_name}" -le 40 ] || die "INSTANCE_DISPLAY_NAME is over 40 characters"
+      [[ ! "$display_name" =~ [[:cntrl:]\"\\] ]] || die "INSTANCE_DISPLAY_NAME has a control character, quote or backslash"
+    fi
+    text="$(render "$HERE/../server/instance.toml" NAME "$name" SERVER_ID "$server_id" \
       ADMIN_USERNAME "$admin" LOOPBACK_PORT "$loopback" RELAY_HOST "$RELAY_HOST" \
-      PUBLIC_PORT "$public"
+      PUBLIC_PORT "$public")"
+    while IFS= read -r line; do
+      if [ -n "$display_name" ] && [ "$line" = '# display_name = "Family"' ]; then
+        printf 'display_name = "%s"\n' "$display_name"
+      else
+        printf '%s\n' "$line"
+      fi
+    done <<<"$text"
     ;;
   server-tunnel-unit)
     ip="$(relay_ip)"

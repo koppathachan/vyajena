@@ -24,6 +24,10 @@ pub struct UpdateAdvisory {
     pub latest_app_version: String,
     /// The minimum app version the server still speaks to, or empty when none.
     pub min_app_version: String,
+    /// The server's human-readable name from `ServerInfo`, or empty when the
+    /// operator set none. The app shows it next to the server id, never in its
+    /// place (app-shell: Profile tab).
+    pub display_name: String,
 }
 
 /// Where an image or voice message's media is on this device (client-runtime: Image

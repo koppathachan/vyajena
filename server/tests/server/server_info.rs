@@ -47,6 +47,8 @@ async fn server_info_lists_id_versions_limits_and_external_sender() {
     // which the client reads as "no nudge".
     assert_eq!(info.latest_app_version, "");
     assert_eq!(info.min_app_version, "");
+    // "No display name configured".
+    assert_eq!(info.display_name, "");
 
     let limits = info.limits.check("limits");
     assert_eq!(
@@ -82,10 +84,12 @@ async fn server_info_advertises_the_configured_limits_and_app_versions() {
          [app]\nlatest_version = \"1.6.0\"\nmin_version = \"1.4.0\"\n",
         protocol::video::CONFIG_KEY
     );
+    let extra = format!("display_name = \"Family\"\n{extra}");
     let server = TestServer::start_with_blobs_and_config(Blobs::Off, &extra).await;
     let info = server_info(&server).await;
     assert_eq!(info.latest_app_version, "1.6.0");
     assert_eq!(info.min_app_version, "1.4.0");
+    assert_eq!(info.display_name, "Family");
     let limits = info.limits.check("limits");
     assert_eq!(limits.max_video_blob_bytes, video_cap);
     assert_eq!(limits.max_game_box_rows, 6);

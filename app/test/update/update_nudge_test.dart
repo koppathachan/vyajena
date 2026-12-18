@@ -27,6 +27,7 @@ void main() {
       ..advisory = const UpdateAdvisory(
         latestAppVersion: '1.6.0',
         minAppVersion: '1.4.0',
+        displayName: '',
       );
     await openHome(tester, core);
 
@@ -48,6 +49,7 @@ void main() {
       ..advisory = const UpdateAdvisory(
         latestAppVersion: '1.6.0',
         minAppVersion: '1.4.0',
+        displayName: '',
       );
     await openHome(tester, core);
 
@@ -70,6 +72,7 @@ void main() {
       ..advisory = const UpdateAdvisory(
         latestAppVersion: '1.6.0',
         minAppVersion: '1.4.0',
+        displayName: '',
       );
     await openHome(tester, core);
 
@@ -88,6 +91,7 @@ void main() {
       ..advisory = const UpdateAdvisory(
         latestAppVersion: '',
         minAppVersion: 'newest',
+        displayName: '',
       );
     await openHome(tester, core);
 
@@ -122,6 +126,7 @@ void main() {
       ..advisory = const UpdateAdvisory(
         latestAppVersion: '1.6.0',
         minAppVersion: '1.4.0',
+        displayName: '',
       );
     await openHome(tester, core);
     expect(mustUpdate, findsOneWidget);
@@ -131,6 +136,7 @@ void main() {
     core.advisory = const UpdateAdvisory(
       latestAppVersion: '1.6.0',
       minAppVersion: '1.0.0',
+      displayName: '',
     );
     await tap(tester, find.byKey(const Key('must-update-retry')));
 

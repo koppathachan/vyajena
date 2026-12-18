@@ -2177,6 +2177,59 @@ fn a_provisioned_instances_config_is_its_own_id_data_keys_and_loopback_port() {
     assert!(!rendered.lines().any(|l| l.trim() == "[review]"));
 }
 
+// spec: server-runtime/configuration
+#[test]
+fn the_instance_template_carries_an_optional_display_name() {
+    let template = read("deploy/server/instance.toml");
+    assert!(
+        template.lines().any(|l| l == "# display_name = \"Family\""),
+        "the template lacks the commented display_name line"
+    );
+    let sandbox = Sandbox::new().with_secrets();
+    let unset = render_instance(
+        &sandbox,
+        "friend",
+        "friend.example.com",
+        "pat",
+        "40104",
+        "40204",
+    );
+    assert!(unset.status.success(), "{}", text(&unset));
+    let rendered = String::from_utf8(unset.stdout).check("utf-8");
+    let config = Config::from_toml(&rendered, Path::new("/")).check("instance config");
+    assert_eq!(config.display_name, None);
+
+    let render_named = |display_name: &str| {
+        Command::new("bash")
+            .arg(repo().join("deploy/relay/render.sh"))
+            .arg("instance-config")
+            .arg("friend")
+            .env("RELAY_SECRETS", sandbox.secrets())
+            .env("HOME", sandbox.dir.path())
+            .env("INSTANCE_SERVER_ID", "friend.example.com")
+            .env("INSTANCE_ADMIN", "pat")
+            .env("INSTANCE_LOOPBACK_PORT", "40104")
+            .env("INSTANCE_PUBLIC_PORT", "40204")
+            .env("INSTANCE_DISPLAY_NAME", display_name)
+            .output()
+            .check("render.sh instance-config")
+    };
+    let named = render_named("Book club");
+    assert!(named.status.success(), "{}", text(&named));
+    let rendered = String::from_utf8(named.stdout).check("utf-8");
+    let config = Config::from_toml(&rendered, Path::new("/")).check("instance config");
+    assert_eq!(config.display_name.as_deref(), Some("Book club"));
+    for bad in ["a\"b", &"x".repeat(41)] {
+        let out = render_named(bad);
+        assert!(!out.status.success(), "{bad:?} accepted");
+        assert!(
+            text(&out).contains("INSTANCE_DISPLAY_NAME"),
+            "{}",
+            text(&out)
+        );
+    }
+}
+
 // spec: server-instances/independent-server-instances
 #[test]
 fn render_instance_config_refuses_a_bad_name_id_or_admin() {

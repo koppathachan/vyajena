@@ -5,7 +5,7 @@
 # no network, API or RPC path to create an instance. Run on the Mac from anywhere
 # in the repo:
 #
-#   deploy/server/provision.sh <name> <server_id> [admin_username]
+#   deploy/server/provision.sh <name> <server_id> [admin_username] [display name]
 #
 # <name> is lowercase [a-z][a-z0-9-]* and becomes the instance's user
 # (vyajena-<name>), data dir (/var/lib/vyajena-<name>), config
@@ -15,7 +15,8 @@
 # provision refuses one another local instance already uses. [admin_username]
 # defaults to <name>; the instance admin is admin_username@server_id, created by
 # the bootstrap invite minted at first start (saved to an owner-only file in
-# BACKUP_ROOT, never printed, like deploy.sh --reset).
+# BACKUP_ROOT, never printed, like deploy.sh --reset). [display name] is the
+# instance's optional human-readable name ("Family"), at most 40 characters.
 #
 # The instance is fully isolated: its own server_id, SQLite database, keys,
 # config, system user and the vyajena@.service sandbox. A crash or process-level
@@ -176,13 +177,13 @@ highest_port() {
 }
 
 main() {
-  local name="" server_id="" admin="" loopback="" public=""
+  local name="" server_id="" admin="" display_name="" loopback="" public=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --loopback) loopback="${2:-}"; shift ;;
       --public) public="${2:-}"; shift ;;
       -h | --help)
-        sed -n '2,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,42p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
       -*) die "unknown option $1" ;;
@@ -190,13 +191,14 @@ main() {
         if [ -z "$name" ]; then name="$1"
         elif [ -z "$server_id" ]; then server_id="$1"
         elif [ -z "$admin" ]; then admin="$1"
+        elif [ -z "$display_name" ]; then display_name="$1"
         else die "too many arguments: $1"
         fi
         ;;
     esac
     shift
   done
-  [ -n "$name" ] && [ -n "$server_id" ] || die "usage: provision.sh <name> <server_id> [admin_username]"
+  [ -n "$name" ] && [ -n "$server_id" ] || die "usage: provision.sh <name> <server_id> [admin_username] [display name]"
   [ -n "$admin" ] || admin="$name"
   [[ "$name" =~ ^[a-z][a-z0-9-]*$ ]] || die "name '$name' is not lowercase [a-z][a-z0-9-]*"
   case "$name" in
@@ -204,6 +206,8 @@ main() {
   esac
   [[ "$server_id" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die "server_id '$server_id' is not a DNS name"
   [[ "$admin" =~ ^[a-zA-Z0-9_]+$ ]] || die "admin_username '$admin' is not a plain username"
+  [ "${#display_name}" -le 40 ] || die "display name is over 40 characters"
+  [[ ! "$display_name" =~ [[:cntrl:]\"\\] ]] || die "display name has a control character, quote or backslash"
   local existing_name
   if [ "${#INSTANCE_NAMES[@]}" -gt 0 ]; then
     for existing_name in "${INSTANCE_NAMES[@]}"; do
@@ -241,6 +245,7 @@ main() {
   local rendered
   rendered="$(INSTANCE_SERVER_ID="$server_id" INSTANCE_ADMIN="$admin" \
     INSTANCE_LOOPBACK_PORT="$loopback" INSTANCE_PUBLIC_PORT="$public" \
+    INSTANCE_DISPLAY_NAME="$display_name" \
     "$RENDER" instance-config "$name")" || die "could not render the instance config"
   grep -q '^\[review\]' <<<"$rendered" && die "the rendered config has a [review] table; a new instance is never a review server"
 

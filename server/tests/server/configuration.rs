@@ -428,6 +428,43 @@ fn a_bad_app_version_names_the_field() {
     }
 }
 
+// spec: server-runtime/configuration
+#[test]
+fn a_display_name_is_trimmed_and_optional() {
+    let config = parse(&crate::support::config_text()).check("parse");
+    assert_eq!(config.display_name, None);
+    let config = parse(&with("display_name", "\"  Family \"")).check("parse");
+    assert_eq!(config.display_name.as_deref(), Some("Family"));
+    let config = parse(&with("display_name", "\"   \"")).check("parse");
+    assert_eq!(config.display_name, None);
+    let forty = "é".repeat(40);
+    let config = parse(&with("display_name", &format!("\"{forty}\""))).check("parse");
+    assert_eq!(config.display_name.as_deref(), Some(forty.as_str()));
+}
+
+// spec: server-runtime/configuration
+#[test]
+fn a_bad_display_name_names_the_field() {
+    let too_long = format!("\"{}\"", "x".repeat(41));
+    for value in [too_long.as_str(), "\"Fam\\nily\"", "\"Fam\\u0007ily\"", "5"] {
+        match parse(&with("display_name", value)) {
+            Err(error) => assert_eq!(error.field(), Some("display_name"), "for {value}: {error}"),
+            Ok(_) => panic!("config accepted display_name = {value}"),
+        }
+    }
+}
+
+// spec: server-runtime/configuration
+#[test]
+fn check_display_name_limits() {
+    use server::runtime::config::{MAX_DISPLAY_NAME_CHARS, check_display_name};
+    assert_eq!(check_display_name(""), Ok(None));
+    assert_eq!(check_display_name(" Family "), Ok(Some("Family".into())));
+    assert!(check_display_name(&"x".repeat(MAX_DISPLAY_NAME_CHARS)).is_ok());
+    assert!(check_display_name(&"x".repeat(MAX_DISPLAY_NAME_CHARS + 1)).is_err());
+    assert!(check_display_name("a\tb").is_err());
+}
+
 /// A base64url (no padding) pin of 32 bytes, the shape a federation link needs.
 fn pin_b64(byte: u8) -> String {
     use base64::Engine as _;

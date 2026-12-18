@@ -9511,9 +9511,11 @@ impl SseDecode for crate::api::types::UpdateAdvisory {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_latestAppVersion = <String>::sse_decode(deserializer);
         let mut var_minAppVersion = <String>::sse_decode(deserializer);
+        let mut var_displayName = <String>::sse_decode(deserializer);
         return crate::api::types::UpdateAdvisory {
             latest_app_version: var_latestAppVersion,
             min_app_version: var_minAppVersion,
+            display_name: var_displayName,
         };
     }
 }
@@ -11291,6 +11293,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::UpdateAdvisory {
         [
             self.latest_app_version.into_into_dart().into_dart(),
             self.min_app_version.into_into_dart().into_dart(),
+            self.display_name.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -12840,6 +12843,7 @@ impl SseEncode for crate::api::types::UpdateAdvisory {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.latest_app_version, serializer);
         <String>::sse_encode(self.min_app_version, serializer);
+        <String>::sse_encode(self.display_name, serializer);
     }
 }
 

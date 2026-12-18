@@ -2565,6 +2565,13 @@ pub struct ServerInfo {
     /// and never acts on it; `Connect` protocol-version negotiation is unchanged.
     #[prost(string, tag = "6")]
     pub min_app_version: ::prost::alloc::string::String,
+    /// The operator's human-readable name for this server (e.g. "Family"), at
+    /// most 40 characters with no control characters. Empty when unset. A label
+    /// the server asserts, never an identity: the app always shows it next to
+    /// `server_id` (wire-transport: Protocol version negotiation; app-shell:
+    /// Profile tab).
+    #[prost(string, tag = "7")]
+    pub display_name: ::prost::alloc::string::String,
 }
 /// wire-transport: Size limits. The client refuses to send an envelope over its
 /// limit; the server rejects one with `REJECTION_REASON_TOO_LARGE`.
