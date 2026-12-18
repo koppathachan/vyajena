@@ -1,7 +1,24 @@
 # Exploration — multi-server & federated vyajena2 (multi-server, co-admin, server-to-server)
 
 Explore-mode artifact (skill `openspec-explore`). **Thinking, not implementation.**
-No proposal, specs, tasks or proto in this change yet — only this document.
+Moved from `openspec/changes/multi-tenant-server/` to `docs/` on 2026-12-17 (owner):
+it is background, not a change. The decision log below stops at 2026-12-07. Where it
+disagrees with the changes listed next, the changes win.
+
+## Status (2026-12-17)
+
+| Topic (section) | Where it went | State |
+|---|---|---|
+| Process per server, one host trust domain (§3, OQ-E) | `server-instances` (#149) | Built; live from server 0.10.0 |
+| Co-admins, Model A (§4) | change `co-admins` | Ready to build after `tls-key-rotation` |
+| Federation F1 (§5, §6) | change `server-federation` (#148, #151) | Built, parked until a second real server |
+| A link following a peer's TLS key rotation | change `tls-key-rotation` §7 | Builds next |
+| Push across operators (§13, OQ-F8) | change `push-across-operators` | Parked with federation |
+| White-label artifact (§14, OQ-G3) | change `white-label-artifact` | Parked until a second publisher |
+| Server display name | change `server-display-name` | Ready to build |
+| Several servers in one install | change `multi-account-install` | Parked |
+| Own vs shared relay (§8; self-hostable D5) | README "Run your own server" | Settled: either; owner confirmed 2026-12-17 |
+| Hard max lobby size (§7, OQ-L1) | none | Open; a measurement task |
 
 - Started: 2026-12-05 · last updated: 2026-12-07 (owner working session)
 - Baseline read: `origin/main` @ `1c56539` (#107)
