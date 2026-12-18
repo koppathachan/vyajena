@@ -7,7 +7,7 @@ use std::time::Duration;
 use crate::support::clients::TestDevice;
 use crate::support::harness::{Conn, TestServer, authed};
 use crate::support::messaging::{
-    Stream, commit_envelope, offline, say, say_silent, wait_offline, world,
+    Stream, commit_envelope, envelope, offline, say, say_silent, wait_offline, world,
 };
 use crate::support::{Check, pb};
 
@@ -250,4 +250,94 @@ async fn each_ping_carries_the_devices_queued_message_count() {
     say(&mut w.admin, &mut w.admin_stream, b"three").await;
     pings_settle(&w.server, &w.phone, 3).await;
     assert_eq!(w.server.pushes.queued(&w.phone.device_id), [1, 2, 3]);
+}
+
+fn user(username: &str, server_id: &str) -> pb::UserId {
+    pb::UserId {
+        username: username.to_owned(),
+        server_id: server_id.to_owned(),
+    }
+}
+
+async fn say_to(
+    device: &mut TestDevice,
+    stream: &mut Stream,
+    text: &[u8],
+    wake_user: pb::UserId,
+) -> u64 {
+    let epoch = device.epoch();
+    let ciphertext = device.message(text);
+    let mut env = envelope(pb::envelope::Kind::Application, epoch, ciphertext);
+    env.wake_user = Some(wake_user);
+    stream.accepted(env).await
+}
+
+// spec: message-delivery/a-wake-can-target-one-user
+#[tokio::test]
+async fn a_targeted_message_wakes_only_the_named_user() {
+    let mut w = world().await;
+    set_token(&w.conn, &w.phone, "phone-fcm-token").await;
+    set_token(&w.conn, &w.laptop, "laptop-fcm-token").await;
+    w.phone_stream = offline(&w.conn, &w.phone).await;
+    w.laptop_stream = offline(&w.conn, &w.laptop).await;
+    wait_offline(&w.server, &w.phone).await;
+    wait_offline(&w.server, &w.laptop).await;
+
+    // Bob's phone is woken; Alice's laptop is not, not even by the sweep.
+    say_to(
+        &mut w.admin,
+        &mut w.admin_stream,
+        b"your turn, bob",
+        user("bob", "chat"),
+    )
+    .await;
+    pings_settle(&w.server, &w.phone, 1).await;
+    w.server.clock.advance(MINUTE);
+    w.server.sweep().await;
+    pings_settle(&w.server, &w.laptop, 0).await;
+
+    // Both still receive it.
+    let mut laptop = Stream::open(&w.conn, &w.laptop).await;
+    let got = laptop.envelope().await;
+    assert_eq!(w.laptop.read_message(&got.ciphertext), b"your turn, bob");
+    assert!(got.wake_user.is_none(), "the target is not echoed");
+}
+
+// spec: message-delivery/a-wake-can-target-one-user
+#[tokio::test]
+async fn a_target_on_another_server_wakes_no_local_device() {
+    let mut w = world().await;
+    set_token(&w.conn, &w.phone, "phone-fcm-token").await;
+    w.phone_stream = offline(&w.conn, &w.phone).await;
+    wait_offline(&w.server, &w.phone).await;
+
+    say_to(
+        &mut w.admin,
+        &mut w.admin_stream,
+        b"for bob elsewhere",
+        user("bob", "elsewhere"),
+    )
+    .await;
+    w.server.clock.advance(MINUTE);
+    w.server.sweep().await;
+    pings_settle(&w.server, &w.phone, 0).await;
+}
+
+// spec: message-delivery/a-wake-can-target-one-user
+#[tokio::test]
+async fn a_target_on_a_silent_or_control_envelope_is_refused() {
+    let mut w = world().await;
+    let epoch = w.admin.epoch();
+    let ciphertext = w.admin.message(b"a profile update");
+    let mut env = envelope(pb::envelope::Kind::Application, epoch, ciphertext);
+    env.silent = true;
+    env.wake_user = Some(user("bob", "chat"));
+    let rejected = w.admin_stream.rejected(env).await;
+    assert_eq!(rejected.reason, pb::RejectionReason::Malformed as i32);
+
+    let commit = w.admin.self_update();
+    let mut env = commit_envelope(epoch, commit, None);
+    env.wake_user = Some(user("bob", "chat"));
+    let rejected = w.admin_stream.rejected(env).await;
+    assert_eq!(rejected.reason, pb::RejectionReason::Malformed as i32);
 }

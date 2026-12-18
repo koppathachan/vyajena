@@ -83,6 +83,13 @@ pub(crate) fn receive_from_home(
             silent: kind == pb::envelope::Kind::Application && envelope.silent,
             // channels are never federated.
             channel_id: None,
+            // message-delivery: A wake can target one user, against this
+            // forwarder's own users.
+            wake_user: if kind == pb::envelope::Kind::Application && envelope.silent {
+                None
+            } else {
+                log::wake_user_of(envelope, ctx.server_id)
+            },
             accepted_at: now,
         },
     )?;

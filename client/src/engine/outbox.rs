@@ -278,6 +278,9 @@ impl Engine {
                     }
                 }
             };
+            // la-pipopipette: a move that hands the turn on wakes only the
+            // player now on turn (message-delivery: A wake can target one user).
+            let wake = crate::messaging::game_wake_user(&message.content, &self.user());
             let envelope = pb::Envelope {
                 msg_id: message.msg_id.to_vec(),
                 group_id,
@@ -291,8 +294,9 @@ impl Engine {
                 // envelope silent, so the server fires no visible wake push for a
                 // device whose only backlog is content the receiver applies
                 // silently.
-                silent: crate::messaging::is_silent_content(&message.content),
+                silent: wake.is_none() && crate::messaging::is_silent_content(&message.content),
                 channel_id: channel.map(|id| id.to_vec()).unwrap_or_default(),
+                wake_user: wake.as_ref().map(crate::events::UserId::to_pb),
                 ..Default::default()
             };
             self.send(Out::Envelope(envelope)).await?;

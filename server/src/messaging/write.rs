@@ -260,6 +260,11 @@ pub(crate) fn submit(
     ) {
         return Ok(reject(RejectionReason::Malformed));
     }
+    // message-delivery: A wake can target one user, only on a non-silent
+    // application envelope.
+    if envelope.wake_user.is_some() && (kind != Kind::Application || envelope.silent) {
+        return Ok(reject(RejectionReason::Malformed));
+    }
     // message-delivery: Strict epoch rule.
     if envelope.epoch != epoch {
         return Ok(Outcome::Rejected {
@@ -381,6 +386,7 @@ pub(crate) fn submit(
             // delete `APPLICATION` envelope silent so it alerts no offline device.
             silent: kind == Kind::Application && envelope.silent,
             channel_id: (!envelope.channel_id.is_empty()).then_some(envelope.channel_id.as_slice()),
+            wake_user: log::wake_user_of(envelope, ctx.server_id),
             accepted_at,
         },
     )?;
@@ -853,6 +859,7 @@ fn propose_remove(
             // A control envelope is never silent; the push gate excludes it by kind.
             silent: false,
             channel_id: None,
+            wake_user: None,
             accepted_at: ctx.now,
         },
     )?;

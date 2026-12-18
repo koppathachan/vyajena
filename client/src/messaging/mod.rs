@@ -787,6 +787,25 @@ pub(crate) fn is_silent_content(content: &[u8]) -> bool {
     }
 }
 
+/// la-pipopipette: Game events do not wake offline devices. The player a game
+/// move written by `me` hands the turn to, read from the move's own snapshot: the
+/// user the server wakes for it (message-delivery: A wake can target one user).
+/// `None` for any other content, for a move that keeps the turn (a capture), and
+/// for the move that ends the game (it wakes every player, untargeted).
+pub fn game_wake_user(content: &[u8], me: &crate::events::UserId) -> Option<crate::events::UserId> {
+    match decode(content).body {
+        Decoded::GameEvent(crate::games::content::DecodedGameEvent {
+            action:
+                crate::games::content::GameAction::Move {
+                    snapshot: Some(board),
+                    ..
+                },
+            ..
+        }) if !board.finished => board.player_on_turn.filter(|next| next != me),
+        _ => None,
+    }
+}
+
 /// Whether a decoded game event is the terminal move that ends the game, read
 /// from the move's own board snapshot (the only game event that carries one).
 fn game_event_finishes(event: &crate::games::content::DecodedGameEvent) -> bool {

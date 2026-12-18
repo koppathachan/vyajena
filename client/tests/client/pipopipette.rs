@@ -145,51 +145,68 @@ async fn alice_and_bob_play_a_full_game_in_a_dm() {
 }
 
 // spec: la-pipopipette/game-events-do-not-wake-offline-devices
+// spec: message-delivery/a-wake-can-target-one-user
 #[tokio::test(flavor = "multi_thread")]
-async fn a_move_wakes_no_one() {
+async fn a_move_that_passes_the_turn_wakes_only_the_next_player() {
     let server = TestServer::start().await;
-    let (_admin, alice, mut bob) = group(&server).await;
-    let a_chat = alice.client.open_dm(&user("bob")).await.check("open dm");
+    let (admin, alice, mut bob) = group(&server).await;
     let game_id = alice
         .client
-        .start_game(a_chat, 2, 2, &[user("bob")], 0, 0)
+        .start_game(ChatId::MAIN, 2, 2, &[user("bob")], 0, 0)
         .check("start game");
     wait_game_start(&mut bob).await;
-    let b_chat = bob.client.open_dm(&user("alice")).await.check("open dm");
-    bob.client.join_game(b_chat, game_id).check("join");
-    wait_active(&alice, a_chat, game_id).await;
-    wait_active(&bob, b_chat, game_id).await;
+    bob.client.join_game(ChatId::MAIN, game_id).check("join");
+    wait_active(&alice, ChatId::MAIN, game_id).await;
+    wait_active(&bob, ChatId::MAIN, game_id).await;
 
-    // Bob goes dark; a message to an offline device would wake it with a ping.
-    bob.client
-        .set_push_token(Some(PushToken {
-            platform: PushPlatform::Fcm,
-            token: "bob-token".into(),
-        }))
-        .await
-        .check("push token");
-    let bob_device = bob.device_id();
-    bob.client.stop();
-    server.wait_disconnected(&bob_device).await;
+    // Bob (the next player) and the admin (a spectator) go dark; a message to
+    // an offline device would wake it with a ping.
+    let mut dark = Vec::new();
+    for (device, token) in [(&bob, "bob-token"), (&admin, "admin-token")] {
+        device
+            .client
+            .set_push_token(Some(PushToken {
+                platform: PushPlatform::Fcm,
+                token: token.into(),
+            }))
+            .await
+            .check("push token");
+        let id = device.device_id();
+        device.client.stop();
+        server.wait_disconnected(&id).await;
+        dark.push(id);
+    }
+    let (bob_device, admin_device) = (dark[0], dark[1]);
 
+    // Alice's first move closes no box, so the turn passes to Bob.
     let edge = alice
         .client
-        .game_state(a_chat, game_id)
+        .game_state(ChatId::MAIN, game_id)
         .check("state")
         .expect("game")
         .legal_moves
         .first()
         .copied()
         .expect("alice is on turn");
-    alice.client.play_move(a_chat, game_id, edge).check("move");
+    alice
+        .client
+        .play_move(ChatId::MAIN, game_id, edge)
+        .check("move");
 
-    // The move is a silent envelope: no wake ping is sent, even though Bob is
-    // offline and would be pinged for a normal message.
-    tokio::time::sleep(Duration::from_millis(750)).await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while server.pushes.count(&bob_device) == 0 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the next player was not woken"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(server.pushes.count(&bob_device), 1, "Bob is woken once");
     assert_eq!(
-        server.pushes.count(&bob_device),
+        server.pushes.count(&admin_device),
         0,
-        "a game move must not wake an offline player",
+        "a spectator is not woken by a move",
     );
 }
 

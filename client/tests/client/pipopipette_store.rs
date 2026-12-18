@@ -494,3 +494,71 @@ fn only_the_finishing_event_is_the_result() {
     assert!(!at(5), "an event after the end is not");
     assert!(!at(99), "an unknown event is not");
 }
+
+// spec: la-pipopipette/game-events-do-not-wake-offline-devices
+#[test]
+fn only_a_move_that_passes_the_turn_names_whom_to_wake() {
+    let wake = |event: &DecodedGameEvent| {
+        let content =
+            client::messaging::encode_game(event, std::time::SystemTime::now()).expect("encode");
+        client::messaging::game_wake_user(&content, &u("a"))
+    };
+    let mut log = vec![
+        (
+            "a",
+            EventKind::Start {
+                box_rows: 2,
+                box_cols: 2,
+                players: vec![u("a"), u("b")],
+                open_seats: 0,
+                move_timeout_ms: 0,
+            },
+        ),
+        ("b", EventKind::Join),
+    ];
+    let mut boards = Vec::new();
+    for (actor, number, edge) in [
+        ("a", 0, Edge::horizontal(0, 0)),
+        ("b", 1, Edge::horizontal(1, 0)),
+        ("a", 2, Edge::vertical(0, 0)),
+        ("b", 3, Edge::horizontal(2, 0)),
+        ("a", 4, Edge::vertical(0, 1)),
+    ] {
+        log.push((
+            actor,
+            EventKind::Move {
+                move_number: number,
+                edge,
+            },
+        ));
+        boards.push((number, edge, board_after(&log).view()));
+    }
+    let (number, edge, passing) = boards[0].clone();
+    assert_eq!(
+        wake(&mv(number, edge, Some(passing))),
+        Some(u("b")),
+        "the turn passes to Bob"
+    );
+
+    let (number, edge, captured) = boards[4].clone();
+    assert_eq!(
+        captured.player_on_turn,
+        Some(u("a")),
+        "a capture keeps the turn"
+    );
+    assert_eq!(
+        wake(&mv(number, edge, Some(captured.clone()))),
+        None,
+        "a capture wakes no one"
+    );
+
+    let mut ended = captured;
+    ended.finished = true;
+    assert_eq!(
+        wake(&mv(number, edge, Some(ended))),
+        None,
+        "the result wakes every player, untargeted"
+    );
+
+    assert_eq!(wake(&join()), None, "a join wakes no one");
+}

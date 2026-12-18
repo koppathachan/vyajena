@@ -3638,6 +3638,15 @@ pub struct Envelope {
     /// post by the encrypted id, never by this one. Empty everywhere else.
     #[prost(bytes = "vec", tag = "13")]
     pub channel_id: ::prost::alloc::vec::Vec<u8>,
+    /// message-delivery: A wake can target one user (change `game-move-wake`). Set
+    /// only on a non-`silent` `APPLICATION` envelope, to wake only this user's
+    /// offline devices; every recipient still receives the envelope. The server
+    /// rejects it on any other envelope with `REJECTION_REASON_MALFORMED`, and wakes
+    /// no local device for a user on another server. A server that predates this
+    /// field ignores it and wakes every recipient. Unset on every envelope the
+    /// server sends.
+    #[prost(message, optional, tag = "14")]
+    pub wake_user: ::core::option::Option<UserId>,
     /// The device that authenticated the sending stream, regardless of anything
     /// the client put here (message-delivery: Envelope). Unset when the server itself
     /// is the sender, as for its external Remove proposals.

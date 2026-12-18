@@ -62,14 +62,32 @@ pub(crate) struct NewEnvelope<'a> {
     /// channels: Channel posts carry the channel id. The clear 16-byte tag of a
     /// channel post; `None` on every other envelope.
     pub channel_id: Option<&'a [u8]>,
+    /// message-delivery: A wake can target one user. The local username the
+    /// sender named in `wake_user`, `Some("")` for a user on another server, or
+    /// `None` when it names none.
+    pub wake_user: Option<&'a str>,
     pub accepted_at: SystemTime,
+}
+
+/// message-delivery: A wake can target one user. The `wake_user` column for an
+/// envelope's `wake_user` as received by the server `server_id`: the username
+/// when it is this server's user, `""` (no local device) when it is another
+/// server's, `None` when the envelope names none.
+pub(crate) fn wake_user_of<'a>(envelope: &'a pb::Envelope, server_id: &str) -> Option<&'a str> {
+    envelope.wake_user.as_ref().map(|user| {
+        if user.server_id == server_id {
+            user.username.as_str()
+        } else {
+            ""
+        }
+    })
 }
 
 pub(crate) fn insert_envelope(conn: &Connection, e: &NewEnvelope<'_>) -> Result<(), StoreError> {
     conn.execute(
         "INSERT INTO envelopes (server_seq, msg_id, sender_device_id, kind, epoch, ciphertext,
-                                welcome, accepted_at, group_id, silent, channel_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                                welcome, accepted_at, group_id, silent, channel_id, wake_user)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             i64_of(e.server_seq),
             e.msg_id,
@@ -82,6 +100,7 @@ pub(crate) fn insert_envelope(conn: &Connection, e: &NewEnvelope<'_>) -> Result<
             e.group_id,
             e.silent,
             e.channel_id,
+            e.wake_user,
         ],
     )?;
     Ok(())
@@ -178,7 +197,8 @@ pub(crate) fn has_backlog(conn: &Connection, device_id: &DeviceId) -> Result<boo
 /// push): a device whose only backlog is muted would otherwise be pinged by the
 /// next unrelated control envelope, with nothing it may show. A channel post
 /// counts only for a user who subscribes to its channel (channels: Only
-/// subscribers are woken).
+/// subscribers are woken), and an envelope naming a `wake_user` only for that
+/// user (message-delivery: A wake can target one user).
 pub(crate) fn application_backlog(
     conn: &Connection,
     device_id: &DeviceId,
@@ -187,6 +207,7 @@ pub(crate) fn application_backlog(
         "SELECT count(*) FROM deliveries d JOIN envelopes e ON e.server_seq = d.server_seq
          JOIN devices dv ON dv.device_id = d.device_id
          WHERE d.device_id = ?1 AND e.kind = ?2 AND e.silent = 0
+           AND (e.wake_user IS NULL OR e.wake_user = dv.username)
            AND NOT EXISTS (SELECT 1 FROM muted_conversations m
                            WHERE m.username = dv.username AND m.group_id = e.group_id)
            AND (e.channel_id IS NULL
@@ -206,7 +227,9 @@ pub(crate) fn application_backlog(
 /// excluded, and so is an entry in a conversation its user muted and every
 /// entry of a user who muted the whole app (notification-prefs: A muted
 /// conversation gets no wake push), and a channel post for a user who does not
-/// subscribe to its channel (channels: Only subscribers are woken), so the sweep
+/// subscribe to its channel (channels: Only subscribers are woken), and an
+/// envelope naming another `wake_user` (message-delivery: A wake can target one
+/// user), so the sweep
 /// never fires a wake ping — nor spends the catch-up budget — for a device with
 /// no new message to show.
 pub(crate) fn backlogged_devices(conn: &Connection) -> Result<Vec<DeviceId>, StoreError> {
@@ -215,6 +238,7 @@ pub(crate) fn backlogged_devices(conn: &Connection) -> Result<Vec<DeviceId>, Sto
          JOIN envelopes e ON e.server_seq = d.server_seq
          JOIN devices dv ON dv.device_id = d.device_id
          WHERE e.kind = ?1 AND e.silent = 0
+           AND (e.wake_user IS NULL OR e.wake_user = dv.username)
            AND NOT EXISTS (SELECT 1 FROM muted_all a WHERE a.username = dv.username)
            AND NOT EXISTS (SELECT 1 FROM muted_conversations m
                            WHERE m.username = dv.username AND m.group_id = e.group_id)
@@ -480,6 +504,9 @@ pub(crate) fn pending(
                 // channels: receivers file a post by its encrypted
                 // `Content.channel_id`, so delivered envelopes do not echo it.
                 channel_id: Vec::new(),
+                // message-delivery: A wake can target one user. A server-side
+                // wake hint, not echoed to recipients.
+                wake_user: None,
                 sender,
                 server_seq: seq,
                 accepted_at: Some(to_timestamp(from_unix_millis(at))),
