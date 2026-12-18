@@ -272,8 +272,8 @@ main() {
   run_remote remote_provision "$staging" "$name" "$loopback" | divert_invite
   server rm -rf "$staging"
 
-  # Record the instance in the owner's network.conf so deploy.sh and check.sh pick
-  # it up. The repository's copy stays a placeholder.
+  # Record the instance in the owner's network.conf so deploy.sh and
+  # the private hardening check (~/.vyajena-relay/check.sh) pick it up. The repository's copy stays a placeholder.
   if [ -f "$NETWORK_CONF" ] && ! grep -q "^INSTANCES=" "$NETWORK_CONF"; then
     printf 'INSTANCES=\n' >>"$NETWORK_CONF"
   fi
@@ -295,7 +295,7 @@ main() {
   say "done. Next, to make '$name' reachable from outside (owner-gated, touches GCP):"
   say "  1. add the relay service + firewall rule for port $public (deploy/relay/)"
   say "  2. deploy/relay/deploy.sh   and   deploy/server/deploy.sh --no-build"
-  say "  3. deploy/server/check.sh   (it now covers '$name' too)"
+  say "  3. the private hardening check (~/.vyajena-relay/check.sh)   (it now covers '$name' too)"
 }
 
 main "$@"

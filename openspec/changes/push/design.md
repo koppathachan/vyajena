@@ -316,7 +316,7 @@ checks in D3 are server-side only.
 5. **App ID:** Identifiers → `com.purplechaamba.vyajena` → *Push
    Notifications* on — only if Xcode's automatic signing does not add it.
 6. Yes to deploy (Claude runs `backup.sh`, `build.sh`, `deploy.sh --no-build`,
-   `check.sh`).
+   the private hardening check).
 7. New builds: `app/store/build-aab.sh` → Play internal testing;
    `app/store/build-ipa.sh --upload` → TestFlight (bump the build number).
 

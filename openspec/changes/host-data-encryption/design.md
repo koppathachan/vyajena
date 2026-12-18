@@ -40,7 +40,7 @@ blob store on a USB drive, running Debian 13. First readings
 - Unlock by passphrase on the LCD, or over SSH.
 - The host always boots and is reachable over SSH, locked or not.
 - No noticeable cost to chat, picture or video traffic, at any data size.
-- Reproducible through `deploy/server/`, verified by `check.sh`.
+- Reproducible through `deploy/server/`, verified by the private hardening check.
 
 **Non-Goals:**
 
@@ -211,7 +211,7 @@ the package.
   in and the boot image is untouched.
 - Pinned now: `2.0.3+dfsg-2`, arm64, SHA-256
   `db8be1b6f015804c1c671ad316f43cccf4cdae9a8cb3ef7948554c26dd2ac6bf`.
-- `check.sh` fails when the installed program does not match the pin and
+- The private hardening check fails when the installed program does not match the pin and
   warns, without failing, when Debian offers a newer version.
 - Cost: `unl0kr` updates only when the pin is bumped and deployed. It runs
   unprivileged with no network, and its only input is the touchscreen.
@@ -323,7 +323,7 @@ host is locked.
 
 - [Chat is down after any reboot until the owner unlocks, at home] → accepted
   by the owner; task 2.4 confirms unattended upgrades never reboot the host by
-  themselves, and `check.sh` already warns when a reboot is pending.
+  themselves, and the private hardening check already warns when a reboot is pending.
 - [Lost passphrase and recovery key] → data is gone; the Mac backup restores
   users and keys. The recovery key and header backups exist for this.
 - [Migration touches the live database and reformats the USB drive] → backup
@@ -344,10 +344,10 @@ host is locked.
 - [Weak passphrase] → D3: length floor and argon2id; the owner is told an
   offline attack has no retry limit.
 - [`unl0kr` depends on a 32-bit framebuffer set on the kernel command line] →
-  deploy owns that line and `check.sh` verifies it; SSH unlock is independent
+  deploy owns that line and the private hardening check verifies it; SSH unlock is independent
   of the screen.
 - [The owner's own auto-mount of the USB drive conflicts with the new mount] →
-  the migration removes that entry and `check.sh` verifies it.
+  the migration removes that entry and the private hardening check verifies it.
 
 ## Migration Plan
 
@@ -359,7 +359,7 @@ All steps through `deploy/server/deploy.sh`, on the owner's sign-off:
 4. Create the vault; owner types the passphrase; show the recovery key; back
    up the header. Measure throughput (D8); stop if under the floor.
 5. Stop the services. Copy state and secrets into the vault; verify by
-   checksum; bind-mount; start; `check.sh`.
+   checksum; bind-mount; start; the private hardening check.
 6. Copy the blobs aside, encrypt the USB partition, copy them back, verify.
 7. Overwrite and delete the plain copies; rotate the tunnel token and push
    credentials.

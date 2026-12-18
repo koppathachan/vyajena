@@ -26,7 +26,7 @@ internal testing, so real push is next in the build order (owner, 2026-11-15).
   `CONNECT` to exactly the FCM, Google OAuth and APNs hosts on port 443.
 - **Credentials:** only in `/var/lib/vyajena/push/` (0700, files 0600), copied
   by `deploy/server/deploy.sh` from the owner-only `~/.vyajena-push/` on the Mac.
-  Never in the repo. `deploy/server/check.sh` covers the proxy and the files.
+  Never in the repo. The private hardening check covers the proxy and the files.
 - **Review server:** keeps the logging stub (owner, 2026-11-16).
 - **App:** registers its token through the core on every connect, re-registers
   when the token rotates, asks for notification permission once after the

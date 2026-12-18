@@ -91,7 +91,7 @@ trust no certificate authority and no domain name, and still pin one key.
   migration (authority and sequence beside the pin). No change to `bridge/src/api/` or the Dart app.
 - `deploy/`: `secrets.sh` makes the authority key once and gains
   `rotation-key show | verify | restore`; `deploy.sh` installs its public half
-  once the backup is verified and gains `--rotate-tls`; `check.sh` verifies it.
+  once the backup is verified and gains `--rotate-tls`; the private hardening check verifies it.
 - The review server's invite pasted into the store review forms is replaced
   once, so reviewers' devices get the authority too.
 - `docs/architecture-decisions.md`: the transport section.

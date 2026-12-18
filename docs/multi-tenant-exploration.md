@@ -486,7 +486,7 @@ flowchart TD
 
 - Per-server bootstrap is per-DB (gates on "no active admin").
 - The review server's **reusable admin invite** (`[review]`) stays confined to review
-  (`check.sh` fails if a real server sets it); normal servers use single-use
+  (the private hardening check fails if a real server sets it); normal servers use single-use
   bootstrap. Provisioning must never set `[review]`.
 ### OQ-E — RESOLVED 2026-12-07: host-only, deploy-side script
 
@@ -503,7 +503,7 @@ What it does:
 ```
   1. data dir + key dir, own system user + systemd sandbox   (§3 isolation)
   2. write config.toml: unique server_id, admin_username, loopback listen_address,
-     public_address (relay DNS name), [limits], push path — NEVER [review] (check.sh)
+     public_address (relay DNS name), [limits], push path — NEVER [review] (private hardening check)
   3. install a systemd unit (see the one change below)
   4. point/stand up a relay (own IP+DNS, or a new port + tunnel-token on a shared relay)
   5. first start → bootstrap mints the owner-admin invite to an owner-only file
@@ -571,10 +571,10 @@ A self-host / federation operator checklist (generic; "host" = the owner's box o
 - **Bootstrap + lockout:** first start mints ONE owner-admin bootstrap invite
   (owner-only); a lost sole-admin device needs host break-glass (`admin-reset`); link a
   **2nd server-admin early** for in-band recovery; never set `[review]` on a real
-  server (`check.sh` enforces).
+  server (the private hardening check enforces).
 - **Egress + hardening (mostly done by `deploy/`):** loopback-only server; push leaves
   via the egress proxy to FCM/Google/APNs only; nftables, own user, unattended
-  updates, `check.sh`; watch the bill + outbound data.
+  updates, the private hardening check; watch the bill + outbound data.
 - **Federation-specific:** peers dial YOUR relay (same relay, no extra port); no
   discovery (hand-exchange FederationLink tokens per peer); each link is a trust
   decision; a malicious peer can lie only about ITS OWN users.

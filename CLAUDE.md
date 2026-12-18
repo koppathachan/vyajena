@@ -49,7 +49,7 @@ app/                    the Flutter app, iOS + Android only: lib/<feature>/ scre
 pbgen/                  regenerates the committed pb.rs files from proto/
 deploy/server/              the real server: build.sh (arm64 container builds: server +
                         rathole), deploy.sh (harden + install/upgrade/--rollback/
-                        --reset over SSH), check.sh (hardening check), backup.sh,
+                        --reset over SSH), backup.sh,
                         harden.sh (run by deploy), rotation.sh (the TLS
                         rotation authority on the Mac), vyajena.service,
                         vyajena-tunnel.service, nftables.conf, config.toml and
@@ -83,7 +83,7 @@ cd app && flutter test                       # widget tests (what CI runs)
 app/integration_test/run.sh <device id>      # the app on a simulator/emulator
 shellcheck deploy/server/*.sh deploy/relay/*.sh deploy/server/vyajena-status
 deploy/server/build.sh && deploy/server/deploy.sh --no-build   # the real server (its address is in ~/.vyajena-relay/network.conf)
-deploy/server/check.sh                           # the server's hardening; must pass
+~/.vyajena-relay/check.sh                        # the private hardening check (not in the repo); must pass
 deploy/server/backup.sh                          # DB + keys -> ~/vyajena-server-backups/
 deploy/relay/secrets.sh rotation-key show|verify|restore   # the owner's TLS rotation authority (owner only)
 deploy/server/deploy.sh --rotate-tls [--strand <user@server>,...]   # replace the real server's TLS key; devices follow

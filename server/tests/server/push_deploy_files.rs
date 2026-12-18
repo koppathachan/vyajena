@@ -1,7 +1,7 @@
 //! server-deployment (push): the committed deploy files for the egress proxy and
 //! the push credentials, checked as written; `deploy.sh`'s credential guards
 //! run in temp folders and stop before any SSH. The server itself is checked by
-//! `deploy/server/check.sh`.
+//! the private hardening check (`~/.vyajena-relay/check.sh`).
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -238,25 +238,4 @@ fn deploy_refuses_push_keys_open_to_others() {
         err.contains("name it AuthKey_<10-character key id>.p8"),
         "{err}"
     );
-}
-
-// spec: server-deployment/hardening-check
-#[test]
-fn the_server_check_covers_the_egress_proxy_and_the_push_keys() {
-    let check = read("deploy/server/check.sh");
-    for needle in [
-        "egress-running",
-        "egress sandbox $prop",
-        "exposure_of vyajena-egress.service \"egress sandbox\"",
-        "egress refuses example.com:443",
-        "egress reaches $target",
-        "file-mode $pdir",
-        "warn push-fcm",
-        "warn push-apns",
-        "review no push",
-        "egress listening on loopback",
-        "for port in \"$SERVER_PORT\" \"$REVIEW_SERVER_PORT\" \"$EGRESS_PORT\"; do",
-    ] {
-        assert!(check.contains(needle), "check.sh lacks {needle}");
-    }
 }
