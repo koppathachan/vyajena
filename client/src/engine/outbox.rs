@@ -45,6 +45,14 @@ impl Engine {
 
     /// Emits what receiving an application message produced.
     pub(super) fn emit_received(&self, received: Received) {
+        // read-state-sync: a mark from another own device that arrived before
+        // this message covers it now, so it arrives read.
+        let read_elsewhere = match &received {
+            Received::Message(message) => self
+                .apply_mark_ahead(message.chat.0)
+                .then_some(message.chat),
+            _ => None,
+        };
         match received {
             // A blocked sender's message is still stored (accepted means
             // durable), but omitted from the emitted history, so the app shows
@@ -78,6 +86,10 @@ impl Engine {
                 chat,
             }),
             Received::Nothing => {}
+        }
+        if let Some(chat) = read_elsewhere {
+            self.emit(Event::ChatRead { chat });
+            self.emit(Event::ChatsChanged);
         }
     }
 

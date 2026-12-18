@@ -36,6 +36,7 @@ mod guard;
 mod history;
 mod jobs;
 mod outbox;
+mod read_state;
 mod run;
 pub mod step;
 mod uploads;
@@ -120,6 +121,10 @@ pub(crate) enum Command {
     /// persist it and send it to the server (now if connected, else on the next
     /// connect).
     SetPresence(crate::events::Presence),
+    /// read-state-sync: Read state converges across a user's devices. The
+    /// user read chat `0` on this device: push its mark to this user's other
+    /// connected devices once the push delay has passed.
+    ReadAdvanced(i64),
 }
 
 /// What every part of the client shares.
@@ -261,6 +266,10 @@ pub(crate) struct Engine {
     /// answer is complete.
     history_requests:
         BTreeMap<[u8; protocol::device_history_sync::REQUEST_ID_LEN], history::PendingHistory>,
+    /// read-state-sync: this connection's read-state key, the keys of this
+    /// user's other devices learned this connection, and the reads waiting to
+    /// be pushed (in memory only).
+    read_state: read_state::ReadState,
 }
 
 fn random_msg_id() -> Result<[u8; 16], MlsError> {
@@ -368,6 +377,7 @@ impl Engine {
             halted: false,
             jobs: VecDeque::new(),
             history_requests: BTreeMap::new(),
+            read_state: read_state::ReadState::default(),
         };
         if let Some(row) = engine.shared.store.outgoing_commit()? {
             let group_id = pb::Envelope::decode(row.envelope.as_slice())
@@ -643,6 +653,7 @@ impl Engine {
                             self.on_error(error);
                         }
                     }
+                    Some(Command::ReadAdvanced(chat)) => self.read_state.read(chat, Instant::now()),
                     None => break,
                 },
                 _ = tick.tick() => {
@@ -720,6 +731,13 @@ impl Engine {
                 // groups it lacks. Re-ask for any backfill still outstanding now
                 // that a source device may be online (design B3).
                 if let Err(error) = self.resend_history_requests().await {
+                    self.on_error(error);
+                }
+                // read-state-sync: A device catches up when it next overlaps
+                // with an own device. Ask this user's other connected devices
+                // for their read state; their answers come in as frames, so
+                // connecting never waits on them.
+                if let Err(error) = self.request_read_state().await {
                     self.on_error(error);
                 }
             }
@@ -1008,7 +1026,8 @@ impl Engine {
         let effects = self.step.step(Input::Tick {
             now: Instant::now(),
         });
-        self.run_effects(effects).await
+        self.run_effects(effects).await?;
+        self.push_read_state_if_due().await
     }
 
     /// Renews the session token on the open link. `false` when the link is
@@ -1240,6 +1259,8 @@ impl Engine {
             }
             Some(In::HistoryRequest(req)) => self.on_history_request(req).await,
             Some(In::HistoryBundle(bundle)) => self.on_history_bundle(bundle).await,
+            Some(In::ReadStateRequest(req)) => self.on_read_state_request(req).await,
+            Some(In::ReadStateUpdate(update)) => self.on_read_state_update(update).await,
             Some(In::GapNotice(notice)) => {
                 if let Some(at) = notice.newest_expired_at.as_ref() {
                     let chat = crate::events::ChatId(self.store().chat_of(&notice.group_id)?);

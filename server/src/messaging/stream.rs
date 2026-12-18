@@ -169,6 +169,14 @@ impl Session {
             Some(In::SetPresence(set)) => self.on_set_presence(set).await,
             Some(In::HistoryRequest(req)) => self.on_history_request(req).await,
             Some(In::HistoryBundle(bundle)) => self.on_history_bundle(bundle).await,
+            Some(In::ReadStateRequest(req)) => {
+                self.on_read_state_request(req);
+                Ok(())
+            }
+            Some(In::ReadStateUpdate(update)) => {
+                self.on_read_state_update(update);
+                Ok(())
+            }
             None => Ok(()),
         }
     }
@@ -227,6 +235,61 @@ impl Session {
             .hub
             .send_frame(&recipient, frame(Out::HistoryBundle(bundle)));
         Ok(())
+    }
+
+    /// read-state-sync: A device catches up when it next overlaps with an own
+    /// device. Relays the request, `requester` filled from the authenticated
+    /// stream, to the caller's own other connected devices only, as for a
+    /// `HistoryRequest`. It holds nothing and reads no read position.
+    fn on_read_state_request(&self, mut req: pb::ReadStateRequest) {
+        req.requester = Some(device_ref(
+            &self.caller.device_id,
+            &self.caller.username,
+            &self.state.config.server_id,
+        ));
+        let out = frame(Out::ReadStateRequest(req));
+        let mut relayed = 0usize;
+        for (device, username) in self.state.hub.connected() {
+            if username == self.caller.username && device != self.caller.device_id {
+                self.state.hub.send_frame(&device, out.clone());
+                relayed += 1;
+            }
+        }
+        tracing::debug!(relayed, "relayed a read-state request");
+    }
+
+    /// read-state-sync: Read state converges across a user's devices. Routes
+    /// the sealed update (opaque ciphertext) to the one `recipient` device, and
+    /// only when that device is another connected device of the caller's own
+    /// user; fills `source` from the authenticated stream and retains nothing.
+    /// An update for anyone else, or for a device not connected, is dropped.
+    fn on_read_state_update(&self, mut update: pb::ReadStateUpdate) {
+        let Some(recipient): Option<DeviceId> = update
+            .recipient
+            .as_ref()
+            .and_then(|r| r.device_id.as_slice().try_into().ok())
+        else {
+            return;
+        };
+        let own_other_device = recipient != self.caller.device_id
+            && self
+                .state
+                .hub
+                .connected()
+                .into_iter()
+                .any(|(device, username)| device == recipient && username == self.caller.username);
+        if !own_other_device {
+            return;
+        }
+        update.source = Some(device_ref(
+            &self.caller.device_id,
+            &self.caller.username,
+            &self.state.config.server_id,
+        ));
+        tracing::debug!(bytes = update.sealed.len(), "relayed a read-state update");
+        self.state
+            .hub
+            .send_frame(&recipient, frame(Out::ReadStateUpdate(update)));
     }
 
     /// manual-presence: Setting your status; Broadcasting a status change. Stores

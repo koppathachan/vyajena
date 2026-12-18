@@ -40,6 +40,8 @@ mod named_groups;
 mod photo_sticker;
 #[path = "protocol/presence.rs"]
 mod presence;
+#[path = "protocol/read_state_sync.rs"]
+mod read_state_sync;
 #[path = "protocol/server_federation.rs"]
 mod server_federation;
 #[path = "protocol/sticker_library.rs"]

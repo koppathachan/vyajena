@@ -2542,6 +2542,11 @@ impl Client {
             .map(|m| m.id.0);
         if let Some(up_to) = newest {
             self.shared.store.mark_chat_read(chat.0, up_to)?;
+            // read-state-sync: push the advanced mark to this user's other
+            // connected devices (debounced by the engine).
+            if let Some(running) = self.running.lock().as_ref() {
+                let _ = running.commands.try_send(Command::ReadAdvanced(chat.0));
+            }
         }
         // The user viewed the chat: the app clears its posted notifications on
         // this, whether or not the mark moved (local-notifications: Reading a

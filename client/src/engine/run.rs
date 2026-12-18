@@ -117,6 +117,10 @@ impl Engine {
                 if let Err(error) = self.request_history_if_needed(&group_id).await {
                     tracing::warn!(%error, "could not request history backfill");
                 }
+                // read-state-sync: own devices can verify this device now.
+                if let Err(error) = self.repeat_read_state_request().await {
+                    tracing::warn!(%error, "could not repeat the read-state request");
+                }
             }
             Effect::PresentMemberRef { group_id } => {
                 // group-roster: Pseudonymous member reference. Advisory, so a

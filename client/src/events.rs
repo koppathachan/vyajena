@@ -511,7 +511,9 @@ pub enum Event {
     /// peer's first device was added, or the server closed one.
     ChatsChanged,
     /// The user viewed a conversation up to its newest message
-    /// (`Client::mark_chat_read`). The app clears that conversation's posted
+    /// (`Client::mark_chat_read`), or another of the user's devices read it and
+    /// this device's read mark followed (read-state-sync: Read state converges
+    /// across a user's devices). The app clears that conversation's posted
     /// notifications on this, the same way a notification tap does
     /// (local-notifications: Reading a conversation clears its notifications).
     ChatRead {

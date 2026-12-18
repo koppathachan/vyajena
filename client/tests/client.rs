@@ -108,6 +108,8 @@ mod pipopipette_engine;
 mod pipopipette_store;
 #[path = "client/presence.rs"]
 mod presence;
+#[path = "client/read_state_sync.rs"]
+mod read_state_sync;
 #[path = "client/referee.rs"]
 mod referee;
 #[path = "client/reinvite.rs"]
