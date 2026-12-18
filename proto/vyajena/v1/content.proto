@@ -514,6 +514,20 @@ message HistoryPayload {
   // message at or below this sequence (Backfilled history arrives as read as
   // it was on the source).
   uint64 read_up_to_seq = 3;
+  // The source's read mark for each channel of the channels group it has one
+  // for (design B9), in the same `server_seq` form as `read_up_to_seq`. Empty
+  // for any other group and from an older source.
+  repeated ChannelReadMark channel_reads = 4;
+}
+
+// device-history-sync: one channel's read mark in a channels-group backfill
+// (design B9). The joiner advances that channel's read mark, never backwards,
+// to its newest merged post at or below `read_up_to_seq`.
+message ChannelReadMark {
+  // The channel's 16-byte id (`Content.channel_id`).
+  bytes channel_id = 1;
+  // The `server_seq` of the newest post at or below the source's read mark.
+  uint64 read_up_to_seq = 2;
 }
 
 // device-history-sync: One backfilled message: the source's locally stored,
@@ -533,6 +547,11 @@ message HistoryMessage {
   // The original's decrypted inner content (text, or a media body with its blob
   // reference; never blob bytes).
   Content content = 5;
+  // The channel the source files this post under (design B9): the 16-byte
+  // channel id for a post in a channel of the channels group, empty for the
+  // group's own chat and from an older source. The joiner skips a message
+  // whose non-empty channel id is not 16 bytes.
+  bytes channel_id = 6;
 }
 
 // device-history-sync: The HPKE-sealed form of an encoded `HistoryPayload`,

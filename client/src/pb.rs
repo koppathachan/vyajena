@@ -2227,6 +2227,23 @@ pub struct HistoryPayload {
     /// it was on the source).
     #[prost(uint64, tag = "3")]
     pub read_up_to_seq: u64,
+    /// The source's read mark for each channel of the channels group it has one
+    /// for (design B9), in the same `server_seq` form as `read_up_to_seq`. Empty
+    /// for any other group and from an older source.
+    #[prost(message, repeated, tag = "4")]
+    pub channel_reads: ::prost::alloc::vec::Vec<ChannelReadMark>,
+}
+/// device-history-sync: one channel's read mark in a channels-group backfill
+/// (design B9). The joiner advances that channel's read mark, never backwards,
+/// to its newest merged post at or below `read_up_to_seq`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ChannelReadMark {
+    /// The channel's 16-byte id (`Content.channel_id`).
+    #[prost(bytes = "vec", tag = "1")]
+    pub channel_id: ::prost::alloc::vec::Vec<u8>,
+    /// The `server_seq` of the newest post at or below the source's read mark.
+    #[prost(uint64, tag = "2")]
+    pub read_up_to_seq: u64,
 }
 /// device-history-sync: One backfilled message: the source's locally stored,
 /// already-decrypted `Content` plus the server-visible metadata the joiner needs
@@ -2251,6 +2268,12 @@ pub struct HistoryMessage {
     /// reference; never blob bytes).
     #[prost(message, optional, tag = "5")]
     pub content: ::core::option::Option<Content>,
+    /// The channel the source files this post under (design B9): the 16-byte
+    /// channel id for a post in a channel of the channels group, empty for the
+    /// group's own chat and from an older source. The joiner skips a message
+    /// whose non-empty channel id is not 16 bytes.
+    #[prost(bytes = "vec", tag = "6")]
+    pub channel_id: ::prost::alloc::vec::Vec<u8>,
 }
 /// device-history-sync: The HPKE-sealed form of an encoded `HistoryPayload`,
 /// sealed to the per-request ephemeral HPKE public key the requester put in its

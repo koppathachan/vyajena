@@ -78,6 +78,23 @@
   `// spec: device-history-sync/backfilled-game-events-join-the-game-log`: a game
   started before the joiner linked is joinable from it.
 
+## 8. Core — channel posts (design B9)
+
+- [x] 8.1 Proto-first: `HistoryMessage.channel_id` and
+  `HistoryPayload.channel_reads` (`ChannelReadMark`), additive. `cargo run -p
+  pbgen`; `buf lint` + `buf breaking` clean.
+- [x] 8.2 Routing rule `protocol::device_history_sync::history_target`. Fast
+  tests in `protocol/tests/protocol/device_history_sync.rs` tagged
+  `// spec: device-history-sync/channel-posts-travel-in-the-channels-group-backfill`.
+- [x] 8.3 Joining the channels group emits `RequestHistory`. Fast step test
+  `joining_the_channels_group_requests_its_history_and_is_no_admin_event`
+  (`client/tests/client/engine_membership.rs`).
+- [x] 8.4 Source walks the group chat and every channel chat, tags posts and
+  sends channel read marks. The joiner files them by channel via
+  `ensure_channel` and advances each channel's mark. E2e
+  `a_linked_device_backfills_channel_posts_under_their_channels`
+  (`client/tests/client/device_history_sync.rs`), same tag.
+
 ## 6. Done
 
 - [x] 6.1 `openspec validate device-history-sync --strict`, `cargo test

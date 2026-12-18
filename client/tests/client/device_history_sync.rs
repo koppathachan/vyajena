@@ -318,3 +318,105 @@ async fn a_game_started_before_the_device_linked_is_joinable_from_it() {
         })
         .await;
 }
+
+/// The texts `device` holds in the channel `name`, oldest first (empty while
+/// it does not list that channel).
+fn channel_texts(c: &client::Client, name: &str) -> Vec<String> {
+    let Some(channel) = c
+        .channels()
+        .ok()
+        .and_then(|list| list.into_iter().find(|ch| ch.name == name))
+    else {
+        return Vec::new();
+    };
+    c.history_in(channel.id, 100)
+        .map(|h| {
+            h.into_iter()
+                .filter_map(|m| match m.body {
+                    MessageBody::Text(text) => Some(text),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The unread count of the channel `name` on `c`, if listed.
+fn channel_unread(c: &client::Client, name: &str) -> Option<u32> {
+    c.channels()
+        .ok()
+        .and_then(|list| list.into_iter().find(|ch| ch.name == name))
+        .map(|ch| ch.unread)
+}
+
+// device-history-sync: Channel posts travel in the channels group's backfill.
+// spec: device-history-sync/channel-posts-travel-in-the-channels-group-backfill
+#[tokio::test(flavor = "multi_thread")]
+async fn a_linked_device_backfills_channel_posts_under_their_channels() {
+    let server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let alice = device::member_of_group(&admin, "alice").await;
+    admin.wait_members(&[member(&admin), member(&alice)]).await;
+
+    let games = admin.client.create_channel("games").await.check("games");
+    let books = admin.client.create_channel("books").await.check("books");
+    for name in ["games", "books"] {
+        alice
+            .wait_until("the channel", |c| {
+                c.channels()
+                    .is_ok_and(|list| list.iter().any(|ch| ch.name == name))
+            })
+            .await;
+    }
+    let alice_games = alice
+        .client
+        .channels()
+        .check("channels")
+        .into_iter()
+        .find(|ch| ch.name == "games")
+        .check("games on alice")
+        .id;
+    alice.client.join_channel(alice_games).await.check("join");
+
+    // Posts in both channels; Alice's phone reads #games, then one more comes.
+    for (chat, text) in [(games, "g1"), (games, "g2"), (books, "b1")] {
+        let id = admin
+            .client
+            .send_message_in(chat, text, &[], None)
+            .check("post");
+        wait_accepted(&admin, id).await;
+    }
+    alice
+        .wait_until("the posts on the phone", |c| {
+            channel_texts(c, "games").len() == 2 && channel_texts(c, "books").len() == 1
+        })
+        .await;
+    alice.client.mark_chat_read(alice_games).check("read");
+    let id = admin
+        .client
+        .send_message_in(games, "g3", &[], None)
+        .check("post");
+    wait_accepted(&admin, id).await;
+    alice
+        .wait_until("g3 on the phone", |c| channel_texts(c, "games").len() == 3)
+        .await;
+
+    // The tablet gets every post under its channel, and #games is unread only
+    // from where the phone left it; unjoined #books never counts.
+    let tablet = linked(&alice).await;
+    tablet
+        .wait_until("the channel posts on the tablet", |c| {
+            channel_texts(c, "games") == ["g1", "g2", "g3"]
+                && channel_texts(c, "books") == ["b1"]
+                && channel_unread(c, "games") == Some(1)
+        })
+        .await;
+    assert_eq!(channel_unread(&tablet.client, "books"), Some(0));
+    let lobby = tablet.client.history_in(ChatId::MAIN, 100).check("lobby");
+    assert!(
+        lobby
+            .iter()
+            .all(|m| m.body != MessageBody::Text("g1".into())),
+        "a channel post landed in the lobby"
+    );
+}

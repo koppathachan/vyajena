@@ -327,8 +327,11 @@ impl<J, E: Sequenced> State<J, E> {
                 out.extend(repinned.into_iter().map(Effect::IdentityKeyChanged));
                 if channels {
                     // channels: Everyone is in the channels group. Joining it
-                    // is no event for the user and it has no history.
+                    // is no event for the user; its channel posts are
+                    // backfilled like any group's history (device-history-sync
+                    // design B9).
                     out.push(Effect::Emit(Event::ChatsChanged));
+                    out.push(Effect::RequestHistory { group_id });
                 } else {
                     out.push(Effect::AdminEvent {
                         kind: AdminEventKind::Added,

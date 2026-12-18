@@ -20,7 +20,7 @@ use openmls_traits::OpenMlsProvider as _;
 use openmls_traits::crypto::OpenMlsCrypto as _;
 use openmls_traits::types::HpkeCiphertext;
 use prost::Message as _;
-use protocol::device_history_sync as dhs;
+use protocol::device_history_sync::{self as dhs, HistoryTarget};
 use protocol::device_identity::DeviceId;
 
 use super::{Engine, EngineError, Out};
@@ -272,11 +272,33 @@ impl Engine {
             return Ok(());
         }
 
-        // Walk the requested history and build the sealed, signed chunks.
-        let chat = self.store().chat_of(&group_id)?;
+        // Walk the requested history and build the sealed, signed chunks: the
+        // group's own chat, then, for the channels group, every channel's
+        // posts tagged with their channel id (design B9).
+        let mut sources = vec![HistorySource {
+            chat: self.store().chat_of(&group_id)?,
+            channel_id: None,
+        }];
+        let mut channel_reads = Vec::new();
+        if self.store().is_channels_group(&group_id)? {
+            for channel in self.store().channels()? {
+                let read_up_to_seq = self.store().read_mark_seq(channel.chat)?;
+                if read_up_to_seq > 0 {
+                    channel_reads.push(pb::ChannelReadMark {
+                        channel_id: channel.channel_id.to_vec(),
+                        read_up_to_seq,
+                    });
+                }
+                sources.push(HistorySource {
+                    chat: channel.chat,
+                    channel_id: Some(channel.channel_id),
+                });
+            }
+        }
         let chunks = self.seal_history(
             &group_id,
-            chat,
+            &sources,
+            &channel_reads,
             req.recent_limit,
             &req.recipient_hpke_key,
             &req.request_id,
@@ -403,11 +425,25 @@ impl Engine {
 
         // Merge the window. `insert_incoming_in` is idempotent (it de-duplicates
         // by `server_seq` and by `(sender_device, msg_id)`), so a chunk applied
-        // twice, or a message already received live, is a no-op.
+        // twice, or a message already received live, is a no-op. A channel
+        // post goes to its channel's chat, recorded unnamed when the directory
+        // has not named it yet, as the live path does (design B9).
         let chat = self.store().chat_of(&group_id)?;
+        let channels_group = self.store().is_channels_group(&group_id)?;
         let now = self.now();
         let mut merged = 0usize;
+        let mut skipped = 0usize;
         for message in &payload.messages {
+            let chat = match dhs::history_target(&message.channel_id, channels_group) {
+                Some(HistoryTarget::Group) => chat,
+                Some(HistoryTarget::Channel(channel_id)) => {
+                    self.store().ensure_channel(&channel_id, now)?.chat
+                }
+                None => {
+                    skipped += 1;
+                    continue;
+                }
+            };
             let Some(sender) = message.sender.as_ref() else {
                 continue;
             };
@@ -472,6 +508,15 @@ impl Engine {
         // below the source's mark. An older source sends 0: nothing is marked.
         self.store()
             .mark_chat_read_through_seq(chat, payload.read_up_to_seq)?;
+        for mark in &payload.channel_reads {
+            if let Some(HistoryTarget::Channel(channel_id)) =
+                dhs::history_target(&mark.channel_id, channels_group)
+            {
+                let channel_chat = self.store().ensure_channel(&channel_id, now)?.chat;
+                self.store()
+                    .mark_chat_read_through_seq(channel_chat, mark.read_up_to_seq)?;
+            }
+        }
 
         // A valid bundle arrived, so earlier history is no longer missing: clear
         // the floor (Notice clears once history is backfilled). An empty bundle
@@ -489,6 +534,7 @@ impl Engine {
         tracing::info!(
             group = %hex16(&group_id),
             merged,
+            skipped,
             "merged backfilled history"
         );
         self.emit(Event::ChatsChanged);
@@ -510,18 +556,22 @@ impl Engine {
         Ok((keypair.private.to_vec(), keypair.public))
     }
 
-    /// Seals `chat`'s history to `recipient_key`, signs each sealed bundle with
-    /// this device's MLS signature key, and splits the result into ordered
-    /// chunks each under [`dhs::MAX_CHUNK_BYTES`]. A `recent_limit` of
-    /// [`FULL_HISTORY`] walks the whole chat in pages with no message-count cap
-    /// (design B6); any other value sends that many newest messages, clamped to
-    /// [`dhs::MAX_RECENT_WINDOW`]. Every chunk carries this device's read mark
-    /// as a `server_seq` (design B7). Always returns at least one chunk (an
-    /// empty one answers "no earlier history", so the joiner stops waiting).
+    /// Seals the history of each of `sources` (the group's own chat first, its
+    /// read mark carried as a `server_seq`, design B7; then any channel chats,
+    /// each message tagged with its channel id, design B9) to `recipient_key`,
+    /// signs each sealed bundle with this device's MLS signature key, and
+    /// splits the result into ordered chunks each under
+    /// [`dhs::MAX_CHUNK_BYTES`]. A `recent_limit` of [`FULL_HISTORY`] walks
+    /// each chat in pages with no message-count cap (design B6); any other
+    /// value sends that many newest messages per chat, clamped to
+    /// [`dhs::MAX_RECENT_WINDOW`]. Every chunk carries the read marks. Always
+    /// returns at least one chunk (an empty one answers "no earlier history",
+    /// so the joiner stops waiting).
     fn seal_history(
         &self,
         group_id: &[u8],
-        chat: i64,
+        sources: &[HistorySource],
+        channel_reads: &[pb::ChannelReadMark],
         recent_limit: u32,
         recipient_key: &[u8],
         request_id: &[u8],
@@ -531,38 +581,57 @@ impl Engine {
         // more. One chat message is far smaller than this margin, so a single
         // over-budget message still seals as its own chunk.
         let budget = dhs::MAX_CHUNK_BYTES.saturating_sub(4096);
-        let read_up_to_seq = self.store().read_mark_seq(chat)?;
+        let read_up_to_seq = match sources.first() {
+            Some(source) => self.store().read_mark_seq(source.chat)?,
+            None => 0,
+        };
+        // The read marks ride in every chunk; applying them is idempotent.
+        let budget = budget.saturating_sub(
+            channel_reads
+                .iter()
+                .map(|mark| mark.encoded_len() + 4)
+                .sum::<usize>(),
+        );
         let seal = |batch: Vec<pb::HistoryMessage>| {
-            self.seal_chunk(group_id, batch, read_up_to_seq, recipient_key, request_id)
+            self.seal_chunk(
+                group_id,
+                batch,
+                read_up_to_seq,
+                channel_reads,
+                recipient_key,
+                request_id,
+            )
         };
 
         let mut chunks = Vec::new();
         let mut batch: Vec<pb::HistoryMessage> = Vec::new();
         let mut batch_bytes = 0usize;
-        let mut after_seq = 0u64;
-        loop {
-            let page = if recent_limit == FULL_HISTORY {
-                self.store()
-                    .history_page_in(chat, after_seq, HISTORY_PAGE)?
-            } else {
-                let limit = recent_limit.min(dhs::MAX_RECENT_WINDOW) as usize;
-                self.store().history_in(chat, limit)?
-            };
-            let last_page = recent_limit != FULL_HISTORY || page.len() < HISTORY_PAGE;
-            if let Some(seq) = page.iter().filter_map(|m| m.server_seq).max() {
-                after_seq = seq;
-            }
-            for message in build_history_messages(&page) {
-                let len = message.encoded_len();
-                if !batch.is_empty() && batch_bytes + len > budget {
-                    chunks.push(seal(std::mem::take(&mut batch))?);
-                    batch_bytes = 0;
+        for source in sources {
+            let mut after_seq = 0u64;
+            loop {
+                let page = if recent_limit == FULL_HISTORY {
+                    self.store()
+                        .history_page_in(source.chat, after_seq, HISTORY_PAGE)?
+                } else {
+                    let limit = recent_limit.min(dhs::MAX_RECENT_WINDOW) as usize;
+                    self.store().history_in(source.chat, limit)?
+                };
+                let last_page = recent_limit != FULL_HISTORY || page.len() < HISTORY_PAGE;
+                if let Some(seq) = page.iter().filter_map(|m| m.server_seq).max() {
+                    after_seq = seq;
                 }
-                batch_bytes += len;
-                batch.push(message);
-            }
-            if last_page {
-                break;
+                for message in build_history_messages(&page, source.channel_id.as_ref()) {
+                    let len = message.encoded_len();
+                    if !batch.is_empty() && batch_bytes + len > budget {
+                        chunks.push(seal(std::mem::take(&mut batch))?);
+                        batch_bytes = 0;
+                    }
+                    batch_bytes += len;
+                    batch.push(message);
+                }
+                if last_page {
+                    break;
+                }
             }
         }
         // Flush the remainder (possibly empty) as the last chunk.
@@ -577,6 +646,7 @@ impl Engine {
         group_id: &[u8],
         messages: Vec<pb::HistoryMessage>,
         read_up_to_seq: u64,
+        channel_reads: &[pb::ChannelReadMark],
         recipient_key: &[u8],
         request_id: &[u8],
     ) -> Result<Vec<u8>, EngineError> {
@@ -586,6 +656,7 @@ impl Engine {
             group_id: group_id.to_vec(),
             messages,
             read_up_to_seq,
+            channel_reads: channel_reads.to_vec(),
         };
         let plaintext = payload.encode_to_vec();
         let ciphertext = self
@@ -623,10 +694,21 @@ impl Engine {
     }
 }
 
+/// One chat a source walks for a backfill: the group's own chat
+/// (`channel_id: None`) or one channel of the channels group (design B9).
+struct HistorySource {
+    chat: i64,
+    channel_id: Option<[u8; 16]>,
+}
+
 /// Builds the `HistoryMessage` window from stored messages: only those the server
 /// has accepted (they have a `server_seq`) and whose content decodes, each with
-/// the sender and timing metadata the joiner needs to order and de-duplicate.
-fn build_history_messages(stored: &[StoredMessage]) -> Vec<pb::HistoryMessage> {
+/// the sender and timing metadata the joiner needs to order and de-duplicate,
+/// tagged with `channel_id` when they are posts of that channel.
+fn build_history_messages(
+    stored: &[StoredMessage],
+    channel_id: Option<&[u8; 16]>,
+) -> Vec<pb::HistoryMessage> {
     let mut out = Vec::with_capacity(stored.len());
     for message in stored {
         let Some(server_seq) = message.server_seq else {
@@ -644,6 +726,7 @@ fn build_history_messages(stored: &[StoredMessage]) -> Vec<pb::HistoryMessage> {
             msg_id: message.msg_id.to_vec(),
             accepted_at: message.accepted_at.map(certificate::timestamp),
             content: Some(content),
+            channel_id: channel_id.map(|id| id.to_vec()).unwrap_or_default(),
         });
     }
     out

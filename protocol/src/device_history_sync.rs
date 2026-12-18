@@ -62,3 +62,31 @@ pub fn sealed_bundle_transcript(
     }
     out
 }
+
+/// Where a joiner files one backfilled message (design B9: channel posts
+/// travel in the channels group's backfill).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HistoryTarget {
+    /// The group's own chat.
+    Group,
+    /// The channel with this id, inside the channels group.
+    Channel([u8; crate::channels::CHANNEL_ID_LEN]),
+}
+
+/// Where a backfilled message with `HistoryMessage.channel_id` = `channel_id`
+/// goes, for a bundle of the channels group when `channels_group` is set. An
+/// empty id is the group's own chat (an older source sends none); a 16-byte id
+/// in the channels group is that channel. Anything else (a malformed id, or a
+/// channel id outside the channels group) is `None` and the message is skipped.
+#[must_use]
+pub fn history_target(channel_id: &[u8], channels_group: bool) -> Option<HistoryTarget> {
+    if channel_id.is_empty() {
+        return Some(HistoryTarget::Group);
+    }
+    if !channels_group {
+        return None;
+    }
+    <[u8; crate::channels::CHANNEL_ID_LEN]>::try_from(channel_id)
+        .ok()
+        .map(HistoryTarget::Channel)
+}
