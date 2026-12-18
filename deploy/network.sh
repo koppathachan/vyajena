@@ -24,6 +24,17 @@ for _key in SERVER HOME_LAN ROUTER ADMIN_USERNAME SERVER_PORT REVIEW_SERVER_PORT
 done
 unset _key
 
+# Other programs that share the host and may listen on 127.0.0.1 only
+# (LOOPBACK_NEIGHBOURS, space-separated process names as ss shows them).
+LOOPBACK_NEIGHBOURS="${LOOPBACK_NEIGHBOURS:-}"
+for _name in $LOOPBACK_NEIGHBOURS; do
+  if ! [[ "$_name" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "$NETWORK_CONF: LOOPBACK_NEIGHBOURS entry '$_name' is not a process name" >&2
+    exit 1
+  fi
+done
+unset _name
+
 # Extra named instances (multi-server-instances design D4): the optional
 # INSTANCES list of "name:loopback_port:relay_port" rows, parsed into three
 # parallel indexed arrays (bash 3.2 has no associative arrays, like the macOS

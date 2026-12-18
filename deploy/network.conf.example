@@ -21,6 +21,12 @@ SERVER_PORT=40101
 REVIEW_SERVER_PORT=40102
 EGRESS_PORT=40103
 
+# Other programs that share this host and listen on 127.0.0.1 only, by process
+# name as `ss -tlnp` shows it, space-separated. check.sh accepts their loopback
+# listeners and still fails any of them listening on another address.
+LOOPBACK_NEIGHBOURS=
+# Example: LOOPBACK_NEIGHBOURS="my-other-app"
+
 # Extra named server instances (multi-server-instances design D4), each fully
 # isolated: own server_id, user vyajena-<name>, data /var/lib/vyajena-<name>,
 # config /etc/vyajena/<name>/config.toml and vyajena@<name>.service. The legacy

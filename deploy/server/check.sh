@@ -362,12 +362,15 @@ remote_checks() {
   done
 
   # Listening: SSH, and the two servers and the egress proxy on loopback only. NetworkManager's DHCP
-  # client sockets (UDP 68, 546) are clients, not services.
-  local listeners extra iports="" irow
+  # client sockets (UDP 68, 546) are clients, not services. LOOPBACK_NEIGHBOURS names the other
+  # programs that share the host and may listen, on 127.0.0.1 only (network.conf).
+  local listeners extra iports="" irow neighbours=""
   listeners="$(ss -H -tulnp)"
   for irow in $instances; do iports="$iports${iports:+|}${irow##*:}"; done
-  extra="$(awk -v a="127.0.0.1:$SERVER_PORT" -v b="127.0.0.1:$REVIEW_SERVER_PORT" -v c="127.0.0.1:$EGRESS_PORT" -v ip="$iports" '
+  for irow in ${LOOPBACK_NEIGHBOURS:-}; do neighbours="$neighbours${neighbours:+|}$irow"; done
+  extra="$(awk -v a="127.0.0.1:$SERVER_PORT" -v b="127.0.0.1:$REVIEW_SERVER_PORT" -v c="127.0.0.1:$EGRESS_PORT" -v ip="$iports" -v nb="$neighbours" '
     $1 == "tcp" && $5 ~ /:22$/ && /"sshd"/ {next}
+    $1 == "tcp" && nb != "" && $5 ~ /^127\.0\.0\.1:[0-9]+$/ && $7 ~ ("^users:\\(\\(\"(" nb ")\"") {next}
     $1 == "tcp" && ($5 == a || $5 == b || $5 == c) && /"vyajena-server"/ {next}
     $1 == "tcp" && ip != "" && $5 ~ ("^127\\.0\\.0\\.1:(" ip ")$") && /"vyajena-server"/ {next}
     $1 == "udp" && $5 ~ /:(68|546)$/ && /"NetworkManager"/ {next}
@@ -687,8 +690,8 @@ if [ "${#INSTANCE_NAMES[@]}" -gt 0 ]; then
 fi
 unset _i
 report="$(
-  { printf 'HOME_LAN=%q ROUTER=%q SERVER_ADDRESS=%q SERVER_PORT=%q REVIEW_SERVER_PORT=%q EGRESS_PORT=%q\n' \
-      "$HOME_LAN" "$ROUTER" "$SERVER_ADDRESS" "$SERVER_PORT" "$REVIEW_SERVER_PORT" "$EGRESS_PORT"
+  { printf 'HOME_LAN=%q ROUTER=%q SERVER_ADDRESS=%q SERVER_PORT=%q REVIEW_SERVER_PORT=%q EGRESS_PORT=%q LOOPBACK_NEIGHBOURS=%q\n' \
+      "$HOME_LAN" "$ROUTER" "$SERVER_ADDRESS" "$SERVER_PORT" "$REVIEW_SERVER_PORT" "$EGRESS_PORT" "${LOOPBACK_NEIGHBOURS:-}"
     declare -f remote_checks newer_kernel status_display_checks
     printf 'remote_checks %q %q %q %q %q\n' "$MAX_EXPOSURE" "$TUNNEL_PORT" "${STATUS_DISPLAY:-}" "$server_instances" "${REFEREE:-}"; } |
     ssh -o BatchMode=yes -o ConnectTimeout=10 "$SERVER" sudo bash -s

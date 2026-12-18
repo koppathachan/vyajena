@@ -757,6 +757,26 @@ fn the_listening_checks_read_the_hosts_sockets() {
     assert!(assigned < used, "$listeners is read before it is set");
 }
 
+// spec: server-deployment/host-hardening
+#[test]
+fn loopback_neighbours_are_allowed_on_loopback_only() {
+    let example = read("deploy/network.conf.example");
+    assert!(
+        example.contains("\nLOOPBACK_NEIGHBOURS=\n"),
+        "empty by default"
+    );
+    assert!(read("deploy/network.sh").contains("LOOPBACK_NEIGHBOURS entry"));
+    let check = read("deploy/server/check.sh");
+    assert!(
+        check.contains("LOOPBACK_NEIGHBOURS=%q"),
+        "passed to the host"
+    );
+    assert!(
+        check.contains(r#"nb != "" && $5 ~ /^127\.0\.0\.1:[0-9]+$/"#),
+        "a neighbour is accepted on 127.0.0.1 only"
+    );
+}
+
 // --- review-server -----------------------------------------------------------
 
 // spec: server-deployment/review-admin-invite-hand-off
