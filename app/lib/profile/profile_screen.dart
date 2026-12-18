@@ -27,7 +27,8 @@ import 'safety_screen.dart';
 /// tab). The id is always shown, so a name cannot pass for another server.
 String serverLabel(String displayName, String serverId) {
   final name = displayName.trim();
-  return name.isEmpty ? serverId : '$name ($serverId)';
+  if (name.isEmpty) return serverId;
+  return '$name ($serverId)';
 }
 
 /// Edit this user's profile.
