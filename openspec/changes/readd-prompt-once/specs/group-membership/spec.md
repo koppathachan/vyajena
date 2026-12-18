@@ -28,6 +28,27 @@ person acts (Manual re-add by explicit action).
   admin's phone stays connected across many sweeps
 - **THEN** the admin's phone gets one re-add prompt for that member, not one per sweep
 
+### Requirement: Leftover inactivity Removes are not re-add asks
+The server SHALL treat a pending server Remove of a non-revoked device as a re-add ask
+only when that device asked (`Keys.RequestReadd`) after the server stopped proposing
+Removes for inactivity (Liveness never shrinks a group). On upgrade from a server that
+proposed inactivity Removes, the server SHALL drop every pending Remove of a
+non-revoked device, so no re-add prompt is raised for a device that never asked and
+whose leaf never left the tree; a device that was asking asks again at its next start
+(Re-add into a DM or named group). A pending Remove of a revoked device SHALL be kept
+(Revoked devices leave every group). The server enforces this in its store migration.
+
+#### Scenario: A device that never left is not offered for re-add
+- **WHEN** a server from before `membership-liveness-split` left a pending inactivity
+  Remove of Bob's phone in the lobby, Bob's phone kept its leaf and still reads and
+  sends, and the server is upgraded
+- **THEN** the admin's phone gets no re-add prompt for Bob's phone, on this connect or
+  any later epoch, and Bob's phone stays a member
+
+#### Scenario: A revoked leaf keeps its Remove
+- **WHEN** the same upgrade finds a pending Remove of a revoked device
+- **THEN** the server keeps it and reissues it until a commit includes it
+
 ## MODIFIED Requirements
 
 ### Requirement: Re-add into a DM or named group

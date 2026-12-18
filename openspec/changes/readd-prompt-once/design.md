@@ -28,7 +28,13 @@ or one asking now, is a single event. Recording it from a live send could suppre
 connect-time copy for a device whose stream was down. At most one duplicate (live, then
 the next connect) is acceptable.
 
-**D5. The pending-Remove list is not narrowed here.** `awaiting_readd` still treats every
-pending server Remove as an ask, including rows left over from the old inactivity path.
-With D1 they prompt once per epoch, not per connect. Narrowing them to explicit asks
-needs a persistent ask record and is left to a follow-up.
+**D5. Leftover inactivity Removes are dropped (migration 0028).** Prod after the
+0.9.0 → 0.11.0 jump held 19 pending Removes of 13 non-revoked devices, all from the old
+inactivity path: their leaves never left the tree, most still send at the current lobby
+epoch, and none had asked. `awaiting_readd` read every such row as an ask, so D1 alone
+would still prompt for them at each lobby epoch (about three a day). Since
+liveness-split the server writes a pending Remove of a non-revoked device only for a
+DM or named-group ask (lobby asks write none), and an asking device asks again at its
+next start, so dropping all of them loses no real ask. Rejected: an `asked` column on
+`pi_removes` (a schema change for a one-time cleanup). Clients may still hold those
+Remove proposals in DMs whose epoch has not moved; that is out of scope here.

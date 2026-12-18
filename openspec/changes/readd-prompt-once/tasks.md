@@ -15,3 +15,6 @@ owner's phone with re-add prompts.
 - [x] 1.6 Tests:
   - `// spec: group-membership/advisory-prompts-are-not-repeated`
   - `// spec: group-membership/re-add-into-a-dm-or-named-group`
+- [x] 1.7 Migration `0028_drop_leftover_inactivity_removes.sql`: drop pending Removes of
+  non-revoked devices; test
+  `// spec: group-membership/leftover-inactivity-removes-are-not-re-add-asks`.

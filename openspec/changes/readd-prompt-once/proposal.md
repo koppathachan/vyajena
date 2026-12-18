@@ -24,17 +24,22 @@ backlog data for the first time in production.
   group, so a fresh ask reaches an offline confirmer again.
 - **Server:** the sweep's roster-drift prompts go only to connected devices, so a record
   means the prompt was delivered.
+- **Server:** migration `0028_drop_leftover_inactivity_removes.sql` drops the pending
+  Removes of non-revoked devices left by the old inactivity path, which read as re-add
+  asks (the root cause of the 0.11.0 prompts).
 - One-shot live prompts (a device just marked undeliverable, a device's own ask) are
   unchanged.
 
 ## Capabilities
 
 ### Modified Capabilities
-- `group-membership`: new requirement "Advisory prompts are not repeated"; "Re-add into
+- `group-membership`: new requirements "Advisory prompts are not repeated" and "Leftover
+  inactivity Removes are not re-add asks"; "Re-add into
   a DM or named group" no longer repeats on every connect.
 
 ## Impact
 
-Server only: migration `0027_advisory_prompts.sql`, `membership/prompts.rs`,
+Server only: migrations `0027_advisory_prompts.sql` and
+`0028_drop_leftover_inactivity_removes.sql`, `membership/prompts.rs`,
 `messaging/stream.rs`, `messaging/write.rs`, `messaging/sweep.rs`, `keys/mod.rs`. No
 proto, core or app change.

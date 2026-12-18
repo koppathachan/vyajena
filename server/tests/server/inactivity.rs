@@ -309,3 +309,74 @@ async fn a_new_epoch_prompts_again() {
     w.admin_stream.sync().await;
     w.admin_stream.assert_quiet().await;
 }
+
+async fn pending_remove(server: &TestServer, device: &TestDevice) -> bool {
+    let id = device.device_id.to_vec();
+    server
+        .query(move |db| {
+            db.query_row(
+                "SELECT EXISTS (SELECT 1 FROM pi_removes WHERE device_id = ?1)",
+                [id],
+                |r| r.get(0),
+            )
+        })
+        .await
+}
+
+// spec: group-membership/leftover-inactivity-removes-are-not-re-add-asks
+#[tokio::test]
+async fn a_leftover_inactivity_remove_stops_prompting_after_the_upgrade() {
+    let mut w = world().await;
+    let lobby = crate::support::messaging::GROUP_ID.to_vec();
+    let (phone, laptop) = (w.phone.device_id.to_vec(), w.laptop.device_id.to_vec());
+    // A server from before liveness-split left a pending inactivity Remove of
+    // Bob's phone (never revoked, still in the tree), and the laptop is revoked
+    // with its Remove pending.
+    w.server
+        .query(move |db| {
+            db.execute(
+                "INSERT INTO pi_removes (device_id, group_id, proposed_epoch) VALUES (?1, ?2, 0)",
+                rusqlite::params![phone, lobby],
+            )?;
+            db.execute(
+                "INSERT INTO pi_removes (device_id, group_id, proposed_epoch) VALUES (?1, ?2, 0)",
+                rusqlite::params![laptop, lobby],
+            )?;
+            db.execute(
+                "UPDATE devices SET revoked_at = 1 WHERE device_id = ?1",
+                [laptop],
+            )
+        })
+        .await;
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
+    assert_eq!(
+        rejoin_for(w.admin_stream.next().await),
+        w.phone.device_ref(),
+        "the leftover row reads as a re-add ask before the upgrade"
+    );
+
+    // The upgrade runs the migration again on the old schema.
+    w.server
+        .query(|db| {
+            db.execute_batch(
+                "DELETE FROM advisory_prompts;
+                 PRAGMA user_version = 27;",
+            )
+        })
+        .await;
+    w.server.restart().await;
+    w.conn = w.server.connect().await;
+
+    assert!(!pending_remove(&w.server, &w.phone).await);
+    assert!(pending_remove(&w.server, &w.laptop).await);
+    assert!(is_member(&w.server, &w.phone).await);
+    // The admin hears only the revoked laptop's reissued Remove, no re-add ask.
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
+    match w.admin_stream.next().await {
+        Out::Envelope(envelope) => {
+            assert_eq!(envelope.kind, pb::envelope::Kind::Proposal as i32);
+        }
+        other => panic!("expected the revoked laptop's Remove, got {other:?}"),
+    }
+    w.admin_stream.assert_quiet().await;
+}
