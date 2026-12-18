@@ -372,6 +372,10 @@ impl Devices for DevicesService {
             certificate: Some(signed_certificate(&device)),
             is_admin: caller.is_admin,
             is_server_admin: caller.is_server_admin,
+            owner: Some(pb::UserId {
+                username: self.state.config.admin_username.clone(),
+                server_id: self.state.config.server_id.clone(),
+            }),
         }))
     }
 

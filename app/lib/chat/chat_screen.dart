@@ -678,7 +678,7 @@ class _ChatScreenState extends State<ChatScreen> {
     // A sender may always clear their own unsent message, even in a group
     // where a delivered message is admin-only.
     if (_isUnsent(message)) return true;
-    return isGroup ? widget.admin : message.ownUser;
+    return isGroup ? _model.admin : message.ownUser;
   }
 
   Future<void> _retryText(ChatMessage message) async {
@@ -886,7 +886,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ChannelMenu(
                 core: widget.core,
                 chatId: _model.chatId,
-                admin: widget.admin,
+                admin: _model.admin,
                 joined: _model.joined,
                 archived: _model.closed,
                 title: _model.title,
@@ -895,7 +895,7 @@ class _ChatScreenState extends State<ChatScreen> {
               GroupMenu(
                 core: widget.core,
                 chatId: _model.chatId,
-                admin: widget.admin,
+                admin: _model.admin,
                 names: _model.names,
                 muted: _muted,
                 closed: _model.closed,

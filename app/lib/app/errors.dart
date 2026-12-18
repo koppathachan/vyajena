@@ -13,6 +13,10 @@ String errorText(Object error) {
       'This invite has expired. Ask the admin for a fresh one.',
     CoreErrorKind.offline => 'Not connected to the server right now.',
     CoreErrorKind.notAdmin => "Only the admin's devices can do this.",
+    CoreErrorKind.memberAppTooOld =>
+      'A member must update the app before this group can have another '
+          'admin.',
+    CoreErrorKind.lastAdmin => 'A group needs at least one admin.',
     CoreErrorKind.notIdentityDevice =>
       'Only the phone you joined with can link devices.',
     CoreErrorKind.noGroup => 'This phone is not in the group yet.',

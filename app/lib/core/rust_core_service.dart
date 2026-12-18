@@ -560,6 +560,31 @@ class RustCoreService extends CoreService {
       _c.removeFromGroup(chatId: chatId, user: user);
 
   @override
+  Future<List<UserRef>> groupAdmins(int chatId) =>
+      _c.groupAdmins(chatId: chatId);
+
+  @override
+  Future<bool> isGroupAdmin(int chatId) => _c.isGroupAdmin(chatId: chatId);
+
+  @override
+  Future<void> setGroupAdmins(int chatId, List<UserRef> admins) =>
+      _c.setGroupAdmins(chatId: chatId, admins: admins);
+
+  @override
+  Future<bool> isServerAdmin() => _c.isServerAdmin();
+
+  @override
+  Future<void> promoteServerAdmin(UserRef user) =>
+      _c.promoteServerAdmin(user: user);
+
+  @override
+  Future<void> demoteServerAdmin(UserRef user) =>
+      _c.demoteServerAdmin(user: user);
+
+  @override
+  Future<ServerAdminsInfo> listServerAdmins() => _c.listServerAdmins();
+
+  @override
   Future<int> renameGroup(int chatId, String name) =>
       _c.renameGroup(chatId: chatId, name: name);
 

@@ -86,6 +86,15 @@ pub const DATABASE_FILE: &str = "vyajena2.sqlite";
 const GAME_QUOTE: &str = "Dots and Boxes";
 
 /// How to open a [`Client`].
+/// admin-roles: Server-admins. The owner-admin and the users it promoted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerAdmins {
+    /// The owner-admin (`admin_username` in the server's config).
+    pub owner: UserId,
+    /// The promoted server-admins, sorted; never the owner.
+    pub server_admins: Vec<UserId>,
+}
+
 #[derive(Clone)]
 pub struct ClientConfig {
     /// Where the database lives.
@@ -273,6 +282,13 @@ pub enum ClientError {
     /// The server rejected the commit.
     #[error("the server rejected the commit: {0}")]
     Rejected(String),
+    /// admin-roles: Admin sets reach only version 6 apps. A member's app is
+    /// too old for a group with more than one admin; it must update first.
+    #[error("a member's app must update before the group can have another admin")]
+    MemberAppTooOld,
+    /// admin-roles: a group keeps at least one admin.
+    #[error("a group needs at least one admin")]
+    LastAdmin,
     /// Not possible yet; retried later.
     #[error("not possible yet")]
     NotYet,
@@ -874,9 +890,15 @@ impl Client {
             .await
             .map_err(NetError::from)?;
         store.add_last_resort(&upload.last_resort_ref, now)?;
-        // direct-messages: Old apps never join a DM. These list 0xF0A2
-        // already, so the first start needs no second upload.
+        // direct-messages: Old apps never join a DM. These list 0xF0A2 and
+        // 0xF0A6 already, so the first start needs no second upload.
         store.set_flag(crate::engine::DM_KEY_PACKAGES_FLAG, now)?;
+        if me.is_server_admin || me.is_admin {
+            store.set_flag(crate::engine::SERVER_ADMIN_FLAG, now)?;
+        }
+        if let Some(owner) = me.owner.as_ref() {
+            store.set_owner_user_id(&UserId::from_pb(owner).to_string())?;
+        }
         Ok(())
     }
 
@@ -1570,7 +1592,7 @@ impl Client {
             .store
             .accept_identity_key(&id, &pending, self.now())?;
         if accepted
-            && self.account()?.is_admin
+            && self.is_group_admin(ChatId::MAIN)?
             && let Some(running) = self.running.lock().as_ref()
         {
             // If the queue is full the next JoinNotice (at the next connect)
@@ -1970,9 +1992,6 @@ impl Client {
     /// [`ClientError::InvalidChannelName`] unless 1 to 32 of `a-z0-9-` and not
     /// `lobby`; [`ClientError::ChannelsUnavailable`] below protocol version 5.
     pub async fn create_channel(&self, name: &str) -> Result<ChatId, ClientError> {
-        if !self.account()?.is_admin {
-            return Err(ClientError::NotAdmin);
-        }
         if !protocol::channels::valid_channel_name(name) {
             return Err(ClientError::InvalidChannelName);
         }
@@ -1997,9 +2016,6 @@ impl Client {
     /// Admin: archives the channel `chat` for everyone: read-only, gone from
     /// the Channels list, history kept (channels: Admin archives a channel).
     pub async fn archive_channel(&self, chat: ChatId) -> Result<(), ClientError> {
-        if !self.account()?.is_admin {
-            return Err(ClientError::NotAdmin);
-        }
         let channel = self.channel_row(chat)?;
         self.job(move |reply| Job::ArchiveChannel {
             channel_id: channel.channel_id,
@@ -2071,7 +2087,7 @@ impl Client {
     /// (message-content: Group settings travel encrypted). The lobby's name is
     /// fixed: it is [`ClientError::NoSuchChat`] here.
     pub fn rename_group(&self, chat: ChatId, name: &str) -> Result<MessageId, ClientError> {
-        if !self.account()?.is_admin {
+        if !self.is_group_admin(chat)? {
             return Err(ClientError::NotAdmin);
         }
         let row = self.named_group(chat)?;
@@ -2658,7 +2674,7 @@ impl Client {
         };
         let target_user = UserId::parse(&stored.sender_user).ok_or(ClientError::NoSuchMessage)?;
         if is_group {
-            if !account.is_admin {
+            if !self.is_group_admin(chat)? {
                 return Err(ClientError::CannotDelete);
             }
         } else if target_user != own_user {
@@ -4276,20 +4292,138 @@ impl Client {
         Ok(members)
     }
 
-    /// The admin's user, as the lobby group's context names it (the
-    /// `0xF0A1` extension every member holds); `None` before this device is in
-    /// the group. Lets a non-admin's app mark the admin in the member list.
+    /// The owner-admin's user: as `Devices.GetSelf` last named it, else the
+    /// lobby's one admin (its `0xF0A1` set before any co-admin); `None` before
+    /// this device is in the group. The owner signs attestations and receives
+    /// reports (admin-roles: The owner-admin seat).
     pub fn admin_user(&self) -> Result<Option<UserId>, ClientError> {
-        let store = &self.shared.store;
-        let Some(row) = store.group()? else {
-            return Ok(None);
+        if let Some(owner) = self
+            .shared
+            .store
+            .owner_user_id()?
+            .as_deref()
+            .and_then(UserId::parse)
+        {
+            return Ok(Some(owner));
+        }
+        let admins = self.group_admins(ChatId::MAIN)?;
+        Ok(match admins.as_slice() {
+            [only] => Some(only.clone()),
+            _ => None,
+        })
+    }
+
+    /// admin-roles: Group admin set lives in the group context. The admins of
+    /// the group behind `chat`, sorted; empty for a DM or a group this device
+    /// does not hold.
+    pub fn group_admins(&self, chat: ChatId) -> Result<Vec<UserId>, ClientError> {
+        let group_id = match self.group_id_of(chat) {
+            Ok(group_id) => group_id,
+            Err(ClientError::NoGroup | ClientError::NoSuchChat) => return Ok(Vec::new()),
+            Err(error) => return Err(error),
         };
+        let store = &self.shared.store;
         let group = store.transaction(|| -> Result<_, ClientError> {
-            Ok(crate::mls::group::load(store.mls(), &row.group_id)?)
+            Ok(crate::mls::group::load(store.mls(), &group_id)?)
         })?;
         Ok(group
-            .and_then(|g| crate::mls::group::admin_user_id(g.extensions()))
-            .and_then(|text| UserId::parse(&text)))
+            .and_then(|g| crate::mls::group::admin_set(g.extensions()))
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|id| UserId::parse(id))
+            .collect())
+    }
+
+    /// Whether this device's user is an admin of the group behind `chat`. The
+    /// owner counts as the lobby's admin before the lobby exists.
+    pub fn is_group_admin(&self, chat: ChatId) -> Result<bool, ClientError> {
+        let account = self.account()?;
+        if chat.is_main() && self.shared.store.group()?.is_none() {
+            return Ok(account.is_admin);
+        }
+        let own = UserId::new(account.username, account.server_id);
+        Ok(self.group_admins(chat)?.contains(&own))
+    }
+
+    /// admin-roles: Server-admins. Whether this device's user is a
+    /// server-admin (the owner always is), as `Devices.GetSelf` last said.
+    pub fn is_server_admin(&self) -> Result<bool, ClientError> {
+        Ok(self.account()?.is_admin || self.shared.store.flag(crate::engine::SERVER_ADMIN_FLAG)?)
+    }
+
+    /// admin-roles: Group admins change their group's admin set. Commits
+    /// `admins` as the admin set of the lobby or named group `chat`; only one
+    /// of its admins may. [`ClientError::MemberAppTooOld`] when the set has
+    /// more than one admin and a member's app is older than version 6;
+    /// [`ClientError::LastAdmin`] for an empty set.
+    pub async fn set_group_admins(
+        &self,
+        chat: ChatId,
+        admins: &[UserId],
+    ) -> Result<(), ClientError> {
+        let group_id = match chat.is_main() {
+            true => self.group_id_of(chat)?,
+            false => self.named_group(chat)?.group_id,
+        };
+        let admins = admins.to_vec();
+        self.job(move |reply| Job::SetGroupAdmins {
+            group_id,
+            admins,
+            reply,
+        })
+        .await
+    }
+
+    /// admin-roles: Server-admins. The owner makes `user` a server-admin
+    /// (`Admin.PromoteServerAdmin`); no group changes.
+    pub async fn promote_server_admin(&self, user: &UserId) -> Result<(), ClientError> {
+        let session = self.session()?;
+        session
+            .conn()
+            .admin()
+            .promote_server_admin(session.request(pb::PromoteServerAdminRequest {
+                user_id: Some(user.to_pb()),
+            })?)
+            .await
+            .map_err(NetError::from)?;
+        Ok(())
+    }
+
+    /// The owner takes `user`'s server-admin role (`Admin.DemoteServerAdmin`);
+    /// the owner's own seat is permanent.
+    pub async fn demote_server_admin(&self, user: &UserId) -> Result<(), ClientError> {
+        let session = self.session()?;
+        session
+            .conn()
+            .admin()
+            .demote_server_admin(session.request(pb::DemoteServerAdminRequest {
+                user_id: Some(user.to_pb()),
+            })?)
+            .await
+            .map_err(NetError::from)?;
+        Ok(())
+    }
+
+    /// The owner and the promoted server-admins (`Admin.ListAdmins`, for
+    /// server-admins).
+    pub async fn list_server_admins(&self) -> Result<ServerAdmins, ClientError> {
+        let session = self.session()?;
+        let response = session
+            .conn()
+            .admin()
+            .list_admins(session.request(pb::ListAdminsRequest {})?)
+            .await
+            .map_err(NetError::from)?
+            .into_inner();
+        let owner = response
+            .owner
+            .as_ref()
+            .map(UserId::from_pb)
+            .ok_or_else(|| NetError::Protocol("ListAdmins without the owner".into()))?;
+        Ok(ServerAdmins {
+            owner,
+            server_admins: response.server_admins.iter().map(UserId::from_pb).collect(),
+        })
     }
 
     /// The group's epoch on this device, once it is in the group.

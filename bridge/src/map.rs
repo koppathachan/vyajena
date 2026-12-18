@@ -615,6 +615,8 @@ pub fn error(error: ClientError) -> CoreError {
         ClientError::InvalidPetName => K::InvalidPetName,
         ClientError::PetAlive => K::PetAlive,
         ClientError::Rejected(_) => K::Rejected,
+        ClientError::MemberAppTooOld => K::MemberAppTooOld,
+        ClientError::LastAdmin => K::LastAdmin,
         ClientError::NotYet => K::NotYet,
         ClientError::NoSuchChat => K::NoSuchChat,
         ClientError::ChatClosed => K::ChatClosed,

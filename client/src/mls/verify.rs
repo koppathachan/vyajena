@@ -258,11 +258,15 @@ pub fn review_commit(
     let committer_user = committer_claim.user().to_string();
     // direct-messages: a DM names its two users instead of an admin.
     let dm = super::group::dm_users(group.extensions());
-    let admin = match (&dm, super::group::admin_user_id(group.extensions())) {
-        (Some(_), None) => String::new(),
-        (None, Some(admin)) => admin,
-        _ => return Err(LeafProblem::Context("neither one admin nor a DM pair")),
+    // admin-roles: Group admin set lives in the group context.
+    let admins = match (&dm, super::group::admin_set(group.extensions())) {
+        (Some(_), None) => Vec::new(),
+        (None, Some(admins)) => admins,
+        _ => return Err(LeafProblem::Context("neither an admin set nor a DM pair")),
     };
+    if dm.is_none() && super::group::admin_set(staged.group_context().extensions()).is_none() {
+        return Err(LeafProblem::Context("the commit drops the admin set"));
+    }
 
     // The committer's new path leaf keeps its certificate and key.
     if let Some(leaf) = staged.update_path_leaf_node() {
@@ -349,7 +353,7 @@ pub fn review_commit(
         .collect();
     let rule = Committer {
         user: &committer_user,
-        is_admin: dm.is_none() && committer_user == admin,
+        is_admin: dm.is_none() && admins.contains(&committer_user),
         leaf_index: committer.u32(),
     };
     match &dm {
@@ -361,13 +365,11 @@ pub fn review_commit(
     Ok(review)
 }
 
-/// Whether `committer` is a device of the admin the group context's `0xF0A1`
-/// extension names.
+/// Whether `committer` is a device of an admin in the group context's `0xF0A1`
+/// set.
 pub fn committed_by_admin(group: &MlsGroup, committer: LeafNodeIndex) -> bool {
-    let Some(admin) = super::group::admin_user_id(group.extensions()) else {
-        return false;
-    };
-    member_claim(group, committer).is_ok_and(|claim| claim.user().to_string() == admin)
+    member_claim(group, committer)
+        .is_ok_and(|claim| super::group::is_admin_of(group.extensions(), &claim.user().to_string()))
 }
 
 /// key-directory: Clients verify the identity chain. When [`review_commit`]
@@ -420,7 +422,10 @@ pub fn check_dm_welcome(
     own_user: &UserId,
     pinned: &dyn Fn(&UserId) -> Option<Vec<u8>>,
 ) -> Result<UserId, LeafProblem> {
-    if super::group::admin_user_id(context_extensions).is_some() {
+    if context_extensions
+        .unknown(protocol::group_membership::ADMIN_EXTENSION_TYPE)
+        .is_some()
+    {
         return Err(LeafProblem::Context("a DM with an admin"));
     }
     let (a, b) = super::group::dm_users(context_extensions)
@@ -460,7 +465,7 @@ pub fn check_welcome(
     context_extensions: &openmls::prelude::Extensions<openmls::prelude::GroupContext>,
     pinned: &dyn Fn(&UserId) -> Option<Vec<u8>>,
 ) -> Result<(), LeafProblem> {
-    if super::group::admin_user_id(context_extensions).is_none() {
+    if super::group::admin_set(context_extensions).is_none() {
         return Err(LeafProblem::Context("no admin extension"));
     }
     for member in members {

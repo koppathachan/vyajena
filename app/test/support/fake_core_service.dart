@@ -1597,6 +1597,61 @@ class FakeCoreService extends CoreService {
     _call('addToGroup', [chatId, user]);
   }
 
+  /// What [groupAdmins] returns per chat; when absent, the owner (this user
+  /// if [admin]) alone.
+  final Map<int, List<UserRef>> groupAdminSets = {};
+
+  /// What [isServerAdmin] returns besides the owner.
+  bool serverAdmin = false;
+
+  /// What [listServerAdmins] returns as the promoted server-admins.
+  List<UserRef> serverAdmins = [];
+
+  /// Every admin set passed to [setGroupAdmins], in order.
+  final List<(int, List<UserRef>)> setAdmins = [];
+
+  @override
+  Future<List<UserRef>> groupAdmins(int chatId) async =>
+      groupAdminSets[chatId] ?? [if (admin && user.value != null) user.value!];
+
+  @override
+  Future<bool> isGroupAdmin(int chatId) async {
+    final me = user.value;
+    if (me == null) return false;
+    return (await groupAdmins(chatId)).any((u) => _key(u) == _key(me));
+  }
+
+  @override
+  Future<void> setGroupAdmins(int chatId, List<UserRef> admins) async {
+    _call('setGroupAdmins', [chatId, admins]);
+    setAdmins.add((chatId, admins));
+    groupAdminSets[chatId] = admins;
+  }
+
+  @override
+  Future<bool> isServerAdmin() async => admin || serverAdmin;
+
+  @override
+  Future<void> promoteServerAdmin(UserRef user) async {
+    _call('promoteServerAdmin', [user]);
+    serverAdmins = [...serverAdmins, user];
+  }
+
+  @override
+  Future<void> demoteServerAdmin(UserRef user) async {
+    _call('demoteServerAdmin', [user]);
+    serverAdmins = [
+      for (final u in serverAdmins)
+        if (_key(u) != _key(user)) u,
+    ];
+  }
+
+  @override
+  Future<ServerAdminsInfo> listServerAdmins() async => ServerAdminsInfo(
+    owner: adminUserRef ?? user.value!,
+    serverAdmins: serverAdmins,
+  );
+
   @override
   Future<void> removeFromGroup(int chatId, UserRef user) async {
     _call('removeFromGroup', [chatId, user]);

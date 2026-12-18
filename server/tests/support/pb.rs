@@ -2828,6 +2828,11 @@ pub struct GetSelfResponse {
     /// not here: it is the group's own `0xF0A1` set.
     #[prost(bool, tag = "4")]
     pub is_server_admin: bool,
+    /// admin-roles: The owner-admin's user id, so a member's app knows whose key
+    /// signs attestations and where reports go once the lobby has more than one
+    /// admin (change `co-admins`).
+    #[prost(message, optional, tag = "5")]
+    pub owner: ::core::option::Option<UserId>,
 }
 /// device-identity: Device revocation. Any authenticated device of a user may
 /// revoke another device of the same user. A revoked device fails authentication

@@ -413,11 +413,7 @@ class ChatModel extends ChangeNotifier {
     if (_primed) return;
     _primed = true;
     try {
-      try {
-        _admin = await core.isAdmin();
-      } on Object {
-        _admin = false;
-      }
+      await _reloadAdmin();
       if (isGroup) {
         try {
           _game = await core.isGameChat(chatId);
@@ -433,6 +429,23 @@ class ChatModel extends ChangeNotifier {
     } on Object {
       // Not readable yet (the core failed to open): try again next time.
       _primed = false;
+    }
+  }
+
+  /// admin-roles: whether this user is an admin of this chat's group (the
+  /// lobby or a named group: its own admin set); false in a DM.
+  bool get admin => _admin;
+
+  Future<void> _reloadAdmin() async {
+    bool admin;
+    try {
+      admin = await core.isGroupAdmin(chatId);
+    } on Object {
+      admin = false;
+    }
+    if (admin != _admin) {
+      _admin = admin;
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -699,6 +712,7 @@ class ChatModel extends ChangeNotifier {
       case CoreEvent_ChatsChanged():
         _reloadChat();
         _reloadMembers();
+        _reloadAdmin();
         // A device-history-sync backfill merge inserts earlier messages and
         // then emits ChatsChanged (not Message), so re-read the history too:
         // an open conversation refreshes live instead of staying on "No

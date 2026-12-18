@@ -43,6 +43,9 @@ pub struct CommitPlan {
     /// Give the commit an update path even without proposals that need one
     /// (own-leaf rotation).
     pub force_path: bool,
+    /// admin-roles: Group admins change their group's admin set. The new
+    /// group context extensions, as one GroupContextExtensions proposal.
+    pub context: Option<openmls::prelude::Extensions<openmls::prelude::GroupContext>>,
 }
 
 /// Stages a commit with `plan` plus every pending proposal (the server's
@@ -54,8 +57,13 @@ pub fn stage(
     plan: CommitPlan,
 ) -> Result<StagedOwnCommit, MlsError> {
     let epoch = group.epoch().as_u64();
-    let bundle = group
-        .commit_builder()
+    let mut builder = group.commit_builder();
+    if let Some(extensions) = plan.context {
+        builder = builder
+            .propose_group_context_extensions(extensions)
+            .map_err(|e| MlsError::new("proposing the group context", e))?;
+    }
+    let bundle = builder
         .propose_adds(plan.adds)
         .propose_removals(plan.removes)
         .force_self_update(plan.force_path)

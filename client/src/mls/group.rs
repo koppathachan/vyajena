@@ -10,9 +10,10 @@ use openmls::prelude::{
 };
 use openmls_traits::signatures::Signer;
 use protocol::group_membership::{
-    ADMIN_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, DM_EXTENSION_TYPE, GAME_EXTENSION_TYPE,
-    GroupKind, NAMED_EXTENSION_TYPE, admin_extension_data, channels_extension_data,
-    dm_extension_data, game_extension_data, named_extension_data, parse_dm_extension,
+    ADMIN_EXTENSION_TYPE, ADMIN_SET_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, DM_EXTENSION_TYPE,
+    GAME_EXTENSION_TYPE, GroupKind, NAMED_EXTENSION_TYPE, admin_extension_data,
+    channels_extension_data, dm_extension_data, game_extension_data, is_group_admin,
+    named_extension_data, parse_admin_set, parse_dm_extension,
 };
 
 use super::MlsProvider;
@@ -45,7 +46,8 @@ impl MlsError {
 /// DM), the named-group extension `0xF0A3` (multi-group: Named groups reach only
 /// v3 apps), the game extension `0xF0A4` (game-referee: a game group is a named
 /// group that also carries this marker), the channels extension `0xF0A5`
-/// (channels: Channels reach only version 5 apps) and `LastResort` (which the last-resort
+/// (channels: Channels reach only version 5 apps), the admin-set marker
+/// `0xF0A6` (admin-roles: Admin sets reach only version 6 apps) and `LastResort` (which the last-resort
 /// KeyPackage carries).
 pub fn capabilities() -> Capabilities {
     Capabilities::new(
@@ -57,6 +59,7 @@ pub fn capabilities() -> Capabilities {
             ExtensionType::Unknown(NAMED_EXTENSION_TYPE),
             ExtensionType::Unknown(GAME_EXTENSION_TYPE),
             ExtensionType::Unknown(CHANNELS_EXTENSION_TYPE),
+            ExtensionType::Unknown(ADMIN_SET_EXTENSION_TYPE),
             ExtensionType::LastResort,
         ]),
         None,
@@ -107,7 +110,7 @@ pub fn create(
         Extension::ExternalSenders(vec![server]),
         Extension::Unknown(
             ADMIN_EXTENSION_TYPE,
-            UnknownExtension(admin_extension_data(admin_user_id)),
+            UnknownExtension(admin_extension_data(&[admin_user_id])),
         ),
     ])
     .map_err(|e| MlsError::new("group context extensions", e))?;
@@ -172,7 +175,7 @@ pub fn create_named_group(
         Extension::ExternalSenders(vec![server]),
         Extension::Unknown(
             ADMIN_EXTENSION_TYPE,
-            UnknownExtension(admin_extension_data(admin_user_id)),
+            UnknownExtension(admin_extension_data(&[admin_user_id])),
         ),
         Extension::Unknown(
             NAMED_EXTENSION_TYPE,
@@ -210,7 +213,7 @@ pub fn create_game(
         Extension::ExternalSenders(vec![server]),
         Extension::Unknown(
             ADMIN_EXTENSION_TYPE,
-            UnknownExtension(admin_extension_data(admin_user_id)),
+            UnknownExtension(admin_extension_data(&[admin_user_id])),
         ),
         Extension::Unknown(
             NAMED_EXTENSION_TYPE,
@@ -247,7 +250,7 @@ pub fn create_channels(
         Extension::ExternalSenders(vec![server]),
         Extension::Unknown(
             ADMIN_EXTENSION_TYPE,
-            UnknownExtension(admin_extension_data(admin_user_id)),
+            UnknownExtension(admin_extension_data(&[admin_user_id])),
         ),
         Extension::Unknown(
             CHANNELS_EXTENSION_TYPE,
@@ -329,11 +332,51 @@ pub fn load(provider: &MlsProvider, group_id: &[u8]) -> Result<Option<MlsGroup>,
         .map_err(|e| MlsError::new("loading the group", e))
 }
 
-/// The admin's user id named by the group context's `0xF0A1` extension.
-pub fn admin_user_id(extensions: &Extensions<openmls::prelude::GroupContext>) -> Option<String> {
+/// admin-roles: The group admin set lives in the group context. The user ids
+/// the group context's `0xF0A1` extension names, sorted; `None` without one
+/// (a DM) or when it does not parse.
+pub fn admin_set(extensions: &Extensions<openmls::prelude::GroupContext>) -> Option<Vec<String>> {
     extensions
         .unknown(ADMIN_EXTENSION_TYPE)
-        .and_then(|ext| String::from_utf8(ext.0.clone()).ok())
+        .and_then(|ext| parse_admin_set(&ext.0).ok())
+}
+
+/// admin-roles: Group admins change their group's admin set. The group's
+/// context extensions with `0xF0A1` naming `admins`, and the required
+/// capabilities listing every private extension in them (OpenMLS accepts a
+/// GroupContextExtensions proposal only then).
+pub fn with_admin_set<S: AsRef<str>>(
+    extensions: &Extensions<openmls::prelude::GroupContext>,
+    admins: &[S],
+) -> Result<Extensions<openmls::prelude::GroupContext>, MlsError> {
+    let mut extensions = extensions.clone();
+    extensions
+        .add_or_replace(Extension::Unknown(
+            ADMIN_EXTENSION_TYPE,
+            UnknownExtension(admin_extension_data(admins)),
+        ))
+        .map_err(|e| MlsError::new("setting the admin set", e))?;
+    let private: Vec<ExtensionType> = extensions
+        .iter()
+        .map(Extension::extension_type)
+        .filter(|kind| matches!(kind, ExtensionType::Unknown(_)))
+        .collect();
+    extensions
+        .add_or_replace(Extension::RequiredCapabilities(
+            openmls::prelude::RequiredCapabilitiesExtension::new(&private, &[], &[]),
+        ))
+        .map_err(|e| MlsError::new("setting the required capabilities", e))?;
+    Ok(extensions)
+}
+
+/// Whether `user` is in the group's admin set.
+pub fn is_admin_of(extensions: &Extensions<openmls::prelude::GroupContext>, user: &str) -> bool {
+    is_group_admin(
+        extensions
+            .unknown(ADMIN_EXTENSION_TYPE)
+            .map(|ext| ext.0.as_slice()),
+        user,
+    )
 }
 
 /// Position of the server in the group context's external senders.

@@ -177,6 +177,11 @@ async fn the_owner_promotes_a_server_admin_with_no_group_commit() {
         .into_inner();
     assert!(me.is_server_admin);
     assert!(!me.is_admin, "Bob is not the owner-admin");
+    assert_eq!(
+        me.owner.map(|owner| owner.username).as_deref(),
+        Some("akhil"),
+        "GetSelf names the owner to every member"
+    );
 
     invite(&w, &w.phone, "carol")
         .await

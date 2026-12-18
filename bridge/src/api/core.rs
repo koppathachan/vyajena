@@ -19,8 +19,8 @@ use super::types::{
     ChallengeResult, ChannelInfo, ChatMessage, ChatSummary, CoreEvent, GameBoardMax,
     GameNotificationRef, GameOrientation, GameView, InviteInfo, MemberDevice, MentionSpan,
     NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView,
-    PresenceStatus, ProfileInfo, PushPlatform, ReportView, SavedStickerView, StickerSource,
-    UpdateAdvisory, UserRef, VerifiedStatus,
+    PresenceStatus, ProfileInfo, PushPlatform, ReportView, SavedStickerView, ServerAdminsInfo,
+    StickerSource, UpdateAdvisory, UserRef, VerifiedStatus,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -1121,6 +1121,56 @@ impl Core {
                 .remove_from_group(ChatId(chat_id), &map::user_id(&user))
                 .await,
         )
+    }
+
+    /// admin-roles: the admins of the lobby (`chat_id` 0) or named group
+    /// `chat_id`, sorted; empty for a DM.
+    pub fn group_admins(&self, chat_id: i64) -> Result<Vec<UserRef>, CoreError> {
+        Ok(forward(self.client.group_admins(ChatId(chat_id)))?
+            .iter()
+            .map(map::user)
+            .collect())
+    }
+
+    /// Whether this user is an admin of the lobby or named group `chat_id`.
+    pub fn is_group_admin(&self, chat_id: i64) -> Result<bool, CoreError> {
+        forward(self.client.is_group_admin(ChatId(chat_id)))
+    }
+
+    /// A group admin sets the admin set of the lobby or named group `chat_id`
+    /// (promote and demote group-admins). `MemberAppTooOld` when a member's
+    /// app must update first.
+    pub async fn set_group_admins(
+        &self,
+        chat_id: i64,
+        admins: Vec<UserRef>,
+    ) -> Result<(), CoreError> {
+        let admins: Vec<_> = admins.iter().map(map::user_id).collect();
+        forward(self.client.set_group_admins(ChatId(chat_id), &admins).await)
+    }
+
+    /// Whether this user is a server-admin (the owner always is).
+    pub fn is_server_admin(&self) -> Result<bool, CoreError> {
+        forward(self.client.is_server_admin())
+    }
+
+    /// The owner makes `user` a server-admin; no group changes.
+    pub async fn promote_server_admin(&self, user: UserRef) -> Result<(), CoreError> {
+        forward(self.client.promote_server_admin(&map::user_id(&user)).await)
+    }
+
+    /// The owner takes `user`'s server-admin role.
+    pub async fn demote_server_admin(&self, user: UserRef) -> Result<(), CoreError> {
+        forward(self.client.demote_server_admin(&map::user_id(&user)).await)
+    }
+
+    /// The owner and the promoted server-admins.
+    pub async fn list_server_admins(&self) -> Result<ServerAdminsInfo, CoreError> {
+        let listed = forward(self.client.list_server_admins().await)?;
+        Ok(ServerAdminsInfo {
+            owner: map::user(&listed.owner),
+            server_admins: listed.server_admins.iter().map(map::user).collect(),
+        })
     }
 
     /// Admin: sets the name of the named group `chat_id` for every member.
