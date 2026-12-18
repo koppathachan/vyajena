@@ -400,6 +400,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SendState dco_decode_send_state(dynamic raw);
 
   @protected
+  ServerAdminsInfo dco_decode_server_admins_info(dynamic raw);
+
+  @protected
   StickerSource dco_decode_sticker_source(dynamic raw);
 
   @protected
@@ -859,6 +862,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SendState sse_decode_send_state(SseDeserializer deserializer);
+
+  @protected
+  ServerAdminsInfo sse_decode_server_admins_info(SseDeserializer deserializer);
 
   @protected
   StickerSource sse_decode_sticker_source(SseDeserializer deserializer);
@@ -1450,6 +1456,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_send_state(SendState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_server_admins_info(
+    ServerAdminsInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_sticker_source(StickerSource self, SseSerializer serializer);

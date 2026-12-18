@@ -118,7 +118,6 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
     let now = state.clock.now();
     let keys = state.keys.clone();
     let server_id = state.config.server_id.clone();
-    let admin_username = state.config.admin_username.clone();
     let limits = state.config.limits;
     let swept = state
         .store
@@ -126,7 +125,6 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
             let tx = conn.transaction()?;
             let ctx = Context {
                 server_id: &server_id,
-                admin_username: &admin_username,
                 keys: &keys,
                 now,
                 limits,

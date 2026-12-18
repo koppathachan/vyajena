@@ -11,6 +11,15 @@ pub struct UserRef {
     pub server_id: String,
 }
 
+/// admin-roles: Server-admins. The owner-admin and the users it promoted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerAdminsInfo {
+    /// The owner-admin.
+    pub owner: UserRef,
+    /// The promoted server-admins, sorted; never the owner.
+    pub server_admins: Vec<UserRef>,
+}
+
 /// The app-version advisory the server advertises on `ServerInfo` (change
 /// `update-nudge`; app-ui: Update nudge), as `Core::server_advisory` returns it.
 /// Both are the operator-configured version strings, verbatim and empty when

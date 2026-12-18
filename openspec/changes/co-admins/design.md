@@ -112,9 +112,42 @@ with its own DB and `admin_username`. Everything here is per instance.
     `trust-verification` Part A, still deferred.
 - **D12: Promoting a server-admin does not touch the lobby.**
   - The owner's app offers "also make lobby admin" next to the promotion. That is a
-    separate D3 commit in the lobby, plus one in the channels group.
+    separate D3 commit in the lobby. The channels group keeps the owner as its only
+    admin in this change (implementation, 2026-12-18): the app has no handle on the
+    hidden channels group, and channel create/archive stay with the channels group's
+    admins. A channels co-admin is a follow-up.
   - Without it, a co-server-admin can mint invites, but only a lobby admin's device
     adds the new user (`group-membership`: Automatic add of new users).
+
+- **D13: An admin-set commit carries `RequiredCapabilities`** (implementation,
+  2026-12-18).
+  - OpenMLS 0.9 refuses a GroupContextExtensions proposal unless every private
+    extension in it is listed in a `RequiredCapabilities` extension in the same
+    proposal (`ExtensionNotInRequiredCapabilities`). The commit adds one listing every
+    private extension of the group's context (`0xF0A1` and its kind markers).
+  - Every current leaf already lists those types (they gate joining each kind), so
+    this changes no membership.
+- **D14: A device counts as v6 by its leaf or its newest last-resort KeyPackage**
+  (implementation, 2026-12-18).
+  - A leaf keeps the capabilities of the KeyPackage it joined with until it is
+    replaced, so an upgraded device's old leaf still lacks `0xF0A6`.
+  - The server records per uploaded KeyPackage whether it lists `0xF0A6`. A leaf
+    counts as capable if its own capabilities list it, or the device's last-resort
+    KeyPackage does (a v6 core re-uploads once on upgrade, D9).
+  - The server caches each group's set in `mls_groups.admin_set` so the stream and
+    readd paths need not load group state.
+- **D15: Per-group admins drive every former "the admin" check** (implementation,
+  2026-12-18).
+  - Join and readd helpers, the inactivity Removes, moderation deletes, blob deletes,
+    channel directories and group settings all use the group's own set.
+  - `DemoteServerAdmin` of the owner returns `FAILED_PRECONDITION` for any caller; it
+    is checked before the owner gate so a non-owner learns the seat is permanent too.
+- **D16: `GetSelf` names the owner** (implementation, 2026-12-18).
+  - Members verify attestations against the owner's key and send reports to the
+    owner. With more than one lobby admin they can no longer read the owner from
+    `0xF0A1`, so `GetSelfResponse.owner` carries it and the device stores it
+    (`account.owner_user_id`, client migration 0033), refreshed on each connect with
+    the server-admin flag.
 
 ## Risks / Trade-offs
 

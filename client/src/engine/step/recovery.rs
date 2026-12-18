@@ -56,6 +56,10 @@ pub enum JobSpec {
         user: UserId,
         after: Option<Box<JobSpec>>,
     },
+    SetGroupAdmins {
+        group_id: Vec<u8>,
+        admins: Vec<UserId>,
+    },
     /// `Some(n)`: top up from `n`; `None`: only the last-resort refresh.
     UploadKeyPackages {
         remaining: Option<u32>,
@@ -120,6 +124,10 @@ enum CommitPurpose {
         group_id: Vec<u8>,
         user: String,
         after: Option<Box<CommitPurpose>>,
+    },
+    SetGroupAdmins {
+        group_id: Vec<u8>,
+        admins: Vec<String>,
     },
 }
 
@@ -190,6 +198,10 @@ impl JobSpec {
                 user: user.to_string(),
                 after: after.as_deref().and_then(JobSpec::purpose).map(Box::new),
             },
+            JobSpec::SetGroupAdmins { group_id, admins } => CommitPurpose::SetGroupAdmins {
+                group_id: group_id.clone(),
+                admins: admins.iter().map(ToString::to_string).collect(),
+            },
             JobSpec::UploadKeyPackages { .. } | JobSpec::RequestReadd { .. } => return None,
         })
     }
@@ -254,6 +266,13 @@ impl CommitPurpose {
                     Some(after) => Some(Box::new(after.into_job(main)?)),
                     None => None,
                 },
+            },
+            CommitPurpose::SetGroupAdmins { group_id, admins } => JobSpec::SetGroupAdmins {
+                group_id,
+                admins: admins
+                    .iter()
+                    .map(|admin| parse_user(admin))
+                    .collect::<Option<Vec<_>>>()?,
             },
         })
     }

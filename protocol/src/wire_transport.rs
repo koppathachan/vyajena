@@ -26,12 +26,14 @@ pub use rotation::{
 /// `manual-presence`): the server sends `PresenceUpdate` only to a stream that
 /// negotiated 4 or above. Version 5 adds channels (change `channels`): a server
 /// that lists it knows the channels group, `Envelope.channel_id` and
-/// `Prefs.SetChannelSubscription`. On the stream all versions behave the same
-/// otherwise.
-pub const PROTOCOL_VERSION: u32 = 5;
+/// `Prefs.SetChannelSubscription`. Version 6 adds co-admins (change
+/// `co-admins`): a group's `0xF0A1` may hold a set of admins, and a version 6
+/// core lists the admin-set marker `0xF0A6`. On the stream all versions behave
+/// the same otherwise.
+pub const PROTOCOL_VERSION: u32 = 6;
 
 /// Every version the server accepts in `Hello`: version 1 is what 1.0.0 apps speak.
-pub const SUPPORTED_PROTOCOL_VERSIONS: [u32; 5] = [1, 2, 3, 4, 5];
+pub const SUPPORTED_PROTOCOL_VERSIONS: [u32; 6] = [1, 2, 3, 4, 5, 6];
 
 /// manual-presence: the server sends `PresenceUpdate` only to a stream whose
 /// `Hello.protocol_version` is at least this (change `manual-presence`, D7).

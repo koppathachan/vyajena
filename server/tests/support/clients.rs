@@ -15,8 +15,9 @@ use openmls_traits::OpenMlsProvider as _;
 use prost::Message as _;
 use protocol::device_identity::{DeviceId, device_id, sign_device_certificate};
 use protocol::group_membership::{
-    ADMIN_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, DM_EXTENSION_TYPE, NAMED_EXTENSION_TYPE,
-    admin_extension_data, channels_extension_data, dm_extension_data, named_extension_data,
+    ADMIN_EXTENSION_TYPE, ADMIN_SET_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, DM_EXTENSION_TYPE,
+    NAMED_EXTENSION_TYPE, admin_extension_data, channels_extension_data, dm_extension_data,
+    named_extension_data,
 };
 use protocol::wire_transport::sign_auth_challenge;
 
@@ -81,6 +82,24 @@ pub fn channels_capabilities() -> Capabilities {
             ExtensionType::Unknown(DM_EXTENSION_TYPE),
             ExtensionType::Unknown(NAMED_EXTENSION_TYPE),
             ExtensionType::Unknown(CHANNELS_EXTENSION_TYPE),
+        ]),
+        None,
+        None,
+    )
+}
+
+/// Leaf capabilities of a version 6 core: the version 5 ones plus the
+/// admin-set marker (admin-roles: Admin sets reach only version 6 apps).
+pub fn admin_set_capabilities() -> Capabilities {
+    Capabilities::new(
+        None,
+        Some(&[CIPHERSUITE]),
+        Some(&[
+            ExtensionType::Unknown(ADMIN_EXTENSION_TYPE),
+            ExtensionType::Unknown(DM_EXTENSION_TYPE),
+            ExtensionType::Unknown(NAMED_EXTENSION_TYPE),
+            ExtensionType::Unknown(CHANNELS_EXTENSION_TYPE),
+            ExtensionType::Unknown(ADMIN_SET_EXTENSION_TYPE),
         ]),
         None,
         None,
@@ -348,6 +367,74 @@ impl TestDevice {
             .check("UploadKeyPackages");
     }
 
+    /// A KeyPackage of a version 6 core: its capabilities list `0xF0A6`.
+    pub fn admin_set_key_package(&self) -> Vec<u8> {
+        KeyPackage::builder()
+            .leaf_node_capabilities(admin_set_capabilities())
+            .build(
+                CIPHERSUITE,
+                &self.provider,
+                &self.signer,
+                self.credential_with_key(),
+            )
+            .check("KeyPackage")
+            .key_package()
+            .tls_serialize_detached()
+            .check("KeyPackage bytes")
+    }
+
+    /// Uploads `one_time` version 6 KeyPackages plus a version 6 last-resort
+    /// one, as a version 6 core does once after its upgrade.
+    pub async fn upload_admin_set_key_packages(&self, conn: &Conn, one_time: usize) {
+        let key_packages = (0..one_time)
+            .map(|_| self.admin_set_key_package())
+            .collect();
+        conn.keys()
+            .upload_key_packages(authed(
+                self.token(),
+                pb::UploadKeyPackagesRequest {
+                    key_packages,
+                    last_resort_key_package: self.admin_set_key_package(),
+                },
+            ))
+            .await
+            .check("UploadKeyPackages");
+    }
+
+    /// Commits a GroupContextExtensions change that sets the group's `0xF0A1`
+    /// admin set to `admins` (raw `data` when given); pending until confirmed.
+    pub fn set_admins(&mut self, admins: &[&str], data: Option<Vec<u8>>) -> Vec<u8> {
+        let provider = &self.provider;
+        let signer = &self.signer;
+        let group = match &mut self.group {
+            Some(group) => group,
+            None => panic!("device has no group"),
+        };
+        let mut extensions = group.extensions().clone();
+        extensions
+            .add_or_replace(Extension::Unknown(
+                ADMIN_EXTENSION_TYPE,
+                UnknownExtension(data.unwrap_or_else(|| admin_extension_data(admins))),
+            ))
+            .check("replace 0xF0A1");
+        // OpenMLS takes a GroupContextExtensions proposal only when each custom
+        // extension in it is a required capability.
+        let required: Vec<ExtensionType> = extensions
+            .iter()
+            .map(Extension::extension_type)
+            .filter(|t| matches!(t, ExtensionType::Unknown(_)))
+            .collect();
+        extensions
+            .add_or_replace(Extension::RequiredCapabilities(
+                openmls::prelude::RequiredCapabilitiesExtension::new(&required, &[], &[]),
+            ))
+            .check("required capabilities");
+        let (commit, _, _) = group
+            .update_group_context_extensions(provider, extensions, signer)
+            .check("update_group_context_extensions");
+        wire(&commit)
+    }
+
     /// Creates a named group as the admin's version 3 core would, as
     /// [`TestDevice::group`] (the current group moves to
     /// [`TestDevice::other`]): the server as external sender, the admin in
@@ -363,7 +450,7 @@ impl TestDevice {
             Extension::ExternalSenders(vec![external_sender(server)]),
             Extension::Unknown(
                 ADMIN_EXTENSION_TYPE,
-                UnknownExtension(admin_extension_data(admin_user_id)),
+                UnknownExtension(admin_extension_data(&[admin_user_id])),
             ),
         ];
         if with_named {
@@ -439,7 +526,7 @@ impl TestDevice {
             Extension::ExternalSenders(vec![external_sender(server)]),
             Extension::Unknown(
                 ADMIN_EXTENSION_TYPE,
-                UnknownExtension(admin_extension_data(admin_user_id)),
+                UnknownExtension(admin_extension_data(&[admin_user_id])),
             ),
         ];
         if with_marker {
@@ -644,7 +731,7 @@ impl TestDevice {
             Extension::ExternalSenders(vec![server]),
             Extension::Unknown(
                 ADMIN_EXTENSION_TYPE,
-                UnknownExtension(admin_extension_data(admin_user_id)),
+                UnknownExtension(admin_extension_data(&[admin_user_id])),
             ),
         ])
         .check("group context extensions");

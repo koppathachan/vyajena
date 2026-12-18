@@ -201,6 +201,32 @@ impl Store {
         Ok(())
     }
 
+    /// admin-roles: the owner-admin's user id, once `Devices.GetSelf` told it.
+    pub fn owner_user_id(&self) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .db
+            .with(|conn| {
+                conn.query_row(
+                    "SELECT owner_user_id FROM account WHERE id = 1",
+                    [],
+                    |row| row.get::<_, Option<String>>(0),
+                )
+                .optional()
+            })?
+            .flatten())
+    }
+
+    /// Records the owner-admin's user id.
+    pub fn set_owner_user_id(&self, owner: &str) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "UPDATE account SET owner_user_id = ?1 WHERE id = 1",
+                params![owner],
+            )
+        })?;
+        Ok(())
+    }
+
     /// Updates the admin flag (from `Devices.GetSelf`).
     pub fn set_admin(&self, is_admin: bool) -> Result<(), StoreError> {
         self.db.with(|conn| {

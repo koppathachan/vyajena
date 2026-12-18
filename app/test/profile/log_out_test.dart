@@ -85,6 +85,35 @@ void main() {
   });
 
   // spec: app-ui/log-out-this-device
+  testWidgets('the owner identity device with a lobby co-admin warns first', (
+    tester,
+  ) async {
+    final carol = UserRef(username: 'carol', serverId: akhil.serverId);
+    final core = FakeCoreService(storedUser: akhil)
+      ..admin = true
+      ..holdsIdentity = true;
+    core.groupAdminSets[0] = [akhil, carol];
+    await openProfile(tester, core);
+    await tester.ensureVisible(logOutEntry);
+
+    await tap(tester, logOutEntry);
+    expect(adminBlocked, findsNothing);
+    expect(logOutDialog, findsOneWidget);
+    expect(find.byKey(const Key('log-out-owner-warning')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: logOutDialog,
+        matching: find.textContaining('admin-reset'),
+      ),
+      findsOneWidget,
+    );
+
+    await tap(tester, logOutConfirm);
+    expect(core.calls, contains('logout'));
+    expect(core.state.value, CoreState.unregistered);
+  });
+
+  // spec: app-ui/log-out-this-device
   testWidgets('a member identity device warns then logs out', (tester) async {
     final core = FakeCoreService(storedUser: bob)
       ..admin = false

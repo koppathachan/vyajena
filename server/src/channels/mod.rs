@@ -86,12 +86,17 @@ pub fn needing(conn: &Connection, group_id: &[u8]) -> Result<Vec<(DeviceId, Stri
     Ok(out)
 }
 
-/// The admin's active member devices of the channels group `group_id`: the
-/// ones that add the devices it needs.
-fn helpers(conn: &Connection, group_id: &[u8], admin: &str) -> Result<Vec<DeviceId>, StoreError> {
+/// The active member devices of the channels group `group_id` whose users are
+/// in its `0xF0A1` admin set: the ones that add the devices it needs.
+fn helpers(
+    conn: &Connection,
+    group_id: &[u8],
+    server_id: &str,
+) -> Result<Vec<DeviceId>, StoreError> {
+    let admins = crate::membership::group::admin_usernames(conn, group_id, server_id)?;
     Ok(inactivity::active_members(conn, group_id)?
         .into_iter()
-        .filter(|(_, username)| username == admin)
+        .filter(|(_, username)| admins.contains(username))
         .map(|(device, _)| device)
         .collect())
 }
@@ -100,13 +105,12 @@ fn helpers(conn: &Connection, group_id: &[u8], admin: &str) -> Result<Vec<Device
 /// needed device). Empty when there is no channels group.
 pub fn notices(
     conn: &Connection,
-    admin: &str,
     server_id: &str,
 ) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
     let Some(group_id) = group_id(conn)? else {
         return Ok(Vec::new());
     };
-    let helpers = helpers(conn, &group_id, admin)?;
+    let helpers = helpers(conn, &group_id, server_id)?;
     if helpers.is_empty() {
         return Ok(Vec::new());
     }
@@ -128,10 +132,9 @@ pub fn notices(
 pub fn notices_about(
     conn: &Connection,
     device: &DeviceId,
-    admin: &str,
     server_id: &str,
 ) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
-    Ok(notices(conn, admin, server_id)?
+    Ok(notices(conn, server_id)?
         .into_iter()
         .filter(|(_, frame)| about(frame, device))
         .collect())
@@ -142,10 +145,9 @@ pub fn notices_about(
 pub fn notices_for(
     conn: &Connection,
     device: &DeviceId,
-    admin: &str,
     server_id: &str,
 ) -> Result<Vec<pb::ServerFrame>, StoreError> {
-    Ok(notices(conn, admin, server_id)?
+    Ok(notices(conn, server_id)?
         .into_iter()
         .filter(|(helper, _)| helper == device)
         .map(|(_, frame)| frame)

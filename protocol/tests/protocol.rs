@@ -8,6 +8,8 @@
 mod account_deletion;
 #[path = "protocol/activity_pet.rs"]
 mod activity_pet;
+#[path = "protocol/admin_roles.rs"]
+mod admin_roles;
 #[path = "protocol/audio.rs"]
 mod audio;
 #[path = "protocol/blob_store.rs"]

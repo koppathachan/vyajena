@@ -8,6 +8,8 @@ mod support;
 
 #[path = "client/account_deletion.rs"]
 mod account_deletion;
+#[path = "client/admin_roles.rs"]
+mod admin_roles;
 #[path = "client/audio.rs"]
 mod audio;
 #[path = "client/audio_content.rs"]

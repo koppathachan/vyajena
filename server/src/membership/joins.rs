@@ -84,15 +84,17 @@ pub fn notice(
     }
 }
 
-/// The admin's member devices that can add a waiting device: in the main
-/// group's tree, not revoked, not inactive.
-pub fn admin_helpers(conn: &Connection, admin: &str) -> Result<Vec<DeviceId>, StoreError> {
+/// The lobby admins' member devices that can add a waiting device: in the
+/// main group's tree, not revoked, not inactive, their user in the lobby's
+/// `0xF0A1` admin set (admin-roles: Group admin set in the group context).
+pub fn admin_helpers(conn: &Connection, server_id: &str) -> Result<Vec<DeviceId>, StoreError> {
     let Some(group_id) = group_id(conn)? else {
         return Ok(Vec::new());
     };
+    let admins = super::group::admin_usernames(conn, &group_id, server_id)?;
     Ok(super::inactivity::active_members(conn, &group_id)?
         .into_iter()
-        .filter(|(_, username)| username == admin)
+        .filter(|(_, username)| admins.contains(username))
         .map(|(device, _)| device)
         .collect())
 }
@@ -110,10 +112,9 @@ pub fn admin_helpers(conn: &Connection, admin: &str) -> Result<Vec<DeviceId>, St
 pub fn waiting_notices(
     conn: &Connection,
     group_id: &[u8],
-    admin: &str,
     server_id: &str,
 ) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
-    let helpers = admin_helpers(conn, admin)?;
+    let helpers = admin_helpers(conn, server_id)?;
     if helpers.is_empty() {
         return Ok(Vec::new());
     }
@@ -133,7 +134,6 @@ pub fn waiting_notices(
 pub fn after_upload(
     conn: &Connection,
     device: &DeviceId,
-    admin: &str,
     server_id: &str,
 ) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
     let mut out = dm_notices_about(conn, device, server_id)?;
@@ -145,7 +145,7 @@ pub fn after_upload(
     };
     let frame = notice(&group_id, device, &username, server_id);
     out.extend(
-        admin_helpers(conn, admin)?
+        admin_helpers(conn, server_id)?
             .into_iter()
             .map(|helper| (helper, frame.clone())),
     );

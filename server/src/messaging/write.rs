@@ -42,9 +42,6 @@ use crate::store::StoreError;
 /// What the write path needs besides the database.
 pub(crate) struct Context<'a> {
     pub server_id: &'a str,
-    /// The admin's username, to tell which device may re-add another
-    /// (group-membership: Manual re-add by explicit action).
-    pub admin_username: &'a str,
     pub keys: &'a ServerKeys,
     pub now: SystemTime,
     /// The effective, operator-tunable limits (server-runtime: Configuration).
@@ -307,7 +304,10 @@ pub(crate) fn submit(
             .target_sender
             .as_ref()
             .is_some_and(|sender| sender.device_id.as_slice() == caller.device_id.as_slice());
-        if !may_delete(authority, caller.is_admin, is_target_sender) {
+        // admin-roles: an admin of this group, a user in its 0xF0A1 set.
+        let is_admin = authority == DeleteAuthority::Group
+            && group::admin_usernames(conn, &group_id, ctx.server_id)?.contains(&caller.username);
+        if !may_delete(authority, is_admin, is_target_sender) {
             return Ok(reject(RejectionReason::PolicyViolation));
         }
     }
@@ -525,7 +525,6 @@ pub(crate) fn submit(
                         notices.extend(crate::channels::notices_about(
                             conn,
                             &added.device_id,
-                            ctx.admin_username,
                             ctx.server_id,
                         )?);
                     }
@@ -534,11 +533,7 @@ pub(crate) fn submit(
                 // to leave the channels group is announced once a commit removed
                 // leaves there.
                 if state.kind().is_channels() && !accepted.removed.is_empty() {
-                    notices.extend(crate::channels::notices(
-                        conn,
-                        ctx.admin_username,
-                        ctx.server_id,
-                    )?);
+                    notices.extend(crate::channels::notices(conn, ctx.server_id)?);
                 }
             }
         }
@@ -745,13 +740,14 @@ fn readd_prompts(
         if row.kind.is_closed() || row.kind.is_dm() {
             continue;
         }
+        let admins = group::admin_usernames(conn, &row.group_id, ctx.server_id)?;
         for (helper, helper_user) in inactivity::active_members(conn, &row.group_id)? {
             if super::stream::can_readd(
                 &helper,
                 &helper_user,
                 device_id,
                 &device.username,
-                ctx.admin_username,
+                &admins,
                 false,
             ) {
                 prompts.push((
@@ -782,6 +778,7 @@ pub(crate) fn reconcile_prompts(
         }
         let drift = crate::membership::roster::reconcile(conn, &row.group_id)?;
         let helpers = inactivity::active_members(conn, &row.group_id)?;
+        let admins = group::admin_usernames(conn, &row.group_id, ctx.server_id)?;
         for (device_id, frame_for) in drift
             .missing
             .iter()
@@ -798,7 +795,7 @@ pub(crate) fn reconcile_prompts(
                     helper_user,
                     device_id,
                     &device.username,
-                    ctx.admin_username,
+                    &admins,
                     false,
                 ) {
                     let frame = if frame_for {
