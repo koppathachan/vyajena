@@ -119,5 +119,7 @@ mod session_authentication;
 mod signup;
 #[path = "server/test_inputs.rs"]
 mod test_inputs;
+#[path = "server/tls_rotation.rs"]
+mod tls_rotation;
 #[path = "server/wake_pings.rs"]
 mod wake_pings;

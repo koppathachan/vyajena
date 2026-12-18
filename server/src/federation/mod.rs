@@ -20,13 +20,16 @@ pub mod forward;
 pub mod homes;
 pub mod identities;
 pub mod join;
+pub mod link_tls;
 pub mod members;
 pub mod outbox;
 pub mod pending;
 pub mod registry;
 
 use protocol::server_federation::{LinkError, negotiate_link};
-use protocol::wire_transport::SUPPORTED_PROTOCOL_VERSIONS;
+use protocol::wire_transport::{
+    PinDecision, RotationExtensions, SUPPORTED_PROTOCOL_VERSIONS, decide_pin,
+};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status, Streaming};
@@ -39,17 +42,30 @@ use crate::runtime::{State, TlsConnectInfo};
 /// Frames buffered towards the peer before the link waits for it.
 const OUTGOING_BUFFER: usize = 64;
 
-/// The configured link, if any, that pins the peer presenting `peer_spki`
-/// (server-federation: Unpinned peer refused). `None` means no link pins it, so
-/// the peer is refused (D1). The accept side pins a peer regardless of whether
-/// this server also dials it (the `dial` flag is only about who opens the link).
-pub fn link_for_peer_spki<'a>(
+/// The configured link, if any, that accepts the peer presenting `peer_spki`
+/// with the rotation extensions `presented` (server-federation: Unpinned peer
+/// refused; A link follows the peer's TLS key rotation), and what was decided.
+/// `followed` holds what this server stored per link, in the order of
+/// `links`. `None` means no link accepts the key, so the peer is refused (D1).
+/// The accept side pins a peer regardless of whether this server also dials
+/// it (the `dial` flag is only about who opens the link).
+pub fn link_for_peer<'a>(
     links: &'a [ConfiguredLink],
-    peer_spki: &[u8],
-) -> Option<&'a ConfiguredLink> {
-    links
-        .iter()
-        .find(|configured| configured.link.pins(peer_spki))
+    followed: &[link_tls::Followed],
+    peer_spki: &[u8; 32],
+    presented: &RotationExtensions,
+) -> Option<(&'a ConfiguredLink, PinDecision)> {
+    links.iter().enumerate().find_map(|(index, configured)| {
+        let stored = followed.get(index).copied().unwrap_or_default();
+        match decide_pin(
+            peer_spki,
+            &link_tls::held(&configured.link, stored),
+            presented,
+        ) {
+            PinDecision::Refuse => None,
+            decision => Some((configured, decision)),
+        }
+    })
 }
 
 /// The gRPC service.
@@ -75,18 +91,42 @@ impl Federation for FederationService {
         // server-federation: Admin-to-admin federation link. TLS pinning, not a
         // token, authenticates the peer (D1): refuse a peer that presented no client
         // certificate, or whose certificate no configured FederationLink pins.
-        let peer_spki = request
-            .extensions()
-            .get::<TlsConnectInfo>()
-            .and_then(|info| info.peer_client_spki_sha256)
-            .ok_or_else(|| {
-                Status::permission_denied("federation requires a pinned peer certificate")
-            })?;
-        let Some(link) = link_for_peer_spki(&self.state.config.federation_links, &peer_spki) else {
+        let info = request.extensions().get::<TlsConnectInfo>().cloned();
+        let Some((peer_spki, presented)) = info.and_then(|i| {
+            i.peer_client_spki_sha256
+                .map(|spki| (spki, i.peer_client_rotation))
+        }) else {
+            return Err(Status::permission_denied(
+                "federation requires a pinned peer certificate",
+            ));
+        };
+        let links = self.state.config.federation_links.clone();
+        let peers: Vec<String> = links
+            .iter()
+            .map(|configured| configured.link.peer_server_id.clone())
+            .collect();
+        let followed = self
+            .state
+            .store
+            .call(move |conn| {
+                peers
+                    .iter()
+                    .map(|peer| link_tls::followed(conn, peer))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .await?;
+        let Some((link, decision)) = link_for_peer(&links, &followed, &peer_spki, &presented)
+        else {
             return Err(Status::permission_denied(
                 "unpinned federation peer refused",
             ));
         };
+        // The TLS handshake has completed: store a followed rotation now.
+        let peer = link.link.peer_server_id.clone();
+        self.state
+            .store
+            .call(move |conn| link_tls::record_decision(conn, &peer, &decision))
+            .await?;
         // H1: the pin authenticates the key, so the expected peer identity is the
         // SPKI-matched link's `peer_server_id`; the hello must claim exactly it.
         let expected_peer_server_id = link.link.peer_server_id.clone();
@@ -98,13 +138,14 @@ impl Federation for FederationService {
             inbound,
             out,
             expected_peer_server_id,
+            link.link.peer_rotation_authority,
         ));
         Ok(Response::new(ReceiverStream::new(receiver)))
     }
 }
 
-/// Our opening `LinkHello`.
-fn hello_frame(local_server_id: &str) -> pb::LinkFrame {
+/// Our opening `LinkHello`, reporting the authority we hold for the peer.
+fn hello_frame(local_server_id: &str, authority_for_peer: Option<[u8; 32]>) -> pb::LinkFrame {
     let top = SUPPORTED_PROTOCOL_VERSIONS
         .iter()
         .copied()
@@ -115,6 +156,7 @@ fn hello_frame(local_server_id: &str) -> pb::LinkFrame {
             protocol_version: top,
             supported_protocol_versions: SUPPORTED_PROTOCOL_VERSIONS.to_vec(),
             server_id: local_server_id.to_owned(),
+            rotation_authority_sha256: link_tls::reported_hash(authority_for_peer),
         })),
     }
 }
@@ -137,9 +179,14 @@ async fn run_accept_link(
     mut inbound: Streaming<pb::LinkFrame>,
     out: mpsc::Sender<Result<pb::LinkFrame, Status>>,
     expected_peer_server_id: String,
+    authority_for_peer: Option<[u8; 32]>,
 ) {
     let local_server_id = state.config.server_id.clone();
-    if out.send(Ok(hello_frame(&local_server_id))).await.is_err() {
+    if out
+        .send(Ok(hello_frame(&local_server_id, authority_for_peer)))
+        .await
+        .is_err()
+    {
         return;
     }
 
@@ -174,6 +221,7 @@ async fn run_accept_link(
                 link_version = version,
                 "federation link established"
             );
+            record_peer_report(&state, &peer_hello).await;
         }
         Err(LinkError::NoCommonVersion) => {
             let _ = out
@@ -256,6 +304,21 @@ async fn run_accept_link(
     state
         .federation_links
         .unregister(&peer_hello.server_id, &link_tx);
+}
+
+/// Records the rotation authority the peer said in its `LinkHello` it holds
+/// for this server (server-federation: A link follows the peer's TLS key
+/// rotation), for the readiness gate.
+pub(crate) async fn record_peer_report(state: &State, hello: &pb::LinkHello) {
+    let peer = hello.server_id.clone();
+    let reported = hello.rotation_authority_sha256.clone();
+    if let Err(error) = state
+        .store
+        .call(move |conn| link_tls::record_reported(conn, &peer, &reported))
+        .await
+    {
+        tracing::warn!(%error, "could not record the peer's rotation authority report");
+    }
 }
 
 /// Handles one inbound link frame other than `Hello`/`Heartbeat` (the F1 ordering

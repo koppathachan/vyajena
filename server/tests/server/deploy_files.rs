@@ -2313,8 +2313,9 @@ fn deploy_installs_the_instance_template_and_restarts_each_instance() {
     assert!(deploy.contains("for row in $instances; do"));
     assert!(deploy.contains("systemctl restart \"vyajena@$name.service\""));
     assert!(deploy.contains("\"$HERE/vyajena@.service\""));
-    // The instance list, built from the network.conf arrays, is passed last.
-    assert!(deploy.contains("\"$EGRESS_PORT\" \"$instances\" | divert_invite"));
+    // The instance list, built from the network.conf arrays, is passed after
+    // the ports, then the rotation authority to install.
+    assert!(deploy.contains("\"$EGRESS_PORT\" \"$instances\" \"$authority\" | divert_invite"));
     // The legacy real and review install path is untouched (additive).
     assert!(deploy.contains("install -m 0644 -o root -g root \"$staging/vyajena.service\" /etc/systemd/system/vyajena.service"));
 }
@@ -2343,4 +2344,385 @@ fn the_server_check_loops_over_every_configured_instance() {
     }
     // The example network settings carry the (empty) instance table.
     assert!(read("deploy/network.conf.example").contains("INSTANCES="));
+}
+
+// --- TLS key rotation (change tls-key-rotation) ---------------------------------
+
+/// Marks the sandbox's rotation key as backed up, as `rotation-key verify`
+/// does on a match.
+fn verify_rotation_key(sandbox: &Sandbox) {
+    let line = sandbox.secret("tls-rotation.key");
+    let out = sandbox.run(
+        "deploy/relay/secrets.sh",
+        &["rotation-key", "verify"],
+        &format!("{line}\n"),
+    );
+    assert!(out.status.success(), "{}", text(&out));
+}
+
+/// Runs `body` in bash after loading every function of deploy.sh (sourced,
+/// it does not run `main`), with the sandbox's settings and the server
+/// binary standing in for the Mac's `cargo run -p server`.
+fn run_deploy_sourced(sandbox: &Sandbox, body: &str) -> Output {
+    let script = repo().join("deploy/server/deploy.sh");
+    let path = format!(
+        "{}:{}",
+        sandbox.dir.path().join("bin").display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    Command::new("bash")
+        .arg("-c")
+        .arg(format!("source \"$1\"\nset +e\n{body}"))
+        .arg("deploy-test")
+        .arg(&script)
+        .env("PATH", path)
+        .env("HOME", sandbox.dir.path())
+        .env("RELAY_SECRETS", sandbox.secrets())
+        .env("BACKUP_ROOT", sandbox.dir.path().join("backups"))
+        .env("SERVER", "nobody@192.0.2.1")
+        .env("LOCAL_SERVER_BIN", env!("CARGO_BIN_EXE_server"))
+        .env("SANDBOX", sandbox.dir.path())
+        .output()
+        .check("deploy.sh functions")
+}
+
+// spec: server-deployment/rotation-authority-key
+#[test]
+fn the_rotation_key_is_made_once_owner_only_and_never_printed() {
+    let sandbox = Sandbox::new();
+    let first = sandbox.run("deploy/relay/secrets.sh", &[], "");
+    assert!(first.status.success(), "{}", text(&first));
+    let path = sandbox.secrets().join("tls-rotation.key");
+    assert_eq!(mode(&path), 0o600);
+    let line = sandbox.secret("tls-rotation.key");
+    let key = server::runtime::rotation::AuthorityKey::from_line(&line).check("key line");
+    assert!(
+        !text(&first).contains(&line[24..]),
+        "secrets.sh printed the key"
+    );
+    assert!(
+        text(&first).contains("rotation-key verify"),
+        "{}",
+        text(&first)
+    );
+
+    let second = sandbox.run("deploy/relay/secrets.sh", &[], "");
+    assert!(second.status.success());
+    assert_eq!(sandbox.secret("tls-rotation.key"), line, "made only once");
+
+    // `show` writes to a terminal only: into a pipe it refuses.
+    let shown = sandbox.run("deploy/relay/secrets.sh", &["rotation-key", "show"], "");
+    assert!(!shown.status.success());
+    assert!(!text(&shown).contains(&line[24..]));
+
+    // A wrong copy: said so, nothing recorded.
+    let marker = sandbox.secrets().join("tls-rotation.key.verified");
+    let wrong = sandbox.run(
+        "deploy/relay/secrets.sh",
+        &["rotation-key", "verify"],
+        "vyajena-rotation-key-v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+    );
+    assert!(!wrong.status.success());
+    assert!(text(&wrong).contains("does not match"), "{}", text(&wrong));
+    assert!(!marker.exists());
+
+    // The right copy: recorded, and the pasted line is never echoed.
+    let right = sandbox.run(
+        "deploy/relay/secrets.sh",
+        &["rotation-key", "verify"],
+        &format!("{line}\n"),
+    );
+    assert!(right.status.success(), "{}", text(&right));
+    assert!(!text(&right).contains(&line[24..]));
+    assert_eq!(mode(&marker), 0o600);
+
+    // A lost Mac: the line from the password manager restores the key.
+    std::fs::remove_file(&path).check("lose the key");
+    std::fs::remove_file(&marker).check("lose the marker");
+    let restored = sandbox.run(
+        "deploy/relay/secrets.sh",
+        &["rotation-key", "restore"],
+        &format!("{line}\n"),
+    );
+    assert!(restored.status.success(), "{}", text(&restored));
+    assert_eq!(mode(&path), 0o600);
+    let back =
+        server::runtime::rotation::AuthorityKey::from_line(&sandbox.secret("tls-rotation.key"))
+            .check("restored key");
+    assert_eq!(
+        back.public(),
+        key.public(),
+        "statements it signs verify as before"
+    );
+    let bad = sandbox.run(
+        "deploy/relay/secrets.sh",
+        &["rotation-key", "restore"],
+        "not a key\n",
+    );
+    assert!(!bad.status.success(), "a key is already there");
+}
+
+// spec: server-deployment/rotation-authority-key
+#[test]
+fn deploy_installs_the_authority_only_once_the_backup_is_verified() {
+    let sandbox = Sandbox::new().with_secrets();
+    let unverified = run_deploy_sourced(&sandbox, "authority_to_install");
+    assert!(unverified.stdout.is_empty(), "{}", text(&unverified));
+    assert!(
+        text(&unverified).contains("backup must be verified first"),
+        "{}",
+        text(&unverified)
+    );
+
+    verify_rotation_key(&sandbox);
+    let verified = run_deploy_sourced(&sandbox, "authority_to_install");
+    let public =
+        server::runtime::rotation::AuthorityKey::from_line(&sandbox.secret("tls-rotation.key"))
+            .check("key")
+            .public();
+    assert_eq!(
+        String::from_utf8_lossy(&verified.stdout).trim(),
+        server::runtime::server_keys::hex(&public)
+    );
+
+    // On the server: the public half goes in once; another one is left alone.
+    let keys = sandbox.dir.path().join("keys");
+    std::fs::create_dir(&keys).check("keys");
+    let hex = server::runtime::server_keys::hex(&public);
+    let install = |value: &str| {
+        run_deploy_sourced(
+            &sandbox,
+            &format!("VYAJENA_KEY_DIR=\"$SANDBOX/keys\" remote_rotation_authority {value}"),
+        )
+    };
+    assert!(install(&hex).status.success());
+    let file = keys.join("tls_rotation_authority.pub");
+    assert_eq!(std::fs::read_to_string(&file).check("pub").trim(), hex);
+    assert_eq!(mode(&file), 0o600);
+    let other = install(&"ab".repeat(32));
+    assert!(text(&other).contains("left alone"), "{}", text(&other));
+    assert_eq!(std::fs::read_to_string(&file).check("pub").trim(), hex);
+    // The private half never leaves the Mac: nothing in the key folder holds it.
+    let line = sandbox.secret("tls-rotation.key");
+    assert!(
+        !std::fs::read_to_string(&file)
+            .check("pub")
+            .contains(&line[24..])
+    );
+}
+
+// spec: server-deployment/rotation-authority-key
+#[tokio::test(flavor = "multi_thread")]
+async fn the_check_reads_the_authority_from_the_presented_certificate() {
+    let mut server = crate::support::harness::TestServer::start().await;
+    let owner = server::runtime::rotation::AuthorityKey::from_seed([3; 32]);
+    std::fs::write(
+        server
+            .state
+            .config
+            .key_dir
+            .join(server::runtime::server_keys::ROTATION_AUTHORITY_FILE),
+        server::runtime::server_keys::hex(&owner.public()),
+    )
+    .check("authority");
+    server.restart().await;
+    let carries = |public: [u8; 32]| {
+        Command::new("bash")
+            .arg("-c")
+            .arg("source \"$0\"; cert_carries_authority \"$1\" \"$2\"")
+            .arg(repo().join("deploy/server/rotation.sh"))
+            .arg(server.addr.to_string())
+            .arg(server::runtime::server_keys::hex(&public))
+            .status()
+            .check("cert_carries_authority")
+            .success()
+    };
+    assert!(carries(owner.public()));
+    assert!(!carries([0xAB; 32]));
+    let check = read("deploy/server/check.sh");
+    assert!(check.contains("rotation_authority_check"));
+    assert!(check.contains("FAIL rotation-authority"));
+}
+
+/// A sandbox whose fake server runs the rotation commands on a local key
+/// folder with the real binary; the users in `not_ready` have a device that
+/// has not learned the authority.
+fn rotation_sandbox(not_ready: &[&str]) -> (Sandbox, PathBuf) {
+    let sandbox = Sandbox::new().with_secrets();
+    verify_rotation_key(&sandbox);
+    let home = sandbox.dir.path().join("host");
+    std::fs::create_dir(&home).check("host");
+    std::fs::write(home.join("server.toml"), crate::support::config_text()).check("config");
+    let key_dir = home.join("keys");
+    server::runtime::ServerKeys::load_or_create(&key_dir).check("keys");
+    let public =
+        server::runtime::rotation::AuthorityKey::from_line(&sandbox.secret("tls-rotation.key"))
+            .check("key")
+            .public();
+    std::fs::write(
+        key_dir.join(server::runtime::server_keys::ROTATION_AUTHORITY_FILE),
+        server::runtime::server_keys::hex(&public),
+    )
+    .check("authority");
+    std::fs::write(home.join("not-ready"), not_ready.join("\n")).check("not ready");
+    (sandbox, key_dir)
+}
+
+/// The fakes for `rotate_tls`: the server answers status from the not-ready
+/// list (as `rotate-tls status` does, honouring --strand) and runs prepare and
+/// commit with the real binary; the relay presents what was prepared.
+const ROTATION_FAKES: &str = r#"
+calls="$SANDBOX/calls.log"
+open_session() { :; }
+run_backup() { echo backup >>"$calls"; }
+run_remote() { echo "run_remote $*" >>"$calls"; }
+real_server_id() { echo chat; }
+relay_pin() { sed -n 's/^spki_sha256=//p' "$SANDBOX/host/prepared"; }
+server() {
+  echo "server $*" >>"$calls"
+  local cfg="$SANDBOX/host/server.toml" strand="" bad=0 user
+  case "$*" in
+    *"rotate-tls status"*)
+      local all="$*"
+      case "$all" in *--strand*) strand="${all##*--strand }" ;; esac
+      while IFS= read -r user || [ -n "$user" ]; do
+        [ -n "$user" ] || continue
+        if [[ ",$strand," == *",$user,"* ]]; then
+          echo "stranded (needs a new invite): device 01 of $user"
+        else
+          echo "not ready: device 01 of $user"
+          bad=1
+        fi
+      done <"$SANDBOX/host/not-ready"
+      echo "ready: device 02 of alice@chat"
+      return "$bad"
+      ;;
+    *"rotate-tls prepare"*)
+      "$LOCAL_SERVER_BIN" rotate-tls prepare --config "$cfg" | tee "$SANDBOX/host/prepared"
+      ;;
+    *"rotate-tls commit"*)
+      "$LOCAL_SERVER_BIN" rotate-tls commit --config "$cfg" "${@: -1}"
+      ;;
+  esac
+}
+"#;
+
+fn rotate(sandbox: &Sandbox, strand: &str) -> Output {
+    run_deploy_sourced(
+        sandbox,
+        &format!("{ROTATION_FAKES}\n(rotate_tls '{strand}')"),
+    )
+}
+
+// spec: server-deployment/scripted-tls-key-rotation
+#[test]
+fn a_rotation_backs_up_first_and_stops_when_the_backup_fails() {
+    let sandbox = Sandbox::new().with_secrets();
+    verify_rotation_key(&sandbox);
+    // The fake ssh fails, so backup.sh fails: nothing else is called.
+    let out = sandbox.run("deploy/server/deploy.sh", &["--rotate-tls"], "");
+    assert!(!out.status.success());
+    assert!(
+        text(&out).contains("the backup failed; nothing on the server was changed"),
+        "{}",
+        text(&out)
+    );
+    let calls = sandbox.calls();
+    assert_eq!(
+        calls.lines().count(),
+        1,
+        "only backup.sh's ssh ran: {calls}"
+    );
+
+    // Without a verified backup of the authority nothing starts at all.
+    let unverified = Sandbox::new().with_secrets();
+    let out = unverified.run("deploy/server/deploy.sh", &["--rotate-tls"], "");
+    assert!(!out.status.success());
+    assert!(text(&out).contains("not verified"), "{}", text(&out));
+    assert!(unverified.calls().is_empty());
+}
+
+// spec: server-deployment/scripted-tls-key-rotation
+#[test]
+fn a_rotation_swaps_the_key_when_every_device_is_ready() {
+    let (sandbox, key_dir) = rotation_sandbox(&[]);
+    let before = server::runtime::ServerKeys::load_or_create(&key_dir)
+        .check("keys")
+        .tls_spki_sha256();
+    let out = rotate(&sandbox, "");
+    assert!(out.status.success(), "{}", text(&out));
+    let after = server::runtime::ServerKeys::load_or_create(&key_dir).check("keys");
+    assert_ne!(after.tls_spki_sha256(), before);
+    assert_eq!(after.rotation().check("rotation").last_seq(), 1);
+    let calls = sandbox.calls();
+    let order: Vec<&str> = [
+        "backup",
+        "rotate-tls status",
+        "rotate-tls prepare",
+        "rotate-tls commit",
+        "systemctl restart vyajena.service",
+    ]
+    .into_iter()
+    .collect();
+    let mut at = 0;
+    for step in order {
+        let found = calls[at..]
+            .find(step)
+            .unwrap_or_else(|| panic!("{step} after {at}: {calls}"));
+        at += found;
+    }
+    assert!(
+        text(&out).contains("the relay presents the new key"),
+        "{}",
+        text(&out)
+    );
+}
+
+// spec: server-deployment/scripted-tls-key-rotation
+#[test]
+fn a_device_that_is_not_ready_stops_the_rotation_unless_its_user_is_named() {
+    let (sandbox, key_dir) = rotation_sandbox(&["dave@chat", "erin@chat"]);
+    let before = server::runtime::ServerKeys::load_or_create(&key_dir)
+        .check("keys")
+        .tls_spki_sha256();
+    let unchanged = || {
+        server::runtime::ServerKeys::load_or_create(&key_dir)
+            .check("keys")
+            .tls_spki_sha256()
+            == before
+    };
+
+    let out = rotate(&sandbox, "");
+    assert!(!out.status.success());
+    assert!(
+        text(&out).contains("not ready: device 01 of dave@chat"),
+        "{}",
+        text(&out)
+    );
+    assert!(!sandbox.calls().contains("prepare"));
+    assert!(unchanged());
+
+    // Only Dave named: Erin's phone still stops it.
+    let out = rotate(&sandbox, "dave@chat");
+    assert!(!out.status.success());
+    assert!(
+        text(&out).contains("not ready: device 01 of erin@chat"),
+        "{}",
+        text(&out)
+    );
+    assert!(unchanged());
+
+    // Both named: the rotation goes ahead and names both phones.
+    let out = rotate(&sandbox, "dave@chat,erin@chat");
+    assert!(out.status.success(), "{}", text(&out));
+    let shown = text(&out);
+    assert!(
+        shown.contains("stranded (needs a new invite): device 01 of dave@chat"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("stranded (needs a new invite): device 01 of erin@chat"),
+        "{shown}"
+    );
+    assert!(!unchanged());
 }

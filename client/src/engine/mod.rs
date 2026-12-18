@@ -812,8 +812,26 @@ impl Engine {
     /// `GetChallenge`/`Authenticate`; otherwise, and when the server rejects the
     /// token, it runs the full challenge/auth handshake (wire-transport:
     /// Session resume; client-runtime: Connection lifecycle).
-    async fn open_link(&self) -> Result<Link, NetError> {
-        let conn = Conn::open(&self.account.relay_address, self.account.tls_pin).await?;
+    async fn open_link(&mut self) -> Result<Link, NetError> {
+        let trust = crate::net::account_trust(&self.account);
+        let conn = Conn::open(&self.account.relay_address, &trust).await?;
+        // wire-transport: TLS key rotation, Rotation authority. The handshake
+        // completed: store a followed key, a learned authority or sequence.
+        let learned_authority = conn.trust().authority != trust.authority;
+        if *conn.trust() != trust {
+            let after = conn.trust().clone();
+            if let Err(error) =
+                self.shared
+                    .store
+                    .set_tls_trust(&after.pin, after.authority.as_ref(), after.seq)
+            {
+                tracing::warn!(%error, "could not store the server's TLS trust");
+            } else {
+                self.account.tls_pin = after.pin;
+                self.account.tls_rotation_authority = after.authority;
+                self.account.tls_rotation_seq = after.seq;
+            }
+        }
         // wire-transport: Protocol version negotiation. Version 2 with a server
         // that knows DMs, version 1 with an older one.
         let info = conn.server_info().await?;
@@ -866,7 +884,13 @@ impl Engine {
         // (`UNAUTHENTICATED`: evicted, clock skew, or revoked) falls through to
         // the full handshake, which is also where a revoked device meets
         // `PERMISSION_DENIED` (design D2).
-        if let Some(resume) = self.resume.as_ref().filter(|r| r.usable(self.now())) {
+        // A newly held authority is reported at once (wire-transport: Rotation
+        // readiness report): the full handshake carries it, a resume does not.
+        let resume = self
+            .resume
+            .clone()
+            .filter(|r| !learned_authority && r.usable(self.now()));
+        if let Some(resume) = resume.as_ref() {
             match Self::open_stream(conn.resume(resume), protocol_version).await {
                 Ok(link) => return Ok(link),
                 Err(NetError::Rpc(status)) if status.code() == tonic::Code::Unauthenticated => {

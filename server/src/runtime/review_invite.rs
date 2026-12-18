@@ -50,8 +50,13 @@ pub async fn read(config: &Config, now: SystemTime) -> Result<BootstrapInvite, R
     let store =
         Store::open_existing(&config.database_path).map_err(ReviewInviteError::OpenDatabase)?;
     let keys = ServerKeys::load_or_create(&config.key_dir)?;
-    let invite =
-        bootstrap::ensure_reusable_admin_invite(&store, config, keys.tls_spki_sha256(), now).await;
+    let invite = bootstrap::ensure_reusable_admin_invite(
+        &store,
+        config,
+        bootstrap::InviteTrust::of(&keys),
+        now,
+    )
+    .await;
     let _ = store.close().await;
     Ok(invite?)
 }

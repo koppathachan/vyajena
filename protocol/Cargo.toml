@@ -13,3 +13,7 @@ ed25519-dalek = "2"
 hmac = "0.12"
 sha2 = "0.10"
 thiserror = "2"
+
+[dev-dependencies]
+# Builds self-signed certificates carrying the rotation extensions, as the server does.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }

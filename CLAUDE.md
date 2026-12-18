@@ -50,7 +50,8 @@ pbgen/                  regenerates the committed pb.rs files from proto/
 deploy/server/              the real server: build.sh (arm64 container builds: server +
                         rathole), deploy.sh (harden + install/upgrade/--rollback/
                         --reset over SSH), check.sh (hardening check), backup.sh,
-                        harden.sh (run by deploy), vyajena.service,
+                        harden.sh (run by deploy), rotation.sh (the TLS
+                        rotation authority on the Mac), vyajena.service,
                         vyajena-tunnel.service, nftables.conf, config.toml and
                         tunnel.toml (templates, filled by deploy/relay/render.sh),
                         server.conf (BLOB_DIR, STATUS_DISPLAY), vyajena-status and
@@ -84,6 +85,9 @@ shellcheck deploy/server/*.sh deploy/relay/*.sh deploy/server/vyajena-status
 deploy/server/build.sh && deploy/server/deploy.sh --no-build   # the real server (its address is in ~/.vyajena-relay/network.conf)
 deploy/server/check.sh                           # the server's hardening; must pass
 deploy/server/backup.sh                          # DB + keys -> ~/vyajena-server-backups/
+deploy/relay/secrets.sh rotation-key show|verify|restore   # the owner's TLS rotation authority (owner only)
+deploy/server/deploy.sh --rotate-tls [--strand <user@server>,...]   # replace the real server's TLS key; devices follow
+cargo run -p server -- rotate-tls status|prepare|commit|sign|public   # the rotation commands (host / Mac)
 deploy/relay/create.sh --dry-run             # the relay's gcloud commands, run nothing
 deploy/relay/deploy.sh                       # the relay VM (needs gcloud auth login)
 deploy/relay/check.sh                        # the relay's hardening; must pass

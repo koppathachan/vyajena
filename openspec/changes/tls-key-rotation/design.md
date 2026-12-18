@@ -275,9 +275,62 @@ hand (the link stays down until they do), and refusing rotation while any link
 exists. The requirement ("A link follows the peer's TLS key rotation") and its
 tasks (section 7) moved here from `server-federation` on 2026-12-17 (owner):
 federation is parked, but its link code is on main, and keeping the requirement
-there tied that change's archive to this one. Section 7 can ship with this change
-or right after it; the statement check in `protocol/` stays free of anything
-client-only so the server reuses it.
+there tied that change's archive to this one. It is built in this change: the
+dial side and the accept side both run
+`protocol::wire_transport::decide_pin`, keep the followed pin and sequence per
+link in `federation_link_tls`, and the gate lists a link whose peer has not
+reported this server's authority.
+
+### D10. Refinements made while building
+
+- **Object identifiers.** The two extensions sit under
+  `2.25.6476793810953905079.1` (authority) and `.2` (chain). `2.25` arcs are
+  meant to be a whole 128-bit UUID, but the certificate library takes arcs as
+  `u64`, so the arc is a random 63-bit number instead. It is still unregistered
+  and private; only our own code reads it.
+- **Encoding (D3).** A statement is `version (1) | seq (u64 BE) | spki_sha256 |
+  next_authority | server_id length (u8, 1..=255) | server_id | signature`, the
+  signature over `vyajena2-tls-rotation-v1 || everything before it`. A chain is
+  a count (1..=32) followed by each statement with a `u16` length. Each
+  extension value is a DER OCTET STRING.
+- **The authority file is the chain's root (D4, D7).** `tls_rotation_authority.pub`
+  holds the authority the chain starts from and `commit` never rewrites it: the
+  server verifies its whole chain from it at start-up and refuses to start
+  (naming the rotation statement, no port open) if it does not lead to the
+  current key. The certificate and invites carry the *current* authority (the
+  last `next_authority`). So deploy installs the file only when it is absent and
+  leaves a different one alone; an authority change travels as a statement.
+- **The client's walk (D5).** Sequences in a chain must strictly increase or
+  the whole chain is refused. Statements at or below the stored sequence, for
+  another server id, or that do not verify with the authority reached so far
+  are skipped rather than fatal, so a device that holds a newer authority than
+  an earlier link of the chain still follows. A pinned connection also learns
+  the sequence when the certificate's last statement names the pinned key (a
+  device that joined after a rotation is then not open to a replay of an older
+  statement).
+- **Store after the handshake (D5).** The verifier only records its decision;
+  the engine and the register/link paths persist it once the connection is up.
+  The update is monotonic in the sequence.
+- **Report at once (D6).** A device that has just learned an authority skips
+  session resumption for that connection, so its full `Authenticate` reports
+  the authority before the gate is next read.
+- **`--strand` (D6).** An entry with `@` names a user; one without names a
+  federation peer's server id (task 7.4). The gate counts a
+  device's last activity as its last presence, or its creation if it never
+  connected.
+- **Interrupted commit (D7).** `commit` writes the chain (temp file and rename)
+  before renaming the next key over `tls_key.pem`; a start that finds a
+  `tls_key.next.pem` the chain already vouches for finishes the swap.
+- **The signing key on the Mac (D2).** One line,
+  `vyajena-rotation-key-v1:<base64url of the 32-byte seed>`; the server binary
+  signs with it (`rotate-tls sign`) and prints its public half
+  (`rotate-tls public`), so no second tool is needed.
+- **Test pyramid (task 3.4).** The variants of the rule (replay, another
+  signer, no authority, wrong server, sequence, chain) are fast tests in
+  `protocol/tests/protocol/tls_key_rotation.rs`; `client/tests/` has one slow
+  flow: an online device, a device offline across two rotations with a queued
+  message, an invite-joined and a link-approved device that first reconnect
+  after the rotations, and a device whose invite carried no authority.
 
 ## Risks / Trade-offs
 
@@ -309,9 +362,10 @@ client-only so the server reuses it.
 
 ## Migration Plan
 
-1. Proto, `protocol/`, server and core, with tests against the real server in
-   `client/tests/` (a server restarted with a rotated key, a device offline
-   across two rotations, replay of an old key).
+1. Proto, `protocol/`, server, core and the federation link, with one test
+   against the real server in `client/tests/` (a server restarted with a
+   rotated key twice, a device offline across both) and the rule's variants,
+   replay included, in `protocol/tests/`.
 2. Release server and app (D8 step 1). `deploy.sh` creates the authority key
    if absent; the owner stores and verifies its backup (D2); the next deploy
    installs its public half. The pin is unchanged. Replace the review

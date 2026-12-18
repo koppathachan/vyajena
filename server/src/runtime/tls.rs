@@ -16,7 +16,11 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use protocol::wire_transport::{AUTH_TLS_EXPORTER_LABEL, AUTH_TLS_EXPORTER_LEN};
+use protocol::wire_transport::{
+    AUTH_TLS_EXPORTER_LABEL, AUTH_TLS_EXPORTER_LEN, ROTATION_AUTHORITY_EXTENSION_OID,
+    ROTATION_CHAIN_EXTENSION_OID, RotationExtensions, authority_extension_value,
+    chain_extension_value, rotation_extensions,
+};
 use rustls::ServerConfig;
 use rustls::crypto::{CryptoProvider, verify_tls13_signature};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, UnixTime};
@@ -78,10 +82,30 @@ pub fn server_config(keys: &ServerKeys) -> Result<ServerConfig, TlsError> {
 /// Used both for the listener and, in federation dial-out, as the client
 /// certificate this server presents to a peer (server-federation: Admin-to-admin
 /// federation link).
+///
+/// server-runtime: Rotation statement in the certificate. With a rotation
+/// authority in the key folder the certificate carries it, and the statement
+/// chain when there is one, as two non-critical extensions.
 pub(crate) fn self_signed_cert(
     keys: &ServerKeys,
 ) -> Result<(CertificateDer<'static>, PrivateKeyDer<'static>), TlsError> {
-    let params = rcgen::CertificateParams::new(vec![CERT_SUBJECT.to_owned()])?;
+    let mut params = rcgen::CertificateParams::new(vec![CERT_SUBJECT.to_owned()])?;
+    if let Some(rotation) = keys.rotation() {
+        params
+            .custom_extensions
+            .push(rcgen::CustomExtension::from_oid_content(
+                ROTATION_AUTHORITY_EXTENSION_OID,
+                authority_extension_value(&rotation.current),
+            ));
+        if !rotation.chain.is_empty() {
+            params
+                .custom_extensions
+                .push(rcgen::CustomExtension::from_oid_content(
+                    ROTATION_CHAIN_EXTENSION_OID,
+                    chain_extension_value(&rotation.chain),
+                ));
+        }
+    }
     let cert = params.self_signed(keys.tls_key())?;
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(keys.tls_key().serialize_der()));
     Ok((cert.der().clone(), key))
@@ -167,6 +191,10 @@ pub struct TlsConnectInfo {
     /// federated peer server does; an ordinary device does not). The `Federation`
     /// service matches it against a configured FederationLink pin (D1).
     pub peer_client_spki_sha256: Option<[u8; 32]>,
+    /// server-federation: A link follows the peer's TLS key rotation. The
+    /// rotation authority and statements the peer's client certificate carries;
+    /// empty when it presented none or they do not parse.
+    pub peer_client_rotation: RotationExtensions,
 }
 
 impl fmt::Debug for TlsConnectInfo {
@@ -285,11 +313,15 @@ async fn handshake(
     // server-federation: Admin-to-admin federation link. If the peer presented a
     // client certificate (a federated peer server does; a device does not), capture
     // the SHA-256 of its SPKI for the Federation service's pin check (D1).
-    let peer_client_spki_sha256 = stream
+    let peer_cert = stream
         .get_ref()
         .1
         .peer_certificates()
-        .and_then(<[CertificateDer<'_>]>::first)
+        .and_then(<[CertificateDer<'_>]>::first);
+    let peer_client_rotation = peer_cert
+        .and_then(|cert| rotation_extensions(cert.as_ref()).ok())
+        .unwrap_or_default();
+    let peer_client_spki_sha256 = peer_cert
         .and_then(|cert| webpki::EndEntityCert::try_from(cert).ok())
         .map(|cert| {
             let digest = Sha256::digest(cert.subject_public_key_info().as_ref());
@@ -312,6 +344,7 @@ async fn handshake(
             remote_addr,
             tls_exporter,
             peer_client_spki_sha256,
+            peer_client_rotation,
         },
     })
 }

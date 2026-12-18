@@ -12,6 +12,10 @@
 #                                     (no backup; asks for its server id)
 #   deploy/server/deploy.sh --review-invite save the review server's reusable admin
 #                                     invite to an owner-only file (installs nothing)
+#   deploy/server/deploy.sh --rotate-tls [--strand <user@server>[,...]]
+#                                     back up, check every active device is ready,
+#                                     then replace the TLS key; devices follow it
+#                                     (installs nothing else)
 #
 # To recover a LOCKED-OUT ADMIN (device key store lost), do NOT use --reset:
 # that wipes the whole server. Instead, on the server as the service user, run
@@ -49,6 +53,17 @@
 # empty for none. Set, deploy installs vyajena-status and its unit on the first
 # console and keeps the display's overlay in one marked block of
 # /boot/firmware/config.txt. It never reboots: it says when a reboot is needed.
+#
+# TLS key rotation (change tls-key-rotation): once the backup of the rotation
+# authority (~/.vyajena-relay/tls-rotation.key, deploy/relay/secrets.sh) is
+# verified, deploy installs its public half in /var/lib/vyajena/keys, once; the
+# server's certificate then carries it and devices learn it. Until then deploy
+# says the backup must be verified first and installs no authority.
+# --rotate-tls takes a backup (and stops if it fails), runs `rotate-tls status`
+# on the server (and stops while an active device is not ready, unless every
+# such device belongs to a user named with --strand), has the server prepare
+# the next key, signs the statement on the Mac, commits it on the server,
+# restarts vyajena.service and checks that the relay presents the new key.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -56,6 +71,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../network.sh
 . "$HERE/../network.sh"
 readonly SERVER
+# The rotation authority on the Mac (change tls-key-rotation).
+# shellcheck source=rotation.sh
+. "$HERE/rotation.sh"
 REPO="$(cd "$HERE/../.." && pwd)"
 BINARY="$REPO/target/server/vyajena-server"
 REFEREED_BINARY="$REPO/target/server/refereed"
@@ -450,10 +468,38 @@ remote_refereed() {
   fi
 }
 
+# Installs the rotation authority's public half in the real server's key folder
+# (change tls-key-rotation, design D2), once: it is the root the server verifies
+# its statement chain from, so a different one already there is left alone (an
+# authority change travels in a signed statement, never by replacing the file).
+remote_rotation_authority() {
+  set -euo pipefail
+  # VYAJENA_KEY_DIR is only for the tests that run this function.
+  local public="${1:-}" dir="${VYAJENA_KEY_DIR:-/var/lib/vyajena/keys}"
+  local file="$dir/tls_rotation_authority.pub"
+  [ -n "$public" ] || return 0
+  [[ "$public" =~ ^[0-9a-f]{64}$ ]] || { echo "rotation authority: not 64 hex digits" >&2; return 1; }
+  if [ -e "$file" ]; then
+    if [ "$(tr -d '[:space:]' <"$file")" != "$public" ]; then
+      echo "WARN rotation authority: $file holds another authority; left alone" >&2
+    fi
+    return 0
+  fi
+  if [ -z "${VYAJENA_KEY_DIR:-}" ]; then
+    install -d -m 0700 -o vyajena -g vyajena /var/lib/vyajena "$dir"
+  fi
+  printf '%s\n' "$public" >"$file.new"
+  chmod 0600 "$file.new"
+  if [ -z "${VYAJENA_KEY_DIR:-}" ]; then chown vyajena:vyajena "$file.new"; fi
+  mv -f "$file.new" "$file"
+  echo "rotation authority: installed in $file" >&2
+}
+
 remote_install() {
   set -euo pipefail
   local staging="$1" reset="$2" reset_review="$3" blob_dir="${4:-}"
   local server_port="$5" review_port="$6" egress_port="$7" instances="${8:-}"
+  local authority="${9:-}"
   local bin=/usr/local/bin/vyajena-server first=no review_first=no since
   [ -e "$bin" ] || first=yes
   [ -e /var/lib/vyajena-review/keys ] || review_first=yes
@@ -495,6 +541,7 @@ remote_install() {
   systemctl enable --quiet vyajena-egress.service vyajena.service vyajena-review.service
   systemctl restart vyajena-egress.service
   remote_wait_ready vyajena-egress.service "$egress_port"
+  remote_rotation_authority "$authority"
   since="$(date +%s)"
   systemctl restart vyajena.service
   remote_wait_ready vyajena.service "$server_port"
@@ -554,7 +601,7 @@ run_remote() {
   shift
   { declare -f remote_wait_ready remote_wait_tunnel remote_wipe remote_wipe_review remote_report \
       remote_push_keys remote_blob_store remote_rename_legacy_database \
-      remote_boot_block remote_status_display "$fn"
+      remote_boot_block remote_status_display remote_rotation_authority "$fn"
     printf '%s' "$fn"; printf ' %q' "$@"; echo; } |
     server sudo bash -s
 }
@@ -644,17 +691,108 @@ confirm_reset() {
   [ "$answer" = "$id" ] || die "not confirmed; nothing changed"
 }
 
+# The authority's public half to install, when its backup is verified; empty
+# (and says why) otherwise.
+authority_to_install() {
+  if [ ! -s "$ROTATION_KEY" ]; then
+    say "rotation authority: no $ROTATION_KEY (run deploy/relay/secrets.sh); deploying without one" >&2
+  elif ! rotation_key_verified; then
+    say "rotation authority: the backup must be verified first (deploy/relay/secrets.sh rotation-key show, store the line, then rotation-key verify); deploying without one" >&2
+  else
+    rotation_public
+  fi
+}
+
+run_backup() {
+  env BACKUP_ROOT="$BACKUP_ROOT" SERVER="$SERVER" "$HERE/backup.sh"
+}
+
+# rotate_on_server <args...>: `vyajena-server rotate-tls <args>` as the service
+# user, on the real server's config.
+rotate_on_server() {
+  local action="$1"
+  shift
+  server sudo -u vyajena /usr/local/bin/vyajena-server rotate-tls "$action" \
+    --config /etc/vyajena/config.toml "$@"
+}
+
+# relay_pin: the SHA-256 of the key the relay presents for the real server, as
+# check.sh reads it.
+relay_pin() {
+  local relay
+  relay="$(sed -n 's/^public_address = "\(.*\)"$/\1/p' <("$RENDER" server-config))"
+  openssl s_client -connect "$relay" -alpn h2 </dev/null 2>/dev/null |
+    openssl x509 -pubkey -noout 2>/dev/null |
+    openssl pkey -pubin -outform der 2>/dev/null | openssl dgst -sha256 -r | cut -d' ' -f1
+}
+
+# The real server's id, from the rendered config.
+real_server_id() {
+  sed -n 's/^server_id = "\(.*\)"$/\1/p' <("$RENDER" server-config)
+}
+
+# server-deployment: Scripted TLS key rotation (design D6, D7). Nothing on the
+# server changes before the gate passed; a refused statement leaves the current
+# key in service.
+rotate_tls() {
+  local strand="${1:-}" status prepared spki seq id statement _
+  rotation_key_verified ||
+    die "the rotation authority's backup is not verified (deploy/relay/secrets.sh rotation-key verify); nothing changed"
+  say "backing up first"
+  run_backup || die "the backup failed; nothing on the server was changed"
+  open_session
+  say "checking that every active device can follow the new key"
+  if ! status="$(rotate_on_server status ${strand:+--strand "$strand"})"; then
+    printf '%s\n' "$status" >&2
+    die "a device or link that is not ready would be stranded; nothing changed (ask its user to update and open the app, or name the user with --strand)"
+  fi
+  printf '%s\n' "$status" >&2
+  if grep -q '^stranded' <<<"$status"; then
+    say "the devices marked stranded will need a new invite after the rotation"
+  fi
+  prepared="$(rotate_on_server prepare)" || die "rotate-tls prepare failed; nothing changed"
+  spki="$(sed -n 's/^spki_sha256=//p' <<<"$prepared")"
+  seq="$(sed -n 's/^seq=//p' <<<"$prepared")"
+  [[ "$spki" =~ ^[0-9a-f]{64}$ ]] && [[ "$seq" =~ ^[0-9]+$ ]] ||
+    die "rotate-tls prepare printed no key hash and sequence; nothing changed"
+  id="$(real_server_id)"
+  [ -n "$id" ] || die "no server_id in the rendered config"
+  say "signing rotation $seq for $id on this Mac"
+  statement="$(local_server rotate-tls sign --key "$ROTATION_KEY" --server-id "$id" \
+    --seq "$seq" --spki "$spki")" || die "signing failed; the current key stays"
+  rotate_on_server commit "$statement" >/dev/null ||
+    die "the server refused the statement; the current key stays"
+  say "restarting vyajena.service on the new key"
+  server sudo systemctl restart vyajena.service
+  run_remote remote_wait_ready vyajena.service "$SERVER_PORT"
+  for _ in $(seq 1 15); do
+    if [ "$(relay_pin)" = "$spki" ]; then
+      say "done: the relay presents the new key ${spki:0:16}… (rotation $seq)"
+      return 0
+    fi
+    sleep 2
+  done
+  die "the relay does not present the new key ${spki:0:16}…; check with deploy/server/check.sh"
+}
+
 main() {
   local build=yes rollback=no reset=no reset_review=no review_invite=no
+  local rotate=no strand=""
   while [ $# -gt 0 ]; do
     case "$1" in
+      --rotate-tls) rotate=yes ;;
+      --strand)
+        [ $# -ge 2 ] || die "--strand needs <user@server>[,...]"
+        strand="$2"
+        shift
+        ;;
       --no-build) build=no ;;
       --rollback) rollback=yes ;;
       --reset) reset=yes ;;
       --reset-review) reset_review=yes ;;
       --review-invite) review_invite=yes ;;
       -h | --help)
-        sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
       *) die "unknown argument $1" ;;
@@ -671,6 +809,14 @@ main() {
   case "$(mkdir -p "$BACKUP_ROOT" && cd "$BACKUP_ROOT" && pwd)/" in
     "$REPO"/*) die "BACKUP_ROOT $BACKUP_ROOT is inside the repository; set it elsewhere" ;;
   esac
+  [ -z "$strand" ] || [ "$rotate" = yes ] || die "--strand goes with --rotate-tls"
+  if [ "$rotate" = yes ]; then
+    [ "$build" = yes ] && [ "$rollback" = no ] && [ "$reset" = no ] &&
+      [ "$reset_review" = no ] && [ "$review_invite" = no ] ||
+      die "--rotate-tls runs alone (with --strand at most)"
+    rotate_tls "$strand"
+    return
+  fi
   if [ "$review_invite" = yes ]; then
     [ "$build" = yes ] && [ "$rollback" = no ] && [ "$reset" = no ] && [ "$reset_review" = no ] ||
       die "--review-invite runs alone"
@@ -765,8 +911,10 @@ main() {
       instances="$instances${INSTANCE_NAMES[$i]}:${INSTANCE_LOOPBACKS[$i]} "
     done
   fi
+  local authority
+  authority="$(authority_to_install)" || die "cannot read the rotation authority's public key"
   run_remote remote_install "$staging" "$reset" "$reset_review" "${BLOB_DIR:-}" \
-    "$SERVER_PORT" "$REVIEW_SERVER_PORT" "$EGRESS_PORT" "$instances" | divert_invite
+    "$SERVER_PORT" "$REVIEW_SERVER_PORT" "$EGRESS_PORT" "$instances" "$authority" | divert_invite
   say "status display"
   run_remote remote_status_display "$staging" "${STATUS_DISPLAY:-}" "${BLOB_DIR:-}"
   if [ "$REFEREE" = yes ]; then
@@ -778,4 +926,7 @@ main() {
   say "review server: deploy/server/deploy.sh --review-invite saves its reusable admin invite"
 }
 
-main "$@"
+# Sourced (the tests load its functions), it only defines them.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  main "$@"
+fi

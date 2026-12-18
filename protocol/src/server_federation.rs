@@ -36,6 +36,11 @@ pub struct FederationLink {
     /// accepts exactly the peer key whose SPKI hashes to this, and refuses any
     /// unpinned peer (D1).
     pub peer_tls_spki_sha256: [u8; TLS_SPKI_SHA256_LEN],
+    /// The peer's TLS rotation authority public key, when the peer's owner
+    /// shared one (server-federation: A link follows the peer's TLS key
+    /// rotation). With it, a peer key other than the pin is accepted under
+    /// `wire_transport::decide_pin`; without it, only the pin.
+    pub peer_rotation_authority: Option<[u8; crate::wire_transport::ROTATION_AUTHORITY_LEN]>,
     /// An operator-chosen scope label carried with the link; empty means
     /// unrestricted. Reserved for narrowing which of a peer's users or groups a
     /// link serves — this change defines no scope enforcement, only that the token

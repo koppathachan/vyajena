@@ -134,6 +134,12 @@ impl Admin for AdminService {
             tls_spki_sha256: self.state.keys.tls_spki_sha256().to_vec(),
             invite_code: invite.code.clone(),
             user_id: invite.user_id.clone(),
+            tls_rotation_authority: self
+                .state
+                .keys
+                .rotation_authority()
+                .map(|a| a.to_vec())
+                .unwrap_or_default(),
         };
         Ok(Response::new(pb::CreateInviteResponse {
             invite: Some(invite),
