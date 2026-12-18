@@ -32,7 +32,7 @@ use sha2::{Digest, Sha256};
 use super::log::{self, DedupRow, NewEnvelope};
 use crate::auth::Caller;
 use crate::membership::group::{self, GroupKind};
-use crate::membership::{AcceptedCommit, GroupState, inactivity, joins};
+use crate::membership::{AcceptedCommit, GroupState, inactivity, joins, prompts};
 use crate::pb;
 use crate::pb::RejectionReason;
 use crate::pb::envelope::Kind;
@@ -766,10 +766,13 @@ fn readd_prompts(
 /// `RejoinNotice` for each active member missing from the tree (anti-collapse),
 /// a `RemovePrompt` for each non-revoked leaf that is not a roster member. The
 /// group is unchanged; the server commits nothing, a person decides. DMs are
-/// left out here, as in `readd_prompts`.
+/// left out here, as in `readd_prompts`. Only `connected` devices are prompted,
+/// each once per group epoch (group-membership: Advisory prompts are not
+/// repeated), so a prompt is recorded only when it can be delivered.
 pub(crate) fn reconcile_prompts(
     conn: &Transaction<'_>,
     ctx: &Context<'_>,
+    connected: &[DeviceId],
 ) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
     let mut prompts = Vec::new();
     for row in group::open_groups(conn)? {
@@ -789,15 +792,23 @@ pub(crate) fn reconcile_prompts(
                 continue;
             };
             let target = super::stream::device_ref(device_id, &device.username, ctx.server_id);
+            let kind = if frame_for {
+                prompts::Kind::Rejoin
+            } else {
+                prompts::Kind::Remove
+            };
             for (helper, helper_user) in &helpers {
-                if super::stream::can_readd(
-                    helper,
-                    helper_user,
-                    device_id,
-                    &device.username,
-                    &admins,
-                    false,
-                ) {
+                if connected.contains(helper)
+                    && super::stream::can_readd(
+                        helper,
+                        helper_user,
+                        device_id,
+                        &device.username,
+                        &admins,
+                        false,
+                    )
+                    && prompts::due(conn, helper, &row.group_id, device_id, kind, row.epoch)?
+                {
                     let frame = if frame_for {
                         super::stream::rejoin_notice(&row.group_id, target.clone())
                     } else {

@@ -250,3 +250,62 @@ async fn device_low_on_keypackages_is_told_when_it_connects() {
         other => panic!("expected a low-KeyPackages notice, got {other:?}"),
     }
 }
+
+/// The admin's next connect after the phone went undeliverable while every
+/// helper was away: it carries the re-add prompt for the phone.
+async fn admin_prompted_on_connect(w: &mut World) {
+    phone_in_drawer(w, &mut []).await;
+    w.server.clock.advance(DAY);
+    wait_offline(&w.server, &w.admin).await;
+    wait_offline(&w.server, &w.laptop).await;
+    w.admin.authenticate(&w.conn).await;
+    w.admin_stream = Stream::open(&w.conn, &w.admin).await;
+    assert_eq!(
+        rejoin_for(w.admin_stream.next().await),
+        w.phone.device_ref()
+    );
+}
+
+// spec: group-membership/advisory-prompts-are-not-repeated
+#[tokio::test]
+async fn reconnecting_does_not_repeat_the_re_add_prompt() {
+    let mut w = world().await;
+    admin_prompted_on_connect(&mut w).await;
+
+    // The lobby's epoch stays the same: later connects carry no prompt for the
+    // phone, however often the admin reconnects.
+    for _ in 0..3 {
+        w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
+        w.admin_stream.sync().await;
+        w.admin_stream.assert_quiet().await;
+    }
+    assert!(is_member(&w.server, &w.phone).await);
+}
+
+// spec: group-membership/advisory-prompts-are-not-repeated
+#[tokio::test]
+async fn a_new_epoch_prompts_again() {
+    let mut w = world().await;
+    admin_prompted_on_connect(&mut w).await;
+
+    // A commit moves the lobby to its next epoch while the phone is still
+    // undeliverable: the admin is prompted once more on its next connect, and
+    // only once.
+    let epoch = w.admin.epoch();
+    let update = w.admin.self_update();
+    w.admin_stream
+        .accepted(crate::support::messaging::commit_envelope(
+            epoch, update, None,
+        ))
+        .await;
+    w.admin.confirm();
+
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
+    assert_eq!(
+        rejoin_for(w.admin_stream.next().await),
+        w.phone.device_ref()
+    );
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
+    w.admin_stream.sync().await;
+    w.admin_stream.assert_quiet().await;
+}
