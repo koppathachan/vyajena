@@ -49,8 +49,17 @@ pinned link + peer identity). Resolves exploration OQ-F8; T3 timing is OQ-F8e (l
    authorization + token store; `runtime/config.rs` tiers/trusted-peers/tokens.
 3. Ship T1 + T2 first; T3 (paid) as a later layer.
 
+## Parked (2026-12-17)
+
+Parked by the owner with `server-federation`: it needs a live link and a second
+operator with their own app and push credentials. T1 and T2 trust key off the peer's
+`server_id` bound to its pinned TLS key (`server-federation` D14), which is built.
+
 ## Open Questions
 
-- OQ-F8e: is T3 (paid) in the first federation cut or a later layer? (Lean: later.)
-- Whether co-located instances on one host use this path at all, or the host's single
-  cred-set covers all its instances directly (likely the latter for the first test).
+None open. Resolved 2026-12-17 (owner):
+
+- OQ-F8e: T3 (paid) is a later layer, not the first federation cut (the spec already
+  says so).
+- Co-located instances on one host do not use this path: the host's one credential set
+  wakes the users of all its instances directly.

@@ -1,68 +1,152 @@
 ## Context
 
-Today a server has exactly one admin: `admin_username` in config, bootstrap gating on
-"no active admin", and group-context `0xF0A1` carrying a single admin user id
-(`protocol/src/group_membership.rs`: `admin_extension_data(admin_user_id)`,
-`Committer.is_admin: bool`, `check_commit_authority` short-circuits on `is_admin`). The
-owner wants two admin tiers with co-admins, resolving exploration OQ-C3.
+Today each server instance has one admin:
+
+- `admin_username` in its config.
+- Bootstrap gates on "no active admin".
+- The lobby, every named group and the channels group name that user in `0xF0A1`.
+
+The client reads `0xF0A1` (`client/src/mls/verify.rs`). The server does not. It sets
+`is_admin = username == config.admin_username` in `server/src/auth/mod.rs` and passes
+it into the commit rule in `server/src/membership/group.rs`, so the server treats the
+admin as admin of every group. The shared rule in `protocol/src/group_membership.rs`
+takes `is_admin: bool`.
+
+More single-admin code paths:
+
+- `PutAttestation`: the signer must be `admin_username` (`server/src/verified_identity.rs`).
+- `admin-reset` (`runtime/admin_reset.rs`).
+- Bootstrap (`runtime/bootstrap.rs`).
+- The reusable invite row (`admin/invites.rs`).
+- The app's logout guard (`app-ui`: Log out this device).
+
+Multi-tenant instances (#149, `server-instances`) run one process per instance, each
+with its own DB and `admin_username`. Everything here is per instance.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- Group authority as an admin **set** in `0xF0A1`; set-membership commit-authority check
-  on both server and client.
-- A server-admin **set** in server state, with Model-A owner-promotion.
-- The server-admin ≠ group-roster separation (no per-group fan-out).
+- Group authority comes from each group's own admin set in `0xF0A1`, and the server
+  and the client check it the same way.
+- A server-admin set in server state, changed only by the owner-admin (Model A).
+- No fan-out: promoting a server-admin makes no group commit.
+- No old app misreads a multi-admin group.
+- The owner's identity device can log out once the lobby has another admin.
 
 **Non-Goals:**
-- No change to pinned-identity or strict-epoch invariants.
-- No cross-server admin (that composes via `server-federation`, separately).
-- Not co-signed peer succession (deferred to `trust-verification`/`replace-user`).
+- No change to pinned-identity, strict-epoch or external-sender rules.
+- No cross-server admin. It composes later with `server-federation` (parked).
+- No co-signed succession of the owner seat (`replace-user` scopes it out).
+- No co-admin attestations: `VERIFIED_IDENTITY` stays signed by the owner-admin,
+  because clients verify it against the owner's pinned key.
+- No change to `admin-reset`. It still re-seeds the lobby. Skipping the re-seed when a
+  lobby co-admin exists is a possible later change.
+- No pseudonymous admin ids. That is `roster-of-record` Phase 2.
+- Federation links stay host-access config (`server-federation`). "Federate" is not a
+  server-admin power.
 
 ## Decisions
 
-- **D1 — `0xF0A1` extension data = a sorted, newline-joined set of user ids** (was one
-  id). `admin_extension_data` takes a slice; parsing splits on newline. Deterministic
-  encoding keeps the group context byte-stable across devices.
-- **D2 — `Committer.is_admin` becomes `admin_set.contains(committer.user)`**;
-  `check_commit_authority` keeps its structure, only the admin test changes. Server and
-  client share `protocol/` so both change together.
-- **D3 — Group-admin change = a GroupContextExtensions commit in that group**, issued by
-  an owner-admin (Model A), reusing the existing membership-commit path. Rationale:
-  authority must be in the MLS-signed group context so clients verify it independently.
-- **D4 — Server-admin set lives in the DB + config, never in `0xF0A1`** (resolves
-  OQ-C3): promote/demote is a server-state write, zero group commits. Server-wide user
-  removal rides the existing external-sender Remove (`ProposalSender::Server`), already
-  always-allowed. Alternative (fan-out server-admins into every group's `0xF0A1`)
-  rejected: O(groups) commits per promotion and it would breach member-privacy.
-- **D5 — Only the bootstrap/owner-admin mutates the server-admin set** (Model A); a
-  co-admin cannot. Bootstrap still gates on the owner-admin's presence.
-- **D6 — The owner-admin seat is permanent** (resolved 2026-12-06, owner): the
-  bootstrap/owner-admin cannot be demoted — not by a co-admin and not by itself. Co-admins
-  are purely additive. Recovery of a lost owner-admin device stays with `admin-recovery`
-  / `replace-user`, not a demote path. Rationale: a demote path is the one move that can
-  strand a server with no root, and recovery already has a dedicated change.
+- **D1: `0xF0A1` data = sorted, newline-joined user ids.**
+  - `admin_extension_data` takes a slice. A parser returns a set and rejects an empty
+    set, a duplicate, or unsorted input.
+  - A one-admin set encodes byte-for-byte as it does today, so live groups need no
+    migration.
+- **D2: The authority test is "the committer's user is in this group's set".**
+  - `Committer.is_admin` is derived from the group's own `0xF0A1` on both sides.
+  - The server parses `0xF0A1` from the group context it already holds, per group.
+  - This removes the global `is_admin`. The owner is admin of a group only if it is in
+    that group's set, which is already true for every group the owner created.
+- **D3: A group-admin change is a GroupContextExtensions commit in that group only.**
+  It goes through the existing membership-commit path. The authority lives in the
+  MLS-signed context, so clients check it independently.
+- **D4: The server-admin set lives in the DB, never in `0xF0A1`.**
+  - A `server_admins` table holds user ids. The config `admin_username` is the owner
+    and is implicitly a member.
+  - Promote and demote are server-state writes with zero group commits.
+  - Removing a user server-wide stays on the external-sender Remove.
+  - Rejected: writing server-admins into every group's `0xF0A1`. It costs O(groups)
+    commits per promotion and breaks member-privacy.
+- **D5: Only the owner-admin changes the server-admin set (Model A).**
+  - `PromoteServerAdmin` and `DemoteServerAdmin` from anyone else return
+    `PERMISSION_DENIED`.
+  - Bootstrap still gates on the owner-admin.
+- **D6: The owner-admin seat is permanent** (owner, 2026-12-06).
+  - Nobody can demote it, including the owner.
+  - Recovery stays with `admin-recovery` and `replace-user`.
+- **D7: A group's admins change that group's admin set** (refresh, 2026-12-17).
+  - The 2026-12-06 text said "issued by an owner-admin". Any group-admin can already
+    commit any proposal in its group, including Remove of everyone, so limiting
+    admin-set changes to the owner adds no safety. It would also leave named groups
+    created by a co-admin with no way to promote.
+  - Server-admin powers (D5) stay owner-only.
+- **D8: Who creates which group.**
+  - Any server-admin may call `Admin.CreateNamedGroup` and becomes that group's first
+    admin.
+  - The system singletons, the lobby (`Admin.CreateGroup`) and the channels group
+    (`Admin.CreateChannelsGroup`), stay owner-only. They are created once at bootstrap
+    and again after `admin-reset`.
+- **D9: Version gate with a capability marker `0xF0A6`** (refresh, 2026-12-17).
+  - An old (v≤5) core parses `0xF0A1` as one id, so a two-id set would look like a
+    bogus admin and break its commit checks.
+  - A version-6 core lists `0xF0A6` (no data) in its KeyPackage capabilities, the same
+    way `0xF0A5` gates channels.
+  - The server refuses a commit that leaves `0xF0A1` with more than one id unless every
+    leaf lists `0xF0A6`.
+  - It refuses an Add of a leaf without `0xF0A6` to a group whose set has more than
+    one id.
+  - A version-6 core uploads fresh KeyPackages once after upgrade.
+  - The app shows "update the app" to an admin whose promotion is blocked by an old
+    leaf.
+- **D10: Plaintext ids now, pseudonyms later** (owner, 2026-12-17).
+  - `0xF0A1` names user ids in the clear. The server already knows the single admin
+    today.
+  - `roster-of-record` Phase 2 (its D2) will swap the ids for per-group `member_ref`s.
+    D1's set format holds either.
+- **D11: A lobby co-admin unblocks owner logout** (owner, 2026-12-17).
+  - The app lets the owner's identity device log out, after a blocking warning, only
+    when the lobby's `0xF0A1` holds another user.
+  - The lobby keeps a committer, so new users are still added and the group still
+    works. The owner comes back through `admin-reset` as today.
+  - A portable login key (recovery phrase that re-derives the identity key) is
+    `trust-verification` Part A, still deferred.
+- **D12: Promoting a server-admin does not touch the lobby.**
+  - The owner's app offers "also make lobby admin" next to the promotion. That is a
+    separate D3 commit in the lobby, plus one in the channels group.
+  - Without it, a co-server-admin can mint invites, but only a lobby admin's device
+    adds the new user (`group-membership`: Automatic add of new users).
 
 ## Risks / Trade-offs
 
-- [Widening `0xF0A1` is a wire-format change] → version-gated; a group created at the
-  new protocol version carries a set, older devices read a single id. Covered by the
-  existing protocol-version ladder.
+- [Server now parses `0xF0A1` on every admin-path commit] → it already holds the group
+  context; parsing is a small byte split. Tests cover a non-admin in a group the owner
+  is not in.
+- [A forged or malformed set] → the parser rejects it, and the server rejects a GCE
+  commit whose new `0xF0A1` fails to parse or is empty (`POLICY_VIOLATION`).
 - [Two admins race on an admin-set commit] → ordinary strict-epoch race; the loser
-  retries on `STALE_EPOCH`, exactly like concurrent membership commits today.
-- [Server-admin powers concentrated in owner-admin (Model A)] → accepted; co-signed
-  succession is a later change. Admin key-loss recovery stays with `admin-recovery`.
+  retries on `STALE_EPOCH`.
+- [An old leaf blocks a promotion] → accepted; the app names the cause (D9).
+- [Server-admin powers concentrated in the owner (Model A)] → accepted.
 
 ## Migration Plan
 
-1. Proto/protocol: `0xF0A1` data = set; `admin.proto` promote/demote + list admins.
-   Regenerate `pb.rs`.
-2. `protocol/src/group_membership.rs`: admin set + authority check; tests.
-3. Server: admin set in state + bootstrap; client: engine authority check.
-4. Existing single-admin groups read as a one-element set — no migration of live groups;
-   additive at the new protocol version.
+1. Proto: the `Admin` RPCs, and protocol version 6. Regenerate `pb.rs`.
+2. `protocol/`:
+   - Set encode and parse.
+   - The marker.
+   - The authority check against the set.
+3. Server:
+   - The `server_admins` table and migration.
+   - Per-group `0xF0A1` authority.
+   - RPC gates.
+   - Marker enforcement.
+4. Client:
+   - Authority check.
+   - The marker in KeyPackages and a one-time re-upload.
+   - Admin-set commits.
+5. Bridge and app: co-admin and server-admin screens, and the logout guard.
+6. Live groups keep their one-id `0xF0A1`, so no data migration is needed.
 
 ## Open Questions
 
-None open. Resolved 2026-12-06 (owner): the owner-admin seat is permanent (D6); recovery
-stays with `admin-recovery`/`replace-user`.
+None open.

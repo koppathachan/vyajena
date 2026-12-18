@@ -2,25 +2,37 @@
 
 ### Requirement: Admin-to-admin federation link
 Two servers SHALL federate only after their owner-admins exchange a FederationLink out
-of band: each link carries the peer's relay address, the peer's TLS-key pin, and a
-scope. Each server SHALL pin the other's TLS key (as clients pin a server, with no CA)
-and SHALL accept a federation connection only from a peer presenting a pinned key. There
-SHALL be no discovery; federation is mutual and manual. Only an owner-admin (server
-admin) SHALL create or revoke a link.
+of band: each link carries the peer's relay address, the peer's TLS-key pin, the peer's
+`server_id`, and a scope. Each server SHALL pin the other's TLS key (as clients pin a
+server, with no CA) and SHALL bind that pinned key to the peer's `server_id`: the server
+SHALL accept a federation connection only from a peer presenting a pinned key, and SHALL
+refuse the link unless the peer's opening `LinkHello.server_id` equals the `server_id` the
+pinning FederationLink names. There SHALL be no discovery; federation is mutual and
+manual. A link SHALL exist only in the server's configuration, written by the operator
+with host access; no RPC SHALL create or revoke one, so no device, admin or not, can
+federate a server. The server enforces the pin and the `server_id` binding.
 
 #### Scenario: Link established
 - **WHEN** both owner-admins exchange FederationLink tokens and each pins the other's
-  TLS key
+  TLS key and names the other's `server_id`
 - **THEN** the two servers accept a federation connection from each other and from no
   unpinned peer
 
 #### Scenario: Unpinned peer refused
 - **WHEN** a server presents a TLS key that no FederationLink pins
-- **THEN** the connection is refused
+- **THEN** the connection is refused with `PERMISSION_DENIED`
 
-#### Scenario: Only owner-admin federates
-- **WHEN** a non-owner device attempts to create a FederationLink
-- **THEN** the server rejects it with `PERMISSION_DENIED`
+#### Scenario: A pinned peer claiming another server_id is refused
+- **WHEN** a peer presenting a pinned TLS key sends a `LinkHello` whose `server_id` is not
+  the `server_id` that link pins (it claims a third server's id)
+- **THEN** the server refuses the link with `FAILED_PRECONDITION`, so a pinned peer cannot
+  impersonate another server's `server_id`
+
+#### Scenario: Links come only from host access
+- **WHEN** the operator adds a `[[federation_link]]` entry to the server's configuration
+  and restarts it
+- **THEN** the server dials and accepts that peer, and no device RPC exists that could add
+  or remove a link
 
 ### Requirement: One bidirectional link reusing existing relays
 Two federated servers SHALL maintain one long-lived bidirectional link; the linking
@@ -181,38 +193,57 @@ member's device continues to talk only to its own server.
 - **THEN** A obtains Bob's KeyPackage and performs the Add over the link with server B, and
   Bob's device never connects to A
 
-### Requirement: A link follows the peer's TLS key rotation
-A FederationLink SHALL also carry the peer's rotation authority public key
-(wire-transport: Rotation authority). On both the dialing and the accepting side, a
-server SHALL accept a peer TLS key other than the pinned one only under the same rule a
-client applies (wire-transport: TLS key rotation): the peer's certificate carries a
-rotation statement naming the peer's `server_id` and that key's hash, with a sequence
-number higher than any this server has stored for the link, verified against the peer's
-rotation authority the link carries. The server SHALL then store the new pin and sequence
-for the link in its database, where they take precedence over the configured pin, and
-SHALL NOT accept the old key again. A link that carries no authority SHALL accept only
-its configured pin. Each side SHALL report, in its `LinkHello`, the hash of the rotation
-authority it holds for the other side, empty when none; the rotation readiness gate
-(server-deployment: Scripted TLS key rotation) SHALL count a link whose peer has not
-reported this server's authority as not ready, like a device. The server enforces this.
+### Requirement: Cross-server delivery is eventually complete
+A forwarded message in a shared group SHALL be delivered to every member's own server
+eventually and SHALL NOT be silently dropped. The home server SHALL retain each ordered
+message it forwards to a peer until that peer acknowledges having durably queued it, and
+SHALL re-forward every unacknowledged message when the link to that peer is
+(re)established. A forwarder SHALL send the home a cumulative `FederationAck` carrying the
+highest `server_seq` it has durably queued for its own users in a group; the home SHALL
+advance its per-peer record and stop retaining at or below that `server_seq`. A link that
+is momentarily full or down SHALL back-pressure or defer, never discard an interior frame.
+The home and the forwarder both enforce this (the home retains and resends; the forwarder
+acks and deduplicates a resend against its delivery cursor). Retention is bounded: when a
+commit removes a peer's last member from a group, the home SHALL drop that peer's retained
+messages for the group, so nothing is retained for, or forwarded to, a peer that no longer
+participates.
 
-#### Scenario: Peer follows a rotation with no operator action
-- **WHEN** server A rotates its TLS key to sequence 1 while server B's link to A carries
-  A's rotation authority, and B next dials A
-- **THEN** B accepts A's new key, stores the new pin and sequence 1 for the link, and the
-  link comes up with no change to B's configuration
+#### Scenario: A frame dropped across a reconnect is recovered
+- **WHEN** the home orders a message in a group with a `@peer` member while the link to
+  that peer is down, then the link is re-established
+- **THEN** the home re-forwards the message (`ForwardFromHome`) to the peer on reconnect,
+  the peer queues it for its own member, acknowledges it with a `FederationAck`, and the
+  message is not lost
 
-#### Scenario: Old peer key replayed
-- **WHEN** someone holding A's previous TLS key and its sequence-0 statement presents it
-  to B, which has stored sequence 1 for the link
-- **THEN** B refuses the connection
+#### Scenario: An acknowledged message is not re-forwarded
+- **WHEN** a forwarder has durably queued forwarded messages through `server_seq` N and
+  sends `FederationAck{server_seq = N}`
+- **THEN** the home stops retaining those messages for that peer and does not re-forward at
+  or below `server_seq` N on a later reconnect
 
-#### Scenario: Link without an authority
-- **WHEN** B's link to A carries no rotation authority and A presents a rotated key
-- **THEN** B refuses the connection, as for an unpinned peer
+#### Scenario: A duplicate resend is deduplicated, not dropped forever
+- **WHEN** the home re-forwards a `ForwardFromHome` the forwarder has already queued
+- **THEN** the forwarder's `HomeSequenceCursor` admits it as a duplicate and drops only
+  that one copy, without dropping any later higher-`server_seq` message
 
-#### Scenario: Rotation gate counts a link
-- **WHEN** A's owner checks rotation readiness and B's `LinkHello` reported no rotation
-  authority for A
-- **THEN** the readiness report lists the link to B as not ready, and a rotation without
-  the override is refused
+#### Scenario: A departed peer's retained messages are dropped on member-leave
+- **WHEN** a commit removes a peer's last member from a shared group while the home still
+  retains forwarded messages for that peer in the group
+- **THEN** the home drops the retained messages for that peer and group, so none linger and
+  none are forwarded to the peer that no longer participates
+
+### Requirement: The home forwards to a peer in server_seq order
+The home server SHALL forward a shared group's ordered messages to a peer in strictly
+increasing `server_seq` order, matching the order in which it assigned `server_seq` under
+its single writer, so that concurrent senders cannot cause a lower `server_seq` to arrive
+after a higher one. A forwarder relies on a strict high-water delivery cursor, so an
+out-of-order forward would make it drop the lower `server_seq` as a duplicate forever; the
+home therefore enqueues each forward for a peer inside the same ordering transaction that
+assigned the `server_seq`, and drains the per-peer queue in `server_seq` order. The server
+(home) enforces the ordering.
+
+#### Scenario: Concurrent out-of-order sends are not dropped as duplicates
+- **WHEN** two members send application messages that the home orders as `server_seq` 5
+  and 6 under its single writer, and their requests race
+- **THEN** the peer receives the `ForwardFromHome` for `server_seq` 5 before the one for
+  `server_seq` 6, so neither is dropped by the forwarder's cursor as a duplicate

@@ -1,6 +1,9 @@
 # Tasks — push-across-operators
 
-Depends on `server-federation` (the pinned link + peer identity). Proto-first.
+**Parked (owner, 2026-12-17)** with `server-federation`, until a second real server and
+a second publisher exist.
+
+Depends on `server-federation` (the pinned link + peer identity, D14). Proto-first.
 Touches `proto/`, `server/`. No deploy/box step beyond config.
 
 ## 1. Proto

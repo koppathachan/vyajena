@@ -61,7 +61,9 @@ trust no certificate authority and no domain name, and still pin one key.
 
 ### New Capabilities
 
-None.
+- `server-federation`: one requirement, "A link follows the peer's TLS key
+  rotation", moved here from the parked `server-federation` change (2026-12-17).
+  That change adds the rest of the capability when it is unparked.
 
 ### Modified Capabilities
 
@@ -93,5 +95,7 @@ None.
 - The review server's invite pasted into the store review forms is replaced
   once, so reviewers' devices get the authority too.
 - `docs/architecture-decisions.md`: the transport section.
+- `server/src/federation/` and `federation.proto`: a link follows a peer's
+  rotation (design D9, tasks section 7). Dormant until federation is unparked.
 - Works with `host-data-encryption`: after migrating a host from plain
   storage, a rotation retires the key that sat on the old medium.
