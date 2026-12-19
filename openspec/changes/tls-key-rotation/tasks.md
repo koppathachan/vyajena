@@ -60,7 +60,7 @@
       restart, verify; refuses when the pre-change step fails or a device is not ready.
 - [x] 4.2b `--strand <user>[,<user>...]`: goes ahead only when every not-ready
       device belongs to a named user; prints who must be re-invited.
-- [x] 4.3 `check.sh`: the certificate carries the owner's authority; the relay
+- [x] 4.3 the private hardening check: the certificate carries the owner's authority; the relay
       presents the server's current key (as today).
 - [x] 4.4 Tests in `server/tests/deploy_files.rs`
       (`// spec: server-deployment/rotation-authority-key`,
@@ -78,7 +78,7 @@
 - [ ] 6.1 Release server and app with rotation; deploy; the pin is unchanged.
 - [ ] 6.1b **Owner, by hand** (the owner ticks it): `secrets.sh rotation-key
       show`, store the line in the password manager, `secrets.sh rotation-key
-      verify`; deploy again; `check.sh` passes. Replace the review server's
+      verify`; deploy again; the private hardening check passes. Replace the review server's
       invite in the store review forms.
 - [ ] 6.1c **Owner**: check `rotate-tls status`; ask the users it lists as
       not ready to update and open the app, until every active device is
