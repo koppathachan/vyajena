@@ -162,6 +162,29 @@ impl Store {
         Ok(fold_game(&stored, &dropouts))
     }
 
+    /// Whether this device has an own `GameMove` for `(chat, game_id)` still
+    /// sending: not yet accepted and not failed (la-pipopipette: One move in
+    /// flight per game).
+    pub fn own_game_move_sending(&self, chat: i64, game_id: &[u8]) -> Result<bool, StoreError> {
+        let contents = self.db.with(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT content FROM messages
+                 WHERE chat_id = ?1 AND outgoing = 1 AND status = 'sending'",
+            )?;
+            let rows = stmt.query_map(params![chat], |row| row.get::<_, Vec<u8>>(0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })?;
+        Ok(contents.iter().any(|content| {
+            matches!(
+                crate::messaging::decode(content).body,
+                crate::messaging::Decoded::GameEvent(DecodedGameEvent {
+                    game_id: id,
+                    action: GameAction::Move { .. },
+                }) if id.as_slice() == game_id
+            )
+        }))
+    }
+
     /// Whether the stored event at `server_seq` is the one that finished game
     /// `(chat, game_id)`: the board folded up to and including it is finished,
     /// the board folded before it is not (la-pipopipette: A finished game
@@ -276,11 +299,12 @@ fn fold_game(stored: &[StoredGameEvent], dropouts: &[UserId]) -> Option<Game> {
     let mut game = if complete_log {
         folded
     } else {
-        // Reconstruct from the latest move's snapshot (a newly linked or
-        // re-added device, or a deleted earlier move superseded by a later one),
-        // then fold every event accepted after that move, so a resign, timeout
-        // or later move is never lost on a rebuilt board.
-        match latest_snapshot(stored) {
+        // Reconstruct from the snapshot just after the last gap (a newly linked
+        // or re-added device, or a deleted earlier move superseded by a later
+        // one), then fold every event accepted after that move through the
+        // rules, so a resign, timeout or later move is never lost and a
+        // repeated or out-of-turn move's snapshot is never trusted.
+        match snapshot_after_gap(stored, &move_numbers) {
             Some((seq, view, move_number)) => {
                 let mut game = Game::from_snapshot(&view, move_number.saturating_add(1));
                 for (event, engine_event) in stored.iter().zip(&engine_events) {
@@ -307,11 +331,21 @@ fn fold_game(stored: &[StoredGameEvent], dropouts: &[UserId]) -> Option<Game> {
     Some(game)
 }
 
-/// The board snapshot of the stored move with the greatest `server_seq` that
-/// carries one: that move's `server_seq`, the snapshot and its `move_number`.
-fn latest_snapshot(
+/// The snapshot a gapped log rebuilds from (la-pipopipette: Late and re-added
+/// devices reconstruct from a snapshot): that of the first-accepted move with the
+/// lowest move number after the last missing one, falling back to the next move
+/// by (move number, `server_seq`) that carries one. Returns that move's
+/// `server_seq`, its snapshot and its `move_number`. `move_numbers` is sorted
+/// and deduplicated.
+fn snapshot_after_gap(
     stored: &[StoredGameEvent],
+    move_numbers: &[u32],
 ) -> Option<(u64, crate::games::engine::BoardView, u32)> {
+    let anchor = move_numbers
+        .windows(2)
+        .rev()
+        .find(|pair| pair[1] != pair[0].saturating_add(1))
+        .map_or_else(|| move_numbers.first().copied(), |pair| Some(pair[1]))?;
     stored
         .iter()
         .filter_map(|event| match &event.action {
@@ -319,8 +353,8 @@ fn latest_snapshot(
                 move_number,
                 snapshot: Some(view),
                 ..
-            } => Some((event.server_seq, view.clone(), *move_number)),
+            } if *move_number >= anchor => Some((event.server_seq, view.clone(), *move_number)),
             _ => None,
         })
-        .max_by_key(|(seq, _, _)| *seq)
+        .min_by_key(|(seq, _, number)| (*number, *seq))
 }

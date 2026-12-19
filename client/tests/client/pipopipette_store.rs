@@ -494,3 +494,136 @@ fn only_the_finishing_event_is_the_result() {
     assert!(!at(5), "an event after the end is not");
     assert!(!at(99), "an unknown event is not");
 }
+
+fn two_player_start() -> (&'static str, EventKind) {
+    (
+        "a",
+        EventKind::Start {
+            box_rows: 2,
+            box_cols: 2,
+            players: vec![u("a"), u("b")],
+            open_seats: 0,
+            move_timeout_ms: 0,
+        },
+    )
+}
+
+fn move_kind(move_number: u32, edge: Edge) -> EventKind {
+    EventKind::Move { move_number, edge }
+}
+
+// spec: la-pipopipette/late-and-re-added-devices-reconstruct-from-a-snapshot
+// spec: la-pipopipette/making-a-move-and-capturing-boxes
+#[test]
+fn a_repeated_moves_stale_snapshot_does_not_hand_over_the_extra_turn() {
+    let keys = MemoryKeyStore::new();
+    let dir = crate::support::temp_dir();
+    let store = open(dir.path(), &keys);
+    let mut log = vec![two_player_start(), ("b", EventKind::Join)];
+    log.push(("a", move_kind(0, Edge::horizontal(0, 0))));
+    log.push(("b", move_kind(1, Edge::vertical(0, 0))));
+    log.push(("a", move_kind(2, Edge::horizontal(1, 0))));
+    let after_two = board_after(&log);
+    // Bob's move 3 closes box (0, 0): he moves again.
+    let mut with_box = log.clone();
+    with_box.push(("b", move_kind(3, Edge::vertical(0, 1))));
+    let after_box = board_after(&with_box);
+    assert_eq!(after_box.player_on_turn(), Some(u("b")));
+    // Bob's quick second tap, sent before move 3 was accepted: another move 3,
+    // built on his board before the box, so its snapshot names Alice on turn.
+    let mut stale = log.clone();
+    stale.push(("b", move_kind(3, Edge::horizontal(2, 0))));
+    let stale = board_after(&stale);
+    assert_eq!(stale.player_on_turn(), Some(u("a")));
+
+    // A device that missed move 1 (re-added) holds the rest.
+    let events = [
+        (1, "a@s", start(&["a", "b"], 0)),
+        (2, "b@s", join()),
+        (3, "a@s", mv(0, Edge::horizontal(0, 0), None)),
+        (
+            5,
+            "a@s",
+            mv(2, Edge::horizontal(1, 0), Some(after_two.view())),
+        ),
+        (
+            6,
+            "b@s",
+            mv(3, Edge::vertical(0, 1), Some(after_box.view())),
+        ),
+        (7, "b@s", mv(3, Edge::horizontal(2, 0), Some(stale.view()))),
+    ];
+    for (seq, sender, event) in &events {
+        store
+            .record_game_event(CHAT, *seq, sender, 0, event)
+            .expect("record");
+    }
+    let game = store.game(CHAT, &GAME).expect("read").expect("game");
+    assert_eq!(
+        game.player_on_turn(),
+        Some(u("b")),
+        "Bob keeps the extra turn he earned"
+    );
+    assert_eq!(game.view(), after_box.view(), "the repeat is ignored");
+    assert_eq!(game.next_move_number(), 4);
+}
+
+fn queue_own(store: &client::store::Store, event: &DecodedGameEvent) -> client::MessageId {
+    let content =
+        client::messaging::encode_game(event, std::time::SystemTime::now()).expect("encode");
+    store
+        .insert_outgoing_in(
+            CHAT,
+            &client::store::OutgoingMessage {
+                msg_id: rand_id(),
+                sender_user: "a@s",
+                sender_device: [9; 16],
+                content: &content,
+                created_at: std::time::SystemTime::now(),
+            },
+        )
+        .expect("queue")
+}
+
+fn rand_id() -> [u8; 16] {
+    static NEXT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+    [NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed); 16]
+}
+
+// spec: la-pipopipette/one-move-in-flight-per-game
+#[test]
+fn an_own_move_is_in_flight_until_accepted_or_failed() {
+    let keys = MemoryKeyStore::new();
+    let dir = crate::support::temp_dir();
+    let store = open(dir.path(), &keys);
+    assert!(!store.own_game_move_sending(CHAT, &GAME).expect("read"));
+
+    queue_own(&store, &join());
+    assert!(
+        !store.own_game_move_sending(CHAT, &GAME).expect("read"),
+        "only a move counts"
+    );
+
+    let first = queue_own(&store, &mv(0, Edge::horizontal(0, 0), None));
+    assert!(store.own_game_move_sending(CHAT, &GAME).expect("read"));
+    assert!(
+        !store.own_game_move_sending(CHAT, &[8; 16]).expect("read"),
+        "another game is not blocked"
+    );
+    assert!(
+        !store.own_game_move_sending(CHAT + 1, &GAME).expect("read"),
+        "another chat is not blocked"
+    );
+    store
+        .mark_accepted(first, 10, std::time::SystemTime::now())
+        .expect("accept");
+    assert!(!store.own_game_move_sending(CHAT, &GAME).expect("read"));
+
+    let second = queue_own(&store, &mv(1, Edge::horizontal(1, 0), None));
+    assert!(store.own_game_move_sending(CHAT, &GAME).expect("read"));
+    store.mark_failed(second, "rejected").expect("fail");
+    assert!(
+        !store.own_game_move_sending(CHAT, &GAME).expect("read"),
+        "a failed move unlocks the board"
+    );
+}

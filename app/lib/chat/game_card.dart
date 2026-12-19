@@ -216,6 +216,10 @@ Widget gameResultBanner(BuildContext context, GameView view, String? me) {
   );
 }
 
+/// The turn label while this user's own move is still sending (la-pipopipette:
+/// One move in flight per game).
+const kMoveSending = 'Sending…';
+
 /// A one-line label for a game in the pinned bar or a history card.
 String gameShortStatus(GameView view) {
   if (view.finished) return gameOutcomeText(view);
@@ -225,6 +229,7 @@ String gameShortStatus(GameView view) {
         : ' · ${view.openSeats} open seat${view.openSeats == 1 ? '' : 's'}';
     return 'Waiting — ${view.joined} joined$seats';
   }
+  if (view.moveSending) return kMoveSending;
   if (view.yourTurn) return 'Your turn';
   final turn = view.playerOnTurn?.username ?? '—';
   return "$turn's turn";
@@ -235,6 +240,7 @@ String gameShortStatus(GameView view) {
 String gameChipStatus(GameView view) {
   if (view.finished) return gameOutcomeText(view);
   if (view.waiting) return '${view.joined}/${view.joined + view.openSeats} waiting';
+  if (view.moveSending) return kMoveSending;
   if (view.yourTurn) return 'Your turn';
   return "${view.playerOnTurn?.username ?? '—'}'s turn";
 }
@@ -485,7 +491,7 @@ class GameBoardScreen extends StatelessWidget {
               ),
             );
           }
-          final canMove = view.yourTurn && !view.finished;
+          final canMove = view.yourTurn && !view.moveSending && !view.finished;
           return SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -605,7 +611,11 @@ class GameBoardScreen extends StatelessWidget {
       );
     }
     final turn = view.playerOnTurn?.username ?? '—';
-    final label = view.yourTurn ? 'Your turn' : "$turn's turn";
+    final label = view.moveSending
+        ? kMoveSending
+        : view.yourTurn
+            ? 'Your turn'
+            : "$turn's turn";
     return Row(
       children: [
         Text(key: const Key('game-turn'), label, style: text.titleMedium),

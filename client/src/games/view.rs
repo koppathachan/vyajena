@@ -73,8 +73,11 @@ pub struct GameView {
     pub player_on_turn: Option<UserId>,
     /// Whether this user is one of the players (false for a spectator).
     pub you_are_player: bool,
-    /// Whether it is this user's turn to move now.
+    /// Whether it is this user's turn to move now: false while their own move
+    /// is still sending (la-pipopipette: One move in flight per game).
     pub your_turn: bool,
+    /// Whether this user's own move in this game is still sending.
+    pub move_sending: bool,
     /// Whether the game is still gathering its roster (defined, not active, not
     /// finished).
     pub waiting: bool,
@@ -132,6 +135,7 @@ impl GameView {
             player_on_turn,
             you_are_player,
             your_turn,
+            move_sending: false,
             waiting: game.is_waiting(),
             you_can_join: game.can_join(you),
             you_can_begin: game.can_begin(you),
@@ -150,5 +154,15 @@ impl GameView {
                 mover: mover.clone(),
             }),
         }
+    }
+
+    /// Marks this user's own move as still sending: the board is not theirs to
+    /// move on until it is accepted or fails (la-pipopipette: One move in flight
+    /// per game).
+    #[must_use]
+    pub fn with_move_sending(mut self, sending: bool) -> Self {
+        self.move_sending = sending;
+        self.your_turn &= !sending;
+        self
     }
 }

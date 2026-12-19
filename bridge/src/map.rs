@@ -67,6 +67,7 @@ pub fn game_view(view: client::games::GameView) -> GameView {
         player_on_turn: view.player_on_turn.as_ref().map(user),
         you_are_player: view.you_are_player,
         your_turn: view.your_turn,
+        move_sending: view.move_sending,
         waiting: view.waiting,
         you_can_join: view.you_can_join,
         you_can_begin: view.you_can_begin,

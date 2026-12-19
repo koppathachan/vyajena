@@ -402,6 +402,16 @@ impl Engine {
                 reason: reason.to_owned(),
             },
         });
+        // la-pipopipette: One move in flight per game. A failed game event no
+        // longer holds the board, so the open board re-reads it.
+        if let Some(stored) = self.store().message(id)?
+            && let Decoded::GameEvent(ev) = crate::messaging::decode(&stored.content).body
+        {
+            self.emit(Event::GameChanged {
+                chat: crate::events::ChatId(stored.chat),
+                game_id: ev.game_id,
+            });
+        }
         Ok(())
     }
 
