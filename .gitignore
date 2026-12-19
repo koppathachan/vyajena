@@ -79,12 +79,11 @@ fcm-service-account.json
 *.dSYM/
 
 # Owner-only material that must stay outside the repo: relay and push
-# secrets (~/.vyajena-relay/, ~/.vyajena-push/), server backups and bootstrap
-# invites (~/vyajena-server-backups/). Ignored here too in case a copy lands in
-# the checkout.
+# secrets (~/.vyajena-relay/, ~/.vyajena-push/) and saved invites. Ignored here
+# too in case a copy lands in the checkout.
 .vyajena-relay/
 .vyajena-push/
 .vyajena-release/
-vyajena-server-backups/
 *bootstrap-invite*.txt
+*admin-invite-*.txt
 __pycache__/

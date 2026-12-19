@@ -138,8 +138,7 @@ Android emulator is `ANDROID_DEVICE=<id>`. By hand: `rm -rf server/.server-local
 `xcrun simctl uninstall <simulator id> com.purplechaamba.vyajena`,
 `adb uninstall com.purplechaamba.vyajena`, or Erase All Content and Settings in
 the Simulator. `make server-reset` keeps the relayed server's data and the other way
-round; the real server is never touched (its reset is `deploy/server/deploy.sh --reset`,
-which backs up first).
+round; the real server is never touched (its reset is `deploy/server/deploy.sh --reset`).
 
 `make relay` is a plain TCP passthrough on 127.0.0.1:9443 to the server, for use
 with `make server-relayed` (its own data in `server/.server-local/relayed/`; its
@@ -197,9 +196,8 @@ build     deploy/server/build.sh        arm64 release builds in containers
 deploy    deploy/server/deploy.sh       build, harden the host, install, restart
           deploy/server/deploy.sh --no-build   install the last build as is
           deploy/server/deploy.sh --rollback   back to the previous server binary
-          deploy/server/deploy.sh --reset      back up, then DELETE the group (asks for "server")
+          deploy/server/deploy.sh --reset      pre-change step, then DELETE the group (asks for "server")
 check     deploy/server/check.sh        hardening + tunnel + relay pin; FAIL <name> per problem
-backup    deploy/server/backup.sh       DB snapshot + keys -> ~/vyajena-server-backups/<UTC time>/
 logs      ssh <user>@<server-address> sudo journalctl -u vyajena -u vyajena-tunnel -u vyajena-egress -f
 ```
 
@@ -209,7 +207,8 @@ logs      ssh <user>@<server-address> sudo journalctl -u vyajena -u vyajena-tunn
   (`deploy/relay/render.sh`) and pipes them over SSH. The token file on the server
   is `/etc/vyajena/tunnel.toml`, root only.
 - **Bootstrap invite:** a first install or a `--reset` saves it to
-  `~/vyajena-server-backups/bootstrap-invite-<UTC time>.txt` (owner only) instead
+  `INVITE_DIR/bootstrap-invite-<UTC time>.txt` (owner only; `INVITE_DIR`
+  defaults to `~/.vyajena-relay/invites`) instead
   of printing it. Lost it?
   `ssh <user>@<server-address> sudo journalctl -u vyajena -o cat | grep "bootstrap admin"`.
   It creates the admin `ADMIN_USERNAME@purplechaamba.com` (`deploy/server/config.toml`) and
@@ -217,8 +216,9 @@ logs      ssh <user>@<server-address> sudo journalctl -u vyajena -u vyajena-tunn
 - **TLS pin:** every deploy prints `tls_spki_sha256`. Upgrades keep
   `/var/lib/vyajena` (database and keys), so it changes only with `--reset`
   or a rotation (below).
-- **Reset** (`--reset`): type `server` to confirm, `backup.sh` runs first (and a
-  failed backup stops everything), then the database and keys are deleted and
+- **Reset** (`--reset`): type `server` to confirm, the owner's pre-change step runs
+  first (`PRE_CHANGE`, default `~/.vyajena-relay/pre-change.sh`; missing or
+  failing, nothing changes), then the database and keys are deleted and
   the server starts fresh: new pin, new bootstrap invite, every device re-joins.
 - **Hardening** (`harden.sh`, run by every deploy, idempotent): the `vyajena`
   system user, SSH keys only and no root login, nftables (only SSH from
@@ -235,8 +235,6 @@ logs      ssh <user>@<server-address> sudo journalctl -u vyajena -u vyajena-tunn
   of the running flavour is installed (the host's kernels leave no
   `/run/reboot-required`). Reboot when convenient:
   `ssh <user>@<server-address> sudo reboot`. The tunnel comes back by itself.
-- **Backups** hold the server's private keys: they stay out of the repo, in
-  owner-only folders.
 - **Status screen** (optional, off by default): `STATUS_DISPLAY=piscreen` in
   your own `~/.vyajena-relay/server.conf` (read after
   `deploy/server/server.conf`, which leaves it empty) puts a read-only status
@@ -267,7 +265,7 @@ that holds the authority follows the new key (change `tls-key-rotation`).
    connection and reports it. `vyajena-server rotate-tls status --config
    /etc/vyajena/config.toml` on the server lists every device (and federation
    link) as ready, not ready or inactive.
-3. **Rotate:** `deploy/server/deploy.sh --rotate-tls` backs up, stops while any
+3. **Rotate:** `deploy/server/deploy.sh --rotate-tls` runs the pre-change step, stops while any
    active device is not ready, has the server prepare the next key, signs the
    statement on the Mac, commits it on the server, restarts the service and
    checks that the relay presents the new key. In an emergency,
@@ -349,7 +347,7 @@ its own token. Change `review-server`.
 
 ```
 invite      deploy/server/deploy.sh --review-invite   the reusable admin invite
-            -> ~/vyajena-server-backups/review-admin-invite-<UTC>.txt (owner only;
+            -> INVITE_DIR/review-admin-invite-<UTC>.txt (owner only;
             paste it into Play and App Store once; never into the repo)
 reset       deploy/server/deploy.sh --reset-review    wipes only the review server (type its id);
             new pin, so run --review-invite again and update the store forms
@@ -364,8 +362,7 @@ check       deploy/server/check.sh                    covers both servers; fails
   are re-added. A removed reviewer reinstalls the app and pastes it again.
 - The review server mints no bootstrap invite. Never set `[review]` on the real
   server.
-- `deploy/server/deploy.sh` installs and upgrades both servers; `backup.sh` skips
-  the review server (no real data).
+- `deploy/server/deploy.sh` installs and upgrades both servers.
 
 ## Server instances
 
@@ -385,7 +382,7 @@ state.
 provision   deploy/server/provision.sh <name> <server_id> [admin_username]
             creates the user, /var/lib/vyajena-<name>, /etc/vyajena/<name>/config.toml
             and vyajena@<name>.service, starts it, and saves the bootstrap invite to
-            ~/vyajena-server-backups/instance-bootstrap-invite-<name>-<UTC>.txt (owner
+            INVITE_DIR/instance-bootstrap-invite-<name>-<UTC>.txt (owner
             only). Records the instance in ~/.vyajena-relay/network.conf (INSTANCES).
 deploy      deploy/server/deploy.sh                   upgrades the real, review and
             every configured instance (they share the one binary)

@@ -183,9 +183,6 @@ flowchart LR
   modes, copies the two server files over the open SSH session into
   `/var/lib/vyajena/push/` with `install -m 0600 -o vyajena`, removes server files
   that are gone on the Mac, and never prints them.
-- `backup.sh` keeps taking only the database and `keys/`: the push keys are
-  re-copyable from the Mac and the password manager, so they stay out of
-  backups.
 
 ### D7. Review server: no push (owner, 2026-11-16)
 
@@ -314,7 +311,7 @@ checks in D3 are server-side only.
    `~/.vyajena-push/`, `chmod 600`; copy to the password manager.
 5. **App ID:** Identifiers → `com.purplechaamba.vyajena` → *Push
    Notifications* on — only if Xcode's automatic signing does not add it.
-6. Yes to deploy (Claude runs `backup.sh`, `build.sh`, `deploy.sh --no-build`,
+6. Yes to deploy (Claude runs `build.sh`, `deploy.sh --no-build`,
    `check.sh`).
 7. New builds: `app/store/build-aab.sh` → Play internal testing;
    `app/store/build-ipa.sh --upload` → TestFlight (bump the build number).

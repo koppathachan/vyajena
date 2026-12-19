@@ -224,7 +224,7 @@ Decided (owner, 2026-12-05): the override stays, and it takes several users.
 sequenceDiagram
   participant M as Owner's Mac (authority key)
   participant H as Host
-  M->>H: backup.sh
+  Note over M: pre-change step
   M->>H: rotate-tls status
   H-->>M: every active device is ready
   M->>H: rotate-tls prepare
@@ -374,8 +374,7 @@ reported this server's authority.
 
 Rollback: before a rotation, deploying the previous server version is safe
 (clients ignore a missing extension). After a rotation there is no way back to
-the old key, by design; the backup taken first restores the old key only for a
-restore of the whole server.
+the old key, by design.
 
 ## Open Questions
 

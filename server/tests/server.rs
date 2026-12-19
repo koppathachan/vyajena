@@ -15,12 +15,10 @@ mod admin_recovery;
 mod admin_roles;
 #[path = "server/automatic_add.rs"]
 mod automatic_add;
-#[path = "server/backup.rs"]
-mod backup;
-#[path = "server/blob_backup.rs"]
-mod blob_backup;
 #[path = "server/blob_filesystem_store.rs"]
 mod blob_filesystem_store;
+#[path = "server/blob_restore.rs"]
+mod blob_restore;
 #[path = "server/blobs.rs"]
 mod blobs;
 #[path = "server/bootstrap_admin.rs"]
@@ -121,6 +119,8 @@ mod server_info;
 mod session_authentication;
 #[path = "server/signup.rs"]
 mod signup;
+#[path = "server/snapshot.rs"]
+mod snapshot;
 #[path = "server/test_inputs.rs"]
 mod test_inputs;
 #[path = "server/tls_rotation.rs"]
