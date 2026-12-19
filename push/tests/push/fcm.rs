@@ -6,19 +6,19 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::push_support::{
+use crate::support::{
     FakeServer, Reply, assertion, credentials_dir, options, rsa_key, service_account_json,
     verify_rs256, write_key,
 };
-use serde_json::json;
-use server::pb;
-use server::push::{
-    Credentials, FCM_SERVICE_ACCOUNT_FILE, Options, Providers, PushProvider, PushSettings,
-    WakeOutcome,
+use push::pb;
+use push::{
+    Credentials, Deliver, Delivery, FCM_SERVICE_ACCOUNT_FILE, Options, Providers, PushSettings,
 };
+use serde_json::json;
+
+const WAKE: push::Payload = push::Payload::Wake { queued: 1 };
 
 const SEND: &str = "/v1/projects/vyajena-test/messages:send";
-const DEVICE: [u8; 16] = [7; 16];
 
 /// FCM providers on one fake that is both OAuth and FCM.
 async fn fcm() -> (FakeServer, Providers) {
@@ -80,12 +80,12 @@ async fn real_fcm_ping_signs_in_and_sends_only_a_data_wake() {
     assert!(push.has_fcm() && !push.has_apns());
 
     assert_eq!(
-        push.wake(DEVICE, token("bob-phone"), 1).await,
-        WakeOutcome::Sent
+        push.deliver(&token("bob-phone"), &WAKE).await,
+        Delivery::Sent
     );
     assert_eq!(
-        push.wake(DEVICE, token("bob-phone"), 1).await,
-        WakeOutcome::Sent
+        push.deliver(&token("bob-phone"), &WAKE).await,
+        Delivery::Sent
     );
 
     // One sign-in: a JWT bearer grant signed with the service account's key.
@@ -138,32 +138,26 @@ async fn real_fcm_ping_signs_in_and_sends_only_a_data_wake() {
 #[tokio::test]
 async fn fcm_answers_that_clear_the_token_and_ones_that_do_not() {
     let cases = [
-        (
-            fcm_error(404, "UNREGISTERED", None),
-            WakeOutcome::TokenInvalid,
-        ),
+        (fcm_error(404, "UNREGISTERED", None), Delivery::TokenInvalid),
         (
             fcm_error(403, "SENDER_ID_MISMATCH", None),
-            WakeOutcome::TokenInvalid,
+            Delivery::TokenInvalid,
         ),
         (
             fcm_error(400, "INVALID_ARGUMENT", Some("message.token")),
-            WakeOutcome::TokenInvalid,
+            Delivery::TokenInvalid,
         ),
         // A payload problem is not the token's fault: nothing is cleared.
         (
             fcm_error(400, "INVALID_ARGUMENT", Some("message.android.ttl")),
-            WakeOutcome::Dropped,
+            Delivery::Dropped,
         ),
         // A wrong project is a 404 without UNREGISTERED: nothing is cleared.
         (
             Reply::new(404, r#"{"error":{"code":404,"status":"NOT_FOUND"}}"#),
-            WakeOutcome::Dropped,
+            Delivery::Dropped,
         ),
-        (
-            fcm_error(403, "PERMISSION_DENIED", None),
-            WakeOutcome::Dropped,
-        ),
+        (fcm_error(403, "PERMISSION_DENIED", None), Delivery::Dropped),
     ];
     for (reply, want) in cases {
         let (fake, push) = fcm().await;
@@ -172,10 +166,10 @@ async fn fcm_answers_that_clear_the_token_and_ones_that_do_not() {
             if req.path == SEND {
                 answer.clone()
             } else {
-                crate::push_support::default_reply(req)
+                crate::support::default_reply(req)
             }
         });
-        assert_eq!(push.wake(DEVICE, token("t"), 1).await, want, "{reply:?}");
+        assert_eq!(push.deliver(&token("t"), &WAKE).await, want, "{reply:?}");
         assert_eq!(fake.requests_to(SEND).len(), 1, "no retry for {reply:?}");
     }
 }
@@ -188,7 +182,7 @@ async fn fcm_overloaded_backs_off_doubling_and_retries() {
     let seen = calls.clone();
     fake.respond(move |req| {
         if req.path != SEND {
-            return crate::push_support::default_reply(req);
+            return crate::support::default_reply(req);
         }
         match seen.fetch_add(1, Ordering::SeqCst) {
             0 | 1 => Reply::new(503, "{}"),
@@ -196,7 +190,7 @@ async fn fcm_overloaded_backs_off_doubling_and_retries() {
         }
     });
     let started = Instant::now();
-    assert_eq!(push.wake(DEVICE, token("t"), 1).await, WakeOutcome::Sent);
+    assert_eq!(push.deliver(&token("t"), &WAKE).await, Delivery::Sent);
     // 50 ms, then 100 ms (the test's base; 1 s, 2 s on the server).
     assert!(
         started.elapsed() >= Duration::from_millis(150),
@@ -214,10 +208,10 @@ async fn fcm_gives_up_after_three_retries_and_honours_retry_after() {
         if req.path == SEND {
             Reply::new(500, "{}")
         } else {
-            crate::push_support::default_reply(req)
+            crate::support::default_reply(req)
         }
     });
-    assert_eq!(push.wake(DEVICE, token("t"), 1).await, WakeOutcome::Dropped);
+    assert_eq!(push.deliver(&token("t"), &WAKE).await, Delivery::Dropped);
     assert_eq!(
         fake.requests_to(SEND).len(),
         4,
@@ -229,7 +223,7 @@ async fn fcm_gives_up_after_three_retries_and_honours_retry_after() {
     let seen = calls.clone();
     fake.respond(move |req| {
         if req.path != SEND {
-            return crate::push_support::default_reply(req);
+            return crate::support::default_reply(req);
         }
         if seen.fetch_add(1, Ordering::SeqCst) == 0 {
             Reply::new(429, "{}").with_header("retry-after", "1")
@@ -241,18 +235,18 @@ async fn fcm_gives_up_after_three_retries_and_honours_retry_after() {
     let started = Instant::now();
     let first = tokio::spawn({
         let push = push.clone();
-        async move { push.wake(DEVICE, token("a"), 1).await }
+        async move { push.deliver(&token("a"), &WAKE).await }
     });
     tokio::time::sleep(Duration::from_millis(200)).await;
     // While FCM is backed off, another ping waits too.
-    let second = push.wake([8; 16], token("b"), 1).await;
-    assert_eq!(second, WakeOutcome::Sent);
+    let second = push.deliver(&token("b"), &WAKE).await;
+    assert_eq!(second, Delivery::Sent);
     assert!(
         started.elapsed() >= Duration::from_secs(1),
         "{:?}",
         started.elapsed()
     );
-    assert_eq!(first.await.expect("join"), WakeOutcome::Sent);
+    assert_eq!(first.await.expect("join"), Delivery::Sent);
     assert_eq!(fake.requests_to(SEND).len(), 3);
 }
 
@@ -264,7 +258,7 @@ async fn a_refused_access_token_is_replaced_once() {
     let seen = calls.clone();
     fake.respond(move |req| {
         if req.path != SEND {
-            return crate::push_support::default_reply(req);
+            return crate::support::default_reply(req);
         }
         if seen.fetch_add(1, Ordering::SeqCst) == 0 {
             Reply::new(401, r#"{"error":{"code":401,"status":"UNAUTHENTICATED"}}"#)
@@ -272,7 +266,7 @@ async fn a_refused_access_token_is_replaced_once() {
             Reply::new(200, "{}")
         }
     });
-    assert_eq!(push.wake(DEVICE, token("t"), 1).await, WakeOutcome::Sent);
+    assert_eq!(push.deliver(&token("t"), &WAKE).await, Delivery::Sent);
     assert_eq!(fake.requests_to("/token").len(), 2);
     assert_eq!(fake.requests_to(SEND).len(), 2);
 
@@ -281,21 +275,21 @@ async fn a_refused_access_token_is_replaced_once() {
         if req.path == SEND {
             Reply::new(401, "{}")
         } else {
-            crate::push_support::default_reply(req)
+            crate::support::default_reply(req)
         }
     });
-    assert_eq!(push.wake(DEVICE, token("t"), 1).await, WakeOutcome::Dropped);
+    assert_eq!(push.deliver(&token("t"), &WAKE).await, Delivery::Dropped);
     assert_eq!(fake.requests_to(SEND).len(), 4);
 }
 
-// spec: server-runtime/push-provider-interface
+// spec: push-notifier/the-notifier-retries-and-reports-one-outcome
 #[tokio::test]
-async fn an_apns_token_without_apns_credentials_is_only_logged() {
+async fn an_apns_token_without_apns_credentials_has_no_credentials() {
     let (fake, push) = fcm().await;
     let apns = pb::PushToken {
         platform: pb::PushPlatform::Apns as i32,
-        token: crate::push_support::apns_token(1),
+        token: crate::support::apns_token(1),
     };
-    assert_eq!(push.wake(DEVICE, apns, 1).await, WakeOutcome::Sent);
+    assert_eq!(push.deliver(&apns, &WAKE).await, Delivery::NoCredentials);
     assert!(fake.requests().is_empty(), "nothing sent");
 }

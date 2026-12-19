@@ -28,7 +28,7 @@ use crate::auth::AuthLayer;
 use crate::blobs::BlobStore;
 use crate::membership::readd::ReaddAsks;
 use crate::messaging::Hub;
-use crate::push::{LoggingProvider, PushProvider};
+use crate::push::Notifier;
 use crate::store::{Store, StoreError};
 
 pub use admin_reset::{ResetError, ResetReport};
@@ -113,8 +113,8 @@ pub struct State {
     /// The open `Connect` streams (wire-transport: Single persistent
     /// messaging stream).
     pub hub: Arc<Hub>,
-    /// Where wake pings go (server-runtime: Push provider interface).
-    pub push: Arc<dyn PushProvider>,
+    /// Where wake pings go (server-runtime: Wake pings go through the notifier).
+    pub push: Arc<dyn Notifier>,
     /// Recent `Keys.RequestReadd` asks per device (group-membership: Re-add
     /// after an unusable Welcome).
     pub readd_asks: Arc<ReaddAsks>,
@@ -140,15 +140,17 @@ impl Server {
     /// Starts the server: keys, database, bootstrap invite, then the port. Logs
     /// the TLS pin and, when one is created, the bootstrap invite payload.
     pub async fn start(config: Config, clock: Arc<dyn Clock>) -> Result<Self, StartError> {
-        Self::start_with_push(config, clock, Arc::new(LoggingProvider)).await
+        let push = config.notifier.build();
+        Self::start_with_push(config, clock, push).await
     }
 
-    /// [`Server::start`] with a given push provider. Without one the server uses
-    /// [`LoggingProvider`] (server-runtime: Push provider interface).
+    /// [`Server::start`] with a given notifier instead of the one the config's
+    /// `[notifier]` section names ([`crate::push::LoggingNotifier`] when it names none;
+    /// server-runtime: Wake pings go through the notifier).
     pub async fn start_with_push(
         config: Config,
         clock: Arc<dyn Clock>,
-        push: Arc<dyn PushProvider>,
+        push: Arc<dyn Notifier>,
     ) -> Result<Self, StartError> {
         let blobs = crate::blobs::backend_for(&config);
         Self::start_with_blobs(config, clock, push, blobs).await
@@ -159,7 +161,7 @@ impl Server {
     pub async fn start_with_blobs(
         config: Config,
         clock: Arc<dyn Clock>,
-        push: Arc<dyn PushProvider>,
+        push: Arc<dyn Notifier>,
         blobs: Option<Arc<dyn BlobStore>>,
     ) -> Result<Self, StartError> {
         let keys = ServerKeys::load_or_create(&config.key_dir)?;

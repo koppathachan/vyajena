@@ -60,6 +60,12 @@
 //!                                        #   only accepts. Both still send over
 //!                                        #   the one link once it is up.
 //!
+//! [notifier]                             # optional: where wake pings go
+//! socket = "/run/vyajena-notify/chat.sock" #   (push-notifier). Absent: each ping
+//!                                        #   is only logged. `endpoint` (the
+//!                                        #   remote notifier) is not built and is
+//!                                        #   refused.
+//!
 //! [review]                               # optional: ONLY on the store reviewers'
 //! reusable_admin_invite = true           #   server. One admin invite that never
 //!                                        #   expires; each use takes over the admin
@@ -159,6 +165,10 @@ pub struct Config {
     /// `[recovery]`/`[review]`); an absent `[[federation_link]]` means this server
     /// federates with no peer.
     pub federation_links: Vec<ConfiguredLink>,
+    /// Where wake pings go (server-runtime: Wake pings go through the notifier):
+    /// `[notifier] socket = "<path>"` is the local notifier daemon; an absent
+    /// `[notifier]` table logs each ping and sends nothing.
+    pub notifier: crate::push::NotifierConfig,
 }
 
 /// One `[[federation_link]]` entry: the shared [`protocol::server_federation::FederationLink`]
@@ -359,6 +369,8 @@ pub mod field {
     pub const APP_MIN_VERSION: &str = "app.min_version";
     /// `[[federation_link]]`
     pub const FEDERATION_LINK: &str = "federation_link";
+    /// `[notifier]`
+    pub const NOTIFIER: &str = "notifier";
     /// `federation_link.peer_server_id`
     pub const FEDERATION_LINK_PEER_SERVER_ID: &str = "federation_link.peer_server_id";
     /// `federation_link.peer_relay_address`
@@ -387,6 +399,7 @@ pub mod field {
         REVIEW,
         APP,
         FEDERATION_LINK,
+        NOTIFIER,
     ];
 
     /// The known fields inside the `[limits]` table.
@@ -510,6 +523,11 @@ impl Config {
         let review = review(&table)?;
         let app = app(&table)?;
         let federation_links = federation_links(&table)?;
+        let notifier = crate::push::NotifierConfig::from_toml(table.get(field::NOTIFIER), base)
+            .map_err(|error| ConfigError::Invalid {
+                field: field::NOTIFIER,
+                reason: error.to_string(),
+            })?;
 
         Ok(Self {
             server_id,
@@ -525,6 +543,7 @@ impl Config {
             review,
             app,
             federation_links,
+            notifier,
         })
     }
 

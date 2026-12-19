@@ -40,14 +40,9 @@ getrandom = "0.3"
 sha2 = "0.10"
 base64 = "0.22"
 
-# Wake pings (push design D2-D5): FCM HTTP v1 and APNs over HTTPS (HTTP/2),
-# through the egress proxy, rustls with ring and the webpki roots; JWTs signed
-# with ring (RS256 for Google's OAuth, ES256 for APNs).
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "http2", "json"] }
-ring = "0.17"
-rustls-pki-types = { version = "1", features = ["std"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# Wake pings go through the notifier (push-notifier): the Notifier interface,
+# its socket client and the egress proxy. The server holds no push credentials.
+push = { path = "../push" }
 
 # MLS: the server tracks the group's public state with PublicGroup (no secrets).
 openmls = "=0.9.2"
@@ -87,3 +82,9 @@ hyper-util = { version = "0.1", features = ["tokio", "server-auto"] }  # also th
 http-body-util = "0.1"
 # A throwaway RSA key for the fake service account (never a committed key).
 rsa = { version = "0.9", features = ["pem"] }
+# The fake APNs/FCM servers (push/tests/support) and the notifier on a temp
+# socket, for the wake end-to-end test.
+notifier = { path = "../notifier" }
+ring = "0.17"
+rustls-pki-types = { version = "1", features = ["std"] }
+serde_json = "1"

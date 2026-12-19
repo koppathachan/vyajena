@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["bot", "bridge", "client", "games-engine", "pbgen", "protocol", "referee", "refereed", "server", "tui"]
+members = ["bot", "bridge", "client", "games-engine", "notifier", "pbgen", "protocol", "push", "referee", "refereed", "server", "tui"]
 # Throwaway spikes (git-ignored) build on their own, outside the workspace.
 exclude = ["spikes"]
 

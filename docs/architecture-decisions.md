@@ -91,7 +91,8 @@ counts (never a sender or text), the same on iOS and Android
 
 ```mermaid
 flowchart TB
-  server["server: ciphertext only"] -->|"wake: 'New message' + mutable-content (iOS)<br/>high-priority data wake (Android). No content,<br/>sender or group id; APNs adds the device's queued count"| provider["Apple / Google"]
+  server["server: ciphertext only<br/>decides whom to wake"] -->|"chat.sock: token + WakePayload{queued}"| notify["vyajena-notify<br/>sole push key holder"]
+  notify -->|"wake: 'New message' + mutable-content (iOS)<br/>high-priority data wake (Android). No content,<br/>sender or group id; APNs adds the device's queued count"| provider["Apple / Google"]
   provider --> ios["iOS: shows 'New message' and runs the<br/>Notification Service Extension"]
   provider --> and["Android: wakes the app (onMessageReceived)"]
   ios --> nse["extension copies the line the app saved in the App Group:<br/>'2 new DMs, 1 new in Work'. No decrypt, no sender.<br/>If it cannot run, 'New message' stays"]
@@ -102,7 +103,8 @@ flowchart TB
 - **Flutter UI:** draws screens only; never opens a connection. iOS and Android (`app/`); every call goes through `flutter_rust_bridge` to the core (`bridge/`, no logic). Decrypted text is in Dart memory only while shown; the core's SQLite keeps the only copy. Pictures are made, encrypted, uploaded and decrypted by the core, which keeps them in its own cache; Dart is handed the picked file going in and WebP bytes to draw coming out (change `media-blobs`). Video is the one media the core does not transform: a native plugin normalizes the clip to H.264/MP4 (change `video-messages`, a documented departure) and the core does the blob crypto, handed the normalized bytes going in and a cached MP4 file path to play coming out. The normalize plugin **bakes capture rotation into the pixels** (change `fix-video-orientation`): it rotates the frames at transcode, reports upright display dimensions and strips the rotation tag (`setOrientationHint(0)` on Android, an identity `preferredTransform` on iOS), and rotates the Android first frame to match — so the poster and the player show the clip in capture orientation without relying on an MP4 display matrix that the renderers apply inconsistently across platforms. No invariant change: the native-transcode departure is unchanged. The app watches whether the phone has a network (`connectivity_plus`, state only, no connection) and tells the core to reconnect at once when one comes up (qa-fixes).
 - **Rust core:** OpenMLS, networking, local SQLite, keys in the OS key store (Keystore/Keychain on phones, the OS keychain on desktop). Linked through `flutter_rust_bridge`.
 - **GCP relay:** dumb TCP passthrough so no port opens at home.
-- **server:** routes, orders and queues ciphertext; stores encrypted picture blobs; dispatches wake pings.
+- **server:** routes, orders and queues ciphertext; stores encrypted picture blobs; decides which devices to wake and when.
+- **vyajena-notify** (change `notifier-service`): a loopback daemon on the same host, the only process that holds the APNs and FCM keys. Callers reach it on role-bound Unix sockets (`chat.sock`: wakes only; `game.sock`: sealed game pushes only), made by systemd socket units whose group is the role. It builds every payload from a closed allow-list, retries, caps rates per token and per role, stores no token and never learns why a push is sent. Callers depend on the `push::Notifier` interface; config picks `LocalSocketNotifier` or `LoggingNotifier` (a remote, mutual-TLS notifier is designed, not built). A chat-server compromise can no longer read the keys or push arbitrary text; it gives no privacy gain against the operator, who runs every process.
 
 ## Encryption
 

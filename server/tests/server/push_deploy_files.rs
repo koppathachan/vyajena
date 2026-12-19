@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::support::Check;
-use server::push::PushSettings;
+use notifier::Settings;
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -33,8 +33,16 @@ fn the_server_stays_loopback_only_and_only_the_egress_proxy_reaches_out() {
     assert!(has_line(&server, "IPAddressDeny=any"));
     assert!(has_line(
         &server,
-        "ExecStart=/usr/local/bin/vyajena-server --config /etc/vyajena/config.toml --push /etc/vyajena/push.toml"
+        "ExecStart=/usr/local/bin/vyajena-server --config /etc/vyajena/config.toml"
     ));
+    assert!(
+        !server.contains("--push"),
+        "the chat server holds no push keys"
+    );
+    assert!(
+        !server.contains("Requires=vyajena-notify"),
+        "it runs without the notifier"
+    );
     let review = read("deploy/server/vyajena-review.service");
     assert!(!review.contains("--push"), "the review server has no push");
     assert!(has_line(&review, "IPAddressAllow=localhost"));
@@ -69,16 +77,28 @@ fn the_server_stays_loopback_only_and_only_the_egress_proxy_reaches_out() {
 }
 
 // spec: server-deployment/push-credentials
+// spec: server-deployment/deploy-moves-the-push-credentials-to-the-notifier
 #[test]
-fn push_toml_names_the_real_servers_folder_and_holds_no_secret() {
+fn push_toml_names_the_notifiers_folder_and_holds_no_secret() {
     let text = render_file("push.toml");
-    let settings = PushSettings::from_toml(&text, Path::new("/etc/vyajena")).check("push.toml");
-    assert_eq!(settings.credentials_dir, Path::new("/var/lib/vyajena/push"));
+    let settings = Settings::from_toml(&text, Path::new("/etc/vyajena-notify")).check("push.toml");
     assert_eq!(
-        settings.proxy.as_deref(),
+        settings.push.credentials_dir,
+        Path::new("/var/lib/vyajena-notify/push")
+    );
+    assert_eq!(
+        settings.push.proxy.as_deref(),
         Some(format!("http://127.0.0.1:{}", network("EGRESS_PORT")).as_str())
     );
-    assert_eq!(settings.apns_topic, "com.purplechaamba.vyajena");
+    assert_eq!(settings.push.apns_topic, "com.purplechaamba.vyajena");
+    assert_eq!(
+        settings.chat_socket,
+        Path::new("/run/vyajena-notify/chat.sock")
+    );
+    assert_eq!(
+        settings.game_socket,
+        Path::new("/run/vyajena-notify/game.sock")
+    );
     for secret in ["PRIVATE KEY", "private_key", "AIza"] {
         assert!(!text.contains(secret));
     }
@@ -112,19 +132,17 @@ fn deploy_copies_the_keys_owner_only_and_never_prints_them() {
     for line in [
         "PUSH_DIR=\"${PUSH_DIR:-$HOME/.vyajena-push}\"",
         "    server \"umask 077; cat > '$staging/push/${key##*/}'\" <\"$key\"",
-        "  install -d -m 0700 -o vyajena -g vyajena \"$dir\"",
-        "    install -m 0600 -o vyajena -g vyajena \"$f\" \"$dir/${f##*/}\"",
-        "  local staged=\"$1\" dir=/var/lib/vyajena/push f name",
-        "  install -m 0644 -o root -g root \"$staging/push.toml\" /etc/vyajena/push.toml",
+        "  install -d -m 0700 -o \"$owner\" -g \"$owner\" \"$dir\"",
+        "    install -m 0600 -o \"$owner\" -g \"$owner\" \"$f\" \"$dir/${f##*/}\"",
+        "  local staged=\"$1\" owner=\"${2:-vyajena-notify}\" f name",
+        "  install -m 0644 -o root -g root \"$staging/push.toml\" /etc/vyajena-notify/push.toml",
         "  systemctl restart vyajena-egress.service",
     ] {
         assert!(has_line(&deploy, line), "deploy.sh lacks {line}");
     }
     assert!(!deploy.contains("vyajena-review/push"));
     // Rollback to a binary from before push drops --push.
-    assert!(deploy.contains(
-        "sed -i 's| --push /etc/vyajena/push.toml||' /etc/systemd/system/vyajena.service"
-    ));
+    assert!(deploy.contains("sed -i 's| --push /etc/vyajena/push.toml||' \"$unit\""));
 }
 
 /// A value of the example network settings (the real ones are outside the

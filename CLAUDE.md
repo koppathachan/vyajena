@@ -30,6 +30,12 @@ protocol/               rules the server and core share (limits, timings, signin
 server/                 the server: one folder per feature in src/, src/pb.rs
                         (generated server stubs), tests/ with tests/support/pb.rs
                         (generated client stubs); example config server/local.toml
+push/                   push delivery (APNs, FCM, the payload allow-list, the egress proxy)
+                        and the callers' Notifier interface (LocalSocketNotifier,
+                        LoggingNotifier); src/pb.rs (generated notify.proto client stubs)
+notifier/               vyajena-notify, the loopback push notifier and sole push key
+                        holder: Notifier.Send on role-bound Unix sockets; src/pb.rs
+                        (generated notify.proto server stubs)
 client/                 the device core (library): one folder per feature in src/
                         (keystore, store, identity, net, mls, membership, keys,
                         messaging; engine/ owns the connection and the group),
@@ -47,11 +53,13 @@ app/                    the Flutter app, iOS + Android only: lib/<feature>/ scre
                         widget tests on a fake core (test/support/), integration_test/
                         the real app on a simulator (run.sh starts a temp server)
 pbgen/                  regenerates the committed pb.rs files from proto/
-deploy/server/              the real server: build.sh (arm64 container builds: server +
-                        rathole), deploy.sh (harden + install/upgrade/--rollback/
+deploy/server/              the real server: build.sh (arm64 container builds: server,
+                        notifier, refereed + rathole), deploy.sh (harden + install/upgrade/--rollback/
                         --reset over SSH),
                         harden.sh (run by deploy), rotation.sh (the TLS
                         rotation authority on the Mac), vyajena.service,
+                        vyajena-notify.service and its two .socket units, push.toml
+                        (the notifier's),
                         vyajena-tunnel.service, nftables.conf, config.toml and
                         tunnel.toml (templates, filled by deploy/relay/render.sh),
                         server.conf (BLOB_DIR, STATUS_DISPLAY), vyajena-status and
@@ -78,6 +86,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
 openspec validate <change> --strict
 cargo run -p server -- --config server/local.toml   # local server on 127.0.0.1:8443
+cargo run -p notifier -- --config <push.toml>       # local notifier on the file's chat_socket/game_socket
 cd app && flutter analyze
 cd app && flutter test                       # widget tests (what CI runs)
 app/integration_test/run.sh <device id>      # the app on a simulator/emulator
@@ -123,7 +132,10 @@ cargo run -p pbgen
 
 It writes `server/src/pb.rs` (messages + server stubs),
 `server/tests/support/pb.rs` (messages + client stubs) and `client/src/pb.rs`
-(messages + client stubs, the device core). Never edit those files by hand.
+(messages + client stubs, the device core), all without the host-internal
+`notify.proto`; and `notifier/src/pb.rs` (server stubs) and `push/src/pb.rs`
+(client stubs) with only `notify.proto` and its imports. Never edit those files
+by hand.
 
 After changing anything in `bridge/src/api/`, regenerate the committed
 Flutter bindings with this one command, run in `app/`, and commit the result
