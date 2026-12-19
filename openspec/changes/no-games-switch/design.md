@@ -1,3 +1,8 @@
+## Status
+
+The owner accepted every recommendation on 2026-12-19 ("Accept all recs"). Each
+decision below is final, and none is left open.
+
 ## Context
 
 Games reach a user in two ways:

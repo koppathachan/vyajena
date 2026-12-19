@@ -51,28 +51,27 @@ No server change, no invariant change, and no new server-visible field or RPC.
 - `message-content`: ADDED "No-games setting travels in the profile".
 - `la-pipopipette`: ADDED "A named invitee declines before activation".
 
-## Open decisions (for the owner)
+## Decisions (owner, 2026-12-19: all recommendations accepted)
 
-Each comes with a recommendation (design D1–D9):
+No open decisions remain. Design D1–D10 records the reasons.
 
 1. **Q1, game groups:** opting out removes the user from game groups, through an
-   admin device's Remove. Recommended: yes (D4).
-2. **Q2, normal chats:** hide game cards, the bar, the entry and notifications
-   there too. Recommended: yes (D5).
-3. **Q3, blocking others:** other members learn the setting through the `Profile`
-   in the lobby. Their apps refuse to invite or add the user, and the user's own
-   device declines and stays silent as a backstop. Recommended: yes (D3, D6).
-4. **Q4, the referee:** it never receives the setting. It still sees past games,
-   the Remove commit and its timing (D7). Recommended: accept.
-5. **Q5, where it lives:** in the `Profile`, shared with own devices and other
-   members. The server sees only a lobby message like any profile edit.
-   Recommended: yes, over device-only or own-devices-only (D2).
+   admin device's Remove (D4).
+2. **Q2, normal chats:** game cards, the bar, the entry and notifications are
+   hidden in DMs, the lobby and named groups too (D5).
+3. **Q3, blocking others:** members learn the setting from the lobby `Profile`.
+   Their apps refuse to invite or add the user, and the user's device declines
+   and stays silent as a backstop (D3, D6). Members seeing the setting is
+   accepted.
+4. **Q4, the referee:** it never receives the setting. What it still sees (past
+   games, the Remove commit and its timing) is accepted (D7).
+5. **Q5, where it lives:** in `Profile.games_off`, shared with own devices and
+   members. The server sees only a lobby message (D2).
 6. **Going opt-out resigns unfinished games** after a confirmation (D8).
-   Recommended: yes.
 7. **A game-group admin cannot opt out** until they close their rooms or hand
-   admin to a co-admin (D4). Recommended: yes.
-8. **Past referee results and stats stay** in the referee's store (D7).
-   Recommended: keep. A "forget me" would be a later change.
+   admin to a co-admin (D4).
+8. **Past referee results and stats stay** in the referee's store (D7). A
+   "forget me" is a possible later change.
 
 ## Proto files
 
