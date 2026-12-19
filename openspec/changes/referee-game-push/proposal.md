@@ -48,9 +48,8 @@ new: moves stay `silent`, and there is no chat-server wake target.
   A game push never makes the device contact the chat server.
 - **Settings UI:** "Game notifications: My turn / Every move", plus "Add referee"
   in a game group's menu, which sets `referee_user_id`.
-- **Invariant:** a new owner-approved line in `openspec/config.yaml` allows this
-  one encrypted push payload from the referee. It is worded for the owner's final
-  sign-off.
+- **Invariant:** a new owner-approved line in `openspec/config.yaml` (approved
+  2026-12-19) allows this one encrypted push payload from the referee.
 
 ## Capabilities
 
@@ -72,13 +71,14 @@ Resolved (owner, 2026-12-19):
 - only game groups with the referee;
 - no chat-server wake target, and moves stay `silent` (#194 closed).
 
-For the owner:
-1. **Approve the invariant wording** added to `openspec/config.yaml` (design D1).
-2. **Mute:** the registration carries the group's mute bit so the referee honours
-   mutes (design D7). This tells the referee which game groups a user muted.
-   Recommended: yes.
+Accepted (owner, 2026-12-19, on the recommendations):
+1. **Invariant wording** in `openspec/config.yaml` (design D1), and the reworded
+   wake-push line naming the notifier: approved.
+2. **Mute:** the registration carries the group's mute bit and the referee
+   honours mutes (design D7). The referee learns which game groups a user muted.
 3. **Room name in the sealed payload** (design D9): shown as "Your turn in Room".
-   Recommended: yes. The alternative is "Your turn" with no name.
+
+No open decisions remain.
 
 ## Proto files
 

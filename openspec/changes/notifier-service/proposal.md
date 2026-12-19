@@ -63,14 +63,15 @@ only delivers. It never learns why a push is sent.
   the deploy order. Existing requirements are not restated, because the active
   changes `push` and `notification-fixes` already modify them.
 
-## Open decisions
+## Decisions
 
-Resolved here (owner, 2026-12-19): the notifier is a separate loopback daemon, the
-sole key holder, and callers keep their own policy.
+Resolved (owner, 2026-12-19): the notifier is a separate loopback daemon, the
+sole key holder, and callers keep their own policy. Callers depend on a
+`Notifier` trait; `RemoteNotifier` is designed, not built (design D11).
 
-Left to the owner (design D9, recommendation: **defer**): whether the notifier
-hands out stand-in token handles so that the chat DB and the referee's store
-hold no push tokens. The proto leaves room for it (`Target` is a oneof).
+Accepted (owner, 2026-12-19): token handles are **deferred** (design D9). The
+notifier passes tokens through; `Target` is a oneof, so a handle can be added
+later. No open decisions remain.
 
 ## Impact
 

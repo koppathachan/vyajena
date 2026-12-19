@@ -7,10 +7,10 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
 `openspec/config.yaml`. There is no chat-server change.
 
 ## 1. Owner sign-off and invariant
-- [ ] 1.1 The owner approves the invariant wording (design D1), mute (D7) and the
-  room name (D9). Adjust the specs if any answer is no.
-- [ ] 1.2 `openspec/config.yaml` holds the D1 line (added by this change, marked
-  for sign-off). Once approved, drop the marker.
+- [x] 1.1 The owner approved the invariant wording (design D1), honouring mutes
+  (D7) and the room name in the payload (D9), 2026-12-19.
+- [x] 1.2 `openspec/config.yaml` holds the D1 line, with the sign-off marker
+  dropped.
 - [ ] 1.3 `docs/architecture-decisions.md`: the push section gets the referee
   game push, the new invariant, and a flow diagram.
 

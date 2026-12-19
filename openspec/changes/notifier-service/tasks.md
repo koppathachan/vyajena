@@ -104,10 +104,9 @@ is designed only: no task here builds it.
     socket, then the message is accepted and queued and the wake is dropped.
   The existing wake-policy tests stay green unchanged.
 
-## 7. Token handles (only if the owner approves design D9)
-- [ ] 7.1 Add the D9 requirement to `specs/push-notifier/spec.md`, `Target.handle`,
-  `Register`/`Forget` RPCs and the notifier's handle store; the chat server and
-  referee store handles only. Otherwise delete this section.
+## 7. Token handles
+Deferred (owner, 2026-12-19; design D9). No tasks: the notifier passes tokens
+through.
 
 ## 8. Deploy (`deploy/server/`)
 - [ ] 8.1 `vyajena-notify.service` (design D8): its user, state and runtime

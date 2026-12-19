@@ -63,7 +63,7 @@ context: |
     it builds and allow-lists every push payload; callers decide whom to wake
     and the notifier never learns why.
   - One exception to the content-free push (change `referee-game-push`, owner
-    2026-12-19; WORDING PENDING OWNER SIGN-OFF): the game referee MAY send a
+    2026-12-19): the game referee MAY send a
     game push whose payload is sealed to one device: an AEAD ciphertext under
     a game push key that device gave only to the referee, padded to one fixed
     size, with an opaque key id and the one fixed fallback text "Game update".

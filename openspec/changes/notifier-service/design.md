@@ -35,7 +35,7 @@ What this buys, stated honestly:
 
 **Non-Goals**
 - Moving any wake policy into the notifier.
-- Token handles (D9, an open owner decision; recommended deferred).
+- Token handles (D9: deferred, owner 2026-12-19).
 - Building `RemoteNotifier` (D11 designs it; no tasks here).
 - `push-across-operators` (parked). The notifier is its natural endpoint later,
   behind the chat server.
@@ -236,7 +236,7 @@ sequenceDiagram
   `/var/lib/vyajena-notify/` or open `game.sock`. If PR #191 moves the check out
   of the repo, these rules go wherever it lands.
 
-### D9 — Token handles: OPEN, for the owner (recommendation: defer)
+### D9 — Token handles: deferred (accepted, owner 2026-12-19)
 
 Question: should the notifier keep a `handle → token` table, so callers store
 only opaque handles and the chat DB and the referee store hold no push tokens?
@@ -265,7 +265,7 @@ What a leaked push token is worth, with handles or without:
     notifier is what makes D11 a config switch: `LocalSocketNotifier` and
     `RemoteNotifier` are interchangeable with no data to move. With handles,
     switching means migrating the table or re-registering every device.
-- **Recommendation: still defer.** The gain covers only a partial leak of one
+- **Decision: defer** (the recommendation, accepted by the owner 2026-12-19). The gain covers only a partial leak of one
   caller store, and such a leak already exposes more than the token. The cost is
   a stateful notifier and a harder D11 switch. Build pass-through now. `Target`
   is a oneof, so adding `handle = 2` later breaks nothing.
@@ -274,10 +274,10 @@ What a leaked push token is worth, with handles or without:
   - or a `RemoteNotifier` (D11) is run by an operator other than the callers'.
     Then handles keep tokens at rest with the notifier alone; design them with
     that switch's migration.
-- If the owner approves it, add this requirement to `push-notifier`:
-  *"Notifier issues token handles: the notifier SHALL return an opaque random
-  handle for a registered token, SHALL accept that handle as a `Target`, and no
-  caller SHALL store the token."* Its tasks become section 7 of `tasks.md`.
+- A later change that adds handles would add this requirement to
+  `push-notifier`: *"Notifier issues token handles: the notifier SHALL return an
+  opaque random handle for a registered token, SHALL accept that handle as a
+  `Target`, and no caller SHALL store the token."*
 
 ### D10 — Failure modes
 
@@ -394,6 +394,7 @@ Rollback: `deploy.sh --rollback` (D8).
 
 ## Open Questions
 
-- D9, token handles: owner (recommendation: defer, re-argued 2026-12-19).
+No owner decisions remain open (D9 deferred, owner 2026-12-19).
+
 - D11, `RemoteNotifier`: designed, not built. A later change builds it.
-- Spike S1 result.
+- Spike S1 result (a build-time check, not a decision).

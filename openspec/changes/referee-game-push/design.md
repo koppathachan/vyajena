@@ -15,7 +15,9 @@
   - game pushes only from the referee, encrypted per device;
   - a per-user setting, `EVERY_MOVE` or `MY_TURN`, held by the referee;
   - only game groups with the referee;
-  - no chat-server wake target: moves stay `silent`, and #194 is closed.
+  - no chat-server wake target: moves stay `silent`, and #194 is closed;
+  - accepted on the recommendations: the invariant wording (D1), honour mutes
+    (D7), the room name in the sealed payload (D9).
 
 ## Goals / Non-Goals
 
@@ -39,15 +41,15 @@
 
 ## Decisions
 
-### D1 — Only the referee pushes; a new invariant line (OWNER: approve wording)
+### D1 — Only the referee pushes; a new invariant line (approved, owner 2026-12-19)
 
 Game events stay `silent` (`is_silent_content` is unchanged for `GameEvent`, and
 the two new bodies are added as silent). The chat server gets no target, no flag
 and no new column. The only push path for a game is referee → notifier → Apple or
 Google.
 
-Proposed line for `openspec/config.yaml` (added by this change, marked for owner
-sign-off):
+The line in `openspec/config.yaml` (added by this change, wording approved by the
+owner 2026-12-19):
 
 > One exception to the content-free push (change `referee-game-push`, owner
 > 2026-12-19): the game referee MAY send a game push whose payload is sealed to one
@@ -184,7 +186,7 @@ sequenceDiagram
 - **Trade-off:** a user's other device shows its own last value until the user
   changes it there. No new sync channel is added for one toggle. The value that
   matters lives with the referee.
-- **Mute (OWNER: confirm):** a muted group or app gets no game push. The device
+- **Mute (accepted, owner 2026-12-19):** a muted group or app gets no game push. The device
   knows its mute set (notification-prefs) and puts the bit for that group in the
   registration. The referee learns which game groups a user muted. It is a member
   that already reads everything there, so this is minor. The alternative is
@@ -222,7 +224,7 @@ GamePushBody { kind, group_id, room_name (≤ 64 bytes, cut at a char), game_id,
 
 - `SEALED_PUSH_CIPHERTEXT_BYTES` = 284 and `SEALED_PUSH_KID_BYTES` = 8 (shared
   with `notifier-service`).
-- **Room name (OWNER: confirm):** "Your turn in Room" is the useful line. The
+- **Room name (accepted, owner 2026-12-19):** "Your turn in Room" is the useful line. The
   name never reaches Apple or Google in clear. The alternative is a fixed "Your
   turn", which needs no name.
 - **No sender name:** consistent with local-notifications, "never a sender".
@@ -368,5 +370,6 @@ else depends on them.
 
 ## Open Questions
 
-- Owner: approve the invariant wording (D1), mute (D7) and the room name (D9).
-- Spike S2 result.
+No owner decisions remain open: D1, D7 and D9 accepted (owner 2026-12-19).
+
+- Spike S2 result (a build-time check, not a decision).
