@@ -82,6 +82,8 @@ mod mentions;
 mod mentions_content;
 #[path = "client/message_deletion.rs"]
 mod message_deletion;
+#[path = "client/message_padding.rs"]
+mod message_padding;
 #[path = "client/messaging.rs"]
 mod messaging;
 #[path = "client/mls_storage.rs"]

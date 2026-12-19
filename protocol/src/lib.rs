@@ -25,6 +25,7 @@ pub mod key_directory;
 pub mod message_content;
 pub mod message_deletion;
 pub mod message_delivery;
+pub mod message_padding;
 pub mod photo_sticker;
 pub mod presence;
 pub mod read_state_sync;

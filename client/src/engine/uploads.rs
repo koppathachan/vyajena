@@ -91,7 +91,7 @@ async fn upload(
     cache: MediaCache,
     session: Session,
     group_id: Vec<u8>,
-    (blob_id, key, noun): (BlobId, BlobKey, Noun),
+    (blob_id, key, noun, blob_size): (BlobId, BlobKey, Noun, u64),
     now: SystemTime,
 ) -> UploadEnd {
     let sealed = tokio::task::spawn_blocking(move || {
@@ -106,7 +106,9 @@ async fn upload(
         let plain = std::fs::read(path).map_err(|error| UploadEnd::Retry {
             why: error.to_string(),
         })?;
-        crypto::encrypt(&key, &blob_id, &plain).map_err(|error| UploadEnd::Fail {
+        // message-padding: padded to the size fixed in the stored `Content`,
+        // so a retry uploads the same bytes.
+        crypto::encrypt_to(&key, &blob_id, &plain, blob_size).map_err(|error| UploadEnd::Fail {
             reason: error.to_string(),
         })
     })
@@ -154,9 +156,19 @@ impl Engine {
             UploadStart::Start { unavailable } => unavailable,
         };
         let blob = match decode(&message.content).body {
-            Decoded::Image(image) => (image.blob_id, image.blob_key, Noun::Picture),
-            Decoded::Audio(audio) => (audio.blob_id, audio.blob_key, Noun::VoiceMessage),
-            Decoded::Video(video) => (video.blob_id, video.blob_key, Noun::Video),
+            Decoded::Image(image) => (
+                image.blob_id,
+                image.blob_key,
+                Noun::Picture,
+                image.blob_size,
+            ),
+            Decoded::Audio(audio) => (
+                audio.blob_id,
+                audio.blob_key,
+                Noun::VoiceMessage,
+                audio.blob_size,
+            ),
+            Decoded::Video(video) => (video.blob_id, video.blob_key, Noun::Video, video.blob_size),
             _ => {
                 // Marked pending but carrying no blob: nothing to upload.
                 self.store().set_blob_pending(message.id, false)?;
