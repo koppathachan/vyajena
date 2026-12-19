@@ -49,7 +49,7 @@ app/                    the Flutter app, iOS + Android only: lib/<feature>/ scre
 pbgen/                  regenerates the committed pb.rs files from proto/
 deploy/server/              the real server: build.sh (arm64 container builds: server +
                         rathole), deploy.sh (harden + install/upgrade/--rollback/
-                        --reset over SSH), backup.sh,
+                        --reset over SSH),
                         harden.sh (run by deploy), rotation.sh (the TLS
                         rotation authority on the Mac), vyajena.service,
                         vyajena-tunnel.service, nftables.conf, config.toml and
@@ -84,7 +84,6 @@ app/integration_test/run.sh <device id>      # the app on a simulator/emulator
 shellcheck deploy/server/*.sh deploy/relay/*.sh deploy/server/vyajena-status
 deploy/server/build.sh && deploy/server/deploy.sh --no-build   # the real server (its address is in ~/.vyajena-relay/network.conf)
 ~/.vyajena-relay/check.sh                        # the private hardening check (not in the repo); must pass
-deploy/server/backup.sh                          # DB + keys -> ~/vyajena-server-backups/
 deploy/relay/secrets.sh rotation-key show|verify|restore   # the owner's TLS rotation authority (owner only)
 deploy/server/deploy.sh --rotate-tls [--strand <user@server>,...]   # replace the real server's TLS key; devices follow
 cargo run -p server -- rotate-tls status|prepare|commit|sign|public   # the rotation commands (host / Mac)
@@ -96,8 +95,8 @@ deploy/relay/check.sh                        # the relay's hardening; must pass
 The real server holds the owner's group: deploy to it only when a change says so,
 never run tests against it, and never touch its `/var/lib/vyajena` by hand.
 Its first start saved the owner's bootstrap invite to an owner-only file; a
-fresh database there (only ever through `deploy.sh --reset`, which backs up
-first) means a new pin and re-joining every device. Before any `gcloud`
+fresh database there (only ever through `deploy.sh --reset`, which runs the
+owner's pre-change step first) means a new pin and re-joining every device. Before any `gcloud`
 action that creates or changes something, show the owner the commands
 (`create.sh --dry-run`) and the cost and wait for a yes; the owner runs
 `gcloud auth login` themselves. No real IP or port of the deployment goes into the repo, docs or

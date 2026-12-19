@@ -1,5 +1,5 @@
-//! server-deployment: Backup to the Mac. A consistent snapshot of the live
-//! database, taken with SQLite's online backup while the server keeps running
+//! server-deployment: Database snapshot. A consistent snapshot of the live
+//! database, taken with SQLite's online copy API while the server keeps running
 //! (server-deployment design D6), so the server needs no `sqlite3` tool.
 
 use std::fs::OpenOptions;
@@ -60,12 +60,12 @@ pub fn snapshot(database: &Path, to: &Path) -> Result<Snapshot, StoreError> {
     source.busy_timeout(Duration::from_secs(5))?;
     let mut target = Connection::open(to)?;
     {
-        let backup = Backup::new(&source, &mut target)?;
+        let copy = Backup::new(&source, &mut target)?;
         // -1: every page in one step, inside one read transaction, so the
         // copy is one consistent state even while the server commits.
         let mut tries = 0;
         loop {
-            match backup.step(-1)? {
+            match copy.step(-1)? {
                 StepResult::Done => break,
                 StepResult::Busy | StepResult::Locked if tries < BUSY_RETRIES => {
                     tries += 1;
@@ -73,7 +73,7 @@ pub fn snapshot(database: &Path, to: &Path) -> Result<Snapshot, StoreError> {
                 }
                 other => {
                     return Err(StoreError::Inconsistent(format!(
-                        "the online backup did not finish: {other:?}"
+                        "the online copy did not finish: {other:?}"
                     )));
                 }
             }

@@ -107,20 +107,22 @@ newer than the running one is installed.
 - **WHEN** two configured instances present the same TLS key
 - **THEN** the check fails and names the clashing instances
 
-### Requirement: Backup to the Mac
-The project SHALL provide one command that copies a consistent snapshot of the
-server's database and keys to a folder on the Mac with owner-only permissions, never
-into the repository. It SHALL NOT copy image blobs: they are encrypted,
-short-lived and re-sendable, and the owner accepts losing them.
+### Requirement: Database snapshot
+The server binary SHALL provide a host-only `snapshot` subcommand that writes a
+consistent copy of the server's database to a new owner-only (0600) file while the
+server keeps serving. It SHALL refuse to overwrite an existing file, SHALL fail
+without creating a file when there is no database, and SHALL check the copy's
+integrity. A snapshot SHALL NOT hold image blobs: they are encrypted, short-lived
+and re-sendable.
 
-#### Scenario: Backup while running
-- **WHEN** the owner runs the backup while Alice is chatting
-- **THEN** the Mac gets a snapshot that opens as a valid database, and the service
-  keeps running
+#### Scenario: Snapshot while running
+- **WHEN** the snapshot command runs while Alice is chatting
+- **THEN** the new file opens as a valid database holding her messages, and the
+  service keeps running
 
-#### Scenario: Blobs are not backed up
-- **WHEN** the owner runs the backup with image blobs present in the blob store
-- **THEN** the snapshot holds the database and keys only, no blob bytes
+#### Scenario: Blobs are not in a snapshot
+- **WHEN** the snapshot command runs with image blobs present in the blob store
+- **THEN** the snapshot is the database file only, with no blob bytes
 
 ### Requirement: Reachable through the relay
 The server SHALL listen on `127.0.0.1:<server-port>` only, and its config SHALL name the
@@ -136,20 +138,20 @@ tunnel SHALL dial the relay's static IPv4 directly, so the server needs no DNS.
 
 ### Requirement: Scripted reset
 The project SHALL provide one command that resets the server to a fresh server: it
-SHALL first take a backup with the backup command and stop if that fails, ask the
-owner to confirm by typing the server id, then delete the database and keys
+SHALL first run the owner's pre-change step (`PRE_CHANGE`, kept outside the
+repository) and stop if that step is missing or fails, ask the owner to confirm by typing the server id, then delete the database and keys
 through the deploy script and start the server fresh. It SHALL save the new
 bootstrap invite to an owner-only file outside the repository and print only the
 new TLS pin and that file's path.
 
 #### Scenario: Reset for the relay
 - **WHEN** the owner runs the reset and types `server` to confirm
-- **THEN** a backup lands in `~/vyajena-server-backups/`, the server starts with a new TLS
+- **THEN** the pre-change step runs, the server starts with a new TLS
   pin and an empty database, and the new bootstrap invite is in an owner-only
   file, not on screen
 
-#### Scenario: Backup fails
-- **WHEN** the backup step fails during the reset
+#### Scenario: Pre-change step missing or failing
+- **WHEN** the pre-change step is missing or fails during the reset
 - **THEN** nothing on the server is deleted
 
 ### Requirement: Blob store deployment
@@ -287,14 +289,14 @@ review admin invite) and refuses, changing nothing, when the config does not set
 host access, like `admin-reset`; there SHALL be no RPC that returns the invite. The
 project SHALL provide `deploy/server/deploy.sh --review-invite`, which runs it on the
 review server over SSH and saves the payload to an owner-only (0600) file
-`~/vyajena-server-backups/review-admin-invite-<UTC>.txt`, never printing it. The real
+`INVITE_DIR/review-admin-invite-<UTC>.txt` (default `~/.vyajena-relay/invites`), never printing it. The real
 server's config SHALL never set `[review]`; the hardening check SHALL fail, naming
 `real review flag`, if it does. The operator and the hardening check enforce this.
 
 #### Scenario: Owner hands off the invite
 - **WHEN** the owner runs `deploy/server/deploy.sh --review-invite`
 - **THEN** the review server's reusable invite is saved to a 0600 file under
-  `~/vyajena-server-backups/` and the terminal shows only the file's path
+  `INVITE_DIR` and the terminal shows only the file's path
 
 #### Scenario: Not a review server
 - **WHEN** `server review-invite` runs with the real server's config

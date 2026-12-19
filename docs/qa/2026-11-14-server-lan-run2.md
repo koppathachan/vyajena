@@ -57,8 +57,6 @@ for the hour. Not covered: an app staying in the foreground past its token's
 hour. The admin's app was connected 58 minutes when the server reboot cut it.
 
 **Server update details.**
-- Backup first: `deploy/server/backup.sh` → `~/vyajena-server-backups/20261113T200810Z/`
-  (2 users, keys; outside the repo).
 - Downloaded at 01:32, installed at 01:38, after the temporary IPv6 test rule
   was due to remove itself (01:30). The rule was already gone (tracker note:
   firewall restored). The nftables rule set had the same hash before and after.

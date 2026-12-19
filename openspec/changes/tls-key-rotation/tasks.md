@@ -56,8 +56,8 @@
       form, terminal only, no echo on paste, the verified marker; `deploy.sh`
       installs the public half only with a matching marker; tests with a
       throwaway folder and a throwaway key.
-- [x] 4.2 `deploy.sh --rotate-tls`: backup, gate, prepare, sign, commit,
-      restart, verify; refuses when the backup fails or a device is not ready.
+- [x] 4.2 `deploy.sh --rotate-tls`: pre-change step, gate, prepare, sign, commit,
+      restart, verify; refuses when the pre-change step fails or a device is not ready.
 - [x] 4.2b `--strand <user>[,<user>...]`: goes ahead only when every not-ready
       device belongs to a named user; prints who must be re-invited.
 - [x] 4.3 the private hardening check: the certificate carries the owner's authority; the relay

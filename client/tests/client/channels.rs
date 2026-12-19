@@ -125,6 +125,65 @@ async fn the_admin_creates_a_channel_and_everyone_can_see_it() {
     wait_channel(&carol, "music").await;
 }
 
+// spec: channels/the-channel-directory
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_another_member_adds_learns_the_directory_from_the_admin() {
+    let server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let alice = device::member_of_group(&admin, "alice").await;
+    admin.wait_members(&[member(&admin), member(&alice)]).await;
+    admin
+        .client
+        .create_channel("music")
+        .await
+        .check("create the channel");
+    wait_channel(&alice, "music").await;
+
+    // With the admin away, Alice's phone adds her new tablet to the lobby and
+    // to the channels group; the admin merges that commit when it is back.
+    admin.client.stop();
+    server.wait_offline_recorded(&admin.device_id()).await;
+    let mut tablet = Device::new().await;
+    let request = tablet.client.link_request().await.check("link request");
+    let approval = alice.client.approve_link(&request).await.check("approve");
+    tablet
+        .client
+        .complete_link(&approval)
+        .await
+        .check("complete");
+    tablet.client.start().await.check("start");
+    tablet
+        .wait_event("joined", |e| matches!(e, Event::JoinedGroup))
+        .await;
+    let device = tablet.device_id().to_vec();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        let id = device.clone();
+        let added: bool = server
+            .query(move |conn| {
+                conn.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM mls_members m
+                     JOIN mls_groups g ON g.group_id = m.group_id
+                     WHERE g.kind = 'channels' AND m.device_id = ?1)",
+                    [id],
+                    |row| row.get(0),
+                )
+            })
+            .await;
+        if added {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "Alice's phone never added the tablet to the channels group"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(channel_named(&tablet, "music").is_none());
+    admin.client.start().await.check("restart the admin");
+    wait_channel(&tablet, "music").await;
+}
+
 // spec: channels/admin-creates-a-channel
 #[tokio::test(flavor = "multi_thread")]
 async fn only_the_admin_creates_valid_channels() {

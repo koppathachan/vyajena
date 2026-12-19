@@ -6,14 +6,14 @@
 #   deploy/server/deploy.sh               build, harden, install, restart
 #   deploy/server/deploy.sh --no-build    install target/server/{vyajena-server,rathole} as is
 #   deploy/server/deploy.sh --rollback    swap back the previous server binary
-#   deploy/server/deploy.sh --reset       back up, then DELETE the group: a fresh
+#   deploy/server/deploy.sh --reset       pre-change step, then DELETE the group: a fresh
 #                                     Server with a new pin (asks for the server id)
 #   deploy/server/deploy.sh --reset-review  wipe only the store reviewers' server
-#                                     (no backup; asks for its server id)
+#                                     (no pre-change step; asks for its server id)
 #   deploy/server/deploy.sh --review-invite save the review server's reusable admin
 #                                     invite to an owner-only file (installs nothing)
 #   deploy/server/deploy.sh --rotate-tls [--strand <user@server>[,...]]
-#                                     back up, check every active device is ready,
+#                                     pre-change step, check every active device is ready,
 #                                     then replace the TLS key; devices follow it
 #                                     (installs nothing else)
 #
@@ -26,7 +26,7 @@
 # devices and unused invites, and leaves every other user, group, DM, the TLS
 # pin and stored messages intact. Restart the server (systemctl restart
 # vyajena) to re-mint the admin's bootstrap invite (saved to the owner-only
-# file in BACKUP_ROOT, as on first start), then re-register the admin from it.
+# file in INVITE_DIR, as on first start), then re-register the admin from it.
 # The admin re-keys, so every member will be asked to re-trust the admin's new
 # safety number in the app — warn them out of band.
 #
@@ -39,8 +39,12 @@
 # /var/lib/vyajena/push (push design D6); without them pings are only logged.
 # Except with --reset, the database and keys in /var/lib/vyajena are never
 # touched, so the TLS pin and the users survive every upgrade. A new bootstrap
-# invite is saved to an owner-only file in BACKUP_ROOT (~/vyajena-server-backups),
-# never printed.
+# invite is saved to an owner-only file in INVITE_DIR (default
+# ~/.vyajena-relay/invites), never printed.
+#
+# --reset and --rotate-tls first run the owner's own pre-change step, PRE_CHANGE
+# (default ~/.vyajena-relay/pre-change.sh, kept outside the repository), with
+# SERVER set. If it is missing, not executable or fails, nothing changes.
 #
 # Images (change media-blobs): BLOB_DIR in deploy/server/server.conf, empty by default,
 # names the path the owner's drive is mounted at. Set, deploy renders the
@@ -59,7 +63,7 @@
 # verified, deploy installs its public half in /var/lib/vyajena/keys, once; the
 # server's certificate then carries it and devices learn it. Until then deploy
 # says the backup must be verified first and installs no authority.
-# --rotate-tls takes a backup (and stops if it fails), runs `rotate-tls status`
+# --rotate-tls runs the pre-change step (and stops if it fails), runs `rotate-tls status`
 # on the server (and stops while an active device is not ready, unless every
 # such device belongs to a user named with --strand), has the server prepare
 # the next key, signs the statement on the Mac, commits it on the server,
@@ -79,9 +83,10 @@ BINARY="$REPO/target/server/vyajena-server"
 REFEREED_BINARY="$REPO/target/server/refereed"
 RATHOLE="$REPO/target/server/rathole"
 RENDER="$REPO/deploy/relay/render.sh"
-BACKUP_ROOT="${BACKUP_ROOT:-$HOME/vyajena-server-backups}"
+INVITE_DIR="${INVITE_DIR:-${RELAY_SECRETS:-$HOME/.vyajena-relay}/invites}"
+PRE_CHANGE="${PRE_CHANGE:-${RELAY_SECRETS:-$HOME/.vyajena-relay}/pre-change.sh}"
 PUSH_DIR="${PUSH_DIR:-$HOME/.vyajena-push}"
-readonly HERE REPO BINARY REFEREED_BINARY RATHOLE RENDER BACKUP_ROOT PUSH_DIR
+readonly HERE REPO BINARY REFEREED_BINARY RATHOLE RENDER INVITE_DIR PRE_CHANGE PUSH_DIR
 # The game referee daemon (game-referee design D1) is installed additively only
 # when REFEREE=yes in network.conf; unset, the real/review/instance path is
 # untouched. Normalised here so every check below is a plain "= yes".
@@ -201,7 +206,7 @@ remote_wait_tunnel() {
 }
 
 # Deletes the group (server-deployment: Scripted reset; relay design D9): only
-# ever called by remote_install with reset=yes, after deploy.sh made a backup.
+# ever called by remote_install with reset=yes, after the pre-change step passed.
 # The group's image blobs go too: with the database gone nothing would ever
 # delete them. Only files named as blobs are removed (32 hex digits, or a
 # leftover temporary one), and only in the blob store's own folder.
@@ -617,8 +622,8 @@ divert_invite() {
         kind=review-bootstrap-invite
         who="review server"
       fi
-      file="$BACKUP_ROOT/$kind-$(date -u +%Y%m%dT%H%M%SZ).txt"
-      (umask 077; mkdir -p "$BACKUP_ROOT"; : >>"$file")
+      file="$INVITE_DIR/$kind-$(date -u +%Y%m%dT%H%M%SZ).txt"
+      (umask 077; mkdir -p "$INVITE_DIR"; : >>"$file")
       printf '%s\n' "$line" >>"$file"
       echo "$who: bootstrap invite saved to $file (owner only; paste its payload on that server's admin device)"
     else
@@ -638,8 +643,8 @@ save_review_invite() {
     --config /etc/vyajena/review.toml | grep -E '^[A-Za-z0-9_-]{100,}$' | tail -n1)" ||
     die "could not read the review invite (is [review] reusable_admin_invite = true deployed?)"
   [ -n "$payload" ] || die "the review server printed no invite"
-  file="$BACKUP_ROOT/review-admin-invite-$(date -u +%Y%m%dT%H%M%SZ).txt"
-  (umask 077; mkdir -p "$BACKUP_ROOT"; printf '%s\n' "$payload" >"$file")
+  file="$INVITE_DIR/review-admin-invite-$(date -u +%Y%m%dT%H%M%SZ).txt"
+  (umask 077; mkdir -p "$INVITE_DIR"; printf '%s\n' "$payload" >"$file")
   say "review server: reusable admin invite saved to $file (owner only; paste it into the store forms)"
 }
 
@@ -681,10 +686,10 @@ confirm_reset() {
   [ -n "$id" ] || die "no server_id in $config"
   if [ "$config" = "$HERE/config.toml" ]; then
     echo "RESET: this deletes the group on $SERVER (users, devices, keys, queued messages)." >&2
-    echo "Every device has to re-join with a new invite. A backup is taken first." >&2
+    echo "Every device has to re-join with a new invite. The pre-change step runs first." >&2
   else
     echo "REVIEW RESET: this deletes the store reviewers' server on $SERVER (not the real group)." >&2
-    echo "No backup: it holds no real data. The review admin re-joins with a new invite." >&2
+    echo "It holds no real data. The review admin re-joins with a new invite." >&2
   fi
   printf 'Type the server id (%s) to go on: ' "$id" >&2
   IFS= read -r answer || true
@@ -703,8 +708,14 @@ authority_to_install() {
   fi
 }
 
-run_backup() {
-  env BACKUP_ROOT="$BACKUP_ROOT" SERVER="$SERVER" "$HERE/backup.sh"
+# pre_change: the owner's own step before a change that cannot be undone.
+# Missing, not executable or failing, it stops the deploy before anything on
+# the server changes.
+pre_change() {
+  [ -f "$PRE_CHANGE" ] && [ -x "$PRE_CHANGE" ] ||
+    die "no executable pre-change step at $PRE_CHANGE; nothing changed"
+  say "running the pre-change step"
+  env SERVER="$SERVER" "$PRE_CHANGE" || die "the pre-change step failed; nothing on the server was changed"
 }
 
 # rotate_on_server <args...>: `vyajena-server rotate-tls <args>` as the service
@@ -738,8 +749,7 @@ rotate_tls() {
   local strand="${1:-}" status prepared spki seq id statement _
   rotation_key_verified ||
     die "the rotation authority's backup is not verified (deploy/relay/secrets.sh rotation-key verify); nothing changed"
-  say "backing up first"
-  run_backup || die "the backup failed; nothing on the server was changed"
+  pre_change
   open_session
   say "checking that every active device can follow the new key"
   if ! status="$(rotate_on_server status ${strand:+--strand "$strand"})"; then
@@ -806,8 +816,8 @@ main() {
   esac
   [ "$rollback" = no ] || { [ "$reset" = no ] && [ "$reset_review" = no ]; } ||
     die "--rollback and the resets do not mix"
-  case "$(mkdir -p "$BACKUP_ROOT" && cd "$BACKUP_ROOT" && pwd)/" in
-    "$REPO"/*) die "BACKUP_ROOT $BACKUP_ROOT is inside the repository; set it elsewhere" ;;
+  case "$(mkdir -p "$INVITE_DIR" && cd "$INVITE_DIR" && pwd)/" in
+    "$REPO"/*) die "INVITE_DIR $INVITE_DIR is inside the repository; set it elsewhere" ;;
   esac
   [ -z "$strand" ] || [ "$rotate" = yes ] || die "--strand goes with --rotate-tls"
   if [ "$rotate" = yes ]; then
@@ -839,8 +849,7 @@ main() {
   fi
   if [ "$reset" = yes ]; then
     confirm_reset
-    say "backing up first"
-    env BACKUP_ROOT="$BACKUP_ROOT" SERVER="$SERVER" "$HERE/backup.sh" || die "the backup failed; nothing was deleted"
+    pre_change
   fi
 
   open_session

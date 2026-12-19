@@ -126,11 +126,12 @@ impl Engine {
     }
 
     /// channels: The channel directory. Queues the whole directory as a silent
-    /// `ChannelDirectory` in the channels group's hidden chat (an admin device,
-    /// after devices were added to the channels group or a channel changed);
-    /// nothing for another group.
+    /// `ChannelDirectory` in the channels group's hidden chat; nothing for
+    /// another group. Callers check this device is an admin of the group: the
+    /// group is out of `self.groups` while a received commit's effects run, so
+    /// it cannot be checked here.
     pub(super) fn resend_channel_directory(&self, group_id: &[u8]) -> Result<(), EngineError> {
-        if !self.admin_in(group_id) || !self.store().is_channels_group(group_id)? {
+        if !self.store().is_channels_group(group_id)? {
             return Ok(());
         }
         let Some(row) = self.store().dm_by_group(group_id)? else {
@@ -401,6 +402,16 @@ impl Engine {
                 reason: reason.to_owned(),
             },
         });
+        // la-pipopipette: One move in flight per game. A failed game event no
+        // longer holds the board, so the open board re-reads it.
+        if let Some(stored) = self.store().message(id)?
+            && let Decoded::GameEvent(ev) = crate::messaging::decode(&stored.content).body
+        {
+            self.emit(Event::GameChanged {
+                chat: crate::events::ChatId(stored.chat),
+                game_id: ev.game_id,
+            });
+        }
         Ok(())
     }
 

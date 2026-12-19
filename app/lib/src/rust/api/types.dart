@@ -976,8 +976,13 @@ class GameView {
   /// Whether this user is a player (false for a spectator).
   final bool youArePlayer;
 
-  /// Whether it is this user's turn now.
+  /// Whether it is this user's turn now: false while their own move is still
+  /// sending.
   final bool yourTurn;
+
+  /// Whether this user's own move in this game is still sending (the board is
+  /// read-only until it is accepted or fails).
+  final bool moveSending;
 
   /// Whether the game is still gathering its roster (defined, not active, not
   /// finished).
@@ -1033,6 +1038,7 @@ class GameView {
     this.playerOnTurn,
     required this.youArePlayer,
     required this.yourTurn,
+    required this.moveSending,
     required this.waiting,
     required this.youCanJoin,
     required this.youCanBegin,
@@ -1061,6 +1067,7 @@ class GameView {
       playerOnTurn.hashCode ^
       youArePlayer.hashCode ^
       yourTurn.hashCode ^
+      moveSending.hashCode ^
       waiting.hashCode ^
       youCanJoin.hashCode ^
       youCanBegin.hashCode ^
@@ -1091,6 +1098,7 @@ class GameView {
           playerOnTurn == other.playerOnTurn &&
           youArePlayer == other.youArePlayer &&
           yourTurn == other.yourTurn &&
+          moveSending == other.moveSending &&
           waiting == other.waiting &&
           youCanJoin == other.youCanJoin &&
           youCanBegin == other.youCanBegin &&

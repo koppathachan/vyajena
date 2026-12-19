@@ -50,7 +50,6 @@ blob store on a USB drive, running Debian 13. First readings
 - Unlocking from outside the home network.
 - Automatic unlock (network-bound or hardware-bound keys).
 - A pattern lock.
-- Encrypting the Mac's backups (they rely on the Mac's own disk encryption).
 
 ## Decisions
 
@@ -287,8 +286,8 @@ This is enforced, not assumed (spec: Throughput floor): setup measures each
 encrypted volume and stops below the floor; task 5.2 times a
 largest-size video upload before and after on the host.
 
-What does grow with data, with or without this change: the database file,
-backup time and filesystem housekeeping. This change adds nothing to them.
+What does grow with data, with or without this change: the database file
+and filesystem housekeeping. This change adds nothing to them.
 
 ### D9. No plaintext left behind
 
@@ -309,7 +308,7 @@ backup time and filesystem housekeeping. This change adds nothing to them.
 
 `DATA_ENCRYPTION=` (empty) is off, and is what the committed `server.conf`
 holds. `DATA_ENCRYPTION=on`, in an owner's own `server.conf` outside the
-repository, turns it on. Deploy, backup and check read it. Turning it off again on an encrypted host is not
+repository, turns it on. Deploy and check read it. Turning it off again on an encrypted host is not
 offered by this change (see Migration Plan, rollback).
 
 ### D11. The LCD is shared with the status display
@@ -324,10 +323,9 @@ host is locked.
 - [Chat is down after any reboot until the owner unlocks, at home] → accepted
   by the owner; task 2.4 confirms unattended upgrades never reboot the host by
   themselves, and the private hardening check already warns when a reboot is pending.
-- [Lost passphrase and recovery key] → data is gone; the Mac backup restores
-  users and keys. The recovery key and header backups exist for this.
-- [Migration touches the live database and reformats the USB drive] → backup
-  first, confirmation by typing the server id, verify before deleting, and a
+- [Lost passphrase and recovery key] → data is gone. The recovery key and header backups exist for this.
+- [Migration touches the live database and reformats the USB drive] → the
+  pre-change step first, confirmation by typing the server id, verify before deleting, and a
   rehearsal on a scratch volume (task 1.1).
 - [Old plaintext may survive on flash] → D9: rotate what can be rotated. On a
   host migrated from plain storage, the TLS key from before the migration may
@@ -354,7 +352,7 @@ host is locked.
 All steps through `deploy/server/deploy.sh`, on the owner's sign-off:
 
 1. Spikes on scratch volumes; record results here.
-2. `backup.sh`; stop on failure. Owner confirms by typing the server id.
+2. The pre-change step; stop if it is missing or fails. Owner confirms by typing the server id.
 3. Install packages; turn off file swap; install units, scripts, udev rule.
 4. Create the vault; owner types the passphrase; show the recovery key; back
    up the header. Measure throughput (D8); stop if under the floor.
@@ -366,7 +364,7 @@ All steps through `deploy/server/deploy.sh`, on the owner's sign-off:
 8. Reboot with the owner present: unlock once on the LCD and once over SSH.
 
 Rollback before step 7: stop, unmount, start the services on the untouched
-plain copies. After step 7: restore from the Mac backup onto a plain host with
+plain copies. After step 7: the owner's own recovery, onto a plain host with
 `DATA_ENCRYPTION=` empty.
 
 ## Open Questions

@@ -168,13 +168,13 @@ fn render_file(name: &str) -> String {
 
 /// Runs `deploy.sh --no-build` with `PUSH_DIR=dir`; it must stop before SSH.
 fn deploy_with(dir: &Path) -> (bool, String) {
-    let backups = tempfile::tempdir().check("backups");
+    let invites = tempfile::tempdir().check("invites");
     let secrets = network_secrets();
     let out = Command::new("bash")
         .arg(repo().join("deploy/server/deploy.sh"))
         .arg("--no-build")
         .env("PUSH_DIR", dir)
-        .env("BACKUP_ROOT", backups.path())
+        .env("INVITE_DIR", invites.path())
         .env("RELAY_SECRETS", secrets.path())
         .env("SERVER", "nobody@192.0.2.1")
         .env("PATH", "/usr/bin:/bin")

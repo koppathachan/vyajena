@@ -51,14 +51,14 @@ review admin invite) and refuses, changing nothing, when the config does not set
 host access, like `admin-reset`; there SHALL be no RPC that returns the invite. The
 project SHALL provide `deploy/server/deploy.sh --review-invite`, which runs it on the
 review server over SSH and saves the payload to an owner-only (0600) file
-`~/vyajena-server-backups/review-admin-invite-<UTC>.txt`, never printing it. The real
+`INVITE_DIR/review-admin-invite-<UTC>.txt` (default `~/.vyajena-relay/invites`), never printing it. The real
 server's config SHALL never set `[review]`; the hardening check SHALL fail, naming
 `real review flag`, if it does. The operator and the hardening check enforce this.
 
 #### Scenario: Owner hands off the invite
 - **WHEN** the owner runs `deploy/server/deploy.sh --review-invite`
 - **THEN** the review server's reusable invite is saved to a 0600 file under
-  `~/vyajena-server-backups/` and the terminal shows only the file's path
+  `INVITE_DIR` and the terminal shows only the file's path
 
 #### Scenario: Not a review server
 - **WHEN** `server review-invite` runs with the real server's config

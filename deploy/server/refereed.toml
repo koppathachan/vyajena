@@ -18,7 +18,7 @@ store_path = "/var/lib/refereed/referee.sqlite"
 
 # FIRST RUN ONLY: the game instance's referee invite, in base64url text. It is a
 # one-time secret, so it is NOT committed here — the owner pastes the line saved
-# by `provision.sh game game referee` (BACKUP_ROOT/instance-bootstrap-invite-game-*.txt)
+# by `provision.sh game game referee` (INVITE_DIR/instance-bootstrap-invite-game-*.txt)
 # and removes it once the identity is on disk. A later start reuses the identity.
 # invite = "..."
 

@@ -8908,6 +8908,7 @@ impl SseDecode for crate::api::types::GameView {
         let mut var_playerOnTurn = <Option<crate::api::types::UserRef>>::sse_decode(deserializer);
         let mut var_youArePlayer = <bool>::sse_decode(deserializer);
         let mut var_yourTurn = <bool>::sse_decode(deserializer);
+        let mut var_moveSending = <bool>::sse_decode(deserializer);
         let mut var_waiting = <bool>::sse_decode(deserializer);
         let mut var_youCanJoin = <bool>::sse_decode(deserializer);
         let mut var_youCanBegin = <bool>::sse_decode(deserializer);
@@ -8935,6 +8936,7 @@ impl SseDecode for crate::api::types::GameView {
             player_on_turn: var_playerOnTurn,
             you_are_player: var_youArePlayer,
             your_turn: var_yourTurn,
+            move_sending: var_moveSending,
             waiting: var_waiting,
             you_can_join: var_youCanJoin,
             you_can_begin: var_youCanBegin,
@@ -11045,6 +11047,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::GameView {
             self.player_on_turn.into_into_dart().into_dart(),
             self.you_are_player.into_into_dart().into_dart(),
             self.your_turn.into_into_dart().into_dart(),
+            self.move_sending.into_into_dart().into_dart(),
             self.waiting.into_into_dart().into_dart(),
             self.you_can_join.into_into_dart().into_dart(),
             self.you_can_begin.into_into_dart().into_dart(),
@@ -12438,6 +12441,7 @@ impl SseEncode for crate::api::types::GameView {
         <Option<crate::api::types::UserRef>>::sse_encode(self.player_on_turn, serializer);
         <bool>::sse_encode(self.you_are_player, serializer);
         <bool>::sse_encode(self.your_turn, serializer);
+        <bool>::sse_encode(self.move_sending, serializer);
         <bool>::sse_encode(self.waiting, serializer);
         <bool>::sse_encode(self.you_can_join, serializer);
         <bool>::sse_encode(self.you_can_begin, serializer);

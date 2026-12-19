@@ -1,5 +1,5 @@
-//! server-deployment: Backup to the Mac. The binary's `backup` subcommand, run
-//! while the server is serving (deploy/server/backup.sh runs it on the server).
+//! server-deployment: Database snapshot. The binary's `snapshot` subcommand, run
+//! while the server is serving.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -11,15 +11,15 @@ use crate::support::messaging::envelope;
 use crate::support::pb::envelope::Kind;
 use rusqlite::{Connection, OpenFlags};
 
-fn backup(config: &Path, to: &Path) -> Output {
+fn take_snapshot(config: &Path, to: &Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_server"))
-        .arg("backup")
+        .arg("snapshot")
         .arg("--config")
         .arg(config)
         .arg("--to")
         .arg(to)
         .output()
-        .check("run server backup")
+        .check("run server snapshot")
 }
 
 fn count(db: &Connection, table: &str) -> i64 {
@@ -29,7 +29,7 @@ fn count(db: &Connection, table: &str) -> i64 {
     .check(table)
 }
 
-// spec: server-deployment/backup-to-the-mac
+// spec: server-deployment/database-snapshot
 #[tokio::test]
 async fn snapshot_while_alice_chats_is_a_valid_private_database() {
     let home = Home::new();
@@ -41,7 +41,7 @@ async fn snapshot_while_alice_chats_is_a_valid_private_database() {
         .await;
 
     let snapshot = home.path().join("snapshot.sqlite");
-    let out = backup(&home.config(), &snapshot);
+    let out = take_snapshot(&home.config(), &snapshot);
     assert!(out.status.success(), "{out:?}");
 
     // Owner-only, self-contained, and it opens as a valid database with the
@@ -76,24 +76,24 @@ async fn snapshot_while_alice_chats_is_a_valid_private_database() {
     assert_eq!(next, first + 1);
 }
 
-// spec: server-deployment/backup-to-the-mac
+// spec: server-deployment/database-snapshot
 #[test]
-fn backup_never_overwrites_a_file() {
+fn snapshot_never_overwrites_a_file() {
     let home = Home::new();
     drop(home.start());
     let target = home.path().join("taken.sqlite");
     std::fs::write(&target, b"keep me").check("write");
-    let out = backup(&home.config(), &target);
+    let out = take_snapshot(&home.config(), &target);
     assert!(!out.status.success());
     assert_eq!(std::fs::read(&target).check("read"), b"keep me");
 }
 
-// spec: server-deployment/backup-to-the-mac
+// spec: server-deployment/database-snapshot
 #[test]
-fn backup_without_a_database_fails_and_creates_nothing() {
+fn snapshot_without_a_database_fails_and_creates_nothing() {
     let home = Home::new();
     let target = home.path().join("snapshot.sqlite");
-    let out = backup(&home.config(), &target);
+    let out = take_snapshot(&home.config(), &target);
     assert!(!out.status.success());
     assert!(!target.exists());
     assert!(!home.path().join("server.sqlite").exists());

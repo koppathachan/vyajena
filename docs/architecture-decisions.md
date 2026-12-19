@@ -167,7 +167,7 @@ Deleting a picture must not leave it re-showable. What a delete can and cannot r
 | Already-decrypted plaintext | **Unreclaimable by any protocol** — MLS forward secrecy protects *future* epoch keys, not plaintext a device already holds; "rewriting history to truly delete" is not achievable |
 
 - **Every chat, DMs included:** the cached plaintext is erased outright on every honest device, the deleter's included — a delete is final and there is no reveal anywhere (owner decision D1, 2026-12-13). The DM Reveal that `delete-messages` shipped is removed; DMs now behave exactly like groups.
-- **Backup:** a purged blob is not resurrected by restoring a pre-delete backup, because image blobs are never copied into a backup (`server-deployment: Backup to the Mac`). A restore brings back no blob files; a restored metadata row has no bytes behind it, so `DownloadBlob` still answers `NOT_FOUND` (owner decision D2 — exclude, not reconcile).
+- **Restore:** a purged blob is not resurrected by restoring a pre-delete database snapshot, because image blobs are never in a snapshot (`server-deployment: Database snapshot`). A restore brings back no blob files; a restored metadata row has no bytes behind it, so `DownloadBlob` still answers `NOT_FOUND` (owner decision D2 — exclude, not reconcile).
 - **What we promise and test:** the server copy is gone and every honest client wipes its local copy and shows a tombstone. We do not promise to reclaim bytes a device already decrypted — no end-to-end system can.
 
 ### Membership, deliverability and validity (change `membership-liveness-split`, owner 2026-12-12)
@@ -345,11 +345,11 @@ Messages are not encrypted at rest; keys live in the OS key store and every mach
   is on a mount of its own, so a missing drive can never turn internal storage into
   the blob store. The server boots and serves text without the drive. Blobs are
   ciphertext with no key on the server, so there is no encryption layer of its own,
-  and they are not backed up: they are short-lived and can be sent again.
+  and they are not copied anywhere: they are short-lived and can be sent again.
 - Unattended security updates, never an automatic reboot (the hardening check
   reports a pending one); nothing but SSH and the server listens (mDNS off).
-- Built on the Mac in an arm64 container; no toolchain on the server. Deploy,
-  check and backup are one command each (`deploy/server/`).
+- Built on the Mac in an arm64 container; no toolchain on the server. Deploy and
+  check are one command each (`deploy/server/`).
 
 **Relay**
 

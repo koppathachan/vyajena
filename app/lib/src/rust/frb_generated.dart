@@ -6926,8 +6926,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   GameView dco_decode_game_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 24)
-      throw Exception('unexpected arr length: expect 24 but see ${arr.length}');
+    if (arr.length != 25)
+      throw Exception('unexpected arr length: expect 25 but see ${arr.length}');
     return GameView(
       gameId: dco_decode_list_prim_u_8_strict(arr[0]),
       boxRows: dco_decode_u_32(arr[1]),
@@ -6940,19 +6940,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       playerOnTurn: dco_decode_opt_box_autoadd_user_ref(arr[8]),
       youArePlayer: dco_decode_bool(arr[9]),
       yourTurn: dco_decode_bool(arr[10]),
-      waiting: dco_decode_bool(arr[11]),
-      youCanJoin: dco_decode_bool(arr[12]),
-      youCanBegin: dco_decode_bool(arr[13]),
-      starter: dco_decode_opt_box_autoadd_user_ref(arr[14]),
-      joined: dco_decode_u_32(arr[15]),
-      openSeats: dco_decode_u_32(arr[16]),
-      moveTimeoutMs: dco_decode_opt_box_autoadd_u_32(arr[17]),
-      turnDeadlineMs: dco_decode_opt_box_autoadd_i_64(arr[18]),
-      active: dco_decode_bool(arr[19]),
-      finished: dco_decode_bool(arr[20]),
-      outcome: dco_decode_opt_box_autoadd_game_outcome_view(arr[21]),
-      legalMoves: dco_decode_list_game_edge_view(arr[22]),
-      lastMove: dco_decode_opt_box_autoadd_game_last_move_view(arr[23]),
+      moveSending: dco_decode_bool(arr[11]),
+      waiting: dco_decode_bool(arr[12]),
+      youCanJoin: dco_decode_bool(arr[13]),
+      youCanBegin: dco_decode_bool(arr[14]),
+      starter: dco_decode_opt_box_autoadd_user_ref(arr[15]),
+      joined: dco_decode_u_32(arr[16]),
+      openSeats: dco_decode_u_32(arr[17]),
+      moveTimeoutMs: dco_decode_opt_box_autoadd_u_32(arr[18]),
+      turnDeadlineMs: dco_decode_opt_box_autoadd_i_64(arr[19]),
+      active: dco_decode_bool(arr[20]),
+      finished: dco_decode_bool(arr[21]),
+      outcome: dco_decode_opt_box_autoadd_game_outcome_view(arr[22]),
+      legalMoves: dco_decode_list_game_edge_view(arr[23]),
+      lastMove: dco_decode_opt_box_autoadd_game_last_move_view(arr[24]),
     );
   }
 
@@ -8281,6 +8282,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_playerOnTurn = sse_decode_opt_box_autoadd_user_ref(deserializer);
     var var_youArePlayer = sse_decode_bool(deserializer);
     var var_yourTurn = sse_decode_bool(deserializer);
+    var var_moveSending = sse_decode_bool(deserializer);
     var var_waiting = sse_decode_bool(deserializer);
     var var_youCanJoin = sse_decode_bool(deserializer);
     var var_youCanBegin = sse_decode_bool(deserializer);
@@ -8310,6 +8312,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       playerOnTurn: var_playerOnTurn,
       youArePlayer: var_youArePlayer,
       yourTurn: var_yourTurn,
+      moveSending: var_moveSending,
       waiting: var_waiting,
       youCanJoin: var_youCanJoin,
       youCanBegin: var_youCanBegin,
@@ -9867,6 +9870,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_user_ref(self.playerOnTurn, serializer);
     sse_encode_bool(self.youArePlayer, serializer);
     sse_encode_bool(self.yourTurn, serializer);
+    sse_encode_bool(self.moveSending, serializer);
     sse_encode_bool(self.waiting, serializer);
     sse_encode_bool(self.youCanJoin, serializer);
     sse_encode_bool(self.youCanBegin, serializer);
