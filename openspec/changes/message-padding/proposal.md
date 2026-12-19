@@ -54,8 +54,10 @@ text; this change adds rules on top of them in `message-padding`.
 
 - Leak L1 (exact application ciphertext size) and L4 (exact blob size) from the
   2026-12-19 metadata review: padded, client only.
-- Remaining owner choices (bucket shapes, the blob gate) are listed at the end of
-  `design.md`; the design states a recommendation for each.
+- Owner accepted every recommendation on 2026-12-19 ("Accept all recs"):
+  power-of-two application buckets from 256 B (D2), quarter-step blob buckets
+  from 64 KiB (D6), blob padding gated on every leaf listing `0xF0A7` (D7), and
+  re-listing capabilities right after the upgrade (D8). No open decisions remain.
 
 ## Impact
 

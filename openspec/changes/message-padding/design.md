@@ -313,8 +313,8 @@ never decodes `Content`, so no deploy is needed.
 - [`set_configuration` writes the join config on every send] → one small row
   write inside a transaction the send already opens.
 - [One old device in the lobby keeps blob padding off for the whole lobby] →
-  intended; the owner can raise `min_app_version` to push stragglers
-  (Owner decisions).
+  intended (owner, 2026-12-19); the owner can raise `min_app_version` to push
+  stragglers.
 - [Trailing zeros reach an old app that joins after the gate opened] → rare
   window; WebP and Ogg tolerate it; documented.
 - [12 % more blob bytes on mobile data and in the quota] → stated above.
@@ -326,13 +326,15 @@ release. No server deploy. Rollback: an older app still reads everything a newer
 one sent (padded MLS is standard; padded blobs only flow once every leaf lists
 `0xF0A7`, and a downgraded device's next leaf rotation drops the marker).
 
-## Owner decisions
+## Owner decisions (accepted 2026-12-19: "Accept all recs")
 
-1. **Application buckets:** power of two from 256 B (recommended, D2) or the
-   original fixed 256-byte blocks.
-2. **Blob buckets:** quarter steps, minimum 64 KiB (recommended, D6), plain
-   powers of two, or Padmé.
-3. **Blob gate:** wait for every member's leaf to list `0xF0A7` (recommended,
-   D7), or pad unconditionally and accept trailing zeros on old apps.
-4. **Upgrade-time leaf rotation** (D8): one extra commit per group per device on
-   upgrade (recommended), or wait for the weekly rotation.
+1. **Application buckets:** powers of two from 256 B (D2), not fixed 256-byte
+   blocks.
+2. **Blob buckets:** quarter steps between powers of two, minimum 64 KiB (D6).
+3. **Blob gate:** pad a blob only when every leaf of the group lists `0xF0A7`
+   (D7). The owner judges old-app trailing zeros a non-risk with fewer than 20
+   phones; the gate stays anyway as the safe default.
+4. **Upgrade-time leaf rotation:** re-list capabilities right after the upgrade,
+   one extra commit per group per device (D8).
+
+No open decisions remain.

@@ -1,8 +1,8 @@
 # Tasks: message-padding
 
 Owner approved padding (leaks L1 and L4) as the first privacy change on
-2026-12-19. Client only; no server deploy. Answer the owner decisions at the
-end of `design.md` before task 3.
+2026-12-19, and accepted every design recommendation the same day (design.md:
+Owner decisions). Client only; no server deploy.
 
 ## 1. Proto
 
