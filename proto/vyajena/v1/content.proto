@@ -105,13 +105,19 @@ message Image {
   // downloaded; at most `protocol::blob_store::MAX_THUMBHASH_BYTES` bytes.
   bytes thumbhash = 5;
   // The blob ciphertext's size in bytes, at most
-  // `protocol::blob_store::MAX_BLOB_BYTES`.
+  // `protocol::blob_store::MAX_BLOB_BYTES`: the padded total when the blob is
+  // padded (message-padding).
   uint64 blob_size = 6;
   // Optional caption: UTF-8, limited like `Text.text`.
   optional string caption = 7;
   // The mentions in `caption`, under the same rules as `Text.mentions`
   // (message-content: Image caption and mentions).
   repeated Mention caption_mentions = 8;
+  // The real media length inside a padded blob (message-padding: Blobs are
+  // padded to size buckets): the receiver keeps the first `media_size` bytes of
+  // the plaintext and requires the rest to be zero. 0 for an unpadded blob,
+  // whose whole plaintext is the media.
+  uint64 media_size = 9;
 }
 
 // message-content: Audio messages. One voice message: an Opus mono clip in an OGG
@@ -135,7 +141,8 @@ message Audio {
   // (`protocol::blob_store::BLOB_KEY_LEN`).
   bytes blob_key = 2;
   // The blob ciphertext's size in bytes, at most
-  // `protocol::blob_store::MAX_BLOB_BYTES`.
+  // `protocol::blob_store::MAX_BLOB_BYTES`: the padded total when the blob is
+  // padded (message-padding).
   uint64 blob_size = 3;
   // The clip's length in milliseconds, at least 1 and at most
   // `protocol::audio::MAX_AUDIO_DURATION_MS`.
@@ -147,6 +154,11 @@ message Audio {
   // Set when this voice message answers another one (message-content: Voice
   // replies). Same shape as `Text.reply_to`.
   ReplyTo reply_to = 6;
+  // The real media length inside a padded blob (message-padding: Blobs are
+  // padded to size buckets): the receiver keeps the first `media_size` bytes of
+  // the plaintext and requires the rest to be zero. 0 for an unpadded blob,
+  // whose whole plaintext is the media.
+  uint64 media_size = 7;
 }
 
 // message-content: Video messages (change `video-messages`). One short video
@@ -170,7 +182,8 @@ message Video {
   bytes blob_key = 2;
   // The blob ciphertext's size in bytes, at most the server's advertised
   // `Limits.max_video_blob_bytes`, itself bounded by
-  // `protocol::video::MAX_VIDEO_BYTES`.
+  // `protocol::video::MAX_VIDEO_BYTES`; the padded total when the blob is
+  // padded (message-padding).
   uint64 blob_size = 3;
   // The clip's length in milliseconds, at least 1 and at most
   // `protocol::video::MAX_VIDEO_DURATION_MS` (30 000). The server never sees it;
@@ -191,6 +204,11 @@ message Video {
   // The mentions in `caption`, under the same rules as `Text.mentions`
   // (message-content: Video caption and mentions).
   repeated Mention caption_mentions = 9;
+  // The real media length inside a padded blob (message-padding: Blobs are
+  // padded to size buckets): the receiver keeps the first `media_size` bytes of
+  // the plaintext and requires the rest to be zero. 0 for an unpadded blob,
+  // whose whole plaintext is the media.
+  uint64 media_size = 10;
 }
 
 // la-pipopipette: A game action travels as one encrypted content body (change

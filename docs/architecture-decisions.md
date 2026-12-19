@@ -129,6 +129,7 @@ flowchart TB
   end
 ```
 
+- **Sizes are buckets (change `message-padding`, owner 2026-12-19):** the core pads every application message inside MLS (RFC 9420 padding) so its encrypted content is 256 B doubling up to 32 KiB, or 65,024 B; a short text and a small game move look alike. Picture, voice and video blobs are padded with zeros inside their AEAD to quarter steps between powers of two (at least 64 KiB, never above the cap), with the real length in the encrypted `media_size`. Blob padding waits until every leaf of the group lists the capability marker `0xF0A7`, so an old app never sees trailing zeros; each upgraded core re-lists its capabilities with one own-leaf update per group. Client only: the server's limits and checks are unchanged. Commits and proposals stay unpadded `PublicMessage`.
 - **Epoch rule (strict):** the server rejects any message tagged with an old epoch; the client re-encrypts and resends.
 - **Key pruning:** OpenMLS default `max_past_epochs = 0` is kept; the strict rule makes it safe.
 - **Sent messages:** the sender cannot decrypt its own ciphertext, so the client stores its own plaintext locally on send.

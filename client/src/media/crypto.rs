@@ -68,6 +68,47 @@ pub fn encrypt(key: &BlobKey, id: &BlobId, plaintext: &[u8]) -> Result<Vec<u8>, 
     Ok(blob)
 }
 
+/// The blob for `media` padded with zero bytes inside the encryption so the
+/// blob is `blob_size` bytes (message-padding: Blobs are padded to size
+/// buckets). A `blob_size` that does not exceed the unpadded blob pads nothing.
+/// Same key, id and media give the same bytes, so a retried upload is
+/// identical.
+pub fn encrypt_to(
+    key: &BlobKey,
+    id: &BlobId,
+    media: &[u8],
+    blob_size: u64,
+) -> Result<Vec<u8>, CryptoError> {
+    let overhead = (BLOB_NONCE_LEN + BLOB_TAG_LEN) as u64;
+    let target =
+        usize::try_from(blob_size.saturating_sub(overhead)).map_err(|_| CryptoError::Invalid)?;
+    if target <= media.len() {
+        return encrypt(key, id, media);
+    }
+    let mut padded = Vec::with_capacity(target);
+    padded.extend_from_slice(media);
+    padded.resize(target, 0);
+    encrypt(key, id, &padded)
+}
+
+/// The media inside `blob` (message-padding: Padded blobs are stripped and
+/// checked): the whole plaintext when `media_size` is 0, else its first
+/// `media_size` bytes, every byte after them zero. A blob that does not
+/// authenticate, or whose padding is not zero, does not decrypt.
+pub fn decrypt_media(
+    key: &BlobKey,
+    id: &BlobId,
+    blob: &[u8],
+    media_size: u64,
+) -> Result<Vec<u8>, CryptoError> {
+    let mut plaintext = decrypt(key, id, blob)?;
+    let len = protocol::message_padding::strip(&plaintext, media_size)
+        .map_err(|_| CryptoError::Invalid)?
+        .len();
+    plaintext.truncate(len);
+    Ok(plaintext)
+}
+
 /// The plaintext of `blob`, if it authenticates under `key` and `id`.
 pub fn decrypt(key: &BlobKey, id: &BlobId, blob: &[u8]) -> Result<Vec<u8>, CryptoError> {
     if blob.len() < BLOB_NONCE_LEN + BLOB_TAG_LEN {

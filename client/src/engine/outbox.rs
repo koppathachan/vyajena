@@ -29,6 +29,7 @@ use crate::pb;
 use crate::pb::client_frame::Frame as Out;
 use crate::pb::envelope::Kind;
 use crate::store::{OutgoingMessage, StoredMessage};
+use openmls_traits::OpenMlsProvider as _;
 
 impl Engine {
     /// Whether `message` is from a user this device has blocked (moderation: A
@@ -365,7 +366,16 @@ impl Engine {
             return Ok(None);
         };
         let cap = protocol::wire_transport::MAX_APPLICATION_CIPHERTEXT_BYTES;
+        // message-padding: Application messages are padded to buckets. A
+        // content no bucket holds is sent unpadded and fails the cap below.
+        let padding = protocol::message_padding::application_bucket(content.len()).unwrap_or(0);
         let encrypted = store.transaction(|| -> Result<Vec<u8>, EngineError> {
+            group
+                .set_configuration(
+                    store.mls().storage(),
+                    &mls_group::join_config_padded(padding),
+                )
+                .map_err(|e| MlsError::new("setting the padding", e))?;
             let out = group
                 .create_message(store.mls(), &signer, &content)
                 .map_err(|e| MlsError::new("encrypting a message", e))?;

@@ -18,6 +18,7 @@ fn audio() -> AudioContent {
         blob_id: [1; 16],
         blob_key: [2; 32],
         blob_size: 61_000,
+        media_size: 0,
         duration_ms: 20_000,
         waveform: (0..64).map(|i| (i * 4) as u8).collect(),
         reply: None,
