@@ -146,6 +146,7 @@ class Composer extends StatefulWidget {
     this.pickVideos,
     this.sendVideo,
     this.onStartGame,
+    this.gameDisabledReason,
     this.onRecordingStarted,
     this.playSend,
   });
@@ -216,6 +217,10 @@ class Composer extends StatefulWidget {
   /// chat screen owns the dialog and the core call, so the composer stays free
   /// of game UI. No "Game" entry in the attachment sheet when unset.
   final VoidCallback? onStartGame;
+
+  /// no-games: why "Game" is offered but disabled (a DM peer with games off);
+  /// the entry shows this instead of starting a game.
+  final String? gameDisabledReason;
 
   /// A recording began: the chat stops any clip that is playing.
   final VoidCallback? onRecordingStarted;
@@ -667,7 +672,10 @@ class _ComposerState extends State<Composer> {
                 key: const Key('attach-game'),
                 leading: const Icon(Icons.grid_4x4_outlined),
                 title: const Text('Game'),
-                subtitle: const Text('Start a game of La Pipopipette'),
+                enabled: widget.gameDisabledReason == null,
+                subtitle: Text(
+                  widget.gameDisabledReason ?? 'Start a game of La Pipopipette',
+                ),
                 onTap: () => Navigator.of(sheet).pop('game'),
               ),
           ],

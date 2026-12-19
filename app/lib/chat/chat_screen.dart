@@ -121,6 +121,11 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _muted = false;
   StreamSubscription<CoreEvent>? _muteSub;
 
+  /// no-games: whether this user has games off (every game view is hidden),
+  /// and whether a DM's peer has (no game is started with them).
+  bool _gamesOff = false;
+  bool _peerGamesOff = false;
+
   /// The read mark as it stood when this screen opened: the "New messages"
   /// divider pins to it, so it stays put while the stored mark advances
   /// (app-ui: Unread divider). Null until [_snapshotLoaded].
@@ -146,8 +151,10 @@ class _ChatScreenState extends State<ChatScreen> {
     _model.ensureLoaded();
     _loadSnapshot();
     _loadMuted();
+    _loadGamesOff();
     _muteSub = widget.core.events.listen((event) {
       if (event is CoreEvent_MutePrefsChanged) _loadMuted();
+      if (event is CoreEvent_ProfileChanged) _loadGamesOff();
     });
     _scroll.addListener(_onScroll);
   }
@@ -169,6 +176,24 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     } on Object {
       // The label falls back to "Mute"; not critical.
+    }
+  }
+
+  /// no-games: Games are hidden from an opted-out user, and Others' devices do
+  /// not invite an opted-out member.
+  Future<void> _loadGamesOff() async {
+    try {
+      final off = await widget.core.gamesOff();
+      final peer = _model.peer;
+      final peerOff = peer != null && await widget.core.userGamesOff(peer);
+      if (mounted && (off != _gamesOff || peerOff != _peerGamesOff)) {
+        setState(() {
+          _gamesOff = off;
+          _peerGamesOff = peerOff;
+        });
+      }
+    } on Object {
+      // Not readable yet: games stay shown.
     }
   }
 
@@ -461,7 +486,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _startGame() async {
     final me = widget.core.user.value;
     final peer = _model.peer;
-    final candidates = peer != null
+    final everyone = peer != null
         ? [peer]
         : [
             for (final user in _model.memberUsers)
@@ -470,6 +495,17 @@ class _ChatScreenState extends State<ChatScreen> {
                   user.serverId != me.serverId)
                 user,
           ];
+    // no-games: the picker leaves out members with games off.
+    final candidates = <UserRef>[];
+    for (final user in everyone) {
+      bool off;
+      try {
+        off = await widget.core.userGamesOff(user);
+      } on Object {
+        off = false;
+      }
+      if (!off) candidates.add(user);
+    }
     final boardMax = await widget.core.gameBoardMax();
     if (!mounted) return;
     final choice = await showNewGameDialog(
@@ -829,7 +865,13 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _model,
     builder: (context, _) {
-      final items = _model.items;
+      final items = _gamesOff
+          ? [
+              for (final item in _model.items)
+                if (item is! MessageItem || item.message.body is! ChatBody_Game)
+                  item,
+            ]
+          : _model.items;
       final me = widget.core.user.value;
       final peer = _model.peer;
       final peerName = peer == null ? '' : _model.names.short(peer);
@@ -911,7 +953,8 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         body: Column(
           children: [
-            GamePinnedBar(core: widget.core, chatId: _model.chatId),
+            if (!_gamesOff)
+              GamePinnedBar(core: widget.core, chatId: _model.chatId),
             Expanded(
               child: Stack(
                 children: [
@@ -1145,7 +1188,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 pickVideos: isDesktop ? null : _pickVideos,
                 sendVideo: _sendStagedVideo,
                 // channels: no games in a channel.
-                onStartGame: _model.isChannel ? null : _startGame,
+                onStartGame: _model.isChannel || _gamesOff ? null : _startGame,
+                gameDisabledReason: _peerGamesOff
+                    ? '$peerName has games off'
+                    : null,
                 onRecordingStarted: () => _playback?.stop(),
                 choices: _choices,
                 reply: _reply,

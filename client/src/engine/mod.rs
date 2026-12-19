@@ -32,6 +32,7 @@
 //! it commits (client-runtime: Local message store). Commits and Welcomes are
 //! checked with [`crate::mls::verify`] first.
 
+mod games_off;
 mod guard;
 mod history;
 mod jobs;
@@ -270,6 +271,9 @@ pub(crate) struct Engine {
     /// user's other devices learned this connection, and the reads waiting to
     /// be pushed (in memory only).
     read_state: read_state::ReadState,
+    /// no-games: the `(game group id, user)` Removes this admin device has
+    /// queued for members who turned games off, so each is queued once.
+    games_off_removing: std::collections::BTreeSet<(Vec<u8>, String)>,
 }
 
 fn random_msg_id() -> Result<[u8; 16], MlsError> {
@@ -382,6 +386,7 @@ impl Engine {
             jobs: VecDeque::new(),
             history_requests: BTreeMap::new(),
             read_state: read_state::ReadState::default(),
+            games_off_removing: std::collections::BTreeSet::new(),
         };
         if let Some(row) = engine.shared.store.outgoing_commit()? {
             let group_id = pb::Envelope::decode(row.envelope.as_slice())
@@ -1131,6 +1136,7 @@ impl Engine {
     async fn timed_checks(&mut self) -> Result<(), EngineError> {
         let wall = self.now();
         let upkeep = if self.step.upkeep_due(wall) {
+            self.games_off_pass()?;
             Some(self.upkeep()?)
         } else {
             None
@@ -1941,7 +1947,18 @@ impl Engine {
                 ),
             );
         }
+        let games_off_facts = match &received {
+            crate::messaging::Received::Profile { .. }
+            | crate::messaging::Received::GameUpdated { .. } => true,
+            crate::messaging::Received::Message(message) => {
+                matches!(message.body, crate::events::MessageBody::Game { .. })
+            }
+            _ => false,
+        };
         self.emit_received(received);
+        if games_off_facts {
+            self.games_off_pass()?;
+        }
         self.ack(&envelope.group_id, seq).await
     }
 

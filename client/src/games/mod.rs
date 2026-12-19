@@ -8,6 +8,7 @@
 
 pub mod content;
 pub mod engine;
+pub mod opt_out;
 pub mod view;
 
 pub use content::{DecodedGameEvent, GameAction};

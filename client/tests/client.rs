@@ -94,6 +94,8 @@ mod moderation;
 mod mute_notifications;
 #[path = "client/named_groups.rs"]
 mod named_groups;
+#[path = "client/no_games.rs"]
+mod no_games;
 #[path = "client/operator_agnostic.rs"]
 mod operator_agnostic;
 #[path = "client/own_devices_sync.rs"]

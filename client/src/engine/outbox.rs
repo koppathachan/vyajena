@@ -185,7 +185,10 @@ impl Engine {
         let now = self.now();
         let mut contents = Vec::new();
         if let Some(profile) = self.store().profile(&self.user().to_string())?
-            && (profile.display_name.is_some() || profile.about.is_some() || profile.pet.is_some())
+            && (profile.display_name.is_some()
+                || profile.about.is_some()
+                || profile.pet.is_some()
+                || profile.games_off.is_some())
         {
             match crate::messaging::encode_profile(&profile, now) {
                 Ok(content) => contents.push(content),
@@ -229,6 +232,11 @@ impl Engine {
                 held.insert(message.chat);
                 continue;
             };
+            // no-games: An opted-out device stays silent in a game group.
+            if message.sent_epoch.is_none() && self.games_off_blocks(&message)? {
+                self.fail(message.id, "games are off")?;
+                continue;
+            }
             // A queued image: its blob goes up first, in a task of its own, and
             // nothing of its chat goes out until the server has it.
             if self.store().is_blob_pending(message.id)? {
@@ -503,6 +511,9 @@ impl Engine {
                 let stored = self.store().profile(&user.to_string())?.unwrap_or_default();
                 self.store().set_profile(&user.to_string(), &profile, now)?;
                 let changed = self.store().profile(&user.to_string())?.unwrap_or_default();
+                if changed.games_off != stored.games_off {
+                    self.games_off_pass()?;
+                }
                 if changed != stored {
                     self.emit(Event::ProfileChanged {
                         user,

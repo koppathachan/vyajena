@@ -1254,6 +1254,18 @@ impl Engine {
             return Err(ClientError::NoSuchChat);
         }
         self.require_admin_in(group_id)?;
+        // no-games: Admin devices do not add opted-out members to game groups.
+        if self
+            .side_group(group_id)
+            .is_some_and(|g| mls_group::is_game(g.extensions()))
+            && self
+                .store()
+                .profile(&user.to_string())?
+                .and_then(|p| p.games_off)
+                .unwrap_or(false)
+        {
+            return Err(ClientError::UserGamesOff(user.clone()));
+        }
         let Some(response) = self.fetch_in(user, &[], group_id).await? else {
             return Err(ClientError::UnknownUser(user.clone()));
         };
