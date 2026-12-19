@@ -84,8 +84,8 @@ Rejected:
 - **The socket a connection arrives on is the caller's role.** The kernel checks
   the socket file's permissions at `connect()`, so no shared secret exists to
   leak or rotate.
-- As defence in depth, the notifier also reads the peer's uid with
-  `SO_PEERCRED` and refuses a uid not configured for that socket. **Spike S1**
+- As defence in depth, the notifier would also read the peer's uid with
+  `SO_PEERCRED` and refuse a uid not configured for that socket. **Spike S1**
   checks this, because `PrivateUsers=yes` may map other services' uids to
   `nobody` inside the notifier's namespace. If it does, the notifier keeps
   `PrivateUsers=no` (all other hardening stays) or drops the uid check and
@@ -99,7 +99,32 @@ units sandboxed as specified (`ProtectSystem=strict`, `PrivateUsers=yes`, the
 1. `vyajena` can connect to `chat.sock` but not `game.sock`;
 2. `refereed` can connect to `game.sock` but not `chat.sock`;
 3. what `SO_PEERCRED` reports inside the notifier.
-Result: *pending*.
+
+Result (2026-12-19, Debian trixie, systemd 257.13, all three units with the
+full `vyajena.service` sandbox; the spike is deleted):
+
+- **The notifier cannot give its own socket a group.** Bound by the notifier
+  in its `RuntimeDirectory`, `chgrp` to `vyajena-notify-chat` fails with `EPERM`
+  (the `~@privileged` system call filter and the user namespace). The sockets
+  stay in the notifier's own group, so neither caller can connect.
+- **systemd socket units work.** `vyajena-notify-chat.socket` and
+  `vyajena-notify-game.socket` (`SocketUser=vyajena-notify`,
+  `SocketGroup=vyajena-notify-<role>`, `SocketMode=0660`, `DirectoryMode=0751`,
+  `FileDescriptorName=<role>`) are made by PID 1 outside the sandbox and passed
+  to the notifier (`Sockets=`):
+  1. `vyajena` connects to `chat.sock`; `game.sock` gives `EACCES`;
+  2. `refereed` connects to `game.sock`; `chat.sock` gives `EACCES`.
+  This holds with `PrivateUsers=yes` on the callers: inside their namespace
+  their supplementary group shows as 65534, but the kernel checks the real gid.
+- **`SO_PEERCRED` is useless under `PrivateUsers=yes`:** the notifier sees
+  uid/gid 65534 for every caller. With `PrivateUsers=no` it sees the real uid.
+
+Choice: **socket units, `PrivateUsers=yes` kept, no uid check.** The socket
+file's group, set by systemd, is the only authorization; the notifier keeps the
+same sandbox as every other unit. The notifier's config therefore has socket
+paths (used only when it runs without systemd: local runs and tests) and no
+allowed uids. The spec's requirements are unchanged: the sockets are still
+`/run/vyajena-notify/{chat,game}.sock`, mode 0660, one group each.
 
 ### D3 — One RPC; the request says nothing about why
 
@@ -215,8 +240,9 @@ sequenceDiagram
 ```
 
 - **Unit `vyajena-notify.service`:** `User=vyajena-notify`, `StateDirectory`
-  holding the credentials, `RuntimeDirectory=vyajena-notify` (mode 0751) for the
-  sockets, and the same sandbox as `vyajena.service`
+  holding the credentials, its two sockets from `vyajena-notify-chat.socket` and
+  `vyajena-notify-game.socket` in `/run/vyajena-notify` (mode 0751; spike S1),
+  and the same sandbox as `vyajena.service`
   (`IPAddressAllow=localhost`, `IPAddressDeny=any`). Its only way out is the
   egress proxy on loopback. `Restart=always`. `MemoryMax` is small (64M).
 - **`vyajena.service`:** `--push` is dropped. `config.toml` gains
@@ -235,6 +261,9 @@ sequenceDiagram
   credentials' modes, and a probe that the chat user cannot read
   `/var/lib/vyajena-notify/` or open `game.sock`. If PR #191 moves the check out
   of the repo, these rules go wherever it lands.
+  PR #191 did: the check is the owner's private `~/.vyajena-relay/check.sh`,
+  outside the repo. The rules for it are handed to the owner with this change's
+  PR (no file in the repo holds them).
 
 ### D9 — Token handles: deferred (accepted, owner 2026-12-19)
 
@@ -397,4 +426,4 @@ Rollback: `deploy.sh --rollback` (D8).
 No owner decisions remain open (D9 deferred, owner 2026-12-19).
 
 - D11, `RemoteNotifier`: designed, not built. A later change builds it.
-- Spike S1 result (a build-time check, not a decision).
+- Spike S1: done (D2): socket units, no uid check.

@@ -9,8 +9,13 @@ Wants=network-online.target
 Type=exec
 User=vyajena
 Group=vyajena
-# --push: real wake pings through vyajena-egress.service (push design D5, D6).
-ExecStart=/usr/local/bin/vyajena-server --config /etc/vyajena/config.toml --push /etc/vyajena/push.toml
+# Wake pings go through the notifier's chat socket ([notifier] in config.toml);
+# the server holds no push credentials (server-runtime: Wake pings go through
+# the notifier). Its user is the only member of vyajena-notify-chat. No unit
+# ordering: the socket exists from boot (sockets.target) and a connect starts the
+# notifier; while it is down a wake is dropped and the catch-up sweep sends it
+# later (push-notifier: Callers degrade when the notifier is down).
+ExecStart=/usr/local/bin/vyajena-server --config /etc/vyajena/config.toml
 Environment=RUST_LOG=info
 
 # The database and keys: /var/lib/vyajena, the only writable path.
@@ -56,7 +61,7 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 # Loopback only: devices come through vyajena-tunnel.service (relay D5) and
-# wake pings leave through vyajena-egress.service (push D5).
+# wake pings go to vyajena-notify over its Unix socket.
 IPAddressAllow=localhost
 IPAddressDeny=any
 

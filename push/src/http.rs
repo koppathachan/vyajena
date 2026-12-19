@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::{Options, PushConfigError};
+use crate::{Options, PushConfigError};
 
 /// The HTTPS client for one provider (`h2_only` for APNs, which speaks only
 /// HTTP/2). Never reads proxy settings from the environment: only

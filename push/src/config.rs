@@ -1,9 +1,10 @@
-//! server-runtime: Push configuration. `push.toml` (no secrets) names the
+//! The notifier's push configuration. `push.toml` (no secrets) names the
 //! credentials folder; the folder holds the FCM service account key and/or one
-//! APNs `.p8` key, owner-only (push design D6).
+//! APNs `.p8` key, owner-only (push design D6; push-notifier: Notifier is the only
+//! holder of push credentials).
 //!
 //! ```toml
-//! credentials_dir = "/var/lib/vyajena/push"   # relative: from this file's folder
+//! credentials_dir = "/var/lib/vyajena-notify/push"   # relative: from this file's folder
 //! proxy = "http://127.0.0.1:8445"             # optional: the egress proxy
 //! apns_team_id = "XMVHK3YASX"
 //! apns_topic = "com.purplechaamba.vyajena"
@@ -24,7 +25,7 @@ pub const APNS_KEY_PREFIX: &str = "AuthKey_";
 
 const FIELDS: &[&str] = &["credentials_dir", "proxy", "apns_team_id", "apns_topic"];
 
-/// Why push could not be set up; the server refuses to start.
+/// Why push could not be set up; the notifier refuses to start.
 #[derive(Debug, thiserror::Error)]
 pub enum PushConfigError {
     /// A file could not be read.
@@ -94,8 +95,22 @@ impl PushSettings {
 
     /// Parses and checks `push.toml` text; relative paths are from `base`.
     pub fn from_toml(text: &str, base: &Path) -> Result<Self, PushConfigError> {
+        Self::from_toml_with(text, base, &[]).map(|(settings, _)| settings)
+    }
+
+    /// [`PushSettings::from_toml`] for a file that may also hold the `extra`
+    /// fields of its reader (the notifier's sockets); returns the whole table
+    /// for them.
+    pub fn from_toml_with(
+        text: &str,
+        base: &Path,
+        extra: &[&str],
+    ) -> Result<(Self, toml::Table), PushConfigError> {
         let table: toml::Table = text.parse()?;
-        if let Some(unknown) = table.keys().find(|k| !FIELDS.contains(&k.as_str())) {
+        if let Some(unknown) = table
+            .keys()
+            .find(|k| !FIELDS.contains(&k.as_str()) && !extra.contains(&k.as_str()))
+        {
             return Err(field(unknown, "is unknown"));
         }
         let get = |name: &str| -> Result<Option<String>, PushConfigError> {
@@ -137,12 +152,15 @@ impl PushSettings {
         {
             return Err(field("apns_topic", "must be a bundle id"));
         }
-        Ok(Self {
-            credentials_dir,
-            proxy,
-            apns_team_id,
-            apns_topic,
-        })
+        Ok((
+            Self {
+                credentials_dir,
+                proxy,
+                apns_team_id,
+                apns_topic,
+            },
+            table,
+        ))
     }
 }
 
@@ -275,9 +293,8 @@ impl Credentials {
             move |source| PushConfigError::Read { path, source }
         };
         if !dir.exists() {
-            // No credentials yet: every platform only logs (the start log
-            // and the private hardening check (`~/.vyajena-relay/check.sh`)
-            // say so).
+            // No credentials yet: every platform is refused as
+            // REJECT_REASON_NO_CREDENTIALS (the start log says so).
             return Ok(Self::default());
         }
         owner_only(dir)?;

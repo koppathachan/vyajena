@@ -1,8 +1,10 @@
 //! The server binary:
 //!
-//! - `server --config <file.toml> [--push <push.toml>]` runs the server until
-//!   `SIGTERM` or Ctrl-C; with `--push`, wake pings go to FCM / APNs
-//!   (server-runtime: Push provider interface), else they are only logged.
+//! - `server --config <file.toml>` runs the server until `SIGTERM` or Ctrl-C.
+//!   Wake pings go through the notifier the config's `[notifier]` section names,
+//!   else they are only logged (server-runtime: Wake pings go through the
+//!   notifier). The server holds no push credentials: the removed `--push` is
+//!   refused.
 //! - `server egress-proxy --listen <addr>` runs the CONNECT proxy to the push
 //!   hosts (server-runtime: Egress proxy).
 //! - `server snapshot --config <file.toml> --to <file>` writes a consistent
@@ -37,7 +39,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
-use server::push::{LoggingProvider, Options, Providers, PushProvider, proxy};
+use server::push::{NotifierConfig, proxy};
 use server::runtime::{Config, Server, SystemClock};
 use server::store::snapshot;
 
@@ -49,7 +51,7 @@ fn main() -> Result<()> {
 
     // Config errors stop us here, before any key, database or port is touched
     // (server-runtime: Configuration).
-    let (config, push) = match command_from_args()? {
+    let config = match command_from_args()? {
         Command::EgressProxy { listen } => return egress_proxy(listen),
         Command::AdminReset { config, passphrase } => return admin_reset(config, passphrase),
         Command::ReviewInvite { config } => return review_invite(config),
@@ -66,27 +68,18 @@ fn main() -> Result<()> {
             );
             return Ok(());
         }
-        Command::Serve { config, push } => (Config::load(&config)?, push),
+        Command::Serve { config } => Config::load(&config)?,
     };
 
-    // Push errors stop us here too, before any key, database or port
-    // (server-runtime: Push configuration).
-    let push: Arc<dyn PushProvider> = match push {
-        None => {
-            tracing::info!("no --push: wake pings are only logged");
-            Arc::new(LoggingProvider)
+    match &config.notifier {
+        NotifierConfig::Logging => {
+            tracing::info!("no [notifier]: wake pings are only logged")
         }
-        Some(path) => {
-            let providers = Providers::load(&path, &Options::default())
-                .with_context(|| format!("push config {}", path.display()))?;
-            tracing::info!(
-                fcm = providers.has_fcm(),
-                apns = providers.has_apns(),
-                "push providers (a platform without credentials only logs its pings)"
-            );
-            Arc::new(providers)
+        NotifierConfig::LocalSocket(path) => {
+            tracing::info!(socket = %path.display(), "wake pings go through the notifier")
         }
-    };
+    }
+    let push = config.notifier.build();
 
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -100,7 +93,7 @@ fn main() -> Result<()> {
         })
 }
 
-const USAGE: &str = "usage: Server --config <file.toml> [--push <push.toml>]
+const USAGE: &str = "usage: server --config <file.toml>   (wake pings: [notifier] in the config)
        server snapshot --config <file.toml> --to <file>
        server admin-reset --config <file.toml> [--passphrase <p>]
        server review-invite --config <file.toml>
@@ -192,10 +185,7 @@ fn egress_proxy(listen: std::net::SocketAddr) -> Result<()> {
 /// What the binary was asked to do.
 enum Command {
     /// Run the server.
-    Serve {
-        config: PathBuf,
-        push: Option<PathBuf>,
-    },
+    Serve { config: PathBuf },
     /// Run the egress proxy.
     EgressProxy { listen: std::net::SocketAddr },
     /// Write a database snapshot to `to`.
@@ -419,7 +409,6 @@ fn command_from_args() -> Result<Command> {
     }
     let mut config = None;
     let mut to = None;
-    let mut push = None;
     let mut listen = None;
     let mut passphrase = None;
     while let Some(arg) = args.next() {
@@ -429,9 +418,10 @@ fn command_from_args() -> Result<Command> {
             Some("--passphrase") if reset => {
                 passphrase = Some(string_after(&mut args, "--passphrase")?)
             }
-            Some("--push") if !snapshot && !egress && !reset && !review => {
-                push = Some(path_after(&mut args, "--push")?)
-            }
+            Some("--push") => bail!(
+                "--push is removed: push now goes through the notifier (vyajena-notify); \
+                 set [notifier] socket in the config instead"
+            ),
             Some("--listen") if egress => {
                 let text = path_after(&mut args, "--listen")?;
                 listen =
@@ -462,7 +452,7 @@ fn command_from_args() -> Result<Command> {
     } else if review {
         Command::ReviewInvite { config }
     } else {
-        Command::Serve { config, push }
+        Command::Serve { config }
     })
 }
 

@@ -2,10 +2,10 @@
 //! owner-only modes, at most one `.p8`, keys that parse; a missing key leaves
 //! its platform on the logging provider.
 
-use crate::push_support::{
+use crate::support::{
     FakeServer, apns_key, credentials_dir, service_account_json, set_mode, write_key,
 };
-use server::push::{Credentials, Options, Providers, PushConfigError, PushSettings};
+use push::{Credentials, Options, Providers, PushConfigError, PushSettings};
 
 const GOOD: &str = r#"
 credentials_dir = "creds"

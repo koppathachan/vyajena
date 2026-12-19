@@ -1,8 +1,11 @@
-//! message-delivery: Content-free wake pings and server-runtime: Push errors, end
-//! to end: a test server's pings go to the real providers pointed at fake APNs and
-//! FCM servers. This binary installs a global log capture, so it holds one
-//! test: push logs name only a redacted device id, platform and outcome.
+//! message-delivery: Content-free wake pings, server-runtime: Wake pings go
+//! through the notifier, end to end: a test server's pings go over a temp
+//! `chat.sock` to the notifier, whose real providers point at fake APNs and FCM
+//! servers. This binary installs a global log capture, so it holds one test:
+//! push logs name only a redacted device id (or a token fingerprint), platform
+//! and outcome.
 
+#[path = "../../push/tests/support/mod.rs"]
 mod push_support;
 mod support;
 
@@ -10,11 +13,12 @@ use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use notifier::{Core, Role, bind, serve};
+use push::{Credentials, LocalSocketNotifier, Providers, PushSettings};
 use push_support::{
     FakeServer, Reply, apns_key, apns_token, credentials_dir, options, service_account_json,
     write_key,
 };
-use server::push::{Credentials, Providers, PushSettings};
 use server::runtime::server_keys::hex;
 use support::harness::authed;
 use support::messaging::{GROUP_ID, WAIT, offline, say, wait_offline, world};
@@ -53,6 +57,7 @@ async fn until(what: &str, mut done: impl FnMut() -> bool) {
 
 // spec: message-delivery/content-free-wake-pings
 // spec: server-runtime/push-errors
+// spec: server-runtime/wake-pings-go-through-the-notifier
 #[tokio::test]
 async fn bobs_closed_iphone_gets_only_new_message_and_logs_name_nothing_else() {
     let captured = Captured::default();
@@ -91,15 +96,27 @@ async fn bobs_closed_iphone_gets_only_new_message_and_logs_name_nothing_else() {
         dir.path(),
     )
     .check("settings");
+    let options = options(&fcm, &apns, &sandbox);
     let providers = Providers::new(
         Credentials::load(dir.path()).check("creds"),
         &settings,
-        &options(&fcm, &apns, &sandbox),
+        &options,
     )
     .check("providers");
+    // The notifier on a temp chat.sock; the server reaches it only there.
+    let run = tempfile::tempdir().check("run dir");
+    let chat = run.path().join("chat.sock");
+    let core = Arc::new(Core::new(Arc::new(providers), options.max_wait).check("core"));
+    tokio::spawn(serve(
+        vec![(Role::Chat, bind(&chat).check("bind"))],
+        core,
+        std::future::pending(),
+    ));
 
     let mut w = world().await;
-    w.server.pushes.forward_to(Arc::new(providers));
+    w.server
+        .pushes
+        .forward_to(Arc::new(LocalSocketNotifier::new(&chat)));
     // Bob's iPhone (APNs) and Alice's Android laptop stand-in (FCM).
     let iphone_token = apns_token(0x5e);
     for (device, platform, token) in [

@@ -18,6 +18,11 @@ public_address = "@RELAY_HOST@:@PUBLIC_PORT@"
 database_path = "/var/lib/vyajena/server.sqlite"
 key_dir = "/var/lib/vyajena/keys"
 
+# Wake pings go through the notifier's chat socket (push-notifier;
+# vyajena-notify.service). The server holds no push credentials.
+[notifier]
+socket = "/run/vyajena-notify/chat.sock"
+
 # Optional operator-tunable limits (configurable-limits). Every field defaults to
 # the built-in value, so an absent [limits] table keeps today's behaviour; edit a
 # value and restart the service, no rebuild.

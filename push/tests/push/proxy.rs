@@ -3,12 +3,14 @@
 
 use std::net::IpAddr;
 
-use crate::push_support::{FakeServer, credentials_dir, options, service_account_json, write_key};
-use server::pb;
-use server::push::proxy::{self, Rules};
-use server::push::{Credentials, Providers, PushProvider, PushSettings, WakeOutcome};
+use crate::support::{FakeServer, credentials_dir, options, service_account_json, write_key};
+use push::pb;
+use push::proxy::{self, Rules};
+use push::{Credentials, Deliver, Delivery, Providers, PushSettings};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+
+const WAKE: push::Payload = push::Payload::Wake { queued: 1 };
 
 async fn start(rules: Rules) -> std::net::SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
@@ -150,7 +152,7 @@ async fn fcm_pings_go_through_the_proxy() {
         platform: pb::PushPlatform::Fcm as i32,
         token: "t".into(),
     };
-    assert_eq!(push.wake([1; 16], token, 1).await, WakeOutcome::Sent);
+    assert_eq!(push.deliver(&token, &WAKE).await, Delivery::Sent);
     assert_eq!(
         fake.requests().len(),
         2,
@@ -178,6 +180,6 @@ async fn fcm_pings_go_through_the_proxy() {
         platform: pb::PushPlatform::Fcm as i32,
         token: "t".into(),
     };
-    assert_eq!(push.wake([1; 16], token, 1).await, WakeOutcome::Dropped);
+    assert_eq!(push.deliver(&token, &WAKE).await, Delivery::Dropped);
     assert!(fake2.requests().is_empty());
 }

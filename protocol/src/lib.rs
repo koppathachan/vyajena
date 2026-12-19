@@ -27,6 +27,7 @@ pub mod message_deletion;
 pub mod message_delivery;
 pub mod photo_sticker;
 pub mod presence;
+pub mod push_notifier;
 pub mod read_state_sync;
 pub mod server_federation;
 pub mod sticker_library;

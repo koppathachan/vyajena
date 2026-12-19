@@ -1,0 +1,101 @@
+// Notifier service: the host-internal push sender (push-notifier, change
+// `notifier-service`).
+//
+// HOST-INTERNAL. This contract is served only by the `vyajena-notify` daemon,
+// only on its Unix sockets in /run/vyajena-notify/ (or, later, a dedicated mutual
+// TLS port, design D11). It is never served on the server's TLS port, never
+// routed through the relay, and never called by a device or a peer server. Its
+// callers are the chat server and the game referee on the same host.
+//
+// The caller's role is the socket the call arrives on: `chat.sock` may send only
+// `WakePayload`, `game.sock` only `SealedPayload` (push-notifier: The caller's
+// socket decides what it may send). A request carries a target and a payload and
+// nothing else: no user, device, group, sender, message, game or reason
+// (push-notifier: The notifier never learns why).
+syntax = "proto3";
+
+package vyajena.v1;
+
+import "google/protobuf/duration.proto";
+import "vyajena/v1/devices.proto";
+
+// buf:lint:ignore SERVICE_SUFFIX
+// Service name as used in the specs.
+service Notifier {
+  // push-notifier: One send call over local sockets. Builds the platform body
+  // from the typed payload, checks it against the allow-list of its kind, and
+  // sends it to one token, with retries. Answers exactly one outcome.
+  rpc Send(SendRequest) returns (SendResponse);
+}
+
+message SendRequest {
+  // Whom to send to.
+  Target target = 1;
+  // What to send; the caller's role decides which kind it may use.
+  oneof payload {
+    // The chat server's content-free wake (role `chat`).
+    WakePayload wake = 2;
+    // The referee's per-device encrypted game push (role `game`).
+    SealedPayload sealed = 3;
+  }
+}
+
+// Where a push goes. A oneof, so an opaque token handle can be added later
+// without breaking callers (notifier-service design D9: deferred).
+message Target {
+  oneof to {
+    // The device's push token, passed through; the notifier stores none.
+    PushToken token = 1;
+  }
+}
+
+// The chat wake (message-delivery: Wake push payload is content-free and
+// metadata-minimal), byte-identical to the body the chat server built before.
+message WakePayload {
+  // Messages queued for the device; shown by the iOS extension. At least 1.
+  uint32 queued = 1;
+}
+
+// A game push sealed to one device (game-push: The game push payload is sealed
+// per device). The notifier only carries the bytes.
+message SealedPayload {
+  // The device's opaque game push key id: exactly SEALED_PUSH_KID_BYTES.
+  bytes kid = 1;
+  // nonce || AEAD ciphertext: exactly SEALED_PUSH_CIPHERTEXT_BYTES.
+  bytes ciphertext = 2;
+}
+
+message SendResponse {
+  // What happened.
+  SendOutcome outcome = 1;
+  // How long to wait before trying again; SEND_OUTCOME_RETRY_LATER only.
+  google.protobuf.Duration retry_after = 2;
+  // Why it was refused; SEND_OUTCOME_REJECTED only.
+  RejectReason reason = 3;
+}
+
+// push-notifier: The notifier retries and reports one outcome.
+enum SendOutcome {
+  SEND_OUTCOME_UNSPECIFIED = 0;
+  // The platform accepted it.
+  SEND_OUTCOME_SENT = 1;
+  // The platform says the token is no longer valid: the caller deletes it.
+  SEND_OUTCOME_TOKEN_INVALID = 2;
+  // Not sent for now: overload, a rate ceiling, or the platform unreachable.
+  SEND_OUTCOME_RETRY_LATER = 3;
+  // Refused: a caller bug. Never retried.
+  SEND_OUTCOME_REJECTED = 4;
+}
+
+// Why a send was SEND_OUTCOME_REJECTED.
+enum RejectReason {
+  REJECT_REASON_UNSPECIFIED = 0;
+  // The caller's role may not send this payload kind.
+  REJECT_REASON_ROLE = 1;
+  // The payload is missing or outside the allow-list (sizes, fields).
+  REJECT_REASON_PAYLOAD = 2;
+  // The target is missing or names an unknown platform.
+  REJECT_REASON_PLATFORM = 3;
+  // The notifier holds no credentials for the token's platform.
+  REJECT_REASON_NO_CREDENTIALS = 4;
+}

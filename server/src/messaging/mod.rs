@@ -32,7 +32,7 @@ pub(crate) use write::{
 use crate::auth::caller;
 use crate::pb;
 use crate::pb::messaging_server::{Messaging, MessagingServer};
-use crate::push::{PingClass, WakeOutcome};
+use crate::push::{PingClass, SendResult};
 use crate::runtime::State;
 use crate::store::records;
 
@@ -206,9 +206,10 @@ fn ping_offline(state: &State, offline: Vec<DeviceId>, why: Why, class: PingClas
                 state.config.limits.new_message_ping_min_interval,
                 state.config.limits.wake_ping_min_interval,
             ) {
-                let sent = token.token.clone();
-                if state.push.wake(device_id, token, queued).await == WakeOutcome::TokenInvalid {
-                    clear_invalid_token(&state, device_id, sent).await;
+                let result =
+                    crate::push::wake(state.push.as_ref(), device_id, &token, queued).await;
+                if result == SendResult::TokenInvalid {
+                    clear_invalid_token(&state, device_id, token.token).await;
                 }
             } else {
                 tracing::debug!(
