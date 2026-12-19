@@ -3,7 +3,8 @@
 Owner-approved (2026-12-19). Build this **before** `referee-game-push`, which uses
 the game socket. Proto first. Touches `proto/`, `protocol/`, `pbgen/`, a new `push/`
 crate, a new `notifier/` crate, `server/` and `deploy/server/`. Ends in a server
-deploy, which needs the owner's demo sign-off first.
+deploy, which needs the owner's demo sign-off first. `RemoteNotifier` (design D11)
+is designed only: no task here builds it.
 
 ## 1. Spike
 - [ ] 1.1 Spike S1 (design D2), in `spikes/notify-sockets/`, on a host with the
@@ -51,8 +52,14 @@ deploy, which needs the owner's demo sign-off first.
   - a different fallback text fails;
   - wrong `kid` and ciphertext lengths fail;
   - a sealed body never carries `queued`.
-- [ ] 4.4 `push::NotifierClient`: a tonic client over a Unix socket with a
-  `NOTIFY_CALL_TIMEOUT` deadline that maps errors to "not sent".
+- [ ] 4.4 `push::Notifier` trait and `SendResult` (design D11), with
+  `LocalSocketNotifier` (a tonic client over a Unix socket, a
+  `NOTIFY_CALL_TIMEOUT` deadline, transport errors mapped to `NotSent`) and
+  `LoggingNotifier`. `RemoteNotifier` is not built (D11).
+- [ ] 4.5 Config parsing shared by callers: `socket` gives
+  `LocalSocketNotifier`, no section gives `LoggingNotifier`, `endpoint` or both
+  keys refuse to start. Fast tests: `// spec:
+  push-notifier/callers-depend-on-a-notifier-interface`.
 
 ## 5. The `notifier` crate (`vyajena-notify`)
 - [ ] 5.1 Binary:
@@ -84,9 +91,9 @@ deploy, which needs the owner's demo sign-off first.
     to a token and a payload only).
 
 ## 6. Chat server
-- [ ] 6.1 `server/src/push`: keep `PushProvider`, `LoggingProvider` and
-  `PingLimiter`. Add `NotifierProvider` (via `push::NotifierClient`): `SENT` maps
-  to `Sent`, `TOKEN_INVALID` to `TokenInvalid`, everything else to `Dropped`.
+- [ ] 6.1 Server: replace `PushProvider`/`LoggingProvider` with
+  `Arc<dyn push::Notifier>`, keep `PingLimiter`. `Sent` counts as sent,
+  `TokenInvalid` clears the token, everything else is a dropped wake.
 - [ ] 6.2 Config: `[notifier] socket`, logged at startup. Remove `--push`, and
   make the server exit with a clear message if it is given.
 - [ ] 6.3 Tests:
@@ -116,10 +123,10 @@ deploy, which needs the owner's demo sign-off first.
     wait for both sockets;
   - then restart the chat server and run the health check;
   - then remove the old credentials folder;
-  - `--rollback` restores the old folder from the Mac and stops the notifier;
+  - `--rollback` installs the credentials into the old folder again and stops
+    the notifier;
   - `build.sh` builds `vyajena-notify` for arm64.
-- [ ] 8.5 `backup.sh`: unchanged apart from a comment that the notifier needs no
-  backup. The host hardening check covers the notifier's unit, the modes, and
+- [ ] 8.5 The host hardening check covers the notifier's unit, the modes, and
   that the chat user cannot read the credentials or open `game.sock`. If PR #191
   moves the check out of the repo, put these rules where it lands.
 - [ ] 8.6 `shellcheck deploy/server/*.sh` is clean. Test against a local

@@ -36,6 +36,7 @@ What this buys, stated honestly:
 **Non-Goals**
 - Moving any wake policy into the notifier.
 - Token handles (D9, an open owner decision; recommended deferred).
+- Building `RemoteNotifier` (D11 designs it; no tasks here).
 - `push-across-operators` (parked). The notifier is its natural endpoint later,
   behind the chat server.
 - The review server: it keeps the logging provider and no push.
@@ -62,15 +63,15 @@ flowchart LR
 - `push` (library crate) holds what `server/src/push` holds today, plus the new
   `Sealed` payload kind (D4). Its unit tests move with it.
 - `notifier` (binary crate, `vyajena-notify`) wraps `push` in the gRPC service.
-- The server keeps the `PushProvider` trait. It gains `NotifierProvider`, which
-  calls the notifier, and keeps `LoggingProvider` for tests, local runs and the
-  review server.
+- Callers depend on the `Notifier` trait (D11), never on a transport. The chat
+  server and `refereed` get one `Arc<dyn Notifier>` at start, chosen by config.
 
 Rejected:
 - **Crate only, linked into both callers.** Two processes would hold the keys,
   which is worse than today.
-- **Notifier on another host.** It costs a VM, mTLS and owner `gcloud` approval,
-  for no privacy gain while one owner runs everything.
+- **Notifier on another host, now.** It costs a VM, mTLS and owner `gcloud`
+  approval, for no privacy gain while one owner runs everything. D11 designs it
+  as a later, config-selected implementation; it is not built in this change.
 
 ### D2 — Unix sockets, one per caller role; authorization by the filesystem
 
@@ -90,7 +91,7 @@ Rejected:
   `PrivateUsers=no` (all other hardening stays) or drops the uid check and
   relies on the socket permissions alone. Record the result here.
 - Rejected: loopback TCP plus a bearer secret. Any local process could reach
-  the port, and the secret would live in two configs and in backups.
+  the port, and the secret would live in two configs.
 
 **Spike S1 (before any socket code):** on the host's systemd version, with both
 units sandboxed as specified (`ProtectSystem=strict`, `PrivateUsers=yes`, the
@@ -226,9 +227,10 @@ sequenceDiagram
 - **Rollback (`deploy.sh --rollback`):** the previous server binary needs
   `--push` and the old credentials path. Rollback re-copies `~/.vyajena-push/` to
   `/var/lib/vyajena/push/`, installs the previous unit and stops the notifier.
-  The Mac copy is the source of truth, so nothing is lost.
-- **Backup:** the notifier stores nothing that is not on the Mac already
-  (`~/.vyajena-push/`), so `backup.sh` does not copy its state.
+  It installs the credentials from `~/.vyajena-push/`, as every deploy does.
+- **No state of its own:** the notifier's state directory holds only the
+  credentials `deploy.sh` installs. Rate counters and the log fingerprint key
+  live in memory. A redeploy or a fresh host loses nothing.
 - **Hardening check:** the host check gains the notifier's unit settings, the
   credentials' modes, and a probe that the chat user cannot read
   `/var/lib/vyajena-notify/` or open `game.sock`. If PR #191 moves the check out
@@ -237,22 +239,41 @@ sequenceDiagram
 ### D9 — Token handles: OPEN, for the owner (recommendation: defer)
 
 Question: should the notifier keep a `handle → token` table, so callers store
-only opaque handles and the chat DB, the referee store and their backups hold no
-push tokens?
+only opaque handles and the chat DB and the referee store hold no push tokens?
 
-- **For:** a backup copy alone (the L9 leak in `game-push-design.md`) no longer
-  holds tokens. Tokens are a stable per-install id.
-- **Against, for now:**
-  - The push keys already sit on the same Mac as the backups
-    (`~/.vyajena-push/`). An attacker with the Mac gets both, handles or not.
-  - Linking a handle to a token is one join across two local stores on the same
-    host.
-  - It adds a `Register`/`Forget` RPC pair and a notifier store. That store's
-    loss turns every handle dead until each device reconnects and registers again.
-  - `host-data-encryption` (planned) addresses backups more broadly.
-- **Recommendation: defer.** Build pass-through now. `Target` is a oneof, so
-  adding `handle = 2` later breaks nothing. Revisit if backups ever leave the
-  Mac, or with `host-data-encryption`.
+What a leaked push token is worth, with handles or without:
+- **It cannot push.** Sending needs the APNs key or the FCM service account,
+  which only the notifier holds. A token alone sends nothing.
+- **It is a stable per-install id.** Apple or Google can link it to the device
+  and its account on a legal request. Inside our own data it links little: the
+  chat DB already names its users and devices directly.
+
+- **For handles:**
+  - Tokens sit in one store, not three. A leak of the chat DB or the referee
+    store alone, without the notifier's store, carries no token (the L9 case in
+    `game-push-design.md`).
+  - A compromised caller can still send allow-listed pushes, but it cannot
+    collect tokens to correlate with Apple or Google.
+- **Against handles:**
+  - Every caller store sits on the same host as the notifier's store. A host
+    compromise gets both, and joining a handle to its token is one lookup.
+  - The notifier becomes stateful: a store, a schema, `Register`/`Forget` RPCs.
+    If that store is lost, every handle dies until each device reconnects and
+    registers again, and game pushes stop until each device re-seals its
+    registration to the referee.
+  - It binds caller data to one notifier instance. A stateless, pass-through
+    notifier is what makes D11 a config switch: `LocalSocketNotifier` and
+    `RemoteNotifier` are interchangeable with no data to move. With handles,
+    switching means migrating the table or re-registering every device.
+- **Recommendation: still defer.** The gain covers only a partial leak of one
+  caller store, and such a leak already exposes more than the token. The cost is
+  a stateful notifier and a harder D11 switch. Build pass-through now. `Target`
+  is a oneof, so adding `handle = 2` later breaks nothing.
+- **Revisit when:**
+  - a caller's store is ever kept or copied off the host;
+  - or a `RemoteNotifier` (D11) is run by an operator other than the callers'.
+    Then handles keep tokens at rest with the notifier alone; design them with
+    that switch's migration.
 - If the owner approves it, add this requirement to `push-notifier`:
   *"Notifier issues token handles: the notifier SHALL return an opaque random
   handle for a registered token, SHALL accept that handle as a `Target`, and no
@@ -262,8 +283,8 @@ push tokens?
 
 | Failure | Chat server | Referee |
 |---|---|---|
-| Notifier down / socket missing | `NotifierProvider` returns `Dropped`. The sweep's catch-up pings send the wake once it is back. Messages are never lost; only the alert is late. | Retries `MY_TURN` pushes, drops `EVERY_MOVE` (`referee-game-push` D8) |
-| `RETRY_LATER` | `Dropped` (as today on overload) | as above |
+| Notifier down / socket missing | `send` returns `NotSent`; the server counts a dropped wake. The sweep's catch-up pings send the wake once it is back. Messages are never lost; only the alert is late. | Retries `MY_TURN` pushes, drops `EVERY_MOVE` (`referee-game-push` D8) |
+| `RETRY_LATER` | a dropped wake (as today on overload) | as above |
 | `TOKEN_INVALID` | clears the token (unchanged) | deletes that registration |
 | `REJECTED` | logged at `warn`; a bug, never retried | same |
 | Credentials missing for a platform | `REJECTED(NO_CREDENTIALS)`: the platform's sends are skipped, as today's logging fallback | same |
@@ -271,6 +292,83 @@ push tokens?
 
 The notifier refuses to start if the credentials folder or a key file is not
 owner-only (today's check, moved).
+
+### D11 — Callers depend on a `Notifier` trait; config picks the transport
+
+The `push` crate exports the interface every caller uses:
+
+```rust
+#[async_trait]
+pub trait Notifier: Send + Sync {
+    async fn send(&self, target: Target, payload: Payload) -> SendResult;
+}
+```
+
+`SendResult` is `Sent`, `TokenInvalid`, `RetryLater(Duration)`, `Rejected(reason)`
+or `NotSent` (the transport failed: unreachable, refused, past
+`NOTIFY_CALL_TIMEOUT`). Callers never see a socket, channel or certificate.
+
+| Implementation | Status | Transport | Role from |
+|---|---|---|---|
+| `LocalSocketNotifier` | built here | gRPC over `chat.sock` / `game.sock` | the socket file's group, plus `SO_PEERCRED` (D2) |
+| `RemoteNotifier` | **designed, not built** | gRPC over mutual TLS to a notifier on another host | the caller's pinned TLS key |
+| `LoggingNotifier` | built here | none; logs and answers `Sent` | n/a (tests, local runs, the review server) |
+
+- The chat server's existing `PushProvider` and `LoggingProvider` are replaced by
+  `Arc<dyn Notifier>` and `LoggingNotifier`. Its wake policy does not change.
+- **Config picks one**, in `config.toml` and `refereed.toml`:
+  - `[notifier] socket = "<path>"` gives `LocalSocketNotifier`;
+  - no `[notifier]` section gives `LoggingNotifier`;
+  - `[notifier] endpoint = ...` is the `RemoteNotifier` shape below. Until it is
+    built, the caller refuses to start with it and says the remote notifier is
+    not built. Both `socket` and `endpoint` together also refuse to start.
+- There is no automatic fallback between implementations. A down notifier is
+  `NotSent` (D10), never a switch to another one.
+- The same `notify.proto` and the same `Send` serve both transports. The rules
+  for payloads, allow-list, rate ceilings, logs and "never learns why" do not
+  depend on the transport.
+
+#### The remote option (designed, not built; no tasks in this change)
+
+Useful when the notifier must run apart from the callers: on a separate host,
+or later behind `push-across-operators`.
+
+- **Listener:** the notifier serves `Notifier` on a dedicated TLS port, not the
+  chat server's port, and never through the relay used by devices. Only the
+  callers' hosts may reach it (host firewall).
+- **Auth: mutual TLS with pinned raw keys, no CA.**
+  - The caller pins the notifier's TLS public key in its config, as devices pin
+    the server. A mismatch refuses the connection.
+  - The notifier config holds a table `caller public key → role`. A caller that
+    has a federation identity (the chat server, `refereed`) uses that identity
+    key as its TLS client key, so the table names federation identities. No
+    second identity is issued.
+  - Pinned keys carry no expiry. Rotation lists the old and new key for one
+    role until the caller has switched.
+- **Role binding, equal to the sockets:**
+  - one key maps to exactly one role, as one socket is one role;
+  - a key listed for two roles, or an unknown key, refuses the handshake;
+  - the TLS handshake replaces the filesystem check, and the verified client key
+    replaces `SO_PEERCRED`;
+  - the role/kind check, payload allow-list and rate ceilings then run unchanged,
+    keyed by role.
+- **What the remote notifier learns:** the same as the local one (tokens,
+  payload kind, sizes, timing, the caller's role) and the caller's network
+  address. It still never learns why. A network observer sees only TLS sizes and
+  timing. If another operator runs it, that operator holds the tokens; see D9.
+- **Failure modes:**
+
+  | Failure | Caller sees | Caller does |
+  |---|---|---|
+  | Notifier host unreachable, partition, DNS | `NotSent` | as D10 "notifier down" |
+  | Notifier key does not match the pin | `NotSent`, logged at `error` | as down; never connects unpinned |
+  | Caller key not in the table, or in two roles | handshake refused, `NotSent` | logged at `error`; config bug |
+  | Slow link past `NOTIFY_CALL_TIMEOUT` | `NotSent` | as down; the notifier may still deliver once (pushes are idempotent per collapse id) |
+  | Notifier overloaded or over a ceiling | `RetryLater` | as D10 |
+  | Rotation half done | old key still listed | no outage |
+
+- **Building it later** needs a change of its own: the listener, the key table,
+  the firewall and deploy steps, and the owner's approval of any new host.
 
 ## Risks / Trade-offs
 
@@ -285,8 +383,9 @@ owner-only (today's check, moved).
 
 ## Migration Plan
 
-1. Land the `push` crate (a pure move) and `NotifierProvider` with the server
-   still on `--push`: no behaviour change.
+1. Land the `push` crate (a pure move) and the `Notifier` trait with
+   `LocalSocketNotifier` and `LoggingNotifier`, the server still on `--push`: no
+   behaviour change.
 2. Land the notifier and the deploy scripts. Test them against local sockets.
 3. Owner demo sign-off, then one server deploy (D8), which drops `--push`.
 4. `referee-game-push` builds on the game socket afterwards.
@@ -295,5 +394,6 @@ Rollback: `deploy.sh --rollback` (D8).
 
 ## Open Questions
 
-- D9, token handles: owner (recommendation: defer).
+- D9, token handles: owner (recommendation: defer, re-argued 2026-12-19).
+- D11, `RemoteNotifier`: designed, not built. A later change builds it.
 - Spike S1 result.

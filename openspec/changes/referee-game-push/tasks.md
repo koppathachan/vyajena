@@ -108,7 +108,8 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
   MLS sender, filter `app_id`. Store them in the new tables (design D14), mode
   0600.
 - [ ] 7.4 Policy loop: fold, then `protocol::game_push::recipients`, then per
-  device `push_open::seal`, then `push::NotifierClient` on `game.sock`. Coalesce
+  device `push_open::seal`, then the `push::Notifier` from config
+  (`LocalSocketNotifier` on `game.sock`). Coalesce
   `MOVE`. Retry `YOUR_TURN`/`GAME_OVER` within the window. React to outcomes
   (design D8).
 - [ ] 7.5 Forget on leaf removal, `unregister`, `TOKEN_INVALID`, and a cleared

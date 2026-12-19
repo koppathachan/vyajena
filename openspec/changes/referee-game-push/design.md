@@ -318,7 +318,7 @@ chooses.
   It deletes a group's mutes when it leaves that group.
 - **Logs:** a redacted device id, the kind and the outcome. Never a token, key or
   room.
-- **Backups:** `refereed`'s store is not in `backup.sh` today. If it is added,
+- **Copies of the store:** if `refereed`'s store is ever copied off the host,
   `notifier-service` D9 (token handles) applies.
 
 ### D15 — Federation and other apps
@@ -331,7 +331,8 @@ chooses.
 
 ### D16 — Deploy
 
-- `refereed.toml`: `[notifier] socket = "/run/vyajena-notify/game.sock"` and
+- `refereed.toml`: `[notifier] socket = "/run/vyajena-notify/game.sock"`
+  (`LocalSocketNotifier`, `notifier-service` D11) and
   `[game_push] app_ids`.
 - `refereed` joins group `vyajena-notify-game` (`notifier-service` 8.2).
 - `refereed.service` stays loopback-only, with no egress.

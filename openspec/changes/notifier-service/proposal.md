@@ -30,9 +30,14 @@ only delivers. It never learns why a push is sent.
     `REJECTED`;
   - per-token and per-role rate ceilings as a backstop under each caller's policy;
   - stores no tokens (pass-through).
+- **Callers depend on a `Notifier` trait** (in `push`), not a transport. Config
+  picks the implementation: `LocalSocketNotifier` (built here, the sockets),
+  `LoggingNotifier` (tests, local runs, review server), or `RemoteNotifier` (gRPC
+  over mutual TLS to a notifier on another host, roles bound to pinned caller
+  keys). `RemoteNotifier` is **designed in design D11 and not built**: no tasks.
 - **Chat server**: drops `--push` and never loads push credentials. With
-  `[notifier] socket = ...` in its config it sends each wake through the notifier;
-  without it, it keeps the `LoggingProvider` (local runs, tests, review server).
+  `[notifier] socket = ...` in its config it sends each wake through
+  `LocalSocketNotifier`; without it, it uses `LoggingNotifier`.
   Its wake policy (`ping_offline`, backlog, mutes, channels, sweep, `PingLimiter`)
   is unchanged.
 - **Deploy (`deploy/server/`)**: a new sandboxed `vyajena-notify.service`, its
@@ -64,9 +69,8 @@ Resolved here (owner, 2026-12-19): the notifier is a separate loopback daemon, t
 sole key holder, and callers keep their own policy.
 
 Left to the owner (design D9, recommendation: **defer**): whether the notifier
-hands out stand-in token handles so that the chat DB, the referee's store and
-their backups hold no push tokens. The proto leaves room for it (`Target` is a
-oneof).
+hands out stand-in token handles so that the chat DB and the referee's store
+hold no push tokens. The proto leaves room for it (`Target` is a oneof).
 
 ## Impact
 
@@ -74,10 +78,11 @@ oneof).
   server stubs and the callers' client stubs (not into `client/src/pb.rs`: no
   device ever calls it).
 - **Crates**: new `push` (library) and `notifier` (binary); `server` depends on
-  `push` and keeps `LoggingProvider` plus a new `NotifierProvider`.
+  `push` and replaces `PushProvider`/`LoggingProvider` with `Arc<dyn Notifier>`
+  (`LocalSocketNotifier` or `LoggingNotifier`).
 - **protocol/**: new `push_notifier.rs` (socket names, rate ceilings, the sealed
   payload size and fallback text).
 - **Deploy**: new unit, user, groups, sockets; `vyajena.service`, `push.toml`
-  (moves to `/etc/vyajena-notify/`), `deploy.sh`, `harden.sh`, `backup.sh` notes.
+  (moves to `/etc/vyajena-notify/`), `deploy.sh`, `harden.sh`.
   A **server deploy is needed**, with the owner's demo sign-off first.
 - **Device, relay, federation**: unchanged.

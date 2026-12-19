@@ -28,9 +28,9 @@ enforces this.
 credentials from the owner's Mac into the notifier's credentials folder, and wait
 for both sockets before it restarts the chat server without `--push`. After the chat
 server passes its health check, it SHALL delete the chat server's old credentials
-folder. `deploy.sh --rollback` SHALL restore a server that predates the notifier: it
-copies the credentials back to that server's folder from the Mac and stops the
-notifier. Credentials SHALL never enter the repository. The deploy script enforces
+folder. `deploy.sh --rollback` SHALL return to a server that predates the notifier: it
+installs the credentials into that server's folder, as a deploy does, and stops
+the notifier. Credentials SHALL never enter the repository. The deploy script enforces
 this.
 
 #### Scenario: First deploy with the notifier
@@ -41,15 +41,16 @@ this.
 
 #### Scenario: Rollback
 - **WHEN** the owner runs `deploy.sh --rollback` to the previous release
-- **THEN** the previous server runs with `--push` and its credentials folder
-  restored from the Mac, and wakes work as before
+- **THEN** the previous server runs with `--push` with its credentials installed
+  again, and wakes work as before
 
-### Requirement: The notifier needs no backup
-The notifier SHALL keep no state that exists only on the host: its keys come from
-the owner's Mac and it stores no tokens. `deploy/server/backup.sh` SHALL NOT copy
-the notifier's folders. The deployment enforces this.
+### Requirement: The notifier keeps no state of its own
+The notifier's state directory SHALL hold only the credentials that `deploy.sh`
+installs. It SHALL store no push token, and SHALL keep its rate counters and log
+fingerprint key in memory only. A redeploy SHALL bring it back completely from
+what `deploy.sh` installs. The notifier and the deploy script enforce this.
 
-#### Scenario: Backup after the notifier lands
-- **WHEN** the owner runs `backup.sh`
-- **THEN** the snapshot holds the chat server's database and keys only, and nothing
-  from `/var/lib/vyajena-notify/`
+#### Scenario: Redeploy onto a fresh host
+- **WHEN** the owner deploys to a host whose `/var/lib/vyajena-notify/` is empty
+- **THEN** the notifier starts with the installed credentials and sends wakes, and
+  nothing it had before is missing

@@ -4,7 +4,7 @@
 The server SHALL NOT load push credentials. When its config names a notifier socket
 (`[notifier] socket`), it SHALL send every wake ping by calling `Notifier.Send` on
 that socket with the device's `PushToken` and `WakePayload{queued}`. With no notifier
-configured, it SHALL use the logging provider. Its wake policy SHALL be unchanged:
+configured, it SHALL use the logging notifier. Its wake policy SHALL be unchanged:
 which devices it wakes, when, the message and nudge intervals, mutes and channel
 subscriptions. A `SEND_OUTCOME_TOKEN_INVALID` answer SHALL clear the device's push
 token, as a platform's invalid-token answer did before. The server enforces this.

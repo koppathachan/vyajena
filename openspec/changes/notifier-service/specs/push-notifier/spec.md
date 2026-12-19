@@ -152,3 +152,23 @@ its catch-up sweep sends again later. The referee SHALL follow its own retry rul
   offline phone
 - **THEN** the message is accepted and stays queued, the wake counts as dropped, and
   the sweep wakes Bob's phone once the notifier is back
+
+### Requirement: Callers depend on a notifier interface
+The chat server and `refereed` SHALL send pushes only through the `push::Notifier`
+interface and SHALL NOT depend on a transport. The caller's config SHALL choose
+exactly one implementation at start: `[notifier] socket` gives the local socket
+notifier; no `[notifier]` section gives the logging notifier, which sends nothing.
+A config naming a remote `endpoint`, or both `socket` and `endpoint`, SHALL stop
+the caller at start with an error, because the remote notifier is not built. A
+caller SHALL NOT fall back from one implementation to another at run time. Each
+caller enforces this.
+
+#### Scenario: Socket configured
+- **WHEN** the chat server starts with `[notifier] socket =
+  "/run/vyajena-notify/chat.sock"`
+- **THEN** every wake goes through the local socket notifier on that path
+
+#### Scenario: Remote endpoint not yet built
+- **WHEN** `refereed` starts with `[notifier] endpoint` set
+- **THEN** it exits with an error saying the remote notifier is not built, and
+  sends nothing
