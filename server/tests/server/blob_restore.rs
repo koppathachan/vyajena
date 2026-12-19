@@ -1,7 +1,7 @@
-//! The backup guarantee for a purged blob (change `delete-wipes-local-media`,
-//! blob-store: Delete a blob): restoring a server backup taken before a delete
-//! does not resurrect the purged blob. Image blobs are never in a backup
-//! (server-deployment: Backup to the Mac), so a restore brings back at most the
+//! The restore guarantee for a purged blob (change `delete-wipes-local-media`,
+//! blob-store: Delete a blob): restoring a database snapshot taken before a
+//! delete does not resurrect the purged blob. Image blobs are never in a
+//! snapshot (server-deployment: Database snapshot), so a restore brings back at most the
 //! `blobs` metadata row — never the bytes — and `DownloadBlob` answers
 //! `NOT_FOUND`, because it needs both the row and the bytes behind it.
 
@@ -68,22 +68,22 @@ async fn delete(w: &World, who: &TestDevice, id: &[u8]) {
         .check("DeleteBlob");
 }
 
-/// The seven columns of a `blobs` row, enough to reinsert it as a backup
+/// The seven columns of a `blobs` row, enough to reinsert it as a snapshot
 /// restore of the database would.
 type BlobRow = (Vec<u8>, Vec<u8>, Vec<u8>, i64, Vec<u8>, i64, i64);
 
 // spec: blob-store/delete-a-blob
 #[tokio::test]
-async fn restoring_a_pre_delete_backup_does_not_resurrect_a_purged_blob() {
+async fn restoring_a_pre_delete_snapshot_does_not_resurrect_a_purged_blob() {
     let w = filesystem().await;
     upload(&w, &w.laptop, &blob_id(1), &ciphertext(1000)).await;
     download(&w, &w.laptop, &blob_id(1))
         .await
         .check("downloadable before the delete");
 
-    // A backup is taken: the database carries the blob's metadata row; image
-    // blobs are not copied, so the backup holds no bytes.
-    let backed_up: BlobRow = w
+    // A snapshot is taken: the database carries the blob's metadata row;
+    // image blobs are not copied, so the snapshot holds no bytes.
+    let snapshot_row: BlobRow = w
         .server
         .query(|conn| {
             conn.query_row(
@@ -116,21 +116,21 @@ async fn restoring_a_pre_delete_backup_does_not_resurrect_a_purged_blob() {
         "gone right after the purge"
     );
 
-    // Restore the pre-delete backup: the database comes back, so its `blobs`
-    // row returns — but no blob files are restored (they were never backed up).
+    // Restore the pre-delete snapshot: the database comes back, so its `blobs`
+    // row returns — but no blob files are restored (they were never copied).
     w.server
         .query(move |conn| {
             conn.execute(
                 "INSERT INTO blobs (blob_id, group_id, uploader_device_id, size, sha256, \
                  uploaded_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
-                    backed_up.0,
-                    backed_up.1,
-                    backed_up.2,
-                    backed_up.3,
-                    backed_up.4,
-                    backed_up.5,
-                    backed_up.6,
+                    snapshot_row.0,
+                    snapshot_row.1,
+                    snapshot_row.2,
+                    snapshot_row.3,
+                    snapshot_row.4,
+                    snapshot_row.5,
+                    snapshot_row.6,
                 ],
             )
         })

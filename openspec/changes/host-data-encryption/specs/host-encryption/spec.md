@@ -108,10 +108,10 @@ The deploy script enforces this.
 
 ### Requirement: Setup, migration and check
 Deploy SHALL set encryption up through `deploy/server/` scripts only: it SHALL
-first take a backup with the backup command and stop if that fails, ask the
-owner to confirm by typing the server id, move the existing state, secrets and
+first run the owner's pre-change step and stop if it is missing or fails, ask
+the owner to confirm by typing the server id, move the existing state, secrets and
 blobs onto the encrypted volumes, verify them, and only then remove the
-unencrypted copies. An upgrade or a backup run against a locked host SHALL stop
+unencrypted copies. An upgrade or a snapshot run against a locked host SHALL stop
 before changing anything and say the host is locked. The hardening check SHALL
 fail by name when the setting is on and a volume is not LUKS2, a protected path
 is not on an encrypted volume, a service can start without the volumes, file
@@ -122,8 +122,8 @@ swap is on, or the host is locked.
 - **THEN** the TLS pin is unchanged and Alice and Bob reconnect without
   re-joining
 
-#### Scenario: Backup fails
-- **WHEN** the backup step fails during the migration
+#### Scenario: Pre-change step fails
+- **WHEN** the pre-change step is missing or fails during the migration
 - **THEN** nothing on the host is moved, formatted or deleted
 
 #### Scenario: Deploy to a locked host

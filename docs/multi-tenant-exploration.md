@@ -492,7 +492,7 @@ flowchart TD
 
 Yes. Every state-changing admin op is already a host-only CLI subcommand on
 `--config` with the explicit rule *"host access is the authority"* (`admin-reset`,
-`review-invite`, `backup`, `egress-proxy`); bootstrap fires from the local DB + config;
+`review-invite`, `snapshot`, `egress-proxy`); bootstrap fires from the local DB + config;
 the review server is already a second instance via its own config + unit + tunnel.
 Provisioning follows the same model: a **deploy-side script run by someone with
 host/root** on the box (+ control of its relay). There is **no network/API path to
@@ -563,9 +563,9 @@ A self-host / federation operator checklist (generic; "host" = the owner's box o
   (≈ $11/mo Mumbai-class) or direct IPv6; holds the Noise key + tunnel token (0600,
   never in the repo); firewall = 443 + tunnel port only, SSH keys/IAP, logs off;
   address by DNS so the relay can move with just an A-record change.
-- **Keys + DB = the server's whole identity:** back up the SQLite DB + `key_dir`;
+- **Keys + DB = the server's whole identity:**
   losing `key_dir` = identity gone = everyone re-joins / re-pins. Blobs are ciphertext,
-  resendable, not backed up. Dir 0700, own system user, systemd sandbox.
+  resendable. Dir 0700, own system user, systemd sandbox.
 - **The server TLS key pins everything:** clients pin it (from the invite) **and**
   federation peers pin it; rotating it breaks both. Guard it.
 - **Bootstrap + lockout:** first start mints ONE owner-admin bootstrap invite

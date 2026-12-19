@@ -4,7 +4,7 @@ A server's TLS key can never change today: clients accept only the key pinned
 in their invite, and the only way to a new key is `deploy.sh --reset`, which
 deletes every user, device, group and queued message and makes everyone
 re-join. An owner who thinks the key may have leaked (a stolen or decommissioned
-disk, a restored backup, a migration from unencrypted storage) therefore has to
+disk, a restored copy, a migration from unencrypted storage) therefore has to
 choose between a possibly compromised key and wiping the deployment. Rotating
 the key must be routine, lose nothing, and need no action from users.
 
@@ -40,7 +40,7 @@ the key must be routine, lose nothing, and need no action from users.
 - **Update first, rotate later**: the app and server with rotation are
   released first. `rotate-tls status` shows every device as ready, not ready
   or inactive, so the owner can see who still has to update before rotating.
-- **One command**: `deploy.sh --rotate-tls` backs up, checks readiness, has
+- **One command**: `deploy.sh --rotate-tls` runs the pre-change step, checks readiness, has
   the host make the new key (the private key never leaves it), signs the
   statement on the Mac, swaps the key, restarts and verifies. The users, the
   groups, the queued messages and every device's history are untouched.

@@ -106,7 +106,7 @@ case "${1:-}" in
       [[ "$BLOB_DIR" =~ ^/[A-Za-z0-9._/-]*[A-Za-z0-9_-]$ ]] || die "BLOB_DIR in server.conf is not a plain absolute path"
       case "$BLOB_DIR/" in
         /var/lib/vyajena/* | /var/lib/vyajena-review/* | /home/* | /root/* | /etc/* | /usr/* | /tmp/*)
-          die "BLOB_DIR $BLOB_DIR is where the service cannot use it or deploy and backup touch" ;;
+          die "BLOB_DIR $BLOB_DIR is where the service cannot use it or a reset wipes" ;;
       esac
       [[ "$BLOB_DIR" != *..* ]] || die "BLOB_DIR in server.conf has a .. in it"
       printf '\n# Image blobs (change media-blobs): the drive'"'"'s stable path, from server.conf.\n[blob_store]\nbackend = "filesystem"\npath = "%s"\n' "$BLOB_DIR"

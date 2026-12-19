@@ -15,7 +15,7 @@
 # provision refuses one another local instance already uses. [admin_username]
 # defaults to <name>; the instance admin is admin_username@server_id, created by
 # the bootstrap invite minted at first start (saved to an owner-only file in
-# BACKUP_ROOT, never printed, like deploy.sh --reset). [display name] is the
+# INVITE_DIR, never printed, like deploy.sh --reset). [display name] is the
 # instance's optional human-readable name ("Family"), at most 40 characters.
 #
 # The instance is fully isolated: its own server_id, SQLite database, keys,
@@ -44,8 +44,8 @@ readonly SERVER
 REPO="$(cd "$HERE/../.." && pwd)"
 RENDER="$REPO/deploy/relay/render.sh"
 NETWORK_CONF="${RELAY_SECRETS:-$HOME/.vyajena-relay}/network.conf"
-BACKUP_ROOT="${BACKUP_ROOT:-$HOME/vyajena-server-backups}"
-readonly HERE REPO RENDER NETWORK_CONF BACKUP_ROOT
+INVITE_DIR="${INVITE_DIR:-${RELAY_SECRETS:-$HOME/.vyajena-relay}/invites}"
+readonly HERE REPO RENDER NETWORK_CONF INVITE_DIR
 
 die() {
   echo "provision.sh: $*" >&2
@@ -150,8 +150,8 @@ divert_invite() {
   local line file
   while IFS= read -r line; do
     if [[ "$line" == *"bootstrap admin invite created"* ]]; then
-      file="$BACKUP_ROOT/instance-bootstrap-invite-${NAME}-$(date -u +%Y%m%dT%H%M%SZ).txt"
-      (umask 077; mkdir -p "$BACKUP_ROOT"; : >>"$file")
+      file="$INVITE_DIR/instance-bootstrap-invite-${NAME}-$(date -u +%Y%m%dT%H%M%SZ).txt"
+      (umask 077; mkdir -p "$INVITE_DIR"; : >>"$file")
       printf '%s\n' "$line" >>"$file"
       echo "instance $NAME: bootstrap invite saved to $file (owner only; paste its payload on $NAME's admin device)"
     else
@@ -214,8 +214,8 @@ main() {
       [ "$existing_name" != "$name" ] || die "instance '$name' is already in $NETWORK_CONF"
     done
   fi
-  case "$(mkdir -p "$BACKUP_ROOT" && cd "$BACKUP_ROOT" && pwd)/" in
-    "$REPO"/*) die "BACKUP_ROOT $BACKUP_ROOT is inside the repository; set it elsewhere" ;;
+  case "$(mkdir -p "$INVITE_DIR" && cd "$INVITE_DIR" && pwd)/" in
+    "$REPO"/*) die "INVITE_DIR $INVITE_DIR is inside the repository; set it elsewhere" ;;
   esac
 
   # Ports: auto-assign the next two free ones unless the owner named them. The

@@ -37,21 +37,21 @@
       and no shell path; no script takes the passphrase as an argument,
       environment variable or file; nothing logs it.
 
-## 4. Deploy, backup, check
+## 4. Deploy, check
 
 - [ ] 4.1 `DATA_ENCRYPTION` and the calibration values in `server.conf`,
       documented.
-- [ ] 4.2 `deploy.sh`: setup and migration of the Migration Plan (backup first,
+- [ ] 4.2 `deploy.sh`: setup and migration of the Migration Plan (pre-change step first,
       confirm by server id, throughput gate, verify before delete, header
       backup); refuse a locked host.
-- [ ] 4.3 `backup.sh`: refuse a locked host by name.
+- [ ] 4.3 `server snapshot`: refuse a locked host by name.
 - [ ] 4.4 `check.sh`: the `host-encryption` group (LUKS2 and cipher, protected
       paths on encrypted volumes, services bound to the target, file swap off,
       locked reported by name, `unl0kr` matches its pin, newer version warned).
 - [ ] 4.5 Tests (`// spec: host-encryption/setup-migration-and-check`,
       `// spec: host-encryption/throughput-floor`,
       `// spec: server-deployment/blob-store-deployment`): the script paths
-      against fake hosts, including backup failure and a locked host.
+      against fake hosts, including a failing pre-change step and a locked host.
 
 ## 5. Migrate a host (after its owner's sign-off)
 
