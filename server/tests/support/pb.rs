@@ -2328,6 +2328,13 @@ pub struct Profile {
     /// choice alone.
     #[prost(bool, optional, tag = "9")]
     pub pet_share: ::core::option::Option<bool>,
+    /// message-content: No-games setting travels in the profile (change
+    /// `no-games-switch`). True means the user does not play games: their devices
+    /// hide games and decline invites, and other members' apps do not invite them.
+    /// Applied only to the sending user. Absent (never set, or an older client)
+    /// leaves the stored value alone; absent everywhere means false.
+    #[prost(bool, optional, tag = "10")]
+    pub games_off: ::core::option::Option<bool>,
 }
 /// device-history-sync: An online source device serves a bounded E2EE bundle
 /// (change `device-history-sync`). The plaintext a source device HPKE-seals to a

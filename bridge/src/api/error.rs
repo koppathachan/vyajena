@@ -119,6 +119,14 @@ pub enum CoreErrorKind {
     StickerLibraryFull,
     /// The one event stream was already taken.
     EventsTaken,
+    /// no-games: this user has games off, so nothing of games is sent and
+    /// nothing goes into a game group.
+    GamesOff,
+    /// no-games: the user has games off, so they are not added to a game group.
+    UserGamesOff,
+    /// no-games: the user administers game groups
+    /// (`Core::game_groups_administered`), so games cannot be turned off yet.
+    GameGroupAdmin,
     /// Anything else (an internal failure of the core).
     Internal,
 }

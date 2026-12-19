@@ -676,6 +676,23 @@ abstract class CoreService {
   /// Turns pet sharing on or off for every member.
   Future<void> setPetSharing(bool on);
 
+  /// no-games: whether this user turned games off; on by default.
+  Future<bool> gamesOff();
+
+  /// no-games: whether [user] has games off, so pickers leave them out and a
+  /// DM with them offers no game.
+  Future<bool> userGamesOff(UserRef user);
+
+  /// no-games: the unfinished games turning games off resigns.
+  Future<List<UnfinishedGameView>> unfinishedGames();
+
+  /// no-games: the game groups this user administers; while there are any,
+  /// games cannot be turned off.
+  Future<List<String>> gameGroupsAdministered();
+
+  /// no-games: turns games off (resigning unfinished games first) or back on.
+  Future<void> setGamesOff(bool off);
+
   /// When the pet will start reading hungry from inactivity, for scheduling a
   /// local nudge; null before the first connect.
   Future<DateTime?> petHungryAt();

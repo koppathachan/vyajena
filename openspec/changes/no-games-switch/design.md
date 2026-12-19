@@ -225,3 +225,29 @@ and every invariant in `openspec/config.yaml` stay as they are.
 
 App release only. An older app ignores `Profile.games_off` (an unknown field).
 Nothing needs migrating: absent means games on.
+
+## Implementation notes
+
+No spikes were planned for this change.
+
+- **Own setting applies at once.** `set_games_off` stores the setting with
+  `games_off_at` = now before the `Profile` is accepted, so the switch and the
+  hidden views follow at once. The resigns it queues first carry an earlier
+  `created_at`. The outbox backstop only holds back game-group messages
+  queued after `games_off_at`, so those resigns still go out.
+- **Where the rules run.** The pure verdicts are in `client::games::opt_out`.
+  The engine's `games_off` pass runs on a received `Profile`, a game card or
+  game update, an own `Profile` that changed the setting, and at upkeep. It
+  declines invites outside game groups and queues one admin `RemoveFromGroup`
+  per opted-out member of each administered game group, deduplicated in
+  memory. `Client::queue_content_with` refuses with `GamesOff`, and the
+  outbox fails a held message the same way.
+- **Member flags.** Instead of a flag on every contact and member view, the
+  bridge offers `user_games_off(user)`. The pickers and the DM entry ask it per
+  user. Smaller bindings, same behaviour.
+- **Known gap.** An invitee who already joined a waiting game and then turns
+  games off resigns it through `unfinished_games`. The engine still ignores a
+  joined invitee's resign before activation, so they stay in the roster until
+  the game activates or is cancelled. The spec says nothing on this.
+- **3.8** `referee-game-push` has not landed here: there is no
+  `SealedToReferee` to suppress yet.
