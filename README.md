@@ -197,7 +197,7 @@ deploy    deploy/server/deploy.sh       build, harden the host, install, restart
           deploy/server/deploy.sh --no-build   install the last build as is
           deploy/server/deploy.sh --rollback   back to the previous server binary
           deploy/server/deploy.sh --reset      pre-change step, then DELETE the group (asks for "server")
-check     deploy/server/check.sh        hardening + tunnel + relay pin; FAIL <name> per problem
+check     ~/.vyajena-relay/check.sh     the private hardening check (not in the repo)
 logs      ssh <user>@<server-address> sudo journalctl -u vyajena -u vyajena-tunnel -u vyajena-egress -f
 ```
 
@@ -227,13 +227,13 @@ logs      ssh <user>@<server-address> sudo journalctl -u vyajena -u vyajena-tunn
   and address changes arm an automatic undo for 2 minutes and keep it only
   after a new SSH connection from the Mac gets in.
 - **Static address:** `<server-address>` is set on the server's `eth0` (NetworkManager),
-  for SSH from the Mac. If the router hands it to another device, `check.sh`
-  warns (`address-clash`); reserve `<server-address>` for MAC `<server-mac>`
-  on the router, or shrink its DHCP pool.
+  for SSH from the Mac. If the router hands it to another device, the private
+  hardening check (`~/.vyajena-relay/check.sh`) warns; reserve
+  `<server-address>` for MAC `<server-mac>` on the router, or shrink its DHCP
+  pool.
 - **Pending reboot:** updates install by themselves but never reboot;
-  `check.sh` warns `reboot-required`, or `kernel-reboot` when a newer kernel
-  of the running flavour is installed (the host's kernels leave no
-  `/run/reboot-required`). Reboot when convenient:
+  the private hardening check (`~/.vyajena-relay/check.sh`)
+  warns when a reboot is pending. Reboot when convenient:
   `ssh <user>@<server-address> sudo reboot`. The tunnel comes back by itself.
 - **Status screen** (optional, off by default): `STATUS_DISPLAY=piscreen` in
   your own `~/.vyajena-relay/server.conf` (read after
@@ -258,8 +258,8 @@ that holds the authority follows the new key (change `tls-key-rotation`).
    copy: `deploy/relay/secrets.sh rotation-key show` (terminal only), store the
    line in the password manager, then `deploy/relay/secrets.sh rotation-key
    verify` and paste it back. Only then does `deploy.sh` install the public
-   half on the server; `check.sh` fails `rotation-authority` while the
-   certificate lacks it. On a new Mac, `rotation-key restore` writes the key
+   half on the server; the private hardening check (`~/.vyajena-relay/check.sh`)
+   fails while the certificate lacks it. On a new Mac, `rotation-key restore` writes the key
    from the stored line.
 2. **Wait for the devices:** each device learns the authority on its next
    connection and reports it. `vyajena-server rotate-tls status --config
@@ -291,7 +291,7 @@ keys      ~/.vyajena-push/ (0700, files 0600; never in the repo)
 deploy    deploy/server/deploy.sh          copies the two server keys to /var/lib/vyajena/push (0600)
 egress    vyajena-egress.service       127.0.0.1:8445, CONNECT only to fcm.googleapis.com,
                                        oauth2.googleapis.com, api(.sandbox).push.apple.com:443
-check     deploy/server/check.sh           egress sandbox + allowlist, key modes; WARN push-fcm/push-apns
+check     ~/.vyajena-relay/check.sh        the private hardening check (not in the repo)
 logs      ssh <user>@<server-address> sudo journalctl -u vyajena | grep "wake ping"
 ```
 
@@ -310,7 +310,7 @@ A GCP e2-micro (`vyajena-relay`, `asia-south1-c` Mumbai, project
 `vyajena`, its own VPC) runs rathole 0.5.0 as a dumb TCP passthrough: 443
 for devices, <tunnel-port> for the server's tunnel (Noise, the relay's key pinned on the
 Server, plus a token). TLS ends on the server. A reserved static IPv4, named `vyajarelay.purplechaamba.com` (an A record
-the owner keeps at the domain's DNS host; `check.sh` checks it),
+the owner keeps at the domain's DNS host),
 about $3.65/month; the VM is not in the free tier (about $11/month in all,
 Mumbai e2-micro + IP + disk). SSH only through Google IAP. It holds
 no state: logs in RAM, no service account. Names and sizes:
@@ -351,8 +351,7 @@ invite      deploy/server/deploy.sh --review-invite   the reusable admin invite
             paste it into Play and App Store once; never into the repo)
 reset       deploy/server/deploy.sh --reset-review    wipes only the review server (type its id);
             new pin, so run --review-invite again and update the store forms
-check       deploy/server/check.sh                    covers both servers; fails if they share a
-            pin or if the real server has a [review] table
+check       ~/.vyajena-relay/check.sh                 the private hardening check (not in the repo)
 ```
 
 - **One reusable admin invite** (change `review-admin-invite`): `review.toml`
@@ -386,14 +385,13 @@ provision   deploy/server/provision.sh <name> <server_id> [admin_username]
             only). Records the instance in ~/.vyajena-relay/network.conf (INSTANCES).
 deploy      deploy/server/deploy.sh                   upgrades the real, review and
             every configured instance (they share the one binary)
-check       deploy/server/check.sh                    covers every instance; fails if
-            two instances share a TLS key or an instance sets [review]
+check       ~/.vyajena-relay/check.sh                 the private hardening check (not in the repo)
 ```
 
 - **Host access is the only authority.** There is no network, API or RPC path to
   create an instance — exactly like `admin-reset` and `--review-invite`. A new
-  instance is never a review server (`provision.sh` and `check.sh` both refuse a
-  `[review]` table).
+  instance is never a review server (`provision.sh` and the private hardening
+  check both refuse a `[review]` table).
 - **One box is one host trust domain.** Isolation covers crash and process-level
   compromise between instances, not the host's root: root can read any co-located
   instance's database (metadata) and keys, and could impersonate or deny it

@@ -28,4 +28,5 @@ key_dir = "/var/lib/vyajena-@NAME@/keys"
 # display_name = "Family"
 
 # A new instance NEVER sets [review]: that reusable-admin-invite flag is only for
-# the store reviewers' server. provision.sh and check.sh both refuse it here.
+# the store reviewers' server. provision.sh and
+# the private hardening check (~/.vyajena-relay/check.sh) both refuse it here.

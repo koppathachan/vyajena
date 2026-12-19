@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # The owner's TLS rotation authority on the Mac (change tls-key-rotation, design
-# D2, D7), sourced by deploy.sh and check.sh. The key is made by
+# D2, D7), sourced by deploy.sh and the private hardening check (~/.vyajena-relay/check.sh).
+# The key is made by
 # deploy/relay/secrets.sh in the settings folder; it counts only once its backup
 # was verified (tls-rotation.key.verified holds the key file's SHA-256).
 #

@@ -276,7 +276,8 @@ impl Credentials {
         };
         if !dir.exists() {
             // No credentials yet: every platform only logs (the start log
-            // and deploy/server/check.sh say so).
+            // and the private hardening check (`~/.vyajena-relay/check.sh`)
+            // say so).
             return Ok(Self::default());
         }
         owner_only(dir)?;

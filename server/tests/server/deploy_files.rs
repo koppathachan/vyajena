@@ -3,7 +3,8 @@
 //! that need no host (`secrets.sh`, `render.sh`, `create.sh --dry-run`,
 //! `deploy.sh --reset` up to its guards) in temp folders, with fake `ssh`,
 //! `scp` and `gcloud` that only record being called. The hosts themselves are
-//! checked by `deploy/relay/check.sh` and `deploy/server/check.sh`.
+//! checked by `deploy/relay/check.sh` and the private hardening check
+//! (`~/.vyajena-relay/check.sh`).
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
@@ -751,28 +752,6 @@ fn a_reset_needs_the_server_id_and_the_pre_change_step_before_anything_is_delete
     assert!(deploy.contains("kind=bootstrap-invite"));
 }
 
-// spec: server-deployment/hardening-check
-#[test]
-fn the_server_check_covers_the_tunnel_and_the_relay_path() {
-    let check = read("deploy/server/check.sh");
-    for name in [
-        "tunnel-running",
-        "tunnel sandbox",
-        "tunnel attached",
-        "nftables no server port",
-        "lan-closed",
-        "relay-pin",
-        "listening on loopback",
-        "/etc/vyajena/tunnel.toml:\"600 root\"",
-        "kernel-reboot",
-    ] {
-        assert!(
-            check.contains(name),
-            "server check.sh has no {name:?} check"
-        );
-    }
-}
-
 // --- review-server -----------------------------------------------------------
 
 // spec: server-deployment/review-admin-invite-hand-off
@@ -797,9 +776,7 @@ fn only_the_review_server_has_the_reusable_admin_invite() {
             .any(|l| l.trim() == "[review]"),
         "config.toml must have no [review] table"
     );
-    // check.sh fails if the real server ever gets one; deploy.sh saves the
-    // invite to an owner-only file instead of printing it.
-    assert!(read("deploy/server/check.sh").contains("real review flag"));
+    // deploy.sh saves the invite to an owner-only file instead of printing it.
     let deploy = read("deploy/server/deploy.sh");
     assert!(deploy.contains("--review-invite)"));
     assert!(deploy.contains("review-admin-invite-"));
@@ -947,18 +924,7 @@ fn a_review_reset_needs_the_review_id_and_never_touches_the_real_server() {
 
 // spec: review-server/review-server-check
 #[test]
-fn the_server_check_covers_the_review_server_and_separate_pins() {
-    let check = read("deploy/server/check.sh");
-    for name in [
-        "server_checks vyajena-review.service vyajena-review /var/lib/vyajena-review",
-        "review listening on loopback",
-        "review-pin",
-        "pins differ",
-        "lan-closed",
-        "/etc/vyajena/review.toml:\"644 root\"",
-    ] {
-        assert!(check.contains(name), "server check.sh has no {name:?}");
-    }
+fn the_relay_check_covers_the_review_route() {
     let relay_check = read("deploy/relay/check.sh");
     assert!(relay_check.contains("$NAME-review INGRESS false false tcp:$REVIEW_PORT"));
 }
@@ -1253,29 +1219,6 @@ fn a_reset_deletes_the_groups_blobs_and_only_files_named_like_blobs() {
     assert!(out.status.success(), "{}", text(&out));
 }
 
-// spec: server-deployment/hardening-check
-#[test]
-fn the_server_check_covers_the_blob_store_and_only_warns_about_an_absent_drive() {
-    let check = read("deploy/server/check.sh");
-    for name in [
-        "blob-store off (no [blob_store] in the config)",
-        "blob-store mount",
-        "blob-store sandbox ReadWritePaths",
-        "blob-store service can write",
-        "blob-store service writes",
-    ] {
-        assert!(
-            check.contains(name),
-            "server check.sh has no {name:?} check"
-        );
-    }
-    // An absent drive is a WARN, which never fails the check.
-    assert!(check.contains("warn blob-store \"$blob_dir is not there"));
-    assert!(!check.contains("fail blob-store \"$blob_dir is not there"));
-    // On the main storage is a failure.
-    assert!(check.contains("fail \"blob-store mount\""));
-}
-
 // --- generic-deployment: no real network details in the repository ---------------
 
 // spec: server-deployment/deployment-details-stay-out-of-the-repository
@@ -1392,7 +1335,7 @@ fn update_ports_changes_the_shared_rules_only_when_asked() {
 
 // spec: server-deployment/service-resource-limits
 #[test]
-fn both_servers_have_memory_and_task_ceilings_and_the_check_verifies_them() {
+fn both_servers_have_memory_and_task_ceilings() {
     for unit in [
         "deploy/server/vyajena.service",
         "deploy/server/vyajena-review.service",
@@ -1402,11 +1345,6 @@ fn both_servers_have_memory_and_task_ceilings_and_the_check_verifies_them() {
             assert!(text.lines().any(|l| l == line), "{unit} lacks {line}");
         }
     }
-    // The check compares what systemd reports (bytes) for both servers.
-    let check = read("deploy/server/check.sh");
-    assert!(check.contains("MemoryHigh=402653184 MemoryMax=536870912 TasksMax=256"));
-    assert_eq!(384 * 1024 * 1024, 402_653_184);
-    assert_eq!(512 * 1024 * 1024, 536_870_912);
 }
 
 // --- host-status-display: the status screen on an attached display ----------------
@@ -1659,11 +1597,7 @@ fn the_status_screen_is_off_unless_the_setting_names_a_display() {
         text(&out)
     );
     assert!(sandbox.calls().is_empty(), "{}", sandbox.calls());
-    for script in [
-        "deploy/server/deploy.sh",
-        "deploy/server/check.sh",
-        "deploy/relay/render.sh",
-    ] {
+    for script in ["deploy/server/deploy.sh", "deploy/relay/render.sh"] {
         assert!(
             read(script).contains(". \"${RELAY_SECRETS:-$HOME/.vyajena-relay}/server.conf\""),
             "{script} does not read the owner's own server.conf"
@@ -1815,23 +1749,6 @@ fn the_status_unit_is_sandboxed_with_no_network_and_no_writable_path() {
         assert!(!found, "the unit has {banned}");
     }
     assert_eq!(unit.matches("DeviceAllow=").count(), 1);
-
-    // The check verifies the same on the host.
-    let check = read("deploy/server/check.sh");
-    for prop in [
-        "DynamicUser=yes",
-        "ProtectSystem=strict",
-        "RestrictAddressFamilies=AF_UNIX",
-        "ReadWritePaths=",
-        "\"IPAddressDeny=0.0.0.0/0 ::/0\"",
-        "StandardInput=null",
-    ] {
-        let body = check
-            .split("status_display_checks() {")
-            .nth(1)
-            .check("status_display_checks");
-        assert!(body.contains(prop), "the check lacks {prop}");
-    }
 }
 
 // spec: server-deployment/status-display-install-and-check
@@ -1935,107 +1852,6 @@ fn deploy_installs_the_status_display_on_the_first_console() {
     let (out, _) = install_status_display(root.path(), "hdmi");
     assert!(!out.status.success());
     assert!(text(&out).contains("unknown STATUS_DISPLAY 'hdmi'"));
-}
-
-/// `status_display_checks <setting>` of check.sh on `root`, with a fake
-/// `systemctl` whose answers `systemctl` gives, and files that are root's.
-fn status_checks(root: &Path, setting: &str, systemctl: &str) -> String {
-    let call = format!(
-        "ok() {{ echo \"ok   $1\"; }}; fail() {{ echo \"FAIL $1: $2\"; }}\nstatus_display_checks '{setting}'"
-    );
-    let stat = "[ -e \"$3\" ] || exit 1\ncase \"$3\" in */bin/*) echo '755 root' ;; *) echo '644 root' ;; esac";
-    let (out, _) = run_functions(
-        "deploy/server/check.sh",
-        &["status_display_checks"],
-        &call,
-        &[("systemctl", systemctl), ("stat", stat)],
-        &[("VYAJENA_STATUS_ROOT", root)],
-    );
-    assert!(out.status.success(), "{}", text(&out));
-    text(&out)
-}
-
-/// A fake `systemctl` for a host whose status display runs as deployed:
-/// `status` is the exit code of `is-active` for the status unit.
-fn fake_systemctl(status: u8) -> String {
-    format!(
-        r#"case "$1" in
-  is-enabled) exit 0 ;;
-  is-active) case "$3" in getty@tty1.service) exit 3 ;; *) exit {status} ;; esac ;;
-  show)
-    case "$3" in
-      DynamicUser | NoNewPrivileges | ProtectHome | PrivateTmp | PrivateDevices | PrivateUsers) echo yes ;;
-      ProtectSystem) echo strict ;;
-      RestrictAddressFamilies) echo AF_UNIX ;;
-      Restart) echo always ;;
-      IPAddressDeny) echo "0.0.0.0/0 ::/0" ;;
-      StandardInput) echo null ;;
-      TTYPath) echo /dev/tty1 ;;
-      *) echo ;;
-    esac ;;
-esac"#
-    )
-}
-
-// spec: server-deployment/status-display-install-and-check
-#[test]
-fn the_server_check_names_the_status_display() {
-    // As deployed and running: every status-display check passes.
-    let root = status_root(BOOT_CONFIG);
-    let (out, _) = install_status_display(root.path(), "piscreen");
-    assert!(out.status.success(), "{}", text(&out));
-    let report = status_checks(root.path(), "piscreen", &fake_systemctl(0));
-    assert!(!report.contains("FAIL"), "{report}");
-    for name in [
-        "ok   status-display running",
-        "ok   status-display sandbox DynamicUser",
-        "ok   status-display sandbox IPAddressDeny",
-        "ok   status-display no login prompt on the first console",
-        "ok   status-display boot block",
-    ] {
-        assert!(report.contains(name), "no {name:?} in\n{report}");
-    }
-
-    // The status service is stopped: the check fails and names it.
-    let report = status_checks(root.path(), "piscreen", &fake_systemctl(3));
-    assert!(
-        report.contains("FAIL status-display running: vyajena-status.service is not active"),
-        "{report}"
-    );
-
-    // A login prompt on its console, or a sandbox setting undone, fails too.
-    let report = status_checks(
-        root.path(),
-        "piscreen",
-        "case \"$1\" in show) echo no ;; esac",
-    );
-    assert!(
-        report.contains("FAIL status-display login prompt"),
-        "{report}"
-    );
-    assert!(
-        report.contains("FAIL status-display sandbox DynamicUser"),
-        "{report}"
-    );
-
-    // The setting is empty but the display is still on the host.
-    let report = status_checks(root.path(), "", &fake_systemctl(0));
-    assert!(report.contains("FAIL status-display off"), "{report}");
-    assert!(
-        report.contains("FAIL status-display boot config"),
-        "{report}"
-    );
-
-    // Empty on a host without it passes.
-    let root = status_root(BOOT_CONFIG);
-    let report = status_checks(root.path(), "", &fake_systemctl(3));
-    assert!(!report.contains("FAIL"), "{report}");
-    assert!(report.contains("ok   status-display off"), "{report}");
-
-    // check.sh runs the group with the setting of server.conf.
-    let check = read("deploy/server/check.sh");
-    assert!(check.contains("status_display_checks \"$status_display\""));
-    assert!(check.contains("\"${STATUS_DISPLAY:-}\""));
 }
 
 // --- multi-server-instances: isolated server instances on one host ------------------
@@ -2385,23 +2201,9 @@ fn deploy_installs_the_instance_template_and_restarts_each_instance() {
     assert!(deploy.contains("install -m 0644 -o root -g root \"$staging/vyajena.service\" /etc/systemd/system/vyajena.service"));
 }
 
-// spec: server-deployment/hardening-check
 // spec: server-deployment/sandboxed-service
 #[test]
-fn the_server_check_loops_over_every_configured_instance() {
-    let check = read("deploy/server/check.sh");
-    for needle in [
-        "remote_checks %q %q %q %q",
-        "for irow in $instances; do",
-        "server_checks \"vyajena@$iname.service\" \"vyajena-$iname\" \"/var/lib/vyajena-$iname\" \"$others\" \"$iname \"",
-        "${irow%%:*} listening on loopback",
-        "lan-closed: $HOST:$port (${INSTANCE_NAMES[$i]})",
-        "FAIL instance keys: these present the same TLS key",
-        "$iname review flag",
-        "/etc/vyajena/$iname/config.toml",
-    ] {
-        assert!(check.contains(needle), "check.sh lacks {needle:?}");
-    }
+fn the_network_settings_carry_the_instance_table() {
     // network.sh exposes the three parallel instance arrays the loops read.
     let net = read("deploy/network.sh");
     for arr in ["INSTANCE_NAMES", "INSTANCE_LOOPBACKS", "INSTANCE_PUBLICS"] {
@@ -2578,7 +2380,7 @@ fn deploy_installs_the_authority_only_once_the_backup_is_verified() {
 
 // spec: server-deployment/rotation-authority-key
 #[tokio::test(flavor = "multi_thread")]
-async fn the_check_reads_the_authority_from_the_presented_certificate() {
+async fn the_authority_is_read_from_the_presented_certificate() {
     let mut server = crate::support::harness::TestServer::start().await;
     let owner = server::runtime::rotation::AuthorityKey::from_seed([3; 32]);
     std::fs::write(
@@ -2604,9 +2406,6 @@ async fn the_check_reads_the_authority_from_the_presented_certificate() {
     };
     assert!(carries(owner.public()));
     assert!(!carries([0xAB; 32]));
-    let check = read("deploy/server/check.sh");
-    assert!(check.contains("rotation_authority_check"));
-    assert!(check.contains("FAIL rotation-authority"));
 }
 
 /// A sandbox whose fake server runs the rotation commands on a local key

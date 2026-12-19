@@ -54,7 +54,8 @@ base() {
   done
 
   # Security updates install unattended; never an automatic reboot (owner,
-  # 2026-11-13): check.sh reports a pending reboot instead.
+  # 2026-11-13): the private hardening check (~/.vyajena-relay/check.sh)
+  # reports a pending reboot instead.
   if ! dpkg-query -W -f '${Status}' unattended-upgrades 2>/dev/null | grep -q "ok installed"; then
     apt-get update -qq
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unattended-upgrades >/dev/null

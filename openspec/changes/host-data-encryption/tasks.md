@@ -45,7 +45,7 @@
       confirm by server id, throughput gate, verify before delete, header
       backup); refuse a locked host.
 - [ ] 4.3 `server snapshot`: refuse a locked host by name.
-- [ ] 4.4 `check.sh`: the `host-encryption` group (LUKS2 and cipher, protected
+- [ ] 4.4 the private hardening check: the `host-encryption` group (LUKS2 and cipher, protected
       paths on encrypted volumes, services bound to the target, file swap off,
       locked reported by name, `unl0kr` matches its pin, newer version warned).
 - [ ] 4.5 Tests (`// spec: host-encryption/setup-migration-and-check`,
@@ -57,7 +57,7 @@
 
 - [ ] 5.1 Time a largest-size video upload and note the result.
 - [ ] 5.2 Run the migration; owner sets the passphrase and stores the recovery
-      key; `check.sh` passes; repeat the upload, within 10% of 5.1.
+      key; the private hardening check passes; repeat the upload, within 10% of 5.1.
 - [ ] 5.3 Reboot with the owner present: unlock on the LCD, reboot, unlock over
       SSH; the TLS pin is unchanged and devices reconnect without re-joining.
 - [ ] 5.4 Rotate the tunnel token and the push credentials; revoke the old.

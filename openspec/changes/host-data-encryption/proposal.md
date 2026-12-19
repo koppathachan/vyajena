@@ -20,7 +20,7 @@ over SSH.
 - The services cannot start on a locked host, so they can never create a fresh
   empty database beside the real one.
 - `deploy.sh` sets it up and migrates the existing data (pre-change
-  step first), `check.sh` verifies it, `deploy.sh` stops by name on a locked
+  step first), the private hardening check verifies it, `deploy.sh` stops by name on a locked
   host. It is optional and off by default: the setting is empty in the
   committed `server.conf`, and an owner turns it on in their own `server.conf`
   outside the repository; empty leaves a host as today.
@@ -53,7 +53,7 @@ only; this protects what it stores from someone holding the hardware.
 ## Impact
 
 - `deploy/server/`: new unlock units and scripts, a touch-calibration rule,
-  changes to `server.conf`, `deploy.sh`, `check.sh`, `harden.sh`
+  changes to `server.conf`, `deploy.sh`, the private hardening check, `harden.sh`
   and the service units (they start only when unlocked).
 - `server/tests/deploy_files.rs`: tests for the new files and settings.
 - A host that turns it on: a one-time migration that moves the live database,

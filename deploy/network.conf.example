@@ -26,7 +26,8 @@ EGRESS_PORT=40103
 # config /etc/vyajena/<name>/config.toml and vyajena@<name>.service. The legacy
 # real and review servers are NOT listed here; they keep their own units and the
 # fixed ports above. A space-separated list of name:loopback_port:relay_port
-# rows; provision.sh appends a row, deploy.sh and check.sh loop over them. Each
+# rows; provision.sh appends a row, deploy.sh and
+# the private hardening check (~/.vyajena-relay/check.sh) loop over them. Each
 # name is lowercase [a-z][a-z0-9-]*; each port is unique across this whole file.
 # Empty for a host that runs only the real and review servers.
 INSTANCES=

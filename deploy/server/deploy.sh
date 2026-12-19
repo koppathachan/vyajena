@@ -728,7 +728,7 @@ rotate_on_server() {
 }
 
 # relay_pin: the SHA-256 of the key the relay presents for the real server, as
-# check.sh reads it.
+# the private hardening check (~/.vyajena-relay/check.sh) reads it.
 relay_pin() {
   local relay
   relay="$(sed -n 's/^public_address = "\(.*\)"$/\1/p' <("$RENDER" server-config))"
@@ -782,7 +782,7 @@ rotate_tls() {
     fi
     sleep 2
   done
-  die "the relay does not present the new key ${spki:0:16}…; check with deploy/server/check.sh"
+  die "the relay does not present the new key ${spki:0:16}…; check with the private hardening check (~/.vyajena-relay/check.sh)"
 }
 
 main() {
@@ -931,7 +931,7 @@ main() {
     run_remote remote_refereed "$staging" "$REFEREE"
   fi
   server rm -rf "$staging"
-  say "done; check with deploy/server/check.sh"
+  say "done; check with the private hardening check (~/.vyajena-relay/check.sh)"
   say "review server: deploy/server/deploy.sh --review-invite saves its reusable admin invite"
 }
 
