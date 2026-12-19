@@ -70,7 +70,7 @@ re-wraps the same key under a fresh phrase and supersedes the old blob.
 
 ### D3. Rate-limit and lock recovery attempts.
 Unwrapping is an **offline-guessable** operation once an attacker has the blob (which
-lives on the server or a backup). Argon2id raises the per-guess cost; a **recovery
+lives on the server). Argon2id raises the per-guess cost; a **recovery
 attempt limit with exponential backoff and a lockout** raises it further and bounds
 online attempts. Specify the attempt curve when promoted (OQ).
 

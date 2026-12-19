@@ -34,8 +34,8 @@ own token. Review invites SHALL name `vyajarelay.purplechaamba.com:<review-port>
 
 ### Requirement: Review reset
 The project SHALL provide one command that wipes and restarts only the review
-Server, after the owner types the review server id, without a backup and
-without touching the real server. It SHALL save the new review bootstrap
+Server, after the owner types the review server id, without the pre-change step
+and without touching the real server. It SHALL save the new review bootstrap
 invite to an owner-only file outside the repository, never print it.
 
 #### Scenario: Fresh review group

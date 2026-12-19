@@ -40,8 +40,8 @@ argument, environment variable or log. The deploy scripts enforce this.
 
 ### Requirement: Scripted TLS key rotation
 The project SHALL rotate the server's TLS key with one command that loses no
-data: it SHALL first take a backup with the backup command and stop if that
-fails; stop, listing the devices, when `rotate-tls status` reports an active
+data: it SHALL first run the owner's pre-change step and stop if it is missing
+or fails; stop, listing the devices, when `rotate-tls status` reports an active
 device that has not learned the authority; have the server prepare the next
 key; sign the statement on the Mac; commit it on the server; restart the
 server; and verify that the relay presents the new key. The users, devices,
@@ -78,6 +78,6 @@ this.
 - **THEN** the script names Erin's phone and stops, and the TLS key is
   unchanged
 
-#### Scenario: Backup fails
-- **WHEN** the backup step fails during a rotation
+#### Scenario: Pre-change step fails
+- **WHEN** the pre-change step is missing or fails during a rotation
 - **THEN** nothing on the server is changed

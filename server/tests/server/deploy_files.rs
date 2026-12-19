@@ -100,6 +100,22 @@ impl Sandbox {
         self.dir.path().join("relay-secrets")
     }
 
+    /// The owner's pre-change step in the settings folder: it logs a call and
+    /// exits with `code`.
+    fn with_pre_change(self, code: i32) -> Self {
+        let path = self.secrets().join("pre-change.sh");
+        std::fs::write(
+            &path,
+            format!(
+                "#!/bin/sh\necho pre-change >>'{}'\nexit {code}\n",
+                self.dir.path().join("calls.log").display()
+            ),
+        )
+        .check("pre-change.sh");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).check("chmod");
+        self
+    }
+
     fn calls(&self) -> String {
         std::fs::read_to_string(self.dir.path().join("calls.log")).unwrap_or_default()
     }
@@ -116,7 +132,7 @@ impl Sandbox {
             .env("PATH", path)
             .env("HOME", self.dir.path())
             .env("RELAY_SECRETS", self.secrets())
-            .env("BACKUP_ROOT", self.dir.path().join("backups"))
+            .env("INVITE_DIR", self.dir.path().join("invites"))
             .env("SERVER", "nobody@192.0.2.1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -673,10 +689,10 @@ fn deploy_installs_the_tunnel_with_a_root_only_token_file() {
 
 // spec: server-deployment/scripted-reset
 #[test]
-fn a_reset_needs_the_server_id_and_a_backup_before_anything_is_deleted() {
+fn a_reset_needs_the_server_id_and_the_pre_change_step_before_anything_is_deleted() {
     let sandbox = Sandbox::new().with_secrets();
 
-    // A wrong answer: nothing runs on the server, not even the backup.
+    // A wrong answer: nothing runs, not even the pre-change step.
     let out = sandbox.run(
         "deploy/server/deploy.sh",
         &["--no-build", "--reset"],
@@ -690,8 +706,8 @@ fn a_reset_needs_the_server_id_and_a_backup_before_anything_is_deleted() {
     );
     assert!(sandbox.calls().is_empty(), "{}", sandbox.calls());
 
-    // The right answer, but the backup fails (the fake ssh): the deploy stops
-    // before opening its own session to the server.
+    // The right answer, but no pre-change step: the deploy refuses before
+    // anything runs on the server.
     let server_id = Config::from_toml(&sandbox.render("server-config"), Path::new("/"))
         .check("rendered deploy/server/config.toml")
         .server_id;
@@ -702,15 +718,30 @@ fn a_reset_needs_the_server_id_and_a_backup_before_anything_is_deleted() {
     );
     assert!(!out.status.success());
     assert!(
-        text(&out).contains("the backup failed; nothing was deleted"),
+        text(&out).contains("no executable pre-change step"),
         "{}",
         text(&out)
     );
-    let calls = sandbox.calls();
-    assert_eq!(calls.lines().count(), 1, "{calls}");
+    assert!(sandbox.calls().is_empty(), "{}", sandbox.calls());
+
+    // The pre-change step fails: the deploy stops before opening its own
+    // session to the server.
+    let sandbox = sandbox.with_pre_change(1);
+    let out = sandbox.run(
+        "deploy/server/deploy.sh",
+        &["--no-build", "--reset"],
+        &format!("{server_id}\n"),
+    );
+    assert!(!out.status.success());
     assert!(
-        calls.contains("sudo bash -s"),
-        "only backup.sh's ssh ran: {calls}"
+        text(&out).contains("the pre-change step failed; nothing on the server was changed"),
+        "{}",
+        text(&out)
+    );
+    assert_eq!(
+        sandbox.calls().trim(),
+        "pre-change",
+        "only the pre-change step ran"
     );
 
     // The wipe lives only in the deploy script's remote install, behind reset.
@@ -866,7 +897,7 @@ fn the_review_route_has_its_own_token_and_ports() {
 // spec: review-server/review-reset
 #[test]
 fn a_review_reset_needs_the_review_id_and_never_touches_the_real_server() {
-    let sandbox = Sandbox::new().with_secrets();
+    let sandbox = Sandbox::new().with_secrets().with_pre_change(0);
     let out = sandbox.run(
         "deploy/server/deploy.sh",
         &["--no-build", "--reset-review"],
@@ -880,7 +911,7 @@ fn a_review_reset_needs_the_review_id_and_never_touches_the_real_server() {
     );
     assert!(sandbox.calls().is_empty(), "{}", sandbox.calls());
 
-    // The right id: no backup is taken; the deploy goes straight to the server
+    // The right id: no pre-change step; the deploy goes straight to the server
     // (the fake ssh refuses, so nothing more happens).
     let out = sandbox.run(
         "deploy/server/deploy.sh",
@@ -889,10 +920,10 @@ fn a_review_reset_needs_the_review_id_and_never_touches_the_real_server() {
     );
     assert!(!out.status.success());
     assert!(text(&out).contains("REVIEW RESET"), "{}", text(&out));
-    assert!(!text(&out).contains("backing up"), "{}", text(&out));
+    assert!(!text(&out).contains("pre-change"), "{}", text(&out));
     assert!(
-        !sandbox.calls().contains("sudo bash -s"),
-        "no backup: {}",
+        !sandbox.calls().contains("pre-change"),
+        "no pre-change step: {}",
         sandbox.calls()
     );
 
@@ -1059,7 +1090,7 @@ fn a_blob_path_that_could_put_blobs_on_the_wrong_storage_is_refused() {
     for bad in [
         "blobs",                  // relative
         "/",                      // the root
-        "/var/lib/vyajena/blobs", // what the backup copies and a reset wipes
+        "/var/lib/vyajena/blobs", // what a reset wipes
         "/var/lib/vyajena",
         "/var/lib/vyajena-review/b",
         "/home/user/blobs", // the service cannot see /home
@@ -1220,25 +1251,6 @@ fn a_reset_deletes_the_groups_blobs_and_only_files_named_like_blobs() {
         &[],
     );
     assert!(out.status.success(), "{}", text(&out));
-}
-
-// spec: server-deployment/backup-to-the-mac
-#[test]
-fn the_backup_copies_the_database_and_keys_and_never_the_blobs() {
-    let backup = read("deploy/server/backup.sh");
-    let code: Vec<&str> = backup
-        .lines()
-        .filter(|l| !l.trim_start().starts_with('#'))
-        .collect();
-    let code = code.join("\n");
-    // The one folder it copies from is /var/lib/vyajena, and deploy refuses a
-    // blob path inside it.
-    assert!(code.contains("tar -C /var/lib/vyajena -cf - \"backup/$name\" keys"));
-    assert!(
-        !code.contains("BLOB_DIR") && !code.contains("blob"),
-        "{code}"
-    );
-    assert!(backup.contains("Image blobs are not backed up"));
 }
 
 // spec: server-deployment/hardening-check
@@ -2431,7 +2443,7 @@ fn run_deploy_sourced(sandbox: &Sandbox, body: &str) -> Output {
         .env("PATH", path)
         .env("HOME", sandbox.dir.path())
         .env("RELAY_SECRETS", sandbox.secrets())
-        .env("BACKUP_ROOT", sandbox.dir.path().join("backups"))
+        .env("INVITE_DIR", sandbox.dir.path().join("invites"))
         .env("SERVER", "nobody@192.0.2.1")
         .env("LOCAL_SERVER_BIN", env!("CARGO_BIN_EXE_server"))
         .env("SANDBOX", sandbox.dir.path())
@@ -2627,7 +2639,7 @@ fn rotation_sandbox(not_ready: &[&str]) -> (Sandbox, PathBuf) {
 const ROTATION_FAKES: &str = r#"
 calls="$SANDBOX/calls.log"
 open_session() { :; }
-run_backup() { echo backup >>"$calls"; }
+pre_change() { echo pre-change >>"$calls"; }
 run_remote() { echo "run_remote $*" >>"$calls"; }
 real_server_id() { echo chat; }
 relay_pin() { sed -n 's/^spki_sha256=//p' "$SANDBOX/host/prepared"; }
@@ -2669,22 +2681,32 @@ fn rotate(sandbox: &Sandbox, strand: &str) -> Output {
 
 // spec: server-deployment/scripted-tls-key-rotation
 #[test]
-fn a_rotation_backs_up_first_and_stops_when_the_backup_fails() {
+fn a_rotation_runs_the_pre_change_step_first_and_stops_when_it_fails() {
     let sandbox = Sandbox::new().with_secrets();
     verify_rotation_key(&sandbox);
-    // The fake ssh fails, so backup.sh fails: nothing else is called.
+    // No pre-change step: nothing is called.
     let out = sandbox.run("deploy/server/deploy.sh", &["--rotate-tls"], "");
     assert!(!out.status.success());
     assert!(
-        text(&out).contains("the backup failed; nothing on the server was changed"),
+        text(&out).contains("no executable pre-change step"),
         "{}",
         text(&out)
     );
-    let calls = sandbox.calls();
+    assert!(sandbox.calls().is_empty(), "{}", sandbox.calls());
+
+    // The pre-change step fails: nothing else is called.
+    let sandbox = sandbox.with_pre_change(1);
+    let out = sandbox.run("deploy/server/deploy.sh", &["--rotate-tls"], "");
+    assert!(!out.status.success());
+    assert!(
+        text(&out).contains("the pre-change step failed; nothing on the server was changed"),
+        "{}",
+        text(&out)
+    );
     assert_eq!(
-        calls.lines().count(),
-        1,
-        "only backup.sh's ssh ran: {calls}"
+        sandbox.calls().trim(),
+        "pre-change",
+        "only the pre-change step ran"
     );
 
     // Without a verified backup of the authority nothing starts at all.
@@ -2709,7 +2731,7 @@ fn a_rotation_swaps_the_key_when_every_device_is_ready() {
     assert_eq!(after.rotation().check("rotation").last_seq(), 1);
     let calls = sandbox.calls();
     let order: Vec<&str> = [
-        "backup",
+        "pre-change",
         "rotate-tls status",
         "rotate-tls prepare",
         "rotate-tls commit",

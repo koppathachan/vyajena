@@ -19,8 +19,8 @@ over SSH.
   - over SSH from the home network (the fallback).
 - The services cannot start on a locked host, so they can never create a fresh
   empty database beside the real one.
-- `deploy.sh` sets it up and migrates the existing data (backup first),
-  `check.sh` verifies it, `backup.sh` and `deploy.sh` stop by name on a locked
+- `deploy.sh` sets it up and migrates the existing data (pre-change
+  step first), `check.sh` verifies it, `deploy.sh` stops by name on a locked
   host. It is optional and off by default: the setting is empty in the
   committed `server.conf`, and an owner turns it on in their own `server.conf`
   outside the repository; empty leaves a host as today.
@@ -28,7 +28,7 @@ over SSH.
 - **BREAKING (operations)**: the server no longer comes back by itself after a
   power cut or reboot. Chat is down until the owner unlocks it, at home.
 - **BREAKING (operations)**: a lost passphrase and lost recovery key lose the
-  server's data; the Mac backup is then the only way back.
+  server's data.
 - New packages on the host: `cryptsetup` and `unl0kr`, both from Debian.
 - Throughput must not suffer: the change is accepted only if measured disk
   throughput through the encryption stays close to the raw disks' (design D8).
@@ -53,12 +53,12 @@ only; this protects what it stores from someone holding the hardware.
 ## Impact
 
 - `deploy/server/`: new unlock units and scripts, a touch-calibration rule,
-  changes to `server.conf`, `deploy.sh`, `check.sh`, `backup.sh`, `harden.sh`
+  changes to `server.conf`, `deploy.sh`, `check.sh`, `harden.sh`
   and the service units (they start only when unlocked).
 - `server/tests/deploy_files.rs`: tests for the new files and settings.
 - A host that turns it on: a one-time migration that moves the live database,
   keys, secrets and blobs onto encrypted volumes and reformats the blob
-  store's drive. Done only after a backup and the owner's sign-off.
+  store's drive. Done only after the pre-change step and the owner's sign-off.
 - The owner: chooses and types the passphrase themselves, keeps a recovery key
   offline, and unlocks after every reboot.
 - Relation to `host-status-display`: both use the LCD's first console. Locked,

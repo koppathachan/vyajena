@@ -5,9 +5,9 @@
 //!   (server-runtime: Push provider interface), else they are only logged.
 //! - `server egress-proxy --listen <addr>` runs the CONNECT proxy to the push
 //!   hosts (server-runtime: Egress proxy).
-//! - `server backup --config <file.toml> --to <file>` writes a consistent
+//! - `server snapshot --config <file.toml> --to <file>` writes a consistent
 //!   snapshot of the server's database to a new file (mode 0600) while the
-//!   Server keeps running (server-deployment: Backup to the Mac).
+//!   Server keeps running (server-deployment: Database snapshot).
 //! - `server admin-reset --config <file.toml> [--passphrase <p>]` is the local
 //!   break-glass reset for a locked-out admin (admin-recovery: Operator
 //!   break-glass reset). It opens the configured database directly, marks the
@@ -39,7 +39,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 use server::push::{LoggingProvider, Options, Providers, PushProvider, proxy};
 use server::runtime::{Config, Server, SystemClock};
-use server::store::backup;
+use server::store::snapshot;
 
 fn main() -> Result<()> {
     tracing_subscriber::fmt()
@@ -54,14 +54,14 @@ fn main() -> Result<()> {
         Command::AdminReset { config, passphrase } => return admin_reset(config, passphrase),
         Command::ReviewInvite { config } => return review_invite(config),
         Command::RotateTls(rotate) => return rotate_tls(rotate),
-        Command::Backup { config, to } => {
+        Command::Snapshot { config, to } => {
             let config = Config::load(&config)?;
-            let snapshot = backup::snapshot(&config.database_path, &to)
-                .with_context(|| format!("backing up to {}", to.display()))?;
+            let written = snapshot::snapshot(&config.database_path, &to)
+                .with_context(|| format!("writing a snapshot to {}", to.display()))?;
             tracing::info!(
-                path = %snapshot.path.display(),
-                bytes = snapshot.bytes,
-                schema_version = snapshot.schema_version,
+                path = %written.path.display(),
+                bytes = written.bytes,
+                schema_version = written.schema_version,
                 "database snapshot written"
             );
             return Ok(());
@@ -101,7 +101,7 @@ fn main() -> Result<()> {
 }
 
 const USAGE: &str = "usage: Server --config <file.toml> [--push <push.toml>]
-       server backup --config <file.toml> --to <file>
+       server snapshot --config <file.toml> --to <file>
        server admin-reset --config <file.toml> [--passphrase <p>]
        server review-invite --config <file.toml>
        server rotate-tls status --config <file.toml> [--strand <user@server|peer>[,...]]
@@ -199,7 +199,7 @@ enum Command {
     /// Run the egress proxy.
     EgressProxy { listen: std::net::SocketAddr },
     /// Write a database snapshot to `to`.
-    Backup { config: PathBuf, to: PathBuf },
+    Snapshot { config: PathBuf, to: PathBuf },
     /// Print the review server's reusable admin invite.
     ReviewInvite { config: PathBuf },
     /// Break-glass reset of the admin (admin-recovery).
@@ -406,7 +406,7 @@ fn rotate_tls_from_args(mut args: impl Iterator<Item = std::ffi::OsString>) -> R
 fn command_from_args() -> Result<Command> {
     let mut args = std::env::args_os().skip(1).peekable();
     let sub = args.peek().and_then(|a| a.to_str()).map(str::to_owned);
-    let backup = sub.as_deref() == Some("backup");
+    let snapshot = sub.as_deref() == Some("snapshot");
     let egress = sub.as_deref() == Some("egress-proxy");
     let reset = sub.as_deref() == Some("admin-reset");
     let review = sub.as_deref() == Some("review-invite");
@@ -414,7 +414,7 @@ fn command_from_args() -> Result<Command> {
         args.next();
         return rotate_tls_from_args(args);
     }
-    if backup || egress || reset || review {
+    if snapshot || egress || reset || review {
         args.next();
     }
     let mut config = None;
@@ -425,11 +425,11 @@ fn command_from_args() -> Result<Command> {
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--config") if !egress => config = Some(path_after(&mut args, "--config")?),
-            Some("--to") if backup => to = Some(path_after(&mut args, "--to")?),
+            Some("--to") if snapshot => to = Some(path_after(&mut args, "--to")?),
             Some("--passphrase") if reset => {
                 passphrase = Some(string_after(&mut args, "--passphrase")?)
             }
-            Some("--push") if !backup && !egress && !reset && !review => {
+            Some("--push") if !snapshot && !egress && !reset && !review => {
                 push = Some(path_after(&mut args, "--push")?)
             }
             Some("--listen") if egress => {
@@ -452,8 +452,8 @@ fn command_from_args() -> Result<Command> {
         });
     }
     let config = config.context("missing --config <file.toml>")?;
-    Ok(if backup {
-        Command::Backup {
+    Ok(if snapshot {
+        Command::Snapshot {
             config,
             to: to.context("missing --to <file>")?,
         }
