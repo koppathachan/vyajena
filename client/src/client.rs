@@ -4040,7 +4040,9 @@ impl Client {
 
     /// Plays one edge in the game `game_id` in `chat` (la-pipopipette: Making a
     /// move and capturing boxes). Enforces turn and legality on this device and
-    /// refuses a knowingly illegal move; the sent move carries the full board
+    /// refuses a knowingly illegal move, or a move while this user's previous
+    /// one in the game is still sending (la-pipopipette: One move in flight per
+    /// game); the sent move carries the full board
     /// snapshot after it so a late or re-added device can rebuild from it alone.
     pub fn play_move(
         &self,
@@ -4061,6 +4063,9 @@ impl Client {
         }
         if game.player_on_turn().as_ref() != Some(&me) {
             return Err(ClientError::InvalidGame("not your turn"));
+        }
+        if self.shared.store.own_game_move_sending(chat.0, &game_id)? {
+            return Err(ClientError::InvalidGame("your last move is still sending"));
         }
         let move_number = game.next_move_number();
         let applied = game.apply(&Event {
@@ -4093,11 +4098,14 @@ impl Client {
         game_id: [u8; 16],
     ) -> Result<Option<crate::games::GameView>, ClientError> {
         let me = self.user_id()?.ok_or(ClientError::NotRegistered)?;
-        Ok(self
-            .shared
-            .store
-            .game(chat.0, &game_id)?
-            .map(|game| crate::games::GameView::from_game(game_id, &game, &me)))
+        let store = &self.shared.store;
+        let Some(game) = store.game(chat.0, &game_id)? else {
+            return Ok(None);
+        };
+        let sending = store.own_game_move_sending(chat.0, &game_id)?;
+        Ok(Some(
+            crate::games::GameView::from_game(game_id, &game, &me).with_move_sending(sending),
+        ))
     }
 
     /// The game ids in `chat`, oldest first, so the chat view can list every
