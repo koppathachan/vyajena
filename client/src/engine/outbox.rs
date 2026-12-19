@@ -126,11 +126,12 @@ impl Engine {
     }
 
     /// channels: The channel directory. Queues the whole directory as a silent
-    /// `ChannelDirectory` in the channels group's hidden chat (an admin device,
-    /// after devices were added to the channels group or a channel changed);
-    /// nothing for another group.
+    /// `ChannelDirectory` in the channels group's hidden chat; nothing for
+    /// another group. Callers check this device is an admin of the group: the
+    /// group is out of `self.groups` while a received commit's effects run, so
+    /// it cannot be checked here.
     pub(super) fn resend_channel_directory(&self, group_id: &[u8]) -> Result<(), EngineError> {
-        if !self.admin_in(group_id) || !self.store().is_channels_group(group_id)? {
+        if !self.store().is_channels_group(group_id)? {
             return Ok(());
         }
         let Some(row) = self.store().dm_by_group(group_id)? else {
