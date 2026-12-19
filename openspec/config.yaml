@@ -58,6 +58,22 @@ context: |
     extension can say "3 new messages" without decrypting. The server builds it
     in one place for both providers and everything richer is made on the device
     from decrypted state (a count and conversation type, never a sender in v1).
+    Since change `notifier-service` (owner 2026-12-19) that one place is the
+    loopback notifier `vyajena-notify`: the only holder of the APNs/FCM keys,
+    it builds and allow-lists every push payload; callers decide whom to wake
+    and the notifier never learns why.
+  - One exception to the content-free push (change `referee-game-push`, owner
+    2026-12-19; WORDING PENDING OWNER SIGN-OFF): the game referee MAY send a
+    game push whose payload is sealed to one device: an AEAD ciphertext under
+    a game push key that device gave only to the referee, padded to one fixed
+    size, with an opaque key id and the one fixed fallback text "Game update".
+    Apple and Google see only its timing, fixed size and the app. Only the
+    referee sends it, only to players of a game in a game group (`0xF0A4`)
+    whose settings name that referee, and only through the notifier. The chat
+    server never learns of a game push: game events stay `silent` and carry
+    no wake target. The device opens the payload in Rust (the core, or the
+    iOS extension's `push-open` library), never in Dart or Swift, and never
+    contacts the server to show it.
   - Identity, auth and MLS signature keys live only in the OS key store
     (desktop: the OS keychain; a 0600 key file only on explicit opt-in where
     there is none). OpenMLS group state is in SQLite only sealed under a
