@@ -5,7 +5,8 @@ DM still getting game pushes (E), an old app that is already open showing the
 update screen only after a relaunch (F), and the chat list still showing the
 closed DM with the old invite-registered referee user after the admin removed
 that user (G). It also noted that `referee-always-on` did not bump the app
-version (H).
+version (H). The re-check of these fixes then found the iPhone never registered
+for game pushes (I).
 
 ## What Changes
 
@@ -21,6 +22,9 @@ version (H).
   as a closed, greyed row that the user can swipe away (direct-messages: DM
   closed on user removal; message-deletion: Remove a closed DM). The referee
   migration notes in `docs/release.md` now say so.
+- **I (bug):** a game push registration that the outbox fails (it was queued
+  just before the device learned its user had turned games off) counts as not
+  sent, so it goes out again when it is next due, such as when games are back on.
 - **H (release process, no change):** the app version is raised by a separate
   release PR, not by feature PRs.
 
