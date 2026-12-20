@@ -264,12 +264,23 @@ flowchart LR
   R[refereed] --> G
 ```
 
-**Consequence: federation is a dependency, not optional.** The parked
-`server-federation` change must finish what 2b uses: the hosting rule for a shared
-group (task 3.3: a game group stays homed on the creator's chat server), the
-two-server tests (6.1, 6.3) and its validation. Local development and the flow
-tests run two local instances, as `server-instances` already allows. The other
-parked federation work (other operators, `push-across-operators`) stays parked.
+**Consequence: the federation work 2b needs is folded into this change (owner,
+2026-12-20).** What `server-federation` already built covers 2b: link, F1 home
+ordering, forwarding, `@peer` join and identity vouching, and "shared group →
+creator's server" (so a game group stays homed on the chat server). This change
+takes over its unfinished pieces that 2b touches (tasks section 0):
+
+- its tests: the two-server flows that exist, plus the game-group-with-`@peer`-referee
+  flow (tasks 8.3), and the retag of the three mis-tagged tests (its 6.5);
+- its validation, and archiving its spec so `server-federation/*` tags resolve;
+- the on-host check with two co-located instances (its 6.3), run by the owner.
+
+Not folded in, because the referee never uses it: cross-server DMs (its 3.3
+remainder). They stay gated off on the server (`dms::create`), DMs with a service
+account are refused anyway, and the ignored test stays ignored. They move to a
+parked note in `server-federation`'s design before it is archived. Other operators
+and `push-across-operators` stay parked. Local development and the flow tests run
+two local instances, as `server-instances` already allows.
 
 ### D9 — Migration: remove the old referee user, add the service referee
 

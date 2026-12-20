@@ -1,16 +1,28 @@
 # Tasks: service-class-referee
 
 Owner decided O1–O8 on 2026-12-20 (design.md, "Owner decisions"). Archive
-`no-games-switch` and `referee-game-push` before this change. It depends on the
-2b parts of `server-federation` (section 0). Proto first, then
+`no-games-switch` and `referee-game-push` before this change. It takes over the
+unfinished 2b parts of `server-federation` (section 0, owner 2026-12-20). Proto first, then
 the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 
-## 0. Dependency: federation for 2b (owner O7)
+## 0. Federation for 2b (folded in from `server-federation`, owner 2026-12-20)
 
-- [ ] 0.1 Finish `server-federation` task 3.3 (a shared game group stays homed on
-  its creator's chat server), 6.1 and 6.3 (two-server tests), and 6.4, or move
-  them into this change if that change stays parked. Other operators and
-  `push-across-operators` stay parked.
+- [ ] 0.1 Check that the built pieces 2b relies on still pass on main: link and
+  pinning, F1 home ordering, forwarding, `@peer` join (D13), identity vouching,
+  and "shared group → creator's server" (`server-federation` 3.1, 3.2, 3.5, 4.x, 5.x
+  and the hardening section).
+- [ ] 0.2 Retag the three tests tagged
+  `server-federation/a-forwarder-relays-its-own-users-traffic-to-the-home` to the
+  requirement each covers (its 6.5).
+- [ ] 0.3 In `server-federation`'s design, mark the cross-server DM part of its 3.3
+  as parked and out of scope. DMs stay gated off in `dms::create`, and the ignored
+  ordering test stays ignored with that reason. Then tick its 3.3, 6.1, 6.2 and 6.4
+  as covered here, and run `openspec validate server-federation --strict`.
+- [ ] 0.4 Archive `server-federation`, so its capability is in `openspec/specs/`
+  and `server-federation/*` tags resolve. Do this before archiving this change.
+- [ ] 0.5 Owner, on the host: two co-located instances (chat and game) with a
+  federation link, and the referee on the game server added to a test game group
+  (its 6.3). Placeholders only in the repo.
 
 ## 1. Owner sign-off and invariant
 
