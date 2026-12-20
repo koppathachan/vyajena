@@ -27,7 +27,7 @@ flowchart LR
   ex["deploy/network.conf.example<br/>(fake values, in git)"] -. "copy and edit" .-> conf["~/.vyajena-relay/network.conf<br/>(real values, 0600, not in git)"]
   conf --> ns["deploy/network.sh"]
   ns --> relay["deploy/relay/*.sh<br/>create, check, deploy, render"]
-  ns --> srv["deploy/server/*.sh<br/>deploy, check, backup"]
+  ns --> srv["deploy/server/*.sh<br/>deploy, check"]
   relay --> r["render.sh fills templates:<br/>tunnel.toml, config.toml, review.toml,<br/>nftables.conf, push.toml, egress unit, harden.sh"]
   srv --> r
 ```
@@ -81,7 +81,7 @@ in tests stay: they are not the deployment.
 - [`network.conf` lost] → the scripts refuse to run; the example lists every key.
   Keep a copy with the other relay secrets (password manager).
 - [The live database file is renamed at the next deploy] → only through deploy,
-  with the services stopped, WAL moved with it; `backup.sh` first, as always.
+  with the services stopped, WAL moved with it; the owner's pre-change step first, as always.
 
 ## Migration Plan
 

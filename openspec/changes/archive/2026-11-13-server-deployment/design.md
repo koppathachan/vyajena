@@ -13,8 +13,8 @@ inbound traffic; that relay (decision #6) and real push are a later change.
 ## Goals / Non-Goals
 
 **Goals:** vyajena2 running on the server as a hardened service; phones and the
-Mac's simulators on the home Wi-Fi chat through it; repeatable deploys, checks
-and backups from the Mac with one command each.
+Mac's simulators on the home Wi-Fi chat through it; repeatable deploys and checks
+from the Mac with one command each.
 
 **Non-Goals:** the GCP relay, reaching the server from outside home, real push,
 monitoring and alerting, automatic deploys from CI.
@@ -28,7 +28,6 @@ deploy/server/
   build.sh           arm64 Linux release build in a container -> target/server/vyajena-server
   deploy.sh          install or upgrade over SSH (SERVER=<user>@<server-address> by default)
   check.sh           hardening check over SSH, one line per failure
-  backup.sh          snapshot of the DB and keys to ~/vyajena-server-backups/<time>/
   vyajena.service    systemd unit
   nftables.conf      firewall
   config.toml        the server's server config (no secrets)
@@ -141,28 +140,13 @@ path → move the current one to `.prev` → install the new one, config and uni
 port <server-port> listens → print the pin from the journal. First install also prints the
 bootstrap invite line. `deploy.sh --rollback` swaps `.prev` back.
 
-### D6. Backup
-
-`backup.sh` runs SQLite's online backup on the server through the server binary
-(`vyajena-server backup --to <path>`, a small subcommand), so no `sqlite3` CLI is
-installed, then copies the snapshot and the key folder to
-`~/vyajena-server-backups/<UTC time>/` on the Mac with mode 0700/0600. Never into the
-repo.
-
-As built: `vyajena-server backup --config <file> --to <path>` (the config names
-the database). It runs as the `vyajena` user (`runuser`), writes the snapshot
-with mode 0600 and never over an existing file, copies every page in one
-`sqlite3_backup_step(-1)` (one read transaction, so one consistent state while
-the service commits), runs `PRAGMA integrity_check` on the copy and switches it
-to `journal_mode=DELETE` so it is one self-contained file. `backup.sh` streams
-the snapshot and `keys/` as a tar over SSH, removes the snapshot on the server, and
-checks the copy on the Mac with the `sqlite3` tool macOS ships.
+### D6. (removed)
 
 ### D7. Tests
 
 - `server/tests/`: graceful stop on `SIGTERM` (spawn the binary, send `SIGTERM`
-  mid-send, exit 0, message stored or resent), the backup subcommand (snapshot
-  opens, has the rows).
+  mid-send, exit 0, message stored or resent), the database snapshot subcommand
+  (snapshot opens, has the rows).
 - `deploy/server/` scripts: `shellcheck` clean.
 
 Graceful stop, as built (task 1.2): `main.rs` already stopped on `SIGTERM`, but
@@ -204,7 +188,7 @@ streams, Ctrl-C) and `durable_storage.rs` (close after queued jobs).
   Server sees `<router>0`) joined with that invite, the admin's phone added it
   on its own, and messages went both ways with ✓. The journal shows ids and
   events only, no message text.
-- **3.3 Upgrade, rollback, crash, backup:** the "new build" was the same
+- **3.3 Upgrade, rollback, crash:** the "new build" was the same
   release build with its symbols stripped (different bytes, same code; the
   container build is reproducible, so a rebuild gives the same hash and
   `deploy.sh` keeps the old `.prev`). Deployed with both apps connected: the
@@ -213,9 +197,6 @@ streams, Ctrl-C) and `durable_storage.rs` (close after queued jobs).
   `.prev`, and both apps reconnected and chatted without re-joining.
   `--rollback` swapped the binaries back (pin unchanged). `kill -9` of the
   main process: systemd restarted it within 2 s with the same pin.
-  `backup.sh` with both apps connected: snapshot of 196 KB, integrity ok,
-  2 users, both keys, folders 0700 and files 0600 under
-  `~/vyajena-server-backups/<UTC time>/`; the service kept running.
 
 ### D8. IPv6 exposure test from outside (owner, 2026-11-14)
 
@@ -241,7 +222,7 @@ session wrote an outside test, kept **outside the repo** at
   the relay change.
 - [server's IP changes, or clashes with a DHCP lease] → static address on the server
   (D4); a router reservation or a smaller DHCP pool removes the clash risk.
-- [Internal-storage failure loses the group] → `backup.sh`; the core never keeps history on
+- [Internal-storage failure loses the group] → the core never keeps history on
   the server anyway, devices keep their own messages.
 - [`systemd-analyze security` scores vary by systemd version] → threshold set
   from the first real run, recorded here.

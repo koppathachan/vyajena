@@ -688,6 +688,50 @@ fn deploy_installs_the_tunnel_with_a_root_only_token_file() {
     }
 }
 
+// spec: server-deployment/deploy-leaves-no-staged-secrets
+#[test]
+fn an_early_exit_removes_the_staging_folder_on_the_server() {
+    let sandbox = Sandbox::new();
+    let out = run_deploy_sourced(
+        &sandbox,
+        "REMOTE_STAGING=/tmp/vyajena-deploy.test\nclose_session\necho \"left=$REMOTE_STAGING\"",
+    );
+    assert!(text(&out).contains("left=\n"), "{}", text(&out));
+    assert!(
+        sandbox
+            .calls()
+            .contains("nobody@192.0.2.1 rm -rf -- /tmp/vyajena-deploy.test"),
+        "{}",
+        sandbox.calls()
+    );
+
+    for script in ["deploy/server/deploy.sh", "deploy/server/provision.sh"] {
+        let text = read(script);
+        assert!(text.contains("trap close_session EXIT"), "{script}");
+        let made = text.matches("staging=\"$(server mktemp -d").count();
+        let tracked = text.matches("REMOTE_STAGING=\"$staging\"").count();
+        assert!(
+            made > 0 && made == tracked,
+            "{script}: {made} made, {tracked} tracked"
+        );
+    }
+}
+
+// spec: server-deployment/private-configs-stay-private
+#[test]
+fn the_referee_config_is_readable_by_root_and_refereed_only() {
+    let deploy = read("deploy/server/deploy.sh");
+    assert!(
+        deploy.contains(
+            "install -m 0640 -o root -g refereed \"$staging/refereed.toml\" /etc/refereed/refereed.toml"
+        ),
+        "refereed.toml must be 0640 root:refereed"
+    );
+    assert!(deploy.contains(
+        "useradd --system --user-group --no-create-home --shell /usr/sbin/nologin refereed"
+    ));
+}
+
 // spec: server-deployment/scripted-reset
 #[test]
 fn a_reset_needs_the_server_id_and_the_pre_change_step_before_anything_is_deleted() {
@@ -1763,9 +1807,9 @@ fn deploy_owns_one_block_of_the_boot_config_and_never_reboots() {
     assert!(config.starts_with(BOOT_CONFIG), "{config}");
     assert!(config.ends_with(&block), "{config}");
     assert!(text(&out).contains("REBOOT NEEDED"), "{}", text(&out));
-    let backup = root.path().join("boot/firmware/config.txt.vyajena-bak");
+    let saved = root.path().join("boot/firmware/config.txt.vyajena-bak");
     assert_eq!(
-        std::fs::read_to_string(&backup).check("backup"),
+        std::fs::read_to_string(&saved).check("saved config.txt"),
         BOOT_CONFIG
     );
 
@@ -2215,7 +2259,7 @@ fn the_network_settings_carry_the_instance_table() {
 
 // --- TLS key rotation (change tls-key-rotation) ---------------------------------
 
-/// Marks the sandbox's rotation key as backed up, as `rotation-key verify`
+/// Marks the sandbox's rotation key's copy as verified, as `rotation-key verify`
 /// does on a match.
 fn verify_rotation_key(sandbox: &Sandbox) {
     let line = sandbox.secret("tls-rotation.key");
@@ -2331,12 +2375,12 @@ fn the_rotation_key_is_made_once_owner_only_and_never_printed() {
 
 // spec: server-deployment/rotation-authority-key
 #[test]
-fn deploy_installs_the_authority_only_once_the_backup_is_verified() {
+fn deploy_installs_the_authority_only_once_the_copy_is_verified() {
     let sandbox = Sandbox::new().with_secrets();
     let unverified = run_deploy_sourced(&sandbox, "authority_to_install");
     assert!(unverified.stdout.is_empty(), "{}", text(&unverified));
     assert!(
-        text(&unverified).contains("backup must be verified first"),
+        text(&unverified).contains("copy must be verified first"),
         "{}",
         text(&unverified)
     );
@@ -2508,7 +2552,7 @@ fn a_rotation_runs_the_pre_change_step_first_and_stops_when_it_fails() {
         "only the pre-change step ran"
     );
 
-    // Without a verified backup of the authority nothing starts at all.
+    // Without a verified copy of the authority nothing starts at all.
     let unverified = Sandbox::new().with_secrets();
     let out = unverified.run("deploy/server/deploy.sh", &["--rotate-tls"], "");
     assert!(!out.status.success());

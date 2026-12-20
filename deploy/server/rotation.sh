@@ -2,7 +2,7 @@
 # The owner's TLS rotation authority on the Mac (change tls-key-rotation, design
 # D2, D7), sourced by deploy.sh and the private hardening check (~/.vyajena-relay/check.sh).
 # The key is made by
-# deploy/relay/secrets.sh in the settings folder; it counts only once its backup
+# deploy/relay/secrets.sh in the settings folder; it counts only once its copy
 # was verified (tls-rotation.key.verified holds the key file's SHA-256).
 #
 # LOCAL_SERVER_BIN names a server binary built for the Mac; without it the
@@ -22,7 +22,7 @@ local_server() {
   fi
 }
 
-# rotation_key_verified: the key exists and its backup was verified.
+# rotation_key_verified: the key exists and its copy was verified.
 rotation_key_verified() {
   [ -s "$ROTATION_KEY" ] && [ -s "$ROTATION_MARKER" ] &&
     [ "$(cat "$ROTATION_MARKER")" = "$(openssl dgst -sha256 -r "$ROTATION_KEY" | cut -d' ' -f1)" ]

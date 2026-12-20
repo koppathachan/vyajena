@@ -63,7 +63,7 @@ decided the details on 2026-11-15 (relay only; push is the next change).
 - **GCP (`vyajena`):** Compute and IAP APIs, VPC `vyajena-relay`, three
   firewall rules, a static IPv4, VM `vyajena-relay`. Needs billing on the
   project (owner).
-- **server:** wiped and started fresh (backup first); `rathole` and
+- **server:** wiped and started fresh (the owner's pre-change step first); `rathole` and
   `vyajena-tunnel.service` installed.
 - **Devices:** every device re-joins with a new invite naming `vyajarelay.purplechaamba.com:443`.
 - **Docs:** README, `CLAUDE.md`, `docs/architecture-decisions.md` (home-LAN phase

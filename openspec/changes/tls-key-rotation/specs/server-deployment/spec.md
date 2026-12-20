@@ -5,7 +5,7 @@ The project SHALL create the TLS rotation authority key once, on the owner's
 machine, in the owner-only settings folder outside the repository, and SHALL NOT
 copy its private half to the server, the relay, the repository or any log.
 Deploy SHALL install only its public half in the server's key directory, and
-only after the owner has verified a backup of the key. The
+only after the owner has verified a copy of the key. The
 hardening check SHALL fail by name when the server's certificate does not carry
 the authority public key of the owner's settings folder. The project SHALL
 provide commands that show the key as one line of text on a terminal only, for
@@ -14,14 +14,14 @@ the key and record the match; and that restore the key file from a pasted
 copy. The pasted line SHALL be read without echo and SHALL NOT appear in any
 argument, environment variable or log. The deploy scripts enforce this.
 
-#### Scenario: Backup not verified yet
+#### Scenario: Copy not verified yet
 - **WHEN** the owner deploys a server version with rotation and has not yet
-  verified a backup of the authority key
+  verified a copy of the authority key
 - **THEN** the deploy succeeds, the server's certificate carries no authority,
-  and the script says the backup must be verified first
+  and the script says the copy must be verified first
 
-#### Scenario: First deploy with a verified backup
-- **WHEN** the owner has verified the backup and deploys
+#### Scenario: First deploy with a verified copy
+- **WHEN** the owner has verified the copy and deploys
 - **THEN** the authority key exists in the settings folder with mode 0600, the
   server's certificate carries its public half, the TLS pin is unchanged, and
   no file on the server holds the private half

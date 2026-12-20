@@ -42,8 +42,8 @@
 - [ ] 4.1 `DATA_ENCRYPTION` and the calibration values in `server.conf`,
       documented.
 - [ ] 4.2 `deploy.sh`: setup and migration of the Migration Plan (pre-change step first,
-      confirm by server id, throughput gate, verify before delete, header
-      backup); refuse a locked host.
+      confirm by server id, throughput gate, verify before delete); refuse a
+      locked host.
 - [ ] 4.3 `server snapshot`: refuse a locked host by name.
 - [ ] 4.4 the private hardening check: the `host-encryption` group (LUKS2 and cipher, protected
       paths on encrypted volumes, services bound to the target, file swap off,

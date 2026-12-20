@@ -15,7 +15,7 @@ only as part of the *admin's* add. In a DM the committer is the peer, not the ad
 and the DM add evicts nothing. The server only removes a silent leaf after the 7-day
 inactivity timeout, and a re-added device asks again only once per start.
 
-Observed in production on 2026-11-30: `thalasserykalaapam` was re-invited on
+Observed in production on 2026-11-30: `bob` was re-invited on
 2026-11-26; their old device was still a leaf in both of their DMs four days later,
 and their new phone could not send in either. Reproduced end to end
 (`client/tests/reinvite_dms.rs`): the new device logs `refused a Welcome … a

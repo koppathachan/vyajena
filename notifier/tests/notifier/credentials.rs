@@ -1,5 +1,6 @@
 //! push-notifier: Notifier is the only holder of push credentials. The binary
-//! refuses to start when the credentials folder or a key file is not owner-only.
+//! refuses to start when a key file is not owner-only; the mode rules for every
+//! file and the folder are fast tests on `Credentials::load` (push/tests/push/config.rs).
 
 use std::process::Command;
 
@@ -43,17 +44,4 @@ fn a_loose_key_file_stops_the_notifier_naming_the_file_and_mode() {
         !root.path().join("chat.sock").exists(),
         "no socket was made"
     );
-}
-
-// spec: push-notifier/notifier-is-the-only-holder-of-push-credentials
-#[test]
-fn a_group_readable_credentials_folder_stops_the_notifier() {
-    let root = tempfile::tempdir().expect("root");
-    let creds = root.path().join("creds");
-    std::fs::create_dir(&creds).expect("creds");
-    set_mode(&creds, 0o750);
-    let out = run(root.path());
-    assert!(!out.status.success());
-    let text = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert!(text.contains("750"), "{text}");
 }

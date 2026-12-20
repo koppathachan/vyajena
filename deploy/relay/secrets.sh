@@ -11,13 +11,13 @@
 #   tls-rotation.key     the server's TLS rotation authority (change
 #                        tls-key-rotation, design D2): one line,
 #                        vyajena-rotation-key-v1:<base64url of a 32-byte seed>.
-#                        It cannot be made again: keep its proven backup.
+#                        It cannot be made again: keep a proven copy.
 #
 # Idempotent: existing files are kept. Prints file names, never their contents.
 # Keep a copy of the folder in the password manager. RELAY_SECRETS overrides
 # the folder; it must be outside the repository.
 #
-# The rotation authority's backup, run by the owner only:
+# The rotation authority's copy, checked by the owner only:
 #
 #   deploy/relay/secrets.sh rotation-key show     print the line, to a terminal only,
 #                                                 for the password manager
@@ -150,5 +150,5 @@ else
   echo "secrets.sh: $dir already holds every secret; nothing changed"
 fi
 if [ ! -s "$marker" ] || [ "$(cat "$marker")" != "$(sha256_of "$key")" ]; then
-  echo "secrets.sh: back up the TLS rotation authority: secrets.sh rotation-key show, store the line, then secrets.sh rotation-key verify"
+  echo "secrets.sh: keep a copy of the TLS rotation authority: secrets.sh rotation-key show, store the line, then secrets.sh rotation-key verify"
 fi

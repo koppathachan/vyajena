@@ -63,11 +63,11 @@
 # console and keeps the display's overlay in one marked block of
 # /boot/firmware/config.txt. It never reboots: it says when a reboot is needed.
 #
-# TLS key rotation (change tls-key-rotation): once the backup of the rotation
+# TLS key rotation (change tls-key-rotation): once the owner's copy of the rotation
 # authority (~/.vyajena-relay/tls-rotation.key, deploy/relay/secrets.sh) is
 # verified, deploy installs its public half in /var/lib/vyajena/keys, once; the
 # server's certificate then carries it and devices learn it. Until then deploy
-# says the backup must be verified first and installs no authority.
+# says the copy must be verified first and installs no authority.
 # --rotate-tls runs the pre-change step (and stops if it fails), runs `rotate-tls status`
 # on the server (and stops while an active device is not ready, unless every
 # such device belongs to a user named with --strand), has the server prepare
@@ -132,7 +132,15 @@ open_session() {
   trap close_session EXIT
 }
 
+# The staging folder on the server while a deploy runs. It holds the push keys,
+# the tunnel token and the configs, so an early exit removes it too.
+REMOTE_STAGING=""
+
 close_session() {
+  if [ -n "$REMOTE_STAGING" ]; then
+    ssh -o ControlPath="$CONTROL" "$SERVER" rm -rf -- "$REMOTE_STAGING" 2>/dev/null || true
+    REMOTE_STAGING=""
+  fi
   ssh -o ControlPath="$CONTROL" -O exit "$SERVER" 2>/dev/null || true
 }
 
@@ -523,7 +531,7 @@ remote_refereed() {
     return 0
   fi
   if ! getent passwd refereed >/dev/null; then
-    useradd --system --no-create-home --shell /usr/sbin/nologin refereed
+    useradd --system --user-group --no-create-home --shell /usr/sbin/nologin refereed
   fi
   # The notifier's game socket is its alone (harden.sh notifier_users does the
   # same on later deploys).
@@ -532,7 +540,8 @@ remote_refereed() {
     usermod -aG vyajena-notify-game refereed
   fi
   install -d -m 0755 -o root -g root /etc/refereed
-  install -m 0644 -o root -g root "$staging/refereed.toml" /etc/refereed/refereed.toml
+  # 0640 root:refereed: the owner-pasted first-run invite is for refereed alone.
+  install -m 0640 -o root -g refereed "$staging/refereed.toml" /etc/refereed/refereed.toml
   install -m 0644 -o root -g root "$staging/refereed.service" /etc/systemd/system/refereed.service
   install -m 0755 -o root -g root "$staging/refereed" /usr/local/bin/refereed
   systemctl daemon-reload
@@ -817,13 +826,13 @@ confirm_reset() {
   [ "$answer" = "$id" ] || die "not confirmed; nothing changed"
 }
 
-# The authority's public half to install, when its backup is verified; empty
+# The authority's public half to install, when its copy is verified; empty
 # (and says why) otherwise.
 authority_to_install() {
   if [ ! -s "$ROTATION_KEY" ]; then
     say "rotation authority: no $ROTATION_KEY (run deploy/relay/secrets.sh); deploying without one" >&2
   elif ! rotation_key_verified; then
-    say "rotation authority: the backup must be verified first (deploy/relay/secrets.sh rotation-key show, store the line, then rotation-key verify); deploying without one" >&2
+    say "rotation authority: the copy must be verified first (deploy/relay/secrets.sh rotation-key show, store the line, then rotation-key verify); deploying without one" >&2
   else
     rotation_public
   fi
@@ -869,7 +878,7 @@ real_server_id() {
 rotate_tls() {
   local strand="${1:-}" status prepared spki seq id statement _
   rotation_key_verified ||
-    die "the rotation authority's backup is not verified (deploy/relay/secrets.sh rotation-key verify); nothing changed"
+    die "the rotation authority's copy is not verified (deploy/relay/secrets.sh rotation-key verify); nothing changed"
   pre_change
   open_session
   say "checking that every active device can follow the new key"
@@ -978,9 +987,11 @@ main() {
     say "rolling back to the previous binaries on $SERVER"
     local staging
     staging="$(server mktemp -d /tmp/vyajena-deploy.XXXXXX)"
+    REMOTE_STAGING="$staging"
     stage_push "$staging" "$push_files"
     run_remote remote_rollback "$staging" "$SERVER_PORT" "$REVIEW_SERVER_PORT"
     server rm -rf "$staging"
+    REMOTE_STAGING=""
     return
   fi
 
@@ -995,6 +1006,7 @@ main() {
 
   local staging
   staging="$(server mktemp -d /tmp/vyajena-deploy.XXXXXX)"
+  REMOTE_STAGING="$staging"
   scp -q -o ControlPath="$CONTROL" "$BINARY" "$NOTIFY_BINARY" "$RATHOLE" \
     "$HERE/vyajena.service" "$HERE/vyajena-review.service" "$HERE/vyajena@.service" \
     "$HERE/vyajena-notify.service" "$HERE/vyajena-notify-chat.socket" \
@@ -1052,6 +1064,7 @@ main() {
     run_remote remote_refereed "$staging" "$REFEREE"
   fi
   server rm -rf "$staging"
+  REMOTE_STAGING=""
   say "done; check with the private hardening check (~/.vyajena-relay/check.sh)"
   say "review server: deploy/server/deploy.sh --review-invite saves its reusable admin invite"
 }

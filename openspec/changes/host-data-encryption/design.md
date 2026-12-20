@@ -238,8 +238,6 @@ driver handles the rotation). Residual error: mean 3.1 px, max 4.6 px.
   No script or assistant sees it.
 - Each volume gets a second key slot with a long random recovery key, shown
   once for the owner to keep offline.
-- LUKS headers are backed up to `~/.vyajena-relay/` (owner-only). A header
-  without the passphrase opens nothing.
 - Changing the passphrase is one documented command the owner runs.
 
 ### D8. Performance: a measured floor, and why growth does not matter
@@ -323,7 +321,7 @@ host is locked.
 - [Chat is down after any reboot until the owner unlocks, at home] → accepted
   by the owner; task 2.4 confirms unattended upgrades never reboot the host by
   themselves, and the private hardening check already warns when a reboot is pending.
-- [Lost passphrase and recovery key] → data is gone. The recovery key and header backups exist for this.
+- [Lost passphrase and recovery key] → data is gone. The recovery key exists for this.
 - [Migration touches the live database and reformats the USB drive] → the
   pre-change step first, confirmation by typing the server id, verify before deleting, and a
   rehearsal on a scratch volume (task 1.1).

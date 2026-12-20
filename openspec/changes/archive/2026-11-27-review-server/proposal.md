@@ -19,9 +19,9 @@ for Play's App access form.
 - **Review admin:** a new throwaway iOS simulator ("Vyajena Review") holds the
   review admin; it creates each reviewer's single-use invite before a review.
 - **Ops:** `deploy/server/deploy.sh` installs and upgrades both servers;
-  `--reset-review` wipes only the review server (no backup: it holds no real
-  data). `check.sh` covers the review server and fails if both servers ever
-  share a pin; `backup.sh` skips it.
+  `--reset-review` wipes only the review server (no pre-change step: it holds no
+  real data). `check.sh` covers the review server and fails if both servers ever
+  share a pin.
 - The real group's server, data and pin are untouched. No `.proto` or app
   changes: the app already dials any `host:port` from an invite.
 

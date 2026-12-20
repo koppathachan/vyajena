@@ -296,13 +296,13 @@ undeliverable member and the re-add action. The server enforces the notification
 app surfaces it and gates the re-add on the admin's action.
 
 #### Scenario: Admin learns a user went undeliverable
-- **WHEN** the server marks `thalasserykalaapam`'s only device undeliverable after 7
+- **WHEN** the server marks `bob`'s only device undeliverable after 7
   days and the admin's device is connected
-- **THEN** the admin's app shows that `thalasserykalaapam` is unreachable and offers a
+- **THEN** the admin's app shows that `bob` is unreachable and offers a
   re-add, and the group's membership is unchanged until the admin confirms
 
 #### Scenario: Admin re-adds on return
-- **WHEN** `thalasserykalaapam` reconnects and asks to be re-added, and the admin taps
+- **WHEN** `bob` reconnects and asks to be re-added, and the admin taps
   confirm
 - **THEN** the admin's device re-adds them and the app shows they are back
 
@@ -329,11 +329,11 @@ fresh Add and Welcome. The client requests, confirms and re-adds; the server sco
 membership and the prompt to the group and commits nothing itself.
 
 #### Scenario: Stuck DM device is re-added by the peer
-- **WHEN** `thalasserykalaapam`'s replacement phone is a member of its DM with
-  `vyajan` on the server but holds no local group for it, and `vyajan`'s device is
+- **WHEN** `bob`'s replacement phone is a member of its DM with
+  `alice` on the server but holds no local group for it, and `alice`'s device is
   online
-- **THEN** the core asks to be added again for that DM's `group_id`, `vyajan`'s app
-  prompts, and on `vyajan`'s confirmation `vyajan`'s device re-adds the phone with a
+- **THEN** the core asks to be added again for that DM's `group_id`, `alice`'s app
+  prompts, and on `alice`'s confirmation `alice`'s device re-adds the phone with a
   fresh Welcome and a held message goes to accepted
 
 #### Scenario: Waiting for the peer is not a self re-add
@@ -462,8 +462,8 @@ SHALL refuse is one of its own still-valid leaf, so no server can trick a device
 evicting itself; a device leaves only by its own leaf rotation or deliberate leave.
 
 #### Scenario: Offline peer is not removed
-- **WHEN** the only other device in `vyajan`'s named group goes offline and the
-  server marks it undeliverable, and `vyajan`'s device then connects and commits its
+- **WHEN** the only other device in `alice`'s named group goes offline and the
+  server marks it undeliverable, and `alice`'s device then connects and commits its
   own leaf rotation
 - **THEN** the group's `mls_members` still holds both devices and the server has no
   `pi_removes` row for the offline device
@@ -487,17 +487,17 @@ before committing the Add with its Welcome. The confirming client enforces the h
 action and the certificate check; the server enforces that it commits nothing itself.
 
 #### Scenario: Admin confirms a re-add in a named group
-- **WHEN** `thalasserykalaapam`'s phone asks `Keys.RequestReadd` for a named group it
-  fell out of, and `vyajan` is the admin and online
-- **THEN** `vyajan`'s app shows a prompt naming `thalasserykalaapam` and that device,
-  and only when `vyajan` confirms does `vyajan`'s core verify the certificate and
+- **WHEN** `bob`'s phone asks `Keys.RequestReadd` for a named group it
+  fell out of, and `alice` is the admin and online
+- **THEN** `alice`'s app shows a prompt naming `bob` and that device,
+  and only when `alice` confirms does `alice`'s core verify the certificate and
   commit the Add with the Welcome
 
 #### Scenario: Peer confirms a re-add in a DM
-- **WHEN** a device of `thalasserykalaapam` is a member of its DM with `vyajan` on the
+- **WHEN** a device of `bob` is a member of its DM with `alice` on the
   server but holds no usable local group, and asks to be re-added
-- **THEN** `vyajan`'s app prompts and, on `vyajan`'s confirmation, re-adds the device
-  with a fresh Welcome; a device of `thalasserykalaapam`'s own user may confirm it the
+- **THEN** `alice`'s app prompts and, on `alice`'s confirmation, re-adds the device
+  with a fresh Welcome; a device of `bob`'s own user may confirm it the
   same way (there is no own-device shortcut only in the lobby and named groups)
 
 #### Scenario: Nothing is re-added without a person

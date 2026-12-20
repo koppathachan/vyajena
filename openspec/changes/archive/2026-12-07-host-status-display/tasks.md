@@ -25,7 +25,7 @@
       after it; an unknown value stops deploy by name.
 - [x] 3.2 `deploy.sh`: install or remove the script and unit, stop or restore
       `getty@tty1`, manage the marked block in `/boot/firmware/config.txt`
-      (backup, replace the hand-added line, "reboot needed" message, never
+      (copy of the old file, replace the hand-added line, "reboot needed" message, never
       reboot).
 - [x] 3.3 Tests (`// spec: server-deployment/optional-status-display`,
       `// spec: server-deployment/status-display-install-and-check`): the block

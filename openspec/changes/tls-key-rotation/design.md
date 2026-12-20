@@ -71,7 +71,7 @@ Decided (owner, 2026-12-05): the authority is this off-host key, and it must
 have a copy off the machine that does not depend on one computer or one
 operating system. Unlike the folder's other secrets, which can be made again,
 a lost authority key cannot be replaced: no further rotation is possible
-without it (see Risks). The key is 32 bytes, so its backup is one line of text
+without it (see Risks). The key is 32 bytes, so its copy is one line of text
 that fits any password manager:
 
 ```
@@ -367,7 +367,7 @@ reported this server's authority.
    rotated key twice, a device offline across both) and the rule's variants,
    replay included, in `protocol/tests/`.
 2. Release server and app (D8 step 1). `deploy.sh` creates the authority key
-   if absent; the owner stores and verifies its backup (D2); the next deploy
+   if absent; the owner stores and verifies its copy (D2); the next deploy
    installs its public half. The pin is unchanged. Replace the review
    server's invite in the store review forms.
 3. When the gate is clean and the owner chooses: `deploy.sh --rotate-tls`.
@@ -378,6 +378,6 @@ the old key, by design.
 
 ## Open Questions
 
-None. Decided by the owner on 2026-12-05: the off-host authority key, its
-backup in a password manager, the authority in invites, the gate override by
+None. Decided by the owner on 2026-12-05: the off-host authority key, a
+copy of it in a password manager, the authority in invites, the gate override by
 user, and the rollout order.

@@ -803,14 +803,14 @@ removal). The app enforces reachability; the server enforces the remove-before-i
 rule.
 
 #### Scenario: Admin re-invites a wiped user
-- **WHEN** `thalasserykalaapam`'s phone was wiped and the admin opens the recovery
+- **WHEN** `bob`'s phone was wiped and the admin opens the recovery
   flow
-- **THEN** the admin finds Remove a user, removes `thalasserykalaapam`, then finds
+- **THEN** the admin finds Remove a user, removes `bob`, then finds
   Invite a user and creates a fresh invite for the same username, and the app shows
   the invite text to share
 
 #### Scenario: Invite before remove is refused with a clear reason
-- **WHEN** the admin tries to create an invite for `thalasserykalaapam` before
+- **WHEN** the admin tries to create an invite for `bob` before
   removing them
 - **THEN** the server refuses it because the user still exists, and the app tells the
   admin to remove the user first
@@ -826,12 +826,12 @@ plainly, and the admin can create another. The app enforces the surfacing; the s
 enforces the TTL and reports expiry.
 
 #### Scenario: A created invite shows when it expires
-- **WHEN** the admin creates a fresh invite for `thalasserykalaapam`
+- **WHEN** the admin creates a fresh invite for `bob`
 - **THEN** the app shows the invite text together with when it expires (for example
   "expires in 7 days"), not the invite text alone
 
 #### Scenario: Pasting an expired invite is explained
-- **WHEN** `thalasserykalaapam` pastes an invite after it has expired and the server
+- **WHEN** `bob` pastes an invite after it has expired and the server
   rejects it
 - **THEN** the app says the invite has expired and a new one is needed, rather than a
   generic "could not join" error
@@ -847,10 +847,10 @@ automatically and are unaffected; this requirement covers named groups only. The
 enforces reachability; the server and clients enforce commit authority as today.
 
 #### Scenario: Re-add a recovered user to a named group
-- **WHEN** `thalasserykalaapam` has re-registered and is back in the lobby, and was
+- **WHEN** `bob` has re-registered and is back in the lobby, and was
   previously in the named group "Weekend"
 - **THEN** the admin opens "Weekend" and uses an add-a-member action to add
-  `thalasserykalaapam` to it, rather than having to recreate the group
+  `bob` to it, rather than having to recreate the group
 
 #### Scenario: Add a later user to an existing named group
 - **WHEN** the admin created "Weekend" before Dave joined and now wants Dave in it

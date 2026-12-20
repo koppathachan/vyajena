@@ -33,7 +33,7 @@
 - [x] 4.2 Owner: lower the A record's TTL to about 5 minutes **and wait out the old TTL**
       (about 4 hours: it was 14400 s on 2026-11-20) before the cut-over
 - [x] 4.3 `cp ~/.vyajena-relay/relay.env ~/.vyajena-relay/relay.env.old`; same for
-      `known_hosts`; `deploy/server/backup.sh`
+      `known_hosts`; the owner's pre-change step
 - [x] 4.4 `deploy/relay/create.sh` (Mumbai address, subnet, VM), `deploy/relay/deploy.sh`,
       `deploy/relay/check.sh` (only the tunnel WARN and the DNS FAIL remain)
 - [x] 4.5 `deploy/relay/create.sh --update-ports` (the tunnel and review rules move to

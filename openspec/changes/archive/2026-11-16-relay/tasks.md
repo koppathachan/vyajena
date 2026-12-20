@@ -26,7 +26,7 @@
 ## 5. Server reset onto the relay (owner yes first)
 
 - [x] 5.1 Owner: yes to deleting the group (every device re-joins)
-- [x] 5.2 `deploy/server/build.sh`, `deploy/server/deploy.sh --no-build --reset` (backup first); new pin and bootstrap invite in an owner-only file
+- [x] 5.2 `deploy/server/build.sh`, `deploy/server/deploy.sh --no-build --reset` (the owner's pre-change step first); new pin and bootstrap invite in an owner-only file
 - [x] 5.3 `deploy/server/check.sh` and `deploy/relay/check.sh`: 0 failed; from the Mac, TLS to `vyajarelay.purplechaamba.com:443` presents the new pin and `Devices.GetServerInfo` answers (throwaway client, not the owner's devices); record in design.md
 
 ## 6. Docs and validation

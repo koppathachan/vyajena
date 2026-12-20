@@ -70,7 +70,15 @@ open_session() {
   trap close_session EXIT
 }
 
+# The staging folder on the server while provisioning runs; an early exit
+# removes it too.
+REMOTE_STAGING=""
+
 close_session() {
+  if [ -n "$REMOTE_STAGING" ]; then
+    ssh -o ControlPath="$CONTROL" "$SERVER" rm -rf -- "$REMOTE_STAGING" 2>/dev/null || true
+    REMOTE_STAGING=""
+  fi
   ssh -o ControlPath="$CONTROL" -O exit "$SERVER" 2>/dev/null || true
 }
 
@@ -264,6 +272,7 @@ main() {
 
   local staging
   staging="$(server mktemp -d /tmp/vyajena-provision.XXXXXX)"
+  REMOTE_STAGING="$staging"
   server "umask 022; cat > '$staging/config.toml'" <<<"$rendered"
   scp -q -o ControlPath="$CONTROL" "$HERE/vyajena@.service" "$SERVER:$staging/vyajena@.service"
 
@@ -271,6 +280,7 @@ main() {
   say "provisioning instance '$name' (server_id $server_id, loopback $loopback, relay $public) on $SERVER"
   run_remote remote_provision "$staging" "$name" "$loopback" | divert_invite
   server rm -rf "$staging"
+  REMOTE_STAGING=""
 
   # Record the instance in the owner's network.conf so deploy.sh and
   # the private hardening check (~/.vyajena-relay/check.sh) pick it up. The repository's copy stays a placeholder.

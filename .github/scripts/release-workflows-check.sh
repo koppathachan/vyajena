@@ -4,7 +4,8 @@
 #
 #   release-workflows-check.sh [<workflows dir>]   default .github/workflows
 #
-# Every workflow:     no pull_request_target; no ssh, scp or deploy/server/deploy.sh.
+# Every workflow:     no pull_request_target; no ssh, scp or deploy/server/deploy.sh;
+#                     every action pinned to a commit SHA (release-guard.sh pins).
 # release-*.yml       (except release-lint.yml):
 #   - triggers only `push: tags` and `workflow_dispatch`
 #   - top-level `permissions: {}`
@@ -16,7 +17,6 @@
 #   - a job without the environment uses no secret and asks for no write
 #   - no cache (actions/cache, rust-cache, flutter-action cache: true)
 #   - every checkout has persist-credentials: false
-#   - every action is pinned (release-guard.sh pins)
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -123,12 +123,9 @@ exit(problems.empty? ? 0 : 1)
 RUBY
 
 shopt -s nullglob
-release_files=()
-for f in "$dir"/release-*.yml; do
-  [ "$(basename "$f")" = release-lint.yml ] || release_files+=("$f")
-done
-if [ "${#release_files[@]}" -gt 0 ]; then
-  "$here/release-guard.sh" pins "${release_files[@]}" || status=1
+workflow_files=("$dir"/*.yml "$dir"/*.yaml)
+if [ "${#workflow_files[@]}" -gt 0 ]; then
+  "$here/release-guard.sh" pins "${workflow_files[@]}" || status=1
 fi
 
 [ "$status" = 0 ] && echo "workflows: release-automation checks pass"

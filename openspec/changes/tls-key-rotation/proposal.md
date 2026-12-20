@@ -13,7 +13,7 @@ the key must be routine, lose nothing, and need no action from users.
 - **A rotation authority**: an Ed25519 key the owner keeps off the host, in the
   settings folder outside the repository. It is the only thing that can vouch
   for a new TLS key. The host never holds its private half.
-- **A proven backup of that key**: it is one line of text the owner stores in
+- **A proven copy of that key**: it is one line of text the owner stores in
   their password manager (or anywhere else they trust). The key does not go
   into service until the owner has pasted the stored copy back and it matched.
 - **Signed rotation statements**: "server S, sequence N, TLS key hash H",
@@ -91,7 +91,7 @@ trust no certificate authority and no domain name, and still pin one key.
   migration (authority and sequence beside the pin). No change to `bridge/src/api/` or the Dart app.
 - `deploy/`: `secrets.sh` makes the authority key once and gains
   `rotation-key show | verify | restore`; `deploy.sh` installs its public half
-  once the backup is verified and gains `--rotate-tls`; the private hardening check verifies it.
+  once the copy is verified and gains `--rotate-tls`; the private hardening check verifies it.
 - The review server's invite pasted into the store review forms is replaced
   once, so reviewers' devices get the authority too.
 - `docs/architecture-decisions.md`: the transport section.

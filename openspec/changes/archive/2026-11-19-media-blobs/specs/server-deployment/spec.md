@@ -25,21 +25,6 @@ systemd SHALL restart either if it crashes. The server enforces this.
   loopback and the relay
 - **THEN** systemd blocks the connection
 
-### Requirement: Backup to the Mac
-The project SHALL provide one command that copies a consistent snapshot of the
-server's database and keys to a folder on the Mac with owner-only permissions, never
-into the repository. It SHALL NOT copy image blobs: they are encrypted,
-short-lived and re-sendable, and the owner accepts losing them.
-
-#### Scenario: Backup while running
-- **WHEN** the owner runs the backup while Alice is chatting
-- **THEN** the Mac gets a snapshot that opens as a valid database, and the service
-  keeps running
-
-#### Scenario: Blobs are not backed up
-- **WHEN** the owner runs the backup with image blobs present in the blob store
-- **THEN** the snapshot holds the database and keys only, no blob bytes
-
 ## ADDED Requirements
 
 ### Requirement: Blob store deployment

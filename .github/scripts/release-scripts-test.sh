@@ -130,6 +130,9 @@ printf '      - uses: "actions/checkout@%s" # v7.0.1\n' "${pin:0:12}" >"$tmp/sho
 expect_fail "short SHA is refused" "short.yml:1" "$guard" pins "$tmp/short.yml"
 d="$(good_workflow | sed "s|actions/checkout@$pin # v7.0.1|actions/checkout@v7|" | fixture unpinned)"
 expect_fail "checker runs the pin check" "actions/checkout@v7" "$check" "$d"
+d="$(good_workflow | fixture ci-unpinned)"
+printf 'jobs:\n  test:\n    steps:\n      - uses: Swatinem/rust-cache@v2\n' >"$d/ci.yml"
+expect_fail "the pin check covers every workflow" "ci.yml:4: Swatinem/rust-cache@v2" "$check" "$d"
 
 # --- release-automation/release-tag-matches-the-repository --------------------
 # A throwaway repo. main: "one" (1.0.0+4, server 0.1.0, tag app-v1.0.0+4) then

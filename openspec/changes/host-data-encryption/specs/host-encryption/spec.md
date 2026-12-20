@@ -71,8 +71,7 @@ The passphrase and the recovery key SHALL be typed only by the owner, on the
 host's own prompts; they SHALL NOT appear in the repository, in any script's
 arguments or environment, in `~/.vyajena-relay/`, in a log or journal, or on a
 screen other than as masked input. Each volume SHALL also have a recovery key
-in a second key slot, shown to the owner once at setup, and its LUKS header
-SHALL be backed up to the owner-only secrets folder on the Mac. The key
+in a second key slot, shown to the owner once at setup. The key
 derivation SHALL be memory-hard (argon2id) and sized to the host's memory. The
 deploy scripts and the host enforce this.
 

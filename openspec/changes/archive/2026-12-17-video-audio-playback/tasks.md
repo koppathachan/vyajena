@@ -39,5 +39,5 @@
 
 - [x] 4.1 `cd app && flutter analyze` (warnings = errors) and `flutter test` green.
 - [x] 4.2 `openspec validate video-audio-playback --strict` passes.
-- [x] 4.3 On-device (iPhone 12 mini, the TEST device — never the 17): play a received
+- [x] 4.3 On-device (test iPhone, the TEST device — never the 17): play a received
       video with the ring switch silent and confirm audible sound.

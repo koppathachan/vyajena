@@ -77,7 +77,7 @@ sequenceDiagram
 `server review-invite --config <toml>` opens the database and the key dir,
 builds the `InvitePayload` (public address, TLS pin, code, admin user id) and
 prints it. `deploy.sh --review-invite` runs it as `vyajena-review` over SSH and
-writes the output straight to a 0600 file under `~/vyajena-server-backups/`.
+writes the output straight to an owner-only 0600 file.
 The owner can fetch it again at any time, so losing the file is harmless. The
 server logs only "review admin invite ready", never the code.
 

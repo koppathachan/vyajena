@@ -16,7 +16,7 @@ tombstone so the record shows who was removed and when. The server enforces this
   recorded as belonging to the group
 
 #### Scenario: Explicit remove tombstones the entry
-- **WHEN** an admin removes `thalasserykalaapam` from a named group
+- **WHEN** an admin removes `bob` from a named group
 - **THEN** the roster entry's `removed_at` is set and the entry is kept, not deleted
 
 #### Scenario: Inactivity does not touch the roster

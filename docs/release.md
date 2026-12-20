@@ -70,7 +70,7 @@ printf 'storeFile=upload.jks\nkeyAlias=upload\n' > ~/.vyajena-release/key.proper
 chmod 600 ~/.vyajena-release/*
 ```
 
-Backup: put `upload.jks` and both passwords in your password manager.
+Keep a copy of `upload.jks` and both passwords in your password manager.
 If the key is ever lost, Play support can reset the upload key; installed apps
 keep updating, because Google holds the app signing key.
 
