@@ -643,6 +643,15 @@ pub enum Event {
         /// The peer whose flag changed, or `None` for this user's own flag.
         user: Option<UserId>,
     },
+    /// This admin device removed `user`, who turned games off, from the game
+    /// group `chat` (no-games: Admin devices remove opted-out members from game
+    /// groups). Local only: nothing about it goes into the group.
+    GamesOffRemoved {
+        /// The game group.
+        chat: ChatId,
+        /// The member who turned games off.
+        user: UserId,
+    },
 }
 
 /// A user's manual presence flag (manual-presence: Manual status, never

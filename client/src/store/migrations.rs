@@ -42,6 +42,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0031_pet_share.sql"),
     include_str!("migrations/0032_tls_rotation.sql"),
     include_str!("migrations/0033_owner.sql"),
+    include_str!("migrations/0034_games_off.sql"),
 ];
 
 /// The migration that adds `messages.quiet`, after which existing rows are
@@ -65,6 +66,9 @@ const TLS_ROTATION_MIGRATION: usize = 32;
 
 /// The migration that adds `account.owner_user_id` (change `co-admins`).
 const OWNER_MIGRATION: usize = 33;
+
+/// The migration that adds `profiles.games_off` (change `no-games-switch`).
+const GAMES_OFF_MIGRATION: usize = 34;
 
 /// The schema version this library writes.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -106,6 +110,11 @@ pub(super) fn apply(conn: &mut Connection) -> Result<(), StoreError> {
         } else if version == OWNER_MIGRATION {
             // Same re-apply guard as above.
             if !has_column(&tx, "account", "owner_user_id")? {
+                tx.execute_batch(sql)?;
+            }
+        } else if version == GAMES_OFF_MIGRATION {
+            // Same re-apply guard as above.
+            if !has_column(&tx, "profiles", "games_off")? {
                 tx.execute_batch(sql)?;
             }
         } else if version == START_QUIET_MIGRATION {

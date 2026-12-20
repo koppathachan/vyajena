@@ -482,6 +482,12 @@ message Profile {
   // animation or the dead state. A `Profile` without it leaves the stored
   // choice alone.
   optional bool pet_share = 9;
+  // message-content: No-games setting travels in the profile (change
+  // `no-games-switch`). True means the user does not play games: their devices
+  // hide games and decline invites, and other members' apps do not invite them.
+  // Applied only to the sending user. Absent (never set, or an older client)
+  // leaves the stored value alone; absent everywhere means false.
+  optional bool games_off = 10;
 }
 
 // message-content: The coarse pet state a profile carries (change

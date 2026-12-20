@@ -166,6 +166,24 @@ impl Store {
     /// sending: not yet accepted and not failed (la-pipopipette: One move in
     /// flight per game).
     pub fn own_game_move_sending(&self, chat: i64, game_id: &[u8]) -> Result<bool, StoreError> {
+        self.own_game_action_sending(chat, game_id, |action| {
+            matches!(action, GameAction::Move { .. })
+        })
+    }
+
+    /// Whether this device has an own `GameResign` for `(chat, game_id)` still
+    /// sending (no-games: An opted-out device declines invites), so it does not
+    /// queue a second one.
+    pub fn own_game_resign_sending(&self, chat: i64, game_id: &[u8]) -> Result<bool, StoreError> {
+        self.own_game_action_sending(chat, game_id, |action| matches!(action, GameAction::Resign))
+    }
+
+    fn own_game_action_sending(
+        &self,
+        chat: i64,
+        game_id: &[u8],
+        is_action: impl Fn(&GameAction) -> bool,
+    ) -> Result<bool, StoreError> {
         let contents = self.db.with(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT content FROM messages
@@ -179,8 +197,8 @@ impl Store {
                 crate::messaging::decode(content).body,
                 crate::messaging::Decoded::GameEvent(DecodedGameEvent {
                     game_id: id,
-                    action: GameAction::Move { .. },
-                }) if id.as_slice() == game_id
+                    ref action,
+                }) if id.as_slice() == game_id && is_action(action)
             )
         }))
     }

@@ -28,6 +28,14 @@ pub struct ProfileRow {
     /// `pet-optin-sharing`). `None` is not known, which shows as not shared; an
     /// incoming profile without it leaves the stored choice alone.
     pub pet_share: Option<bool>,
+    /// Whether the user turned games off (change `no-games-switch`). `None` is
+    /// not known, which means games on; an incoming profile without it leaves
+    /// the stored value alone.
+    pub games_off: Option<bool>,
+    /// The `Content.sent_at` (Unix ms) of the profile that set `games_off`, so
+    /// an older profile never overrides a newer one (message-content: No-games
+    /// setting travels in the profile). `None` on a local edit means now.
+    pub games_off_at: Option<i64>,
 }
 
 impl ProfileRow {
@@ -56,6 +64,20 @@ impl Store {
         let share = profile
             .pet_share
             .or_else(|| stored.as_ref().and_then(|p| p.pet_share));
+        // message-content: No-games setting travels in the profile. Absent
+        // keeps the stored value; the newest `sent_at` wins.
+        let stored_games = stored
+            .as_ref()
+            .and_then(|p| p.games_off.zip(p.games_off_at));
+        let incoming_games = profile
+            .games_off
+            .map(|off| (off, profile.games_off_at.unwrap_or(unix_millis(now))));
+        let (games_off, games_off_at) = match (stored_games, incoming_games) {
+            (Some(stored), Some(incoming)) if incoming.1 < stored.1 => Some(stored),
+            (stored, None) => stored,
+            (_, incoming) => incoming,
+        }
+        .unzip();
         let coarse = if same_pet {
             profile.pet_coarse.or(stored.and_then(|p| p.pet_coarse))
         } else {
@@ -77,8 +99,9 @@ impl Store {
             conn.execute(
                 "INSERT INTO profiles (user_id, display_name, about, updated_at,
                                        pet_species, pet_name, pet_born_at, pet_died_at,
-                                       pet_death_cause, pet_coarse, pet_share)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                                       pet_death_cause, pet_coarse, pet_share, games_off,
+                                       games_off_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
                  ON CONFLICT (user_id) DO UPDATE
                  SET display_name = excluded.display_name, about = excluded.about,
                      updated_at = excluded.updated_at,
@@ -86,7 +109,8 @@ impl Store {
                      pet_born_at = excluded.pet_born_at, pet_died_at = excluded.pet_died_at,
                      pet_death_cause = excluded.pet_death_cause,
                      pet_coarse = excluded.pet_coarse,
-                     pet_share = excluded.pet_share",
+                     pet_share = excluded.pet_share,
+                     games_off = excluded.games_off, games_off_at = excluded.games_off_at",
                 params![
                     user_id,
                     profile.display_name,
@@ -99,6 +123,8 @@ impl Store {
                     cause,
                     coarse,
                     share,
+                    games_off,
+                    games_off_at,
                 ],
             )
         })?;
@@ -144,7 +170,8 @@ impl Store {
         Ok(self.db.with(|conn| {
             conn.query_row(
                 "SELECT display_name, about, pet_species, pet_name, pet_born_at,
-                        pet_died_at, pet_death_cause, pet_coarse, pet_share
+                        pet_died_at, pet_death_cause, pet_coarse, pet_share, games_off,
+                        games_off_at
                  FROM profiles WHERE user_id = ?1",
                 params![user_id],
                 |row| {
@@ -177,6 +204,8 @@ impl Store {
                         pet,
                         pet_coarse: coarse.and_then(PetBand::from_wire),
                         pet_share: share,
+                        games_off: row.get(9)?,
+                        games_off_at: row.get(10)?,
                     })
                 },
             )
