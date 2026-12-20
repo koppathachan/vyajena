@@ -311,7 +311,7 @@ sequenceDiagram
 3. Devices that update become named-group capable on their first version-3
    upload; the admin can then add them to named groups.
 
-**Rollback:** the server rollback restores the backup. Named groups created since
+**Rollback:** the server rollback restores the earlier database. Named groups created since
 are lost; lobby and DMs are unaffected.
 
 ## Open Questions (owner)

@@ -6,8 +6,8 @@
 - The wire already has `Devices.UpdatePushToken` with `PushToken { platform:
   FCM | APNS, token }`; the core has `Client::set_push_token`. No `.proto`
   change is needed.
-- `vyajena.service` may reach loopback only (`IPAddressAllow=localhost`);
-  devices come in through the rathole tunnel.
+- The server may reach loopback only;
+  devices come in through the relay's tunnel.
 - The app is on Play internal testing and TestFlight internal testing
   (app-release). The review server (`vyajena-review.service`, `:<review-server-port>`) is for
   store reviewers only.
@@ -80,7 +80,7 @@ sequenceDiagram
 - Credentials: the owner's `AuthKey_<KEYID>.p8` (PKCS#8 P-256). The key id
   comes from the file name, exactly as Apple names the download, so the owner
   only copies the file. Team id `XMVHK3YASX` and topic (bundle id)
-  `com.purplechaamba.vyajena` are not secret and sit in `deploy/server/push.toml`.
+  `com.purplechaamba.vyajena` are not secret and sit in `push.toml`.
 - JWT: header `{alg: ES256, kid}`, claims `{iss: team id, iat}`, signed with
   `ring` (fixed-size r||s). Reused for 50 minutes (Apple: refresh no more than
   every 20 minutes, valid for 60); `ExpiredProviderToken` or
@@ -161,14 +161,14 @@ flowchart LR
 
 ### D6. Configuration and credentials
 
-- `vyajena-server --config /etc/vyajena/config.toml --push /etc/vyajena/push.toml`
+- `vyajena-server --config <config.toml> --push <push.toml>`
   — a separate file and flag, not new `config.toml` fields: the review server
   just has no `--push`, and `config.rs` (also changed by review-mode, PR #1)
   stays untouched.
-- `deploy/server/push.toml` (in the repo, no secrets):
+- `push.toml` (no secrets):
 
   ```toml
-  credentials_dir = "/var/lib/vyajena/push"
+  credentials_dir = "<credentials folder>"
   proxy = "http://127.0.0.1:8445"
   apns_team_id = "XMVHK3YASX"
   apns_topic = "com.purplechaamba.vyajena"
@@ -179,16 +179,15 @@ flowchart LR
   log says which). Group/other-readable files, bad keys or two `.p8` files
   stop the start.
 - Mac: `~/.vyajena-push/` (0700, files 0600) holds those two files plus
-  `google-services.json` (for app builds, D8). `deploy.sh` refuses looser
-  modes, copies the two server files over the open SSH session into
-  `/var/lib/vyajena/push/` with `install -m 0600 -o vyajena`, removes server files
-  that are gone on the Mac, and never prints them.
+  `google-services.json` (for app builds, D8). The owner's deploy refuses looser
+  modes, copies the two server files into the host's owner-only credentials
+  folder, removes server files that are gone on the Mac, and never prints them.
 
 ### D7. Review server: no push (owner, 2026-11-16)
 
-`vyajena-review.service` runs without `--push`, so it uses the logging
-provider. Push credentials exist only in `/var/lib/vyajena/push/`, which the
-review user cannot read (0700 `vyajena`). Reviewers chat normally; they just
+The review server runs without `--push`, so it uses the logging
+provider. Push credentials exist only in the chat server's owner-only folder,
+which the review server cannot read. Reviewers chat normally; they just
 get no notification.
 
 ### D8. App: platform code, not the Firebase Flutter plugins
@@ -292,16 +291,10 @@ checks in D3 are server-side only.
    a Google Cloud project* → `vyajena` → Analytics off. Then *Add app* →
    Android → package `com.purplechaamba.vyajena` → download
    `google-services.json` → `~/.vyajena-push/google-services.json`, `chmod 600`.
-3. **FCM service account** (shown here for the owner's yes; the owner runs
-   them after `gcloud auth login`):
-
-   ```
-   gcloud services enable fcm.googleapis.com --project vyajena
-   gcloud iam service-accounts create vyajena-push --project vyajena --display-name "vyajena server wake pings"
-   gcloud projects add-iam-policy-binding vyajena --member serviceAccount:<service-account> --role roles/firebasecloudmessaging.admin --condition None
-   gcloud iam service-accounts keys create ~/.vyajena-push/fcm-service-account.json --iam-account <service-account>
-   chmod 600 ~/.vyajena-push/fcm-service-account.json
-   ```
+3. **FCM service account** (the owner does it): enable FCM in the `vyajena`
+   project, create a service account with the Firebase Cloud Messaging admin
+   role, and save its key as `~/.vyajena-push/fcm-service-account.json`,
+   `chmod 600`.
 
    Cost: none (FCM is free). Put a copy in the password manager.
 4. **APNs key:** developer.apple.com → Certificates, IDs & Profiles → Keys →
@@ -311,21 +304,19 @@ checks in D3 are server-side only.
    `~/.vyajena-push/`, `chmod 600`; copy to the password manager.
 5. **App ID:** Identifiers → `com.purplechaamba.vyajena` → *Push
    Notifications* on — only if Xcode's automatic signing does not add it.
-6. Yes to deploy (Claude runs `build.sh`, `deploy.sh --no-build`,
-   the private hardening check).
+6. Yes to deploy (`tools/build-server.sh`, then the owner's private deploy
+   and its host check).
 7. New builds: `app/store/build-aab.sh` → Play internal testing;
    `app/store/build-ipa.sh --upload` → TestFlight (bump the build number).
 
 ## Rollback
 
-- Server: `deploy/server/deploy.sh --rollback` swaps back the previous binary; if
-  that binary has no `--push` (`--help` does not list it), the rollback also
-  drops `--push` from the installed `vyajena.service` so it starts. The data
+- Server: the deploy's rollback swaps back the previous binary; if that binary
+  has no `--push` (`--help` does not list it), the rollback also drops `--push`
+  so it starts. The data
   and pin are untouched either way.
-- Push off without a deploy: delete the files in `/var/lib/vyajena/push/` via
-  an emptied `~/.vyajena-push/` + `deploy.sh` (the server then logs only), or
-  `sudo systemctl stop vyajena-egress` (pings fail at connect and are dropped;
+- Push off: deploy with an emptied `~/.vyajena-push/` (the server then logs
+  only), or stop the egress proxy (pings fail at connect and are dropped;
   messaging is unaffected).
 - App: older builds simply never register a token.
-- Credentials: revoke the service account key (`gcloud iam service-accounts
-  keys delete …`) and the APNs key (developer.apple.com → Keys → Revoke).
+- Credentials: revoke the service account key and the APNs key (developer.apple.com → Keys → Revoke).

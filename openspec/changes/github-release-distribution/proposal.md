@@ -5,7 +5,7 @@ The server already publishes a GitHub Release on every `server-v*` tag (binaries
 ## What Changes
 
 - On an `app-v<x.y.z>+<build>` tag, after the store uploads, CI creates a **GitHub Release** carrying direct-download artifacts and a `SHA256SUMS` file, mirroring `release-server.yml`.
-- The release carries the macOS **notarized, stapled `.dmg`** (built, Developer ID signed and notarized in CI via `deploy/desktop/package-macos.sh`).
+- The release carries the macOS **notarized, stapled `.dmg`** (built, Developer ID signed and notarized in CI via `tools/desktop/package-macos.sh`).
 - The release carries a **sideloadable Android `.apk`** (a universal `flutter build apk --release`) alongside the existing AAB→Play path.
 - **iOS is explicitly excluded** from the GitHub Release: an IPA is not installable without ad-hoc/enterprise provisioning, so iOS stays store-only (TestFlight/App Store).
 - The GitHub Release composes with the existing owner-approved `release` environment gate; the release is staged so the owner controls when it goes public (draft-vs-published is an open decision below).
@@ -20,9 +20,9 @@ The server already publishes a GitHub Release on every `server-v*` tag (binaries
 
 ## Impact
 
-- `.github/workflows/release-app.yml`: a new macOS packaging job (runs `deploy/desktop/package-macos.sh`), an APK build step, and a final `gh release create` job that gathers the `.dmg` + `.apk` + `SHA256SUMS`.
+- `.github/workflows/release-app.yml`: a new macOS packaging job (runs `tools/desktop/package-macos.sh`), an APK build step, and a final `gh release create` job that gathers the `.dmg` + `.apk` + `SHA256SUMS`.
 - `.github/scripts/`: a helper for the APK build/sign and for assembling the release (parallel to `android-aab.sh`, `play-upload.sh`).
-- `deploy/desktop/package-macos.sh`: invoked by CI (may need an arch flag / Xcode-version pin; see design).
+- `tools/desktop/package-macos.sh`: invoked by CI (may need an arch flag / Xcode-version pin; see design).
 - CI runners/secrets: either the self-hosted `xcode-27` Mac runner (owner's keychain identity + notary profile, no new secrets) or imported GitHub Actions secrets — an owner decision (design).
 - No `.proto` files change; no wire-contract impact. No application or core logic changes. Invariants (keys, content, commit authority, push minimalism) are untouched.
 

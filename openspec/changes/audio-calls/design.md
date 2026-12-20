@@ -7,8 +7,8 @@
 - **The wake ping is content-free** (message-delivery: Content-free wake pings): one
   fixed "New message", FCM notification / APNs alert, no data. The owner wants calls
   to reuse exactly this — no VoIP push.
-- **The relay** is a GCP small running only rathole, pinned TLS terminated on the
-  home server, firewall 443 + the tunnel port only, "nothing else on that VM"
+- **The relay** is a small VM running only the tunnel, pinned TLS terminated on the
+  home server, firewall limited to the public and tunnel ports, "nothing else on that VM"
   (relay spec). coturn changes that.
 - **The core already owns all media transforms and keys** (client-runtime); Dart
   only draws. WebRTC fits this: sockets and keys in `client/`, the screen in
@@ -107,23 +107,22 @@
   `protocol::calls::TURN_CRED_TTL` (≤ 1 h). The server computes them with coturn's
   REST scheme: `username = "<expiry-unix>:<device>"`,
   `credential = base64(HMAC-SHA1(turn_shared_secret, username))`. The server holds
-  `turn_shared_secret` only in `~/.vyajena-relay/` config, never in the repo.
+  `turn_shared_secret` only in the owner's private config, never in the repo.
 - **Why ephemeral:** no long-lived TURN password is stored on devices or in the
   repo; a leaked credential dies within the hour.
 
 ### D7. coturn co-located on the relay VM (relay spec change)
 
-- **coturn runs on the relay VM** next to rathole (owner). The relay firewall opens
-  the TURN listening UDP port and the media relay port range (placeholders); 443 and
-  the tunnel port are unchanged. "TLS ends on the server" and "relay keeps no
+- **coturn runs on the relay VM** next to the tunnel (owner). The relay firewall opens
+  the TURN listening UDP port and the media relay port range (placeholders); the
+  public and tunnel ports are unchanged. "TLS ends on the server" and "relay keeps no
   state" still hold: coturn terminates no TLS and keeps no call content or
   persistent state.
 - **This modifies the relay spec's "Nothing else SHALL run on that VM"** and its
   firewall requirement. Recorded as an owner-approved spec change (proposal).
-- **Deploy is gated and not in this change:** the coturn service file, config
-  (shared secret from `~/.vyajena-relay/`), and firewall rule are added under
-  `deploy/relay/`, and stood up only behind `create.sh --dry-run` + a shown cost +
-  the owner's yes. No `gcloud` runs from this change.
+- **Deploy is gated and not in this change:** the coturn service, its config and
+  the firewall rule live in the owner's private deploy tooling, and are stood up
+  only behind a shown cost + the owner's yes. No cloud change runs from this change.
 
 ### D8. No persisted call state
 
@@ -191,11 +190,11 @@ sequenceDiagram
 1. Land the proto, protocol and core/app code behind the feature (calls appear only
    where both sides run a version that speaks `CallSignal`; an older core shows the
    unknown-body placeholder for a call message and cannot be called).
-2. Separately and gated: stand up coturn on the relay VM (`create.sh --dry-run` +
-   cost + owner yes), then enable `GetTurnCredentials`.
+2. Separately and gated: stand up coturn on the relay VM (shown cost +
+   owner yes), then enable `GetTurnCredentials`.
 
 **Rollback:** disable `GetTurnCredentials` (calls then fail to connect and show an
-error); the coturn service can be removed from the relay without touching rathole.
+error); the coturn service can be removed from the relay without touching the tunnel.
 
 ## Open Questions (owner)
 

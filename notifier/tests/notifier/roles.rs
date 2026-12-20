@@ -7,7 +7,7 @@ use push::Delivery;
 
 use crate::support::{FakeDeliver, core, outcome, sealed, sealed_sized, send, wake};
 
-// spec: push-notifier/the-callers-socket-decides-what-it-may-send
+// spec: push-notifier/the-caller-s-socket-decides-what-it-may-send
 #[tokio::test]
 async fn each_socket_sends_only_its_own_kind() {
     let fake = FakeDeliver::new(Delivery::Sent);

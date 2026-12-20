@@ -2,7 +2,7 @@
 
 ## The crash
 
-Four crash reports from the owner's iPhone (app 1.9.0 build 14, iOS 27.2.1),
+Four crash reports from the owner's iPhone (app 1.9.0 build 14, iOS 27),
 `EXC_BAD_ACCESS (SIGBUS)`, subtype `FS pagein error: 1 Operation not permitted`,
 all on the background tokio worker:
 

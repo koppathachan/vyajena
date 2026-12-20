@@ -2,7 +2,7 @@
 
 Owner-approved (2026-12-19). Build this **before** `referee-game-push`, which uses
 the game socket. Proto first. Touches `proto/`, `protocol/`, `pbgen/`, a new `push/`
-crate, a new `notifier/` crate, `server/` and `deploy/server/`. Ends in a server
+crate, a new `notifier/` crate, `server/` and the owner's deploy. Ends in a server
 deploy, which needs the owner's demo sign-off first. `RemoteNotifier` (design D11)
 is designed only: no task here builds it.
 
@@ -64,7 +64,7 @@ is designed only: no task here builds it.
 
 ## 5. The `notifier` crate (`vyajena-notify`)
 - [x] 5.1 Binary:
-  - `--config /etc/vyajena-notify/push.toml` (today's `PushSettings` fields plus
+  - `--config <push.toml>` (today's `PushSettings` fields plus
     the two socket paths and their allowed uids);
   - loads credentials with today's owner-only check;
   - binds the two sockets, mode 0660, with no TCP listener;
@@ -109,30 +109,20 @@ is designed only: no task here builds it.
 Deferred (owner, 2026-12-19; design D9). No tasks: the notifier passes tokens
 through.
 
-## 8. Deploy (`deploy/server/`)
-- [x] 8.1 `vyajena-notify.service` (design D8): its user, state and runtime
-  directories, the sandbox, loopback only, `Restart=always` and memory ceilings.
-- [x] 8.2 `harden.sh`: create the `vyajena-notify` user and the groups
-  `vyajena-notify-chat` (+ the chat server's user) and `vyajena-notify-game`
-  (+ `refereed` when `REFEREE=yes`).
-- [x] 8.3 `push.toml` moves to `/etc/vyajena-notify/push.toml` (add the socket
-  fields). `config.toml` template: `[notifier] socket`. `vyajena.service`: drop
-  `--push`, add `After=`/`Wants=vyajena-notify.service`.
-- [x] 8.4 `deploy.sh`:
-  - install the notifier, copy `~/.vyajena-push/` into its folder, start it and
-    wait for both sockets;
-  - then restart the chat server and run the health check;
-  - then remove the old credentials folder;
-  - `--rollback` installs the credentials into the old folder again and stops
-    the notifier;
-  - `build.sh` builds `vyajena-notify` for arm64.
-- [ ] 8.5 The host hardening check covers the notifier's unit, the modes, and
-  that the chat user cannot read the credentials or open `game.sock`. If PR #191
-  moves the check out of the repo, put these rules where it lands.
-  PR #191 moved it to the owner's private `~/.vyajena-relay/check.sh`: the rules
-  are handed to the owner with the PR; the owner adds them.
-- [x] 8.6 `shellcheck deploy/server/*.sh` is clean. Test against a local
-  multi-unit setup, never the real server.
+## 8. Deploy (owner's private tooling)
+- [x] 8.1 The notifier's service (design D8): its user, state and runtime
+  folders, the sandbox, loopback only, restart on failure and memory ceilings.
+- [x] 8.2 The notifier's user and its chat and game socket groups.
+- [x] 8.3 `push.toml` becomes the notifier's config (add the socket fields);
+  the server config gains `[notifier] socket`; the chat server drops `--push`
+  and starts after the notifier.
+- [x] 8.4 The deploy installs and starts the notifier, then restarts the chat
+  server, then removes the old credentials folder; rollback reverses it;
+  `tools/build-server.sh` builds `vyajena-notify` for arm64.
+- [ ] 8.5 The owner's private host check covers the notifier's sandbox, the
+  modes, and that the chat user cannot read the credentials or open
+  `game.sock`: the rules are handed to the owner with the PR; the owner adds them.
+- [x] 8.6 Tested against a local multi-unit setup, never the real server.
 - [x] 8.7 Update `CLAUDE.md`'s layout and commands, `README`, and
   `docs/architecture-decisions.md` (push section: the notifier is the sole key
   holder, and policy stays with callers).

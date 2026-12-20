@@ -1,6 +1,6 @@
 //! relay: TLS ends on the server, and client-runtime: Connection lifecycle
-//! (relay without a tunnel), through the test relay that stands in for the
-//! GCP relay (relay change, design D4, D11).
+//! (relay without a tunnel), through the test relay that stands in for a
+//! real relay (relay change, design D4, D11).
 
 use std::time::Duration;
 
@@ -53,7 +53,7 @@ async fn the_relay_forwards_tls_bytes_and_never_sees_the_text() {
 // spec: relay/relay-host
 #[tokio::test(flavor = "multi_thread")]
 async fn an_invite_naming_the_relay_by_dns_name_connects() {
-    // Invites name <relay-host>:443; here "localhost" stands in for
+    // Invites name the relay's host and port 443; here "localhost" stands in for
     // the name: the core resolves it and still checks only the server's pin.
     let server = TestServer::start().await;
     let mut invite = Invite::decode(&server.bootstrap).check("bootstrap invite");

@@ -26,4 +26,4 @@
 ## 4. Verify
 
 - [x] 4.1 cargo test/clippy/fmt, buf lint, flutter analyze/test, `openspec validate notification-fixes --strict`
-- [ ] 4.2 On device (Pixel 7, iPhone 12 mini): closed-app push text and sound, no banner replay, counts, blink, viewer, closed group
+- [ ] 4.2 On device (test Android phone, test iPhone): closed-app push text and sound, no banner replay, counts, blink, viewer, closed group

@@ -25,10 +25,8 @@ Ready to build (owner, 2026-12-17). Proto first.
   Add a widget test tagged `// spec: app-shell/profile-tab`.
 
 ## 4. Deploy
-- [x] 4.1 `deploy/server/instance.toml`: a commented `display_name` line.
-  `provision.sh <name> <server_id> [admin] [display name]` fills it in.
-- [x] 4.2 `server/tests/server/deploy_files.rs` covers the template line, and
-  `shellcheck` passes.
+- [x] 4.1 The owner's private instance template: a `display_name` line, filled
+  in when an instance is set up.
 
 ## 5. Validation
 - [x] 5.1 Run `cargo test --workspace`, clippy, `cargo fmt --check`,

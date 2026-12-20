@@ -90,8 +90,8 @@ the recommendation and leaves the final call to the owner.
 
 - **Proto:** `ServerInfo.feedback = 5` + `FeedbackChannel` / `FeedbackMethod`.
 - **Server:** read an operator-set feedback channel from config and return it in
-  `GetServerInfo`; no storage, no new RPC. `deploy/server/` gains an optional
-  `feedback` config key (email or URL + label); documented as operator-set, never
+  `GetServerInfo`; no storage, no new RPC. The server config gains an optional
+  `feedback` key (email or URL + label); documented as operator-set, never
   committed with a real address. The owner's own server may leave it unset or set
   a public contact — the owner's private email is not placed in the repo.
 - **Core/bridge:** expose `ServerInfo.feedback` to the app (the core already

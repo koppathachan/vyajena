@@ -18,7 +18,7 @@ Four components:
 - **Rust core** — OpenMLS, networking, local SQLite, keys in the OS key store
   (Keystore/Keychain on phones, the OS keychain on desktop). Linked through
   `flutter_rust_bridge`.
-- **GCP relay** — dumb TCP passthrough so no port opens at home.
+- **Relay** — dumb TCP passthrough so no port opens at home.
 - **Server** — routes, orders and queues ciphertext; dispatches wake pings.
 
 Full rationale: [`docs/architecture-decisions.md`](docs/architecture-decisions.md).
@@ -138,13 +138,13 @@ Android emulator is `ANDROID_DEVICE=<id>`. By hand: `rm -rf server/.server-local
 `xcrun simctl uninstall <simulator id> com.purplechaamba.vyajena`,
 `adb uninstall com.purplechaamba.vyajena`, or Erase All Content and Settings in
 the Simulator. `make server-reset` keeps the relayed server's data and the other way
-round; the real server is never touched (its reset is `deploy/server/deploy.sh --reset`).
+round; the real server is never touched.
 
 `make relay` is a plain TCP passthrough on 127.0.0.1:9443 to the server, for use
 with `make server-relayed` (its own data in `server/.server-local/relayed/`; its
 invites name port 9443, and a picture store in `server/.server-local/relayed/blobs`,
 so pictures work there; `make server` has none, so pictures stay off). It stands in
-for the real relay's path, not for rathole.
+for a real relay's path.
 
 App tests never touch your local server or its invite:
 
@@ -172,108 +172,11 @@ minute: macOS scans every new binary on its first start (the script waits
 up to four minutes for it). `make test-bridge` runs the same pictures through
 the bridge without a device.
 
-## Run on the server
+## Deployment
 
-The real server (a Linux host, Debian 13, reached over SSH on its home network) runs the server
-as `vyajena.service` on its loopback port only, and `vyajena-tunnel.service`
-(rathole) dials out to the relay. Devices anywhere dial `<relay-host>:443`;
-nothing listens at home but SSH from the home network. Needs Docker Desktop on
-the Mac (`build.sh` starts it), the server login with passwordless sudo, and the
-relay's secrets in `~/.vyajena-relay/` (see Relay). `SERVER=user@host` overrides the
-target for every script.
-
-**Network settings.** The repository holds no real address or port. Copy
-`deploy/network.conf.example` to `~/.vyajena-relay/network.conf` (mode 0600) and
-fill in the host's SSH target and static address, its home network and router,
-the admin username, the loopback ports, the relay's tunnel and review ports, the
-relay subnet and Google's IAP range. `deploy/network.sh` loads it for every
-script in `deploy/relay/` and `deploy/server/`; a missing key stops the script by name.
-The port 443 devices dial and SSH's 22 are the only fixed ones.
-
-```
-build     deploy/server/build.sh        arm64 release builds in containers
-                                    -> target/server/vyajena-server, target/server/rathole
-deploy    deploy/server/deploy.sh       build, harden the host, install, restart
-          deploy/server/deploy.sh --no-build   install the last build as is
-          deploy/server/deploy.sh --rollback   back to the previous server binary
-          deploy/server/deploy.sh --reset      pre-change step, then DELETE the group (asks for "server")
-check     ~/.vyajena-relay/check.sh     the private hardening check (not in the repo)
-logs      ssh <user>@<server-address> sudo journalctl -u vyajena -u vyajena-tunnel -u vyajena-egress -f
-```
-
-- **Config:** `deploy/server/config.toml`, `tunnel.toml` and
-  `vyajena-tunnel.service` are templates; `deploy.sh` fills in the relay's
-  address and the tunnel token from `~/.vyajena-relay/`
-  (`deploy/relay/render.sh`) and pipes them over SSH. The token file on the server
-  is `/etc/vyajena/tunnel.toml`, root only.
-- **Bootstrap invite:** a first install or a `--reset` saves it to
-  `INVITE_DIR/bootstrap-invite-<UTC time>.txt` (owner only; `INVITE_DIR`
-  defaults to `~/.vyajena-relay/invites`) instead
-  of printing it. Lost it?
-  `ssh <user>@<server-address> sudo journalctl -u vyajena -o cat | grep "bootstrap admin"`.
-  It creates the admin `ADMIN_USERNAME@purplechaamba.com` (`deploy/server/config.toml`) and
-  is valid for 7 days.
-- **TLS pin:** every deploy prints `tls_spki_sha256`. Upgrades keep
-  `/var/lib/vyajena` (database and keys), so it changes only with `--reset`
-  or a rotation (below).
-- **Reset** (`--reset`): type `server` to confirm, the owner's pre-change step runs
-  first (`PRE_CHANGE`, default `~/.vyajena-relay/pre-change.sh`; missing or
-  failing, nothing changes), then the database and keys are deleted and
-  the server starts fresh: new pin, new bootstrap invite, every device re-joins.
-- **Hardening** (`harden.sh`, run by every deploy, idempotent): the `vyajena`
-  system user, SSH keys only and no root login, nftables (only SSH from
-  `<home-lan>`, inbound IPv6 dropped), unattended security updates
-  without automatic reboots, mDNS off, and the static address. SSH, firewall
-  and address changes arm an automatic undo for 2 minutes and keep it only
-  after a new SSH connection from the Mac gets in.
-- **Static address:** `<server-address>` is set on the server's `eth0` (NetworkManager),
-  for SSH from the Mac. If the router hands it to another device, the private
-  hardening check (`~/.vyajena-relay/check.sh`) warns; reserve
-  `<server-address>` for MAC `<server-mac>` on the router, or shrink its DHCP
-  pool.
-- **Pending reboot:** updates install by themselves but never reboot;
-  the private hardening check (`~/.vyajena-relay/check.sh`)
-  warns when a reboot is pending. Reboot when convenient:
-  `ssh <user>@<server-address> sudo reboot`. The tunnel comes back by itself.
-- **Status screen** (optional, off by default): `STATUS_DISPLAY=piscreen` in
-  your own `~/.vyajena-relay/server.conf` (read after
-  `deploy/server/server.conf`, which leaves it empty) puts a read-only status
-  screen on a 3.5" SPI panel fitted to the host's GPIO header: each service up or DOWN, uptime, CPU
-  temperature, memory and disk use, redrawn every 5 seconds. It replaces the
-  login prompt on the first console, takes no input, shows no address, port or
-  name, and runs sandboxed with no network (`vyajena-status.service`).
-  `deploy.sh` installs it and owns the display's overlay in one marked block
-  of `/boot/firmware/config.txt`; it never reboots, and says when a reboot is
-  needed. Leave the setting empty for no screen; the next deploy removes it.
-
-### Rotate the TLS key
-
-Devices pin the server's TLS key. A rotation replaces it without re-joining
-anyone: the new certificate carries a statement signed by the owner's
-**rotation authority**, an Ed25519 key that lives only on the Mac
-(`~/.vyajena-relay/tls-rotation.key`), and every device and federation peer
-that holds the authority follows the new key (change `tls-key-rotation`).
-
-1. **Once:** `deploy/relay/secrets.sh` makes the key. Back it up and prove the
-   copy: `deploy/relay/secrets.sh rotation-key show` (terminal only), store the
-   line in the password manager, then `deploy/relay/secrets.sh rotation-key
-   verify` and paste it back. Only then does `deploy.sh` install the public
-   half on the server; the private hardening check (`~/.vyajena-relay/check.sh`)
-   fails while the certificate lacks it. On a new Mac, `rotation-key restore` writes the key
-   from the stored line.
-2. **Wait for the devices:** each device learns the authority on its next
-   connection and reports it. `vyajena-server rotate-tls status --config
-   /etc/vyajena/config.toml` on the server lists every device (and federation
-   link) as ready, not ready or inactive.
-3. **Rotate:** `deploy/server/deploy.sh --rotate-tls` runs the pre-change step, stops while any
-   active device is not ready, has the server prepare the next key, signs the
-   statement on the Mac, commits it on the server, restarts the service and
-   checks that the relay presents the new key. In an emergency,
-   `--strand alice@<server_id>,bob@<server_id>` goes ahead when every not-ready
-   device belongs to a named user; those devices need a new invite.
-
-There is no way back to an old key after a rotation. The review server and
-each instance have their own key folder and rotate separately.
+Deployment tooling is private to the owner. The repository holds only the
+server binaries and `tools/build-server.sh`, which builds them for arm64 Linux
+in a container (`target/server/`).
 
 ## Push
 
@@ -287,29 +190,12 @@ The push keys live in one process: `vyajena-notify`, a loopback notifier (change
 sends `WakePayload{queued}` to the notifier's `chat.sock`. The game referee
 gets `game.sock` (sealed game pushes). Each socket's group is its caller's role.
 
-```
-keys      ~/.vyajena-push/ (0700, files 0600; never in the repo)
-            fcm-service-account.json   service account <service-account> (FCM only)
-            AuthKey_<key id>.p8        the APNs key, named as Apple downloads it
-            google-services.json       read by Gradle for Android builds (not sent to the server)
-notifier  vyajena-notify.service       user vyajena-notify; keys in /var/lib/vyajena-notify/push
-          /run/vyajena-notify/chat.sock  group vyajena-notify-chat (user vyajena only)
-          /run/vyajena-notify/game.sock  group vyajena-notify-game (user refereed only)
-deploy    deploy/server/deploy.sh      starts the notifier with the keys, then the chat server
-egress    vyajena-egress.service       127.0.0.1:<egress port>, CONNECT only to fcm.googleapis.com,
-                                       oauth2.googleapis.com, api(.sandbox).push.apple.com:443
-check     ~/.vyajena-relay/check.sh    the private hardening check (not in the repo)
-logs      ssh <user>@<server-address> sudo journalctl -u vyajena | grep "wake ping"
-          ssh <user>@<server-address> sudo journalctl -u vyajena-notify
-```
 
 - The chat server and the notifier stay loopback-only; pushes leave through
-  the egress proxy (`/etc/vyajena-notify/push.toml`: `credentials_dir`,
-  `proxy`, APNs team and topic).
+  an egress proxy that reaches only the push hosts.
 - The chat server's `[notifier] socket` picks the notifier; without it, wake
   pings are only logged (local runs, tests, the review server).
-- A platform without its key is answered `NO_CREDENTIALS`; add the key and
-  deploy again.
+- A platform without its key is answered `NO_CREDENTIALS`.
 - Run it locally: `cargo run -p notifier -- --config <push.toml>` binds the
   `chat_socket` and `game_socket` paths in that file.
 - The app asks for notification permission once, at its first connect after
@@ -318,94 +204,21 @@ logs      ssh <user>@<server-address> sudo journalctl -u vyajena | grep "wake pi
   release builds refuse to build without it (`-Pvyajena.allowNoPush=true` for
   throwaway tests).
 
-## Relay
-
-A GCP small (`vyajena-relay`, `<region>` Mumbai, project
-`vyajena`, its own VPC) runs rathole 0.5.0 as a dumb TCP passthrough: 443
-for devices, <tunnel-port> for the server's tunnel (Noise, the relay's key pinned on the
-Server, plus a token). TLS ends on the server. A reserved static IPv4, named `<relay-host>` (an A record
-the owner keeps at the domain's DNS host),
-about $3.65/month; the VM is not in the free tier (about $11/month in all,
-Mumbai small + IP + disk). SSH only through Google IAP. It holds
-no state: logs in RAM, no service account. Names and sizes:
-`deploy/relay/relay.conf`. Every script but `secrets.sh` needs a valid
-`gcloud auth login` (run it yourself).
-
-```
-secrets   deploy/relay/secrets.sh   token, Noise keys, SSH key -> ~/.vyajena-relay/ (once)
-create    deploy/relay/create.sh --dry-run   print the gcloud commands
-          deploy/relay/create.sh    VPC, firewall, static IP, VM (idempotent)
-build     deploy/relay/build.sh     rathole for amd64 -> target/relay/rathole
-deploy    deploy/relay/deploy.sh    build, harden, install, restart (--no-build, --rollback)
-check     deploy/relay/check.sh     GCP + host + ports; FAIL <name> per problem
-shell     deploy/relay/ssh.sh       SSH over IAP (or one command)
-```
-
-- **Secrets** live only in `~/.vyajena-relay/` (0700, files 0600): `token`,
-  `noise.key`, `noise.pub`, `ssh_ed25519`, plus `relay.env` (the address) and
-  `known_hosts` (the VM's host key, read from guest attributes). Keep a copy
-  in the password manager; never put them in the repo.
-- **Rebuild:** the VM is disposable. Delete it and run `create.sh` and
-  `deploy.sh` again; keep the static address, which every invite names.
-- **Rathole** is built from its crates.io source with its own lock file
-  (`--locked`) in a `rust:1.79` container (its lock does not build on newer
-  Rust). The server's copy comes from `deploy/server/build.sh`.
-
-## Review server
-
-Store reviewers (Play, App Store) get their own server, never the real group:
-`vyajena-review.service` on the server (user `vyajena-review`, data in
-`/var/lib/vyajena-review`, `127.0.0.1:<review-server-port>`, ids `<name>@review.example`),
-reached at **`<relay-host>:<review-port>`** through the same tunnel with
-its own token. Change `review-server`.
-
-```
-invite      deploy/server/deploy.sh --review-invite   the reusable admin invite
-            -> INVITE_DIR/review-admin-invite-<UTC>.txt (owner only;
-            paste it into Play and App Store once; never into the repo)
-reset       deploy/server/deploy.sh --reset-review    wipes only the review server (type its id);
-            new pin, so run --review-invite again and update the store forms
-check       ~/.vyajena-relay/check.sh                 the private hardening check (not in the repo)
-```
-
-- **One reusable admin invite** (change `review-admin-invite`): `review.toml`
-  sets `[review] reusable_admin_invite = true`. The invite never expires and is
-  never used up. Each reviewer who pastes it becomes the admin; **the last join
-  wins**: the reviewer before is removed, the lobby starts fresh and its members
-  are re-added. A removed reviewer reinstalls the app and pastes it again.
-- The review server mints no bootstrap invite. Never set `[review]` on the real
-  server.
-- `deploy/server/deploy.sh` installs and upgrades both servers.
-
 ## Server instances
 
 One host can run **several independent server instances**, each with its own admin
 — so a friend can be the sole admin of their own server on the owner's box. The
-real and review servers are the first two such instances; new ones are added with
-the template unit. Change `multi-server-instances` (the prerequisite for
+real and review servers are the first two such instances. Change `multi-server-instances` (the prerequisite for
 `server-federation`).
 
 Each instance is fully isolated: its own `server_id`, SQLite database, keys,
-config, system user `vyajena-<name>`, state dir `/var/lib/vyajena-<name>` (mode
-0700) and the `vyajena@.service` sandbox. A crash or process-level compromise
+config and system user. A crash or process-level compromise
 stays contained to one instance; no instance's user can read or write another's
 state.
 
-```
-provision   deploy/server/provision.sh <name> <server_id> [admin_username]
-            creates the user, /var/lib/vyajena-<name>, /etc/vyajena/<name>/config.toml
-            and vyajena@<name>.service, starts it, and saves the bootstrap invite to
-            INVITE_DIR/instance-bootstrap-invite-<name>-<UTC>.txt (owner
-            only). Records the instance in ~/.vyajena-relay/network.conf (INSTANCES).
-deploy      deploy/server/deploy.sh                   upgrades the real, review and
-            every configured instance (they share the one binary)
-check       ~/.vyajena-relay/check.sh                 the private hardening check (not in the repo)
-```
 
 - **Host access is the only authority.** There is no network, API or RPC path to
-  create an instance — exactly like `admin-reset` and `--review-invite`. A new
-  instance is never a review server (`provision.sh` and the private hardening
-  check both refuse a `[review]` table).
+  create an instance — exactly like `admin-reset` and `review-invite`.
 - **One box is one host trust domain.** Isolation covers crash and process-level
   compromise between instances, not the host's root: root can read any co-located
   instance's database (metadata) and keys, and could impersonate or deny it
@@ -413,9 +226,6 @@ check       ~/.vyajena-relay/check.sh                 the private hardening chec
   client cores). Co-locating several admins' instances assumes they trust the host;
   mutually-distrusting operators use separate boxes and federation, not
   co-location.
-- **Relay routing is owner-gated.** `provision.sh` assigns the instance's relay
-  port and records it, then prints the owner-run steps to wire the relay (adding a
-  rathole service and a GCP firewall rule touches GCP, so it is never automated).
 
 ## Run your own server
 
@@ -428,8 +238,8 @@ operator: server (TOML) ──> relay (own or shared) ──> public host:port
 user:     paste invite  ──> app pins that server ──> joins its lobby
 ```
 
-The server reads one TOML file (`--config`); `server/local.toml` and
-`deploy/server/config.toml` are examples. The fields an operator sets:
+The server reads one TOML file (`--config`); `server/local.toml` is an
+example. The fields an operator sets:
 
 | Field | What it is |
 |---|---|
@@ -443,7 +253,7 @@ The server reads one TOML file (`--config`); `server/local.toml` and
 
 - **First start** logs the bootstrap invite once (see "Run the server locally");
   the admin joins with it, then invites everyone else from the app.
-- **Relay: own or shared, both work.** Run your own relay (`deploy/relay/`), or
+- **Relay: own or shared, both work.** Run your own relay (any TCP passthrough), or
   get a tunnel slot on someone else's. A shared relay sees only TLS traffic
   metadata, never content; the invite simply names whichever relay you use.
 - **Talking to another server's users** is federation between the two servers
@@ -519,9 +329,8 @@ Android emulator against a local server: join from an invite, automatic add of
 invited users, chat with send status and notices (renames, members joining,
 devices added or removed, this device removed), profiles, members, linking
 a device by text, and the admin screens. It reconnects as soon as the
-phone's network comes back. The server runs on the real server
-(`deploy/server/`, change `server-deployment`), reached from anywhere through the GCP
-relay (`deploy/relay/`, change `relay`). A closed app gets a content-free
+phone's network comes back. The server runs on the owner's host, reached from
+anywhere through a relay. A closed app gets a content-free
 "New message" notification through FCM or APNs (change `push`). Release builds are ready for Play internal testing and TestFlight
 (`app-release`).
 

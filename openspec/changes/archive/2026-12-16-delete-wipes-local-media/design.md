@@ -1,46 +1,43 @@
 # Design — delete-wipes-local-media
 
-## D1. Backup must not resurrect a purged blob
+## D1. A restore must not resurrect a purged blob
 
-`Blobs.DeleteBlob` removes the live file, but `deploy/server/backup.sh` may hold a copy
-taken before the delete. Two options:
+`Blobs.DeleteBlob` removes the live file, but an old database snapshot may predate the
+delete. Two options:
 
-- **Reconcile on restore (drafted).** On restoring a backup, drop any blob file whose
-  `blob_id` is not in the live `blobs` table. The `blobs` table is in the SQLite backup
+- **Reconcile on restore (drafted).** On restoring a snapshot, drop any blob file whose
+  `blob_id` is not in the live `blobs` table. The `blobs` table is in the snapshot
   and reflects deletes, so a restored-but-deleted blob has no row and is pruned.
-- Exclude the blob directory from backups entirely. Simpler, but loses crash recovery
+- Keep blob files out of snapshots entirely. Simpler, but loses crash recovery
   of in-flight media.
 
 Either way the invariant is: a `blob_id` that was purged never answers anything but
 `NOT_FOUND`, restore included.
 
 **Resolved: exclude (the drafted reconcile was built on a false premise).** The drafted
-reconcile assumes blob files are in the backup. They are not, and never were: the
-already-merged `server-deployment: Backup to the Mac` requirement says the backup
-"SHALL NOT copy image blobs" (encrypted, 7-day, re-sendable), and `deploy/server/backup.sh`
-only ever copies `/var/lib/vyajena` (database + keys), which the blob directory sits
-outside of. So "reconcile and drop orphaned blob files on restore" has nothing to
-reconcile — there are no restored blob files to drop.
+reconcile assumes blob files are in the snapshot. They are not, and never were: a
+database snapshot covers only `/var/lib/vyajena` (database + keys), which the blob
+directory sits outside of. So "reconcile and drop orphaned blob files on restore" has
+nothing to reconcile — there are no restored blob files to drop.
 
 The invariant holds structurally under exclude, with no new code: `DownloadBlob`
 requires *both* a live `blobs` metadata row *and* the bytes behind it in the blob store
 (`backend.get` → `NOT_FOUND` when the file is absent). A purge removes both the file and
 the row. Restoring a pre-delete database brings back at most the stale metadata row; the
-file was removed at delete time and is not in any backup, so `backend.get` returns
+file was removed at delete time and is not in any snapshot, so `backend.get` returns
 nothing and `DownloadBlob` answers `NOT_FOUND`. The stale row simply ages out at its
 original expiry.
 
 Per CLAUDE.md rule 5, the change's `blob-store: Delete a blob` delta (requirement and
 the "Restore does not resurrect a purged blob" scenario) is corrected from the reconcile
 mechanism to this exclude guarantee, so it is consistent with the `server-deployment`
-spec. `deploy/server/backup.sh` gains an explicit restore-guarantee comment. **This is
-owner decision D2 — recommended resolution is exclude (status quo); flagged for
-confirmation.**
+spec. **This is owner decision D2 — recommended resolution is exclude (status quo);
+flagged for confirmation.**
 
 ## D2. The deletion guarantee boundary (say it plainly)
 
 ```
-server blob         -> truly deleted (one copy, fs remove_file; backups reconciled)
+server blob         -> truly deleted (one copy, fs remove_file; restores cannot bring it back)
 honest recipient    -> local decrypted copy wiped on delete; tombstone shown
 dishonest recipient -> may keep the bytes; nothing can prevent this
 already-decrypted   -> unreclaimable by any protocol; FS/MLS do not retroactively delete

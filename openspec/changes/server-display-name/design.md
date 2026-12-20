@@ -2,8 +2,7 @@
 
 `ServerInfo` already carries operator-set advisories (`latest_app_version`,
 `min_app_version`) that the server fills from config and never acts on. A display
-name has the same shape. Each instance has its own config
-(`/etc/vyajena/<name>/config.toml`), so each can have its own name.
+name has the same shape. Each instance has its own config, so each can have its own name.
 
 ## Goals / Non-Goals
 
@@ -42,7 +41,7 @@ name has the same shape. Each instance has its own config
 1. Proto field and `pbgen`.
 2. Server config, validation, `GetServerInfo` and the startup log.
 3. Core, bridge (codegen) and the app's Profile tab.
-4. Deploy template and `provision.sh`.
+4. The owner's deploy template.
 
 ## Open Questions
 

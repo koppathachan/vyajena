@@ -18,21 +18,20 @@
 
 ## 3. Host deployment
 
-- [x] 3.1 `deploy/pi/push.toml`, `vyajena-egress.service`; `vyajena.service` runs with `--push`; review unit unchanged
-- [x] 3.2 `deploy.sh` copies `~/.vyajena-push/` keys (mode checks, never printed), installs the egress unit; `--rollback` drops `--push` for an older binary
-- [x] 3.3 the private hardening check: egress sandbox and allowlist probe, `vyajena.service` still loopback-only, push file modes, listener 8445, WARN for a platform without credentials
-- [x] 3.4 `server/tests/deploy_files.rs` for the new deploy files; shellcheck clean
+- [x] 3.1 `push.toml` and the egress proxy service; the chat server runs with `--push`; review server unchanged
+- [x] 3.2 The owner's deploy copies `~/.vyajena-push/` keys (mode checks, never printed) and installs the egress proxy; rollback drops `--push` for an older binary
+- [x] 3.3 The owner's private host check: egress sandbox and allowlist probe, chat server still loopback-only, push file modes, WARN for a platform without credentials
 
 ## 4. Docs and hand-offs
 
 - [x] 4.1 README, `docs/architecture-decisions.md`, `docs/release.md` (push section only)
 - [x] 4.2 Tell app-release + owner: Android permissions, iOS Push capability, Play Data safety / App Store privacy, `google-services.json` on the build Mac
-- [x] 4.3 `openspec validate push --strict`, `cargo test --workspace`, clippy, fmt, shellcheck
+- [x] 4.3 `openspec validate push --strict`, `cargo test --workspace`, clippy, fmt
 
 ## 5. Rollout (owner steps first)
 
 - [ ] 5.1 Owner: Firebase in `vyajena`, Android app, FCM service account key, APNs `.p8`, files in `~/.vyajena-push/`
-- [ ] 5.2 `deploy/pi/build.sh`, `deploy/pi/deploy.sh --no-build`; the private hardening check 0 failed; real pin unchanged (2026-11-16: code + egress deployed without keys, check 0 failed / 2 WARN push-fcm, push-apns, pin unchanged; redeploy once the owner's keys exist)
+- [ ] 5.2 `tools/build-server.sh`, then the owner's deploy; the host check 0 failed; real pin unchanged (2026-11-16: code + egress deployed without keys, check 0 failed / 2 WARN for missing push keys, pin unchanged; redeploy once the owner's keys exist)
 - [ ] 5.3 Owner: new Play internal + TestFlight builds
 - [ ] 5.4 Real check: closed app on the owner's Android phone and iPhone wakes with only "New message"; server journal shows device id + platform only
 - [ ] 5.5 `push-handover.md` in the tracker's notes folder

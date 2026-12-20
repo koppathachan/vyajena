@@ -24,7 +24,7 @@ fn field_of(error: PushConfigError) -> String {
 // spec: server-runtime/push-configuration
 #[test]
 fn push_toml_is_checked_field_by_field() {
-    let base = std::path::Path::new("/etc/vyajena");
+    let base = std::path::Path::new("/srv/server");
     let settings = PushSettings::from_toml(GOOD, base).expect("good");
     assert_eq!(settings.credentials_dir, base.join("creds"));
     assert_eq!(settings.proxy.as_deref(), Some("http://127.0.0.1:8445"));

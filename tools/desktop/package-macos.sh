@@ -5,9 +5,9 @@
 # Sandbox — that keeps the login-Keychain permission dialog stable across
 # rebuilds (see app/macos/Runner/Release.entitlements).
 #
-#   deploy/desktop/package-macos.sh            release: sign, notarize, staple
+#   tools/desktop/package-macos.sh            release: sign, notarize, staple
 #                                              -> app/build/macos/<App>-<version>.dmg
-#   deploy/desktop/package-macos.sh dry-run    build + ad-hoc sign + .dmg only: no
+#   tools/desktop/package-macos.sh dry-run    build + ad-hoc sign + .dmg only: no
 #                                              identity, no notarization, nothing
 #                                              leaves the machine
 #

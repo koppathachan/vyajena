@@ -2,7 +2,7 @@
 
 On iPhone the app still crashes with `EXC_BAD_ACCESS / SIGBUS — "FS pagein error:
 Operation not permitted"` on the background tokio worker. Seven crash reports from
-the owner's device (app 1.10.0 build 19, iOS 27.2.1) all have the same stack: the
+the owner's device (app 1.10.0 build 19, iOS 27) all have the same stack: the
 core reading its SQLite database (WAL, memory-mapped `-shm`) from the periodic
 tick — `Engine::run → on_tick → timed_checks → wedged_groups → Store::group →
 sqlite3_step → … → sqlite3PagerSharedLock → walTryBeginRead → walIndexReadHdr →

@@ -94,9 +94,9 @@
   it and never mounts it (the owner's auto-mount does); a reset deletes the
   blobs. `shellcheck`
 - [x] 7.2 `check.sh` verifies the mount, ownership, mode and that the running
-  service can write, and warns (no fail) when the drive is absent; `backup.sh`
-  excludes blobs. `shellcheck`. Tests `server-deployment/blob-store-deployment`,
-  `server-deployment/sandboxed-service`, `server-deployment/backup-to-the-mac`,
+  service can write, and warns (no fail) when the drive is absent. `shellcheck`.
+  Tests `server-deployment/blob-store-deployment`,
+  `server-deployment/sandboxed-service`,
   `server-deployment/hardening-check`, `server-deployment/scripted-reset`
 
 ## 8. Check and docs

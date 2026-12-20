@@ -3,7 +3,7 @@
 Every ciphertext the server stores has its exact size. The core sets no MLS
 `padding_size` (`client/src/mls/group.rs`, `client/src/messaging/mod.rs`), and a
 blob is the media plus a fixed 40 bytes (`protocol::video::blob_size`). That
-size tells the server, a federation peer or anyone holding a backup what kind of
+size tells the server, a federation peer or anyone holding a copy of its database what kind of
 message went past: a game move has a stable size for a board size and player
 count, a reaction is shorter than a sentence, a text's length is visible to the
 byte, and a re-encoded known picture or video can be matched by its exact size.

@@ -35,8 +35,6 @@ mod commit_decision;
 mod commit_retention;
 #[path = "server/configuration.rs"]
 mod configuration;
-#[path = "server/deploy_files.rs"]
-mod deploy_files;
 #[path = "server/devices.rs"]
 mod devices;
 #[path = "server/dm_readd.rs"]
@@ -81,8 +79,6 @@ mod mute_notifications;
 mod named_groups;
 #[path = "server/notification_reliability.rs"]
 mod notification_reliability;
-#[path = "server/notifier_deploy_files.rs"]
-mod notifier_deploy_files;
 #[path = "server/notifier_wakes.rs"]
 mod notifier_wakes;
 #[path = "server/own_access_wake.rs"]
@@ -91,8 +87,6 @@ mod own_access_wake;
 mod pinned_tls;
 #[path = "server/presence.rs"]
 mod presence;
-#[path = "server/push_deploy_files.rs"]
-mod push_deploy_files;
 #[path = "server/push_tokens.rs"]
 mod push_tokens;
 #[path = "server/read_state_sync.rs"]

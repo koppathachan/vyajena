@@ -1,4 +1,4 @@
-//! `vyajena-notify --config /etc/vyajena-notify/push.toml`: the loopback push
+//! `vyajena-notify --config <push.toml>`: the loopback push
 //! notifier (push-notifier). Loads the push credentials (owner-only, or it
 //! refuses to start), takes its two sockets from systemd (or binds the config's
 //! paths when run by hand), and serves `Notifier.Send` until `SIGTERM` or Ctrl-C.

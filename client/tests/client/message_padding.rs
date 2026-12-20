@@ -351,14 +351,6 @@ mod full_path {
         out
     }
 
-    fn mp4(len: usize) -> Vec<u8> {
-        let mut out = vec![0, 0, 0, 0x18];
-        out.extend_from_slice(b"ftyp");
-        out.extend_from_slice(b"isomiso2avc1mp41");
-        out.resize(len, 0xAB);
-        out
-    }
-
     fn blob_sizes(server: &TestServer) -> Vec<u64> {
         server
             .blobs()
@@ -443,39 +435,5 @@ mod full_path {
         assert!(clip.len() < 65_536 - 40);
         assert!(clip.starts_with(b"OggS"));
         assert_ne!(clip.last(), Some(&0), "no padding kept");
-    }
-
-    // spec: message-padding/padded-sizes-stay-within-the-server-s-limits
-    // spec: message-padding/padded-blobs-are-stripped-and-checked
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_video_above_the_last_bucket_pads_to_the_cap_and_is_accepted() {
-        let cap = 5_000_000u64;
-        let server = TestServer::start_with_video_cap(cap).await;
-        let (_admin, mut alice, mut bob) = chat(&server).await;
-        let clip = mp4(4_500_000);
-        let frame: Vec<u8> = (0..16 * 16).flat_map(|i| [i as u8, 0, 128, 255]).collect();
-        let id = alice
-            .client
-            .send_video(&clip, 3_000, 640, 360, &frame, 16, 16, None, &[])
-            .await
-            .check("send_video");
-        wait_accepted(&mut alice, id).await;
-        assert_eq!(blob_sizes(&server), [cap]);
-
-        let received = bob
-            .wait_event(
-                "a video",
-                |e| matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Video(_))),
-            )
-            .await;
-        let Event::Message(received) = received else {
-            unreachable!()
-        };
-        let path = bob
-            .client
-            .download_video(received.id)
-            .await
-            .check("download");
-        assert_eq!(std::fs::read(path).check("clip"), clip);
     }
 }

@@ -69,7 +69,7 @@ flowchart LR
 Rejected:
 - **Crate only, linked into both callers.** Two processes would hold the keys,
   which is worse than today.
-- **Notifier on another host, now.** It costs a VM, mTLS and owner `gcloud`
+- **Notifier on another host, now.** It costs a VM, mTLS and owner cloud
   approval, for no privacy gain while one owner runs everything. D11 designs it
   as a later, config-selected implementation; it is not built in this change.
 
@@ -88,7 +88,7 @@ Rejected:
   `SO_PEERCRED` and refuse a uid not configured for that socket. **Spike S1**
   checks this, because `PrivateUsers=yes` may map other services' uids to
   `nobody` inside the notifier's namespace. If it does, the notifier keeps
-  `PrivateUsers=no` (all other hardening stays) or drops the uid check and
+  `PrivateUsers=no` (the rest of the sandbox stays) or drops the uid check and
   relies on the socket permissions alone. Record the result here.
 - Rejected: loopback TCP plus a bearer secret. Any local process could reach
   the port, and the secret would live in two configs.
@@ -226,44 +226,30 @@ Limits are held in memory only, keyed by a per-boot HMAC of the token (D7).
 
 ### D8 — Deploy
 
-```mermaid
-sequenceDiagram
-  participant Mac as deploy.sh (Mac)
-  participant Host
-  Mac->>Host: install vyajena-notify binary, unit, /etc/vyajena-notify/push.toml
-  Mac->>Host: create user vyajena-notify, groups -chat/-game, add vyajena (and refereed if REFEREE=yes)
-  Mac->>Host: copy ~/.vyajena-push/* to /var/lib/vyajena-notify/push (0700/0600)
-  Mac->>Host: start vyajena-notify, wait for both sockets
-  Mac->>Host: install vyajena.service (no --push) and config [notifier]
-  Mac->>Host: restart vyajena, health check
-  Mac->>Host: remove /var/lib/vyajena/push
-```
+The owner's private deploy tooling installs the notifier in one run: its own
+system user and two socket groups (the chat server's user in one, the referee's
+in the other), the push credentials moved into the notifier's own owner-only
+folder, the notifier started and both sockets awaited, then the chat server
+restarted without `--push` and with `[notifier] socket` in its config, a health
+check, and the old credentials folder removed.
 
-- **Unit `vyajena-notify.service`:** `User=vyajena-notify`, `StateDirectory`
-  holding the credentials, its two sockets from `vyajena-notify-chat.socket` and
-  `vyajena-notify-game.socket` in `/run/vyajena-notify` (mode 0751; spike S1),
-  and the same sandbox as `vyajena.service`
-  (`IPAddressAllow=localhost`, `IPAddressDeny=any`). Its only way out is the
-  egress proxy on loopback. `Restart=always`. `MemoryMax` is small (64M).
-- **`vyajena.service`:** `--push` is dropped. `config.toml` gains
-  `[notifier] socket = "/run/vyajena-notify/chat.sock"`. The unit gets
-  `After=vyajena-notify.service` and `Wants=`, not `Requires=`: the chat server
+- **The notifier runs sandboxed** like the chat server: its own user, loopback
+  only, its only way out the egress proxy, restarted on failure, a small memory
+  ceiling. Its socket folder is mode 0751 (spike S1).
+- **The chat server** starts after the notifier but does not require it: it
   runs without the notifier (D10).
-- **`push.toml`** moves to `/etc/vyajena-notify/push.toml`, with the same fields.
-- **Rollback (`deploy.sh --rollback`):** the previous server binary needs
-  `--push` and the old credentials path. Rollback re-copies `~/.vyajena-push/` to
-  `/var/lib/vyajena/push/`, installs the previous unit and stops the notifier.
-  It installs the credentials from `~/.vyajena-push/`, as every deploy does.
-- **No state of its own:** the notifier's state directory holds only the
-  credentials `deploy.sh` installs. Rate counters and the log fingerprint key
-  live in memory. A redeploy or a fresh host loses nothing.
-- **Hardening check:** the host check gains the notifier's unit settings, the
-  credentials' modes, and a probe that the chat user cannot read
-  `/var/lib/vyajena-notify/` or open `game.sock`. If PR #191 moves the check out
-  of the repo, these rules go wherever it lands.
-  PR #191 did: the check is the owner's private `~/.vyajena-relay/check.sh`,
-  outside the repo. The rules for it are handed to the owner with this change's
-  PR (no file in the repo holds them).
+- **`push.toml`** becomes the notifier's config, with the same fields plus the
+  socket paths.
+- **Rollback:** the previous server binary needs `--push` and the old
+  credentials path; rollback puts the credentials back there, restores the
+  previous server setup and stops the notifier.
+- **No state of its own:** the notifier's state holds only the credentials the
+  deploy installs. Rate counters and the log fingerprint key live in memory. A
+  redeploy or a fresh host loses nothing.
+- **Host check:** the owner's private host check gains the notifier's sandbox
+  settings, the credentials' modes, and a probe that the chat user cannot read
+  the credentials or open `game.sock`. The rules are handed to the owner with
+  this change's PR (no file in the repo holds them).
 
 ### D9 — Token handles: deferred (accepted, owner 2026-12-19)
 
@@ -403,7 +389,7 @@ or later behind `push-across-operators`.
 
 - [Socket permissions under the sandbox behave differently than expected] →
   Spike S1 comes before the socket code.
-- [A second deploy step on the host] → `deploy.sh` does it in one run. Rollback
+- [A second deploy step on the host] → the deploy does it in one run. Rollback
   is scripted, and the Mac keeps the keys.
 - [The notifier is a single point of failure for alerts] → the chat server
   degrades to sweep catch-up. Delivery itself never depends on push.
@@ -419,7 +405,7 @@ or later behind `push-across-operators`.
 3. Owner demo sign-off, then one server deploy (D8), which drops `--push`.
 4. `referee-game-push` builds on the game socket afterwards.
 
-Rollback: `deploy.sh --rollback` (D8).
+Rollback: the deploy's rollback (D8).
 
 ## Open Questions
 

@@ -26,7 +26,7 @@ ciphertext only.
   metadata, authorization, expiry and ack-delete stay in the server's SQLite,
   independent of the backend. The service degrades gracefully (blob RPCs return
   `UNAVAILABLE`, text messaging is unaffected) when the backend is unavailable.
-  The database and keys stay on the server's main storage. Blobs are not backed up.
+  The database and keys stay on the server's main storage.
 - **Blob crypto (core):** a fresh 256-bit key per blob, XChaCha20-Poly1305,
   random 16-byte blob id, no dedup. The key travels only inside the MLS
   ciphertext. Upload is idempotent on the blob id; a resent message reuses its
@@ -64,7 +64,7 @@ ciphertext only.
   (owner).
 - Server storage: blobs through a pluggable `BlobStore` backend; the MVP backend is
   the local filesystem at a stable path (the owner's auto-mounted drive); DB +
-  keys on main storage; not backed up (owner). Backend deployment goes through
+  keys on main storage (owner). Backend deployment goes through
   `deploy/server/` only.
 - Blob-store API: a new `Blobs` gRPC service, unary with a 2 MB cap, group-bound
   authorization with per-blob ack-delete (owner, 2026-11-19). Design D4.
@@ -107,7 +107,7 @@ ciphertext only.
   MVP backend); the server degrades gracefully when the backend is absent.
 - `server-deployment`: the filesystem backend's stable path (owned by `vyajena`,
   mode 0700, on the owner's auto-mounted drive), a writable path for it on the
-  service, `check.sh` verifying it, and blobs excluded from backup.
+  service and `check.sh` verifying it.
 
 ## Impact
 
@@ -128,4 +128,4 @@ ciphertext only.
   mentions, the fake core.
 - `deploy/server/`: the filesystem backend's stable path (directory, ownership,
   mode), a writable path for it on the service, `config.toml` `[blob_store]`,
-  `check.sh`, `backup.sh` (blobs excluded).
+  `check.sh`.

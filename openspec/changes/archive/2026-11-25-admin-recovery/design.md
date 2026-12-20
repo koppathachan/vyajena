@@ -75,7 +75,7 @@ key, no re-trust) is still worth having for the *common* case and is the deferre
 
 ### D2. The reset is a local subcommand that edits the DB directly, never a network endpoint.
 `server admin-reset --config <file.toml>` joins the existing hand-rolled subcommands
-(`backup`, `egress-proxy`) in `server/src/main.rs`. It `Config::load`s to find the
+(`snapshot`, `egress-proxy`) in `server/src/main.rs`. It `Config::load`s to find the
 database path, opens that SQLite file (which is mode 0600, owned by the service user),
 and in one transaction:
 
@@ -93,8 +93,8 @@ server's own `Config`, it is a deployment/ops action, documented alongside
 `server-deployment: Scripted reset` (which it is distinct from — see D4).
 
 ### D3. Optional operator passphrase (defense-in-depth, OQ1).
-Host access is the authority, but shared boxes, forgotten sudo sessions and backups
-make "filesystem access" fuzzier than "a secret the operator knows". So the command
+Host access is the authority, but shared boxes, forgotten sudo sessions and stray
+copies of the data make "filesystem access" fuzzier than "a secret the operator knows". So the command
 MAY additionally require an operator passphrase, set in the server config
 (`server-runtime: Configuration`, an optional field) or prompted interactively; when
 set, a wrong/absent passphrase refuses the reset and changes nothing. This is a floor,
@@ -183,7 +183,7 @@ Consequences for recovery:
   identity device** — the user is stuck single-device with a non-extensible, non-re-keyable
   account, and if that was the only device, fully locked out. **Having two devices does
   NOT cover identity-device loss.** This is exactly where the operator reset → re-key
-  break-glass is the net, and why same-key off-device backup of the identity key
+  break-glass is the net, and why same-key off-device copy of the identity key
   (deferred `trust-verification` Part A) is the real fix for the single point of failure.
 
 ### D9. Break-glass re-seeds the admin's lobby (owner decision, 2026-11-25).

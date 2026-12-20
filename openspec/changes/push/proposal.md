@@ -21,11 +21,11 @@ internal testing, so real push is next in the build order (owner, 2026-11-15).
 - **Token limits:** `UpdatePushToken` refuses tokens over 4096 bytes and APNs
   tokens that are not hex.
 - **Egress:** `vyajena.service` stays loopback-only. A new sandboxed
-  `vyajena-egress.service` (same binary, `egress-proxy`) forwards HTTPS
+  an egress proxy (same binary, `egress-proxy`) forwards HTTPS
   `CONNECT` to exactly the FCM, Google OAuth and APNs hosts on port 443.
-- **Credentials:** only in `/var/lib/vyajena/push/` (0700, files 0600), copied
-  by `deploy/server/deploy.sh` from the owner-only `~/.vyajena-push/` on the Mac.
-  Never in the repo. The private hardening check covers the proxy and the files.
+- **Credentials:** only in an owner-only folder on the host (0700, files 0600),
+  copied by the owner's deploy from the owner-only `~/.vyajena-push/` on the Mac.
+  Never in the repo. The owner's private host check covers the proxy and the files.
 - **Review server:** keeps the logging stub (owner, 2026-11-16).
 - **App:** registers its token through the core on every connect, re-registers
   when the token rotates, asks for notification permission once after the
@@ -73,7 +73,7 @@ None.
 - `client/src/client.rs` (doc only), `bridge/src/api/core.rs` + generated code.
 - `app/lib/push/`, `app/lib/app/lifecycle.dart`, Android (Gradle, manifest,
   Kotlin service), iOS (AppDelegate, entitlements).
-- `deploy/server/` (`push.toml`, `vyajena-egress.service`, deploy, check),
+- The owner's private deploy tooling (`push.toml`, the egress proxy service),
   README, `docs/architecture-decisions.md`, `docs/release.md` (push section).
 - app-release (owner + its session): Android permissions now include
   `POST_NOTIFICATIONS` and Firebase's; iOS gains Push Notifications; Play Data

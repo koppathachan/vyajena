@@ -74,10 +74,10 @@ included.
 Owner, 2026-11-27 (change `review-admin-invite`, replacing PR
 koppathachan/vyajena#71): the review server keeps **one reusable admin invite**
 (180 characters). It never expires and is never used up; each join takes over
-the admin seat (last join wins). `deploy/server/deploy.sh --review-invite` saves
-it to the owner-only `INVITE_DIR/review-admin-invite-<UTC>.txt`; the
+the admin seat (last join wins). The owner's tooling saves
+it to an owner-only file; the
 owner pastes it into both store forms once, never into the repo. Only a
-`--reset-review` (new pin) means a new invite and an update to the forms.
+review-server reset (new pin) means a new invite and an update to the forms.
 
 Play "Sign-in details" (Any other information, 500 max; 308 + the
 invite):

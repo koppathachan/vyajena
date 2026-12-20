@@ -2,7 +2,7 @@
 # Builds, signs, notarizes and staples the macOS .dmg in CI (github-release-
 # distribution D2, D3). Imports the Developer ID certificate and the notary
 # credentials from environment secrets into a TEMPORARY keychain / temp files,
-# runs deploy/desktop/package-macos.sh, and removes them on exit.
+# runs tools/desktop/package-macos.sh, and removes them on exit.
 #
 #   macos-dmg.sh release
 #
@@ -65,4 +65,4 @@ printf '%s' "$ASC_KEY_P8_B64" | base64 -d >"$work/notary.p8"
 export NOTARY_KEY_PATH="$work/notary.p8" NOTARY_KEY_ID="$ASC_KEY_ID" NOTARY_ISSUER_ID="$ASC_ISSUER_ID"
 
 export FLUTTER_XCODE_ARCHS=arm64
-"$repo/deploy/desktop/package-macos.sh" release
+"$repo/tools/desktop/package-macos.sh" release

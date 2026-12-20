@@ -96,7 +96,7 @@ fn broken(device: &Device) -> usize {
 }
 
 /// The admin's phone, a second linked device of the admin (the "jelly"), and
-/// Wanderlust, all in one DM; with each one's chat id for it.
+/// Carol, all in one DM; with each one's chat id for it.
 struct World {
     phone: Device,
     jelly: Device,
@@ -109,23 +109,19 @@ struct World {
 async fn world(server: &TestServer) -> World {
     let phone = device::admin_with_group(server).await;
     let jelly = linked(&phone).await;
-    let peer = device::member_of_group(&phone, "wanderlust").await;
+    let peer = device::member_of_group(&phone, "carol").await;
     for d in [&phone, &jelly, &peer] {
         d.wait_members(&[member(&phone), member(&jelly), member(&peer)])
             .await;
     }
-    let dm = phone
-        .client
-        .open_dm(&user("wanderlust"))
-        .await
-        .check("open");
+    let dm = phone.client.open_dm(&user("carol")).await.check("open");
     let id = phone
         .client
         .send_message_in(dm, "hello", &[], None)
         .check("send");
     wait_accepted(&phone, id).await;
     wait_text(&peer, "hello").await;
-    let jdm = wait_dm_ready(&jelly, "wanderlust").await;
+    let jdm = wait_dm_ready(&jelly, "carol").await;
     let pdm = wait_dm_ready(&peer, ADMIN).await;
     World {
         phone,
@@ -425,7 +421,7 @@ async fn a_second_device_behind_a_dm_recovers_and_its_other_chats_go_on() {
             .is_none()
     );
 
-    // Wanderlust and the phone come back; one of them is prompted and, on
+    // Carol and the phone come back; one of them is prompted and, on
     // confirming, re-adds the jelly to the DM (manual re-add, no auto-commit),
     // and "on my way" goes out with its msg_id and is read.
     start(&mut peer).await;

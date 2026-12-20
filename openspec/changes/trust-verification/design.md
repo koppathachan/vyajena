@@ -34,7 +34,7 @@ identity-holding device (`identity_key(...).ok_or(NotIdentityDevice)`, `:483`), 
 `complete_link` only pins the identity **public** key on the linked device
 (`pin_identity_key`, `:619`). So a second device can message and do admin RPCs but
 **cannot add devices or re-key**, and losing the original device cannot be recovered by
-having had two devices. The recovery phrase is the **only** off-device backup of the
+having had two devices. The recovery phrase is the **only** off-device copy of the
 identity private key, so it is the primary mitigation for this single point of failure;
 `admin-recovery`'s operator reset is the fallback that only works by re-keying (and thus
 forcing re-trust). A removes the re-key by keeping the same key.

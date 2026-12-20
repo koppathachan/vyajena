@@ -8,7 +8,7 @@
 
 ## 2. macOS `.dmg` in CI
 
-- [x] 2.1 Add a `macos → .dmg` job to `release-app.yml` behind the `release` environment: import the Developer ID cert + notary creds from secrets into a temp keychain, then run `deploy/desktop/package-macos.sh`
+- [x] 2.1 Add a `macos → .dmg` job to `release-app.yml` behind the `release` environment: import the Developer ID cert + notary creds from secrets into a temp keychain, then run `tools/desktop/package-macos.sh`
 - [x] 2.2 Build arm64-only (`FLUTTER_XCODE_ARCHS=arm64`) so `flutter build macos` does not hit the Xcode 27.2 multi-arch `lipo -verify_arch` failure
 - [x] 2.3a Fix `package-macos.sh` nested signing: sign every nested `.framework` bundle and `.dylib` with Developer ID + hardened runtime + secure timestamp before the app (the current `find -type f -name '*.framework'` matches nothing, so frameworks fail notarization)
 - [x] 2.3 Upload the stapled `.dmg` as a workflow artifact for the release job

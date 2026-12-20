@@ -60,7 +60,7 @@ flowchart LR
   server --> client
   client --> bridge
   server --> bridge
-  inputs_s[deploy/ openspec/ proto/] -. declared inputs .-> server
+  inputs_s[openspec/ proto/] -. declared inputs .-> server
 ```
 
 `ci-changes.sh` reads the members and their path dependencies (dev ones
@@ -79,7 +79,7 @@ the owner: tests run for what a change touches, and nothing runs only at night.
 ### D2: Declared test inputs, checked by a test
 
 `ci-changes.sh` holds one list per crate of the repo paths outside the crate
-that its tests read (for `server` today: `deploy/`, `openspec/specs/`,
+that its tests read (for `server` today: `openspec/specs/`,
 `proto/`). A fast test in `server/tests/` scans every crate's `tests/` for
 paths reached through `CARGO_MANIFEST_DIR` plus `..` or a `repo()` helper and
 fails if one is not declared for that crate. A test that starts reading a

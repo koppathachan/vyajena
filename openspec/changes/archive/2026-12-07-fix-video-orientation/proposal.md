@@ -5,7 +5,7 @@ poster/thumbnail and the full-screen player. The clips are correctly encoded
 (landscape-coded pixels + a legitimate 90° display-matrix rotation tag, the
 standard for portrait video), but the app's render and thumbnail paths do not
 reliably apply that tag, so a portrait clip appears rotated 90°. Reproduced on a
-live local test (owner's Jelly Star and iPhone 12 mini portrait clips, both
+live local test (owner's second Android phone and test iPhone portrait clips, both
 sideways on iOS receiver sims); root cause confirmed by decoding the actual
 stored frames (tag applied = upright portrait; tag ignored = sideways).
 
