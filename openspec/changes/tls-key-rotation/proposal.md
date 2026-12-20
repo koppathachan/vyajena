@@ -1,7 +1,7 @@
 ## Why
 
 A server's TLS key can never change today: clients accept only the key pinned
-in their invite, and the only way to a new key is `deploy.sh --reset`, which
+in their invite, and the only way to a new key is a server reset, which
 deletes every user, device, group and queued message and makes everyone
 re-join. An owner who thinks the key may have leaked (a stolen or decommissioned
 disk, a restored copy, a migration from unencrypted storage) therefore has to
@@ -40,7 +40,7 @@ the key must be routine, lose nothing, and need no action from users.
 - **Update first, rotate later**: the app and server with rotation are
   released first. `rotate-tls status` shows every device as ready, not ready
   or inactive, so the owner can see who still has to update before rotating.
-- **One command**: `deploy.sh --rotate-tls` runs the pre-change step, checks readiness, has
+- **One command**: the owner's rotation runs the pre-change step, checks readiness, has
   the host make the new key (the private key never leaves it), signs the
   statement on the Mac, swaps the key, restarts and verifies. The users, the
   groups, the queued messages and every device's history are untouched.
@@ -89,9 +89,9 @@ trust no certificate authority and no domain name, and still pin one key.
   column per device.
 - `client/`: the pin verifier, the invite and link-approval payloads, one
   migration (authority and sequence beside the pin). No change to `bridge/src/api/` or the Dart app.
-- `deploy/`: `secrets.sh` makes the authority key once and gains
-  `rotation-key show | verify | restore`; `deploy.sh` installs its public half
-  once the copy is verified and gains `--rotate-tls`; the private hardening check verifies it.
+- The owner's private deploy tooling makes the authority key once, lets the
+  owner show, verify and restore it, installs its public half once the copy is
+  verified, and runs the rotation; the owner's host check verifies it.
 - The review server's invite pasted into the store review forms is replaced
   once, so reviewers' devices get the authority too.
 - `docs/architecture-decisions.md`: the transport section.

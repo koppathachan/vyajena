@@ -154,7 +154,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: false
       - name: Build, ad-hoc sign and package (no identity, no notarization)
-        run: deploy/desktop/package-macos.sh dry-run
+        run: tools/desktop/package-macos.sh dry-run
 
   # --- Release (tag): environment `release`, owner approves --------------------
 

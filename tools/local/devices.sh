@@ -2,8 +2,8 @@
 # Scratch phones for the integration tests (the tests wipe the app's data on
 # the device they run on, so they never use the phones you chat on):
 #
-#   deploy/local/devices.sh ios      # prints the id of a booted "Vyajena Test" simulator
-#   deploy/local/devices.sh android  # prints the serial of a running "vyajena_test" emulator
+#   tools/local/devices.sh ios      # prints the id of a booted "Vyajena Test" simulator
+#   tools/local/devices.sh android  # prints the serial of a running "vyajena_test" emulator
 #
 # Creates and boots them when needed. Override the names with
 # IOS_TEST_NAME and ANDROID_TEST_AVD. Progress goes to stderr, the id to stdout.

@@ -4,7 +4,7 @@
 a second publisher exist.
 
 Depends on `server-federation` (the pinned link + peer identity, D14). Proto-first.
-Touches `proto/`, `server/`. No deploy/box step beyond config.
+Touches `proto/`, `server/`. No deploy step beyond config.
 
 ## 1. Proto
 - [ ] 1.1 A content-free wake RPC (device token + kind/convo-ref), in

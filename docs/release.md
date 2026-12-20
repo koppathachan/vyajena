@@ -204,7 +204,7 @@ Both store builds need the owner's push setup (`openspec/changes/push/design.md`
 
 With the store builds, once on mobile data and once on Wi-Fi:
 
-- iPhone: joining from an invite (it names `vyajarelay.purplechaamba.com:443`)
+- iPhone: joining from an invite (it names the relay host on port 443)
   asks for no permission and joins.
 - Android: kill and relaunch; the app still opens the group (keys survived R8).
 - Device logs (`adb logcat`, or Console.app for the iPhone) show no line from

@@ -2,7 +2,7 @@
 
 `release-server.yml` ends each `server-v*` build with `gh release create <tag> vyajena-server rathole SHA256SUMS`, giving the server a durable, verifiable download. `release-app.yml` has no such step: its `android → Play internal` job uploads an AAB via `android-aab.sh`/`play-upload.sh`, and its `ios → TestFlight` job uploads an IPA — both behind the owner-approved `release` environment. Nothing produces a public app download.
 
-This gap is sharpest for macOS: capability `desktop-macos-runtime` ("Signed, notarized distribution") says release builds are Developer ID signed, notarized and shipped as a `.dmg`, but no CI produces it — it is a manual local run of `deploy/desktop/package-macos.sh`, currently blocked by a Flutter 3.44.4 × Xcode 27.2 `lipo -verify_arch` incompatibility (multi-arch verify rejected). Android has an AAB (Play-only, not sideloadable) but no APK a user can download.
+This gap is sharpest for macOS: capability `desktop-macos-runtime` ("Signed, notarized distribution") says release builds are Developer ID signed, notarized and shipped as a `.dmg`, but no CI produces it — it is a manual local run of `tools/desktop/package-macos.sh`, currently blocked by a Flutter 3.44.4 × Xcode 27.2 `lipo -verify_arch` incompatibility (multi-arch verify rejected). Android has an AAB (Play-only, not sideloadable) but no APK a user can download.
 
 This change adds a GitHub Release channel to `release-app.yml` carrying the macOS `.dmg` and a sideloadable Android APK, with `SHA256SUMS`, triggered on `app-v*` tags. It is CI/distribution plumbing: no app, core, wire or server changes, and no invariant is touched.
 
@@ -10,7 +10,7 @@ This change adds a GitHub Release channel to `release-app.yml` carrying the macO
 
 **Goals:**
 - A GitHub Release per `app-v*` tag carrying the notarized macOS `.dmg`, a universal Android `.apk`, and `SHA256SUMS`.
-- Produce the `.dmg` in CI (unblocking the manual/local toolchain problem) via `deploy/desktop/package-macos.sh`.
+- Produce the `.dmg` in CI (unblocking the manual/local toolchain problem) via `tools/desktop/package-macos.sh`.
 - Keep the signing material out of the repo (design D3) and under the owner's control.
 
 **Non-Goals:**

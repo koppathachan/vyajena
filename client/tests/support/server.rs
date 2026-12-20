@@ -499,7 +499,7 @@ impl TestServer {
         .check("install the rotation authority");
     }
 
-    /// Stops the server, rotates its TLS key as `deploy.sh --rotate-tls` does
+    /// Stops the server, rotates its TLS key as an operator rotation does
     /// (prepare, a statement signed by the authority with `seed`, commit) and
     /// starts it again on the same database: devices that hold the authority
     /// follow the new key.

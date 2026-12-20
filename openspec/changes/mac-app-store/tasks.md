@@ -28,7 +28,7 @@
 ## 4. MAS build + packaging (DEFERRED — only if MAS is revisited; NOT in this change)
 
 - [ ] 4.1 Add a MAS entitlements variant: `com.apple.security.app-sandbox` + `com.apple.security.network.client`, no incoming-server / file-access / camera / mic (spec: desktop-macos-runtime/mac-app-store-build-runs-under-the-app-sandbox)
-- [ ] 4.2 Add `deploy/desktop/package-mas.sh`: Apple Distribution codesign with the MAS provisioning profile → signed `.pkg` → App Store Connect upload (no `notarytool`), leaving `package-macos.sh` (the `.dmg`) untouched (spec: desktop-macos-runtime/signed-notarized-distribution)
+- [ ] 4.2 Add `tools/desktop/package-mas.sh`: Apple Distribution codesign with the MAS provisioning profile → signed `.pkg` → App Store Connect upload (no `notarytool`), leaving `package-macos.sh` (the `.dmg`) untouched (spec: desktop-macos-runtime/signed-notarized-distribution)
 - [ ] 4.3 If the data-dir `<bundle-id>` suffix is dropped for the container, update `CoreDataDir` and its "NOT sandboxed" comment (optional tidy; path works either way)
 
 ## 5. Store provisioning + submission (DEFERRED — only if MAS is revisited; NOT in this change)

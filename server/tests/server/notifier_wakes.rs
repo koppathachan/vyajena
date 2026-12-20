@@ -76,7 +76,7 @@ fn the_removed_push_flag_is_refused() {
             "--config",
             "/nonexistent/config.toml",
             "--push",
-            "/etc/vyajena/push.toml",
+            "/nonexistent/push.toml",
         ])
         .output()
         .check("run the server");

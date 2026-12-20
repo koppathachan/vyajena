@@ -16,8 +16,7 @@ Status (owner, 2026-12-17): **ready to build.** It is small and touches no crypt
 - **App:** the Profile tab shows the display name next to the `server_id`, and
   falls back to the `server_id` alone. The name is a label the server asserts. It
   never replaces the `server_id`, which stays the identity in every user id.
-- **Deploy:** `deploy/server/instance.toml` gains a commented `display_name` line,
-  and `provision.sh` takes an optional name.
+- **Deploy:** the owner's private instance template gains a `display_name` line.
 
 ## Capabilities
 
@@ -40,6 +39,6 @@ None.
   handler, and the effective-config startup log.
 - `client/`: keep the name from `GetServerInfo`. `bridge/src/api/`: expose it, then
   regenerate the bindings. `app/lib/`: the Profile tab.
-- `deploy/server/instance.toml` and `provision.sh`. `server/local.toml` gets an
-  example comment.
+- `server/local.toml` gets an example comment (the owner's private deploy
+  template gets the same line).
 - Out of scope: showing the name in onboarding, and a name inside the invite.

@@ -28,7 +28,7 @@ set -euo pipefail
 # a test reads a path that is neither declared here nor inside a crate the
 # reader depends on. One line per crate: "<crate> <path prefix>...".
 INPUTS='
-server deploy/ openspec/specs/ proto/ .gitignore .github/scripts/
+server openspec/specs/ proto/ .gitignore .github/scripts/
 client bridge/src/api
 '
 

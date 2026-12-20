@@ -59,11 +59,10 @@
 
 ## 7. Ops — coturn on the relay (GATED; nothing runs from this change)
 
-- [ ] 7.1 Add the coturn service file, config (shared secret from
-      `~/.vyajena-relay/`, placeholders), and the firewall rule (TURN UDP port +
-      media range) under `deploy/relay/`; `deploy/relay/check.sh` covers them;
-      `shellcheck`
-- [ ] 7.2 Show the owner `deploy/relay/create.sh --dry-run` and the cost; stand
+- [ ] 7.1 The coturn service, its config (shared secret in the owner's private
+      config, placeholders) and the firewall rule (TURN UDP port + media range)
+      go into the owner's private deploy tooling and its check
+- [ ] 7.2 Show the owner the relay change and its cost; stand
       coturn up only on the owner's explicit yes (a separate step, not this change's
       code)
 
@@ -73,5 +72,5 @@
       also runs coturn; the honest threat model), the `relay` spec, `openspec/config.yaml`
       context if needed
 - [ ] 8.2 `cargo test --workspace`, clippy, fmt, `buf lint`, `buf breaking`,
-      `flutter analyze`, `flutter test`, `shellcheck deploy/relay/*.sh`,
+      `flutter analyze`, `flutter test`,
       `openspec validate audio-calls --strict`

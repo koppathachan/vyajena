@@ -1,17 +1,10 @@
 #!/usr/bin/env bash
-# Builds the server for aarch64 Linux on the Mac (server-deployment design D2):
-# a release build in a linux/arm64 Debian bookworm container, so the binary
-# needs only glibc 2.34+ and the server needs no toolchain.
+# Builds the server binaries for aarch64 Linux on the Mac: a release build in a
+# linux/arm64 Debian bookworm container, so the binaries need only glibc 2.34+.
 #
-#   deploy/server/build.sh        -> target/server/{vyajena-server,vyajena-notify,refereed,rathole}
+#   tools/build-server.sh   -> target/server/{vyajena-server,vyajena-notify,refereed,rathole}
 #
-# vyajena-notify (the push notifier, change notifier-service) holds the push keys;
-# deploy.sh always installs it.
-#
-# refereed (the game referee daemon, game-referee design D1) is built from the
-# same workspace and container; deploy.sh installs it only when REFEREE=yes.
-# rathole (the tunnel, relay design D3) is the pinned version from crates.io,
-# built by deploy/relay/build.sh arm64 in its own container.
+# rathole is the pinned version from crates.io, built by tools/build-rathole.sh.
 set -euo pipefail
 
 # Same Rust as the Mac; bookworm's glibc (2.36) is older than the server's (2.41).
@@ -19,7 +12,7 @@ readonly IMAGE="rust:1.96-bookworm"
 # The Docker VM has 8 GB; more parallel jobs ran it out of memory once.
 readonly JOBS=4
 
-repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="$repo/target/server/vyajena-server"
 
 if ! docker info >/dev/null 2>&1; then
@@ -46,4 +39,4 @@ install -m 0755 "$repo/target/linux-arm64/release/refereed" "$(dirname "$out")/r
 file "$out" "$(dirname "$out")/vyajena-notify" "$(dirname "$out")/refereed"
 shasum -a 256 "$out" "$(dirname "$out")/vyajena-notify" "$(dirname "$out")/refereed"
 
-"$repo/deploy/relay/build.sh" arm64
+"$repo/tools/build-rathole.sh" arm64
