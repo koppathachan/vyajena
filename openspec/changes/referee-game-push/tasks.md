@@ -24,22 +24,22 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
   spike.
 
 ## 3. Proto
-- [ ] 3.1 New `proto/vyajena/v1/game_push.proto`:
+- [x] 3.1 New `proto/vyajena/v1/game_push.proto`:
   - `RefereeHello{public_key, key_id}`;
   - `SealedToReferee{key_id, enc, ciphertext}`;
   - `GamePushRegistration{token (PushToken), app_id, push_kid, push_key, setting,
     setting_set_at, muted, unregister}`;
   - `GamePushSetting`, `GamePushBody{kind, group_id, room_name, game_id, sent_at}`,
     `GamePushKind`.
-- [ ] 3.2 `content.proto`: `GroupSettings.referee_user_id = 2`,
+- [x] 3.2 `content.proto`: `GroupSettings.referee_user_id = 2`,
   `Content.referee_hello = 12`, `Content.sealed_to_referee = 13`. Note the
   oneof numbers next to `audio-calls` 9 and `channels` 11.
-- [ ] 3.3 `buf lint`, `buf breaking --against '.git#branch=main'`, then
+- [x] 3.3 `buf lint`, `buf breaking --against '.git#branch=main'`, then
   `cargo run -p pbgen` and commit the output.
 
 ## 4. protocol/
-- [ ] 4.1 `group_membership.rs`: `GAME_PUSH_CAPABILITY = 0xF0A7`.
-- [ ] 4.2 `protocol/src/game_push.rs`:
+- [x] 4.1 `group_membership.rs`: `GAME_PUSH_CAPABILITY = 0xF0A7`.
+- [x] 4.2 `protocol/src/game_push.rs`:
   - the labels `GAME_PUSH_REG_LABEL` and `GAME_PUSH_AEAD_LABEL`;
   - the sizes `GAME_PUSH_REG_PADDED_BYTES` and `GAME_PUSH_BODY_PADDED_BYTES`
     (256), plus the shared `SEALED_PUSH_*` from `push_notifier`;
@@ -52,7 +52,7 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
     - `coalesce(last_sent, now)`;
     - the HPKE `info` builder;
     - `pad`/`unpad`.
-- [ ] 4.3 Fast tests in `protocol/tests/`:
+- [x] 4.3 Fast tests in `protocol/tests/`:
   - `// spec: game-push/game-push-needs-every-members-capability`;
   - `// spec: game-push/the-referee-pushes-only-what-each-player-chose` (turn
     pass, capture keeps the turn, start puts P first, resign, timeout, finish,

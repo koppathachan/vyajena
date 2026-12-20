@@ -17,6 +17,7 @@ pub mod blob_store;
 pub mod channels;
 pub mod device_history_sync;
 pub mod device_identity;
+pub mod game_push;
 pub mod games;
 pub mod group_membership;
 pub mod group_roster;

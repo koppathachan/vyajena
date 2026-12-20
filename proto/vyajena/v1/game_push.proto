@@ -1,0 +1,94 @@
+// Referee game push (change `referee-game-push`).
+//
+// game-push: The referee announces its push key, Devices register sealed to the
+// referee, The game push payload is sealed per device. These messages travel only
+// inside MLS application messages of a game group (`RefereeHello`,
+// `SealedToReferee`), inside an HPKE ciphertext only the referee opens
+// (`GamePushRegistration`), or inside a per-device AEAD ciphertext only that
+// device opens (`GamePushBody`). The chat server never sees any of them in clear.
+syntax = "proto3";
+
+package vyajena.v1;
+
+import "google/protobuf/timestamp.proto";
+import "vyajena/v1/devices.proto";
+
+// game-push: The referee announces its push key. Sent only by the user a game
+// group's `GroupSettings.referee_user_id` names, and always `silent`. A client
+// drops a hello from anyone else without showing anything.
+message RefereeHello {
+  // The referee's X25519 HPKE public key (32 bytes).
+  bytes public_key = 1;
+  // The key's random id (8 bytes); a registration names it.
+  bytes key_id = 2;
+}
+
+// game-push: Devices register sealed to the referee. An HPKE (RFC 9180, base
+// mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305) ciphertext
+// of a padded `GamePushRegistration`, with `info` binding the group, the sending
+// user and device and `key_id` (protocol::game_push). Always `silent`.
+message SealedToReferee {
+  // The referee key it is sealed to (`RefereeHello.key_id`).
+  bytes key_id = 1;
+  // The HPKE encapsulated key (32 bytes).
+  bytes enc = 2;
+  // The HPKE ciphertext of the padded registration.
+  bytes ciphertext = 3;
+}
+
+// game-push: Each user chooses every move or my turn.
+enum GamePushSetting {
+  // Treated as `GAME_PUSH_SETTING_MY_TURN`.
+  GAME_PUSH_SETTING_UNSPECIFIED = 0;
+  // Push when the turn passes to the user and when a game ends (the default).
+  GAME_PUSH_SETTING_MY_TURN = 1;
+  // Also push for every other player's move.
+  GAME_PUSH_SETTING_EVERY_MOVE = 2;
+}
+
+// game-push: Devices register sealed to the referee. The plaintext the referee
+// opens. It never names the device: the referee takes it from the MLS sender.
+message GamePushRegistration {
+  // The device's push token and platform.
+  PushToken token = 1;
+  // The APNs topic or the Android package the token belongs to.
+  string app_id = 2;
+  // The device's game push key id (8 bytes).
+  bytes push_kid = 3;
+  // The device's game push key (32 bytes, ChaCha20-Poly1305).
+  bytes push_key = 4;
+  // The user's game push setting.
+  GamePushSetting setting = 5;
+  // When the user chose `setting`; the referee keeps the newest per user.
+  google.protobuf.Timestamp setting_set_at = 6;
+  // Whether the user muted this group or the whole app.
+  bool muted = 7;
+  // The device opts out or logs out: forget it.
+  bool unregister = 8;
+}
+
+// game-push: The game push payload is sealed per device.
+enum GamePushKind {
+  GAME_PUSH_KIND_UNSPECIFIED = 0;
+  // The turn passed to the recipient.
+  GAME_PUSH_KIND_YOUR_TURN = 1;
+  // Another player moved (only for `GAME_PUSH_SETTING_EVERY_MOVE`).
+  GAME_PUSH_KIND_MOVE = 2;
+  // A game the recipient plays in finished.
+  GAME_PUSH_KIND_GAME_OVER = 3;
+}
+
+// game-push: The game push payload is sealed per device. The plaintext of a
+// sealed game push. Never a sender, board, score or move.
+message GamePushBody {
+  // What happened.
+  GamePushKind kind = 1;
+  // The game group's MLS group id, so a tap opens it.
+  bytes group_id = 2;
+  // The game group's name, at most 64 bytes (cut at a char boundary).
+  string room_name = 3;
+  // The game's id.
+  bytes game_id = 4;
+  // When the referee sent it.
+  google.protobuf.Timestamp sent_at = 5;
+}
