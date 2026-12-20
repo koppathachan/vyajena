@@ -79,8 +79,10 @@ pub fn may_join(
 /// group commit authority follows its parent). With an [`Parent::Admin`]
 /// parent, `committer.is_admin` must say whether the committer's user is in the
 /// **parent's** current admin set, and the lobby's admin rule applies. With a
-/// [`Parent::Dm`] parent, the DM rule applies and either DM user's device may
-/// also add the offered `referee`. In both cases every Add must be of a parent
+/// [`Parent::Dm`] parent, the DM rule applies, and either DM user's device may
+/// also add the offered `referee` and remove the other DM user's devices (the
+/// game group holds no chat, and a user who turned games off cannot commit the
+/// Remove of their own last leaf). In both cases every Add must be of a parent
 /// member or the referee ([`may_join`]).
 pub fn check_game_group_commit_authority(
     committer: &Committer<'_>,
@@ -102,11 +104,16 @@ pub fn check_game_group_commit_authority(
     match parent {
         Parent::Admin => check_commit_authority(committer, proposals),
         Parent::Dm { users } => {
+            let in_pair = |user: &str| user == users.0 || user == users.1;
             let is_referee_add = |proposal: &Proposal<'_>| {
                 matches!(
                     (proposal.sender, proposal.kind),
                     (ProposalSender::Member { .. }, ProposalKind::Add { target_user })
                         if referee == Some(target_user)
+                ) || matches!(
+                    (proposal.sender, proposal.kind),
+                    (ProposalSender::Member { .. }, ProposalKind::Remove { target_user })
+                        if in_pair(committer.user) && in_pair(target_user)
                 )
             };
             let rest: Vec<Proposal<'_>> = proposals

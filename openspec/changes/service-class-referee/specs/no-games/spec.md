@@ -4,7 +4,7 @@
 An admin device SHALL commit, for each game group (context carries `0xF0A4`) it
 administers and each member it holds `games_off = true` for, a Remove of all
 that member's devices from that game group. In a DM's hidden game group, which has no
-admin, the opted-out user's own device SHALL commit the Remove of its own user's
+admin, the other DM user's device SHALL commit the Remove of the opted-out user's
 devices. It SHALL send no content into the group that gives the
 reason, and SHALL show the reason only on its own screen. The commit SHALL be an
 ordinary Remove under the game group's commit authority (hidden-game-groups: Hidden
@@ -24,9 +24,9 @@ already enforce. The removing device enforces when it removes.
 - **THEN** one commit wins under the existing ordering, and the other admin
   device, seeing Bob already gone, commits nothing more
 
-#### Scenario: Bob leaves his DM's game group himself
+#### Scenario: Alice removes Bob from their DM's game group
 - **WHEN** Bob turns games off while in the Alice–Bob DM's game group
-- **THEN** Bob's own device commits a Remove of Bob's devices from it, and Bob stays in
+- **THEN** Alice's device commits a Remove of Bob's devices from it, and Bob stays in
   the DM
 
 ### Requirement: Admin devices do not add opted-out members to game groups

@@ -148,9 +148,20 @@ fn either_dm_user_adds_the_other_and_the_referee() {
             Some(REFEREE),
             pair,
             &[add(REFEREE), remove(ALICE)],
+        ),
+        Ok(()),
+        "a DM user removes the other user's devices from the game group"
+    );
+    assert_eq!(
+        check_game_group_commit_authority(
+            &device(BOB, false, 1),
+            dm,
+            Some(REFEREE),
+            pair,
+            &[add(REFEREE), add(DAN)],
         )
         .map_err(|error| (error.index, error.violation)),
-        Err((1, Violation::RemoveOfAnotherUser)),
+        Err((1, Violation::AddForAnotherUser)),
         "the error names the offending proposal in the full list"
     );
     assert!(

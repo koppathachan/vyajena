@@ -481,7 +481,7 @@ games on means being in its game group. The referee then sees that user's game
 events and their membership of that chat. There is no per-group invite. A user
 still chooses each game: an invite needs a `GameJoin` to play. The switch's text
 says games are refereed. Turning it off removes the user from every hidden game
-group (#201's path: parent admin devices, or the user's own device in a DM's game
+group (#201's path: parent admin devices, or the other DM user's device in a DM's game
 group). They stay in every chat. **O9d recommendation: accept the switch as the
 only consent.** A per-chat opt-out would be a second switch with the same effect,
 which the owner rejected for no-games.
@@ -538,7 +538,7 @@ group's timing and members. The explicit link and the per-chat mapping are new.
 **Effects:** `game-push`'s "A game push opens its game group" now opens the parent
 chat (update its delta before archiving `referee-game-push`). `no-games`' "admin
 devices remove opted-out members from game groups" now also covers DM game groups,
-by the user's own device. `la-pipopipette` spectating stays "within the
+by the other DM user's device (a user cannot remove their own last leaf). `la-pipopipette` spectating stays "within the
 conversation", meaning the parent chat. The invariants in `openspec/config.yaml`
 gain the game-group commit rule and the server-visible parent link (tasks 1.2).
 

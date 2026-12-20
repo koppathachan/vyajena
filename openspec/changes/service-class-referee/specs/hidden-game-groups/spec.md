@@ -42,8 +42,9 @@ whose parent is a named group or the lobby, they SHALL accept a commit with any 
 parent (per the parent's current `0xF0A1`); any other device commits only what
 group-membership: Commit authority allows a non-admin. In a game group whose parent
 is a DM, they SHALL accept from either DM user's device: an update of its own leaf,
-an Add of a device of either DM user or of the offered referee, a Remove of its own
-user's devices, and a server-issued Remove. Both the server and the client enforce
+an Add of a device of either DM user or of the offered referee, a Remove of either
+DM user's devices (a user who turned games off cannot remove their own last leaf),
+and a server-issued Remove. Both the server and the client enforce
 this.
 
 #### Scenario: Bob adds the referee to his DM's game group
@@ -90,7 +91,7 @@ enforces this.
 #### Scenario: Turning games off
 - **WHEN** Bob turns games off
 - **THEN** Bob's devices are removed from every hidden game group he is in (by the
-  parents' admin devices, or by Bob's own device in a DM's game group), and he stays in
+  parents' admin devices, or by the other user's device in a DM's game group), and he stays in
   every chat
 
 ### Requirement: Games in a chat are played in its hidden game group
