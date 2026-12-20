@@ -483,9 +483,15 @@ impl TestServer {
     /// same relay address (on a new port of its own, which the relay is
     /// pointed at).
     pub async fn restart(&mut self) {
+        self.restart_with("").await;
+    }
+
+    /// [`TestServer::restart`] with extra config TOML, as a deploy that
+    /// changes the config would.
+    pub async fn restart_with(&mut self, extra_config: &str) {
         self.stop().await;
         let server = Server::start_with_push(
-            config(self.dir.path(), self.relay.addr),
+            config_with(self.dir.path(), self.relay.addr, extra_config),
             Arc::new(self.clock.clone()),
             Arc::new(self.pushes.clone()),
         )

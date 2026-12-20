@@ -259,16 +259,23 @@ class _VyajenaAppState extends State<VyajenaApp> {
                             context,
                           ).clamp(maxScaleFactor: maxTextScale),
                         ),
-                        child: CueBannerOverlay(
-                          banners: _cues,
-                          onOpen: (chatId) =>
-                              unawaited(_open(NotificationTap(chatId: chatId))),
-                          child: child!,
+                        // app-ui: Update nudge. The blocking "please update"
+                        // screen covers the whole navigator, whatever screen
+                        // is open.
+                        child: MustUpdateCover(
+                          core: widget.core,
+                          child: CueBannerOverlay(
+                            banners: _cues,
+                            onOpen: (chatId) => unawaited(
+                              _open(NotificationTap(chatId: chatId)),
+                            ),
+                            child: child!,
+                          ),
                         ),
                       ),
-                      // app-ui: Update nudge. The gate overlays a blocking
-                      // "please update" screen or a dismissible banner on top of
-                      // the home, from the core's update-nudge state.
+                      // app-ui: Update nudge. The dismissible "update available"
+                      // banner above the home, from the core's update-nudge
+                      // state.
                       home: UpdateGate(
                         core: widget.core,
                         child: HomeScreen(

@@ -81,7 +81,7 @@ pub(crate) fn sync_registrations(
             key,
             setting,
             setting_set_at,
-            muted: muted_all || store.is_conversation_muted(&row.group_id)?,
+            muted: muted_all || store.is_chat_muted(&row.group_id)?,
             unregister,
         };
         let referee_key = RefereeKey { public_key, key_id };

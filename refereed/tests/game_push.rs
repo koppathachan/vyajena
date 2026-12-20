@@ -8,7 +8,7 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use client::{ChatId, Client, PushPlatform, PushToken};
+use client::{ChatId, Client, MuteTarget, PushPlatform, PushToken};
 use parking_lot::Mutex;
 use push::{Notifier, Payload, SendResult, Target};
 use push_open::GamePushKeys as _;
@@ -121,6 +121,7 @@ async fn wait_folded(device: &Device, chat: ChatId, game_id: [u8; 16], drawn: us
 
 // spec: game-push/game-pushes-come-only-from-the-referee
 // spec: game-referee/referee-sends-only-its-push-key-announcement
+// spec: game-push/devices-register-sealed-to-the-referee
 //
 // A player's move reaches the other player as one push sealed to their own
 // device key, sent by the referee; the referee itself writes nothing to the
@@ -262,4 +263,23 @@ async fn a_move_pushes_the_next_player_through_the_referee() {
         .filter(|m| m.sender == referee_user)
         .count();
     assert_eq!(written, 0, "the referee shows nothing in the group");
+
+    // Bob mutes the DM, not its hidden game group: his registration carries
+    // the DM's mute, so the referee stops pushing him there.
+    let bob_user = bob.user().to_string();
+    assert!(
+        !referee
+            .store
+            .push_muted(&group_id, &bob_user)
+            .check("muted")
+    );
+    bob.client
+        .set_mute_pref(MuteTarget::Conversation(bob_group), true)
+        .await
+        .check("bob mutes the dm");
+    referee
+        .sweep_until("bob's registration says muted", |store| {
+            store.push_muted(&group_id, &bob_user).unwrap_or(false)
+        })
+        .await;
 }
