@@ -73,6 +73,19 @@ step, and the history shows `chore(release): bump …` PRs (#137, #157, #166,
 to raise the minimum and release the app; that release PR must raise the
 version above the minimum first.
 
+### D5: A failed registration is not sent (I)
+
+On the iPhone's first launch after the upgrade it queued its sealed
+registrations, then learned from a `Profile` sent earlier by Bob's other device
+that games were off. The outbox failed them ("games are off"), but the group's
+`sent_fingerprint` had been written when they were queued, so nothing was due
+once games came back on and the referee never heard from that phone. When the
+outbox fails a `SealedToReferee`, the engine now clears that group's
+`sent_fingerprint` and marks game push dirty; the registration check skips
+while games are off and sends it again once they are on. Writing the
+fingerprint only on the server's accept was the alternative; it adds a second
+write path for one rare case, so it was not taken.
+
 ## Risks / Trade-offs
 
 - The navigator stays mounted under the blocking screen: its tickers are off
