@@ -540,6 +540,31 @@ async fn an_app_below_the_minimum_is_told_to_update() {
     assert_eq!(error.update_required(), Some("2.0.0"));
 }
 
+// spec: wire-transport/minimum-app-version-is-enforced
+// An app that is open when the server restarts with a minimum above it hears
+// "update required" on the resume and stops reconnecting.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_with_a_higher_minimum_tells_the_open_app_to_update() {
+    let mut server = TestServer::start().await;
+    let mut admin = device::admin_with_group(&server).await;
+    admin.wait_until("connected", |c| c.is_connected()).await;
+
+    server
+        .restart_with("[app]\nmin_version = \"100.0.0\"\n")
+        .await;
+
+    let event = admin
+        .wait_event("update required", |e| {
+            matches!(e, Event::UpdateRequired { .. })
+        })
+        .await;
+    let Event::UpdateRequired { min_app_version } = event else {
+        unreachable!();
+    };
+    assert_eq!(min_app_version, "100.0.0");
+    assert!(!admin.client.is_connected(), "it stops connecting");
+}
+
 // spec: hidden-game-groups/games-need-the-server-s-referee
 #[tokio::test(flavor = "multi_thread")]
 async fn games_are_offered_only_with_a_referee() {

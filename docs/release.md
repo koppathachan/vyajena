@@ -253,7 +253,12 @@ sign-off. Placeholders only; the deploy tooling is the owner's.
    into the chat server's config. Remove `invite` from the `refereed` config. Restart
    both servers, then start `refereed`; it registers with `RegisterService`. Keep
    `referee.sqlite` (results, stats and push registrations).
-4. The admin removes the old referee user with `RemoveUser`.
-5. Raise the minimum app version and release the app. Games move into hidden game
-   groups; players re-register for game push when they see the new referee.
+4. The admin removes the old referee user with `RemoveUser`. It was an ordinary
+   user, so a DM a member opened with it closes like any removed user's DM: it
+   stays greyed at the bottom of that member's chat list until they swipe it
+   away (Remove a closed DM). Nothing else is needed.
+5. Release the app with its version raised in `app/pubspec.yaml` (feature PRs
+   do not raise it), then raise the minimum app version to that release. Games
+   move into hidden game groups; players re-register for game push when they
+   see the new referee.
 6. Close the old visible game groups.
