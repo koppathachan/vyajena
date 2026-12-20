@@ -24,3 +24,16 @@ store_path = "/var/lib/refereed/referee.sqlite"
 
 # tracing EnvFilter. Defaults to "refereed=info,client=warn" when omitted.
 log = "refereed=info,client=warn"
+
+# game-push (change referee-game-push): the notifier's game socket. The referee
+# holds no push credentials; vyajena-notify builds every push. Without this
+# section pushes are only logged.
+[notifier]
+socket = "/run/vyajena-notify/game.sock"
+
+[game_push]
+# The rollback switch: false sends no referee hellos, so no device registers.
+enabled = true
+# The app ids (APNs topic / Android package) the notifier serves; other apps'
+# registrations are ignored.
+app_ids = ["com.example.app"]

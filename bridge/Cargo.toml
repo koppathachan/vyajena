@@ -40,6 +40,9 @@ parking_lot = "0.12"
 # Test pictures for the image tests.
 image = { version = "0.25", default-features = false, features = ["png"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+# Sealing test game pushes.
+push-open = { path = "../push-open" }
+base64 = "0.22"
 
 [lints.rust]
 # frb's macros check `cfg(frb_expand)`.

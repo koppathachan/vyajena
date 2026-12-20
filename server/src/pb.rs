@@ -3403,933 +3403,6 @@ pub mod blobs_server {
         const NAME: &'static str = SERVICE_NAME;
     }
 }
-/// message-content: Inner content format. A client send time and exactly one
-/// body. A client that decrypts a `Content` whose body it does not know (the
-/// oneof decodes as unset) shows a placeholder saying the message needs a newer
-/// app version, and does not fail.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct Content {
-    /// The sender's clock when the user sent the message.
-    #[prost(message, optional, tag = "1")]
-    pub sent_at: ::core::option::Option<::prost_types::Timestamp>,
-    /// channels: Channel posts carry the channel id. In the channels group, the
-    /// 16-byte id of the channel a post is in; the receiver files the post by this
-    /// id. Empty everywhere else.
-    #[prost(bytes = "vec", tag = "20")]
-    pub channel_id: ::prost::alloc::vec::Vec<u8>,
-    #[prost(oneof = "content::Body", tags = "2, 3, 4, 5, 6, 7, 8, 10, 11")]
-    pub body: ::core::option::Option<content::Body>,
-}
-/// Nested message and enum types in `Content`.
-pub mod content {
-    #[derive(Clone, PartialEq, ::prost::Oneof)]
-    pub enum Body {
-        #[prost(message, tag = "2")]
-        Text(super::Text),
-        #[prost(message, tag = "3")]
-        GroupSettings(super::GroupSettings),
-        #[prost(message, tag = "4")]
-        Profile(super::Profile),
-        /// message-content: Image messages (change `media-blobs`).
-        #[prost(message, tag = "5")]
-        Image(super::Image),
-        /// message-content: Audio messages (change `audio-messages`).
-        #[prost(message, tag = "6")]
-        Audio(super::Audio),
-        /// message-deletion: Delete a message (change `delete-messages`).
-        #[prost(message, tag = "7")]
-        Delete(super::Delete),
-        /// message-content: Video messages (change `video-messages`). Field 8 is the
-        /// one video takes; `audio-calls` takes the next free number after it.
-        #[prost(message, tag = "8")]
-        Video(super::Video),
-        /// la-pipopipette: Game events (change `la-pipopipette`). Field 9 is reserved
-        /// for the pending `audio-calls` `CallSignal`; this body takes the next free
-        /// number, 10, so no two bodies collide (message-content: Inner content
-        /// format coordinates the oneof field numbers across pending changes).
-        #[prost(message, tag = "10")]
-        GameEvent(super::GameEvent),
-        /// channels: The channel directory (change `channels`). Only honoured from
-        /// an admin device, in the channels group.
-        #[prost(message, tag = "11")]
-        ChannelDirectory(super::ChannelDirectory),
-    }
-}
-/// channels: The channel directory. The admin's full list of channels, sent
-/// `silent` in the channels group after each create or archive and after devices
-/// are added. Receivers merge it by id: names update, archiving is final, and an
-/// entry a later directory leaves out is kept. At most
-/// `protocol::channels::MAX_CHANNELS` entries.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct ChannelDirectory {
-    #[prost(message, repeated, tag = "1")]
-    pub channels: ::prost::alloc::vec::Vec<ChannelInfo>,
-}
-/// channels: One channel in a `ChannelDirectory`.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct ChannelInfo {
-    /// The channel's random 16-byte id.
-    #[prost(bytes = "vec", tag = "1")]
-    pub channel_id: ::prost::alloc::vec::Vec<u8>,
-    /// The name without `#`: 1 to `protocol::channels::MAX_CHANNEL_NAME_CHARS`
-    /// characters, lowercase letters, digits and `-`.
-    #[prost(string, tag = "2")]
-    pub name: ::prost::alloc::string::String,
-    /// Archived channels are read-only and leave the Channels list.
-    #[prost(bool, tag = "3")]
-    pub archived: bool,
-}
-/// message-deletion: Who may delete; Tombstone, not erasure. A superseding
-/// message that deletes another one, naming the target message's original
-/// sender device and `msg_id`, the same way a `ReplyTo` names a reply's target.
-/// It is the encrypted, MLS-authenticated statement that the target is deleted;
-/// a receiving client honours it only when the delete's own MLS sender is
-/// authorised (an admin device in the lobby or a named group, or the target's
-/// original sender in a DM). It supersedes, never erasing history: the original
-/// row stays and the client shows a tombstone. A client that predates this body
-/// decodes it as unset and shows the "needs a newer app version" placeholder.
-/// Only the Rust core reads it; the server never sees it (the retract is driven
-/// by the plaintext `Envelope.deletes`).
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct Delete {
-    /// The device that sent the message being deleted, as its envelope's `sender`
-    /// named it.
-    #[prost(message, optional, tag = "1")]
-    pub target_sender: ::core::option::Option<DeviceRef>,
-    /// The deleted message's `msg_id` (16 bytes).
-    #[prost(bytes = "vec", tag = "2")]
-    pub target_msg_id: ::prost::alloc::vec::Vec<u8>,
-}
-/// message-content: Image messages. One static image, stored as an encrypted blob
-/// on the server (blob-store). This body is what a receiver needs to show a blurred
-/// placeholder at once and to fetch and decrypt the full image on tap. A client
-/// that predates it decodes the body as unset and shows the "needs a newer app
-/// version" placeholder. Only the Rust core reads it; the server never sees it, and
-/// `blob_key` never leaves the encrypted `Content`.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct Image {
-    /// The random id the ciphertext is stored under on the server, 16 bytes
-    /// (`protocol::blob_store::BLOB_ID_LEN`). Unique per upload; no dedup.
-    #[prost(bytes = "vec", tag = "1")]
-    pub blob_id: ::prost::alloc::vec::Vec<u8>,
-    /// The fresh 256-bit XChaCha20-Poly1305 key for this blob, 32 bytes
-    /// (`protocol::blob_store::BLOB_KEY_LEN`).
-    #[prost(bytes = "vec", tag = "2")]
-    pub blob_key: ::prost::alloc::vec::Vec<u8>,
-    /// The WebP's pixel size, so the bubble lays out before the image downloads.
-    /// Both are at least 1 and at most `protocol::blob_store::MAX_IMAGE_EDGE`.
-    #[prost(uint32, tag = "3")]
-    pub width: u32,
-    #[prost(uint32, tag = "4")]
-    pub height: u32,
-    /// A ThumbHash of the image, shown as a blur until the full image is
-    /// downloaded; at most `protocol::blob_store::MAX_THUMBHASH_BYTES` bytes.
-    #[prost(bytes = "vec", tag = "5")]
-    pub thumbhash: ::prost::alloc::vec::Vec<u8>,
-    /// The blob ciphertext's size in bytes, at most
-    /// `protocol::blob_store::MAX_BLOB_BYTES`: the padded total when the blob is
-    /// padded (message-padding).
-    #[prost(uint64, tag = "6")]
-    pub blob_size: u64,
-    /// Optional caption: UTF-8, limited like `Text.text`.
-    #[prost(string, optional, tag = "7")]
-    pub caption: ::core::option::Option<::prost::alloc::string::String>,
-    /// The mentions in `caption`, under the same rules as `Text.mentions`
-    /// (message-content: Image caption and mentions).
-    #[prost(message, repeated, tag = "8")]
-    pub caption_mentions: ::prost::alloc::vec::Vec<Mention>,
-    /// The real media length inside a padded blob (message-padding: Blobs are
-    /// padded to size buckets): the receiver keeps the first `media_size` bytes of
-    /// the plaintext and requires the rest to be zero. 0 for an unpadded blob,
-    /// whose whole plaintext is the media.
-    #[prost(uint64, tag = "9")]
-    pub media_size: u64,
-}
-/// message-content: Audio messages. One voice message: an Opus mono clip in an OGG
-/// container (RFC 7845), stored as an encrypted blob on the server (blob-store)
-/// exactly as an image is. This body is what a receiver needs to draw the bubble
-/// (duration and waveform) before anything downloads, and to fetch and decrypt the
-/// clip on tap. A client that predates it decodes the body as unset and shows the
-/// "needs a newer app version" placeholder. Only the Rust core reads it; the server
-/// never sees it, and `blob_key` never leaves the encrypted `Content`. There is no
-/// caption in this version.
-///
-/// message-content: Voice replies (change `voice-replies`). A voice message may
-/// answer another message: `reply_to` is set then, of the same `ReplyTo` shape a
-/// text reply uses. A client that predates the field ignores it (an unknown field)
-/// and still plays the voice message.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct Audio {
-    /// The random id the ciphertext is stored under on the server, 16 bytes
-    /// (`protocol::blob_store::BLOB_ID_LEN`). Unique per upload; no dedup.
-    #[prost(bytes = "vec", tag = "1")]
-    pub blob_id: ::prost::alloc::vec::Vec<u8>,
-    /// The fresh 256-bit XChaCha20-Poly1305 key for this blob, 32 bytes
-    /// (`protocol::blob_store::BLOB_KEY_LEN`).
-    #[prost(bytes = "vec", tag = "2")]
-    pub blob_key: ::prost::alloc::vec::Vec<u8>,
-    /// The blob ciphertext's size in bytes, at most
-    /// `protocol::blob_store::MAX_BLOB_BYTES`: the padded total when the blob is
-    /// padded (message-padding).
-    #[prost(uint64, tag = "3")]
-    pub blob_size: u64,
-    /// The clip's length in milliseconds, at least 1 and at most
-    /// `protocol::audio::MAX_AUDIO_DURATION_MS`.
-    #[prost(uint32, tag = "4")]
-    pub duration_ms: u32,
-    /// Amplitude peaks of the clip, one byte per peak (0 silent, 255 loudest), evenly
-    /// spaced over its length, at most `protocol::audio::MAX_AUDIO_WAVEFORM_BYTES`
-    /// bytes. The bubble draws it as bar heights before the clip downloads.
-    #[prost(bytes = "vec", tag = "5")]
-    pub waveform: ::prost::alloc::vec::Vec<u8>,
-    /// Set when this voice message answers another one (message-content: Voice
-    /// replies). Same shape as `Text.reply_to`.
-    #[prost(message, optional, tag = "6")]
-    pub reply_to: ::core::option::Option<ReplyTo>,
-    /// The real media length inside a padded blob (message-padding: Blobs are
-    /// padded to size buckets): the receiver keeps the first `media_size` bytes of
-    /// the plaintext and requires the rest to be zero. 0 for an unpadded blob,
-    /// whose whole plaintext is the media.
-    #[prost(uint64, tag = "7")]
-    pub media_size: u64,
-}
-/// message-content: Video messages (change `video-messages`). One short video
-/// message: an MP4 clip (H.264 video + AAC audio), stored as an encrypted blob on
-/// the server (blob-store) exactly as an image or voice message is. This body is
-/// what a receiver needs to lay out the bubble at the clip's aspect ratio and show
-/// a first-frame blur with a play overlay and the duration before anything
-/// downloads, and to fetch and decrypt the clip on tap. A client that predates it
-/// decodes the body as unset and shows the "needs a newer app version"
-/// placeholder. Only the Rust core reads it; the server never sees it, and
-/// `blob_key` never leaves the encrypted `Content`. The container and codecs are
-/// fixed (MP4/H.264/AAC), as WebP is fixed for images, so there is no
-/// container/codec field, and there is exactly one clip and no separate poster
-/// blob.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct Video {
-    /// The random id the ciphertext is stored under on the server, 16 bytes
-    /// (`protocol::blob_store::BLOB_ID_LEN`). Unique per upload; no dedup.
-    #[prost(bytes = "vec", tag = "1")]
-    pub blob_id: ::prost::alloc::vec::Vec<u8>,
-    /// The fresh 256-bit XChaCha20-Poly1305 key for this blob, 32 bytes
-    /// (`protocol::blob_store::BLOB_KEY_LEN`).
-    #[prost(bytes = "vec", tag = "2")]
-    pub blob_key: ::prost::alloc::vec::Vec<u8>,
-    /// The blob ciphertext's size in bytes, at most the server's advertised
-    /// `Limits.max_video_blob_bytes`, itself bounded by
-    /// `protocol::video::MAX_VIDEO_BYTES`; the padded total when the blob is
-    /// padded (message-padding).
-    #[prost(uint64, tag = "3")]
-    pub blob_size: u64,
-    /// The clip's length in milliseconds, at least 1 and at most
-    /// `protocol::video::MAX_VIDEO_DURATION_MS` (30 000). The server never sees it;
-    /// the client enforces the 30-second cap.
-    #[prost(uint32, tag = "4")]
-    pub duration_ms: u32,
-    /// The clip's pixel size, so the bubble lays out at the right aspect ratio
-    /// before the clip downloads. Both are at least 1.
-    #[prost(uint32, tag = "5")]
-    pub width: u32,
-    #[prost(uint32, tag = "6")]
-    pub height: u32,
-    /// A ThumbHash of the first frame, shown as a blur until the clip is
-    /// downloaded; at most `protocol::blob_store::MAX_THUMBHASH_BYTES` bytes. The
-    /// video analogue of the image ThumbHash; there is no separate poster blob.
-    #[prost(bytes = "vec", tag = "7")]
-    pub thumbhash: ::prost::alloc::vec::Vec<u8>,
-    /// Optional caption: UTF-8, limited like `Text.text`, mirroring `Image.caption`
-    /// (message-content: Video caption and mentions). A client that predates it
-    /// ignores the unknown field and still plays the clip.
-    #[prost(string, optional, tag = "8")]
-    pub caption: ::core::option::Option<::prost::alloc::string::String>,
-    /// The mentions in `caption`, under the same rules as `Text.mentions`
-    /// (message-content: Video caption and mentions).
-    #[prost(message, repeated, tag = "9")]
-    pub caption_mentions: ::prost::alloc::vec::Vec<Mention>,
-    /// The real media length inside a padded blob (message-padding: Blobs are
-    /// padded to size buckets): the receiver keeps the first `media_size` bytes of
-    /// the plaintext and requires the rest to be zero. 0 for an unpadded blob,
-    /// whose whole plaintext is the media.
-    #[prost(uint64, tag = "10")]
-    pub media_size: u64,
-}
-/// la-pipopipette: A game action travels as one encrypted content body (change
-/// `la-pipopipette`). One end-to-end-encrypted action in a La Pipopipette (Dots
-/// and Boxes) game: start, join, move or resign. A game is identified by a
-/// 16-byte client-generated `game_id` (`protocol::games::GAME_ID_LEN`) and is the
-/// ordered list of its `GameEvent` messages; the board, turn and result are the
-/// deterministic fold of that log in `server_seq` order. The server routes a
-/// `GameEvent` as opaque content and holds no game state or logic. A client that
-/// predates this body decodes it as unset and shows the "needs a newer app
-/// version" placeholder. Only the Rust core reads it; the server never sees it.
-/// The event's player is the sending device's user; a move names no player.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct GameEvent {
-    /// The game this action belongs to: 16 random bytes, unique per game.
-    #[prost(bytes = "vec", tag = "1")]
-    pub game_id: ::prost::alloc::vec::Vec<u8>,
-    /// Which game; `GAME_KIND_DOTS_AND_BOXES` for now.
-    #[prost(enumeration = "GameKind", tag = "2")]
-    pub kind: i32,
-    #[prost(oneof = "game_event::Event", tags = "3, 4, 5, 6, 7, 8")]
-    pub event: ::core::option::Option<game_event::Event>,
-}
-/// Nested message and enum types in `GameEvent`.
-pub mod game_event {
-    #[derive(Clone, PartialEq, ::prost::Oneof)]
-    pub enum Event {
-        /// The first valid `GameStart` for a `game_id` defines the board and roster.
-        #[prost(message, tag = "3")]
-        Start(super::GameStart),
-        /// The sender's user confirms it is playing, or claims an open seat.
-        #[prost(message, tag = "4")]
-        Join(super::GameJoin),
-        /// The player on turn draws one edge.
-        #[prost(message, tag = "5")]
-        Move(super::GameMove),
-        /// The sender's user forfeits the game.
-        #[prost(message, tag = "6")]
-        Resign(super::GameResign),
-        /// The starter begins the game early, closing the remaining seats.
-        #[prost(message, tag = "7")]
-        Begin(super::GameBegin),
-        /// Any player reports that the on-turn player's move clock expired.
-        #[prost(message, tag = "8")]
-        Timeout(super::GameTimeout),
-    }
-}
-/// la-pipopipette: Start a game (change `la-pipopipette`). Carries the board size
-/// and the roster. Each box side is bounded by `protocol::games`
-/// (`MIN_BOX_SIDE` .. `MAX_BOX_SIDE`), and the starter keeps each side within the
-/// server-advertised `ServerInfo.Limits.max_game_box_rows` / `_cols`; the dot grid
-/// is `(box_rows+1) x (box_cols+1)`. The roster is named invitees in turn order
-/// (the starter first) and/or a count of open seats any conversation member may
-/// claim; the total player count is `2 ..= protocol::games::MAX_PLAYERS`. A
-/// receiving client ignores a start outside these bounds and creates no game.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct GameStart {
-    /// Boxes vertically.
-    #[prost(uint32, tag = "1")]
-    pub box_rows: u32,
-    /// Boxes horizontally.
-    #[prost(uint32, tag = "2")]
-    pub box_cols: u32,
-    /// Named invited players in turn order, the starter first; may be empty when
-    /// the game is filled only by open seats.
-    #[prost(message, repeated, tag = "3")]
-    pub players: ::prost::alloc::vec::Vec<UserId>,
-    /// Seats any conversation member may claim via `GameJoin` (0 = none).
-    #[prost(uint32, tag = "4")]
-    pub open_seats: u32,
-    /// Optional per-move clock in milliseconds (0 = no timeout). When set, the
-    /// on-turn player auto-resigns once the server-accepted interval since the
-    /// last game event exceeds it (la-pipopipette: Optional per-move clock).
-    #[prost(uint32, tag = "5")]
-    pub move_timeout_ms: u32,
-}
-/// la-pipopipette: Join a game (change `la-pipopipette`). The sender's user
-/// confirms it is playing `game_id`: a named invitee accepting, or any member
-/// claiming an open seat first-come. A join for a full roster is ignored.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct GameJoin {}
-/// la-pipopipette: Resign a game (change `la-pipopipette`). The sender's user
-/// forfeits `game_id`; its turns are skipped thereafter. A game with fewer than
-/// two active players ends.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct GameResign {}
-/// la-pipopipette: Begin a game early (change `la-pipopipette`). Only the
-/// starter may send it, and only once at least two players have joined; it
-/// activates the game with the players present and closes every remaining named
-/// invite and open seat. A begin from a non-starter, or below the two-player
-/// floor, is ignored.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct GameBegin {}
-/// la-pipopipette: Report a move-clock expiry (change `la-pipopipette`). Any
-/// player may send it once the server-accepted interval since the last game
-/// event meets the game's `move_timeout_ms`; the on-turn player is then treated
-/// as resigned. A timeout before the deadline (by server accept times) is
-/// ignored, so no device resigns a player on its local clock alone.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct GameTimeout {}
-/// la-pipopipette: Make a move (change `la-pipopipette`). The player on turn
-/// draws one undrawn, in-bounds edge. `move_number` is the game's next expected
-/// number (monotonic per game), for ordering and idempotence. Besides the single
-/// `claimed_edge`, every move carries the full board `snapshot` after the move so
-/// a device that lacks the prior log can rebuild and continue from one move alone
-/// (la-pipopipette: Late and re-added devices reconstruct from a snapshot). A
-/// device that holds the prior events validates the delta against its own replay
-/// and may ignore the snapshot.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct GameMove {
-    /// The game's next expected move number, monotonic from 0.
-    #[prost(uint32, tag = "1")]
-    pub move_number: u32,
-    /// The single edge this move claims.
-    #[prost(message, optional, tag = "2")]
-    pub claimed_edge: ::core::option::Option<DotsAndBoxesEdge>,
-    /// The full board state after the move (reconstruction and display aid, never
-    /// an authority: a device with the log trusts its own validated replay).
-    #[prost(message, optional, tag = "3")]
-    pub snapshot: ::core::option::Option<GameState>,
-}
-/// la-pipopipette: A compact, self-contained board snapshot (change
-/// `la-pipopipette`). Tiny and fully public, it lets a late or re-added device
-/// rebuild a game from a single `GameMove` without the `GameStart` or any earlier
-/// event. Edges and box owners are packed by index into `players`, never a
-/// per-edge or per-box `UserId`, so even a 25x25 board stays far under the content
-/// size cap.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct GameState {
-    /// Boxes vertically.
-    #[prost(uint32, tag = "1")]
-    pub box_rows: u32,
-    /// Boxes horizontally.
-    #[prost(uint32, tag = "2")]
-    pub box_cols: u32,
-    /// The resolved turn order (echoes `GameStart`); every index below points here.
-    #[prost(message, repeated, tag = "3")]
-    pub players: ::prost::alloc::vec::Vec<UserId>,
-    /// Drawn edges as a bitmap in canonical order, LSB-first within each byte: the
-    /// `(box_rows + 1) * box_cols` horizontal edges row-major first, then the
-    /// `box_rows * (box_cols + 1)` vertical edges row-major. A set bit = drawn.
-    #[prost(bytes = "vec", tag = "4")]
-    pub drawn_edges: ::prost::alloc::vec::Vec<u8>,
-    /// One byte per box, row-major (`box_rows * box_cols` bytes): 0 = unclaimed,
-    /// otherwise the owner's `players` index plus one.
-    #[prost(bytes = "vec", tag = "5")]
-    pub box_owners: ::prost::alloc::vec::Vec<u8>,
-    /// Bit `i` set = `players\[i\]` has resigned or dropped out.
-    #[prost(uint32, tag = "6")]
-    pub resigned_mask: u32,
-    /// The `players` index of whose turn it is; ignored when `finished`.
-    #[prost(uint32, tag = "7")]
-    pub player_on_turn: u32,
-    /// Whether the game is over.
-    #[prost(bool, tag = "8")]
-    pub finished: bool,
-}
-/// la-pipopipette: One edge of the dots grid (change `la-pipopipette`). An edge
-/// is a horizontal or vertical segment between two adjacent dots, named by its
-/// orientation and the (row, col) of its top-left dot, bounded by the board.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct DotsAndBoxesEdge {
-    #[prost(enumeration = "dots_and_boxes_edge::Orientation", tag = "1")]
-    pub orientation: i32,
-    /// The dot row of the edge's top/left endpoint.
-    #[prost(uint32, tag = "2")]
-    pub row: u32,
-    /// The dot column of the edge's top/left endpoint.
-    #[prost(uint32, tag = "3")]
-    pub col: u32,
-}
-/// Nested message and enum types in `DotsAndBoxesEdge`.
-pub mod dots_and_boxes_edge {
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        PartialEq,
-        Eq,
-        Hash,
-        PartialOrd,
-        Ord,
-        ::prost::Enumeration
-    )]
-    #[repr(i32)]
-    pub enum Orientation {
-        Unspecified = 0,
-        Horizontal = 1,
-        Vertical = 2,
-    }
-    impl Orientation {
-        /// String value of the enum field names used in the ProtoBuf definition.
-        ///
-        /// The values are not transformed in any way and thus are considered stable
-        /// (if the ProtoBuf definition does not change) and safe for programmatic use.
-        pub fn as_str_name(&self) -> &'static str {
-            match self {
-                Self::Unspecified => "ORIENTATION_UNSPECIFIED",
-                Self::Horizontal => "ORIENTATION_HORIZONTAL",
-                Self::Vertical => "ORIENTATION_VERTICAL",
-            }
-        }
-        /// Creates an enum from field names used in the ProtoBuf definition.
-        pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
-            match value {
-                "ORIENTATION_UNSPECIFIED" => Some(Self::Unspecified),
-                "ORIENTATION_HORIZONTAL" => Some(Self::Horizontal),
-                "ORIENTATION_VERTICAL" => Some(Self::Vertical),
-                _ => None,
-            }
-        }
-    }
-}
-/// message-content: Text only. UTF-8 text, optional mentions and one optional
-/// reply reference, and nothing else: no attachments, link previews or rich
-/// formatting. The client limits text to what encrypts within
-/// the 65,536-byte ciphertext cap and refuses to send longer text
-/// (wire-transport: Size limits).
-///
-/// message-content: Mentions; Replies (change `mentions`). `mentions` and
-/// `reply_to` are optional; a client that predates them ignores them as
-/// unknown fields and shows `text` alone, which still holds the typed "@Ali".
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct Text {
-    #[prost(string, tag = "1")]
-    pub text: ::prost::alloc::string::String,
-    /// The mentions in `text`, in any order; ranges never overlap.
-    #[prost(message, repeated, tag = "2")]
-    pub mentions: ::prost::alloc::vec::Vec<Mention>,
-    /// Set when this message answers another one.
-    #[prost(message, optional, tag = "3")]
-    pub reply_to: ::core::option::Option<ReplyTo>,
-}
-/// message-content: Mentions. One mention of a user, or of everyone, over a
-/// range of `Text.text`. `start` and `length` are UTF-8 byte offsets; the range
-/// is not empty, lies inside the text and on character boundaries, and does
-/// not overlap another mention. The sending client refuses a bad range; a
-/// receiving client drops it and still shows the text. Any member may mention
-/// `everyone`. Whether a message mentions a user is read from these targets,
-/// never from the text.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct Mention {
-    /// UTF-8 byte offset of the range in `Text.text`.
-    #[prost(uint32, tag = "3")]
-    pub start: u32,
-    /// UTF-8 byte length of the range.
-    #[prost(uint32, tag = "4")]
-    pub length: u32,
-    #[prost(oneof = "mention::Target", tags = "1, 2")]
-    pub target: ::core::option::Option<mention::Target>,
-}
-/// Nested message and enum types in `Mention`.
-pub mod mention {
-    /// Mentions every member of the group.
-    #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
-    pub struct Everyone {}
-    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
-    pub enum Target {
-        /// A user mentioned by id.
-        #[prost(message, tag = "1")]
-        User(super::UserId),
-        #[prost(message, tag = "2")]
-        Everyone(Everyone),
-    }
-}
-/// message-content: Replies. The message this one answers, and a short quote
-/// of it so a device without the original still shows what was answered.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct ReplyTo {
-    /// The device that sent the original, as its envelope's `sender` named it.
-    #[prost(message, optional, tag = "1")]
-    pub sender: ::core::option::Option<DeviceRef>,
-    /// The original envelope's `msg_id` (16 bytes).
-    #[prost(bytes = "vec", tag = "2")]
-    pub msg_id: ::prost::alloc::vec::Vec<u8>,
-    /// The original's text with whitespace folded to single spaces, at most
-    /// `MAX_REPLY_QUOTE_CHARS` (100) Unicode scalar values, the last one "…" when
-    /// cut.
-    /// Receivers cut a longer quote to the limit. Empty for a voice original (and a
-    /// captionless picture); `original_kind` then says what to render.
-    #[prost(string, tag = "3")]
-    pub quote: ::prost::alloc::string::String,
-    /// What the answered message was (message-content: Reply quote describes the
-    /// original's kind), so a receiver without the original renders the right
-    /// preview. An older sender leaves `ORIGINAL_KIND_UNSPECIFIED`, read as a text
-    /// quote.
-    #[prost(enumeration = "OriginalKind", tag = "4")]
-    pub original_kind: i32,
-    /// For a voice original, its length in milliseconds (0 otherwise), so a
-    /// voice-reply preview shows the duration without holding the original.
-    #[prost(uint32, tag = "5")]
-    pub original_duration_ms: u32,
-    /// For a picture original, its ThumbHash (empty otherwise), so an image-reply
-    /// preview shows a thumbnail without holding the original. At most
-    /// `protocol::blob_store::MAX_THUMBHASH_BYTES` bytes.
-    #[prost(bytes = "vec", tag = "6")]
-    pub original_thumbhash: ::prost::alloc::vec::Vec<u8>,
-}
-/// message-content: Group settings travel encrypted. The group name and settings,
-/// which the server never sees (group-membership: Membership state on the server).
-/// Only messages from admin devices change them; clients ignore `GroupSettings`
-/// from non-admin devices.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct GroupSettings {
-    /// The group's display name.
-    #[prost(string, optional, tag = "1")]
-    pub name: ::core::option::Option<::prost::alloc::string::String>,
-}
-/// message-content: User-owned profiles. Clients apply a `Profile` only to the
-/// user whose device sent it, always show the username alongside the display
-/// name (e.g. "Ali (alice)"), and fall back to the username when no display name
-/// is set.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct Profile {
-    #[prost(string, optional, tag = "1")]
-    pub display_name: ::core::option::Option<::prost::alloc::string::String>,
-    /// A short "about" text.
-    #[prost(string, optional, tag = "2")]
-    pub about: ::core::option::Option<::prost::alloc::string::String>,
-    /// message-content: Pet identity travels in the profile (change
-    /// `activity-pet-health`). The user's one activity pet: species, name, birth
-    /// time, and, once dead, the death time and cause. All optional: an older
-    /// client ignores them, and a `Profile` without them leaves the stored pet
-    /// alone (merge, never replace; the newer birth time wins). The pet's live
-    /// activity state is never carried here.
-    #[prost(enumeration = "PetSpecies", optional, tag = "3")]
-    pub pet_species: ::core::option::Option<i32>,
-    #[prost(string, optional, tag = "4")]
-    pub pet_name: ::core::option::Option<::prost::alloc::string::String>,
-    #[prost(message, optional, tag = "5")]
-    pub pet_born_at: ::core::option::Option<::prost_types::Timestamp>,
-    #[prost(message, optional, tag = "6")]
-    pub pet_died_at: ::core::option::Option<::prost_types::Timestamp>,
-    #[prost(enumeration = "PetDeathCause", optional, tag = "7")]
-    pub pet_death_cause: ::core::option::Option<i32>,
-    /// message-content: Coarse pet state travels in the profile (change
-    /// `activity-pet-visible-to-others`). The band of the user's living pet, so
-    /// other members can show it; never the live animation, fullness, idle days
-    /// or any count or timestamp. Optional: an older client ignores it, and a
-    /// `Profile` without it leaves the stored band alone.
-    #[prost(enumeration = "PetCoarseState", optional, tag = "8")]
-    pub pet_coarse_state: ::core::option::Option<i32>,
-    /// message-content: Pet sharing is opt-in (change `pet-optin-sharing`).
-    /// Whether the user lets other members see their pet's mood. Sent once the
-    /// user has made a choice; absent (never chosen, or an older client) or false
-    /// means others show the pet's species and name only, never the band, the
-    /// animation or the dead state. A `Profile` without it leaves the stored
-    /// choice alone.
-    #[prost(bool, optional, tag = "9")]
-    pub pet_share: ::core::option::Option<bool>,
-    /// message-content: No-games setting travels in the profile (change
-    /// `no-games-switch`). True means the user does not play games: their devices
-    /// hide games and decline invites, and other members' apps do not invite them.
-    /// Applied only to the sending user. Absent (never set, or an older client)
-    /// leaves the stored value alone; absent everywhere means false.
-    #[prost(bool, optional, tag = "10")]
-    pub games_off: ::core::option::Option<bool>,
-}
-/// device-history-sync: An online source device serves a bounded E2EE bundle
-/// (change `device-history-sync`). The plaintext a source device HPKE-seals to a
-/// freshly joined or re-added device of the same user, carrying a chunk of
-/// a group's past messages so the joiner can show history it was not present
-/// for. It is never sent in the clear: the encoded `HistoryPayload` is sealed into
-/// a `SealedBundle` and travels in `HistoryBundle.sealed` (messaging.proto), which
-/// the server routes as opaque ciphertext. Only the Rust core encodes or decodes
-/// it; the server never sees it.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct HistoryPayload {
-    /// The group these messages belong to (echoes the request's `group_id`).
-    #[prost(bytes = "vec", tag = "1")]
-    pub group_id: ::prost::alloc::vec::Vec<u8>,
-    /// This chunk's messages, ascending by `server_seq`. Blob bodies carry
-    /// references only (the `Content`'s existing `blob_id`/`blob_key`), never bytes.
-    #[prost(message, repeated, tag = "2")]
-    pub messages: ::prost::alloc::vec::Vec<HistoryMessage>,
-    /// The source's read mark for this group, as the `server_seq` of the newest
-    /// message at or below it (0 when never read, or from an older source). The
-    /// joiner advances its own read mark, never backwards, to its newest merged
-    /// message at or below this sequence (Backfilled history arrives as read as
-    /// it was on the source).
-    #[prost(uint64, tag = "3")]
-    pub read_up_to_seq: u64,
-    /// The source's read mark for each channel of the channels group it has one
-    /// for (design B9), in the same `server_seq` form as `read_up_to_seq`. Empty
-    /// for any other group and from an older source.
-    #[prost(message, repeated, tag = "4")]
-    pub channel_reads: ::prost::alloc::vec::Vec<ChannelReadMark>,
-}
-/// device-history-sync: one channel's read mark in a channels-group backfill
-/// (design B9). The joiner advances that channel's read mark, never backwards,
-/// to its newest merged post at or below `read_up_to_seq`.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct ChannelReadMark {
-    /// The channel's 16-byte id (`Content.channel_id`).
-    #[prost(bytes = "vec", tag = "1")]
-    pub channel_id: ::prost::alloc::vec::Vec<u8>,
-    /// The `server_seq` of the newest post at or below the source's read mark.
-    #[prost(uint64, tag = "2")]
-    pub read_up_to_seq: u64,
-}
-/// device-history-sync: One backfilled message: the source's locally stored,
-/// already-decrypted `Content` plus the server-visible metadata the joiner needs
-/// to order and de-duplicate it. The joiner merges by `(sender, msg_id)` and
-/// orders by `server_seq`, idempotent across chunks and re-delivery.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct HistoryMessage {
-    /// The group's single-sequence number the server assigned the original
-    /// (message-delivery: Envelope).
-    #[prost(uint64, tag = "1")]
-    pub server_seq: u64,
-    /// The device that sent the original, as its envelope's `sender` named it.
-    #[prost(message, optional, tag = "2")]
-    pub sender: ::core::option::Option<DeviceRef>,
-    /// The original envelope's `msg_id` (16 bytes), for de-duplication.
-    #[prost(bytes = "vec", tag = "3")]
-    pub msg_id: ::prost::alloc::vec::Vec<u8>,
-    /// When the server accepted the original.
-    #[prost(message, optional, tag = "4")]
-    pub accepted_at: ::core::option::Option<::prost_types::Timestamp>,
-    /// The original's decrypted inner content (text, or a media body with its blob
-    /// reference; never blob bytes).
-    #[prost(message, optional, tag = "5")]
-    pub content: ::core::option::Option<Content>,
-    /// The channel the source files this post under (design B9): the 16-byte
-    /// channel id for a post in a channel of the channels group, empty for the
-    /// group's own chat and from an older source. The joiner skips a message
-    /// whose non-empty channel id is not 16 bytes.
-    #[prost(bytes = "vec", tag = "6")]
-    pub channel_id: ::prost::alloc::vec::Vec<u8>,
-}
-/// device-history-sync: The HPKE-sealed form of an encoded `HistoryPayload`,
-/// sealed to the per-request ephemeral HPKE public key the requester put in its
-/// `HistoryRequest.recipient_hpke_key`, and authenticated by the source device's
-/// signature (design B1). Carried as opaque bytes in `HistoryBundle.sealed`; the
-/// server never opens it. Only the Rust core reads it.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct SealedBundle {
-    /// The HPKE encapsulated key (the KEM output).
-    #[prost(bytes = "vec", tag = "1")]
-    pub kem_output: ::prost::alloc::vec::Vec<u8>,
-    /// The HPKE ciphertext of the encoded `HistoryPayload`.
-    #[prost(bytes = "vec", tag = "2")]
-    pub ciphertext: ::prost::alloc::vec::Vec<u8>,
-    /// The source device's signature over
-    /// `kem_output | ciphertext | request_id | recipient_hpke_key | group_id`,
-    /// verified against the source leaf's credential; binds the sealed bundle to
-    /// this request and recipient key so it cannot be replayed or redirected.
-    #[prost(bytes = "vec", tag = "3")]
-    pub sender_signature: ::prost::alloc::vec::Vec<u8>,
-}
-/// read-state-sync: Read state converges across a user's devices (change
-/// `cross-device-read-state`, design B9-B11). The plaintext a device seals to
-/// another device of the same user. Never sent in the clear: the encoded
-/// `ReadStatePayload` is sealed into a `SealedReadState` and travels in
-/// `ReadStateUpdate.sealed` (messaging.proto). Only the Rust core reads it. It
-/// carries read positions only, never message content; unseen mentions at or below
-/// a mark count as seen, so no mention list is sent (design B11).
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct ReadStatePayload {
-    /// One mark per conversation the sender has read, at most
-    /// `protocol::read_state_sync::MAX_MARKS_PER_UPDATE`.
-    #[prost(message, repeated, tag = "1")]
-    pub reads: ::prost::alloc::vec::Vec<ConversationReadMark>,
-    /// The sender's own current read-state HPKE public key (the one it put in its
-    /// `ReadStateRequest`), so the recipient can push its read state back.
-    #[prost(bytes = "vec", tag = "2")]
-    pub reply_hpke_key: ::prost::alloc::vec::Vec<u8>,
-}
-/// read-state-sync: one conversation's read mark (design B10). The receiver
-/// advances its own mark, never backwards, to its newest message at or below
-/// `read_up_to_seq`.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct ConversationReadMark {
-    /// The conversation's group: the lobby, a DM, a named group or the channels
-    /// group.
-    #[prost(bytes = "vec", tag = "1")]
-    pub group_id: ::prost::alloc::vec::Vec<u8>,
-    /// Empty for the group's own chat; the channel's 16-byte id for a channel of
-    /// the channels group.
-    #[prost(bytes = "vec", tag = "2")]
-    pub channel_id: ::prost::alloc::vec::Vec<u8>,
-    /// The `server_seq` of the newest message at or below the sender's read mark.
-    #[prost(uint64, tag = "3")]
-    pub read_up_to_seq: u64,
-}
-/// read-state-sync: The HPKE-sealed form of an encoded `ReadStatePayload`, sealed
-/// to the recipient's read-state public key and authenticated by the sender
-/// device's signature. Carried as opaque bytes in `ReadStateUpdate.sealed`; the
-/// server never opens it.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct SealedReadState {
-    /// The HPKE encapsulated key (the KEM output).
-    #[prost(bytes = "vec", tag = "1")]
-    pub kem_output: ::prost::alloc::vec::Vec<u8>,
-    /// The HPKE ciphertext of the encoded `ReadStatePayload`.
-    #[prost(bytes = "vec", tag = "2")]
-    pub ciphertext: ::prost::alloc::vec::Vec<u8>,
-    /// The sender device's signature over
-    /// `protocol::read_state_sync::update_transcript(kem_output, ciphertext,  recipient key)`, verified against the sender leaf's credential; binds the
-    /// seal to the recipient key so it cannot be redirected.
-    #[prost(bytes = "vec", tag = "3")]
-    pub sender_signature: ::prost::alloc::vec::Vec<u8>,
-}
-/// la-pipopipette: The game kind inside a `GameEvent` (change `la-pipopipette`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
-#[repr(i32)]
-pub enum GameKind {
-    Unspecified = 0,
-    DotsAndBoxes = 1,
-}
-impl GameKind {
-    /// String value of the enum field names used in the ProtoBuf definition.
-    ///
-    /// The values are not transformed in any way and thus are considered stable
-    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
-    pub fn as_str_name(&self) -> &'static str {
-        match self {
-            Self::Unspecified => "GAME_KIND_UNSPECIFIED",
-            Self::DotsAndBoxes => "GAME_KIND_DOTS_AND_BOXES",
-        }
-    }
-    /// Creates an enum from field names used in the ProtoBuf definition.
-    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
-        match value {
-            "GAME_KIND_UNSPECIFIED" => Some(Self::Unspecified),
-            "GAME_KIND_DOTS_AND_BOXES" => Some(Self::DotsAndBoxes),
-            _ => None,
-        }
-    }
-}
-/// message-content: Reply quote describes the original's kind (change
-/// `voice-replies`). What the answered message was, so a receiver that does not
-/// hold the original still renders the right preview (a text excerpt, a picture,
-/// or a voice glyph). `ORIGINAL_KIND_UNSPECIFIED` is what an older sender leaves
-/// and is treated as a text quote.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
-#[repr(i32)]
-pub enum OriginalKind {
-    Unspecified = 0,
-    Text = 1,
-    Image = 2,
-    Audio = 3,
-    /// change `video-messages`: a video original, so a reply to a video renders a
-    /// video preview rather than the "needs a newer version" placeholder. An older
-    /// receiver reads this unknown value as UNSPECIFIED (a text quote), exactly as
-    /// it already treats any kind it does not know.
-    Video = 4,
-}
-impl OriginalKind {
-    /// String value of the enum field names used in the ProtoBuf definition.
-    ///
-    /// The values are not transformed in any way and thus are considered stable
-    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
-    pub fn as_str_name(&self) -> &'static str {
-        match self {
-            Self::Unspecified => "ORIGINAL_KIND_UNSPECIFIED",
-            Self::Text => "ORIGINAL_KIND_TEXT",
-            Self::Image => "ORIGINAL_KIND_IMAGE",
-            Self::Audio => "ORIGINAL_KIND_AUDIO",
-            Self::Video => "ORIGINAL_KIND_VIDEO",
-        }
-    }
-    /// Creates an enum from field names used in the ProtoBuf definition.
-    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
-        match value {
-            "ORIGINAL_KIND_UNSPECIFIED" => Some(Self::Unspecified),
-            "ORIGINAL_KIND_TEXT" => Some(Self::Text),
-            "ORIGINAL_KIND_IMAGE" => Some(Self::Image),
-            "ORIGINAL_KIND_AUDIO" => Some(Self::Audio),
-            "ORIGINAL_KIND_VIDEO" => Some(Self::Video),
-            _ => None,
-        }
-    }
-}
-/// message-content: The coarse pet state a profile carries (change
-/// `activity-pet-visible-to-others`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
-#[repr(i32)]
-pub enum PetCoarseState {
-    Unspecified = 0,
-    Healthy = 1,
-    Hungry = 2,
-    Weak = 3,
-    Overfed = 4,
-    Dead = 5,
-}
-impl PetCoarseState {
-    /// String value of the enum field names used in the ProtoBuf definition.
-    ///
-    /// The values are not transformed in any way and thus are considered stable
-    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
-    pub fn as_str_name(&self) -> &'static str {
-        match self {
-            Self::Unspecified => "PET_COARSE_STATE_UNSPECIFIED",
-            Self::Healthy => "PET_COARSE_STATE_HEALTHY",
-            Self::Hungry => "PET_COARSE_STATE_HUNGRY",
-            Self::Weak => "PET_COARSE_STATE_WEAK",
-            Self::Overfed => "PET_COARSE_STATE_OVERFED",
-            Self::Dead => "PET_COARSE_STATE_DEAD",
-        }
-    }
-    /// Creates an enum from field names used in the ProtoBuf definition.
-    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
-        match value {
-            "PET_COARSE_STATE_UNSPECIFIED" => Some(Self::Unspecified),
-            "PET_COARSE_STATE_HEALTHY" => Some(Self::Healthy),
-            "PET_COARSE_STATE_HUNGRY" => Some(Self::Hungry),
-            "PET_COARSE_STATE_WEAK" => Some(Self::Weak),
-            "PET_COARSE_STATE_OVERFED" => Some(Self::Overfed),
-            "PET_COARSE_STATE_DEAD" => Some(Self::Dead),
-            _ => None,
-        }
-    }
-}
-/// message-content: A pet species (change `activity-pet-health`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
-#[repr(i32)]
-pub enum PetSpecies {
-    Unspecified = 0,
-    Raccoon = 1,
-    Axolotl = 2,
-    Canary = 3,
-}
-impl PetSpecies {
-    /// String value of the enum field names used in the ProtoBuf definition.
-    ///
-    /// The values are not transformed in any way and thus are considered stable
-    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
-    pub fn as_str_name(&self) -> &'static str {
-        match self {
-            Self::Unspecified => "PET_SPECIES_UNSPECIFIED",
-            Self::Raccoon => "PET_SPECIES_RACCOON",
-            Self::Axolotl => "PET_SPECIES_AXOLOTL",
-            Self::Canary => "PET_SPECIES_CANARY",
-        }
-    }
-    /// Creates an enum from field names used in the ProtoBuf definition.
-    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
-        match value {
-            "PET_SPECIES_UNSPECIFIED" => Some(Self::Unspecified),
-            "PET_SPECIES_RACCOON" => Some(Self::Raccoon),
-            "PET_SPECIES_AXOLOTL" => Some(Self::Axolotl),
-            "PET_SPECIES_CANARY" => Some(Self::Canary),
-            _ => None,
-        }
-    }
-}
-/// message-content: How a pet died (change `activity-pet-health`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
-#[repr(i32)]
-pub enum PetDeathCause {
-    Unspecified = 0,
-    /// Removed for inactivity (the server's 7-day removal).
-    Hunger = 1,
-    /// The leaky bucket stayed at its cap past the overfeed limit.
-    Overfeeding = 2,
-}
-impl PetDeathCause {
-    /// String value of the enum field names used in the ProtoBuf definition.
-    ///
-    /// The values are not transformed in any way and thus are considered stable
-    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
-    pub fn as_str_name(&self) -> &'static str {
-        match self {
-            Self::Unspecified => "PET_DEATH_CAUSE_UNSPECIFIED",
-            Self::Hunger => "PET_DEATH_CAUSE_HUNGER",
-            Self::Overfeeding => "PET_DEATH_CAUSE_OVERFEEDING",
-        }
-    }
-    /// Creates an enum from field names used in the ProtoBuf definition.
-    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
-        match value {
-            "PET_DEATH_CAUSE_UNSPECIFIED" => Some(Self::Unspecified),
-            "PET_DEATH_CAUSE_HUNGER" => Some(Self::Hunger),
-            "PET_DEATH_CAUSE_OVERFEEDING" => Some(Self::Overfeeding),
-            _ => None,
-        }
-    }
-}
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GetServerInfoRequest {}
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -5542,6 +4615,1092 @@ pub mod devices_server {
     pub const SERVICE_NAME: &str = "vyajena.v1.Devices";
     impl<T> tonic::server::NamedService for DevicesServer<T> {
         const NAME: &'static str = SERVICE_NAME;
+    }
+}
+/// game-push: The referee announces its push key. Sent only by the user a game
+/// group's `GroupSettings.referee_user_id` names, and always `silent`. A client
+/// drops a hello from anyone else without showing anything.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RefereeHello {
+    /// The referee's X25519 HPKE public key (32 bytes).
+    #[prost(bytes = "vec", tag = "1")]
+    pub public_key: ::prost::alloc::vec::Vec<u8>,
+    /// The key's random id (8 bytes); a registration names it.
+    #[prost(bytes = "vec", tag = "2")]
+    pub key_id: ::prost::alloc::vec::Vec<u8>,
+}
+/// game-push: Devices register sealed to the referee. An HPKE (RFC 9180, base
+/// mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305) ciphertext
+/// of a padded `GamePushRegistration`, with `info` binding the group, the sending
+/// user and device and `key_id` (protocol::game_push). Always `silent`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SealedToReferee {
+    /// The referee key it is sealed to (`RefereeHello.key_id`).
+    #[prost(bytes = "vec", tag = "1")]
+    pub key_id: ::prost::alloc::vec::Vec<u8>,
+    /// The HPKE encapsulated key (32 bytes).
+    #[prost(bytes = "vec", tag = "2")]
+    pub enc: ::prost::alloc::vec::Vec<u8>,
+    /// The HPKE ciphertext of the padded registration.
+    #[prost(bytes = "vec", tag = "3")]
+    pub ciphertext: ::prost::alloc::vec::Vec<u8>,
+}
+/// game-push: Devices register sealed to the referee. The plaintext the referee
+/// opens. It never names the device: the referee takes it from the MLS sender.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GamePushRegistration {
+    /// The device's push token and platform.
+    #[prost(message, optional, tag = "1")]
+    pub token: ::core::option::Option<PushToken>,
+    /// The APNs topic or the Android package the token belongs to.
+    #[prost(string, tag = "2")]
+    pub app_id: ::prost::alloc::string::String,
+    /// The device's game push key id (8 bytes).
+    #[prost(bytes = "vec", tag = "3")]
+    pub push_kid: ::prost::alloc::vec::Vec<u8>,
+    /// The device's game push key (32 bytes, ChaCha20-Poly1305).
+    #[prost(bytes = "vec", tag = "4")]
+    pub push_key: ::prost::alloc::vec::Vec<u8>,
+    /// The user's game push setting.
+    #[prost(enumeration = "GamePushSetting", tag = "5")]
+    pub setting: i32,
+    /// When the user chose `setting`; the referee keeps the newest per user.
+    #[prost(message, optional, tag = "6")]
+    pub setting_set_at: ::core::option::Option<::prost_types::Timestamp>,
+    /// Whether the user muted this group or the whole app.
+    #[prost(bool, tag = "7")]
+    pub muted: bool,
+    /// The device opts out or logs out: forget it.
+    #[prost(bool, tag = "8")]
+    pub unregister: bool,
+}
+/// game-push: The game push payload is sealed per device. The plaintext of a
+/// sealed game push. Never a sender, board, score or move.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GamePushBody {
+    /// What happened.
+    #[prost(enumeration = "GamePushKind", tag = "1")]
+    pub kind: i32,
+    /// The game group's MLS group id, so a tap opens it.
+    #[prost(bytes = "vec", tag = "2")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// The game group's name, at most 64 bytes (cut at a char boundary).
+    #[prost(string, tag = "3")]
+    pub room_name: ::prost::alloc::string::String,
+    /// The game's id.
+    #[prost(bytes = "vec", tag = "4")]
+    pub game_id: ::prost::alloc::vec::Vec<u8>,
+    /// When the referee sent it.
+    #[prost(message, optional, tag = "5")]
+    pub sent_at: ::core::option::Option<::prost_types::Timestamp>,
+}
+/// game-push: Each user chooses every move or my turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum GamePushSetting {
+    /// Treated as `GAME_PUSH_SETTING_MY_TURN`.
+    Unspecified = 0,
+    /// Push when the turn passes to the user and when a game ends (the default).
+    MyTurn = 1,
+    /// Also push for every other player's move.
+    EveryMove = 2,
+}
+impl GamePushSetting {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "GAME_PUSH_SETTING_UNSPECIFIED",
+            Self::MyTurn => "GAME_PUSH_SETTING_MY_TURN",
+            Self::EveryMove => "GAME_PUSH_SETTING_EVERY_MOVE",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "GAME_PUSH_SETTING_UNSPECIFIED" => Some(Self::Unspecified),
+            "GAME_PUSH_SETTING_MY_TURN" => Some(Self::MyTurn),
+            "GAME_PUSH_SETTING_EVERY_MOVE" => Some(Self::EveryMove),
+            _ => None,
+        }
+    }
+}
+/// game-push: The game push payload is sealed per device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum GamePushKind {
+    Unspecified = 0,
+    /// The turn passed to the recipient.
+    YourTurn = 1,
+    /// Another player moved (only for `GAME_PUSH_SETTING_EVERY_MOVE`).
+    Move = 2,
+    /// A game the recipient plays in finished.
+    GameOver = 3,
+}
+impl GamePushKind {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "GAME_PUSH_KIND_UNSPECIFIED",
+            Self::YourTurn => "GAME_PUSH_KIND_YOUR_TURN",
+            Self::Move => "GAME_PUSH_KIND_MOVE",
+            Self::GameOver => "GAME_PUSH_KIND_GAME_OVER",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "GAME_PUSH_KIND_UNSPECIFIED" => Some(Self::Unspecified),
+            "GAME_PUSH_KIND_YOUR_TURN" => Some(Self::YourTurn),
+            "GAME_PUSH_KIND_MOVE" => Some(Self::Move),
+            "GAME_PUSH_KIND_GAME_OVER" => Some(Self::GameOver),
+            _ => None,
+        }
+    }
+}
+/// message-content: Inner content format. A client send time and exactly one
+/// body. A client that decrypts a `Content` whose body it does not know (the
+/// oneof decodes as unset) shows a placeholder saying the message needs a newer
+/// app version, and does not fail.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct Content {
+    /// The sender's clock when the user sent the message.
+    #[prost(message, optional, tag = "1")]
+    pub sent_at: ::core::option::Option<::prost_types::Timestamp>,
+    /// channels: Channel posts carry the channel id. In the channels group, the
+    /// 16-byte id of the channel a post is in; the receiver files the post by this
+    /// id. Empty everywhere else.
+    #[prost(bytes = "vec", tag = "20")]
+    pub channel_id: ::prost::alloc::vec::Vec<u8>,
+    #[prost(oneof = "content::Body", tags = "2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13")]
+    pub body: ::core::option::Option<content::Body>,
+}
+/// Nested message and enum types in `Content`.
+pub mod content {
+    #[derive(Clone, PartialEq, ::prost::Oneof)]
+    pub enum Body {
+        #[prost(message, tag = "2")]
+        Text(super::Text),
+        #[prost(message, tag = "3")]
+        GroupSettings(super::GroupSettings),
+        #[prost(message, tag = "4")]
+        Profile(super::Profile),
+        /// message-content: Image messages (change `media-blobs`).
+        #[prost(message, tag = "5")]
+        Image(super::Image),
+        /// message-content: Audio messages (change `audio-messages`).
+        #[prost(message, tag = "6")]
+        Audio(super::Audio),
+        /// message-deletion: Delete a message (change `delete-messages`).
+        #[prost(message, tag = "7")]
+        Delete(super::Delete),
+        /// message-content: Video messages (change `video-messages`). Field 8 is the
+        /// one video takes; `audio-calls` takes the next free number after it.
+        #[prost(message, tag = "8")]
+        Video(super::Video),
+        /// la-pipopipette: Game events (change `la-pipopipette`). Field 9 is reserved
+        /// for the pending `audio-calls` `CallSignal`; this body takes the next free
+        /// number, 10, so no two bodies collide (message-content: Inner content
+        /// format coordinates the oneof field numbers across pending changes).
+        #[prost(message, tag = "10")]
+        GameEvent(super::GameEvent),
+        /// channels: The channel directory (change `channels`). Only honoured from
+        /// an admin device, in the channels group.
+        #[prost(message, tag = "11")]
+        ChannelDirectory(super::ChannelDirectory),
+        /// game-push: The referee announces its push key (change
+        /// `referee-game-push`). Numbers 12 and 13 follow `audio-calls` (9, reserved)
+        /// and `channels` (11). Always `silent`; only honoured from the group's
+        /// `GroupSettings.referee_user_id`.
+        #[prost(message, tag = "12")]
+        RefereeHello(super::RefereeHello),
+        /// game-push: Devices register sealed to the referee. Always `silent`.
+        #[prost(message, tag = "13")]
+        SealedToReferee(super::SealedToReferee),
+    }
+}
+/// channels: The channel directory. The admin's full list of channels, sent
+/// `silent` in the channels group after each create or archive and after devices
+/// are added. Receivers merge it by id: names update, archiving is final, and an
+/// entry a later directory leaves out is kept. At most
+/// `protocol::channels::MAX_CHANNELS` entries.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ChannelDirectory {
+    #[prost(message, repeated, tag = "1")]
+    pub channels: ::prost::alloc::vec::Vec<ChannelInfo>,
+}
+/// channels: One channel in a `ChannelDirectory`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ChannelInfo {
+    /// The channel's random 16-byte id.
+    #[prost(bytes = "vec", tag = "1")]
+    pub channel_id: ::prost::alloc::vec::Vec<u8>,
+    /// The name without `#`: 1 to `protocol::channels::MAX_CHANNEL_NAME_CHARS`
+    /// characters, lowercase letters, digits and `-`.
+    #[prost(string, tag = "2")]
+    pub name: ::prost::alloc::string::String,
+    /// Archived channels are read-only and leave the Channels list.
+    #[prost(bool, tag = "3")]
+    pub archived: bool,
+}
+/// message-deletion: Who may delete; Tombstone, not erasure. A superseding
+/// message that deletes another one, naming the target message's original
+/// sender device and `msg_id`, the same way a `ReplyTo` names a reply's target.
+/// It is the encrypted, MLS-authenticated statement that the target is deleted;
+/// a receiving client honours it only when the delete's own MLS sender is
+/// authorised (an admin device in the lobby or a named group, or the target's
+/// original sender in a DM). It supersedes, never erasing history: the original
+/// row stays and the client shows a tombstone. A client that predates this body
+/// decodes it as unset and shows the "needs a newer app version" placeholder.
+/// Only the Rust core reads it; the server never sees it (the retract is driven
+/// by the plaintext `Envelope.deletes`).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct Delete {
+    /// The device that sent the message being deleted, as its envelope's `sender`
+    /// named it.
+    #[prost(message, optional, tag = "1")]
+    pub target_sender: ::core::option::Option<DeviceRef>,
+    /// The deleted message's `msg_id` (16 bytes).
+    #[prost(bytes = "vec", tag = "2")]
+    pub target_msg_id: ::prost::alloc::vec::Vec<u8>,
+}
+/// message-content: Image messages. One static image, stored as an encrypted blob
+/// on the server (blob-store). This body is what a receiver needs to show a blurred
+/// placeholder at once and to fetch and decrypt the full image on tap. A client
+/// that predates it decodes the body as unset and shows the "needs a newer app
+/// version" placeholder. Only the Rust core reads it; the server never sees it, and
+/// `blob_key` never leaves the encrypted `Content`.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct Image {
+    /// The random id the ciphertext is stored under on the server, 16 bytes
+    /// (`protocol::blob_store::BLOB_ID_LEN`). Unique per upload; no dedup.
+    #[prost(bytes = "vec", tag = "1")]
+    pub blob_id: ::prost::alloc::vec::Vec<u8>,
+    /// The fresh 256-bit XChaCha20-Poly1305 key for this blob, 32 bytes
+    /// (`protocol::blob_store::BLOB_KEY_LEN`).
+    #[prost(bytes = "vec", tag = "2")]
+    pub blob_key: ::prost::alloc::vec::Vec<u8>,
+    /// The WebP's pixel size, so the bubble lays out before the image downloads.
+    /// Both are at least 1 and at most `protocol::blob_store::MAX_IMAGE_EDGE`.
+    #[prost(uint32, tag = "3")]
+    pub width: u32,
+    #[prost(uint32, tag = "4")]
+    pub height: u32,
+    /// A ThumbHash of the image, shown as a blur until the full image is
+    /// downloaded; at most `protocol::blob_store::MAX_THUMBHASH_BYTES` bytes.
+    #[prost(bytes = "vec", tag = "5")]
+    pub thumbhash: ::prost::alloc::vec::Vec<u8>,
+    /// The blob ciphertext's size in bytes, at most
+    /// `protocol::blob_store::MAX_BLOB_BYTES`: the padded total when the blob is
+    /// padded (message-padding).
+    #[prost(uint64, tag = "6")]
+    pub blob_size: u64,
+    /// Optional caption: UTF-8, limited like `Text.text`.
+    #[prost(string, optional, tag = "7")]
+    pub caption: ::core::option::Option<::prost::alloc::string::String>,
+    /// The mentions in `caption`, under the same rules as `Text.mentions`
+    /// (message-content: Image caption and mentions).
+    #[prost(message, repeated, tag = "8")]
+    pub caption_mentions: ::prost::alloc::vec::Vec<Mention>,
+    /// The real media length inside a padded blob (message-padding: Blobs are
+    /// padded to size buckets): the receiver keeps the first `media_size` bytes of
+    /// the plaintext and requires the rest to be zero. 0 for an unpadded blob,
+    /// whose whole plaintext is the media.
+    #[prost(uint64, tag = "9")]
+    pub media_size: u64,
+}
+/// message-content: Audio messages. One voice message: an Opus mono clip in an OGG
+/// container (RFC 7845), stored as an encrypted blob on the server (blob-store)
+/// exactly as an image is. This body is what a receiver needs to draw the bubble
+/// (duration and waveform) before anything downloads, and to fetch and decrypt the
+/// clip on tap. A client that predates it decodes the body as unset and shows the
+/// "needs a newer app version" placeholder. Only the Rust core reads it; the server
+/// never sees it, and `blob_key` never leaves the encrypted `Content`. There is no
+/// caption in this version.
+///
+/// message-content: Voice replies (change `voice-replies`). A voice message may
+/// answer another message: `reply_to` is set then, of the same `ReplyTo` shape a
+/// text reply uses. A client that predates the field ignores it (an unknown field)
+/// and still plays the voice message.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct Audio {
+    /// The random id the ciphertext is stored under on the server, 16 bytes
+    /// (`protocol::blob_store::BLOB_ID_LEN`). Unique per upload; no dedup.
+    #[prost(bytes = "vec", tag = "1")]
+    pub blob_id: ::prost::alloc::vec::Vec<u8>,
+    /// The fresh 256-bit XChaCha20-Poly1305 key for this blob, 32 bytes
+    /// (`protocol::blob_store::BLOB_KEY_LEN`).
+    #[prost(bytes = "vec", tag = "2")]
+    pub blob_key: ::prost::alloc::vec::Vec<u8>,
+    /// The blob ciphertext's size in bytes, at most
+    /// `protocol::blob_store::MAX_BLOB_BYTES`: the padded total when the blob is
+    /// padded (message-padding).
+    #[prost(uint64, tag = "3")]
+    pub blob_size: u64,
+    /// The clip's length in milliseconds, at least 1 and at most
+    /// `protocol::audio::MAX_AUDIO_DURATION_MS`.
+    #[prost(uint32, tag = "4")]
+    pub duration_ms: u32,
+    /// Amplitude peaks of the clip, one byte per peak (0 silent, 255 loudest), evenly
+    /// spaced over its length, at most `protocol::audio::MAX_AUDIO_WAVEFORM_BYTES`
+    /// bytes. The bubble draws it as bar heights before the clip downloads.
+    #[prost(bytes = "vec", tag = "5")]
+    pub waveform: ::prost::alloc::vec::Vec<u8>,
+    /// Set when this voice message answers another one (message-content: Voice
+    /// replies). Same shape as `Text.reply_to`.
+    #[prost(message, optional, tag = "6")]
+    pub reply_to: ::core::option::Option<ReplyTo>,
+    /// The real media length inside a padded blob (message-padding: Blobs are
+    /// padded to size buckets): the receiver keeps the first `media_size` bytes of
+    /// the plaintext and requires the rest to be zero. 0 for an unpadded blob,
+    /// whose whole plaintext is the media.
+    #[prost(uint64, tag = "7")]
+    pub media_size: u64,
+}
+/// message-content: Video messages (change `video-messages`). One short video
+/// message: an MP4 clip (H.264 video + AAC audio), stored as an encrypted blob on
+/// the server (blob-store) exactly as an image or voice message is. This body is
+/// what a receiver needs to lay out the bubble at the clip's aspect ratio and show
+/// a first-frame blur with a play overlay and the duration before anything
+/// downloads, and to fetch and decrypt the clip on tap. A client that predates it
+/// decodes the body as unset and shows the "needs a newer app version"
+/// placeholder. Only the Rust core reads it; the server never sees it, and
+/// `blob_key` never leaves the encrypted `Content`. The container and codecs are
+/// fixed (MP4/H.264/AAC), as WebP is fixed for images, so there is no
+/// container/codec field, and there is exactly one clip and no separate poster
+/// blob.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct Video {
+    /// The random id the ciphertext is stored under on the server, 16 bytes
+    /// (`protocol::blob_store::BLOB_ID_LEN`). Unique per upload; no dedup.
+    #[prost(bytes = "vec", tag = "1")]
+    pub blob_id: ::prost::alloc::vec::Vec<u8>,
+    /// The fresh 256-bit XChaCha20-Poly1305 key for this blob, 32 bytes
+    /// (`protocol::blob_store::BLOB_KEY_LEN`).
+    #[prost(bytes = "vec", tag = "2")]
+    pub blob_key: ::prost::alloc::vec::Vec<u8>,
+    /// The blob ciphertext's size in bytes, at most the server's advertised
+    /// `Limits.max_video_blob_bytes`, itself bounded by
+    /// `protocol::video::MAX_VIDEO_BYTES`; the padded total when the blob is
+    /// padded (message-padding).
+    #[prost(uint64, tag = "3")]
+    pub blob_size: u64,
+    /// The clip's length in milliseconds, at least 1 and at most
+    /// `protocol::video::MAX_VIDEO_DURATION_MS` (30 000). The server never sees it;
+    /// the client enforces the 30-second cap.
+    #[prost(uint32, tag = "4")]
+    pub duration_ms: u32,
+    /// The clip's pixel size, so the bubble lays out at the right aspect ratio
+    /// before the clip downloads. Both are at least 1.
+    #[prost(uint32, tag = "5")]
+    pub width: u32,
+    #[prost(uint32, tag = "6")]
+    pub height: u32,
+    /// A ThumbHash of the first frame, shown as a blur until the clip is
+    /// downloaded; at most `protocol::blob_store::MAX_THUMBHASH_BYTES` bytes. The
+    /// video analogue of the image ThumbHash; there is no separate poster blob.
+    #[prost(bytes = "vec", tag = "7")]
+    pub thumbhash: ::prost::alloc::vec::Vec<u8>,
+    /// Optional caption: UTF-8, limited like `Text.text`, mirroring `Image.caption`
+    /// (message-content: Video caption and mentions). A client that predates it
+    /// ignores the unknown field and still plays the clip.
+    #[prost(string, optional, tag = "8")]
+    pub caption: ::core::option::Option<::prost::alloc::string::String>,
+    /// The mentions in `caption`, under the same rules as `Text.mentions`
+    /// (message-content: Video caption and mentions).
+    #[prost(message, repeated, tag = "9")]
+    pub caption_mentions: ::prost::alloc::vec::Vec<Mention>,
+    /// The real media length inside a padded blob (message-padding: Blobs are
+    /// padded to size buckets): the receiver keeps the first `media_size` bytes of
+    /// the plaintext and requires the rest to be zero. 0 for an unpadded blob,
+    /// whose whole plaintext is the media.
+    #[prost(uint64, tag = "10")]
+    pub media_size: u64,
+}
+/// la-pipopipette: A game action travels as one encrypted content body (change
+/// `la-pipopipette`). One end-to-end-encrypted action in a La Pipopipette (Dots
+/// and Boxes) game: start, join, move or resign. A game is identified by a
+/// 16-byte client-generated `game_id` (`protocol::games::GAME_ID_LEN`) and is the
+/// ordered list of its `GameEvent` messages; the board, turn and result are the
+/// deterministic fold of that log in `server_seq` order. The server routes a
+/// `GameEvent` as opaque content and holds no game state or logic. A client that
+/// predates this body decodes it as unset and shows the "needs a newer app
+/// version" placeholder. Only the Rust core reads it; the server never sees it.
+/// The event's player is the sending device's user; a move names no player.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GameEvent {
+    /// The game this action belongs to: 16 random bytes, unique per game.
+    #[prost(bytes = "vec", tag = "1")]
+    pub game_id: ::prost::alloc::vec::Vec<u8>,
+    /// Which game; `GAME_KIND_DOTS_AND_BOXES` for now.
+    #[prost(enumeration = "GameKind", tag = "2")]
+    pub kind: i32,
+    #[prost(oneof = "game_event::Event", tags = "3, 4, 5, 6, 7, 8")]
+    pub event: ::core::option::Option<game_event::Event>,
+}
+/// Nested message and enum types in `GameEvent`.
+pub mod game_event {
+    #[derive(Clone, PartialEq, ::prost::Oneof)]
+    pub enum Event {
+        /// The first valid `GameStart` for a `game_id` defines the board and roster.
+        #[prost(message, tag = "3")]
+        Start(super::GameStart),
+        /// The sender's user confirms it is playing, or claims an open seat.
+        #[prost(message, tag = "4")]
+        Join(super::GameJoin),
+        /// The player on turn draws one edge.
+        #[prost(message, tag = "5")]
+        Move(super::GameMove),
+        /// The sender's user forfeits the game.
+        #[prost(message, tag = "6")]
+        Resign(super::GameResign),
+        /// The starter begins the game early, closing the remaining seats.
+        #[prost(message, tag = "7")]
+        Begin(super::GameBegin),
+        /// Any player reports that the on-turn player's move clock expired.
+        #[prost(message, tag = "8")]
+        Timeout(super::GameTimeout),
+    }
+}
+/// la-pipopipette: Start a game (change `la-pipopipette`). Carries the board size
+/// and the roster. Each box side is bounded by `protocol::games`
+/// (`MIN_BOX_SIDE` .. `MAX_BOX_SIDE`), and the starter keeps each side within the
+/// server-advertised `ServerInfo.Limits.max_game_box_rows` / `_cols`; the dot grid
+/// is `(box_rows+1) x (box_cols+1)`. The roster is named invitees in turn order
+/// (the starter first) and/or a count of open seats any conversation member may
+/// claim; the total player count is `2 ..= protocol::games::MAX_PLAYERS`. A
+/// receiving client ignores a start outside these bounds and creates no game.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GameStart {
+    /// Boxes vertically.
+    #[prost(uint32, tag = "1")]
+    pub box_rows: u32,
+    /// Boxes horizontally.
+    #[prost(uint32, tag = "2")]
+    pub box_cols: u32,
+    /// Named invited players in turn order, the starter first; may be empty when
+    /// the game is filled only by open seats.
+    #[prost(message, repeated, tag = "3")]
+    pub players: ::prost::alloc::vec::Vec<UserId>,
+    /// Seats any conversation member may claim via `GameJoin` (0 = none).
+    #[prost(uint32, tag = "4")]
+    pub open_seats: u32,
+    /// Optional per-move clock in milliseconds (0 = no timeout). When set, the
+    /// on-turn player auto-resigns once the server-accepted interval since the
+    /// last game event exceeds it (la-pipopipette: Optional per-move clock).
+    #[prost(uint32, tag = "5")]
+    pub move_timeout_ms: u32,
+}
+/// la-pipopipette: Join a game (change `la-pipopipette`). The sender's user
+/// confirms it is playing `game_id`: a named invitee accepting, or any member
+/// claiming an open seat first-come. A join for a full roster is ignored.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GameJoin {}
+/// la-pipopipette: Resign a game (change `la-pipopipette`). The sender's user
+/// forfeits `game_id`; its turns are skipped thereafter. A game with fewer than
+/// two active players ends.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GameResign {}
+/// la-pipopipette: Begin a game early (change `la-pipopipette`). Only the
+/// starter may send it, and only once at least two players have joined; it
+/// activates the game with the players present and closes every remaining named
+/// invite and open seat. A begin from a non-starter, or below the two-player
+/// floor, is ignored.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GameBegin {}
+/// la-pipopipette: Report a move-clock expiry (change `la-pipopipette`). Any
+/// player may send it once the server-accepted interval since the last game
+/// event meets the game's `move_timeout_ms`; the on-turn player is then treated
+/// as resigned. A timeout before the deadline (by server accept times) is
+/// ignored, so no device resigns a player on its local clock alone.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GameTimeout {}
+/// la-pipopipette: Make a move (change `la-pipopipette`). The player on turn
+/// draws one undrawn, in-bounds edge. `move_number` is the game's next expected
+/// number (monotonic per game), for ordering and idempotence. Besides the single
+/// `claimed_edge`, every move carries the full board `snapshot` after the move so
+/// a device that lacks the prior log can rebuild and continue from one move alone
+/// (la-pipopipette: Late and re-added devices reconstruct from a snapshot). A
+/// device that holds the prior events validates the delta against its own replay
+/// and may ignore the snapshot.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GameMove {
+    /// The game's next expected move number, monotonic from 0.
+    #[prost(uint32, tag = "1")]
+    pub move_number: u32,
+    /// The single edge this move claims.
+    #[prost(message, optional, tag = "2")]
+    pub claimed_edge: ::core::option::Option<DotsAndBoxesEdge>,
+    /// The full board state after the move (reconstruction and display aid, never
+    /// an authority: a device with the log trusts its own validated replay).
+    #[prost(message, optional, tag = "3")]
+    pub snapshot: ::core::option::Option<GameState>,
+}
+/// la-pipopipette: A compact, self-contained board snapshot (change
+/// `la-pipopipette`). Tiny and fully public, it lets a late or re-added device
+/// rebuild a game from a single `GameMove` without the `GameStart` or any earlier
+/// event. Edges and box owners are packed by index into `players`, never a
+/// per-edge or per-box `UserId`, so even a 25x25 board stays far under the content
+/// size cap.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GameState {
+    /// Boxes vertically.
+    #[prost(uint32, tag = "1")]
+    pub box_rows: u32,
+    /// Boxes horizontally.
+    #[prost(uint32, tag = "2")]
+    pub box_cols: u32,
+    /// The resolved turn order (echoes `GameStart`); every index below points here.
+    #[prost(message, repeated, tag = "3")]
+    pub players: ::prost::alloc::vec::Vec<UserId>,
+    /// Drawn edges as a bitmap in canonical order, LSB-first within each byte: the
+    /// `(box_rows + 1) * box_cols` horizontal edges row-major first, then the
+    /// `box_rows * (box_cols + 1)` vertical edges row-major. A set bit = drawn.
+    #[prost(bytes = "vec", tag = "4")]
+    pub drawn_edges: ::prost::alloc::vec::Vec<u8>,
+    /// One byte per box, row-major (`box_rows * box_cols` bytes): 0 = unclaimed,
+    /// otherwise the owner's `players` index plus one.
+    #[prost(bytes = "vec", tag = "5")]
+    pub box_owners: ::prost::alloc::vec::Vec<u8>,
+    /// Bit `i` set = `players\[i\]` has resigned or dropped out.
+    #[prost(uint32, tag = "6")]
+    pub resigned_mask: u32,
+    /// The `players` index of whose turn it is; ignored when `finished`.
+    #[prost(uint32, tag = "7")]
+    pub player_on_turn: u32,
+    /// Whether the game is over.
+    #[prost(bool, tag = "8")]
+    pub finished: bool,
+}
+/// la-pipopipette: One edge of the dots grid (change `la-pipopipette`). An edge
+/// is a horizontal or vertical segment between two adjacent dots, named by its
+/// orientation and the (row, col) of its top-left dot, bounded by the board.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DotsAndBoxesEdge {
+    #[prost(enumeration = "dots_and_boxes_edge::Orientation", tag = "1")]
+    pub orientation: i32,
+    /// The dot row of the edge's top/left endpoint.
+    #[prost(uint32, tag = "2")]
+    pub row: u32,
+    /// The dot column of the edge's top/left endpoint.
+    #[prost(uint32, tag = "3")]
+    pub col: u32,
+}
+/// Nested message and enum types in `DotsAndBoxesEdge`.
+pub mod dots_and_boxes_edge {
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        PartialEq,
+        Eq,
+        Hash,
+        PartialOrd,
+        Ord,
+        ::prost::Enumeration
+    )]
+    #[repr(i32)]
+    pub enum Orientation {
+        Unspecified = 0,
+        Horizontal = 1,
+        Vertical = 2,
+    }
+    impl Orientation {
+        /// String value of the enum field names used in the ProtoBuf definition.
+        ///
+        /// The values are not transformed in any way and thus are considered stable
+        /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+        pub fn as_str_name(&self) -> &'static str {
+            match self {
+                Self::Unspecified => "ORIENTATION_UNSPECIFIED",
+                Self::Horizontal => "ORIENTATION_HORIZONTAL",
+                Self::Vertical => "ORIENTATION_VERTICAL",
+            }
+        }
+        /// Creates an enum from field names used in the ProtoBuf definition.
+        pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+            match value {
+                "ORIENTATION_UNSPECIFIED" => Some(Self::Unspecified),
+                "ORIENTATION_HORIZONTAL" => Some(Self::Horizontal),
+                "ORIENTATION_VERTICAL" => Some(Self::Vertical),
+                _ => None,
+            }
+        }
+    }
+}
+/// message-content: Text only. UTF-8 text, optional mentions and one optional
+/// reply reference, and nothing else: no attachments, link previews or rich
+/// formatting. The client limits text to what encrypts within
+/// the 65,536-byte ciphertext cap and refuses to send longer text
+/// (wire-transport: Size limits).
+///
+/// message-content: Mentions; Replies (change `mentions`). `mentions` and
+/// `reply_to` are optional; a client that predates them ignores them as
+/// unknown fields and shows `text` alone, which still holds the typed "@Ali".
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct Text {
+    #[prost(string, tag = "1")]
+    pub text: ::prost::alloc::string::String,
+    /// The mentions in `text`, in any order; ranges never overlap.
+    #[prost(message, repeated, tag = "2")]
+    pub mentions: ::prost::alloc::vec::Vec<Mention>,
+    /// Set when this message answers another one.
+    #[prost(message, optional, tag = "3")]
+    pub reply_to: ::core::option::Option<ReplyTo>,
+}
+/// message-content: Mentions. One mention of a user, or of everyone, over a
+/// range of `Text.text`. `start` and `length` are UTF-8 byte offsets; the range
+/// is not empty, lies inside the text and on character boundaries, and does
+/// not overlap another mention. The sending client refuses a bad range; a
+/// receiving client drops it and still shows the text. Any member may mention
+/// `everyone`. Whether a message mentions a user is read from these targets,
+/// never from the text.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct Mention {
+    /// UTF-8 byte offset of the range in `Text.text`.
+    #[prost(uint32, tag = "3")]
+    pub start: u32,
+    /// UTF-8 byte length of the range.
+    #[prost(uint32, tag = "4")]
+    pub length: u32,
+    #[prost(oneof = "mention::Target", tags = "1, 2")]
+    pub target: ::core::option::Option<mention::Target>,
+}
+/// Nested message and enum types in `Mention`.
+pub mod mention {
+    /// Mentions every member of the group.
+    #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+    pub struct Everyone {}
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Target {
+        /// A user mentioned by id.
+        #[prost(message, tag = "1")]
+        User(super::UserId),
+        #[prost(message, tag = "2")]
+        Everyone(Everyone),
+    }
+}
+/// message-content: Replies. The message this one answers, and a short quote
+/// of it so a device without the original still shows what was answered.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ReplyTo {
+    /// The device that sent the original, as its envelope's `sender` named it.
+    #[prost(message, optional, tag = "1")]
+    pub sender: ::core::option::Option<DeviceRef>,
+    /// The original envelope's `msg_id` (16 bytes).
+    #[prost(bytes = "vec", tag = "2")]
+    pub msg_id: ::prost::alloc::vec::Vec<u8>,
+    /// The original's text with whitespace folded to single spaces, at most
+    /// `MAX_REPLY_QUOTE_CHARS` (100) Unicode scalar values, the last one "…" when
+    /// cut.
+    /// Receivers cut a longer quote to the limit. Empty for a voice original (and a
+    /// captionless picture); `original_kind` then says what to render.
+    #[prost(string, tag = "3")]
+    pub quote: ::prost::alloc::string::String,
+    /// What the answered message was (message-content: Reply quote describes the
+    /// original's kind), so a receiver without the original renders the right
+    /// preview. An older sender leaves `ORIGINAL_KIND_UNSPECIFIED`, read as a text
+    /// quote.
+    #[prost(enumeration = "OriginalKind", tag = "4")]
+    pub original_kind: i32,
+    /// For a voice original, its length in milliseconds (0 otherwise), so a
+    /// voice-reply preview shows the duration without holding the original.
+    #[prost(uint32, tag = "5")]
+    pub original_duration_ms: u32,
+    /// For a picture original, its ThumbHash (empty otherwise), so an image-reply
+    /// preview shows a thumbnail without holding the original. At most
+    /// `protocol::blob_store::MAX_THUMBHASH_BYTES` bytes.
+    #[prost(bytes = "vec", tag = "6")]
+    pub original_thumbhash: ::prost::alloc::vec::Vec<u8>,
+}
+/// message-content: Group settings travel encrypted. The group name and settings,
+/// which the server never sees (group-membership: Membership state on the server).
+/// Only messages from admin devices change them; clients ignore `GroupSettings`
+/// from non-admin devices.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GroupSettings {
+    /// The group's display name.
+    #[prost(string, optional, tag = "1")]
+    pub name: ::core::option::Option<::prost::alloc::string::String>,
+    /// game-push: A group admin names the referee (change `referee-game-push`).
+    /// The user id of a game group's referee; present and empty clears it.
+    #[prost(string, optional, tag = "2")]
+    pub referee_user_id: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// message-content: User-owned profiles. Clients apply a `Profile` only to the
+/// user whose device sent it, always show the username alongside the display
+/// name (e.g. "Ali (alice)"), and fall back to the username when no display name
+/// is set.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct Profile {
+    #[prost(string, optional, tag = "1")]
+    pub display_name: ::core::option::Option<::prost::alloc::string::String>,
+    /// A short "about" text.
+    #[prost(string, optional, tag = "2")]
+    pub about: ::core::option::Option<::prost::alloc::string::String>,
+    /// message-content: Pet identity travels in the profile (change
+    /// `activity-pet-health`). The user's one activity pet: species, name, birth
+    /// time, and, once dead, the death time and cause. All optional: an older
+    /// client ignores them, and a `Profile` without them leaves the stored pet
+    /// alone (merge, never replace; the newer birth time wins). The pet's live
+    /// activity state is never carried here.
+    #[prost(enumeration = "PetSpecies", optional, tag = "3")]
+    pub pet_species: ::core::option::Option<i32>,
+    #[prost(string, optional, tag = "4")]
+    pub pet_name: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "5")]
+    pub pet_born_at: ::core::option::Option<::prost_types::Timestamp>,
+    #[prost(message, optional, tag = "6")]
+    pub pet_died_at: ::core::option::Option<::prost_types::Timestamp>,
+    #[prost(enumeration = "PetDeathCause", optional, tag = "7")]
+    pub pet_death_cause: ::core::option::Option<i32>,
+    /// message-content: Coarse pet state travels in the profile (change
+    /// `activity-pet-visible-to-others`). The band of the user's living pet, so
+    /// other members can show it; never the live animation, fullness, idle days
+    /// or any count or timestamp. Optional: an older client ignores it, and a
+    /// `Profile` without it leaves the stored band alone.
+    #[prost(enumeration = "PetCoarseState", optional, tag = "8")]
+    pub pet_coarse_state: ::core::option::Option<i32>,
+    /// message-content: Pet sharing is opt-in (change `pet-optin-sharing`).
+    /// Whether the user lets other members see their pet's mood. Sent once the
+    /// user has made a choice; absent (never chosen, or an older client) or false
+    /// means others show the pet's species and name only, never the band, the
+    /// animation or the dead state. A `Profile` without it leaves the stored
+    /// choice alone.
+    #[prost(bool, optional, tag = "9")]
+    pub pet_share: ::core::option::Option<bool>,
+    /// message-content: No-games setting travels in the profile (change
+    /// `no-games-switch`). True means the user does not play games: their devices
+    /// hide games and decline invites, and other members' apps do not invite them.
+    /// Applied only to the sending user. Absent (never set, or an older client)
+    /// leaves the stored value alone; absent everywhere means false.
+    #[prost(bool, optional, tag = "10")]
+    pub games_off: ::core::option::Option<bool>,
+}
+/// device-history-sync: An online source device serves a bounded E2EE bundle
+/// (change `device-history-sync`). The plaintext a source device HPKE-seals to a
+/// freshly joined or re-added device of the same user, carrying a chunk of
+/// a group's past messages so the joiner can show history it was not present
+/// for. It is never sent in the clear: the encoded `HistoryPayload` is sealed into
+/// a `SealedBundle` and travels in `HistoryBundle.sealed` (messaging.proto), which
+/// the server routes as opaque ciphertext. Only the Rust core encodes or decodes
+/// it; the server never sees it.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct HistoryPayload {
+    /// The group these messages belong to (echoes the request's `group_id`).
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// This chunk's messages, ascending by `server_seq`. Blob bodies carry
+    /// references only (the `Content`'s existing `blob_id`/`blob_key`), never bytes.
+    #[prost(message, repeated, tag = "2")]
+    pub messages: ::prost::alloc::vec::Vec<HistoryMessage>,
+    /// The source's read mark for this group, as the `server_seq` of the newest
+    /// message at or below it (0 when never read, or from an older source). The
+    /// joiner advances its own read mark, never backwards, to its newest merged
+    /// message at or below this sequence (Backfilled history arrives as read as
+    /// it was on the source).
+    #[prost(uint64, tag = "3")]
+    pub read_up_to_seq: u64,
+    /// The source's read mark for each channel of the channels group it has one
+    /// for (design B9), in the same `server_seq` form as `read_up_to_seq`. Empty
+    /// for any other group and from an older source.
+    #[prost(message, repeated, tag = "4")]
+    pub channel_reads: ::prost::alloc::vec::Vec<ChannelReadMark>,
+}
+/// device-history-sync: one channel's read mark in a channels-group backfill
+/// (design B9). The joiner advances that channel's read mark, never backwards,
+/// to its newest merged post at or below `read_up_to_seq`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ChannelReadMark {
+    /// The channel's 16-byte id (`Content.channel_id`).
+    #[prost(bytes = "vec", tag = "1")]
+    pub channel_id: ::prost::alloc::vec::Vec<u8>,
+    /// The `server_seq` of the newest post at or below the source's read mark.
+    #[prost(uint64, tag = "2")]
+    pub read_up_to_seq: u64,
+}
+/// device-history-sync: One backfilled message: the source's locally stored,
+/// already-decrypted `Content` plus the server-visible metadata the joiner needs
+/// to order and de-duplicate it. The joiner merges by `(sender, msg_id)` and
+/// orders by `server_seq`, idempotent across chunks and re-delivery.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct HistoryMessage {
+    /// The group's single-sequence number the server assigned the original
+    /// (message-delivery: Envelope).
+    #[prost(uint64, tag = "1")]
+    pub server_seq: u64,
+    /// The device that sent the original, as its envelope's `sender` named it.
+    #[prost(message, optional, tag = "2")]
+    pub sender: ::core::option::Option<DeviceRef>,
+    /// The original envelope's `msg_id` (16 bytes), for de-duplication.
+    #[prost(bytes = "vec", tag = "3")]
+    pub msg_id: ::prost::alloc::vec::Vec<u8>,
+    /// When the server accepted the original.
+    #[prost(message, optional, tag = "4")]
+    pub accepted_at: ::core::option::Option<::prost_types::Timestamp>,
+    /// The original's decrypted inner content (text, or a media body with its blob
+    /// reference; never blob bytes).
+    #[prost(message, optional, tag = "5")]
+    pub content: ::core::option::Option<Content>,
+    /// The channel the source files this post under (design B9): the 16-byte
+    /// channel id for a post in a channel of the channels group, empty for the
+    /// group's own chat and from an older source. The joiner skips a message
+    /// whose non-empty channel id is not 16 bytes.
+    #[prost(bytes = "vec", tag = "6")]
+    pub channel_id: ::prost::alloc::vec::Vec<u8>,
+}
+/// device-history-sync: The HPKE-sealed form of an encoded `HistoryPayload`,
+/// sealed to the per-request ephemeral HPKE public key the requester put in its
+/// `HistoryRequest.recipient_hpke_key`, and authenticated by the source device's
+/// signature (design B1). Carried as opaque bytes in `HistoryBundle.sealed`; the
+/// server never opens it. Only the Rust core reads it.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SealedBundle {
+    /// The HPKE encapsulated key (the KEM output).
+    #[prost(bytes = "vec", tag = "1")]
+    pub kem_output: ::prost::alloc::vec::Vec<u8>,
+    /// The HPKE ciphertext of the encoded `HistoryPayload`.
+    #[prost(bytes = "vec", tag = "2")]
+    pub ciphertext: ::prost::alloc::vec::Vec<u8>,
+    /// The source device's signature over
+    /// `kem_output | ciphertext | request_id | recipient_hpke_key | group_id`,
+    /// verified against the source leaf's credential; binds the sealed bundle to
+    /// this request and recipient key so it cannot be replayed or redirected.
+    #[prost(bytes = "vec", tag = "3")]
+    pub sender_signature: ::prost::alloc::vec::Vec<u8>,
+}
+/// read-state-sync: Read state converges across a user's devices (change
+/// `cross-device-read-state`, design B9-B11). The plaintext a device seals to
+/// another device of the same user. Never sent in the clear: the encoded
+/// `ReadStatePayload` is sealed into a `SealedReadState` and travels in
+/// `ReadStateUpdate.sealed` (messaging.proto). Only the Rust core reads it. It
+/// carries read positions only, never message content; unseen mentions at or below
+/// a mark count as seen, so no mention list is sent (design B11).
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ReadStatePayload {
+    /// One mark per conversation the sender has read, at most
+    /// `protocol::read_state_sync::MAX_MARKS_PER_UPDATE`.
+    #[prost(message, repeated, tag = "1")]
+    pub reads: ::prost::alloc::vec::Vec<ConversationReadMark>,
+    /// The sender's own current read-state HPKE public key (the one it put in its
+    /// `ReadStateRequest`), so the recipient can push its read state back.
+    #[prost(bytes = "vec", tag = "2")]
+    pub reply_hpke_key: ::prost::alloc::vec::Vec<u8>,
+}
+/// read-state-sync: one conversation's read mark (design B10). The receiver
+/// advances its own mark, never backwards, to its newest message at or below
+/// `read_up_to_seq`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ConversationReadMark {
+    /// The conversation's group: the lobby, a DM, a named group or the channels
+    /// group.
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// Empty for the group's own chat; the channel's 16-byte id for a channel of
+    /// the channels group.
+    #[prost(bytes = "vec", tag = "2")]
+    pub channel_id: ::prost::alloc::vec::Vec<u8>,
+    /// The `server_seq` of the newest message at or below the sender's read mark.
+    #[prost(uint64, tag = "3")]
+    pub read_up_to_seq: u64,
+}
+/// read-state-sync: The HPKE-sealed form of an encoded `ReadStatePayload`, sealed
+/// to the recipient's read-state public key and authenticated by the sender
+/// device's signature. Carried as opaque bytes in `ReadStateUpdate.sealed`; the
+/// server never opens it.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SealedReadState {
+    /// The HPKE encapsulated key (the KEM output).
+    #[prost(bytes = "vec", tag = "1")]
+    pub kem_output: ::prost::alloc::vec::Vec<u8>,
+    /// The HPKE ciphertext of the encoded `ReadStatePayload`.
+    #[prost(bytes = "vec", tag = "2")]
+    pub ciphertext: ::prost::alloc::vec::Vec<u8>,
+    /// The sender device's signature over
+    /// `protocol::read_state_sync::update_transcript(kem_output, ciphertext,  recipient key)`, verified against the sender leaf's credential; binds the
+    /// seal to the recipient key so it cannot be redirected.
+    #[prost(bytes = "vec", tag = "3")]
+    pub sender_signature: ::prost::alloc::vec::Vec<u8>,
+}
+/// la-pipopipette: The game kind inside a `GameEvent` (change `la-pipopipette`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum GameKind {
+    Unspecified = 0,
+    DotsAndBoxes = 1,
+}
+impl GameKind {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "GAME_KIND_UNSPECIFIED",
+            Self::DotsAndBoxes => "GAME_KIND_DOTS_AND_BOXES",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "GAME_KIND_UNSPECIFIED" => Some(Self::Unspecified),
+            "GAME_KIND_DOTS_AND_BOXES" => Some(Self::DotsAndBoxes),
+            _ => None,
+        }
+    }
+}
+/// message-content: Reply quote describes the original's kind (change
+/// `voice-replies`). What the answered message was, so a receiver that does not
+/// hold the original still renders the right preview (a text excerpt, a picture,
+/// or a voice glyph). `ORIGINAL_KIND_UNSPECIFIED` is what an older sender leaves
+/// and is treated as a text quote.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum OriginalKind {
+    Unspecified = 0,
+    Text = 1,
+    Image = 2,
+    Audio = 3,
+    /// change `video-messages`: a video original, so a reply to a video renders a
+    /// video preview rather than the "needs a newer version" placeholder. An older
+    /// receiver reads this unknown value as UNSPECIFIED (a text quote), exactly as
+    /// it already treats any kind it does not know.
+    Video = 4,
+}
+impl OriginalKind {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "ORIGINAL_KIND_UNSPECIFIED",
+            Self::Text => "ORIGINAL_KIND_TEXT",
+            Self::Image => "ORIGINAL_KIND_IMAGE",
+            Self::Audio => "ORIGINAL_KIND_AUDIO",
+            Self::Video => "ORIGINAL_KIND_VIDEO",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "ORIGINAL_KIND_UNSPECIFIED" => Some(Self::Unspecified),
+            "ORIGINAL_KIND_TEXT" => Some(Self::Text),
+            "ORIGINAL_KIND_IMAGE" => Some(Self::Image),
+            "ORIGINAL_KIND_AUDIO" => Some(Self::Audio),
+            "ORIGINAL_KIND_VIDEO" => Some(Self::Video),
+            _ => None,
+        }
+    }
+}
+/// message-content: The coarse pet state a profile carries (change
+/// `activity-pet-visible-to-others`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum PetCoarseState {
+    Unspecified = 0,
+    Healthy = 1,
+    Hungry = 2,
+    Weak = 3,
+    Overfed = 4,
+    Dead = 5,
+}
+impl PetCoarseState {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "PET_COARSE_STATE_UNSPECIFIED",
+            Self::Healthy => "PET_COARSE_STATE_HEALTHY",
+            Self::Hungry => "PET_COARSE_STATE_HUNGRY",
+            Self::Weak => "PET_COARSE_STATE_WEAK",
+            Self::Overfed => "PET_COARSE_STATE_OVERFED",
+            Self::Dead => "PET_COARSE_STATE_DEAD",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "PET_COARSE_STATE_UNSPECIFIED" => Some(Self::Unspecified),
+            "PET_COARSE_STATE_HEALTHY" => Some(Self::Healthy),
+            "PET_COARSE_STATE_HUNGRY" => Some(Self::Hungry),
+            "PET_COARSE_STATE_WEAK" => Some(Self::Weak),
+            "PET_COARSE_STATE_OVERFED" => Some(Self::Overfed),
+            "PET_COARSE_STATE_DEAD" => Some(Self::Dead),
+            _ => None,
+        }
+    }
+}
+/// message-content: A pet species (change `activity-pet-health`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum PetSpecies {
+    Unspecified = 0,
+    Raccoon = 1,
+    Axolotl = 2,
+    Canary = 3,
+}
+impl PetSpecies {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "PET_SPECIES_UNSPECIFIED",
+            Self::Raccoon => "PET_SPECIES_RACCOON",
+            Self::Axolotl => "PET_SPECIES_AXOLOTL",
+            Self::Canary => "PET_SPECIES_CANARY",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "PET_SPECIES_UNSPECIFIED" => Some(Self::Unspecified),
+            "PET_SPECIES_RACCOON" => Some(Self::Raccoon),
+            "PET_SPECIES_AXOLOTL" => Some(Self::Axolotl),
+            "PET_SPECIES_CANARY" => Some(Self::Canary),
+            _ => None,
+        }
+    }
+}
+/// message-content: How a pet died (change `activity-pet-health`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum PetDeathCause {
+    Unspecified = 0,
+    /// Removed for inactivity (the server's 7-day removal).
+    Hunger = 1,
+    /// The leaky bucket stayed at its cap past the overfeed limit.
+    Overfeeding = 2,
+}
+impl PetDeathCause {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "PET_DEATH_CAUSE_UNSPECIFIED",
+            Self::Hunger => "PET_DEATH_CAUSE_HUNGER",
+            Self::Overfeeding => "PET_DEATH_CAUSE_OVERFEEDING",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "PET_DEATH_CAUSE_UNSPECIFIED" => Some(Self::Unspecified),
+            "PET_DEATH_CAUSE_HUNGER" => Some(Self::Hunger),
+            "PET_DEATH_CAUSE_OVERFEEDING" => Some(Self::Overfeeding),
+            _ => None,
+        }
     }
 }
 /// direct-messages: Opening a DM. The calling device has created an MLS group

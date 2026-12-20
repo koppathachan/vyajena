@@ -228,6 +228,13 @@ pub fn parse_game_extension(data: &[u8]) -> bool {
     data == b"game"
 }
 
+/// The game push capability marker (game-push: Game push needs every member's
+/// capability, change `referee-game-push` design D5). A current core lists it in
+/// the capabilities of every KeyPackage and leaf; it carries no data and never
+/// appears in a group context. A device sends `RefereeHello` or `SealedToReferee`
+/// into a group only while every leaf lists it.
+pub const GAME_PUSH_CAPABILITY: u16 = 0xF0A8;
+
 /// MLS extension type of the group context extension that marks the channels
 /// group (channels: The channels group, change `channels` design D1, D4). It
 /// travels next to [`ADMIN_EXTENSION_TYPE`] and never with [`DM_EXTENSION_TYPE`]

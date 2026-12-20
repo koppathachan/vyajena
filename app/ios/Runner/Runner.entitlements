@@ -11,5 +11,13 @@
 	<array>
 		<string>group.com.purplechaamba.vyajena</string>
 	</array>
+	<!-- referee-game-push design D10: the app's own group FIRST, so it stays the
+	     default for every other key; the shared group second, used only for the
+	     game push keys the notification extension reads. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.purplechaamba.vyajena</string>
+		<string>$(AppIdentifierPrefix)com.purplechaamba.vyajena.gamepush</string>
+	</array>
 </dict>
 </plist>

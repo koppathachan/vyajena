@@ -48,6 +48,8 @@ mod engine_recovery;
 mod engine_tick;
 #[path = "client/federation.rs"]
 mod federation;
+#[path = "client/game_push.rs"]
+mod game_push;
 #[path = "client/group_membership.rs"]
 mod group_membership;
 #[path = "client/group_state.rs"]

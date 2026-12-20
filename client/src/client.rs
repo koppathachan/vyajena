@@ -85,6 +85,11 @@ pub const DATABASE_FILE: &str = "vyajena2.sqlite";
 /// The quote a reply to a game card carries: the game's name.
 const GAME_QUOTE: &str = "Dots and Boxes";
 
+/// How long logout waits for its game push unregisters to go out.
+const GAME_PUSH_UNREGISTER_WAIT: Duration = Duration::from_secs(5);
+
+pub use protocol::game_push::GamePushSetting;
+
 /// How to open a [`Client`].
 /// admin-roles: Server-admins. The owner-admin and the users it promoted.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,6 +117,12 @@ pub struct ClientConfig {
     /// The most bytes the media cache holds before it drops the least recently
     /// shown images.
     pub media_cache_bytes: u64,
+    /// game-push: where this device keeps its game push keys
+    /// ([`crate::game_push::platform_keys`] unless a test passes its own).
+    pub game_push_keys: Arc<dyn push_open::GamePushKeys>,
+    /// game-push: the app id a registration names (the APNs topic or the
+    /// Android package); empty registers nothing.
+    pub push_app_id: String,
 }
 
 impl ClientConfig {
@@ -123,7 +134,21 @@ impl ClientConfig {
             clock: Arc::new(SystemClock),
             media_dir: None,
             media_cache_bytes: crate::media::DEFAULT_CACHE_BYTES,
+            game_push_keys: crate::game_push::platform_keys(),
+            push_app_id: crate::game_push::default_app_id(),
         }
+    }
+
+    /// The same config with game push keys in `keys` (tests).
+    pub fn with_game_push_keys(mut self, keys: Arc<dyn push_open::GamePushKeys>) -> Self {
+        self.game_push_keys = keys;
+        self
+    }
+
+    /// The same config registering for game pushes as `app_id`.
+    pub fn with_push_app_id(mut self, app_id: impl Into<String>) -> Self {
+        self.push_app_id = app_id.into();
+        self
     }
 
     /// The same config with the media cache in `dir`.
@@ -271,6 +296,9 @@ pub enum ClientError {
     /// No stored chat message has that id (client-runtime: Reply lookup).
     #[error("no such message")]
     NoSuchMessage,
+    /// game-push: sealing or storing a game push registration or key failed.
+    #[error("game push: {0}")]
+    GamePush(String),
     /// A pet name is empty, too long or has a control character (activity-pet:
     /// Pick a pet once).
     #[error("the pet's name is not valid")]
@@ -470,6 +498,8 @@ impl Client {
             clock,
             media_dir,
             media_cache_bytes,
+            game_push_keys,
+            push_app_id,
         } = config;
         let media = MediaCache::new(
             media_dir.unwrap_or_else(|| data_dir.join("media")),
@@ -495,6 +525,9 @@ impl Client {
                 max_game_box_rows: std::sync::atomic::AtomicU32::new(0),
                 max_game_box_cols: std::sync::atomic::AtomicU32::new(0),
                 media,
+                game_push_keys,
+                push_app_id,
+                game_push_dirty: std::sync::atomic::AtomicBool::new(true),
             }),
             stream: Some(stream),
             data_dir,
@@ -1502,6 +1535,7 @@ impl Client {
     /// Unlike [`Client::delete_account`], this sends no `Devices.DeleteAccount`:
     /// the account and the user's other devices are untouched.
     pub async fn logout(&self) -> Result<(), ClientError> {
+        self.unregister_game_push().await;
         // Best-effort self-revoke while connected. Any error (offline, timeout,
         // already revoked) is swallowed so it cannot block the local wipe.
         if let (Ok(session), Ok(Some(device))) = (self.session(), self.device_id()) {
@@ -1572,6 +1606,23 @@ impl Client {
     /// connect and when the platform rotates the token (app-ui: Push
     /// notifications).
     pub async fn set_push_token(&self, token: Option<PushToken>) -> Result<(), ClientError> {
+        // game-push: Each device holds its own game push key. A new token
+        // rotates the game push keys and re-registers with every referee.
+        let (platform, token_text) = token.as_ref().map_or((0, String::new()), |t| {
+            let platform = match t.platform {
+                PushPlatform::Fcm => pb::PushPlatform::Fcm,
+                PushPlatform::Apns => pb::PushPlatform::Apns,
+            } as i32;
+            (platform, t.token.clone())
+        });
+        if self
+            .shared
+            .store
+            .set_game_push_token(platform, &token_text)?
+        {
+            crate::game_push::sync::forget_keys(&self.shared)?;
+            self.wake_game_push();
+        }
         let session = self.session()?;
         let push_token = token.map(|t| pb::PushToken {
             platform: match t.platform {
@@ -1722,7 +1773,9 @@ impl Client {
                 // A body this core cannot decode has no kind to carry.
                 Decoded::Unsupported => (String::new(), ReplyOriginalKind::Text, 0, Vec::new()),
                 // channels: a directory is never shown, so never replied to.
-                Decoded::ChannelDirectory(_) => return Err(ClientError::NoSuchMessage),
+                Decoded::ChannelDirectory(_)
+                | Decoded::RefereeHello { .. }
+                | Decoded::SealedToReferee(_) => return Err(ClientError::NoSuchMessage),
                 // A game card (its `GameStart` anchor or its result card) is a
                 // chat message like any other: the quote names the game, as text
                 // every receiver can render (la-pipopipette: A game card can be
@@ -2500,6 +2553,12 @@ impl Client {
     /// calls it to present a report distinctly from a DM.
     pub fn parse_report(&self, text: &str) -> Option<Report> {
         crate::moderation::parse(text)
+    }
+
+    /// The chat whose wire `group_id` this is, or `None` for an unknown group
+    /// (game-push: A game push opens its game group).
+    pub fn chat_for_group_id(&self, group_id: &[u8]) -> Result<Option<ChatId>, ClientError> {
+        self.chat_of_group(group_id)
     }
 
     /// The chat `group_id` belongs to, or `None` for an unknown group.
@@ -4079,6 +4138,8 @@ impl Client {
         let content = crate::messaging::encode_profile(&row, now).map_err(too_long)?;
         self.send_content(&content)?;
         self.emit_own_profile_changed(&own);
+        // game-push: registrations resume when games come back on.
+        self.wake_game_push();
         self.shared.events.emit(Event::ChatsChanged);
         Ok(())
     }
@@ -4302,6 +4363,192 @@ impl Client {
             .store
             .dm_by_chat(chat.0)?
             .is_some_and(|row| row.game))
+    }
+
+    // --- Game push (game-push; change `referee-game-push`) ---
+
+    /// game-push: Each user chooses every move or my turn. This device's copy of
+    /// the user's setting (`MyTurn` until the user picks).
+    pub fn game_push_setting(&self) -> Result<GamePushSetting, ClientError> {
+        let state = self.shared.store.game_push_state()?;
+        Ok(match pb::GamePushSetting::try_from(state.setting) {
+            Ok(pb::GamePushSetting::EveryMove) => GamePushSetting::EveryMove,
+            _ => GamePushSetting::MyTurn,
+        })
+    }
+
+    /// game-push: Each user chooses every move or my turn. Records the setting
+    /// with the time it was chosen and re-registers in every refereed game
+    /// group. Never sent to the chat server.
+    pub fn set_game_push_setting(&self, setting: GamePushSetting) -> Result<(), ClientError> {
+        let value = match setting {
+            GamePushSetting::MyTurn => pb::GamePushSetting::MyTurn,
+            GamePushSetting::EveryMove => pb::GamePushSetting::EveryMove,
+        } as i32;
+        self.shared
+            .store
+            .set_game_push_setting(value, ms(self.now()))?;
+        self.wake_game_push();
+        Ok(())
+    }
+
+    /// game-push: A group admin names the referee. Admin only, in a game group:
+    /// sends `GroupSettings{referee_user_id}` (an empty `referee` clears it).
+    /// The app adds the referee to the group first.
+    pub fn set_group_referee(
+        &self,
+        chat: ChatId,
+        referee: Option<&UserId>,
+    ) -> Result<MessageId, ClientError> {
+        let row = self.named_group(chat)?;
+        if !row.game {
+            return Err(ClientError::NoSuchChat);
+        }
+        if !self.is_group_admin(chat)? {
+            return Err(ClientError::NotAdmin);
+        }
+        if row.closed_at.is_some() {
+            return Err(ClientError::ChatClosed);
+        }
+        let referee = referee.map(UserId::to_string).unwrap_or_default();
+        let content =
+            crate::messaging::encode_group_referee(&referee, self.now()).map_err(too_long)?;
+        self.shared
+            .store
+            .set_group_referee(&row.group_id, &referee)?;
+        let id = self.queue_content(chat.0, &content)?;
+        self.wake_game_push();
+        Ok(id)
+    }
+
+    /// game-push: the referee a game group's admin named, if any.
+    pub fn group_referee(&self, chat: ChatId) -> Result<Option<UserId>, ClientError> {
+        let row = self.named_group(chat)?;
+        Ok(self
+            .shared
+            .store
+            .game_push_group(&row.group_id)?
+            .and_then(|row| UserId::parse(&row.referee)))
+    }
+
+    /// game-push: Game push needs every member's capability. Whether every
+    /// member's app in `chat` can take game pushes (the app shows "Game
+    /// notifications need everyone on the latest app" when not).
+    pub fn game_push_gate_open(&self, chat: ChatId) -> Result<bool, ClientError> {
+        let row = self.named_group(chat)?;
+        let store = &self.shared.store;
+        let group = store.transaction(|| -> Result<_, ClientError> {
+            Ok(crate::mls::group::load(store.mls(), &row.group_id)?)
+        })?;
+        Ok(group.is_some_and(|g| crate::mls::group::game_push_gate_open(&g)))
+    }
+
+    /// game-push: The referee announces its push key. On the referee's own core:
+    /// sends `RefereeHello` into the game group `chat`, only if this user is the
+    /// group's referee and every member's app lists `0xF0A8`. Returns whether it
+    /// was queued.
+    pub fn send_referee_hello(
+        &self,
+        chat: ChatId,
+        public_key: &[u8],
+        key_id: &[u8],
+    ) -> Result<bool, ClientError> {
+        let row = self.named_group(chat)?;
+        let own = self.user_id()?.ok_or(ClientError::NotRegistered)?;
+        if !row.game || row.closed_at.is_some() || self.group_referee(chat)? != Some(own) {
+            return Ok(false);
+        }
+        if !self.game_push_gate_open(chat)? {
+            return Ok(false);
+        }
+        let content = crate::messaging::encode_referee_hello(public_key, key_id, self.now())
+            .map_err(too_long)?;
+        self.queue_content(chat.0, &content)?;
+        Ok(true)
+    }
+
+    /// game-push: Only the referee can read a registration. On the referee's
+    /// core: the oldest `limit` sealed registrations sent to it, with their MLS
+    /// sender, for its daemon to open; [`Client::take_referee_inbox`] removes
+    /// them once handled.
+    pub fn referee_inbox(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<crate::store::RefereeInboxItem>, ClientError> {
+        Ok(self.shared.store.referee_inbox(limit)?)
+    }
+
+    /// Removes the referee inbox rows up to and including `id`.
+    pub fn take_referee_inbox(&self, id: i64) -> Result<(), ClientError> {
+        Ok(self.shared.store.take_referee_inbox(id)?)
+    }
+
+    /// game-push: The referee pushes only what each player chose. The events of
+    /// a game after `after_seq`, each with the game just before and after it.
+    pub fn game_transitions(
+        &self,
+        chat: ChatId,
+        game_id: [u8; 16],
+        after_seq: u64,
+    ) -> Result<Vec<crate::store::GameTransition>, ClientError> {
+        Ok(self
+            .shared
+            .store
+            .game_transitions(chat.0, &game_id, after_seq)?)
+    }
+
+    /// game-push: Each device holds its own game push key. Logout's game push
+    /// step: sends `unregister` to every group this device registered with,
+    /// waits briefly for it to go out, then deletes the game push keys.
+    async fn unregister_game_push(&self) {
+        let Ok(account) = self.account() else {
+            return;
+        };
+        let store = Arc::clone(&self.shared.store);
+        let facts = |group_id: &[u8]| {
+            let group = store
+                .transaction(|| -> Result<_, ClientError> {
+                    Ok(crate::mls::group::load(store.mls(), group_id)?)
+                })
+                .ok()
+                .flatten()?;
+            Some(crate::game_push::sync::GroupFacts {
+                is_game: crate::mls::group::is_game(group.extensions()),
+                gate_open: crate::mls::group::game_push_gate_open(&group),
+            })
+        };
+        match crate::game_push::sync::sync_registrations(
+            &self.shared,
+            &account,
+            &facts,
+            true,
+            self.now(),
+        ) {
+            Ok(0) => {}
+            Ok(_) => {
+                if let Some(running) = self.running.lock().as_ref() {
+                    let _ = running.commands.try_send(Command::Outbox);
+                }
+                let deadline = tokio::time::Instant::now() + GAME_PUSH_UNREGISTER_WAIT;
+                while self.has_unsent().unwrap_or(false) && tokio::time::Instant::now() < deadline {
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                }
+            }
+            Err(error) => tracing::warn!(%error, "game push unregister failed"),
+        }
+        if let Err(error) = crate::game_push::sync::forget_keys(&self.shared) {
+            tracing::warn!(%error, "deleting game push keys failed");
+        }
+    }
+
+    /// Asks the engine to re-check this device's game push registrations.
+    fn wake_game_push(&self) {
+        self.shared
+            .game_push_dirty
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(running) = self.running.lock().as_ref() {
+            let _ = running.commands.try_send(Command::Outbox);
+        }
     }
 
     /// Stores an own message in chat `chat` as sending and wakes the engine.

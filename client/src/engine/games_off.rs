@@ -13,7 +13,7 @@ use crate::store::{MAIN_CHAT, OutgoingMessage, StoredMessage};
 
 impl Engine {
     /// When this device's user turned games off, if they did.
-    fn own_games_off_at(&self) -> Result<Option<i64>, EngineError> {
+    pub(super) fn own_games_off_at(&self) -> Result<Option<i64>, EngineError> {
         let profile = self.store().profile(&self.user().to_string())?;
         Ok(profile
             .filter(|p| p.games_off == Some(true))

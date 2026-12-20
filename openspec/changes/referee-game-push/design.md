@@ -118,13 +118,13 @@ flowchart TD
 - This is the referee's first sent content. `game-referee` gains "Referee sends
   only its push key announcement": never a `GameEvent`, commit, text or settings.
 
-### D5 — Version gate: capability `0xF0A7`
+### D5 — Version gate: capability `0xF0A8`
 
 - An older app decodes an unknown `Content` body as unset and shows "needs a newer
   app version" in the chat.
-- A current core therefore lists `0xF0A7` (`GAME_PUSH_CAPABILITY`, no data) in its
+- A current core therefore lists `0xF0A8` (`GAME_PUSH_CAPABILITY`, no data) in its
   leaf capabilities. A device sends `RefereeHello` or `SealedToReferee` into a
-  group only while **every leaf in the current epoch lists `0xF0A7`**. Otherwise it
+  group only while **every leaf in the current epoch lists `0xF0A8`**. Otherwise it
   waits and re-checks after each commit.
 - A current core also drops both bodies silently from any sender, without a
   placeholder.
@@ -142,7 +142,7 @@ sequenceDiagram
   R->>G: RefereeHello{pk, key_id} (silent, MLS)
   G->>C: ForwardFromHome
   C-->>A: ciphertext, silent (no wake)
-  Note over A: accept: sender is referee_user_id, gate 0xF0A7
+  Note over A: accept: sender is referee_user_id, gate 0xF0A8
   A->>A: make (kid, game push key) for this referee
   A->>C: SealedToReferee{key_id, enc, ct} (silent, MLS)
   C->>G: forward (ciphertext only)
@@ -260,6 +260,25 @@ GamePushBody { kind, group_id, room_name (≤ 64 bytes, cut at a char), game_id,
   - it stays well inside the extension's memory budget.
   Record the result here. If the keyring crate cannot set an access group,
   `push-open` and the core both use `security-framework` for this one item.
+- **Spike S2 result (2026-12-20, a physical iPhone): passed.**
+  - A Rust `staticlib` (`push-open`, aarch64-apple-ios, ~6 MB `.a`) linked into
+    both the app and a `UNNotificationServiceExtension` target through a C
+    header as the Swift bridging header.
+  - The app wrote two test items with `apple-native-keyring-store`'s protected
+    store, configured with `access-group = <TeamID>.<shared group>` and the
+    `access-policy` modifier: one `AfterFirstUnlockThisDeviceOnly`, one
+    `WhenUnlockedThisDeviceOnly` (the control). Both targets carry the same
+    `keychain-access-groups` entitlement.
+  - A `mutable-content` push arrived with the phone locked. The extension read
+    the `AfterFirstUnlockThisDeviceOnly` item (same value as written), while
+    the control read failed with "User interaction is not allowed"
+    (errSecInteractionNotAllowed) and a complete-protection file write failed,
+    proving the phone was locked. Unlocked, both reads succeed.
+  - The extension's footprint was about 3 MB around the reads, far inside the
+    extension's memory budget.
+  - Choice: the core and `push-open` both use `apple-native-keyring-store`
+    (the crate the core already uses) with an access group; no
+    `security-framework` code is needed.
 
 ### D11 — iOS: the extension opens it in Rust
 
@@ -336,14 +355,48 @@ chooses.
 - `refereed.toml`: `[notifier] socket = "/run/vyajena-notify/game.sock"`
   (`LocalSocketNotifier`, `notifier-service` D11) and
   `[game_push] app_ids`.
-- `refereed` joins group `vyajena-notify-game` (`notifier-service` 8.2).
-- `refereed.service` stays loopback-only, with no egress.
+- `refereed` is the only caller allowed on the notifier's game socket
+  (`notifier-service`).
+- `refereed` stays loopback-only, with no egress; the owner's private deploy
+  tooling installs it.
 - **No chat-server change or deploy for this change.** Order:
   1. `notifier-service` deployed;
   2. `refereed` redeployed;
   3. the app released (iOS NSE + Android).
   A referee running before the app update sends hellos that only gate-passing
   groups get (D5).
+
+## Implementation notes (deviations, 2026-12-20)
+
+Made while building; none changes an owner decision.
+
+- **D5 marker number:** `0xF0A8`, not `0xF0A7`. `message-padding` (#199) took
+  `0xF0A7` for its own capability before this change merged; the gate works the
+  same. An upgraded core re-lists its capabilities with the own-leaf update
+  `message-padding` added, which now also waits for `0xF0A8`.
+- **no-games hook:** while the user has games off (`no-games-switch`, #201) the
+  core queues no `SealedToReferee`; turning games back on re-checks every group.
+- **Client migration:** `0035_game_push` (`0034` is `no-games-switch`'s).
+
+- **D10 key names:** keychain entries are named by key id
+  (`game-push/<hex kid>`), not by referee. The iOS extension has only the key id
+  from the payload, so lookup must be by kid; the referee-to-kid map lives in the
+  core's SQLite (`game_push_keys`).
+- **D10 entitlements:** Runner lists its own access group first and the shared
+  `…vyajena.gamepush` group second, so every other keychain item stays app-only;
+  the extension lists only the shared group.
+- **D4 key storage:** the referee's HPKE key pairs live in its 0600 referee store
+  (`push_referee_keys`, beside the registrations of D14), not in `FileKeyStore`,
+  so rotation and the 7-day grace are one transaction with the rows that name them.
+- **D14 keying:** registrations are keyed by (group, user, device), the MLS
+  sender; the newest per device wins.
+- **D4 resend:** the referee re-sends its hello when the group's member devices
+  change, after a rotation, and when a registration names a key id it does not
+  hold (it clears that group's sent-hello record). An unknown key id resends at
+  most once per group every 10 minutes (`REFEREE_HELLO_RESEND_MIN_INTERVAL`), so
+  a member sending bogus key ids cannot make it announce repeatedly.
+- **Referee inbox:** registrations addressed to the referee are queued in the
+  core's SQLite (`referee_inbox`) and taken by `refereed`, so a restart loses none.
 
 ## Risks / Trade-offs
 
@@ -363,13 +416,31 @@ chooses.
 
 ## Migration Plan
 
-Additive and gated by `0xF0A7`. Order: `notifier-service` deploy, then the
+Additive and gated by `0xF0A8`. Order: `notifier-service` deploy, then the
 `refereed` deploy, then the app release. Rollback: stop the hellos (a referee
 config flag `game_push.enabled = false`). Devices keep their keys, and nothing
 else depends on them.
+
+Release steps (task 10.2):
+
+1. `notifier-service` deployed first, with `refereed` allowed on its game
+   socket.
+2. `refereed` only, built with `tools/build-server.sh` and installed by the
+   owner's private deploy tooling with `[notifier] socket` and `[game_push]` in
+   its config (see `refereed/refereed.example.toml`); the referee store
+   migrates to `0002_push_store` on start. The chat server is not redeployed:
+   it gains no field, flag or target.
+3. The app release (iOS with the extension linking `push-open` and the
+   `keychain-access-groups` entitlements on both targets; Android with the
+   "Games" channel). Until every member of a game group runs it, the gate stays
+   closed and nothing is sent.
+4. A group admin names the referee in each game group ("Add referee").
+
+Rollback: `game_push.enabled = false` in the referee's config, then a restart
+of `refereed`.
 
 ## Open Questions
 
 No owner decisions remain open: D1, D7 and D9 accepted (owner 2026-12-19).
 
-- Spike S2 result (a build-time check, not a decision).
+- Spike S2: passed (D10); nothing open.

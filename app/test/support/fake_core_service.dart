@@ -1621,6 +1621,50 @@ class FakeCoreService extends CoreService {
   @override
   Future<bool> isGameChat(int chatId) async => gameChatIds.contains(chatId);
 
+  /// What [gamePushSetting] returns; [setGamePushSetting] sets it.
+  GamePushSetting gamePushSettingValue = GamePushSetting.myTurn;
+
+  @override
+  Future<GamePushSetting> gamePushSetting() async => gamePushSettingValue;
+
+  @override
+  Future<void> setGamePushSetting(GamePushSetting setting) async {
+    gamePushSettingValue = setting;
+    _call('setGamePushSetting', [setting]);
+  }
+
+  /// The referee per game group, as [setGroupReferee] left it.
+  final Map<int, UserRef> groupReferees = {};
+
+  @override
+  Future<void> setGroupReferee(int chatId, UserRef? referee) async {
+    if (referee == null) {
+      groupReferees.remove(chatId);
+    } else {
+      groupReferees[chatId] = referee;
+    }
+    _call('setGroupReferee', [chatId, referee]);
+  }
+
+  @override
+  Future<UserRef?> groupReferee(int chatId) async => groupReferees[chatId];
+
+  /// Game groups whose gate is closed (an old app among the members).
+  final Set<int> gamePushGateClosed = {};
+
+  @override
+  Future<bool> gamePushGateOpen(int chatId) async =>
+      !gamePushGateClosed.contains(chatId);
+
+  /// Chat ids per wire group id (hex), for [chatForGroupId].
+  final Map<String, int> chatsByGroupId = {};
+
+  @override
+  Future<int?> chatForGroupId(Uint8List groupId) async =>
+      chatsByGroupId[groupId
+          .map((b) => b.toRadixString(16).padLeft(2, '0'))
+          .join()];
+
   /// Every (chatId, user) passed to [addToGroup], in order.
   final List<(int, UserRef)> addedToGroup = [];
 

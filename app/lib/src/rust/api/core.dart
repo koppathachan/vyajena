@@ -43,6 +43,18 @@ PetSprite petSprite({
   animation: animation,
 );
 
+/// Opens a game push with this device's game push key, with no core open and
+/// no connection (game-push: Android opens a game push without catching up).
+/// `kid` and `ciphertext` are the push's base64url `k` and `g` fields. `None`
+/// when it does not open here: the app shows "Game update".
+Future<GamePushView?> openGamePush({
+  required String kid,
+  required String ciphertext,
+}) => RustLib.instance.api.crateApiCoreOpenGamePush(
+  kid: kid,
+  ciphertext: ciphertext,
+);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>>
 abstract class Core implements RustOpaqueInterface {
   /// The admin accepted `user`'s changed identity key (app-ui: Notices in
@@ -121,6 +133,10 @@ abstract class Core implements RustOpaqueInterface {
   /// Whether the server knows channels: the app shows the Channels list only
   /// then.
   Future<bool> channelsAvailable();
+
+  /// The chat of a wire group id (a game push's), or `None` for an unknown
+  /// group: a game push tap opens it.
+  Future<PlatformInt64?> chatForGroupId({required List<int> groupId});
 
   /// The read mark of chat `chat_id`: the local id of the newest message
   /// read last, or 0 when it was never read. The app reads it when a chat
@@ -278,6 +294,14 @@ abstract class Core implements RustOpaqueInterface {
   /// there are any, games cannot be turned off.
   Future<List<String>> gameGroupsAdministered();
 
+  /// Whether every member's app in the game group can take game pushes; the
+  /// group info shows "Game notifications need everyone on the latest app"
+  /// when not.
+  Future<bool> gamePushGateOpen({required PlatformInt64 chatId});
+
+  /// This user's game push choice, as this device holds it.
+  Future<GamePushSetting> gamePushSetting();
+
   /// The current state of game `game_id` in `chat_id`, or `None` if unknown. A
   /// viewer who is not a player gets a read-only view.
   Future<GameView?> gameState({
@@ -297,6 +321,9 @@ abstract class Core implements RustOpaqueInterface {
 
   /// The member devices of the named group `chat_id`.
   Future<List<MemberDevice>> groupMembers({required PlatformInt64 chatId});
+
+  /// The referee the game group's admin named, if any.
+  Future<UserRef?> groupReferee({required PlatformInt64 chatId});
 
   /// Whether any own message is still sending (client-runtime: Unsent messages
   /// query). The app asks it when it goes to the background.
@@ -748,6 +775,10 @@ abstract class Core implements RustOpaqueInterface {
   /// playing video are unaffected, as are text and image send.
   void setDesktop({required bool desktop});
 
+  /// Sets the game push choice; every refereed game group gets a new
+  /// registration. Never sent to the chat server.
+  Future<void> setGamePushSetting({required GamePushSetting setting});
+
   /// no-games: turns games off (resigning every unfinished game first) or
   /// back on, and tells every member through the lobby.
   Future<void> setGamesOff({required bool off});
@@ -758,6 +789,13 @@ abstract class Core implements RustOpaqueInterface {
   Future<void> setGroupAdmins({
     required PlatformInt64 chatId,
     required List<UserRef> admins,
+  });
+
+  /// Admin: names `referee` as the game group's referee (`None` clears it).
+  /// Add the referee to the group first ([`Core::add_to_group`]).
+  Future<void> setGroupReferee({
+    required PlatformInt64 chatId,
+    UserRef? referee,
   });
 
   /// Turns pet nudges on or off.

@@ -16,6 +16,15 @@ import UserNotifications
 /// It decrypts nothing, opens no connection, touches no MLS state and reads
 /// nothing the app saved about unread chats (that is stale by the time a push
 /// arrives). If it cannot finish in time, the alert as it stands shows.
+///
+/// The one exception (game-push: The iOS extension opens a game push without
+/// the core): the referee's game push says "Game update" and carries `k`, a key
+/// id, and `e`, a body sealed to this device. Rust (`push-open`) opens it with
+/// this device's game push key from the shared keychain group, readable while
+/// the phone is locked after the first unlock; no key bytes reach Swift. It
+/// shows "Your turn in Room", "New move in Room" or "Game over in Room", threads
+/// it by game group and puts the group id in `userInfo` for the tap. Anything
+/// that fails leaves "Game update".
 class NotificationService: UNNotificationServiceExtension {
   /// The App Group both the app and this extension belong to.
   static let group = "group.com.purplechaamba.vyajena"
@@ -25,6 +34,9 @@ class NotificationService: UNNotificationServiceExtension {
   static let queuedKey = "queued"
   /// arcade-sounds: the bundled receive sound, added to this extension's target.
   static let receiveSound = "arcade_recv.caf"
+  /// The game push's key id and sealed body (base64url).
+  static let gameKidKey = "k"
+  static let gameSealedKey = "e"
 
   var contentHandler: ((UNNotificationContent) -> Void)?
   var bestAttempt: UNMutableNotificationContent?
@@ -39,14 +51,43 @@ class NotificationService: UNNotificationServiceExtension {
       contentHandler(request.content)
       return
     }
-    let queued = (request.content.userInfo[Self.queuedKey] as? NSNumber)?.intValue ?? 0
-    if queued > 1 {
-      content.body = "\(queued) new messages"
+    let info = request.content.userInfo
+    if let kid = info[Self.gameKidKey] as? String,
+      let sealed = info[Self.gameSealedKey] as? String
+    {
+      Self.openGamePush(kid: kid, sealed: sealed, into: content)
+    } else {
+      let queued = (info[Self.queuedKey] as? NSNumber)?.intValue ?? 0
+      if queued > 1 {
+        content.body = "\(queued) new messages"
+      }
     }
     if UserDefaults(suiteName: Self.group)?.string(forKey: Self.soundKey) == "arcade" {
       content.sound = UNNotificationSound(named: UNNotificationSoundName(Self.receiveSound))
     }
     contentHandler(content)
+  }
+
+  /// Opens a game push in Rust and rewrites [content]; on any failure the
+  /// server's "Game update" stays.
+  static func openGamePush(kid: String, sealed: String, into content: UNMutableNotificationContent) {
+    var opened = VyajenaGamePush()
+    guard vyajena_open_game_push(kid, sealed, &opened) == VYAJENA_PUSH_OK else { return }
+    let room = withUnsafeBytes(of: opened.room) { raw in
+      String(decoding: raw.prefix(while: { $0 != 0 }), as: UTF8.self)
+    }
+    let length = min(Int(opened.group_id_len), 64)
+    let group = withUnsafeBytes(of: opened.group_id) { raw in
+      raw.prefix(length).map { String(format: "%02x", $0) }.joined()
+    }
+    switch opened.kind {
+    case 1: content.body = "Your turn in \(room)"
+    case 2: content.body = "New move in \(room)"
+    case 3: content.body = "Game over in \(room)"
+    default: return
+    }
+    content.threadIdentifier = "game-\(group)"
+    content.userInfo["groupId"] = group
   }
 
   /// Out of time: the alert as it is.

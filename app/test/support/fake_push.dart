@@ -75,6 +75,9 @@ class FakePush implements PushPlatformApi {
   /// The user taps a notification while the app runs.
   void tap(int? chatId) => _taps.add(NotificationTap(chatId: chatId));
 
+  /// The user taps a game push naming the game group [groupId] (hex).
+  void tapGame(String groupId) => _taps.add(NotificationTap(groupId: groupId));
+
   /// The phone delivers a data wake; completes with the app's outcome once it
   /// has handled it.
   Future<WakeOutcome?> wake([Duration? limit]) async =>

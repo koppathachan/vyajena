@@ -798,3 +798,41 @@ pub(crate) fn pet_sprite(sprite: client::pet::PetSprite) -> crate::api::types::P
         frame_ms: sprite.frame_ms,
     }
 }
+
+/// The core's game push setting as the bridge's.
+pub(crate) fn game_push_setting(
+    setting: client::GamePushSetting,
+) -> crate::api::types::GamePushSetting {
+    match setting {
+        client::GamePushSetting::MyTurn => crate::api::types::GamePushSetting::MyTurn,
+        client::GamePushSetting::EveryMove => crate::api::types::GamePushSetting::EveryMove,
+    }
+}
+
+/// The bridge's game push setting as the core's.
+pub(crate) fn to_game_push_setting(
+    setting: crate::api::types::GamePushSetting,
+) -> client::GamePushSetting {
+    match setting {
+        crate::api::types::GamePushSetting::MyTurn => client::GamePushSetting::MyTurn,
+        crate::api::types::GamePushSetting::EveryMove => client::GamePushSetting::EveryMove,
+    }
+}
+
+/// An opened game push as the bridge's view.
+pub(crate) fn game_push_view(
+    view: &client::game_push::GamePushView,
+) -> crate::api::types::GamePushView {
+    use client::game_push::GamePushKind as Kind;
+    crate::api::types::GamePushView {
+        kind: match view.kind {
+            Kind::YourTurn => crate::api::types::GamePushKind::YourTurn,
+            Kind::Move => crate::api::types::GamePushKind::Move,
+            Kind::GameOver => crate::api::types::GamePushKind::GameOver,
+        },
+        group_id: view.group_id.clone(),
+        room_name: view.room_name.clone(),
+        game_id: view.game_id.clone(),
+        text: view.text(),
+    }
+}

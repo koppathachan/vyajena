@@ -20,8 +20,10 @@ use parking_lot::{ReentrantMutex, ReentrantMutexGuard};
 use rusqlite::{Connection, params};
 
 mod migrations;
+mod push;
 
 pub use migrations::SCHEMA_VERSION;
+pub use push::{PushRegistration, RefereeKeyRow, SentHello};
 
 /// Mode of the database file on Unix (SQLite gives its `-wal` and `-shm` files
 /// the same mode).

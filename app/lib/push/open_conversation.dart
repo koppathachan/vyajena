@@ -10,6 +10,7 @@ import '../chat/chat_screen.dart';
 import '../chat/dm_screen.dart';
 import '../chat/group_screen.dart';
 import '../core/core_service.dart';
+import 'game_push.dart';
 import 'push_platform.dart';
 
 /// Opens what [tap] names on [navigator].
@@ -21,8 +22,10 @@ Future<void> openTappedConversation({
 }) async {
   // The chat list is the first screen; a conversation sits on top of it.
   navigator.popUntil((route) => route.isFirst);
-  final id = tap.chatId;
-  if (id == null) return;
+  final group = tap.groupId == null ? null : groupIdBytes(tap.groupId!);
+  final id =
+      tap.chatId ?? (group == null ? null : await core.chatForGroupId(group));
+  if (id == null || !navigator.mounted) return;
   final chats = await core.chats();
   final target = chats.where((c) => c.chatId == id).firstOrNull;
   if (target == null || !navigator.mounted) return;
