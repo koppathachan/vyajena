@@ -1,6 +1,6 @@
-// game-push: A game push opens its game group; Each user chooses every move or
-// my turn; A group admin names the referee; Game push needs every member's
-// capability. Over the fake core and a fake phone.
+// game-push: A game push opens its game group, which is the chat its hidden game
+// group belongs to; Each user chooses every move or my turn. Over the fake core
+// and a fake phone.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/app/app.dart';
@@ -12,8 +12,6 @@ import '../support/app.dart';
 import '../support/fake_core_service.dart';
 import '../support/fake_push.dart';
 
-const carol = UserRef(username: 'carol', serverId: 'chat');
-
 ChatSummary room(int id, String name) => ChatSummary(
   chatId: id,
   kind: ChatKindInfo.group(name: name, closed: false),
@@ -24,21 +22,20 @@ ChatSummary room(int id, String name) => ChatSummary(
   historyFloor: false,
 );
 
-FakeCoreService adminWithArena() => FakeCoreService(storedUser: akhil)
+FakeCoreService adminWithArena() => FakeCoreService(storedUser: akira)
   ..admin = true
   ..groupChats = [room(100, 'Arena'), room(101, 'Weekend')]
-  ..gameChatIds = {100}
+  ..gameGroupParents[200] = 100
   ..groupMemberDevices = {
     100: const [
-      MemberDevice(user: akhil, device: '01'),
+      MemberDevice(user: akira, device: '01'),
       MemberDevice(user: bob, device: '03'),
     ],
-    101: const [MemberDevice(user: akhil, device: '01')],
+    101: const [MemberDevice(user: akira, device: '01')],
   }
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: bob, device: '03'),
-    MemberDevice(user: carol, device: '04'),
   ];
 
 void main() {
@@ -51,10 +48,9 @@ void main() {
   });
 
   // spec: game-push/a-game-push-opens-its-game-group
-  testWidgets('tapping a game push opens its game group by group id', (
-    tester,
-  ) async {
-    final core = adminWithArena()..chatsByGroupId['0aff'] = 100;
+  testWidgets('tapping a game push opens the chat its hidden game group '
+      'belongs to', (tester) async {
+    final core = adminWithArena()..chatsByGroupId['0aff'] = 200;
     final push = FakePush();
     await tester.pumpWidget(VyajenaApp(core: core, push: push));
     await core.open();
@@ -70,9 +66,11 @@ void main() {
   });
 
   // spec: game-push/a-game-push-opens-its-game-group
-  testWidgets('a game push that launched the app opens its group; an unknown '
-      'group stays on the chat list', (tester) async {
-    final core = adminWithArena()..chatsByGroupId['0aff'] = 100;
+  testWidgets('a game push that launched the app opens its chat; an unknown '
+      'group or one with no parent stays on the chat list', (tester) async {
+    final core = adminWithArena()
+      ..chatsByGroupId['0aff'] = 200
+      ..chatsByGroupId['0bad'] = 201;
     final push = FakePush()..launchTap = const NotificationTap(groupId: '0aff');
     await tester.pumpWidget(VyajenaApp(core: core, push: push));
     await core.open();
@@ -83,6 +81,11 @@ void main() {
     await settle(tester);
     expect(find.byKey(const Key('composer')), findsNothing);
     expect(find.byKey(const ValueKey('chat-100')), findsOneWidget);
+
+    push.tapGame('0bad');
+    await settle(tester);
+    expect(find.byKey(const Key('composer')), findsNothing);
+    expect(find.byKey(const ValueKey('chat-201')), findsNothing);
   });
 
   // spec: game-push/each-user-chooses-every-move-or-my-turn
@@ -101,55 +104,5 @@ void main() {
     await tap(tester, find.text('Every move'));
     expect(core.gamePushSettingValue, GamePushSetting.everyMove);
     expect(core.calls, contains('setGamePushSetting'));
-  });
-
-  // spec: game-push/a-group-admin-names-the-referee
-  testWidgets('a game group admin adds a referee: added, then named', (
-    tester,
-  ) async {
-    final core = adminWithArena();
-    await openHome(tester, core);
-    await tap(tester, find.byKey(const ValueKey('chat-100')));
-    await tap(tester, find.byKey(const Key('group-menu')));
-    await tap(tester, find.byKey(const Key('group-add-referee')));
-    await tap(tester, find.byKey(const ValueKey('pick-carol')));
-    expect(core.addedToGroup, [(100, carol)]);
-    expect(core.groupReferees[100], carol);
-
-    // A member already in the group is named without a second add.
-    await tap(tester, find.byKey(const Key('group-menu')));
-    await tap(tester, find.byKey(const Key('group-add-referee')));
-    await tap(tester, find.byKey(const ValueKey('pick-bob')));
-    expect(core.addedToGroup, [(100, carol)]);
-    expect(core.groupReferees[100], bob);
-  });
-
-  // spec: game-push/a-group-admin-names-the-referee
-  testWidgets('a chat named group offers no referee', (tester) async {
-    final core = adminWithArena();
-    await openHome(tester, core);
-    await tap(tester, find.byKey(const ValueKey('chat-101')));
-    await tap(tester, find.byKey(const Key('group-menu')));
-    expect(find.text('Add member'), findsOneWidget);
-    expect(find.byKey(const Key('group-add-referee')), findsNothing);
-  });
-
-  // spec: game-push/game-push-needs-every-member-s-capability
-  testWidgets('the members list says when game notifications cannot work', (
-    tester,
-  ) async {
-    final core = adminWithArena()
-      ..groupReferees[100] = bob
-      ..gamePushGateClosed.add(100);
-    await openHome(tester, core);
-    await tap(tester, find.byKey(const ValueKey('chat-100')));
-    await tap(tester, find.byKey(const Key('group-menu')));
-    await tap(tester, find.text('Members'));
-    expect(find.byKey(const Key('game-push-gate-closed')), findsOneWidget);
-    expect(
-      find.text('Game notifications need everyone on the latest app'),
-      findsOneWidget,
-    );
-    expect(find.text('Referee'), findsOneWidget);
   });
 }

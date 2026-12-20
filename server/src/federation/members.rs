@@ -73,7 +73,19 @@ pub fn replace(
             super::outbox::drop_group(conn, peer, group_id)?;
         }
     }
+    super::revocations::clear_departed(conn, group_id)?;
     Ok(())
+}
+
+/// The remote member at `leaf_index` in `group_id`, as last saved.
+pub fn at_leaf(
+    conn: &Connection,
+    group_id: &[u8],
+    leaf_index: u32,
+) -> Result<Option<RemoteMember>, StoreError> {
+    Ok(of_group(conn, group_id)?
+        .into_iter()
+        .find(|member| member.leaf_index == leaf_index))
 }
 
 /// The distinct peer `server_id`s that have at least one `@peer` member recorded

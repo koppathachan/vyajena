@@ -1,5 +1,5 @@
 //! Shared helpers for the refereed tests: the real server in-process and the
-//! device helpers of the client tests (`client/tests/support/{server,relay,device}.rs`,
+//! device helpers of the client tests (`client/tests/support/{server,relay,device,referee}.rs`,
 //! included by path so there is one copy).
 #![allow(
     dead_code,
@@ -10,6 +10,8 @@
 
 #[path = "../../../client/tests/support/device.rs"]
 pub mod device;
+#[path = "../../../client/tests/support/referee.rs"]
+pub mod referee;
 #[path = "../../../client/tests/support/relay.rs"]
 pub mod relay;
 #[path = "../../../client/tests/support/server.rs"]

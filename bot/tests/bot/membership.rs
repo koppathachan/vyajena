@@ -28,7 +28,7 @@ async fn admin_adds_bob_to_the_lobby() {
             .members()
             .check("bob members")
             .iter()
-            .any(|m| m.user == device::user("akhil")),
+            .any(|m| m.user == device::user("akira")),
         "bob sees the admin too"
     );
 }

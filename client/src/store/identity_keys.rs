@@ -4,6 +4,7 @@
 
 use std::time::SystemTime;
 
+use protocol::service_accounts::{AccountClass, class_conflict};
 use rusqlite::{OptionalExtension, params};
 
 use super::{Store, StoreError};
@@ -16,9 +17,11 @@ pub enum PinOutcome {
     Pinned,
     /// The key matches the pinned one.
     Matches,
-    /// The key differs from the pinned one. It is kept as pending; the core
-    /// raises an identity-key-changed event and adds none of the user's
-    /// devices until the user accepts it ([`Store::accept_identity_key`]).
+    /// The key or the account class differs from the pinned one. It is kept
+    /// as pending; the core raises an identity-key-changed event and adds none
+    /// of the user's devices until the user accepts it
+    /// ([`Store::accept_identity_key`]); service-accounts: a class flip is a
+    /// changed identity.
     Changed,
 }
 
@@ -37,6 +40,11 @@ pub struct PinnedIdentityKey {
     /// means the pinned key is trusted (key-directory: Clients verify the
     /// identity chain; admin-recovery: Admin re-key forces peer re-trust).
     pub retrust_since: Option<SystemTime>,
+    /// The account class pinned with the key (service-accounts: Clients learn
+    /// the account class with the identity key).
+    pub class: AccountClass,
+    /// A different class seen since, waiting for the user with `pending`.
+    pub pending_class: Option<AccountClass>,
 }
 
 impl PinnedIdentityKey {
@@ -49,40 +57,73 @@ impl PinnedIdentityKey {
 
 impl Store {
     /// Pins `key` for `user_id` on first sight, or compares it with the pinned
-    /// key (key-directory: Clients verify the identity chain).
+    /// key (key-directory: Clients verify the identity chain), as an ordinary
+    /// user's ([`AccountClass::User`]).
     pub fn pin_identity_key(
         &self,
         user_id: &str,
         key: &[u8],
         now: SystemTime,
     ) -> Result<PinOutcome, StoreError> {
+        self.pin_identity(user_id, key, AccountClass::User, now)
+    }
+
+    /// Pins `key` and the account class `class` the server served with it for
+    /// `user_id` on first sight, or compares both with the pinned ones
+    /// (service-accounts: Clients learn the account class with the identity
+    /// key). A different key or a different class is [`PinOutcome::Changed`]:
+    /// both wait as pending until the user accepts them.
+    pub fn pin_identity(
+        &self,
+        user_id: &str,
+        key: &[u8],
+        class: AccountClass,
+        now: SystemTime,
+    ) -> Result<PinOutcome, StoreError> {
         self.transaction(|| {
             let Some(pinned) = self.pinned_identity_key(user_id)? else {
                 self.db.with(|conn| {
                     conn.execute(
-                        "INSERT INTO identity_keys (user_id, identity_key, pinned_at)
-                         VALUES (?1, ?2, ?3)",
-                        params![user_id, key, unix_millis(now)],
+                        "INSERT INTO identity_keys (user_id, identity_key, pinned_at, account_class)
+                         VALUES (?1, ?2, ?3, ?4)",
+                        params![user_id, key, unix_millis(now), class.as_str()],
                     )
                 })?;
-                tracing::info!(user = user_id, "pinned identity key");
+                tracing::info!(
+                    user = user_id,
+                    class = class.as_str(),
+                    "pinned identity key"
+                );
                 return Ok(PinOutcome::Pinned);
             };
-            if pinned.key == key {
+            if pinned.key == key && !class_conflict(pinned.class, class) {
                 return Ok(PinOutcome::Matches);
             }
-            if pinned.pending.as_deref() != Some(key) {
+            if pinned.pending.as_deref() != Some(key) || pinned.pending_class != Some(class) {
                 self.db.with(|conn| {
                     conn.execute(
-                        "UPDATE identity_keys SET pending_key = ?2, pending_since = ?3
+                        "UPDATE identity_keys
+                         SET pending_key = ?2, pending_since = ?3, pending_class = ?4
                          WHERE user_id = ?1",
-                        params![user_id, key, unix_millis(now)],
+                        params![user_id, key, unix_millis(now), class.as_str()],
                     )
                 })?;
-                tracing::warn!(user = user_id, "identity key changed");
+                if pinned.key == key {
+                    tracing::warn!(user = user_id, "account class changed");
+                } else {
+                    tracing::warn!(user = user_id, "identity key changed");
+                }
             }
             Ok(PinOutcome::Changed)
         })
+    }
+
+    /// The pinned account class of `user_id`; a user with no pinned key is
+    /// [`AccountClass::User`] (service-accounts: a missing value means a user).
+    pub fn pinned_class(&self, user_id: &str) -> Result<AccountClass, StoreError> {
+        Ok(self
+            .pinned_identity_key(user_id)?
+            .map_or(AccountClass::User, |pinned| pinned.class))
     }
 
     /// The pinned identity key of `user_id`, if any.
@@ -92,8 +133,9 @@ impl Store {
     ) -> Result<Option<PinnedIdentityKey>, StoreError> {
         let row = self.db.with(|conn| {
             conn.query_row(
-                "SELECT identity_key, pinned_at, pending_key, retrust_since FROM identity_keys
-                 WHERE user_id = ?1",
+                "SELECT identity_key, pinned_at, pending_key, retrust_since, account_class,
+                        pending_class
+                 FROM identity_keys WHERE user_id = ?1",
                 params![user_id],
                 |row| {
                     Ok(PinnedIdentityKey {
@@ -101,6 +143,10 @@ impl Store {
                         pinned_at: from_unix_millis(row.get(1)?),
                         pending: row.get(2)?,
                         retrust_since: row.get::<_, Option<i64>>(3)?.map(from_unix_millis),
+                        class: AccountClass::parse(&row.get::<_, String>(4)?),
+                        pending_class: row
+                            .get::<_, Option<String>>(5)?
+                            .map(|class| AccountClass::parse(&class)),
                     })
                 },
             )
@@ -155,7 +201,9 @@ impl Store {
             conn.execute(
                 "UPDATE identity_keys
                  SET identity_key = pending_key, pinned_at = ?3,
-                     pending_key = NULL, pending_since = NULL, retrust_since = NULL
+                     account_class = COALESCE(pending_class, account_class),
+                     pending_key = NULL, pending_since = NULL, pending_class = NULL,
+                     retrust_since = NULL
                  WHERE user_id = ?1 AND pending_key = ?2",
                 params![user_id, key, unix_millis(now)],
             )
@@ -188,7 +236,8 @@ impl Store {
                  VALUES (?1, ?2, ?3, ?3)
                  ON CONFLICT (user_id) DO UPDATE
                  SET identity_key = excluded.identity_key, pinned_at = excluded.pinned_at,
-                     pending_key = NULL, pending_since = NULL, retrust_since = ?3",
+                     pending_key = NULL, pending_since = NULL, pending_class = NULL,
+                     retrust_since = ?3",
                 params![user_id, key, unix_millis(now)],
             )
         })?;

@@ -14,8 +14,14 @@
 //! registrations and pushes each player what they chose through the notifier's
 //! `game.sock` ([`refereed::game_push`]).
 //!
+//! Since change `service-class-referee` it is the server's service account:
+//! `refereed identity` makes its identity key and prints the public half for
+//! the deploy, and it registers with `Devices.RegisterService` instead of an
+//! invite. It sends no `Profile` and no read receipts.
+//!
 //! Usage:
 //!   refereed --config <path.toml>
+//!   refereed identity --config <path.toml>
 //!
 //! See `refereed.example.toml` for the config shape.
 
@@ -30,7 +36,7 @@ use std::time::{Duration, SystemTime};
 use anyhow::{Context, Result, bail};
 use client::games::{GameOutcome, GameView};
 use client::keystore::{FileKeyStore, KeyFileOptIn};
-use client::{ChatId, Client, ClientConfig};
+use client::{ChatId, Client, ClientConfig, UserId};
 use games_engine::GameResult;
 use push::NotifierConfig;
 use referee::{FinishedGame, Store};
@@ -41,7 +47,7 @@ use tracing::{info, warn};
 /// The `vyajena.v1.GameKind` value for Dots and Boxes (1).
 const DOTS_AND_BOXES: i64 = 1;
 
-const USAGE: &str = "usage: refereed --config <path.toml>";
+const USAGE: &str = "usage: refereed [identity] --config <path.toml>";
 
 /// The daemon's on-disk configuration (TOML).
 #[derive(Debug, Deserialize)]
@@ -53,11 +59,21 @@ struct Config {
     key_file: PathBuf,
     /// The referee's own score store (SQLite).
     store_path: PathBuf,
-    /// A vyajena invite in text form (base64url, as the server prints it), used
-    /// only on first run to register on the game server. Omitted once the identity
-    /// is on disk.
+    /// The game server's relay address, `host:port`, used on first run to
+    /// register (service-accounts: Service device registers without an invite).
     #[serde(default)]
-    invite: Option<String>,
+    relay_address: Option<String>,
+    /// The game server's TLS pin: the SHA-256 of its SubjectPublicKeyInfo, as
+    /// 64 hex characters.
+    #[serde(default)]
+    tls_pin: Option<String>,
+    /// The service account's user id, `<username>@<server_id>`, as the game
+    /// server's `[referee_account]` names it.
+    #[serde(default)]
+    user_id: Option<String>,
+    /// Refused: the referee no longer registers with an invite.
+    #[serde(default)]
+    invite: Option<toml::Value>,
     /// The `tracing` `EnvFilter` string.
     #[serde(default = "default_log")]
     log: String,
@@ -110,7 +126,17 @@ async fn main() -> ExitCode {
 }
 
 async fn run() -> Result<()> {
-    let config = load_config()?;
+    let (command, config) = load_config()?;
+    if config.invite.is_some() {
+        bail!(
+            "`invite` is no longer used: the referee registers as the game server's service \
+             account. Remove it, run `refereed identity --config <path>` and set \
+             `relay_address`, `tls_pin` and `user_id`"
+        );
+    }
+    if command == Command::Identity {
+        return print_identity(&config.key_file);
+    }
 
     let filter = tracing_subscriber::EnvFilter::try_new(&config.log)
         .with_context(|| format!("invalid log filter {:?}", config.log))?;
@@ -120,7 +146,7 @@ async fn run() -> Result<()> {
         .init();
 
     let mut client = open_client(&config.data_dir, &config.key_file).await?;
-    register_if_needed(&client, config.invite.as_deref()).await?;
+    register_if_needed(&client, &config).await?;
 
     let mut events = client
         .take_events()
@@ -191,17 +217,79 @@ fn config_base() -> PathBuf {
         .unwrap_or_default()
 }
 
-/// Parses `--config <path>` from the process arguments.
-fn load_config() -> Result<Config> {
-    let mut args = std::env::args().skip(1);
+/// What the daemon was asked to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Command {
+    /// Run the referee.
+    Run,
+    /// Print the identity public key, creating the key if missing.
+    Identity,
+}
+
+/// Parses `[identity] --config <path>` from the process arguments.
+fn load_config() -> Result<(Command, Config)> {
+    let mut args = std::env::args().skip(1).peekable();
+    let command = if args.peek().map(String::as_str) == Some("identity") {
+        args.next();
+        Command::Identity
+    } else {
+        Command::Run
+    };
     let path = match args.next().as_deref() {
         Some("--config") => args.next().context(USAGE)?,
         Some("-h" | "--help") | None => bail!("{USAGE}"),
         Some(other) => bail!("unexpected argument {other:?}\n{USAGE}"),
     };
+    if let Some(extra) = args.next() {
+        bail!("unexpected argument {extra:?}\n{USAGE}");
+    }
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("reading the config {path:?}"))?;
-    toml::from_str(&text).with_context(|| format!("parsing the config {path:?}"))
+    let config = toml::from_str(&text).with_context(|| format!("parsing the config {path:?}"))?;
+    Ok((command, config))
+}
+
+/// service-accounts: `refereed identity`. Creates the identity key in the key
+/// file if there is none and prints only its hex public key and the SHA-256
+/// fingerprint of it, for the deploy to put in the game server's
+/// `[referee_account]`. The private key never leaves the key file.
+fn print_identity(key_file: &Path) -> Result<()> {
+    let keys = FileKeyStore::open(&KeyFileOptIn::new(key_file.to_path_buf()))
+        .context("opening the referee keystore")?;
+    let identity = client::identity::keys::service_identity_key(&keys)
+        .context("creating or reading the referee identity key")?;
+    let public = identity.verifying_key().to_bytes();
+    println!("identity_public_key = {}", hex(&public));
+    println!(
+        "fingerprint = {}",
+        protocol::service_accounts::fingerprint(&public)
+    );
+    Ok(())
+}
+
+/// Lowercase hex of `bytes`.
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut out, byte| {
+        let _ = write!(out, "{byte:02x}");
+        out
+    })
+}
+
+/// The 32 bytes of a 64-character hex TLS pin.
+fn parse_pin(text: &str) -> Result<[u8; 32]> {
+    let text = text.trim();
+    if text.len() != 64 || !text.is_ascii() {
+        bail!("`tls_pin` must be 64 hex characters");
+    }
+    let mut pin = [0u8; 32];
+    for (index, byte) in pin.iter_mut().enumerate() {
+        let pair = text
+            .get(index * 2..index * 2 + 2)
+            .context("`tls_pin` must be 64 hex characters")?;
+        *byte = u8::from_str_radix(pair, 16).context("`tls_pin` must be 64 hex characters")?;
+    }
+    Ok(pin)
 }
 
 /// Opens the device core on the file keystore at `key_file` and the data
@@ -214,22 +302,24 @@ async fn open_client(data_dir: &Path, key_file: &Path) -> Result<Client> {
         .context("opening the referee client")
 }
 
-/// Registers from the config invite on the first run; skips when this device
-/// already has an identity on disk (a prior run's keystore + store).
-async fn register_if_needed(client: &Client, invite: Option<&str>) -> Result<()> {
+/// service-accounts: Service device registers without an invite. Registers
+/// the device with `Devices.RegisterService` on the first run; skips when this
+/// device already has an account on disk (a prior run's keystore + store).
+async fn register_if_needed(client: &Client, config: &Config) -> Result<()> {
     if client.user_id().context("reading the account")?.is_some() {
-        info!("reusing the existing referee identity");
+        info!("reusing the existing referee account");
         return Ok(());
     }
-    let invite = invite.context(
-        "the referee is not registered and no `invite` is set in the config (needed on first run)",
-    )?;
-    let payload =
-        client::identity::payload::from_text(invite).context("decoding the config invite")?;
+    let missing = "the referee is not registered: set `relay_address`, `tls_pin` and `user_id` \
+                   in the config (needed on first run)";
+    let relay = config.relay_address.as_deref().context(missing)?;
+    let pin = parse_pin(config.tls_pin.as_deref().context(missing)?)?;
+    let user = UserId::parse(config.user_id.as_deref().context(missing)?)
+        .context("`user_id` must be <username>@<server_id>")?;
     let user = client
-        .register(&payload)
+        .register_service(relay, pin, &user)
         .await
-        .context("registering the referee")?;
+        .context("registering the referee's device")?;
     info!(user = %user, "referee registered");
     Ok(())
 }
@@ -246,19 +336,15 @@ fn open_store(path: &Path) -> Result<Store> {
 /// skipped. A store failure reopens the store; a core failure is logged and the
 /// sweep carries on.
 fn sweep(client: &Client, store: &mut Store, store_path: &Path) {
-    let chats = match client.chats() {
+    let chats = match client.game_group_chats() {
         Ok(chats) => chats,
         Err(error) => {
-            warn!(%error, "listing chats failed");
+            warn!(%error, "listing game groups failed");
             return;
         }
     };
     for chat in chats {
-        match client.is_game_chat(chat.id) {
-            Ok(true) => record_chat(client, store, store_path, chat.id),
-            Ok(false) => {}
-            Err(error) => warn!(chat = chat.id.0, %error, "reading the chat kind failed"),
-        }
+        record_chat(client, store, store_path, chat);
     }
 }
 
@@ -316,6 +402,7 @@ fn outcome_label(view: &GameView) -> &'static str {
         Some(GameOutcome::Winner(_)) => "winner",
         Some(GameOutcome::Tie(_)) => "tie",
         Some(GameOutcome::NoContest) => "no-contest",
+        Some(GameOutcome::Void) => "void",
         None => "unknown",
     }
 }
@@ -333,6 +420,7 @@ fn finished_from_view(view: &GameView) -> Option<FinishedGame> {
         GameOutcome::Winner(user) => GameResult::Winner(user.to_string()),
         GameOutcome::Tie(users) => GameResult::Tie(users.iter().map(|u| u.to_string()).collect()),
         GameOutcome::NoContest => GameResult::NoContest,
+        GameOutcome::Void => GameResult::Void,
     };
     Some(FinishedGame::from_engine(
         view.game_id.to_vec(),

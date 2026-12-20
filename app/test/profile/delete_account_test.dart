@@ -45,7 +45,7 @@ void main() {
   testWidgets('the admin sees Delete account greyed-out with the note', (
     tester,
   ) async {
-    final core = FakeCoreService(storedUser: akhil)..admin = true;
+    final core = FakeCoreService(storedUser: akira)..admin = true;
     await openProfile(tester, core);
     await tester.ensureVisible(deleteEntry);
     expect(tester.widget<ListTile>(deleteEntry).enabled, isFalse);

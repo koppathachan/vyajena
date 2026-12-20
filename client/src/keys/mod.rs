@@ -147,14 +147,22 @@ pub fn rotation_jitter() -> Duration {
 }
 
 /// key-directory: Identity key lookup. The identity keys the server has for
-/// `users`, from `Keys.GetIdentityKeys` (which consumes no KeyPackages). The
+/// `users`, each with its account class (service-accounts: Clients learn the
+/// account class with the identity key), from `Keys.GetIdentityKeys` (which
+/// consumes no KeyPackages). The
 /// Server fails the whole call with `NOT_FOUND` if one user is unknown or has no
 /// non-revoked device; then each user is looked up alone, and those it does
 /// not know are left out.
 pub(crate) async fn identity_keys(
     session: &crate::net::Session,
     users: &[crate::events::UserId],
-) -> Result<std::collections::BTreeMap<crate::events::UserId, Vec<u8>>, crate::net::NetError> {
+) -> Result<
+    std::collections::BTreeMap<
+        crate::events::UserId,
+        (Vec<u8>, protocol::service_accounts::AccountClass),
+    >,
+    crate::net::NetError,
+> {
     use crate::events::UserId;
     use crate::net::NetError;
     let call = |users: Vec<crate::pb::UserId>| async move {
@@ -194,7 +202,13 @@ pub(crate) async fn identity_keys(
         if let Some(user) = key.user_id.as_ref().map(UserId::from_pb)
             && users.contains(&user)
         {
-            found.insert(user, key.identity_public_key);
+            found.insert(
+                user,
+                (
+                    key.identity_public_key,
+                    protocol::service_accounts::AccountClass::from_wire(key.account_class),
+                ),
+            );
         }
     }
     Ok(found)

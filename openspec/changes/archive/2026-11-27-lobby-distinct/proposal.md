@@ -37,7 +37,7 @@ change. It restyles one row kind in the existing chat list.
 
 ## Open decisions resolved
 
-- Owner (Akhil, 2026-11-26): approved the "top" lobby style — hash tile in an
+- Owner (Akira, 2026-11-26): approved the "top" lobby style — hash tile in an
   accent-tinted square, italic name, a "system" tag pill, pinned to the top, and a
   subtle accent row tint.
 

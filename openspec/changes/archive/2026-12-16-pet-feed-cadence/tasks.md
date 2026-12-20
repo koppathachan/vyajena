@@ -1,6 +1,6 @@
 ## 0. Before starting
 
-- [x] 0.1 Owner asks (Akhil, 2026-12-08): feed the pet ~4×/day, not per message; rebalance
+- [x] 0.1 Owner asks (Akira, 2026-12-08): feed the pet ~4×/day, not per message; rebalance
       so it fills with daily use and drains over a day or two of neglect.
 - [x] 0.2 Owner decided: overfeed-death retired as a normal-use outcome (Option A); keep
       the death mechanic dormant, do not re-anchor it.

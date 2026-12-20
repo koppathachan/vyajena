@@ -19,7 +19,7 @@ Current state, grounded in code:
 - Missing: an `app/macos` runner and a cargokit **desktop** build path
   (`app/rust_builder/` has only `android/` and `ios/`); a desktop UI shell.
 
-Owner (Akhil) answered four decisions on 2026-12-05 (see `exploration.md` →
+Owner (Akira) answered four decisions on 2026-12-05 (see `exploration.md` →
 "Owner decisions"): **Q1** ship to users, **Q2** notarized `.dmg`, **Q3**
 receive-only media (video send off), **Q4** secondary-device onboarding.
 

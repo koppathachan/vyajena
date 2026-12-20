@@ -15,7 +15,7 @@ The MVP is old-school messaging, text and one picture at a time, in a system lob
 - Update nudge (change `update-nudge`, owner 2026-11-26): the server advertises two optional app-version advisories — `latest_app_version` and `min_app_version` — on the `ServerInfo` the client already fetches with `GetServerInfo` before `Connect`, filled from an optional `[app]` config table (the `configurable-limits` pattern: operator-set, behaviour-neutral when absent, logged non-secret at startup). The app compares its running `major.minor.patch` (build metadata ignored) numerically and acts before connecting: below the minimum a blocking "please update" screen (no `Connect`, so an outdated app sees "update me" instead of the opaque `FAILED_PRECONDITION` a protocol bump would give); below the latest a soft, dismissible banner; otherwise nothing (blocking wins). Fail-open: an empty or non-numeric advisory is ignored. **The store link is a client-side constant** (App Store on iOS, Play Store on Android) — the server advertises version numbers only and never a URL, so a compromised server cannot redirect users to a phishing "update" page (the client enforces this). No new RPC, no round trip, no migration; behaviour-neutral until the operator sets `[app]`
 - A system lobby and named groups (change `lobby-multi-group`, owner 2026-11-20):
   - the group the admin created is the lobby: every member is in it, its name is the fixed "lobby" (clients ignore `GroupSettings.name` for it), and it can never be closed
-  - the admin (Akhil) creates named groups holding any subset of the members, renames them and closes them ("delete" is a close, like a DM's); a new member joins the lobby only
+  - the admin creates named groups holding any subset of the members, renames them and closes them ("delete" is a close, like a DM's); a new member joins the lobby only
   - no user-created groups, no roles, no leaving a named group
 - DMs (change `dms`, owner 2026-11-17):
   - each is its own MLS group holding all devices of two users
@@ -519,6 +519,51 @@ sequenceDiagram
     Note over Ref: decrypt → games-engine.fold
     Ref->>Ref: on finish → write result + player_stats
 ```
+
+### The referee is a service account (change `service-class-referee`, owner 2026-12-20)
+
+The referee is not a user. It is the game server's one **service account**: no
+`users` row, never in a list, a picker, a DM, an invite or an admin list, and only
+ever a member of game groups. It lives only on its own game server; a chat server
+offers it to its clients (`GetSelfResponse.referee`) from config and refuses to
+start if that referee is on its own server or if it holds a service account
+itself.
+
+```mermaid
+sequenceDiagram
+    participant Owner
+    participant Refd as refereed
+    participant Game as game server
+    Owner->>Refd: refereed identity (prints the public key + fingerprint)
+    Owner->>Game: [referee_account] username + identity key, restart
+    Note over Game: startup reconcile: provision / rotate / revoke, audited
+    Refd->>Game: Devices.RegisterService(key, signed certificate)
+    Game-->>Refd: user id (no invite, no JoinNotice, no lobby)
+```
+
+```mermaid
+flowchart LR
+  A["Alice@chat"] -- starts a game in a chat --> C["chat server<br/>(home of the hidden game group)"]
+  C -- federation link --> G["game server"]
+  G --> R["referee@game<br/>(service account, class REFEREE)"]
+```
+
+- **Account class.** Key lookups (`GetIdentityKeys`, `FetchKeyPackages`, the
+  federation identity and KeyPackage responses) carry `AccountClass`. Clients pin
+  it beside the identity key; a class change is a key change.
+- **Hidden game groups.** Starting a game in a chat creates (once) or reuses that
+  chat's game group through `GameGroups.CreateGameGroup`; the system adds the
+  chat's members with games on and the referee, and keeps it in sync with the chat.
+  Its commit authority follows the parent chat. Removal from it voids a game,
+  never decides it (O10).
+- **Rotation and revocation.** Editing `[referee_account]` revokes the old service
+  device through the revoked-device path; a `PeerDeviceRevoked` link frame tells
+  the chat server, which issues the server Removes in the groups it homes.
+- **Threats.** A stolen referee key reaches only game groups: clients refuse to add
+  a service device anywhere else, decode only `RefereeHello` from it, and accept it
+  as referee only if it is of class REFEREE on another server. The service account
+  is refused every RPC outside game play. The chat server sees which group is a
+  chat's game group (stated plainly as metadata), not what is in it.
 
 ## Testing (change `test-pyramid`)
 

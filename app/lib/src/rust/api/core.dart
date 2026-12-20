@@ -61,6 +61,10 @@ abstract class Core implements RustOpaqueInterface {
   /// the chat). `false` if no new key is pending.
   Future<bool> acceptIdentityKey({required UserRef user});
 
+  /// service-accounts: Clients learn the account class with the identity
+  /// key. `user`'s pinned class; one not pinned yet is a user.
+  Future<AccountClassView> accountClass({required UserRef user});
+
   /// The owner acknowledges `user`'s changed safety number (admin-recovery:
   /// Admin re-key forces peer re-trust): the re-trust prompt is cleared and
   /// the identity is verified again. On admin devices a key kept waiting is
@@ -191,15 +195,6 @@ abstract class Core implements RustOpaqueInterface {
   /// id.
   Future<PlatformInt64> createChannel({required String name});
 
-  /// Admin: creates a dedicated game group with `name` (game-referee design
-  /// D5); its chat id. A game group is a named group that also carries the
-  /// game marker: the server sees and governs a named group, while clients
-  /// recognise the game ([`Core::is_game_chat`]) and a referee only ever
-  /// joins such a group. It is created empty; add players (and the referee)
-  /// with [`Core::add_to_group`], then start games with [`Core::start_game`].
-  /// The create finishes in the background (a chats-changed event follows).
-  Future<PlatformInt64> createGameGroup({String? name});
-
   /// Admin: creates the group.
   Future<void> createGroup();
 
@@ -290,17 +285,25 @@ abstract class Core implements RustOpaqueInterface {
   /// first connect. The new-game picker bounds its width and height by this.
   Future<GameBoardMax> gameBoardMax();
 
+  /// hidden-game-groups: the chat a hidden game group belongs to, or `None`
+  /// for a chat that is not one or has no valid parent link.
+  Future<PlatformInt64?> gameGroupParent({required PlatformInt64 chatId});
+
   /// no-games: the names of the game groups this user administers; while
   /// there are any, games cannot be turned off.
   Future<List<String>> gameGroupsAdministered();
 
-  /// Whether every member's app in the game group can take game pushes; the
-  /// group info shows "Game notifications need everyone on the latest app"
-  /// when not.
-  Future<bool> gamePushGateOpen({required PlatformInt64 chatId});
-
   /// This user's game push choice, as this device holds it.
   Future<GamePushSetting> gamePushSetting();
+
+  /// service-accounts: Service accounts are never listed. The referee of the
+  /// games in `chat_id` (a chat, or its game group), shown only as "Referee"
+  /// with the referee mark.
+  Future<UserRef?> gameReferee({required PlatformInt64 chatId});
+
+  /// hidden-game-groups: whether own games in `chat_id` wait for its hidden
+  /// game group; the app shows "Setting up…".
+  Future<bool> gameSettingUp({required PlatformInt64 chatId});
 
   /// The current state of game `game_id` in `chat_id`, or `None` if unknown. A
   /// viewer who is not a player gets a read-only view.
@@ -322,12 +325,14 @@ abstract class Core implements RustOpaqueInterface {
   /// The member devices of the named group `chat_id`.
   Future<List<MemberDevice>> groupMembers({required PlatformInt64 chatId});
 
-  /// The referee the game group's admin named, if any.
-  Future<UserRef?> groupReferee({required PlatformInt64 chatId});
-
   /// Whether any own message is still sending (client-runtime: Unsent messages
   /// query). The app asks it when it goes to the background.
   Future<bool> hasUnsent();
+
+  /// hidden-game-groups: Hidden game groups need every member's app. Whether a
+  /// game may start in `chat_id`; the app says "Everyone here needs the
+  /// latest app to play" when not.
+  Future<bool> hiddenGameGateOpen({required PlatformInt64 chatId});
 
   /// The newest `limit` messages, oldest first.
   Future<List<ChatMessage>> history({required int limit});
@@ -358,11 +363,6 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Whether this core is in desktop mode (see [`Core::set_desktop`]).
   bool isDesktop();
-
-  /// Whether `chat_id` is a game group: a named group carrying the game
-  /// marker (game-referee design D5). The app surfaces a game room distinctly
-  /// from a chat named group.
-  Future<bool> isGameChat({required PlatformInt64 chatId});
 
   /// Whether this user is an admin of the lobby or named group `chat_id`.
   Future<bool> isGroupAdmin({required PlatformInt64 chatId});
@@ -429,6 +429,10 @@ abstract class Core implements RustOpaqueInterface {
   /// it is recomputed from the unread state each time, so a repeated or
   /// missed wake never changes the count.
   Future<NotificationSummaryView> notificationSummary();
+
+  /// service-accounts: The server offers one referee to its clients. The
+  /// referee the server named, if it is on another server.
+  Future<UserRef?> offeredReferee();
 
   /// Opens the core: the database in `data_dir` (the app's private
   /// storage) and the keys in the OS key store. The decrypted pictures
@@ -789,13 +793,6 @@ abstract class Core implements RustOpaqueInterface {
   Future<void> setGroupAdmins({
     required PlatformInt64 chatId,
     required List<UserRef> admins,
-  });
-
-  /// Admin: names `referee` as the game group's referee (`None` clears it).
-  /// Add the referee to the group first ([`Core::add_to_group`]).
-  Future<void> setGroupReferee({
-    required PlatformInt64 chatId,
-    UserRef? referee,
   });
 
   /// Turns pet nudges on or off.

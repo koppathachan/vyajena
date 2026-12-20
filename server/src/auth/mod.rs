@@ -35,6 +35,8 @@ use crate::store::{Store, StoreError};
 pub const UNAUTHENTICATED_PATHS: &[&str] = &[
     "/vyajena.v1.Devices/GetServerInfo",
     "/vyajena.v1.Devices/Register",
+    // service-accounts: Service device registers without an invite.
+    "/vyajena.v1.Devices/RegisterService",
     "/vyajena.v1.Devices/GetChallenge",
     "/vyajena.v1.Devices/Authenticate",
     // server-federation: Admin-to-admin federation link. The server-to-server link
@@ -65,6 +67,10 @@ pub struct Caller {
     /// Whether the user is a server-admin: the owner-admin, or a user the
     /// owner promoted (admin-roles: Server-admin status is server state).
     pub is_server_admin: bool,
+    /// Whether the device is the service account's (service-accounts: Server
+    /// refuses service accounts outside game play). A service device is never
+    /// an admin or server-admin.
+    pub is_service: bool,
 }
 
 /// The [`Caller`] that [`AuthLayer`] attached to `request`. Every handler of an
@@ -155,6 +161,10 @@ pub fn revoke_device(
     // holding the ref; a ref shared by another live device stays active (change
     // `roster-of-record`).
     crate::membership::roster::tombstone_device_everywhere(tx, device_id, now)?;
+    // server-federation: A peer's device revocation reaches the groups it homes.
+    if changed > 0 {
+        crate::federation::revocations::enqueue_for_revoked(tx, device_id)?;
+    }
     Ok(changed > 0)
 }
 
@@ -167,23 +177,24 @@ pub async fn lookup(
     now: SystemTime,
 ) -> Result<Option<Caller>, StoreError> {
     let hash = token_hash(token);
-    let found: Option<(Vec<u8>, String, bool)> = store
+    let found: Option<(Vec<u8>, String, bool, bool)> = store
         .call(move |conn| {
             Ok(conn
                 .query_row(
                     "SELECT s.device_id, d.username,
-                            EXISTS (SELECT 1 FROM server_admins a WHERE a.username = d.username)
+                            EXISTS (SELECT 1 FROM server_admins a WHERE a.username = d.username),
+                            EXISTS (SELECT 1 FROM service_accounts sa WHERE sa.username = d.username)
                      FROM sessions s
                      JOIN devices d ON d.device_id = s.device_id
                      WHERE s.token_sha256 = ?1 AND s.expires_at > ?2
                        AND d.revoked_at IS NULL",
                     params![hash.as_slice(), unix_millis(now)],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
                 )
                 .optional()?)
         })
         .await?;
-    let Some((device_id, username, promoted)) = found else {
+    let Some((device_id, username, promoted, is_service)) = found else {
         return Ok(None);
     };
     let device_id: DeviceId = device_id
@@ -193,8 +204,9 @@ pub async fn lookup(
     Ok(Some(Caller {
         device_id,
         user_id: format!("{username}@{}", config.server_id),
-        is_admin: username == config.admin_username,
-        is_server_admin: promoted || username == config.admin_username,
+        is_admin: !is_service && username == config.admin_username,
+        is_server_admin: !is_service && (promoted || username == config.admin_username),
+        is_service,
         username,
     }))
 }

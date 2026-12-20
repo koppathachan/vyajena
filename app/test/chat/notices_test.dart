@@ -20,8 +20,8 @@ const carol = UserRef(username: 'carol', serverId: 'chat');
 MemberDevice dev(UserRef user, String device) =>
     MemberDevice(user: user, device: device);
 
-/// Akhil's phone and Bob's phone are in the group.
-List<MemberDevice> group() => [dev(akhil, 'a1'), dev(bob, 'b1')];
+/// Akira's phone and Bob's phone are in the group.
+List<MemberDevice> group() => [dev(akira, 'a1'), dev(bob, 'b1')];
 
 /// Every notice text in the chat, top to bottom.
 List<String> noticeTexts(WidgetTester tester) => [
@@ -39,12 +39,12 @@ void main() {
       'rejoined notice, then the new messages', (tester) async {
     final core = FakeCoreService(storedUser: bob);
     await openApp(tester, core);
-    core.receive(akhil, 'before');
+    core.receive(akira, 'before');
     await settle(tester);
 
     core.emit(CoreEvent.removedForInactivity(missedSinceMs: missedSince));
     core.emit(const CoreEvent.rejoined());
-    core.receive(akhil, 'welcome back');
+    core.receive(akira, 'welcome back');
     await settle(tester);
 
     final context = tester.element(find.text('before'));
@@ -105,15 +105,15 @@ void main() {
     tester,
   ) async {
     final core = FakeCoreService(storedUser: alice)
-      ..displayNames = {'akhil@chat': 'Akhil'};
+      ..displayNames = {'akira@chat': 'Akira'};
     await openApp(tester, core);
     // The recovered admin re-keyed; the member sees one prompt even if the core
     // meets the key more than once.
-    core.emit(const CoreEvent.identityKeyChanged(user: akhil));
-    core.emit(const CoreEvent.identityKeyChanged(user: akhil));
+    core.emit(const CoreEvent.identityKeyChanged(user: akira));
+    core.emit(const CoreEvent.identityKeyChanged(user: akira));
     await settle(tester);
     expect(
-      find.textContaining("Akhil's safety number changed"),
+      find.textContaining("Akira's safety number changed"),
       findsOneWidget,
     );
     // Trust is withheld until the owner acts: no acknowledge happened on its own.
@@ -121,9 +121,9 @@ void main() {
 
     await tap(tester, find.text('Re-trust'));
     expect(core.calls, contains('acknowledgeIdentityKey'));
-    expect(core.args['acknowledgeIdentityKey'], akhil);
+    expect(core.args['acknowledgeIdentityKey'], akira);
     expect(
-      find.text("You re-trusted Akhil's new safety number."),
+      find.text("You re-trusted Akira's new safety number."),
       findsOneWidget,
     );
     expect(find.text('Re-trust'), findsNothing);
@@ -153,7 +153,7 @@ void main() {
         const ChatMessage(
           id: 1,
           chatId: 0,
-          sender: akhil,
+          sender: akira,
           senderDevice: 'cd34',
           outgoing: false,
           ownUser: false,
@@ -168,7 +168,7 @@ void main() {
     core.onStart = () {
       core.emit(CoreEvent.removedForInactivity(missedSinceMs: missedSince));
       core.emit(const CoreEvent.rejoined());
-      core.receive(akhil, 'welcome back');
+      core.receive(akira, 'welcome back');
     };
     await openApp(tester, core);
 
@@ -210,7 +210,7 @@ void main() {
   ) async {
     final core = FakeCoreService(storedUser: bob);
     await openApp(tester, core);
-    core.receive(akhil, 'first');
+    core.receive(akira, 'first');
     core.emit(CoreEvent.gap(newestExpiredAtMs: missedSince, chatId: 0));
     await settle(tester);
 
@@ -219,7 +219,7 @@ void main() {
     await tester.pageBack();
     await settle(tester);
     core.emit(const CoreEvent.identityKeyChanged(user: alice));
-    core.receive(akhil, 'second');
+    core.receive(akira, 'second');
     await settle(tester);
     await enterGroup(tester);
     await settle(tester);
@@ -238,7 +238,7 @@ void main() {
       'removed, and the composer is disabled', (tester) async {
     final core = FakeCoreService(storedUser: bob);
     await openApp(tester, core);
-    core.receive(akhil, 'bye');
+    core.receive(akira, 'bye');
     core.emit(const CoreEvent.connection(status: ConnectionStatus.connected));
     await settle(tester);
 
@@ -274,19 +274,19 @@ void main() {
 
   // spec: app-ui/notices-in-the-chat
   testWidgets('Membership changes: "carol joined", "bob added a device" and '
-      '"akhil removed carol", in that order', (tester) async {
+      '"akira removed carol", in that order', (tester) async {
     final core = FakeCoreService(storedUser: bob)
-      ..displayNames = {'akhil@chat': 'Akhil (akhil)'}
+      ..displayNames = {'akira@chat': 'Akira (akira)'}
       ..memberDevices = group();
     await openApp(tester, core);
-    core.receive(akhil, 'first');
+    core.receive(akira, 'first');
     await settle(tester);
 
     core.emit(
       CoreEvent.membersChanged(
         added: [dev(carol, 'c1')],
         removed: const [],
-        by: akhil,
+        by: akira,
         automatic: const [],
       ),
     );
@@ -302,7 +302,7 @@ void main() {
       CoreEvent.membersChanged(
         added: const [],
         removed: [dev(carol, 'c1')],
-        by: akhil,
+        by: akira,
         automatic: const [],
       ),
     );
@@ -310,7 +310,7 @@ void main() {
     expect(noticeTexts(tester), [
       'carol joined',
       'bob added a device',
-      'Akhil (akhil) removed carol',
+      'Akira (akira) removed carol',
     ]);
     expect(above(tester, find.text('first'), find.text('carol joined')), true);
   });
@@ -320,7 +320,7 @@ void main() {
       'device"; all of a user\'s devices in one commit: one notice', (
     tester,
   ) async {
-    final core = FakeCoreService(storedUser: akhil)
+    final core = FakeCoreService(storedUser: akira)
       ..admin = true
       ..memberDevices = [...group(), dev(bob, 'b2')];
     await openApp(tester, core);
@@ -337,7 +337,7 @@ void main() {
       CoreEvent.membersChanged(
         added: [dev(carol, 'c1'), dev(carol, 'c2')],
         removed: const [],
-        by: akhil,
+        by: akira,
         automatic: const [],
       ),
     );
@@ -345,7 +345,7 @@ void main() {
       CoreEvent.membersChanged(
         added: const [],
         removed: [dev(carol, 'c1'), dev(carol, 'c2')],
-        by: akhil,
+        by: akira,
         automatic: const [],
       ),
     );
@@ -353,7 +353,7 @@ void main() {
     expect(noticeTexts(tester), [
       'bob removed a device',
       'carol joined',
-      'akhil removed carol',
+      'akira removed carol',
     ]);
   });
 
@@ -368,7 +368,7 @@ void main() {
       CoreEvent.membersChanged(
         added: const [],
         removed: [dev(bob, 'b1')],
-        by: akhil,
+        by: akira,
         automatic: [dev(bob, 'b1')],
       ),
     );
@@ -377,7 +377,7 @@ void main() {
       CoreEvent.membersChanged(
         added: [dev(bob, 'b1')],
         removed: const [],
-        by: akhil,
+        by: akira,
         automatic: [dev(bob, 'b1')],
       ),
     );
@@ -400,7 +400,7 @@ void main() {
   // spec: group-membership/admin-is-told-when-a-member-goes-inactive
   testWidgets('the admin is told when a member goes inactive and when they '
       'return', (tester) async {
-    final core = FakeCoreService(storedUser: akhil)
+    final core = FakeCoreService(storedUser: akira)
       ..admin = true
       ..memberDevices = group();
     await openApp(tester, core);
@@ -409,7 +409,7 @@ void main() {
       CoreEvent.membersChanged(
         added: const [],
         removed: [dev(bob, 'b1')],
-        by: akhil,
+        by: akira,
         automatic: [dev(bob, 'b1')],
       ),
     );
@@ -423,7 +423,7 @@ void main() {
       CoreEvent.membersChanged(
         added: [dev(bob, 'b1')],
         removed: const [],
-        by: akhil,
+        by: akira,
         automatic: [dev(bob, 'b1')],
       ),
     );

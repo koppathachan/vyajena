@@ -25,7 +25,7 @@ void main() {
     tester,
   ) async {
     final core = FakeCoreService(storedUser: bob);
-    core.receive(akhil, 'hello from before', emitEvent: false);
+    core.receive(akira, 'hello from before', emitEvent: false);
     await openApp(tester, core);
 
     expect(find.text('hello from before'), findsOneWidget);
@@ -40,7 +40,7 @@ void main() {
     await openApp(tester, core);
     expect(find.text(historyFloorText), findsOneWidget);
 
-    core.receive(akhil, 'backfilled hello', emitEvent: false);
+    core.receive(akira, 'backfilled hello', emitEvent: false);
     core.lobbyHistoryFloor = false;
     core.emit(const CoreEvent.chatsChanged());
     await settle(tester);
@@ -54,7 +54,7 @@ void main() {
       'placeholder, keeps its caption, and never spins', (tester) async {
     final core = FakeCoreService(storedUser: bob);
     await openAppWithPictures(tester, core, FakePicker());
-    final message = core.receiveImage(akhil, caption: 'old beach');
+    final message = core.receiveImage(akira, caption: 'old beach');
     core.piPictures.remove(message.id);
     await settle(tester);
 

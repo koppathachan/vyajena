@@ -1,6 +1,6 @@
 ## 0. Before starting
 
-- [x] 0.1 Owner asks (Akhil, 2026-12-08): show a contact's about on their profile
+- [x] 0.1 Owner asks (Akira, 2026-12-08): show a contact's about on their profile
       (5a); let the list subtitle show two lines (5b).
 - [x] 0.2 Owner decided 5b's shape: option (ii) — two lines under the name, the
       conventional chat-list layout; supersedes PR #100's inline placement.

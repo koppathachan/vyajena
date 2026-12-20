@@ -53,7 +53,7 @@ async fn carol(w: &World) -> (TestUser, TestDevice, Stream) {
 async fn sender_cannot_be_spoofed_and_the_server_sets_seq_and_time() {
     let mut w = world().await;
     let epoch = w.admin.epoch();
-    let mut forged = envelope(Kind::Application, epoch, w.admin.message(b"from akhil"));
+    let mut forged = envelope(Kind::Application, epoch, w.admin.message(b"from akira"));
     forged.sender = Some(w.phone.device_ref());
     forged.server_seq = 9_999;
     forged.accepted_at = Some(prost_types::Timestamp {
@@ -75,7 +75,7 @@ async fn sender_cannot_be_spoofed_and_the_server_sets_seq_and_time() {
         got.accepted_at,
         Some(prost_types::Timestamp::from(w.server.clock_now()))
     );
-    assert_eq!(w.laptop.read_message(&got.ciphertext), b"from akhil");
+    assert_eq!(w.laptop.read_message(&got.ciphertext), b"from akira");
 }
 
 // spec: message-delivery/framing-matches-the-envelope

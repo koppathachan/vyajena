@@ -72,11 +72,11 @@ async fn the_home_admin_adds_a_peer_user_over_the_link_and_pins_its_identity() {
     assert_eq!(vouched, 1, "the home pinned bob@game's vouched identity");
 }
 
-// spec: server-federation/a-forwarder-relays-its-own-users-traffic-to-the-home
+// spec: server-federation/cross-server-join-without-a-direct-device-connection
 // spec: server-federation/cross-server-identity-vouching-with-tofu
 //
 // The full cross-server JOIN end to end: the symmetric identity relay (A) + its
-// exposure gate let bob@game's server fetch + TOFU-pin akhil@chat over the link,
+// exposure gate let bob@game's server fetch + TOFU-pin akira@chat over the link,
 // the home forwards the Welcome, and bob's client accepts it — the home server
 // (chat) is the group's authenticated external sender, which bob now trusts
 // through the pinned admin instead of requiring its own server (owner decision
@@ -112,7 +112,7 @@ async fn a_peer_user_joins_a_shared_group_over_the_link() {
     .await;
 }
 
-// spec: server-federation/a-forwarder-relays-its-own-users-traffic-to-the-home
+// spec: server-federation/a-user-talks-only-to-their-own-server
 // spec: server-federation/one-home-server-owns-each-shared-group-f1
 //
 // A remote (`@peer`) member's message crosses the link both ways: bob@game sends
@@ -154,16 +154,16 @@ async fn a_peer_members_message_crosses_the_link_both_ways() {
     // the admin replies; the home fans it out across the link back to bob.
     let from_admin = home_admin
         .client
-        .send_message_in(chat, "hi from akhil@chat", &[], None)
+        .send_message_in(chat, "hi from akira@chat", &[], None)
         .check("admin replies in the shared group");
     wait_accepted(&mut home_admin, from_admin).await;
-    wait_text(&mut bob, "hi from akhil@chat").await;
+    wait_text(&mut bob, "hi from akira@chat").await;
 }
 
-// spec: server-federation/a-forwarder-relays-its-own-users-traffic-to-the-home
+// spec: server-federation/a-user-talks-only-to-their-own-server
 // spec: direct-messages/dm-members
 //
-// A cross-server DM both ways: akhil@chat opens a DM with bob@game. The home is
+// A cross-server DM both ways: akira@chat opens a DM with bob@game. The home is
 // the initiator's server (chat, D3); it drives the cross-server JOIN to fetch
 // and vouch bob's key package and forwards the DM Welcome to the peer, which
 // delivers it to bob. His client joins the DM, verifying its leaves against the
@@ -179,7 +179,7 @@ async fn a_peer_members_message_crosses_the_link_both_ways() {
 // forward the DM Welcome and record the federation member — the same JOIN
 // machinery named groups use, applied to the DM-open path. Pending the owner's
 // go-ahead on that server-side scope (D3 homes a DM at its initiator's server).
-#[ignore = "cross-server DM creation gate not yet lifted on the server (see doc)"]
+#[ignore = "cross-server DMs are parked (server-federation design, Parked); the server gates them off"]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cross_server_dm_carries_messages_both_ways() {
     let (home, peer) = TestServer::start_federated_pair().await;
@@ -187,8 +187,8 @@ async fn a_cross_server_dm_carries_messages_both_ways() {
     let mut bob = device::member_of_group_on(&peer_admin, "bob", "game").await;
     let bob_user = UserId::new("bob", "game");
 
-    let mut akhil = device::admin_with_group(&home).await;
-    let dm = akhil
+    let mut akira = device::admin_with_group(&home).await;
+    let dm = akira
         .client
         .open_dm(&bob_user)
         .await
@@ -197,20 +197,20 @@ async fn a_cross_server_dm_carries_messages_both_ways() {
     let bob_dm = wait_dm(&bob).await;
 
     // bob@game (the remote side) sends first; the home orders the forwarded send
-    // and akhil@chat receives it.
+    // and akira@chat receives it.
     let from_bob = bob
         .client
-        .send_message_in(bob_dm, "hi akhil", &[], None)
+        .send_message_in(bob_dm, "hi akira", &[], None)
         .check("bob sends in the DM");
     wait_accepted(&mut bob, from_bob).await;
-    wait_text(&mut akhil, "hi akhil").await;
+    wait_text(&mut akira, "hi akira").await;
 
-    // akhil replies; the home fans it back across the link to bob.
-    let from_akhil = akhil
+    // akira replies; the home fans it back across the link to bob.
+    let from_akira = akira
         .client
         .send_message_in(dm, "hi bob", &[], None)
-        .check("akhil replies in the DM");
-    wait_accepted(&mut akhil, from_akhil).await;
+        .check("akira replies in the DM");
+    wait_accepted(&mut akira, from_akira).await;
     wait_text(&mut bob, "hi bob").await;
 }
 

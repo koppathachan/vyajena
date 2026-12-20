@@ -9,19 +9,20 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use client::net::NetError;
 use client::{
-    ClientError, ConnectionState, DeviceId, Event, Member, Mention, Message, MessageBody, Presence,
-    ReaddOutcome, Report, ReportKind, SendStatus, UserId,
+    AccountClass, ClientError, ConnectionState, DeviceId, Event, Member, Mention, Message,
+    MessageBody, Presence, ReaddOutcome, Report, ReportKind, SendStatus, UserId,
 };
 
 use crate::api::error::{CoreError, CoreErrorKind};
 use crate::api::types::{
-    AdminEventNotification, AdminEventType, AudioView, ChallengeResult, ChannelInfo, ChatBody,
-    ChatKindInfo, ChatMessage, ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent,
-    GameBoxView, GameEdgeView, GameLastMoveView, GameNotification, GameOrientation,
-    GameOutcomeView, GameOverOutcomeView, GameScoreView, GameView, ImageView, InviteInfo,
-    MediaStatus, MemberDevice, MentionSpan, MentionTarget, NotificationConversationKind,
-    NotificationSummaryView, PaperInvite, PresenceStatus, ReaddAnswer, ReplyKind, ReplyQuote,
-    ReportKindInfo, ReportView, SendState, UserRef, VerifiedStatus, VideoView,
+    AccountClassView, AdminEventNotification, AdminEventType, AudioView, ChallengeResult,
+    ChannelInfo, ChatBody, ChatKindInfo, ChatMessage, ChatSummary, ConnectionStatus,
+    ConversationNotification, CoreEvent, GameBoxView, GameEdgeView, GameLastMoveView,
+    GameNotification, GameOrientation, GameOutcomeView, GameOverOutcomeView, GameScoreView,
+    GameView, ImageView, InviteInfo, MediaStatus, MemberDevice, MentionSpan, MentionTarget,
+    NotificationConversationKind, NotificationSummaryView, PaperInvite, PresenceStatus,
+    ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo, ReportView, SendState, UserRef,
+    VerifiedStatus, VideoView,
 };
 
 /// A core user id as the app's user reference.
@@ -35,6 +36,15 @@ pub fn user(user: &UserId) -> UserRef {
 /// The app's user reference as a core user id.
 pub fn user_id(user: &UserRef) -> UserId {
     UserId::new(user.username.clone(), user.server_id.clone())
+}
+
+/// service-accounts: a pinned account class as the app's.
+pub fn account_class(class: AccountClass) -> AccountClassView {
+    match class {
+        AccountClass::User => AccountClassView::User,
+        AccountClass::Referee => AccountClassView::Referee,
+        AccountClass::Unknown(_) => AccountClassView::Unknown,
+    }
 }
 
 /// la-pipopipette: the core game view to the bridge view (change
@@ -107,7 +117,9 @@ fn game_outcome(outcome: client::games::GameOutcome) -> GameOutcomeView {
         client::games::GameOutcome::Tie(users) => GameOutcomeView::Tie {
             users: users.iter().map(user).collect(),
         },
-        client::games::GameOutcome::NoContest => GameOutcomeView::NoContest,
+        client::games::GameOutcome::NoContest | client::games::GameOutcome::Void => {
+            GameOutcomeView::NoContest
+        }
     }
 }
 
@@ -656,6 +668,7 @@ pub fn error(error: ClientError) -> CoreError {
         ClientError::GamesOff => K::GamesOff,
         ClientError::UserGamesOff(_) => K::UserGamesOff,
         ClientError::GameGroupAdmin(_) => K::GameGroupAdmin,
+        ClientError::ServiceAccount(_) => K::ServiceAccount,
         _ => K::Internal,
     };
     CoreError::new(kind, error.to_string())

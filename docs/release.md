@@ -237,3 +237,23 @@ on a personal account, a closed test with 12+ testers for 14 days.
   belongs to this one.
 - Testers uninstall the old app. The old app's upload key
   retires with it.
+
+## Moving the referee to a service account (change `service-class-referee`)
+
+Server operators, once, in this order. Deploy only after the owner's demo
+sign-off. Placeholders only; the deploy tooling is the owner's.
+
+1. Release the server build with this change on both the chat server and the game
+   server. Nothing changes until a config gains `[referee_account]` or
+   `[game] referee`.
+2. Stop `refereed` and move its old data directory and key file aside.
+3. Run `refereed identity --config <path>` with a fresh key file. Put the printed
+   public key into the **game server's** `[referee_account]`, the federation link
+   into both servers' configs, and `[game] referee = "<username>@<game server id>"`
+   into the chat server's config. Remove `invite` from the `refereed` config. Restart
+   both servers, then start `refereed`; it registers with `RegisterService`. Keep
+   `referee.sqlite` (results, stats and push registrations).
+4. The admin removes the old referee user with `RemoveUser`.
+5. Raise the minimum app version and release the app. Games move into hidden game
+   groups; players re-register for game push when they see the new referee.
+6. Close the old visible game groups.

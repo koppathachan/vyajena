@@ -16,6 +16,7 @@ use protocol::group_membership::{
     named_extension_data, parse_admin_set, parse_dm_extension,
 };
 
+use protocol::hidden_game_groups::HIDDEN_GAME_GROUP_CAPABILITY;
 use protocol::message_padding::PADDING_EXTENSION_TYPE;
 
 use super::MlsProvider;
@@ -52,7 +53,9 @@ impl MlsError {
 /// `0xF0A6` (admin-roles: Admin sets reach only version 6 apps), the padding
 /// marker `0xF0A7` (message-padding: Blob padding waits for every member's app),
 /// the game push marker `0xF0A8` (game-push: Game push needs every member's
-/// capability) and `LastResort` (which the last-resort KeyPackage carries).
+/// capability), the hidden game group marker `0xF0A9` (hidden-game-groups:
+/// Hidden game groups need every member's app) and `LastResort` (which the
+/// last-resort KeyPackage carries).
 pub fn capabilities() -> Capabilities {
     Capabilities::new(
         None,
@@ -66,6 +69,7 @@ pub fn capabilities() -> Capabilities {
             ExtensionType::Unknown(ADMIN_SET_EXTENSION_TYPE),
             ExtensionType::Unknown(PADDING_EXTENSION_TYPE),
             ExtensionType::Unknown(protocol::game_push::GAME_PUSH_CAPABILITY),
+            ExtensionType::Unknown(HIDDEN_GAME_GROUP_CAPABILITY),
             ExtensionType::LastResort,
         ]),
         None,
@@ -103,19 +107,49 @@ pub fn own_leaf_pads(group: &MlsGroup) -> bool {
 }
 
 /// Whether this device's own leaf in `group` lists the core's current markers,
-/// padding and game push; one that does not is due for rotation
-/// (message-padding: The own leaf lists the core's current capabilities;
-/// game-push: Game push needs every member's capability).
+/// padding, game push and hidden game groups; one that does not is due for
+/// rotation (message-padding: The own leaf lists the core's current
+/// capabilities; game-push: Game push needs every member's capability;
+/// hidden-game-groups: Hidden game groups need every member's app).
 pub fn own_leaf_is_current(group: &MlsGroup) -> bool {
     group.own_leaf_node().is_some_and(|leaf| {
         leaf_pads(leaf)
-            && leaf
-                .capabilities()
-                .extensions()
-                .contains(&ExtensionType::Unknown(
-                    protocol::game_push::GAME_PUSH_CAPABILITY,
-                ))
+            && leaf_lists(leaf, protocol::game_push::GAME_PUSH_CAPABILITY)
+            && leaf_lists(leaf, HIDDEN_GAME_GROUP_CAPABILITY)
     })
+}
+
+/// Whether `leaf` lists the private capability `code`.
+pub fn leaf_lists(leaf: &openmls::prelude::LeafNode, code: u16) -> bool {
+    leaf.capabilities()
+        .extensions()
+        .contains(&ExtensionType::Unknown(code))
+}
+
+/// The private capability codes each leaf of `group` lists, one list per
+/// member.
+pub fn leaf_capabilities(group: &MlsGroup) -> Vec<Vec<u16>> {
+    group
+        .members()
+        .filter_map(|member| group.public_group().leaf(member.index))
+        .map(|leaf| {
+            leaf.capabilities()
+                .extensions()
+                .iter()
+                .filter_map(|ext| match ext {
+                    ExtensionType::Unknown(code) => Some(*code),
+                    _ => None,
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// hidden-game-groups: Hidden game groups need every member's app. Whether
+/// every leaf of `group` (a chat) lists `0xF0A9`.
+pub fn hidden_game_gate_open(group: &MlsGroup) -> bool {
+    let leaves = leaf_capabilities(group);
+    crate::engine::step::hidden::gate_open(leaves.iter().map(Vec::as_slice))
 }
 
 /// How this device joins the group from a Welcome: handshakes as
@@ -141,20 +175,7 @@ pub fn join_config_padded(bucket: usize) -> MlsGroupJoinConfig {
 /// game-push: Game push needs every member's capability. Whether every leaf of
 /// `group`'s current epoch lists `0xF0A8`.
 pub fn game_push_gate_open(group: &MlsGroup) -> bool {
-    let leaves: Vec<Vec<u16>> = group
-        .members()
-        .filter_map(|member| group.public_group().leaf(member.index))
-        .map(|leaf| {
-            leaf.capabilities()
-                .extensions()
-                .iter()
-                .filter_map(|ext| match ext {
-                    ExtensionType::Unknown(code) => Some(*code),
-                    _ => None,
-                })
-                .collect()
-        })
-        .collect();
+    let leaves = leaf_capabilities(group);
     protocol::game_push::gate_open(leaves.iter().map(Vec::as_slice))
 }
 
@@ -317,6 +338,44 @@ pub fn create_game(
         .with_group_context_extensions(extensions)
         .build(provider, signer, credential)
         .map_err(|e| MlsError::new("creating a game group", e))
+}
+
+/// Creates a chat's hidden game group at epoch 0 with this device as its only
+/// member (hidden-game-groups: Each chat has at most one hidden game group):
+/// like [`create_game`], with `0xF0A1` naming `admins` (a named group's or the
+/// lobby's admin set, or a DM's two users).
+pub fn create_hidden_game(
+    provider: &MlsProvider,
+    signer: &impl Signer,
+    credential: CredentialWithKey,
+    group_id: GroupId,
+    server: ExternalSender,
+    admins: &[String],
+) -> Result<MlsGroup, MlsError> {
+    let extensions = Extensions::from_vec(vec![
+        Extension::ExternalSenders(vec![server]),
+        Extension::Unknown(
+            ADMIN_EXTENSION_TYPE,
+            UnknownExtension(admin_extension_data(admins)),
+        ),
+        Extension::Unknown(
+            NAMED_EXTENSION_TYPE,
+            UnknownExtension(named_extension_data()),
+        ),
+        Extension::Unknown(GAME_EXTENSION_TYPE, UnknownExtension(game_extension_data())),
+    ])
+    .map_err(|e| MlsError::new("hidden game group context extensions", e))?;
+    MlsGroup::builder()
+        .with_group_id(group_id)
+        .ciphersuite(CIPHERSUITE)
+        .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
+        .use_ratchet_tree_extension(true)
+        .max_past_epochs(MAX_PAST_EPOCHS)
+        .padding_size(DEFAULT_PADDING)
+        .with_capabilities(capabilities())
+        .with_group_context_extensions(extensions)
+        .build(provider, signer, credential)
+        .map_err(|e| MlsError::new("creating a hidden game group", e))
 }
 
 /// Creates the channels group at epoch 0 with this device (the admin's) as its

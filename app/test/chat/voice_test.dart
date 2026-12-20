@@ -15,7 +15,7 @@ import '../support/fake_voice.dart';
 FakeCoreService groupAsBob() =>
     FakeCoreService(storedUser: bob)
       ..memberDevices = const [
-        MemberDevice(user: akhil, device: '01'),
+        MemberDevice(user: akira, device: '01'),
         MemberDevice(user: alice, device: '02'),
         MemberDevice(user: bob, device: '03'),
       ];

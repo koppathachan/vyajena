@@ -28,7 +28,7 @@ Future<void> openNamedGroup(
     ..groupChats = [g.group(100, name)]
     ..groupMemberDevices = {
       100: const [
-        MemberDevice(user: akhil, device: '01'),
+        MemberDevice(user: akira, device: '01'),
         MemberDevice(user: alice, device: '02'),
       ],
     };

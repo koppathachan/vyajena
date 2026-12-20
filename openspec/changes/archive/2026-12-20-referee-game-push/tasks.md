@@ -157,7 +157,8 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
 - [x] 9.6 Widget tests (`app/test/`):
   - `// spec: game-push/a-game-push-opens-its-game-group`;
   - the setting UI on the fake core.
-- [ ] 9.7 Integration (`app/integration_test/`, simulator plus `app_peer.rs`):
+- [x] 9.7 Moved to `service-class-referee` task 9.3 (owner device check, 2026-12-20).
+  Integration (`app/integration_test/`, simulator plus `app_peer.rs`):
   - `// spec: game-push/android-opens-a-game-push-without-catching-up`;
   - `// spec: game-push/a-game-push-never-makes-the-device-fetch` (a delivered
     game push causes no connect).

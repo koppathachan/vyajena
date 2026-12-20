@@ -54,6 +54,8 @@ mod game_push;
 mod group_membership;
 #[path = "client/group_state.rs"]
 mod group_state;
+#[path = "client/hidden_game_groups.rs"]
+mod hidden_game_groups;
 #[path = "client/identity_keys.rs"]
 mod identity_keys;
 #[path = "client/image_content.rs"]
@@ -130,6 +132,8 @@ mod relay;
 mod resume_across_restart;
 #[path = "client/rotation_and_key_packages.rs"]
 mod rotation_and_key_packages;
+#[path = "client/service_accounts.rs"]
+mod service_accounts;
 #[path = "client/size_limits.rs"]
 mod size_limits;
 #[path = "client/step_purity.rs"]

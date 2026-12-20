@@ -11,6 +11,7 @@
 //! never gets a `users` row; its identity lives only here. The in-flight identity
 //! requests reuse the generic [`super::pending`] correlation.
 
+use protocol::service_accounts::{AccountClass, class_conflict};
 use rusqlite::{Connection, OptionalExtension, params};
 use tonic::Status;
 
@@ -40,27 +41,39 @@ pub enum Vouched {
 }
 
 /// server-federation: Cross-server identity vouching with TOFU. Records
-/// `identity_public_key` as `username@server_id`'s identity, pinning it on first
-/// sight. A second, equal vouch is a no-op; a second, different one is refused and
-/// the pinned key kept (D5). The caller must already have checked, with
-/// [`protocol::server_federation::vouch_accepted`], that the asserting peer owns
-/// this user; this function does not re-check that.
+/// `identity_public_key` and its account `class` as `username@server_id`'s
+/// identity, pinning both on first sight. A second, equal vouch is a no-op; a
+/// second one with a different key or class is refused and the pin kept (D5;
+/// service-accounts: Account class travels over federation). The caller must
+/// already have checked, with [`protocol::server_federation::vouch_accepted`],
+/// that the asserting peer owns this user; this function does not re-check that.
 pub fn vouch(
     conn: &Connection,
     username: &str,
     server_id: &str,
     identity_public_key: &[u8],
+    class: AccountClass,
     now: std::time::SystemTime,
 ) -> Result<Vouched, StoreError> {
-    match identity(conn, username, server_id)? {
-        Some(pinned) if pinned == identity_public_key => Ok(Vouched::AlreadyPinned),
+    match identity_with_class(conn, username, server_id)? {
+        Some((pinned, pinned_class))
+            if pinned == identity_public_key && !class_conflict(pinned_class, class) =>
+        {
+            Ok(Vouched::AlreadyPinned)
+        }
         Some(_) => Ok(Vouched::Conflict),
         None => {
             conn.execute(
                 "INSERT INTO federation_identities
-                     (username, server_id, identity_public_key, learned_at)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![username, server_id, identity_public_key, unix_millis(now)],
+                     (username, server_id, identity_public_key, learned_at, account_class)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    username,
+                    server_id,
+                    identity_public_key,
+                    unix_millis(now),
+                    class.as_str()
+                ],
             )?;
             Ok(Vouched::Learned)
         }
@@ -74,14 +87,25 @@ pub fn identity(
     username: &str,
     server_id: &str,
 ) -> Result<Option<Vec<u8>>, StoreError> {
-    conn.query_row(
-        "SELECT identity_public_key FROM federation_identities
-         WHERE username = ?1 AND server_id = ?2",
-        params![username, server_id],
-        |row| row.get(0),
-    )
-    .optional()
-    .map_err(StoreError::from)
+    Ok(identity_with_class(conn, username, server_id)?.map(|(key, _)| key))
+}
+
+/// The pinned identity key of `username@server_id` and the account class pinned
+/// with it (service-accounts: Account class travels over federation).
+pub fn identity_with_class(
+    conn: &Connection,
+    username: &str,
+    server_id: &str,
+) -> Result<Option<(Vec<u8>, AccountClass)>, StoreError> {
+    Ok(conn
+        .query_row(
+            "SELECT identity_public_key, account_class FROM federation_identities
+             WHERE username = ?1 AND server_id = ?2",
+            params![username, server_id],
+            |row| Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, String>(1)?)),
+        )
+        .optional()?
+        .map(|(key, class)| (key, AccountClass::parse(&class))))
 }
 
 /// server-federation: Cross-server identity vouching with TOFU (D5). Pulls
@@ -89,7 +113,10 @@ pub fn identity(
 /// for the reply, mirroring [`super::join::fetch_from_peer`] but identity-only
 /// (consuming no KeyPackage). No link or an unknown user is `NOT_FOUND`; a link
 /// that drops or never answers in time is unavailable/timeout.
-pub async fn fetch_from_peer(state: &State, user_id: pb::UserId) -> Result<Vec<u8>, Status> {
+pub async fn fetch_from_peer(
+    state: &State,
+    user_id: pb::UserId,
+) -> Result<(Vec<u8>, AccountClass), Status> {
     let target = user_id.server_id.clone();
     let response = pending::fetch_from_peer(
         state,
@@ -105,7 +132,10 @@ pub async fn fetch_from_peer(state: &State, user_id: pb::UserId) -> Result<Vec<u
         },
     )
     .await?;
-    Ok(response.identity_public_key)
+    Ok((
+        response.identity_public_key,
+        AccountClass::from_wire(response.account_class),
+    ))
 }
 
 /// Handles an inbound `IdentityRequest` on the owning peer: looks up one of this
@@ -131,6 +161,17 @@ pub async fn on_identity_request(
             let looked_up = state
                 .store
                 .call(move |conn| {
+                    // service-accounts: The referee lives on its own game server.
+                    // Its service account serves game groups on other servers, so
+                    // its identity goes to any linked peer.
+                    if let Some(account) = crate::service_accounts::active(conn)?
+                        && account.username == username
+                    {
+                        return Ok(Some((
+                            account.identity_public_key.to_vec(),
+                            AccountClass::Referee,
+                        )));
+                    }
                     // Minimize cross-server exposure (D5/D9): serve the identity
                     // only when the requester already shares a group this server
                     // hosts with the user, never as a general directory. An
@@ -141,14 +182,16 @@ pub async fn on_identity_request(
                     )? {
                         return Ok(None);
                     }
-                    Ok(records::user(conn, &username)?.map(|u| u.identity_public_key))
+                    Ok(records::user(conn, &username)?
+                        .map(|user| (user.identity_public_key, AccountClass::User)))
                 })
                 .await;
             match looked_up {
-                Ok(Some(identity_public_key)) => pb::IdentityResponse {
+                Ok(Some((identity_public_key, class))) => pb::IdentityResponse {
                     request_id,
                     not_found: false,
                     identity_public_key,
+                    account_class: class.to_wire(),
                 },
                 Ok(None) => not_found,
                 Err(error) => {

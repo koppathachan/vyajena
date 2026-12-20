@@ -1595,32 +1595,6 @@ class FakeCoreService extends CoreService {
     return chatId;
   }
 
-  /// Chat ids that are game groups (game-referee design D5).
-  Set<int> gameChatIds = {};
-
-  @override
-  Future<int> createGameGroup(String? name) async {
-    _call('createGameGroup', [name]);
-    final chatId = 100 + groupChats.length;
-    groupChats.add(
-      ChatSummary(
-        chatId: chatId,
-        kind: ChatKindInfo.group(name: name, closed: false),
-        unread: 0,
-        countsInTotal: true,
-        unseenMentions: 0,
-        muted: false,
-        historyFloor: false,
-      ),
-    );
-    gameChatIds.add(chatId);
-    emit(const CoreEvent.chatsChanged());
-    return chatId;
-  }
-
-  @override
-  Future<bool> isGameChat(int chatId) async => gameChatIds.contains(chatId);
-
   /// What [gamePushSetting] returns; [setGamePushSetting] sets it.
   GamePushSetting gamePushSettingValue = GamePushSetting.myTurn;
 
@@ -1633,29 +1607,6 @@ class FakeCoreService extends CoreService {
     _call('setGamePushSetting', [setting]);
   }
 
-  /// The referee per game group, as [setGroupReferee] left it.
-  final Map<int, UserRef> groupReferees = {};
-
-  @override
-  Future<void> setGroupReferee(int chatId, UserRef? referee) async {
-    if (referee == null) {
-      groupReferees.remove(chatId);
-    } else {
-      groupReferees[chatId] = referee;
-    }
-    _call('setGroupReferee', [chatId, referee]);
-  }
-
-  @override
-  Future<UserRef?> groupReferee(int chatId) async => groupReferees[chatId];
-
-  /// Game groups whose gate is closed (an old app among the members).
-  final Set<int> gamePushGateClosed = {};
-
-  @override
-  Future<bool> gamePushGateOpen(int chatId) async =>
-      !gamePushGateClosed.contains(chatId);
-
   /// Chat ids per wire group id (hex), for [chatForGroupId].
   final Map<String, int> chatsByGroupId = {};
 
@@ -1664,6 +1615,25 @@ class FakeCoreService extends CoreService {
       chatsByGroupId[groupId
           .map((b) => b.toRadixString(16).padLeft(2, '0'))
           .join()];
+
+  /// The parent chat per hidden game group chat id, for [gameGroupParent].
+  final Map<int, int> gameGroupParents = {};
+
+  @override
+  Future<int?> gameGroupParent(int chatId) async => gameGroupParents[chatId];
+
+  /// The referee per chat, for [gameReferee].
+  final Map<int, UserRef> gameReferees = {};
+
+  @override
+  Future<UserRef?> gameReferee(int chatId) async => gameReferees[chatId];
+
+  /// Chats whose own games wait for their hidden game group.
+  final Set<int> gamesSettingUp = {};
+
+  @override
+  Future<bool> gameSettingUp(int chatId) async =>
+      gamesSettingUp.contains(chatId);
 
   /// Every (chatId, user) passed to [addToGroup], in order.
   final List<(int, UserRef)> addedToGroup = [];

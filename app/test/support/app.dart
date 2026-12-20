@@ -16,7 +16,7 @@ import 'fake_core_service.dart';
 
 const alice = UserRef(username: 'alice', serverId: 'chat');
 const bob = UserRef(username: 'bob', serverId: 'chat');
-const akhil = UserRef(username: 'akhil', serverId: 'chat');
+const akira = UserRef(username: 'akira', serverId: 'chat');
 
 /// Turns the phone's reduce-motion setting on for this test.
 void reduceMotion(WidgetTester tester) {

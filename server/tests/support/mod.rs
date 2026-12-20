@@ -32,7 +32,7 @@ pub fn manual_clock() -> ManualClock {
 pub fn config_text() -> String {
     r#"
 server_id = "chat"
-admin_username = "akhil"
+admin_username = "akira"
 listen_address = "127.0.0.1:0"
 public_address = "relay.example:443"
 database_path = "server.sqlite"
@@ -78,13 +78,13 @@ impl<T> Check<T> for Option<T> {
     }
 }
 
-/// The admin (`akhil@chat`) registered from the bootstrap invite, with one
+/// The admin (`akira@chat`) registered from the bootstrap invite, with one
 /// authenticated device.
 pub async fn bootstrap_admin(
     server: &harness::TestServer,
     conn: &harness::Conn,
 ) -> (clients::TestUser, clients::TestDevice) {
-    let admin = clients::TestUser::new("akhil");
+    let admin = clients::TestUser::new("akira");
     let mut device = admin.new_device();
     register(conn, &server.bootstrap_code, &admin, &device)
         .await
@@ -109,6 +109,36 @@ pub async fn register(
         })
         .await?
         .into_inner())
+}
+
+/// `Devices.RegisterService` for the service account's `device`, its
+/// certificate signed by `identity` (service-accounts: Service device registers
+/// without an invite).
+pub async fn register_service(
+    conn: &harness::Conn,
+    identity: &ed25519_dalek::SigningKey,
+    device: &clients::TestDevice,
+) -> Result<pb::RegisterServiceResponse, tonic::Status> {
+    Ok(conn
+        .devices()
+        .register_service(pb::RegisterServiceRequest {
+            identity_public_key: identity.verifying_key().to_bytes().to_vec(),
+            certificate: Some(device.certificate.clone()),
+        })
+        .await?
+        .into_inner())
+}
+
+/// The `[referee_account]` config section for `username` with `identity`'s
+/// public key.
+pub fn referee_account_config(username: &str, identity: &ed25519_dalek::SigningKey) -> String {
+    let key: String = identity
+        .verifying_key()
+        .to_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("[referee_account]\nusername = \"{username}\"\nidentity_public_key = \"{key}\"\n")
 }
 
 /// A new invite for `username`, created by the admin's `device`.

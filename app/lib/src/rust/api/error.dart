@@ -124,7 +124,8 @@ enum CoreErrorKind {
   rejected,
 
   /// admin-roles: a member's app must update before the group can have
-  /// another admin.
+  /// another admin; hidden-game-groups: every member's app must update before
+  /// a game can start in the chat.
   memberAppTooOld,
 
   /// admin-roles: a group keeps at least one admin.
@@ -211,6 +212,10 @@ enum CoreErrorKind {
   /// no-games: the user administers game groups
   /// (`Core::game_groups_administered`), so games cannot be turned off yet.
   gameGroupAdmin,
+
+  /// service-accounts: the user is a service account (the referee), which
+  /// is never a DM peer or a group member outside game play.
+  serviceAccount,
 
   /// Anything else (an internal failure of the core).
   internal,

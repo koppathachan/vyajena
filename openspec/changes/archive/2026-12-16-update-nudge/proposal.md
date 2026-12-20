@@ -50,7 +50,7 @@ when absent).
 
 ## Open decisions resolved
 
-- Owner (Akhil, 2026-11-26): the server advertises the latest and minimum app
+- Owner (Akira, 2026-11-26): the server advertises the latest and minimum app
   versions on `ServerInfo`, operator-configurable (defaults = unset = no
   advisory); the app shows a dismissible banner below latest and a blocking
   screen below min. This is the agreed remedy for protocol bumps (v4) breaking

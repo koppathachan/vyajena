@@ -13,8 +13,8 @@ use client::games::{
     DecodedGameEvent, Event as GameEvent, EventKind, Game, GameAction, GameOutcome,
 };
 use client::keystore::MemoryKeyStore;
-use client::store::ProfileRow;
-use client::{ChatId, ChatKind, ClientError, Event, UserId};
+use client::store::{OutgoingMessage, ProfileRow, Store};
+use client::{ChatId, ChatKind, ClientError, Clock as _, Event, UserId};
 
 fn u(name: &str) -> UserId {
     UserId::new(name, "s")
@@ -222,12 +222,44 @@ async fn an_opted_out_user_declines_a_dm_invite_from_an_older_app() {
     assert!(bob.client.games_off().check("off"));
     wait_games_off(&alice, &bob.user()).await;
 
-    // An older app ignores the setting and invites Bob anyway.
+    // An older app ignores the setting and invites Bob anyway, in the DM
+    // itself: it knows no hidden game groups.
     let chat = alice.client.open_dm(&bob.user()).await.check("open dm");
-    let game_id = alice
+    let game_id = [7; 16];
+    let start = client::messaging::encode_game(
+        &DecodedGameEvent {
+            game_id,
+            action: GameAction::Start {
+                box_rows: 2,
+                box_cols: 2,
+                players: vec![alice.user(), bob.user()],
+                open_seats: 0,
+                move_timeout_ms: 0,
+            },
+        },
+        alice.clock.now(),
+    )
+    .check("encode the start");
+    let mut msg_id = [0u8; 16];
+    getrandom::fill(&mut msg_id).check("randomness");
+    let sender = alice.user().to_string();
+    Store::open(&alice.data_dir().join(client::DATABASE_FILE), &alice.keys)
+        .check("open alice's store")
+        .insert_outgoing_in(
+            chat.0,
+            &OutgoingMessage {
+                msg_id,
+                sender_user: &sender,
+                sender_device: alice.device_id(),
+                content: &start,
+                created_at: alice.clock.now(),
+            },
+        )
+        .check("queue the older app's start");
+    alice
         .client
-        .start_game(chat, 2, 2, &[bob.user()], 0, 0)
-        .check("start");
+        .send_message_in(chat, "a game?", &[], None)
+        .check("send");
     alice
         .wait_until("bob's device declines", |c| {
             c.game_state(chat, game_id)
@@ -330,49 +362,84 @@ async fn linked(identity: &Device) -> Device {
     second
 }
 
+/// The hidden game group of `parent` on `device`, once it holds `users`.
+async fn game_group_holding(device: &Device, parent: ChatId, users: &[UserId]) -> ChatId {
+    let find = |c: &client::Client| {
+        c.game_group_chats().ok().and_then(|chats| {
+            chats
+                .into_iter()
+                .find(|chat| c.game_group_parent(*chat).ok().flatten() == Some(parent))
+        })
+    };
+    device
+        .wait_until("the chat's hidden game group holds everyone", |c| {
+            find(c).is_some_and(|chat| {
+                c.group_members(chat)
+                    .is_ok_and(|members| users.iter().all(|u| members.iter().any(|m| m.user == *u)))
+            })
+        })
+        .await;
+    find(&device.client).expect("the hidden game group")
+}
+
+/// The named group `name` on `device`, once it joined it.
+async fn named_chat(device: &Device, name: &str) -> ChatId {
+    let find = |c: &client::Client| {
+        c.chats().ok().and_then(|chats| {
+            chats
+                .into_iter()
+                .find(
+                    |chat| matches!(&chat.kind, ChatKind::Group { name: Some(n), .. } if n == name),
+                )
+                .map(|chat| chat.id)
+        })
+    };
+    device
+        .wait_until("the named group arrives", |c| find(c).is_some())
+        .await;
+    find(&device.client).expect("the named group")
+}
+
 // spec: no-games/the-chat-server-learns-nothing-new-from-the-switch
 // spec: no-games/admin-devices-remove-opted-out-members-from-game-groups
 // spec: no-games/admin-devices-do-not-add-opted-out-members-to-game-groups
 // spec: no-games/an-opted-out-device-stays-silent-in-a-game-group
-// spec: no-games/games-are-hidden-from-an-opted-out-user
-// spec: no-games/the-referee-never-receives-the-no-games-setting
 // spec: no-games/a-game-group-admin-cannot-turn-games-off
 #[tokio::test(flavor = "multi_thread")]
 async fn the_host_removes_an_opted_out_member_from_a_game_group() {
     let server = TestServer::start().await;
-    let (mut admin, _alice, bob) = lobby(&server).await;
+    let (mut admin, alice, bob) = lobby(&server).await;
     let tablet = linked(&bob).await;
+
+    // An old visible game group keeps its admin from turning games off.
     let room = admin
         .client
         .create_game_group(Some("Room"))
         .await
-        .check("create a game group");
+        .check("create an old game group");
+    admin
+        .client
+        .add_to_group(room, &alice.user())
+        .await
+        .check("add alice to Room");
     match admin.client.set_games_off(true) {
         Err(ClientError::GameGroupAdmin(groups)) => assert_eq!(groups, vec!["Room".to_owned()]),
         other => panic!("expected the admin refusal, got {other:?}"),
     }
     assert!(!admin.client.games_off().check("still on"));
+
+    let weekend = admin
+        .client
+        .create_named_group(Some("Weekend"), &[bob.user()])
+        .await
+        .check("create Weekend");
+    named_chat(&bob, "Weekend").await;
     admin
         .client
-        .add_to_group(room, &bob.user())
-        .await
-        .check("add bob");
-    bob.wait_until("bob is in Room", |c| {
-        c.chats().is_ok_and(|chats| {
-            chats
-                .iter()
-                .any(|chat| matches!(chat.kind, ChatKind::Group { .. }))
-        })
-    })
-    .await;
-    let b_room = bob
-        .client
-        .chats()
-        .check("chats")
-        .into_iter()
-        .find(|chat| matches!(chat.kind, ChatKind::Group { .. }))
-        .map(|chat| chat.id)
-        .expect("Room");
+        .start_game(weekend, 2, 2, &[], 1, 0)
+        .check("start a game in Weekend");
+    let game_group = game_group_holding(&admin, weekend, &[bob.user()]).await;
+    let bob_game_group = game_group_holding(&bob, named_chat(&bob, "Weekend").await, &[]).await;
 
     // The host is away while Bob turns games off.
     admin.client.stop();
@@ -384,36 +451,41 @@ async fn the_host_removes_an_opted_out_member_from_a_game_group() {
         .await;
     assert!(
         matches!(
-            bob.client.send_message_in(b_room, "hi", &[], None),
+            bob.client.send_message_in(bob_game_group, "hi", &[], None),
             Err(ClientError::GamesOff)
         ),
         "nothing goes into a game group",
     );
-    assert!(
-        bob.client
-            .chats()
-            .check("chats")
-            .iter()
-            .all(|chat| chat.id != b_room),
-        "the game group is hidden",
-    );
 
     // The host comes back, sees the setting and removes Bob.
-    let before = admin.client.history_in(room, 100).check("history").len();
+    let before = admin
+        .client
+        .history_in(game_group, 100)
+        .check("history")
+        .len();
     admin.restart().await;
     admin
         .wait_event("the local removal notice", |e| {
-            matches!(e, Event::GamesOffRemoved { chat, user } if *chat == room && *user == bob.user())
+            matches!(e, Event::GamesOffRemoved { chat, user } if *chat == weekend && *user == bob.user())
         })
         .await;
     assert!(
         admin
             .client
-            .group_members(room)
+            .group_members(game_group)
             .check("members")
             .iter()
             .all(|m| m.user != bob.user()),
         "the notice shows once the Remove has landed",
+    );
+    assert!(
+        admin
+            .client
+            .group_members(weekend)
+            .check("members")
+            .iter()
+            .any(|m| m.user == bob.user()),
+        "Bob stays in Weekend",
     );
     admin
         .wait_until("the host's outbox is empty", |c| {
@@ -421,13 +493,17 @@ async fn the_host_removes_an_opted_out_member_from_a_game_group() {
         })
         .await;
     assert_eq!(
-        admin.client.history_in(room, 100).check("history").len(),
+        admin
+            .client
+            .history_in(game_group, 100)
+            .check("history")
+            .len(),
         before,
         "the host sends no content about it",
     );
     assert!(
         matches!(
-            admin.client.add_to_group(room, &bob.user()).await,
+            admin.client.add_to_group(game_group, &bob.user()).await,
             Err(ClientError::UserGamesOff(_))
         ),
         "the host does not add Bob back",
@@ -458,42 +534,35 @@ fn a_remove_that_did_not_land_is_due_again_after_the_retry_delay() {
 async fn two_co_admins_remove_an_opted_out_member_once() {
     let server = TestServer::start().await;
     let (admin, alice, bob) = lobby(&server).await;
-    let room = admin
+    let weekend = admin
         .client
-        .create_game_group(Some("Room"))
+        .create_named_group(Some("Weekend"), &[alice.user(), bob.user()])
         .await
-        .check("create a game group");
-    for user in [alice.user(), bob.user()] {
-        admin
-            .client
-            .add_to_group(room, &user)
-            .await
-            .check("add a member");
-    }
+        .check("create Weekend");
     admin
         .client
-        .set_group_admins(room, &[admin.user(), alice.user()])
+        .set_group_admins(weekend, &[admin.user(), alice.user()])
         .await
         .check("alice is a co-admin");
-    let a_room = |c: &client::Client| {
-        c.chats().ok().and_then(|chats| {
-            chats
-                .into_iter()
-                .find(|chat| matches!(chat.kind, ChatKind::Group { .. }))
-                .map(|chat| chat.id)
-        })
-    };
+    let alice_weekend = named_chat(&alice, "Weekend").await;
     alice
-        .wait_until("alice administers Room", |c| {
-            a_room(c).is_some_and(|room| c.group_admins(room).is_ok_and(|admins| admins.len() == 2))
+        .wait_until("alice administers Weekend", |c| {
+            c.group_admins(alice_weekend)
+                .is_ok_and(|admins| admins.len() == 2)
         })
         .await;
-    let alice_room = a_room(&alice.client).expect("alice's Room");
+    admin
+        .client
+        .start_game(weekend, 2, 2, &[], 1, 0)
+        .check("start a game in Weekend");
+    let everyone = [admin.user(), alice.user(), bob.user()];
+    let room = game_group_holding(&admin, weekend, &everyone).await;
+    let alice_room = game_group_holding(&alice, alice_weekend, &everyone).await;
 
     bob.client.set_games_off(true).check("turn games off");
     for (device, chat) in [(&admin, room), (&alice, alice_room)] {
         device
-            .wait_until("bob is gone from Room", |c| {
+            .wait_until("bob is gone from the game group", |c| {
                 c.group_members(chat)
                     .is_ok_and(|members| members.iter().all(|m| m.user != bob.user()))
             })
@@ -517,5 +586,38 @@ async fn two_co_admins_remove_an_opted_out_member_once() {
         notices(&admin) + notices(&alice),
         1,
         "only the admin device whose Remove landed shows the notice",
+    );
+}
+
+// spec: no-games/admin-devices-remove-opted-out-members-from-game-groups
+// spec: hidden-game-groups/hidden-game-group-commit-authority-follows-its-parent
+#[tokio::test(flavor = "multi_thread")]
+async fn alice_removes_bob_from_their_dms_game_group() {
+    let server = TestServer::start().await;
+    let (_admin, alice, bob) = lobby(&server).await;
+    let a_dm = alice.client.open_dm(&bob.user()).await.check("open dm");
+    let b_dm = bob.client.open_dm(&alice.user()).await.check("bob's dm");
+    alice
+        .client
+        .start_game(a_dm, 2, 2, &[bob.user()], 0, 0)
+        .check("start");
+    let game_group = game_group_holding(&alice, a_dm, &[bob.user()]).await;
+    game_group_holding(&bob, b_dm, &[alice.user()]).await;
+
+    bob.client.set_games_off(true).check("turn games off");
+    alice
+        .wait_until("bob is gone from the DM's game group", |c| {
+            c.group_members(game_group)
+                .is_ok_and(|members| members.iter().all(|m| m.user != bob.user()))
+        })
+        .await;
+    assert!(
+        alice
+            .client
+            .chats()
+            .check("chats")
+            .iter()
+            .any(|chat| chat.id == a_dm && matches!(chat.kind, ChatKind::Dm { closed: false, .. })),
+        "the DM stays open",
     );
 }

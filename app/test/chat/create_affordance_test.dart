@@ -6,17 +6,17 @@ import 'package:vyajena/core/core_service.dart';
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
 
-/// Alice's device in a group of akhil, alice and bob (bob is "Bobby").
+/// Alice's device in a group of akira, alice and bob (bob is "Bobby").
 FakeCoreService aliceInGroup() => FakeCoreService(storedUser: alice)
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: alice, device: '02'),
     MemberDevice(user: bob, device: '03'),
   ]
   ..displayNames = {
     'alice@chat': 'Ali (alice)',
     'bob@chat': 'Bobby (bob)',
-    'akhil@chat': 'akhil',
+    'akira@chat': 'akira',
   };
 
 final composer = find.byKey(const Key('composer'));
@@ -55,7 +55,7 @@ void main() {
 
     // The picker offers the other members, not Alice herself.
     expect(find.byKey(const ValueKey('pick-alice')), findsNothing);
-    expect(find.byKey(const ValueKey('pick-akhil')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pick-akira')), findsOneWidget);
     await tap(tester, find.byKey(const ValueKey('pick-bob')));
 
     expect(core.calls, contains('openDm'));

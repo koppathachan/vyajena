@@ -1,5 +1,5 @@
-//! Game pushes through the bridge (change `referee-game-push`): opening a push
-//! with no core open, the setting, and naming a referee.
+//! Game pushes and hidden game groups through the bridge: opening a push with
+//! no core open, the setting, the offered referee and the update gate.
 
 use crate::support::Check;
 use crate::support::device::{self, user};
@@ -7,7 +7,7 @@ use crate::support::server::TestServer;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use bridge::api::core::open_game_push;
-use bridge::api::types::{CoreEvent, GamePushSetting};
+use bridge::api::types::{AccountClassView, GamePushSetting};
 
 // spec: game-push/android-opens-a-game-push-without-catching-up
 //
@@ -38,12 +38,14 @@ fn a_game_push_opens_without_a_core_or_falls_back() {
 }
 
 // spec: game-push/each-user-chooses-every-move-or-my-turn
-// spec: game-push/a-group-admin-names-the-referee
+// spec: service-accounts/the-server-offers-one-referee-to-its-clients
+// spec: hidden-game-groups/hidden-game-groups-need-every-members-app
 #[tokio::test(flavor = "multi_thread")]
-async fn the_setting_and_the_referee_through_the_bridge() {
+async fn the_setting_the_referee_and_the_gate_through_the_bridge() {
     let server = TestServer::start().await;
-    let mut alice = device::admin_with_group(&server).await;
-    let bob = device::member_of_group(&alice, "bob").await;
+    let alice = device::admin_with_group(&server).await;
+    let _bob = device::member_of_group(&alice, "bob").await;
+    let lobby = 0;
 
     assert_eq!(
         alice.core.game_push_setting().check("setting"),
@@ -59,43 +61,28 @@ async fn the_setting_and_the_referee_through_the_bridge() {
         GamePushSetting::EveryMove,
     );
 
-    let group = alice
-        .core
-        .create_game_group(Some("Room".into()))
-        .await
-        .check("game group");
-    alice
-        .wait_event("the game group", |e| matches!(e, CoreEvent::ChatsChanged))
-        .await;
-    alice
-        .core
-        .add_to_group(group, user("bob"))
-        .await
-        .check("add bob");
-    assert_eq!(alice.core.group_referee(group).check("referee"), None);
-    alice
-        .core
-        .set_group_referee(group, Some(user("bob")))
-        .check("name the referee");
     assert_eq!(
-        alice.core.group_referee(group).check("referee"),
-        Some(user("bob")),
+        alice.core.offered_referee().check("offered"),
+        None,
+        "a server with no [game] referee offers none",
     );
-    let group_id = alice
-        .core
-        .chat_for_group_id(vec![0; 16])
-        .check("unknown group");
-    assert_eq!(group_id, None);
-    bob.wait_until("bob sees the referee", |core| {
-        core.chats().is_ok_and(|chats| {
-            chats
-                .iter()
-                .any(|c| core.group_referee(c.chat_id).ok().flatten() == Some(user("bob")))
+    assert_eq!(alice.core.game_referee(lobby).check("referee"), None);
+    assert_eq!(
+        alice.core.account_class(user("bob")).check("class"),
+        AccountClassView::User,
+    );
+    assert_eq!(alice.core.game_group_parent(lobby).check("parent"), None);
+    assert!(!alice.core.game_setting_up(lobby).check("setting up"));
+    assert_eq!(
+        alice
+            .core
+            .chat_for_group_id(vec![0; 16])
+            .check("unknown group"),
+        None,
+    );
+    alice
+        .wait_until("every member's app lists 0xF0A9", |core| {
+            core.hidden_game_gate_open(lobby).unwrap_or(false)
         })
-    })
-    .await;
-    assert!(
-        alice.core.game_push_gate_open(group).check("gate"),
-        "every member runs this build",
-    );
+        .await;
 }

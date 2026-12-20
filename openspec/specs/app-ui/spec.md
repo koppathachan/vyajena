@@ -132,11 +132,11 @@ this device. The admin's device SHALL offer to accept a changed key, which calls
 
 #### Scenario: Group renamed
 - **WHEN** the admin renames the group from "Vyajena" to "Home chat"
-- **THEN** every member sees "akhil renamed the group to “Home chat”" in the chat
+- **THEN** every member sees "akira renamed the group to “Home chat”" in the chat
 
 #### Scenario: Membership changes
 - **WHEN** Carol joins, then Bob links his tablet, then the admin removes Carol
-- **THEN** members see "carol joined", "bob added a device" and "akhil removed
+- **THEN** members see "carol joined", "bob added a device" and "akira removed
   carol", in that order
 
 #### Scenario: Quiet inactivity re-add

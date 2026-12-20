@@ -1,5 +1,6 @@
-//! The referee's game pushes end to end: the real chat server in-process, two
-//! players and a referee device, and the refereed push policy sending through a
+//! The referee's game pushes end to end: the chat server and the game server
+//! in-process and linked, two players in a DM whose hidden game group holds the
+//! game server's referee, and the refereed push policy sending through a
 //! recording notifier in place of `vyajena-notify`.
 
 mod support;
@@ -75,7 +76,7 @@ impl Referee {
     }
 }
 
-const AKHIL_TOKEN: &str = "aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01";
+const AKIRA_TOKEN: &str = "aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01";
 const BOB_TOKEN: &str = "bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02";
 
 fn apns(token: &str) -> PushToken {
@@ -126,52 +127,35 @@ async fn wait_folded(device: &Device, chat: ChatId, game_id: [u8; 16], drawn: us
 // group but its push key announcement.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_move_pushes_the_next_player_through_the_referee() {
-    let server = TestServer::start().await;
-    let akhil = device::admin_with_group(&server).await;
-    let bob = device::member_of_group(&akhil, "bob").await;
-    let referee_device = device::member_of_group(&akhil, "referee").await;
+    let referee_device = Device::new().await;
+    let identity = support::referee::identity_public(&referee_device.keys);
+    let (chat, game) = TestServer::start_game_pair(&identity).await;
+    support::referee::register(
+        &referee_device.client,
+        &game,
+        &support::referee::referee_user(),
+    )
+    .await;
 
-    let group = akhil
-        .client
-        .create_game_group(Some("Room"))
-        .await
-        .check("create the game group");
-    for user in [bob.user(), referee_device.user()] {
-        akhil
-            .client
-            .add_to_group(group, &user)
-            .await
-            .check("add to the game group");
+    let akira = device::admin_with_group(&chat).await;
+    let bob = device::member_of_group(&akira, "bob").await;
+    for d in [&akira, &bob] {
+        d.wait_until("the chat server offers the referee", |c: &Client| {
+            c.offered_referee().ok().flatten() == Some(support::referee::referee_user())
+        })
+        .await;
     }
-    akhil
+    akira
         .client
-        .set_group_referee(group, Some(&referee_device.user()))
-        .check("name the referee");
-    akhil
-        .client
-        .set_push_token(Some(apns(AKHIL_TOKEN)))
+        .set_push_token(Some(apns(AKIRA_TOKEN)))
         .await
-        .check("akhil's token");
+        .check("akira's token");
     bob.client
         .set_push_token(Some(apns(BOB_TOKEN)))
         .await
         .check("bob's token");
-    bob.wait_until("bob sees the referee", |c: &Client| {
-        c.chats().is_ok_and(|chats| {
-            chats
-                .iter()
-                .any(|chat| c.group_referee(chat.id).ok().flatten().is_some())
-        })
-    })
-    .await;
-    let bob_group = bob
-        .client
-        .chats()
-        .check("bob's chats")
-        .into_iter()
-        .find(|chat| bob.client.is_game_chat(chat.id).unwrap_or(false))
-        .check("bob's game group")
-        .id;
+    let group = akira.client.open_dm(&bob.user()).await.check("open dm");
+    let bob_group = bob.client.open_dm(&akira.user()).await.check("bob's dm");
 
     let notifier = Arc::new(Recorder::default());
     let store_dir = support::temp_dir();
@@ -187,16 +171,8 @@ async fn a_move_pushes_the_next_player_through_the_referee() {
         ),
         device: referee_device,
     };
-    let group_id = akhil.client.chat_group_id(group).check("group id");
-    referee
-        .sweep_until("both players register", |store| {
-            store
-                .registrations_in(&group_id)
-                .is_ok_and(|regs| regs.len() == 2)
-        })
-        .await;
 
-    let game_id = akhil
+    let game_id = akira
         .client
         .start_game(group, 2, 2, &[bob.user()], 0, 0)
         .check("start the game");
@@ -205,7 +181,7 @@ async fn a_move_pushes_the_next_player_through_the_referee() {
     })
     .await;
     bob.client.join_game(bob_group, game_id).check("bob joins");
-    akhil
+    akira
         .wait_until("the game is active", |c: &Client| {
             c.game_state(group, game_id)
                 .ok()
@@ -213,15 +189,29 @@ async fn a_move_pushes_the_next_player_through_the_referee() {
                 .is_some_and(|v| v.active)
         })
         .await;
+    referee
+        .device
+        .wait_until("the referee joins the game group", |c: &Client| {
+            c.game_group_chats().is_ok_and(|chats| !chats.is_empty())
+        })
+        .await;
     let referee_chat = referee
         .device
         .client
-        .chats()
-        .check("referee chats")
-        .into_iter()
-        .find(|chat| referee.device.client.is_game_chat(chat.id).unwrap_or(false))
-        .check("referee's game group")
-        .id;
+        .game_group_chats()
+        .check("referee game groups")[0];
+    let group_id = referee
+        .device
+        .client
+        .chat_group_id(referee_chat)
+        .check("group id");
+    referee
+        .sweep_until("both players register", |store| {
+            store
+                .registrations_in(&group_id)
+                .is_ok_and(|regs| regs.len() == 2)
+        })
+        .await;
     referee
         .device
         .wait_until("the referee sees the game active", |c: &Client| {
@@ -234,23 +224,23 @@ async fn a_move_pushes_the_next_player_through_the_referee() {
     referee.sweep().await;
     notifier.take();
 
-    let view = akhil
+    let view = akira
         .client
         .game_state(group, game_id)
         .check("state")
         .check("the game");
-    assert_eq!(view.player_on_turn, Some(akhil.user()), "akhil moves first");
+    assert_eq!(view.player_on_turn, Some(akira.user()), "akira moves first");
     let edge = *view.legal_moves.first().check("a legal move");
-    akhil
+    akira
         .client
         .play_move(group, game_id, edge)
-        .check("akhil moves");
+        .check("akira moves");
     wait_folded(&referee.device, referee_chat, game_id, view.drawn.len() + 1).await;
     referee.sweep().await;
 
     let sent = notifier.take();
     assert!(
-        sealed_to(&sent, AKHIL_TOKEN).is_empty(),
+        sealed_to(&sent, AKIRA_TOKEN).is_empty(),
         "the mover gets no push"
     );
     let to_bob = sealed_to(&sent, BOB_TOKEN);
@@ -258,14 +248,13 @@ async fn a_move_pushes_the_next_player_through_the_referee() {
     let (kid, ciphertext) = &to_bob[0];
     let opened = open_push(&bob, kid, ciphertext);
     assert_eq!(opened.kind, protocol::game_push::GamePushKind::YourTurn);
-    assert_eq!(opened.room_name, "Room");
     assert!(
-        akhil.push_keys.get(kid).check("akhil's keys").is_none(),
+        akira.push_keys.get(kid).check("akira's keys").is_none(),
         "the push is sealed to bob's device key only"
     );
 
     let referee_user = referee.device.user();
-    let written = akhil
+    let written = akira
         .client
         .history_in(group, 500)
         .check("group messages")

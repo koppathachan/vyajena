@@ -25,8 +25,8 @@ void main() {
 
     // A backfill merge inserts earlier messages WITHOUT a Message event, then
     // emits ChatsChanged, exactly as the device-history-sync merge does.
-    core.receive(akhil, 'backfilled hello', emitEvent: false);
-    core.receive(akhil, 'backfilled bye', emitEvent: false);
+    core.receive(akira, 'backfilled hello', emitEvent: false);
+    core.receive(akira, 'backfilled bye', emitEvent: false);
     core.emit(const CoreEvent.chatsChanged());
     await settle(tester);
 

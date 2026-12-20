@@ -561,12 +561,6 @@ class RustCoreService extends CoreService {
       _c.createNamedGroup(name: name, members: members);
 
   @override
-  Future<int> createGameGroup(String? name) => _c.createGameGroup(name: name);
-
-  @override
-  Future<bool> isGameChat(int chatId) => _c.isGameChat(chatId: chatId);
-
-  @override
   Future<void> addToGroup(int chatId, UserRef user) =>
       _c.addToGroup(chatId: chatId, user: user);
 
@@ -662,19 +656,18 @@ class RustCoreService extends CoreService {
       _c.setGamePushSetting(setting: setting);
 
   @override
-  Future<void> setGroupReferee(int chatId, UserRef? referee) =>
-      _c.setGroupReferee(chatId: chatId, referee: referee);
-
-  @override
-  Future<UserRef?> groupReferee(int chatId) => _c.groupReferee(chatId: chatId);
-
-  @override
-  Future<bool> gamePushGateOpen(int chatId) =>
-      _c.gamePushGateOpen(chatId: chatId);
-
-  @override
   Future<int?> chatForGroupId(Uint8List groupId) async =>
       (await _c.chatForGroupId(groupId: groupId))?.toInt();
+
+  @override
+  Future<int?> gameGroupParent(int chatId) async =>
+      (await _c.gameGroupParent(chatId: chatId))?.toInt();
+
+  @override
+  Future<UserRef?> gameReferee(int chatId) => _c.gameReferee(chatId: chatId);
+
+  @override
+  Future<bool> gameSettingUp(int chatId) => _c.gameSettingUp(chatId: chatId);
 
   @override
   Future<void> setAppMuted(bool muted) => _c.setAppMuted(muted: muted);

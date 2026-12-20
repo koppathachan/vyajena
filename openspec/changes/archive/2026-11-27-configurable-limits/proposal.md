@@ -4,7 +4,7 @@ The constants that decide when the server removes an idle device, drops a queued
 message, expires an invite or a blob, and rate-limits pushes are **compile-time
 consts** in the `protocol` crate (`INACTIVITY_TIMEOUT`, `QUEUE_ENTRY_TTL`, …, all
 7 days / fixed). The deployed server wedged a real user after 7 days of iOS
-background (group-resync), and the operator (Akhil) had **no way to see or tune
+background (group-resync), and the operator (Akira) had **no way to see or tune
 these values** — he did not even know the 7-day limit was in force. Changing one
 today means editing a const and redeploying; there is no visibility into the
 effective values at all.
@@ -56,7 +56,7 @@ changing them would need a client release, not a server config.
 
 ## Open decisions resolved
 
-- Owner (Akhil, 2026-11-25): expose the server limits as config, applied on
+- Owner (Akira, 2026-11-25): expose the server limits as config, applied on
   restart, **defaults = current values** (no behaviour change out of the box);
   log them so they are visible. Raising `inactivity_timeout` is noted as the
   operator's lever against the wedge, with its trade-offs in design.md.

@@ -15,11 +15,11 @@ import '../support/fake_voice.dart';
 
 const carol = UserRef(username: 'carol', serverId: 'chat');
 
-/// Bob's device in a group of akhil, alice, bob and carol.
+/// Bob's device in a group of akira, alice, bob and carol.
 FakeCoreService groupAsBob() =>
     FakeCoreService(storedUser: bob)
       ..memberDevices = const [
-        MemberDevice(user: akhil, device: '01'),
+        MemberDevice(user: akira, device: '01'),
         MemberDevice(user: alice, device: '02'),
         MemberDevice(user: bob, device: '03'),
         MemberDevice(user: carol, device: '04'),
@@ -28,7 +28,7 @@ FakeCoreService groupAsBob() =>
         'alice@chat': 'Ali (alice)',
         'bob@chat': 'Bobby (bob)',
         'carol@chat': 'carol',
-        'akhil@chat': 'akhil',
+        'akira@chat': 'akira',
       };
 
 final composer = find.byKey(const Key('composer'));

@@ -46,6 +46,10 @@ message Content {
     RefereeHello referee_hello = 12;
     // game-push: Devices register sealed to the referee. Always `silent`.
     SealedToReferee sealed_to_referee = 13;
+    // hidden-game-groups: Games in a chat are played in its hidden game group.
+    // A non-admin asks the parent's admin devices to create the chat's hidden
+    // game group. Sent into the parent chat; always `silent`.
+    GameGroupRequest game_group_request = 14;
   }
   // channels: Channel posts carry the channel id. In the channels group, the
   // 16-byte id of the channel a post is in; the receiver files the post by this
@@ -459,7 +463,16 @@ message GroupSettings {
   // game-push: A group admin names the referee (change `referee-game-push`).
   // The user id of a game group's referee; present and empty clears it.
   optional string referee_user_id = 2;
+  // hidden-game-groups: Hidden game groups never appear in any list. In a hidden
+  // game group, the MLS group id of the chat it belongs to; a client honours it
+  // only from a device with commit authority there and only if it matches the
+  // server's link.
+  optional bytes parent_group_id = 3;
 }
+
+// hidden-game-groups: Games in a chat are played in its hidden game group. No
+// fields: the parent is the group it is sent in.
+message GameGroupRequest {}
 
 // message-content: User-owned profiles. Clients apply a `Profile` only to the
 // user whose device sent it, always show the username alongside the display

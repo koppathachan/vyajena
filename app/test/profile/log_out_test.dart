@@ -60,7 +60,7 @@ void main() {
   testWidgets('the admin identity device is blocked and steered to recovery', (
     tester,
   ) async {
-    final core = FakeCoreService(storedUser: akhil)
+    final core = FakeCoreService(storedUser: akira)
       ..admin = true
       ..holdsIdentity = true;
     await openProfile(tester, core);
@@ -88,11 +88,11 @@ void main() {
   testWidgets('the owner identity device with a lobby co-admin warns first', (
     tester,
   ) async {
-    final carol = UserRef(username: 'carol', serverId: akhil.serverId);
-    final core = FakeCoreService(storedUser: akhil)
+    final carol = UserRef(username: 'carol', serverId: akira.serverId);
+    final core = FakeCoreService(storedUser: akira)
       ..admin = true
       ..holdsIdentity = true;
-    core.groupAdminSets[0] = [akhil, carol];
+    core.groupAdminSets[0] = [akira, carol];
     await openProfile(tester, core);
     await tester.ensureVisible(logOutEntry);
 

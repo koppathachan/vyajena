@@ -72,7 +72,7 @@ port="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0))
 mkdir -p "$work/blobs"
 cat > "$work/server.toml" <<EOF
 server_id = "chat"
-admin_username = "akhil"
+admin_username = "akira"
 listen_address = "127.0.0.1:$port"
 public_address = "127.0.0.1:$port"
 database_path = "server.sqlite"

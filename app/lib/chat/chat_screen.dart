@@ -482,7 +482,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// la-pipopipette: the "new game" entry point. Opens the setup dialog, then
   /// starts the game through the core in this conversation (a DM, named group or
-  /// the lobby). Owned here so the composer stays free of game UI.
+  /// the lobby); the core plays it in the chat's hidden game group and it shows
+  /// here. Owned here so the composer stays free of game UI.
   Future<void> _startGame() async {
     final me = widget.core.user.value;
     final peer = _model.peer;
@@ -528,6 +529,12 @@ class _ChatScreenState extends State<ChatScreen> {
         choice.openSeats,
         choice.moveTimeoutMs,
       );
+    } on CoreError catch (error) {
+      // hidden-game-groups: Hidden game groups need every member's app.
+      final text = error.kind == CoreErrorKind.memberAppTooOld
+          ? gameUpdateNeededText
+          : errorText(error);
+      messenger.showSnackBar(SnackBar(content: Text(text)));
     } catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
     }
@@ -914,11 +921,8 @@ class _ChatScreenState extends State<ChatScreen> {
             name: peer == null ? _model.title : peerName,
             seed: peer?.username ?? 'group-${_model.chatId}',
             radius: 18,
-            // A game room (game-referee design D5) carries the game icon; the
-            // lobby the groups icon; a chat named group and a DM none.
-            icon: _model.isMain
-                ? Icons.groups_outlined
-                : (_model.isGame ? Icons.sports_esports_outlined : null),
+            // The lobby carries the groups icon; a named group and a DM none.
+            icon: _model.isMain ? Icons.groups_outlined : null,
           ),
           actions: [
             _mentionBadge(),
@@ -941,7 +945,6 @@ class _ChatScreenState extends State<ChatScreen> {
                 names: _model.names,
                 muted: _muted,
                 closed: _model.closed,
-                game: _model.isGame,
                 onToggleMute: _toggleMuted,
               )
             else

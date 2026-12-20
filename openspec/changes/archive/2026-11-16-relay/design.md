@@ -324,7 +324,7 @@ The owner changed "for now lets avoid the dns" to "lets do dns now".
   installs of the current app (`eccbe4f`) on the iPhone 16 simulator (the
   admin's first device, owner's choice) and the Android emulator
   `vyajena_test2` (bob), no `adb reverse`, no LAN. The bootstrap invite
-  previewed as `akhil@chat on vyajarelay.purplechaamba.com:443`; join, create
+  previewed as `akira@chat on vyajarelay.purplechaamba.com:443`; join, create
   group, invite `bob`; bob's preview `bob@chat on vyajarelay.purplechaamba.com:443`,
   join, the server sent the `JoinNotice` and the simulator added bob by itself
   ("bob joined"); messages both ways with ✓. The server's journal shows ids and

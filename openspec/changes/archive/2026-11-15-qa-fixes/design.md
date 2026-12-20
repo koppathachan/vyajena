@@ -52,7 +52,7 @@ sequenceDiagram
   P-->>B: commit
   P-->>T: Welcome
   A->>P: GroupSettings "Home chat" (re-send)
-  A->>P: Profile akhil (re-send, if set)
+  A->>P: Profile akira (re-send, if set)
   B->>P: Profile "Bobby" (re-send)
   P-->>T: all three, in order
 ```
@@ -95,7 +95,7 @@ removed.
 
 ### D5. Chat notices (F6)
 
-- `GroupSettingsChanged` gains `by: UserId`. The app shows "akhil renamed the
+- `GroupSettingsChanged` gains `by: UserId`. The app shows "akira renamed the
   group to “Home chat”" when a stored name existed and differs.
 - `MembersChanged` gains `added: Vec<Member>`, `removed: Vec<Member>` and
   `by: Option<UserId>` (the committer's user). The app shows:
@@ -104,7 +104,7 @@ removed.
 | --- | --- |
 | first device of a user added | "bob joined" |
 | another device of a member added | "bob added a device" |
-| all devices of a user removed by another user | "akhil removed bob" |
+| all devices of a user removed by another user | "akira removed bob" |
 | one device removed by its own user | "bob removed a device" |
 | inactivity Remove (server proposal) or re-add of the same device id | none |
 
@@ -136,8 +136,8 @@ user (read from `members()` before the engine starts and again after this
 device joins or rejoins) and applies each `MembersChanged` to it, so "first
 device" and "last device" come from what it knew before the commit. Removals
 are listed before additions, one notice per user and change. Besides the
-table, an admin removing some but not all of a user's devices shows "akhil
-removed a device of bob", and clearing the group name shows "akhil removed
+table, an admin removing some but not all of a user's devices shows "akira
+removed a device of bob", and clearing the group name shows "akira removed
 the group name". `Removed` comes on every start; the chat shows its notice
 once, and `CoreService.removed` turns the indicator to "Removed from the
 group" and disables the composer.

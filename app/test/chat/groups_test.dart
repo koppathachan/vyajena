@@ -24,10 +24,10 @@ ChatSummary group(
   historyFloor: false,
 );
 
-FakeCoreService adminWithGroups() => FakeCoreService(storedUser: akhil)
+FakeCoreService adminWithGroups() => FakeCoreService(storedUser: akira)
   ..admin = true
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: alice, device: '02'),
     MemberDevice(user: bob, device: '03'),
     MemberDevice(user: carol, device: '04'),
@@ -36,21 +36,21 @@ FakeCoreService adminWithGroups() => FakeCoreService(storedUser: akhil)
     'alice@chat': 'Ali (alice)',
     'bob@chat': 'Bobby (bob)',
     'carol@chat': 'carol',
-    'akhil@chat': 'akhil',
+    'akira@chat': 'akira',
   };
 
 FakeCoreService aliceInWeekend() => FakeCoreService(storedUser: alice)
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: alice, device: '02'),
     MemberDevice(user: bob, device: '03'),
   ]
-  ..displayNames = {'bob@chat': 'Bobby (bob)', 'akhil@chat': 'akhil'}
+  ..displayNames = {'bob@chat': 'Bobby (bob)', 'akira@chat': 'akira'}
   ..profiles = {'bob@chat': const ProfileInfo(displayName: 'Bobby')}
   ..groupChats = [group(100, 'Weekend', unread: 2)]
   ..groupMemberDevices = {
     100: const [
-      MemberDevice(user: akhil, device: '01'),
+      MemberDevice(user: akira, device: '01'),
       MemberDevice(user: alice, device: '02'),
     ],
   };
@@ -184,7 +184,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('new-group-name')), 'Weekend');
     await tap(tester, find.byKey(const ValueKey('member-bob')));
     await tap(tester, find.byKey(const ValueKey('member-carol')));
-    expect(find.byKey(const ValueKey('member-akhil')), findsNothing);
+    expect(find.byKey(const ValueKey('member-akira')), findsNothing);
     await tap(tester, find.byKey(const Key('create-group-confirm')));
     expect(core.args['createNamedGroup'], [
       'Weekend',
@@ -229,7 +229,7 @@ void main() {
       ..groupChats = [group(100, 'Weekend')]
       ..groupMemberDevices = {
         100: const [
-          MemberDevice(user: akhil, device: '01'),
+          MemberDevice(user: akira, device: '01'),
           MemberDevice(user: alice, device: '02'),
         ],
       };
@@ -242,7 +242,7 @@ void main() {
     expect(find.byKey(const ValueKey('pick-carol')), findsOneWidget);
     // Alice is already in the group and the admin is excluded.
     expect(find.byKey(const ValueKey('pick-alice')), findsNothing);
-    expect(find.byKey(const ValueKey('pick-akhil')), findsNothing);
+    expect(find.byKey(const ValueKey('pick-akira')), findsNothing);
     await tap(tester, find.byKey(const ValueKey('pick-bob')));
     expect(core.args['addToGroup'], [100, bob]);
   });

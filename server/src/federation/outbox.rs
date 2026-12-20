@@ -12,6 +12,10 @@
 //!   forwarder owes a home, drained in arrival order and pruned when the home's
 //!   ordered copy of that `msg_id` returns ([`prune_to_home`]).
 //!
+//! - `federation_revocation_outbox` (owning server -> home): each
+//!   `PeerDeviceRevoked` owed to a home ([`super::revocations`]), pruned when the
+//!   home acknowledges it.
+//!
 //! On (re)connection the pump drains everything still un-acked, which is the
 //! resume that recovers a frame missed while the link was down — the forwarder's
 //! `HomeSequenceCursor` deduplicates a re-sent frame, so nothing is lost and
@@ -192,6 +196,7 @@ pub async fn pump(
     // `None` and re-pushes everything still un-acked.
     let mut from_home_sent: Option<u64> = None;
     let mut to_home_sent: Option<i64> = None;
+    let mut revocations_sent: Option<i64> = None;
     loop {
         match drain(
             &state,
@@ -199,6 +204,7 @@ pub async fn pump(
             &sender,
             &mut from_home_sent,
             &mut to_home_sent,
+            &mut revocations_sent,
         )
         .await
         {
@@ -222,6 +228,7 @@ async fn drain(
     sender: &mpsc::Sender<pb::LinkFrame>,
     from_home_sent: &mut Option<u64>,
     to_home_sent: &mut Option<i64>,
+    revocations_sent: &mut Option<i64>,
 ) -> Result<bool, StoreError> {
     loop {
         let peer = peer_server_id.to_owned();
@@ -254,6 +261,29 @@ async fn drain(
                 return Ok(false);
             }
             *to_home_sent = Some(id);
+        }
+        if !full {
+            break;
+        }
+    }
+    // server-federation: A peer's device revocation reaches the groups it homes.
+    // Each queued `PeerDeviceRevoked` stays in its outbox until the home acks it.
+    loop {
+        let peer = peer_server_id.to_owned();
+        let local = state.config.server_id.clone();
+        let after = *revocations_sent;
+        let batch = state
+            .store
+            .call(move |conn| {
+                super::revocations::next_batch(conn, &peer, &local, after, DRAIN_BATCH)
+            })
+            .await?;
+        let full = batch.len() == DRAIN_BATCH;
+        for queued in batch {
+            if sender.send(queued.frame).await.is_err() {
+                return Ok(false);
+            }
+            *revocations_sent = Some(queued.id);
         }
         if !full {
             break;

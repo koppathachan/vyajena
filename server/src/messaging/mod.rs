@@ -253,10 +253,17 @@ pub fn background(state: &State) -> Vec<JoinHandle<()>> {
         let closed = || Status::permission_denied("this device was revoked");
         loop {
             match revoked.recv().await {
-                Ok(device_id) => revoker.hub.close(&device_id, closed()),
+                Ok(device_id) => {
+                    revoker.hub.close(&device_id, closed());
+                    // server-federation: A peer's device revocation reaches the
+                    // groups it homes. The revoking transaction queued it; the
+                    // link pumps send it now.
+                    revoker.federation_links.wake_all();
+                }
                 Err(broadcast::error::RecvError::Lagged(missed)) => {
                     // Some ids were missed: check every open stream instead.
                     tracing::warn!(missed, "revocation notices lagged");
+                    revoker.federation_links.wake_all();
                     for (device_id, _) in revoker.hub.connected() {
                         let gone = revoker
                             .store

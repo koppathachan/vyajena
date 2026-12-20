@@ -96,11 +96,14 @@ pub struct StoredMessage {
     /// message-deletion: an admin deleted another user's message in a group, so
     /// the tombstone reads "by the admin".
     pub deleted_by_admin: bool,
+    /// hidden-game-groups: an own game event of this chat that goes out
+    /// through the chat's hidden game group.
+    pub via_game_group: bool,
 }
 
 const COLUMNS: &str = "local_id, sender_user, sender_device, msg_id, outgoing, content, \
                        created_at, server_seq, accepted_at, status, failure, sent_epoch, \
-                       ciphertext, chat_id, deleted, deleted_by_admin";
+                       ciphertext, chat_id, deleted, deleted_by_admin, via_game_group";
 
 /// The `kind` column for an encoded `Content`: `profile` and `settings`
 /// bodies change state; Text, unknown bodies and anything that does not
@@ -109,7 +112,9 @@ fn kind_of(content: &[u8]) -> &'static str {
     use crate::pb::content::Body;
     match crate::pb::Content::decode(content).map(|c| c.body) {
         Ok(Some(Body::Profile(_))) => "profile",
-        Ok(Some(Body::GroupSettings(_) | Body::ChannelDirectory(_))) => "settings",
+        Ok(Some(
+            Body::GroupSettings(_) | Body::ChannelDirectory(_) | Body::GameGroupRequest(_),
+        )) => "settings",
         _ => "chat",
     }
 }
@@ -186,6 +191,7 @@ struct RawRow {
     chat: i64,
     deleted: bool,
     deleted_by_admin: bool,
+    via_game_group: bool,
 }
 
 fn raw(row: &Row<'_>) -> rusqlite::Result<RawRow> {
@@ -206,6 +212,7 @@ fn raw(row: &Row<'_>) -> rusqlite::Result<RawRow> {
         chat: row.get(13)?,
         deleted: row.get(14)?,
         deleted_by_admin: row.get(15)?,
+        via_game_group: row.get(16)?,
     })
 }
 
@@ -235,6 +242,7 @@ fn decode(row: RawRow) -> Result<StoredMessage, StoreError> {
         chat: row.chat,
         deleted: row.deleted,
         deleted_by_admin: row.deleted_by_admin,
+        via_game_group: row.via_game_group,
     })
 }
 
@@ -270,6 +278,27 @@ impl Store {
         })?;
         tracing::debug!(id, size = message.content.len(), "stored own message");
         Ok(MessageId(id))
+    }
+
+    /// [`Store::insert_outgoing_in`] for an own game event of chat `chat` that
+    /// goes out through the chat's hidden game group (hidden-game-groups:
+    /// Games in a chat are played in its hidden game group). It shows and folds
+    /// in `chat`, and waits ("Setting up…") until that group can carry it.
+    pub fn insert_outgoing_via_game_group(
+        &self,
+        chat: i64,
+        message: &OutgoingMessage<'_>,
+    ) -> Result<MessageId, StoreError> {
+        self.transaction(|| {
+            let id = self.insert_outgoing_in(chat, message)?;
+            self.db.with(|conn| {
+                conn.execute(
+                    "UPDATE messages SET via_game_group = 1 WHERE local_id = ?1",
+                    params![id.0],
+                )
+            })?;
+            Ok(id)
+        })
     }
 
     /// Records the epoch and exact ciphertext of the envelope just sent for an

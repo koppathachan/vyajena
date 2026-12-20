@@ -81,7 +81,7 @@ send hi back
 ```
 cat > clients-local/server.toml <<'TOML'
 server_id = "chat"
-admin_username = "akhil"
+admin_username = "akira"
 listen_address = "127.0.0.1:8443"
 public_address = "127.0.0.1:8443"
 database_path = "clients-local/server.sqlite"

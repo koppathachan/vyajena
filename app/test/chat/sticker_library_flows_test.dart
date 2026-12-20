@@ -21,7 +21,7 @@ final saveCutout = find.byKey(const Key('save-cutout-sticker'));
 
 FakeCoreService group() => FakeCoreService(storedUser: bob)
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: bob, device: '03'),
   ];
 
@@ -88,7 +88,7 @@ void main() {
   ) async {
     final core = group();
     await openApp(tester, core);
-    core.receiveSticker(akhil);
+    core.receiveSticker(akira);
     await settle(tester);
 
     await tester.longPress(find.byKey(const Key('image-bubble')));

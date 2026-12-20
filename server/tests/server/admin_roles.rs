@@ -2,7 +2,7 @@
 //! owner-admin keeps, who may call which admin RPC, and each group's own
 //! `0xF0A1` admin set with its version-6 gate.
 //!
-//! Cast (crate::support::messaging::World): the owner-admin (`akhil`), Alice's
+//! Cast (crate::support::messaging::World): the owner-admin (`akira`), Alice's
 //! laptop and Bob's phone, all in the lobby.
 
 use crate::support::Check;
@@ -100,7 +100,7 @@ async fn weekend_with_bob(w: &mut World) {
     let server = server_external_sender(&w.conn).await;
     let request = w
         .admin
-        .create_named_group(NAMED, &server, "akhil@chat", true);
+        .create_named_group(NAMED, &server, "akira@chat", true);
     w.conn
         .admin()
         .create_named_group(authed(w.admin.token(), request))
@@ -165,7 +165,7 @@ async fn the_owner_promotes_a_server_admin_with_no_group_commit() {
         .await
         .check("ListAdmins")
         .into_inner();
-    assert_eq!(listed.owner, Some(user("akhil")));
+    assert_eq!(listed.owner, Some(user("akira")));
     assert_eq!(listed.server_admins, vec![user("bob")]);
 
     let me = w
@@ -179,7 +179,7 @@ async fn the_owner_promotes_a_server_admin_with_no_group_commit() {
     assert!(!me.is_admin, "Bob is not the owner-admin");
     assert_eq!(
         me.owner.map(|owner| owner.username).as_deref(),
-        Some("akhil"),
+        Some("akira"),
         "GetSelf names the owner to every member"
     );
 
@@ -209,7 +209,7 @@ async fn only_the_owner_changes_the_set_and_its_seat_is_permanent() {
     assert_eq!(status.code(), Code::PermissionDenied);
 
     for caller in [&w.admin, &w.phone] {
-        let status = demote(&w, caller, "akhil")
+        let status = demote(&w, caller, "akira")
             .await
             .err()
             .check("demote owner");
@@ -292,7 +292,7 @@ async fn a_co_server_admin_creates_a_group_the_owner_does_not_admin() {
 
     let request = w
         .phone
-        .create_named_group(b"wrong-admin-grp!", &server, "akhil@chat", true);
+        .create_named_group(b"wrong-admin-grp!", &server, "akira@chat", true);
     let status = w
         .conn
         .admin()
@@ -310,7 +310,7 @@ async fn a_co_server_admin_creates_a_group_the_owner_does_not_admin() {
         .await
         .check("Bob creates Hiking");
 
-    let key_packages = fetch_named(&w, &w.phone, "akhil").await;
+    let key_packages = fetch_named(&w, &w.phone, "akira").await;
     let epoch = w.phone.epoch();
     let (commit, welcome) = w.phone.add(&key_packages);
     w.phone_stream
@@ -370,21 +370,21 @@ async fn a_second_admin_needs_every_leaf_on_version_6() {
     w.phone.upload_named_key_packages(&w.conn, 10).await;
     weekend_with_bob(&mut w).await;
 
-    let rejected = set_admins(&mut w, &["akhil@chat", "bob@chat"], None)
+    let rejected = set_admins(&mut w, &["akira@chat", "bob@chat"], None)
         .await
         .check("Bob's v5 phone blocks it");
     assert_eq!(rejected.reason, pb::RejectionReason::PolicyViolation as i32);
 
     w.admin.upload_admin_set_key_packages(&w.conn, 10).await;
     w.phone.upload_admin_set_key_packages(&w.conn, 10).await;
-    for bad in [Vec::new(), b"bob@chat\nakhil@chat".to_vec()] {
+    for bad in [Vec::new(), b"bob@chat\nakira@chat".to_vec()] {
         let rejected = set_admins(&mut w, &[], Some(bad))
             .await
             .check("an empty or unsorted set");
         assert_eq!(rejected.reason, pb::RejectionReason::PolicyViolation as i32);
     }
     assert!(
-        set_admins(&mut w, &["akhil@chat", "bob@chat"], None)
+        set_admins(&mut w, &["akira@chat", "bob@chat"], None)
             .await
             .is_none(),
         "every leaf is on version 6"
@@ -425,7 +425,7 @@ async fn a_second_admin_needs_every_leaf_on_version_6() {
     receive(&mut w.admin_stream, &mut w.admin).await;
 
     // Demoted, Bob's next Remove of Alice is refused.
-    assert!(set_admins(&mut w, &["akhil@chat"], None).await.is_none());
+    assert!(set_admins(&mut w, &["akira@chat"], None).await.is_none());
     receive(&mut w.phone_stream, &mut w.phone).await;
     let leaf = w
         .phone

@@ -16,8 +16,8 @@ use prost::Message as _;
 use protocol::device_identity::{DeviceId, device_id, sign_device_certificate};
 use protocol::group_membership::{
     ADMIN_EXTENSION_TYPE, ADMIN_SET_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, DM_EXTENSION_TYPE,
-    NAMED_EXTENSION_TYPE, admin_extension_data, channels_extension_data, dm_extension_data,
-    named_extension_data,
+    GAME_EXTENSION_TYPE, NAMED_EXTENSION_TYPE, admin_extension_data, channels_extension_data,
+    dm_extension_data, game_extension_data, named_extension_data,
 };
 use protocol::wire_transport::sign_auth_challenge;
 
@@ -65,6 +65,23 @@ pub fn named_capabilities() -> Capabilities {
             ExtensionType::Unknown(ADMIN_EXTENSION_TYPE),
             ExtensionType::Unknown(DM_EXTENSION_TYPE),
             ExtensionType::Unknown(NAMED_EXTENSION_TYPE),
+        ]),
+        None,
+        None,
+    )
+}
+
+/// Leaf capabilities of a core with hidden game groups: the version 3 ones
+/// plus the game marker (hidden-game-groups).
+pub fn game_capabilities() -> Capabilities {
+    Capabilities::new(
+        None,
+        Some(&[CIPHERSUITE]),
+        Some(&[
+            ExtensionType::Unknown(ADMIN_EXTENSION_TYPE),
+            ExtensionType::Unknown(DM_EXTENSION_TYPE),
+            ExtensionType::Unknown(NAMED_EXTENSION_TYPE),
+            ExtensionType::Unknown(GAME_EXTENSION_TYPE),
         ]),
         None,
         None,
@@ -365,6 +382,83 @@ impl TestDevice {
             ))
             .await
             .check("UploadKeyPackages");
+    }
+
+    /// A KeyPackage of a core with hidden game groups: its capabilities list
+    /// `0xF0A3` and `0xF0A4`.
+    pub fn game_key_package(&self) -> Vec<u8> {
+        KeyPackage::builder()
+            .leaf_node_capabilities(game_capabilities())
+            .build(
+                CIPHERSUITE,
+                &self.provider,
+                &self.signer,
+                self.credential_with_key(),
+            )
+            .check("KeyPackage")
+            .key_package()
+            .tls_serialize_detached()
+            .check("KeyPackage bytes")
+    }
+
+    /// Uploads `one_time` game-capable one-time KeyPackages plus a capable
+    /// last-resort one.
+    pub async fn upload_game_key_packages(&self, conn: &Conn, one_time: usize) {
+        let key_packages = (0..one_time).map(|_| self.game_key_package()).collect();
+        conn.keys()
+            .upload_key_packages(authed(
+                self.token(),
+                pb::UploadKeyPackagesRequest {
+                    key_packages,
+                    last_resort_key_package: self.game_key_package(),
+                },
+            ))
+            .await
+            .check("UploadKeyPackages");
+    }
+
+    /// Creates the hidden game group of `parent` as [`TestDevice::group`] (the
+    /// current group moves to [`TestDevice::other`]): the server as external
+    /// sender, `admins` in `0xF0A1`, and the named and game markers. Returns
+    /// the `CreateGameGroupRequest`.
+    pub fn create_game_group(
+        &mut self,
+        group_id: &[u8],
+        server: &pb::ExternalSender,
+        admins: &[&str],
+        parent: &[u8],
+    ) -> pb::CreateGameGroupRequest {
+        let extensions = Extensions::from_vec(vec![
+            Extension::ExternalSenders(vec![external_sender(server)]),
+            Extension::Unknown(
+                ADMIN_EXTENSION_TYPE,
+                UnknownExtension(admin_extension_data(admins)),
+            ),
+            Extension::Unknown(
+                NAMED_EXTENSION_TYPE,
+                UnknownExtension(named_extension_data()),
+            ),
+            Extension::Unknown(GAME_EXTENSION_TYPE, UnknownExtension(game_extension_data())),
+        ])
+        .check("game group context extensions");
+        let group = MlsGroup::builder()
+            .with_group_id(GroupId::from_slice(group_id))
+            .ciphersuite(CIPHERSUITE)
+            .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
+            .use_ratchet_tree_extension(true)
+            .with_capabilities(game_capabilities())
+            .with_group_context_extensions(extensions)
+            .build(&self.provider, &self.signer, self.credential_with_key())
+            .check("game MlsGroup");
+        self.other = self.group.take();
+        self.group = Some(group);
+        let state = self.public_state();
+        pb::CreateGameGroupRequest {
+            parent_group_id: parent.to_vec(),
+            group_id: state.group_id,
+            group_info: state.group_info,
+            ratchet_tree: state.ratchet_tree,
+        }
     }
 
     /// A KeyPackage of a version 6 core: its capabilities list `0xF0A6`.

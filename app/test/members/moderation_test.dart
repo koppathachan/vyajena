@@ -15,14 +15,14 @@ final contactsTab = find.byKey(const Key('tab-contacts'));
 FakeCoreService group() => FakeCoreService(storedUser: alice)
   ..dms = true
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: alice, device: '02'),
     MemberDevice(user: bob, device: '03'),
   ]
   ..displayNames = {
     'alice@chat': 'Ali (alice)',
     'bob@chat': 'Bobby (bob)',
-    'akhil@chat': 'akhil',
+    'akira@chat': 'akira',
   };
 
 /// Opens Bob's profile from the Contacts tab.

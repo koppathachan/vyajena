@@ -62,8 +62,8 @@ class UnreadableNotice extends Notice {
   final int? acceptedAtMs;
 }
 
-/// no-games: this admin device removed [user], who turned games off, from
-/// this game group. Shown on this device only.
+/// no-games: this device removed [user], who turned games off, from this
+/// chat's hidden game group. Shown on this device only.
 class GamesOffRemovedNotice extends Notice {
   const GamesOffRemovedNotice(this.user);
   final UserRef user;
@@ -116,10 +116,10 @@ enum MemberChange {
   removedDevice,
 
   /// Another user removed some of [MemberNotice.user]'s devices, not all:
-  /// "akhil removed a device of bob".
+  /// "akira removed a device of bob".
   removedDeviceOf,
 
-  /// All devices of a user were removed by another user: "akhil removed
+  /// All devices of a user were removed by another user: "akira removed
   /// bob".
   removedUser,
 }
@@ -221,11 +221,6 @@ class ChatModel extends ChangeNotifier {
   /// channel). Posting joins too.
   bool get joined => _joined;
 
-  /// Whether this chat is a game group (game-referee design D5): a named group
-  /// carrying the game marker. The screen marks it as a game room. Loaded on
-  /// open ([ensureLoaded]); false until then and for the lobby and DMs.
-  bool get isGame => _game;
-
   /// The DM's other user; null for the main group.
   final UserRef? peer;
 
@@ -269,7 +264,6 @@ class ChatModel extends ChangeNotifier {
   final Set<int> _marking = {};
   bool _removed = false;
   bool _admin = false;
-  bool _game = false;
   bool _outOfSync = false;
   List<UserRef> _retrust = const [];
   Refusal? _refusal;
@@ -421,13 +415,6 @@ class ChatModel extends ChangeNotifier {
     _primed = true;
     try {
       await _reloadAdmin();
-      if (isGroup) {
-        try {
-          _game = await core.isGameChat(chatId);
-        } on Object {
-          _game = false;
-        }
-      }
       await _reloadMembers();
       if (peer case final UserRef peer) await names.load([peer]);
       await _reloadChat();
@@ -688,6 +675,19 @@ class ChatModel extends ChangeNotifier {
     notices.forEach(_notice);
   }
 
+  /// A removal from a hidden game group shows in the chat it belongs to.
+  Future<void> _gamesOffInGameGroup(CoreEvent_GamesOffRemoved event) async {
+    try {
+      if (await core.gameGroupParent(event.chatId) != chatId || _disposed) {
+        return;
+      }
+    } on Object {
+      return;
+    }
+    names.load([event.user]).then((_) => _changed());
+    _notice(GamesOffRemovedNotice(event.user));
+  }
+
   void _notice(Notice notice) {
     _notices.add(_Anchored(notice, _lastId));
     _changed();
@@ -714,6 +714,10 @@ class ChatModel extends ChangeNotifier {
   void _onEvent(CoreEvent event) {
     if (isMain && event is CoreEvent_Message && event.message.chatId != 0) {
       _reloadChat();
+    }
+    if (event is CoreEvent_GamesOffRemoved && event.chatId != chatId) {
+      _gamesOffInGameGroup(event);
+      return;
     }
     if (_elsewhere(event)) return;
     switch (event) {

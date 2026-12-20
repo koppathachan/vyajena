@@ -10,8 +10,8 @@
 //
 // Authentication (wire-transport: Session authentication): every RPC in every
 // service requires a valid session token in the `authorization` metadata, as
-// `Bearer <session_token>`, except `GetServerInfo`, `Register`, `GetChallenge`
-// and `Authenticate` in this service. A missing or expired token is rejected with
+// `Bearer <session_token>`, except `GetServerInfo`, `Register`,
+// `RegisterService`, `GetChallenge` and `Authenticate` in this service. A missing or expired token is rejected with
 // `UNAUTHENTICATED`.
 syntax = "proto3";
 
@@ -32,6 +32,11 @@ service Devices {
   // Unauthenticated. Signup of a user's first device with an invite
   // (device-identity: Signup with an invite).
   rpc Register(RegisterRequest) returns (RegisterResponse);
+
+  // Unauthenticated. Registers the device of the server's service account, the
+  // game referee, with no invite (service-accounts: Service device registers
+  // without an invite).
+  rpc RegisterService(RegisterServiceRequest) returns (RegisterServiceResponse);
 
   // Unauthenticated. Issues a single-use challenge nonce (wire-transport:
   // Session authentication).
@@ -164,6 +169,23 @@ message RegisterResponse {
   UserId user_id = 1;
 }
 
+// service-accounts: Service device registers without an invite. Accepted only
+// if `identity_public_key` equals the key the server's config names for its
+// non-revoked service account and `certificate` names
+// `<service username>@<server_id>` and verifies under that key; otherwise
+// `PERMISSION_DENIED`, and `ALREADY_EXISTS` for a device id already registered.
+// A new device revokes the account's previous one.
+message RegisterServiceRequest {
+  // The service account's identity public key (Ed25519, 32 bytes).
+  bytes identity_public_key = 1;
+  // A certificate for this device, signed by `identity_public_key`.
+  SignedDeviceCertificate certificate = 2;
+}
+
+message RegisterServiceResponse {
+  UserId user_id = 1;
+}
+
 message GetChallengeRequest {}
 
 // wire-transport: Session authentication. The nonce is 32 random bytes
@@ -237,6 +259,11 @@ message GetSelfResponse {
   // signs attestations and where reports go once the lobby has more than one
   // admin (change `co-admins`).
   UserId owner = 5;
+  // service-accounts: The server offers one referee to its clients. The
+  // federated referee named by the server's config `[game] referee`; unset
+  // when there is none. Never the server's own service account
+  // (service-accounts: The referee lives on its own game server).
+  UserId referee = 6;
 }
 
 // device-identity: Device revocation. Any authenticated device of a user may

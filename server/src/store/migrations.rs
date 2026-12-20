@@ -37,6 +37,9 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0026_server_admins.sql"),
     include_str!("migrations/0027_advisory_prompts.sql"),
     include_str!("migrations/0028_drop_leftover_inactivity_removes.sql"),
+    include_str!("migrations/0029_service_accounts.sql"),
+    include_str!("migrations/0030_hidden_game_groups.sql"),
+    include_str!("migrations/0031_federation_peer_revocations.sql"),
 ];
 
 /// The schema version this binary writes.

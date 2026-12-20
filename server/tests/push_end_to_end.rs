@@ -165,7 +165,7 @@ async fn bobs_closed_iphone_gets_only_new_message_and_logs_name_nothing_else() {
         let all = format!("{} {:?} {}", req.path, req.headers, req.text());
         for secret in [
             "dinner",
-            "akhil",
+            "akira",
             "bob",
             "alice@",
             &admin_id,

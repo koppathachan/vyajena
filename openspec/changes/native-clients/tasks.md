@@ -99,11 +99,11 @@ Each test starts a `TestServer` from `client/tests/support` and drives one or mo
   a bot message live and a bot `expect`s the TUI's reply. Record the result here.
   **Done (2026-12-07, hands-on in a real terminal).** A throwaway `server` ran on
   `127.0.0.1:8444` from an isolated target against a git-ignored data dir; an admin
-  bot (`akhil@chat`) created the lobby, invited `tui`, and waited. `vyajena-tui`
+  bot (`akira@chat`) created the lobby, invited `tui`, and waited. `vyajena-tui`
   registered from the shared base64url **text** invite the admin wrote, connected,
   and showed the lobby. The operator typed `hello from the tui` and submitted:
   the admin bot received it (`message: hello from the tui`) and replied; the TUI
-  appended `akhil: Hi tui! …` to the conversation pane live (chat list went to
+  appended `akira: Hi tui! …` to the conversation pane live (chat list went to
   `lobby (1)`). This run also exercised the text-invite acceptance added to the
   "registers from an invite" requirement.
 

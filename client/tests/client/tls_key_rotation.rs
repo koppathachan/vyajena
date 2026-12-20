@@ -184,7 +184,7 @@ fn invites_and_link_approvals_carry_the_authority_and_older_ones_still_decode() 
         relay_address: "relay.example:443".to_owned(),
         tls_pin: [1; 32],
         tls_rotation_authority: Some([2; 32]),
-        user: UserId::new("akhil", "chat"),
+        user: UserId::new("akira", "chat"),
     };
     assert_eq!(LinkApproval::decode(&approval.encode()), Ok(approval));
 

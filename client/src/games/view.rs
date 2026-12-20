@@ -35,6 +35,10 @@ pub enum GameOutcome {
     Tie(Vec<UserId>),
     /// The game ended before a move was played (cancelled).
     NoContest,
+    /// A player's removal from the hidden game group voided it: no winner, no
+    /// loser, shown as "Cancelled" (hidden-game-groups: Removal from a game
+    /// group never decides a game).
+    Void,
 }
 
 impl From<GameResult> for GameOutcome {
@@ -43,6 +47,7 @@ impl From<GameResult> for GameOutcome {
             GameResult::Winner(user) => GameOutcome::Winner(user),
             GameResult::Tie(users) => GameOutcome::Tie(users),
             GameResult::NoContest => GameOutcome::NoContest,
+            GameResult::Void => GameOutcome::Void,
         }
     }
 }

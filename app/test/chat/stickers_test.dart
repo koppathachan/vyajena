@@ -24,7 +24,7 @@ Future<void> chooseSticker(WidgetTester tester) async {
 
 FakeCoreService group() => FakeCoreService(storedUser: bob)
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: bob, device: '03'),
   ];
 
@@ -92,7 +92,7 @@ void main() {
   ) async {
     final core = group();
     await openApp(tester, core);
-    core.receiveSticker(akhil);
+    core.receiveSticker(akira);
     await settle(tester);
 
     final bubble = find.byKey(const Key('image-bubble'));
@@ -109,7 +109,7 @@ void main() {
     final core = group();
     await openApp(tester, core);
     // A normal image (not a sticker): its thumbhash is not transparent.
-    core.receiveImage(akhil);
+    core.receiveImage(akira);
     await settle(tester);
 
     final bubble = find.byKey(const Key('image-bubble'));

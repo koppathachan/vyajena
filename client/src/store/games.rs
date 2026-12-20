@@ -21,6 +21,15 @@ use crate::games::content::{self, DecodedGameEvent, GameAction};
 use crate::games::engine::{Event, Game};
 use crate::pb;
 
+/// A user's removal from a game group, at its commit's `server_seq`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Removal {
+    /// The removed user.
+    user: UserId,
+    /// The removal commit's `server_seq` in the game group.
+    server_seq: u64,
+}
+
 /// One stored game event, decoded, in `server_seq` order.
 struct StoredGameEvent {
     server_seq: u64,
@@ -66,6 +75,27 @@ impl Store {
                 "INSERT INTO game_dropouts (chat, user) VALUES (?1, ?2)
                  ON CONFLICT (chat, user) DO NOTHING",
                 params![chat, user],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// hidden-game-groups: Removal from a game group never decides a game.
+    /// Records `user`'s removal from a game group at its commit's `server_seq`,
+    /// under `chat`, the chat that group's games are stored in. The fold voids
+    /// any of those games `user` still takes part in at that point.
+    pub fn mark_game_removal(
+        &self,
+        chat: i64,
+        user: &str,
+        server_seq: u64,
+    ) -> Result<(), StoreError> {
+        let seq = i64::try_from(server_seq).unwrap_or(i64::MAX);
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT INTO game_removals (chat, user, server_seq) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (chat, user, server_seq) DO NOTHING",
+                params![chat, user, seq],
             )
         })?;
         Ok(())
@@ -159,7 +189,13 @@ impl Store {
             return Ok(None);
         }
         let dropouts = self.game_dropouts(chat)?;
-        Ok(fold_game(&stored, &dropouts))
+        let in_game_group = self.dm_by_chat(chat)?.is_some_and(|row| row.game);
+        let removals = if in_game_group || self.is_hidden_game(chat, game_id)? {
+            self.game_removals(chat)?
+        } else {
+            Vec::new()
+        };
+        Ok(fold_game(&stored, &dropouts, &removals))
     }
 
     /// Whether this device has an own `GameMove` for `(chat, game_id)` still
@@ -222,7 +258,7 @@ impl Store {
             return Ok(false);
         };
         let finished = |events: &[StoredGameEvent]| {
-            fold_game(events, &[]).is_some_and(|game| game.is_finished())
+            fold_game(events, &[], &[]).is_some_and(|game| game.is_finished())
         };
         Ok(finished(&stored[..=end]) && !finished(&stored[..end]))
     }
@@ -267,6 +303,26 @@ impl Store {
         Ok(events)
     }
 
+    fn game_removals(&self, chat: i64) -> Result<Vec<Removal>, StoreError> {
+        let rows = self.db.with(|conn| {
+            let mut stmt =
+                conn.prepare("SELECT user, server_seq FROM game_removals WHERE chat = ?1")?;
+            let rows = stmt.query_map(params![chat], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })?;
+            rows.collect::<rusqlite::Result<Vec<(String, i64)>>>()
+        })?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(user, seq)| {
+                Some(Removal {
+                    user: UserId::parse(&user)?,
+                    server_seq: u64::try_from(seq).ok()?,
+                })
+            })
+            .collect())
+    }
+
     fn game_dropouts(&self, chat: i64) -> Result<Vec<UserId>, StoreError> {
         let users = self.db.with(|conn| {
             let mut stmt = conn.prepare("SELECT user FROM game_dropouts WHERE chat = ?1")?;
@@ -278,17 +334,16 @@ impl Store {
 }
 
 /// Folds stored events into the current board, applying snapshot reconstruction
-/// (D1b) and the membership drop-out overlay (OD5). Returns `None` when neither a
-/// valid Start nor a reconstructable snapshot is present.
-fn fold_game(stored: &[StoredGameEvent], dropouts: &[UserId]) -> Option<Game> {
-    let engine_events: Vec<Event> = stored
-        .iter()
-        .map(|event| Event {
-            actor: event.sender.clone(),
-            kind: event.action.to_event_kind(),
-            accepted_at_ms: event.accepted_at_ms,
-        })
-        .collect();
+/// (D1b), the removals from a hidden game group at their place in the log, and
+/// the membership drop-out overlay (OD5). Returns `None` when neither a valid
+/// Start nor a reconstructable snapshot is present.
+fn fold_game(
+    stored: &[StoredGameEvent],
+    dropouts: &[UserId],
+    removals: &[Removal],
+) -> Option<Game> {
+    let sequenced = with_removals(stored, removals);
+    let engine_events: Vec<Event> = sequenced.iter().map(|(_, event)| event.clone()).collect();
     let folded = Game::fold(&engine_events);
 
     // Whether we hold a complete, validated log: a defined game whose stored
@@ -325,8 +380,8 @@ fn fold_game(stored: &[StoredGameEvent], dropouts: &[UserId]) -> Option<Game> {
         match snapshot_after_gap(stored, &move_numbers) {
             Some((seq, view, move_number)) => {
                 let mut game = Game::from_snapshot(&view, move_number.saturating_add(1));
-                for (event, engine_event) in stored.iter().zip(&engine_events) {
-                    if event.server_seq > seq {
+                for (event_seq, engine_event) in &sequenced {
+                    if *event_seq > seq {
                         game.apply(engine_event);
                     }
                 }
@@ -347,6 +402,40 @@ fn fold_game(stored: &[StoredGameEvent], dropouts: &[UserId]) -> Option<Game> {
         });
     }
     Some(game)
+}
+
+/// hidden-game-groups: Removal from a game group never decides a game. The
+/// stored events as engine events with their `server_seq`, and each removal
+/// placed in the log by its commit's `server_seq` (after the events before it).
+fn with_removals(stored: &[StoredGameEvent], removals: &[Removal]) -> Vec<(u64, Event)> {
+    let mut out: Vec<(u64, Event)> = stored
+        .iter()
+        .map(|event| {
+            (
+                event.server_seq,
+                Event {
+                    actor: event.sender.clone(),
+                    kind: event.action.to_event_kind(),
+                    accepted_at_ms: event.accepted_at_ms,
+                },
+            )
+        })
+        .collect();
+    for removal in removals {
+        let at = out.partition_point(|(seq, _)| *seq <= removal.server_seq);
+        out.insert(
+            at,
+            (
+                removal.server_seq,
+                Event {
+                    actor: removal.user.clone(),
+                    kind: crate::games::engine::EventKind::Removed,
+                    accepted_at_ms: 0,
+                },
+            ),
+        );
+    }
+    out
 }
 
 /// The snapshot a gapped log rebuilds from (la-pipopipette: Late and re-added
@@ -417,8 +506,8 @@ impl Store {
             let (Some(head), Some(upto)) = (stored.get(..i), stored.get(..=i)) else {
                 continue;
             };
-            let before = fold_game(head, &[]);
-            let after = fold_game(upto, &[]);
+            let before = fold_game(head, &[], &[]);
+            let after = fold_game(upto, &[], &[]);
             out.push(GameTransition {
                 server_seq: event.server_seq,
                 mover: event.sender.clone(),

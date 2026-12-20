@@ -1,6 +1,6 @@
 ## Why
 
-The owner tested `main` after `chat-list-performance` on an iPhone (Akhil,
+The owner tested `main` after `chat-list-performance` on an iPhone (Akira,
 2026-12-09): the Chats list "loads the same, and definitely not evenly". That
 change only cut repeat work on reloads; the first load still pays full price,
 and the entrance stagger bunches its last rows. Three causes, all measured:

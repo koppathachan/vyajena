@@ -182,7 +182,7 @@ streams, Ctrl-C) and `durable_storage.rs` (close after queued jobs).
   keys on. From the Mac, `root@<server-address>` is refused and 22/<server-port> on both
   global IPv6 addresses time out.
 - **3.2 Simulator and emulator:** the iOS Simulator (iPhone 16, iOS 26.5)
-  joined with the bootstrap invite (preview `akhil@chat on <server-address>:<server-port>`),
+  joined with the bootstrap invite (preview `akira@chat on <server-address>:<server-port>`),
   created the group and invited `bob`; the Android emulator (`vyajena_test`,
   no `adb reverse`: the emulator's NAT reaches the LAN through the Mac, so the
   Server sees `<router>0`) joined with that invite, the admin's phone added it

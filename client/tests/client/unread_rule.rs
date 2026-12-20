@@ -2,7 +2,7 @@
 //! last move a game view reports (app-ui: Last move blinks in the mover's
 //! colour), end to end against the real server.
 //!
-//! Cast: the admin (`akhil`) and Bob, in the lobby.
+//! Cast: the admin (`akira`) and Bob, in the lobby.
 
 use crate::support::Check;
 use crate::support::device::{self, Device, member, user};
@@ -269,7 +269,7 @@ fn the_stored_unread_count_follows_the_rule() {
     let own = store
         .insert_outgoing(&OutgoingMessage {
             msg_id: [99; 16],
-            sender_user: "akhil@s",
+            sender_user: "akira@s",
             sender_device: [1; 16],
             content: &text,
             created_at: at,

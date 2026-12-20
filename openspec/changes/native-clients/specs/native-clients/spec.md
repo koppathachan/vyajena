@@ -93,7 +93,7 @@ by `Client::open_dm`. A receiving bot SHALL observe the message as an
   and exits zero
 
 #### Scenario: DM round-trip
-- **WHEN** Bob's bot `open-dm akhil@chat` and sends into that chat, and the admin
+- **WHEN** Bob's bot `open-dm akira@chat` and sends into that chat, and the admin
   bot waits on its stream
 - **THEN** the admin bot receives the DM message and its `chats` lists a DM with
   `bob@chat`

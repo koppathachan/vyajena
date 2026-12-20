@@ -21,6 +21,7 @@ use crate::pb::admin_client::AdminClient;
 use crate::pb::blobs_client::BlobsClient;
 use crate::pb::devices_client::DevicesClient;
 use crate::pb::dms_client::DmsClient;
+use crate::pb::game_groups_client::GameGroupsClient;
 use crate::pb::keys_client::KeysClient;
 use crate::pb::messaging_client::MessagingClient;
 use crate::pb::prefs_client::PrefsClient;
@@ -111,6 +112,12 @@ impl Conn {
     /// A `Dms` client (change `dms`).
     pub fn dms(&self) -> DmsClient<Channel> {
         DmsClient::new(self.channel.clone())
+    }
+
+    /// A `GameGroups` client (hidden-game-groups, change
+    /// `service-class-referee`).
+    pub fn game_groups(&self) -> GameGroupsClient<Channel> {
+        GameGroupsClient::new(self.channel.clone())
     }
 
     /// A `Prefs` client (notification-prefs, change `mute-notifications`).

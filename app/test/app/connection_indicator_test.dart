@@ -151,7 +151,7 @@ void main() {
       ..dmChats = [
         const ChatSummary(
           chatId: 1,
-          kind: ChatKindInfo.dm(peer: akhil, waiting: false, closed: false),
+          kind: ChatKindInfo.dm(peer: akira, waiting: false, closed: false),
           unread: 0,
           countsInTotal: true,
           unseenMentions: 0,

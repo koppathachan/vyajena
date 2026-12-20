@@ -1,7 +1,7 @@
 //! channels on the server (change `channels`): the one channels group, who it
 //! holds, the clear channel tag, private subscriptions and the push gate.
 //!
-//! Cast (crate::support::messaging::World): the admin (`akhil`), Alice's laptop
+//! Cast (crate::support::messaging::World): the admin (`akira`), Alice's laptop
 //! and Bob's phone, all in the lobby. Both upload `0xF0A5` KeyPackages unless a
 //! test says otherwise.
 
@@ -35,7 +35,7 @@ async fn create_hub(w: &mut World) {
     let server = server_external_sender(&w.conn).await;
     let request = w
         .admin
-        .create_channels_group(HUB, &server, "akhil@chat", true);
+        .create_channels_group(HUB, &server, "akira@chat", true);
     w.conn
         .admin()
         .create_channels_group(authed(w.admin.token(), request))
@@ -180,7 +180,7 @@ async fn the_admin_creates_the_one_channels_group() {
 
     let request = w
         .phone
-        .create_channels_group(HUB, &server, "akhil@chat", true);
+        .create_channels_group(HUB, &server, "akira@chat", true);
     let status = w
         .conn
         .admin()
@@ -192,7 +192,7 @@ async fn the_admin_creates_the_one_channels_group() {
 
     let request = w
         .admin
-        .create_channels_group(b"no-marker-group!", &server, "akhil@chat", false);
+        .create_channels_group(b"no-marker-group!", &server, "akira@chat", false);
     let status = w
         .conn
         .admin()
@@ -217,7 +217,7 @@ async fn the_admin_creates_the_one_channels_group() {
 
     let request = w
         .admin
-        .create_channels_group(b"second-channels!", &server, "akhil@chat", true);
+        .create_channels_group(b"second-channels!", &server, "akira@chat", true);
     let status = w
         .conn
         .admin()

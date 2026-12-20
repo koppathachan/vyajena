@@ -10,6 +10,8 @@ use protocol::group_membership::{
     ProposalKind, ProposalSender, check_channels_commit_authority, check_commit_authority,
     check_dm_commit_authority, check_named_commit_authority,
 };
+use protocol::hidden_game_groups::{Parent, check_game_group_commit_authority};
+use protocol::service_accounts::{AccountClass, server_allows_add};
 
 use super::group::{GroupKind, HandshakeRejection};
 
@@ -23,6 +25,9 @@ pub enum ReviewedKind {
         user_id: String,
         /// The added device.
         device_id: DeviceId,
+        /// Its account's class (service-accounts: Server refuses service
+        /// accounts outside game play).
+        class: AccountClass,
     },
     /// The sender updates its own leaf.
     Update,
@@ -71,22 +76,38 @@ fn policy(why: impl Into<String>) -> HandshakeRejection {
     HandshakeRejection::PolicyViolation(why.into())
 }
 
-/// Decides a reviewed commit in a group of `kind` on server `server_id`:
-/// a device added twice is refused; a device still a member (`is_member`)
+/// The parent chat of a hidden game group, as the commit decision needs it
+/// (hidden-game-groups: Hidden game group commit authority follows its parent).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ParentRule {
+    /// A named group or the lobby: its current `0xF0A1` admin set governs.
+    Admin,
+    /// A DM between these two user ids.
+    Dm {
+        /// The DM's two user ids.
+        users: (String, String),
+    },
+}
+
+/// A hidden game group's parent, read from the server's state at the commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameParent {
+    /// The parent's rule.
+    pub rule: ParentRule,
+    /// The user ids with a leaf in the parent (hidden-game-groups: A hidden game
+    /// group mirrors its chat).
+    pub members: Vec<String>,
+    /// The referee this server offers, if any.
+    pub referee: Option<String>,
+}
+
+/// A device added twice is refused, and a device still a member (`is_member`)
 /// may be added only with the Remove of its old leaf in the same commit
-/// (group-membership: Automatic re-add); and the group kind's commit
-/// authority rule must hold, a DM's with its two users.
-pub fn decide_commit(
-    kind: &GroupKind,
-    server_id: &str,
-    committer: &Committer<'_>,
+/// (group-membership: Automatic re-add).
+fn check_adds(
     proposals: &[ReviewedProposal],
     is_member: impl Fn(&DeviceId) -> bool,
 ) -> Result<(), HandshakeRejection> {
-    let added = proposals.iter().filter_map(|p| match &p.kind {
-        ReviewedKind::Add { device_id, .. } => Some(device_id),
-        _ => None,
-    });
     let removed: Vec<&DeviceId> = proposals
         .iter()
         .filter_map(|p| match &p.kind {
@@ -95,7 +116,10 @@ pub fn decide_commit(
         })
         .collect();
     let mut seen = Vec::new();
-    for device_id in added {
+    for proposal in proposals {
+        let ReviewedKind::Add { device_id, .. } = &proposal.kind else {
+            continue;
+        };
         if seen.contains(&device_id) {
             return Err(policy("the same device is added twice"));
         }
@@ -106,7 +130,54 @@ pub fn decide_commit(
             ));
         }
     }
+    Ok(())
+}
 
+/// The kind `protocol` rules know `kind` as.
+fn protocol_kind(kind: &GroupKind) -> protocol::group_membership::GroupKind {
+    use protocol::group_membership::GroupKind as Kind;
+    match kind {
+        GroupKind::System => Kind::System,
+        GroupKind::Named { .. } => Kind::Named,
+        GroupKind::Dm { .. } => Kind::Dm,
+        GroupKind::Channels => Kind::Channels,
+        GroupKind::Game { .. } => Kind::Game,
+    }
+}
+
+/// Refuses an Add of a service account's device into a group of `kind` the
+/// server can tell is no game group: the lobby, the channels group or a DM
+/// (service-accounts: Server refuses service accounts outside game play).
+fn check_service_adds(
+    kind: &GroupKind,
+    proposals: &[ReviewedProposal],
+) -> Result<(), HandshakeRejection> {
+    let refused = proposals.iter().any(|proposal| {
+        matches!(proposal.kind, ReviewedKind::Add { class, .. }
+            if !server_allows_add(class, protocol_kind(kind)))
+    });
+    if refused {
+        return Err(policy("a service account's device joins only game groups"));
+    }
+    Ok(())
+}
+
+/// Decides a reviewed commit in a group of `kind` on server `server_id`:
+/// a device added twice is refused; a device still a member (`is_member`)
+/// may be added only with the Remove of its old leaf in the same commit
+/// (group-membership: Automatic re-add); a service device joins no lobby,
+/// channels group or DM; and the group kind's commit authority rule must hold,
+/// a DM's with its two users. A hidden game group is decided by
+/// [`decide_game_commit`] against its parent.
+pub fn decide_commit(
+    kind: &GroupKind,
+    server_id: &str,
+    committer: &Committer<'_>,
+    proposals: &[ReviewedProposal],
+    is_member: impl Fn(&DeviceId) -> bool,
+) -> Result<(), HandshakeRejection> {
+    check_adds(proposals, is_member)?;
+    check_service_adds(kind, proposals)?;
     let proposals: Vec<Proposal<'_>> = proposals.iter().map(|p| p.as_proposal()).collect();
     let checked = match kind {
         GroupKind::System => check_commit_authority(committer, &proposals),
@@ -119,8 +190,52 @@ pub fn decide_commit(
             );
             check_dm_commit_authority(committer, (&pair.0, &pair.1), &proposals)
         }
+        GroupKind::Game { .. } => {
+            return Err(policy(
+                "a game group's commit is decided against its parent chat",
+            ));
+        }
     };
     checked.map_err(|error| policy(error.to_string()))
+}
+
+/// Decides a reviewed commit in a hidden game group whose parent is `parent`
+/// (hidden-game-groups: Hidden game group commit authority follows its parent;
+/// A hidden game group mirrors its chat). `committer.is_admin` must say whether
+/// the committer's user is in the parent's current admin set. The checks of
+/// [`decide_commit`] on adds hold too.
+pub fn decide_game_commit(
+    parent: &GameParent,
+    committer: &Committer<'_>,
+    proposals: &[ReviewedProposal],
+    is_member: impl Fn(&DeviceId) -> bool,
+) -> Result<(), HandshakeRejection> {
+    check_adds(proposals, is_member)?;
+    let referee = parent.referee.as_deref();
+    let service_not_referee = proposals.iter().any(|proposal| {
+        matches!(&proposal.kind, ReviewedKind::Add { user_id, class, .. }
+            if class.is_service() && referee != Some(user_id.as_str()))
+    });
+    if service_not_referee {
+        return Err(policy(
+            "the only service device a game group may hold is the offered referee's",
+        ));
+    }
+    let proposals: Vec<Proposal<'_>> = proposals.iter().map(|p| p.as_proposal()).collect();
+    let rule = match &parent.rule {
+        ParentRule::Admin => Parent::Admin,
+        ParentRule::Dm { users } => Parent::Dm {
+            users: (&users.0, &users.1),
+        },
+    };
+    check_game_group_commit_authority(
+        committer,
+        rule,
+        referee,
+        |user| parent.members.iter().any(|member| member == user),
+        &proposals,
+    )
+    .map_err(|error| policy(error.to_string()))
 }
 
 /// Refuses an added leaf whose `extensions` (its capabilities' extension
@@ -141,7 +256,7 @@ pub fn check_kind_extension(
             DM_EXTENSION_TYPE,
             "an added leaf does not list the DM extension 0xF0A2",
         ),
-        GroupKind::Named { .. } => (
+        GroupKind::Named { .. } | GroupKind::Game { .. } => (
             NAMED_EXTENSION_TYPE,
             "an added leaf does not list the named-group extension 0xF0A3",
         ),

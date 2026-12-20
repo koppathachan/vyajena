@@ -854,17 +854,6 @@ abstract class CoreService {
   /// devices of [members]; returns its chat id.
   Future<int> createNamedGroup(String? name, List<UserRef> members);
 
-  /// Admin: creates a dedicated game group called [name] (optional) — a named
-  /// group that also carries the game marker (game-referee design D5) — and
-  /// returns its chat id. It is created empty; add players (and the referee)
-  /// with [addToGroup]. A game group a referee may observe, kept apart from
-  /// chat named groups (see [isGameChat]).
-  Future<int> createGameGroup(String? name);
-
-  /// Whether [chatId] is a game group: a named group carrying the game marker
-  /// (game-referee design D5). The app surfaces a game room distinctly.
-  Future<bool> isGameChat(int chatId);
-
   /// Admin: adds all devices of [user] to the named group [chatId].
   Future<void> addToGroup(int chatId, UserRef user);
 
@@ -878,21 +867,26 @@ abstract class CoreService {
   /// Never sent to the chat server.
   Future<void> setGamePushSetting(GamePushSetting setting);
 
-  /// Admin: names [referee] as the referee of the game group [chatId] (game-push:
-  /// A group admin names the referee); `null` clears it. Add the referee to the
-  /// group first with [addToGroup].
-  Future<void> setGroupReferee(int chatId, UserRef? referee);
-
-  /// The referee the game group [chatId]'s admin named, if any.
-  Future<UserRef?> groupReferee(int chatId);
-
-  /// Whether every member's app in the game group [chatId] can take game pushes
-  /// (game-push: Game push needs every member's capability).
-  Future<bool> gamePushGateOpen(int chatId);
-
   /// The chat of a wire group id (a game push's), or `null` for an unknown
-  /// group (game-push: A game push opens its game group).
+  /// group (game-push: A game push opens its game group). A hidden game
+  /// group's id gives its parent chat.
   Future<int?> chatForGroupId(Uint8List groupId);
+
+  // --- Hidden game groups (change `service-class-referee`) ---
+
+  /// The chat the hidden game group [chatId] belongs to, or `null` for a chat
+  /// that is not one or has no valid parent (hidden-game-groups: Hidden game
+  /// groups never appear in any list).
+  Future<int?> gameGroupParent(int chatId);
+
+  /// The referee of the games in [chatId], shown only as "Referee" with the
+  /// referee mark (service-accounts: Service accounts are never listed).
+  Future<UserRef?> gameReferee(int chatId);
+
+  /// Whether own games in [chatId] wait for its hidden game group: the app
+  /// shows "Setting up…" (hidden-game-groups: Games in a chat are played in
+  /// its hidden game group).
+  Future<bool> gameSettingUp(int chatId);
 
   /// Admin: removes [user] from the named group [chatId] (not from the lobby).
   Future<void> removeFromGroup(int chatId, UserRef user);

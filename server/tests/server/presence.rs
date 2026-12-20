@@ -2,7 +2,7 @@
 //! flag, its broadcast to co-members, the on-connect snapshot, the version-4
 //! gate and durability across disconnect.
 //!
-//! Cast (crate::support::messaging::World): the admin (`akhil`), Alice's laptop and
+//! Cast (crate::support::messaging::World): the admin (`akira`), Alice's laptop and
 //! Bob's phone, all in the main group (`GROUP_ID`).
 
 use crate::support::messaging::{Stream, World, offline, reconnect, world};

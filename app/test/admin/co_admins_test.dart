@@ -22,7 +22,7 @@ ChatSummary weekend() => const ChatSummary(
 );
 
 const lobbyDevices = [
-  MemberDevice(user: akhil, device: '01'),
+  MemberDevice(user: akira, device: '01'),
   MemberDevice(user: alice, device: '02'),
   MemberDevice(user: bob, device: '03'),
 ];
@@ -32,7 +32,7 @@ FakeCoreService aliceCoAdmin() => FakeCoreService(storedUser: alice)
   ..memberDevices = lobbyDevices
   ..groupChats = [weekend()]
   ..groupMemberDevices = {100: lobbyDevices}
-  ..groupAdminSets[100] = [akhil, alice];
+  ..groupAdminSets[100] = [akira, alice];
 
 Future<void> openAdmins(WidgetTester tester, FakeCoreService core) async {
   await openHome(tester, core);
@@ -49,12 +49,12 @@ void main() {
     await openAdmins(tester, core);
     CheckboxListTile tile(String user) =>
         tester.widget(find.byKey(ValueKey('group-admin-$user')));
-    expect(tile('akhil').value, isTrue);
+    expect(tile('akira').value, isTrue);
     expect(tile('alice').value, isTrue);
     expect(tile('bob').value, isFalse);
 
     await tap(tester, find.byKey(const ValueKey('group-admin-bob')));
-    await tap(tester, find.byKey(const ValueKey('group-admin-akhil')));
+    await tap(tester, find.byKey(const ValueKey('group-admin-akira')));
     await tap(tester, find.byKey(const Key('group-admins-save')));
     final (chat, admins) = core.setAdmins.single;
     expect(chat, 100);
@@ -65,7 +65,7 @@ void main() {
   testWidgets('a member who is no admin of the group sees no Admins entry', (
     tester,
   ) async {
-    final core = aliceCoAdmin()..groupAdminSets[100] = [akhil];
+    final core = aliceCoAdmin()..groupAdminSets[100] = [akira];
     await openHome(tester, core);
     await tap(tester, find.byKey(const ValueKey('chat-100')));
     await tap(tester, find.byKey(const Key('group-menu')));
@@ -93,7 +93,7 @@ void main() {
   testWidgets('the owner promotes a server-admin and also makes them a lobby '
       'admin', (tester) async {
     tall(tester);
-    final core = FakeCoreService(storedUser: akhil)
+    final core = FakeCoreService(storedUser: akira)
       ..admin = true
       ..memberDevices = lobbyDevices;
     await openHome(tester, core);
@@ -108,7 +108,7 @@ void main() {
     expect(core.args['promoteServerAdmin'], [bob]);
     final (chat, admins) = core.setAdmins.single;
     expect(chat, 0);
-    expect(admins, [akhil, bob]);
+    expect(admins, [akira, bob]);
     expect(find.byKey(const ValueKey('server-admin-bob')), findsOneWidget);
 
     await tap(tester, find.byKey(const ValueKey('server-admin-demote-bob')));

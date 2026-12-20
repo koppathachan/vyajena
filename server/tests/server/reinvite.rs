@@ -92,7 +92,7 @@ async fn re_invite_re_keys_the_user_and_revokes_prior_devices() {
 
     // Same user id, no new user row.
     assert_eq!(response.user_id, Some(alice2.pb_user_id()));
-    assert_eq!(user_count(&server).await, 2, "akhil + alice, no new user");
+    assert_eq!(user_count(&server).await, 2, "akira + alice, no new user");
     // The server installed the new identity key for the same username.
     assert_eq!(identity_key(&server, "alice").await, new_key);
 

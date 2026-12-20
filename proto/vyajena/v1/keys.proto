@@ -199,6 +199,8 @@ message FetchKeyPackagesResponse {
   // The user's identity public key (Ed25519, 32 bytes).
   bytes identity_public_key = 1;
   repeated DeviceKeyPackage devices = 2;
+  // service-accounts: Clients learn the account class with the identity key.
+  AccountClass account_class = 3;
 }
 
 message DeviceKeyPackage {
@@ -227,6 +229,10 @@ message UserIdentityKey {
   UserId user_id = 1;
   // The user's identity public key (Ed25519, 32 bytes).
   bytes identity_public_key = 2;
+  // service-accounts: Clients learn the account class with the identity key.
+  // key-directory: Identity key lookup serves the service account with
+  // `ACCOUNT_CLASS_REFEREE`.
+  AccountClass account_class = 3;
 }
 
 // group-membership: Re-add after an unusable Welcome.

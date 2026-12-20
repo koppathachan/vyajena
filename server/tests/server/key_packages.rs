@@ -331,7 +331,7 @@ async fn unknown_user_is_not_found() {
     let result = fetch(&conn, &admin, nobody, &[]).await;
     assert_eq!(result.err().map(|s| s.code()), Some(Code::NotFound));
     let elsewhere = pb::UserId {
-        username: "akhil".to_owned(),
+        username: "akira".to_owned(),
         server_id: "other-server".to_owned(),
     };
     let result = fetch(&conn, &admin, elsewhere, &[]).await;

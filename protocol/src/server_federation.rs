@@ -7,6 +7,7 @@
 //! Pure logic on plain types: each server decodes protobuf and drives its TLS and
 //! transport layers itself, then calls these functions (server-core design D3).
 
+use crate::device_identity::{DEVICE_ID_LEN, DeviceId};
 use crate::wire_transport::{
     MAX_APPLICATION_CIPHERTEXT_BYTES, MAX_HANDSHAKE_ENVELOPE_BYTES, negotiate_protocol_version,
 };
@@ -205,6 +206,48 @@ pub fn negotiate_link(
 /// (D5).
 pub fn vouch_accepted(asserting_peer_server_id: &str, user_server_id: &str) -> bool {
     asserting_peer_server_id == user_server_id
+}
+
+/// Why a home server ignores a `PeerDeviceRevoked` frame.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PeerRevocationRefused {
+    /// The frame names no user.
+    #[error("the revocation names no user")]
+    NoUser,
+    /// The frame names a user of a server other than the link's peer: a peer can
+    /// only revoke its own users' devices.
+    #[error("the revocation names a user the link's peer does not own")]
+    NotThePeersUser,
+    /// The frame names a user of the receiving server itself, which no peer
+    /// owns.
+    #[error("the revocation names a user of this server")]
+    OwnUser,
+    /// The device id is not 16 bytes.
+    #[error("the revocation's device id is not {DEVICE_ID_LEN} bytes")]
+    BadDeviceId,
+}
+
+/// server-federation: A peer's device revocation reaches the groups it homes.
+/// Checks a `PeerDeviceRevoked` frame that arrived over the link authenticated as
+/// `link_peer_server_id`, on the server `local_server_id`, naming the user
+/// `user_server_id` (`None` when the frame names no user) and `device_id`. The
+/// home accepts it only for a user the link's peer owns, as for an identity
+/// vouch, so a peer can revoke only its own users' devices. Returns the device to
+/// treat as revoked.
+pub fn peer_device_revocation(
+    link_peer_server_id: &str,
+    local_server_id: &str,
+    user_server_id: Option<&str>,
+    device_id: &[u8],
+) -> Result<DeviceId, PeerRevocationRefused> {
+    let user_server_id = user_server_id.ok_or(PeerRevocationRefused::NoUser)?;
+    if user_server_id == local_server_id {
+        return Err(PeerRevocationRefused::OwnUser);
+    }
+    if !vouch_accepted(link_peer_server_id, user_server_id) {
+        return Err(PeerRevocationRefused::NotThePeersUser);
+    }
+    DeviceId::try_from(device_id).map_err(|_| PeerRevocationRefused::BadDeviceId)
 }
 
 /// server-federation: Fixed interop ceilings across the link. Whether an
