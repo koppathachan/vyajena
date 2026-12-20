@@ -7,7 +7,7 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 
 ## 0. Federation for 2b (folded in from `server-federation`, owner 2026-12-20)
 
-- [ ] 0.1 Check that the built pieces 2b relies on still pass on main: link and
+- [x] 0.1 Check that the built pieces 2b relies on still pass on main: link and
   pinning, F1 home ordering, forwarding, `@peer` join (D13), identity vouching,
   and "shared group → creator's server" (`server-federation` 3.1, 3.2, 3.5, 4.x, 5.x
   and the hardening section).
@@ -200,7 +200,7 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 
 ## 9. Checks and release
 
-- [ ] 9.1 `cargo nextest run --workspace`, clippy `-D warnings`, `cargo fmt
+- [x] 9.1 `cargo nextest run --workspace`, clippy `-D warnings`, `cargo fmt
   --check`, `buf lint`, `flutter analyze`, `flutter test`,
   `openspec validate service-class-referee --strict`.
 - [ ] 9.3 Owner, on devices: the checks moved from `referee-game-push` 9.7 (Android

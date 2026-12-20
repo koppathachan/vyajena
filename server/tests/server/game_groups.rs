@@ -81,8 +81,9 @@ async fn a_chat_gets_one_hidden_game_group_from_an_admin_device() {
 async fn the_parents_admin_adds_a_member_but_never_an_outsider() {
     let mut w = world().await;
     let (dan, dan_device) = invite_user(&w.conn, &w.admin, "dan").await;
-    dan_device.upload_game_key_packages(&w.conn, 2).await;
-    w.laptop.upload_game_key_packages(&w.conn, 2).await;
+    let plenty = protocol::key_directory::KEY_PACKAGES_LOW_WATER_MARK + 1;
+    dan_device.upload_game_key_packages(&w.conn, plenty).await;
+    w.laptop.upload_game_key_packages(&w.conn, plenty).await;
     create(&mut w, Who::Admin, GAME)
         .await
         .check("CreateGameGroup");
