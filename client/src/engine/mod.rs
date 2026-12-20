@@ -1162,9 +1162,11 @@ impl Engine {
 
     /// The facts of the rotation and last-resort checks.
     fn upkeep(&self) -> Result<step::Upkeep, EngineError> {
+        let lobby_pads = self.main_group().is_none_or(mls_group::own_leaf_pads);
         let lobby = self.store().group()?.map(|row| step::LobbyUpkeep {
             stalled: row.stalled.is_some(),
             own_leaf_updated_at: row.own_leaf_updated_at,
+            leaf_pads: lobby_pads,
         });
         let last_resort_uploaded_at = self.store().last_resort_uploaded_at()?;
         let is_admin = self.lobby_admin();
@@ -1186,9 +1188,13 @@ impl Engine {
                     mls_group::pi_sender_index(g.extensions(), &self.server),
                 )
             });
+            let leaf_pads = self
+                .side_group(&dm.group_id)
+                .is_none_or(mls_group::own_leaf_pads);
             dms.push(step::DmUpkeep {
                 group_id: dm.group_id,
                 own_leaf_updated_at: dm.state.own_leaf_updated_at,
+                leaf_pads,
                 has_server_removes,
             });
         }

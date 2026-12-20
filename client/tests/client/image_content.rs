@@ -27,6 +27,7 @@ fn image() -> ImageContent {
         height: 2048,
         thumbhash: vec![5; 25],
         blob_size: 181_420,
+        media_size: 0,
         caption: None,
         mentions: Vec::new(),
     }

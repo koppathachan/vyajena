@@ -51,6 +51,9 @@ pub struct Upkeep {
 pub struct LobbyUpkeep {
     pub stalled: bool,
     pub own_leaf_updated_at: SystemTime,
+    /// Whether the own leaf lists the padding marker (message-padding: The own
+    /// leaf lists the core's current capabilities); one that does not is due.
+    pub leaf_pads: bool,
 }
 
 /// A DM's or named group's rotation and server-Remove facts.
@@ -58,6 +61,8 @@ pub struct LobbyUpkeep {
 pub struct DmUpkeep {
     pub group_id: Vec<u8>,
     pub own_leaf_updated_at: SystemTime,
+    /// Whether the own leaf lists the padding marker; one that does not is due.
+    pub leaf_pads: bool,
     pub has_server_removes: bool,
 }
 
@@ -170,7 +175,7 @@ impl<J, E: Sequenced> State<J, E> {
         if let Some(lobby) = upkeep.lobby
             && !lobby.stalled
             && self.rotation_at.is_none()
-            && crate::keys::rotation_due(lobby.own_leaf_updated_at, wall)
+            && (crate::keys::rotation_due(lobby.own_leaf_updated_at, wall) || !lobby.leaf_pads)
         {
             tracing::info!("own leaf is due for rotation");
             self.rotation_at = Some(wall + upkeep.jitter);
@@ -191,7 +196,7 @@ impl<J, E: Sequenced> State<J, E> {
         // change `dms`: the same upkeep in each DM. Any member commits a DM's
         // pending server Removes; no admin is in a DM.
         for dm in &upkeep.dms {
-            if crate::keys::rotation_due(dm.own_leaf_updated_at, wall) {
+            if crate::keys::rotation_due(dm.own_leaf_updated_at, wall) || !dm.leaf_pads {
                 out.push(Effect::Queue(JobSpec::Rotate {
                     group_id: dm.group_id.clone(),
                 }));

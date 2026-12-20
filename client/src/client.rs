@@ -2813,16 +2813,20 @@ impl Client {
         caption: Option<&str>,
         mentions: &[crate::Mention],
     ) -> Result<MessageId, ClientError> {
-        use protocol::blob_store::{BLOB_NONCE_LEN, BLOB_TAG_LEN};
         let (blob_id, blob_key) = crate::media::crypto::fresh().map_err(MediaError::from)?;
+        let (blob_size, media_size) = self.blob_sizes(
+            chat,
+            image.webp.len(),
+            protocol::blob_store::MAX_BLOB_BYTES as u64,
+        )?;
         let content = crate::messaging::ImageContent {
             blob_id,
             blob_key,
             width: image.width,
             height: image.height,
             thumbhash: image.thumbhash,
-            // The blob is the nonce, the picture and the tag.
-            blob_size: (image.webp.len() + BLOB_NONCE_LEN + BLOB_TAG_LEN) as u64,
+            blob_size,
+            media_size,
             caption: caption.map(str::to_owned),
             mentions: mentions.to_vec(),
         };
@@ -3087,13 +3091,17 @@ impl Client {
         audio: crate::media::EncodedAudio,
         reply: Option<crate::messaging::ReplyTo>,
     ) -> Result<MessageId, ClientError> {
-        use protocol::blob_store::{BLOB_NONCE_LEN, BLOB_TAG_LEN};
         let (blob_id, blob_key) = crate::media::crypto::fresh().map_err(MediaError::from)?;
+        let (blob_size, media_size) = self.blob_sizes(
+            chat,
+            audio.ogg.len(),
+            protocol::blob_store::MAX_BLOB_BYTES as u64,
+        )?;
         let content = crate::messaging::AudioContent {
             blob_id,
             blob_key,
-            // The blob is the nonce, the clip and the tag.
-            blob_size: (audio.ogg.len() + BLOB_NONCE_LEN + BLOB_TAG_LEN) as u64,
+            blob_size,
+            media_size,
             duration_ms: audio.duration_ms,
             waveform: audio.waveform,
             reply,
@@ -3268,8 +3276,13 @@ impl Client {
         let chat = ChatId(stored.chat);
         self.check_can_queue(chat)?;
         // The advertised cap may have dropped since the first send; refuse a
-        // resend the server would now reject.
-        if video.blob_size > self.max_video_blob_bytes() {
+        // resend the server would now reject. A padded clip is judged by its
+        // media: the resend pads it to a bucket under the cap in force.
+        let unpadded = match video.media_size {
+            0 => video.blob_size,
+            media => media.saturating_add(protocol::message_padding::BLOB_OVERHEAD),
+        };
+        if unpadded > self.max_video_blob_bytes() {
             return Err(ClientError::VideoTooLarge);
         }
         let path = self
@@ -3306,10 +3319,13 @@ impl Client {
         mentions: &[crate::Mention],
     ) -> Result<MessageId, ClientError> {
         let (blob_id, blob_key) = crate::media::crypto::fresh().map_err(MediaError::from)?;
+        let (blob_size, media_size) =
+            self.blob_sizes(chat, mp4.len(), self.max_video_blob_bytes())?;
         let content = crate::messaging::VideoContent {
             blob_id,
             blob_key,
-            blob_size: protocol::video::blob_size(mp4.len()),
+            blob_size,
+            media_size,
             duration_ms,
             width,
             height,
@@ -3357,10 +3373,10 @@ impl Client {
             return Err(ClientError::MediaExpired);
         }
         let blob = self.fetch_blob(ChatId(stored.chat), &video.blob_id).await?;
-        let (key, blob_id) = (video.blob_key, video.blob_id);
+        let (key, blob_id, media_size) = (video.blob_key, video.blob_id, video.media_size);
         let mp4 = blocking(move || {
-            let mp4 =
-                crate::media::crypto::decrypt(&key, &blob_id, &blob).map_err(MediaError::from)?;
+            let mp4 = crate::media::crypto::decrypt_media(&key, &blob_id, &blob, media_size)
+                .map_err(MediaError::from)?;
             // Only a clip the core recognizes as MP4 is cached and played.
             if !crate::media::video::looks_like_mp4(&mp4) {
                 return Err(ClientError::NotAVideo);
@@ -3426,10 +3442,10 @@ impl Client {
             return Err(ClientError::MediaExpired);
         }
         let blob = self.fetch_blob(ChatId(stored.chat), &audio.blob_id).await?;
-        let (key, blob_id) = (audio.blob_key, audio.blob_id);
+        let (key, blob_id, media_size) = (audio.blob_key, audio.blob_id, audio.media_size);
         let ogg = blocking(move || {
-            let ogg =
-                crate::media::crypto::decrypt(&key, &blob_id, &blob).map_err(MediaError::from)?;
+            let ogg = crate::media::crypto::decrypt_media(&key, &blob_id, &blob, media_size)
+                .map_err(MediaError::from)?;
             // Only a clip the core can read is cached and played.
             if !crate::media::audio::is_ogg_opus(&ogg) {
                 return Err(MediaError::Audio(crate::media::AudioError::Unsupported).into());
@@ -3528,10 +3544,10 @@ impl Client {
             return Err(ClientError::MediaExpired);
         }
         let blob = self.fetch_blob(ChatId(stored.chat), &image.blob_id).await?;
-        let (key, blob_id) = (image.blob_key, image.blob_id);
+        let (key, blob_id, media_size) = (image.blob_key, image.blob_id, image.media_size);
         let webp = blocking(move || {
-            let webp =
-                crate::media::crypto::decrypt(&key, &blob_id, &blob).map_err(MediaError::from)?;
+            let webp = crate::media::crypto::decrypt_media(&key, &blob_id, &blob, media_size)
+                .map_err(MediaError::from)?;
             // Only a picture the core can read is cached and shown.
             crate::media::encode::webp_size(&webp)
                 .ok_or(MediaError::Image(crate::media::ImageError::Unsupported))?;
@@ -3644,6 +3660,40 @@ impl Client {
             .dm_by_chat(chat.0)?
             .ok_or(ClientError::NoSuchChat)?
             .group_id)
+    }
+
+    /// message-padding: Blob padding waits for every member's app. Whether
+    /// every leaf of `chat`'s group lists the padding marker now.
+    fn blob_padding_on(&self, chat: ChatId) -> Result<bool, ClientError> {
+        let group_id = self.group_id_of(chat)?;
+        let store = &self.shared.store;
+        let group = store.transaction(|| -> Result<_, ClientError> {
+            Ok(crate::mls::group::load(store.mls(), &group_id)?)
+        })?;
+        Ok(group.is_some_and(|group| crate::mls::group::every_leaf_pads(&group)))
+    }
+
+    /// The `(blob_size, media_size)` of a blob holding `media_len` bytes in
+    /// `chat` under `cap` (message-padding: Blobs are padded to size buckets):
+    /// its bucket and the media length when blob padding is on, else the
+    /// unpadded blob and 0. Fixed in the stored `Content`, so a retried upload
+    /// is identical.
+    fn blob_sizes(
+        &self,
+        chat: ChatId,
+        media_len: usize,
+        cap: u64,
+    ) -> Result<(u64, u64), ClientError> {
+        let unpadded = protocol::video::blob_size(media_len);
+        if !self.blob_padding_on(chat)? {
+            return Ok((unpadded, 0));
+        }
+        Ok(
+            match protocol::message_padding::blob_bucket(unpadded, cap) {
+                Some(bucket) => (bucket, media_len as u64),
+                None => (unpadded, 0),
+            },
+        )
     }
 
     /// [`Client::history`] of chat `chat` (change `dms`).
