@@ -364,6 +364,28 @@ chooses.
   A referee running before the app update sends hellos that only gate-passing
   groups get (D5).
 
+## Implementation notes (deviations, 2026-12-20)
+
+Made while building; none changes an owner decision.
+
+- **D10 key names:** keychain entries are named by key id
+  (`game-push/<hex kid>`), not by referee. The iOS extension has only the key id
+  from the payload, so lookup must be by kid; the referee-to-kid map lives in the
+  core's SQLite (`game_push_keys`).
+- **D10 entitlements:** Runner lists its own access group first and the shared
+  `…vyajena.gamepush` group second, so every other keychain item stays app-only;
+  the extension lists only the shared group.
+- **D4 key storage:** the referee's HPKE key pairs live in its 0600 referee store
+  (`push_referee_keys`, beside the registrations of D14), not in `FileKeyStore`,
+  so rotation and the 7-day grace are one transaction with the rows that name them.
+- **D14 keying:** registrations are keyed by (group, user, device), the MLS
+  sender; the newest per device wins.
+- **D4 resend:** the referee re-sends its hello when the group's member devices
+  change, after a rotation, and when a registration names a key id it does not
+  hold (it clears that group's sent-hello record).
+- **Referee inbox:** registrations addressed to the referee are queued in the
+  core's SQLite (`referee_inbox`) and taken by `refereed`, so a restart loses none.
+
 ## Risks / Trade-offs
 
 - **The referee now holds push tokens and per-device keys.** It is a co-located,

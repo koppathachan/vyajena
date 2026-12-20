@@ -11,7 +11,7 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
   (D7) and the room name in the payload (D9), 2026-12-19.
 - [x] 1.2 `openspec/config.yaml` holds the D1 line, with the sign-off marker
   dropped.
-- [ ] 1.3 `docs/architecture-decisions.md`: the push section gets the referee
+- [x] 1.3 `docs/architecture-decisions.md`: the push section gets the referee
   game push, the new invariant, and a flow diagram.
 
 ## 2. Spike
