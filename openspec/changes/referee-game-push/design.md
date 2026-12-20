@@ -398,6 +398,20 @@ Made while building; none changes an owner decision.
 - **Referee inbox:** registrations addressed to the referee are queued in the
   core's SQLite (`referee_inbox`) and taken by `refereed`, so a restart loses none.
 
+- **Stale KeyPackages (found in the combined local test, 2026-12-20):** the
+  server hands out a device's oldest one-time KeyPackage first. An upgraded
+  phone still held dozens made by its pre-`0xF0A8` app, so a new game group got
+  its leaf without the marker and the gate never opened. The own-leaf update
+  runs once per upgrade, not on later joins. Fix, in the key directory rather
+  than the client: on each upload and before each hand-out, the server deletes
+  a device's one-time KeyPackages that lack an extension its last-resort
+  KeyPackage lists (the hand-out check heals devices that upgraded before the
+  fix) (one that no longer
+  validates, an expired one say, goes too). An upgraded core's first upload is a
+  full set (`top_up(0)`), so the device keeps enough. No migration: the server
+  reads the stored KeyPackages' capabilities on upload. Spec: `key-directory`
+  "KeyPackage upload".
+
 ## Risks / Trade-offs
 
 - **The referee now holds push tokens and per-device keys.** It is a co-located,

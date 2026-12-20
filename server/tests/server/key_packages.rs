@@ -383,3 +383,73 @@ async fn listing_a_foreign_or_revoked_device_is_not_found_and_consumes_nothing()
     assert_eq!(all.devices.len(), 1);
     assert_eq!(all.devices[0].certificate, Some(tablet.certificate.clone()));
 }
+
+// spec: key-directory/keypackage-upload
+#[tokio::test]
+async fn an_upgraded_apps_upload_deletes_its_stale_one_time_key_packages() {
+    let server = TestServer::start().await;
+    let conn = server.connect().await;
+    let (_, admin) = bootstrap_admin(&server, &conn).await;
+    let old_app = (0..6).map(|_| admin.key_package()).collect();
+    upload(&conn, &admin, old_app, admin.key_package())
+        .await
+        .check("old app's upload");
+    assert_eq!(one_time_count(&server, &admin).await, 6);
+
+    // The upgraded app lists more extensions; the old one-time ones go.
+    let upgraded = (0..3).map(|_| admin.named_key_package()).collect();
+    upload(&conn, &admin, upgraded, admin.named_key_package())
+        .await
+        .check("upgraded app's upload");
+    assert_eq!(one_time_count(&server, &admin).await, 3);
+    assert_eq!(stored_count(&server).await, 4);
+}
+
+// spec: key-directory/keypackage-upload
+#[tokio::test]
+async fn an_upload_listing_fewer_extensions_keeps_the_stored_ones() {
+    let server = TestServer::start().await;
+    let conn = server.connect().await;
+    let (_, admin) = bootstrap_admin(&server, &conn).await;
+    admin.upload_named_key_packages(&conn, 4).await;
+    let plain = (0..2).map(|_| admin.key_package()).collect();
+    upload(&conn, &admin, plain, admin.key_package())
+        .await
+        .check("plain upload");
+    assert_eq!(one_time_count(&server, &admin).await, 6);
+}
+
+// spec: key-directory/keypackage-upload
+#[tokio::test]
+async fn a_fetch_skips_and_deletes_stale_key_packages_left_from_before() {
+    let server = TestServer::start().await;
+    let conn = server.connect().await;
+    let (admin_user, admin) = bootstrap_admin(&server, &conn).await;
+    admin.upload_named_key_packages(&conn, 4).await;
+    // Old one-time KeyPackages stored ahead of the current ones, as a device
+    // that upgraded before the fix still holds them.
+    let stale: Vec<Vec<u8>> = (0..3).map(|_| admin.key_package()).collect();
+    let device = admin.device_id.to_vec();
+    let rows = stale.clone();
+    server
+        .query(move |db| {
+            for (i, bytes) in rows.iter().enumerate() {
+                db.execute(
+                    "INSERT INTO key_packages (id, device_id, key_package, last_resort, uploaded_at,
+                       dm_capable, named_group_capable, channels_capable, admin_set_capable)
+                     VALUES (?1, ?2, ?3, 0, 0, 0, 0, 0, 0)",
+                    rusqlite::params![-10 - i as i64, device, bytes],
+                )?;
+            }
+            Ok(())
+        })
+        .await;
+    assert_eq!(one_time_count(&server, &admin).await, 7);
+
+    let fetched = fetch(&conn, &admin, admin_user.pb_user_id(), &[admin.device_id])
+        .await
+        .check("fetch");
+    let handed = &fetched.devices[0].key_package;
+    assert!(!stale.contains(handed), "a stale KeyPackage was handed out");
+    assert_eq!(one_time_count(&server, &admin).await, 3);
+}
