@@ -58,7 +58,9 @@ server SHALL apply the same admin rule, using that group's admin (named in its
 device only if every proposal is one of: an update of the committer's own leaf,
 an Add of a device certified for either of the DM's two users, a Remove of a
 device of the committer's own user, or a Remove the server issued as external
-sender; no device has more power in a DM. Clients SHALL apply the same rules and
+sender; no device has more power in a DM. In a hidden game group the server SHALL
+apply its parent's rule instead (hidden-game-groups: Hidden game group commit
+authority follows its parent). Clients SHALL apply the same rules and
 reject commits that break them.
 
 #### Scenario: Member links their own device
@@ -96,6 +98,11 @@ reject commits that break them.
 #### Scenario: Alice removes Bob from their DM
 - **WHEN** Alice's phone commits a Remove of Bob's phone in the Alice–Bob DM
 - **THEN** the server rejects the commit with `POLICY_VIOLATION`
+
+#### Scenario: Admin of the parent manages its game group
+- **WHEN** the admin's device of "Weekend" commits an Add of Bob's phone to
+  "Weekend"'s hidden game group
+- **THEN** the server accepts the commit, because the parent's admin rule applies
 
 ### Requirement: server validates handshakes without group secrets
 The server SHALL track the group's public state (ratchet tree and group context) from
@@ -174,8 +181,10 @@ store group names, settings or message content.
 ### Requirement: Own leaf rotation
 Each device SHALL commit an update of its own leaf when its leaf is older than 7
 days, checking when it connects and at least once a day, with random jitter so
-devices do not rotate at the same moment. A rotation that loses an epoch race
-SHALL be retried after the device catches up.
+devices do not rotate at the same moment. A device whose own leaf does not list
+its core's current capabilities (after an app update) SHALL commit that update
+in every group as soon as it connects, with no jitter. A rotation that loses an
+epoch race SHALL be retried after the device catches up.
 
 #### Scenario: Quiet group
 - **WHEN** no commit has touched Alice's leaf for 7 days and her laptop is online
@@ -187,6 +196,12 @@ SHALL be retried after the device catches up.
 - **THEN** the server accepts one, the other gets `STALE_EPOCH`, catches up and
   retries its rotation in the new epoch
 
+#### Scenario: Update re-announces at once
+- **WHEN** Bob's phone connects for the first time after an app update that adds
+  a capability, and its lobby leaf does not list it
+- **THEN** it commits an update of its lobby leaf on that connect, with no random
+  delay
+
 ### Requirement: Automatic add of new users
 The server SHALL send a `JoinNotice` for the system lobby to the admin's connected
 devices for each non-revoked device that has never been a lobby member and whose
@@ -194,7 +209,10 @@ user has no lobby member device: once that device has uploaded its first KeyPack
 after registering, and again each time an admin device connects, until the device is
 a lobby member. This automatic path applies only to a device's first lobby join,
 which an admin-issued invite already gates; re-adding a device that was previously a
-member is never automatic (Manual re-add by explicit action). The first admin device
+member is never automatic (Manual re-add by explicit action). The server SHALL never
+send a `JoinNotice` for a service account's device (service-accounts: Server refuses
+service accounts outside game play): no invite gates it, and it never joins the lobby
+or the channels group. The first admin device
 to receive the notice SHALL fetch a KeyPackage for that device only, verify its
 certificate (pinning the user's identity key on first sight), and commit its Add with
 the Welcome in the same `COMMIT` envelope. A changed identity key SHALL follow
@@ -219,6 +237,12 @@ decides who gets the notice; the admin's device enforces the identity checks.
 - **WHEN** Bob is auto-added after registering
 - **THEN** Bob is a member of the lobby and of no named group until the admin adds him
   to one
+
+#### Scenario: The referee is never auto-added
+- **WHEN** `refereed` registers through `Devices.RegisterService` and uploads its
+  first KeyPackages while the admin's phone is connected
+- **THEN** the server sends no `JoinNotice` for the referee's device, and it joins
+  neither the lobby nor the channels group
 
 ### Requirement: Orphaned device self-recovery
 The core SHALL recover a device that still holds a group locally but cannot follow
