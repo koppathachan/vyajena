@@ -6,8 +6,8 @@ A device SHALL send every `GameStart`, `GameJoin`, `GameBegin`, `GameMove` and
 the group first if it does not exist (or, in a named group or the lobby on a non-admin
 device, asking with a silent `GameGroupRequest` in the parent and waiting until an
 admin device creates it), and SHALL never send a game event into the chat itself.
-A device SHALL hold its `GameStart` until the game group is linked and holds the
-referee the server offers; it SHALL also wait for every other user the group should
+A device SHALL hold its `GameStart` until the game group is linked and, when the
+server offers a referee, holds that referee; it SHALL also wait for every other user the group should
 hold, but no longer than `START_WAIT`. The referee is never waived. While it waits
 the app SHALL show "Setting up game…". When an own game event has waited
 `GAME_SETUP_TIMEOUT` of connected time, counted from the later of its creation and

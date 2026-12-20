@@ -253,27 +253,23 @@ fn rotate(store: &Store, group: &mut MlsGroup, signer: &SignatureKeyPair) -> Vec
 }
 
 // spec: message-padding/the-own-leaf-lists-the-core-s-current-capabilities
-// spec: message-padding/blob-padding-waits-for-every-member-s-app
 #[test]
-fn own_leaf_updates_list_the_marker_and_open_the_blob_gate() {
-    use client::mls::group::{every_leaf_pads, own_leaf_pads};
+fn own_leaf_updates_list_the_current_markers() {
+    use client::mls::group::{own_leaf_is_current, own_leaf_pads};
     let Pair { alice, bob, _dirs } = pair();
     let (store_a, mut group_a, signer_a) = alice;
     let (store_b, mut group_b, signer_b) = bob;
     // Both leaves come from KeyPackages of an app from before this change.
     assert!(!own_leaf_pads(&group_a) && !own_leaf_pads(&group_b));
-    assert!(!every_leaf_pads(&group_a));
 
-    // Alice's update lists the marker; Bob's leaf still keeps the gate shut.
     let commit = rotate(&store_a, &mut group_a, &signer_a);
     mls::receive(&store_b, &mut group_b, &commit).check("Bob merges");
-    assert!(own_leaf_pads(&group_a));
-    assert!(!every_leaf_pads(&group_a) && !every_leaf_pads(&group_b));
+    assert!(own_leaf_pads(&group_a) && own_leaf_is_current(&group_a));
+    assert!(!own_leaf_is_current(&group_b));
 
-    // Bob updates too: the gate opens for both.
     let commit = rotate(&store_b, &mut group_b, &signer_b);
     mls::receive(&store_a, &mut group_a, &commit).check("Alice merges");
-    assert!(every_leaf_pads(&group_a) && every_leaf_pads(&group_b));
+    assert!(own_leaf_is_current(&group_b));
 }
 
 mod full_path {

@@ -579,6 +579,13 @@ pub enum Event {
     /// Connection lifecycle). The core stops connecting until
     /// [`crate::Client::start`] is called again.
     ServerIdentityError,
+    /// The server refused this app as older than its minimum (wire-transport:
+    /// Minimum app version is enforced; app-ui: Update nudge). The core stops
+    /// connecting until [`crate::Client::start`] is called again.
+    UpdateRequired {
+        /// The server's minimum app version.
+        min_app_version: String,
+    },
     /// The server answered `Authenticate` or the stream with `PERMISSION_DENIED`:
     /// this device was revoked (removed from the group by the admin, or by
     /// another device of its user). Emitted once; the core stops connecting

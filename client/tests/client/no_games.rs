@@ -13,8 +13,8 @@ use client::games::{
     DecodedGameEvent, Event as GameEvent, EventKind, Game, GameAction, GameOutcome,
 };
 use client::keystore::MemoryKeyStore;
-use client::store::{OutgoingMessage, ProfileRow, Store};
-use client::{ChatId, ChatKind, ClientError, Clock as _, Event, UserId};
+use client::store::ProfileRow;
+use client::{ChatId, ChatKind, ClientError, Event, UserId};
 
 fn u(name: &str) -> UserId {
     UserId::new(name, "s")
@@ -108,6 +108,7 @@ fn an_opted_out_device_sends_nothing_into_a_game_group() {
     assert!(opt_out::may_send(false, true, Some(&join)), "games on");
 }
 
+// spec: no-games/a-user-can-turn-games-off
 // spec: no-games/turning-games-off-resigns-unfinished-games
 #[test]
 fn players_and_waiting_invitees_must_resign() {
@@ -209,79 +210,6 @@ fn outcome(device: &Device, chat: ChatId, game_id: [u8; 16]) -> Option<GameOutco
 }
 
 // spec: no-games/a-user-can-turn-games-off
-// spec: no-games/an-opted-out-device-declines-invites
-#[tokio::test(flavor = "multi_thread")]
-async fn an_opted_out_user_declines_a_dm_invite_from_an_older_app() {
-    let server = TestServer::start().await;
-    let (_admin, alice, bob) = lobby(&server).await;
-    assert!(
-        !bob.client.games_off().check("default"),
-        "games are on by default"
-    );
-    bob.client.set_games_off(true).check("turn games off");
-    assert!(bob.client.games_off().check("off"));
-    wait_games_off(&alice, &bob.user()).await;
-
-    // An older app ignores the setting and invites Bob anyway, in the DM
-    // itself: it knows no hidden game groups.
-    let chat = alice.client.open_dm(&bob.user()).await.check("open dm");
-    let game_id = [7; 16];
-    let start = client::messaging::encode_game(
-        &DecodedGameEvent {
-            game_id,
-            action: GameAction::Start {
-                box_rows: 2,
-                box_cols: 2,
-                players: vec![alice.user(), bob.user()],
-                open_seats: 0,
-                move_timeout_ms: 0,
-            },
-        },
-        alice.clock.now(),
-    )
-    .check("encode the start");
-    let mut msg_id = [0u8; 16];
-    getrandom::fill(&mut msg_id).check("randomness");
-    let sender = alice.user().to_string();
-    Store::open(&alice.data_dir().join(client::DATABASE_FILE), &alice.keys)
-        .check("open alice's store")
-        .insert_outgoing_in(
-            chat.0,
-            &OutgoingMessage {
-                msg_id,
-                sender_user: &sender,
-                sender_device: alice.device_id(),
-                content: &start,
-                created_at: alice.clock.now(),
-            },
-        )
-        .check("queue the older app's start");
-    alice
-        .client
-        .send_message_in(chat, "a game?", &[], None)
-        .check("send");
-    alice
-        .wait_until("bob's device declines", |c| {
-            c.game_state(chat, game_id)
-                .ok()
-                .flatten()
-                .is_some_and(|v| v.finished)
-        })
-        .await;
-    assert!(
-        outcome(&alice, chat, game_id).is_none_or(|o| matches!(o, GameOutcome::NoContest)),
-        "a declined two-player invite is cancelled",
-    );
-    let b_chat = bob.client.open_dm(&alice.user()).await.check("bob's dm");
-    assert!(
-        matches!(
-            bob.client.join_game(b_chat, game_id),
-            Err(ClientError::GamesOff)
-        ),
-        "an opted-out device never joins",
-    );
-}
-
 // spec: no-games/turning-games-off-resigns-unfinished-games
 #[tokio::test(flavor = "multi_thread")]
 async fn turning_games_off_mid_game_resigns_it_first() {

@@ -111,14 +111,22 @@ A device that cannot log in blocks nothing:
   `step::hidden::route` no longer returns `InChat` for a chat that can have one.
 - **The start waits** until the group is linked, holds the referee the server
   offers, and holds every desired user (that last part waived after
-  `START_WAIT`). The referee is never waived: a game without the referee is
-  the fallback the owner ruled out. The app shows "Setting up game…" meanwhile.
+  `START_WAIT`). The offered referee is never waived: a game without it is the
+  fallback the owner ruled out. A server that offers no referee (no `[game]
+  referee` in its config) still plays every game in the hidden game group,
+  just unrefereed: that is the operator's choice, not a fallback, and it keeps
+  servers without a game server (and the end-to-end tests) working. The app
+  shows "Setting up game…" meanwhile.
+- **Deferred to a follow-up PR (owner-approved).** A server
+  that offers no referee hides games entirely: the core refuses game calls and
+  the app shows no game UI. It is left out of this change because nearly every
+  end-to-end game test runs on a server with no referee; the follow-up adds a
+  test referee to the harness first.
 - **Bounded wait:** after `GAME_SETUP_TIMEOUT` (2 min) of connected time, own
   game events still waiting for the group fail, and the app shows "Couldn't set
   up the game. Tap to retry." Retry re-queues them with a fresh deadline. The
   wait is counted from the later of the event's creation and the current
-  connection, so an event queued offline is not failed at reconnect. A server
-  that offers no referee fails every start this way.
+  connection, so an event queued offline is not failed at reconnect.
 - **Old in-chat games:** a game that started in the chat itself before hidden
   game groups is folded as void ("Cancelled"). Its players are not in a
   refereed game and their next move would have gone through the chat again.
@@ -128,6 +136,15 @@ A device that cannot log in blocks nothing:
   hidden game group (not in a game group) is dropped, so a modified client
   cannot run a game there either. Before this change such events came only
   from old apps, which can no longer connect.
+- **Backfilled games:** device history sync carries a chat's game events with
+  the chat. A game backfilled into a chat that has a hidden game group is
+  recorded as one of its hidden games, so it is played on there and not
+  mistaken for an old in-chat game.
+- **no-games scenario:** "Old app invites Bob in a DM" described an older app
+  starting a game in the DM itself; that can no longer happen. The requirement
+  stands for an invite sent before the inviter's device saw Bob's setting; the
+  fast tests of `games::opt_out::declines` cover it, and the end-to-end test of
+  the old-app path is removed.
 
 ### D4: Re-announce on a capability change (group-membership: Own leaf rotation)
 
@@ -156,5 +173,6 @@ most 96 pt wide, so eight tiles take two rows on a 375 pt iPhone 12 mini
   padded blobs. Mitigation: startup warning; the deploy checklist.
 - [An app's version string is unusual, e.g. `1.15.0-beta`] → the server refuses
   it. Release builds use the pubspec `x.y.z+n` form.
-- [No referee offered] → no game can start. Intended: games are refereed or
-  not played.
+- [The referee is offered but unreachable] → every start fails after
+  `GAME_SETUP_TIMEOUT` with a retry. Intended: games are refereed or not
+  played.

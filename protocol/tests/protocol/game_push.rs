@@ -1,4 +1,4 @@
-//! game-push: the capability gate, the recipient rule, coalescing, retries and
+//! game-push: the capability marker, the recipient rule, coalescing, retries and
 //! the padding the device core and the referee share.
 
 use std::time::{Duration, SystemTime};
@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use protocol::game_push::{
     Coalesce, FoldedEvent, GAME_MOVE_PUSH_MIN_INTERVAL, GAME_PUSH_CAPABILITY,
     GAME_PUSH_REG_PADDED_BYTES, GAME_PUSH_RETRY_WINDOW, GameMoment, GamePushKind, GamePushSetting,
-    MAX_ROOM_NAME_BYTES, REFEREE_HELLO_RESEND_MIN_INTERVAL, coalesce, cut_room_name, gate_open,
+    MAX_ROOM_NAME_BYTES, REFEREE_HELLO_RESEND_MIN_INTERVAL, coalesce, cut_room_name,
     hello_resend_due, pad, recipients, registration_info, retry_after, unpad,
 };
 
@@ -26,13 +26,8 @@ const PLAYERS: [&str; 3] = ["alice", "bob", "carol"];
 
 // spec: game-push/game-push-needs-every-member-s-capability
 #[test]
-fn gate_opens_only_when_every_leaf_lists_the_capability() {
-    let new = [0xF0A1, GAME_PUSH_CAPABILITY];
-    let old = [0xF0A1, 0xF0A4];
+fn devices_still_list_the_game_push_marker() {
     assert_eq!(GAME_PUSH_CAPABILITY, 0xF0A8);
-    assert!(gate_open([&new[..], &new[..]]));
-    assert!(!gate_open([&new[..], &old[..]]));
-    assert!(!gate_open(std::iter::empty::<&[u16]>()));
 }
 
 // spec: game-push/the-referee-pushes-only-what-each-player-chose

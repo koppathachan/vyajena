@@ -51,8 +51,9 @@ pub struct Upkeep {
 pub struct LobbyUpkeep {
     pub stalled: bool,
     pub own_leaf_updated_at: SystemTime,
-    /// Whether the own leaf lists the padding marker (message-padding: The own
-    /// leaf lists the core's current capabilities); one that does not is due.
+    /// Whether the own leaf lists the core's current capabilities
+    /// (message-padding: The own leaf lists the core's current capabilities);
+    /// one that does not is updated at once, with no jitter.
     pub leaf_pads: bool,
 }
 
@@ -174,11 +175,26 @@ impl<J, E: Sequenced> State<J, E> {
     ) {
         if let Some(lobby) = upkeep.lobby
             && !lobby.stalled
-            && self.rotation_at.is_none()
-            && crate::keys::own_leaf_due(lobby.own_leaf_updated_at, wall, lobby.leaf_pads)
         {
-            tracing::info!("own leaf is due for rotation");
-            self.rotation_at = Some(wall + upkeep.jitter);
+            if !lobby.leaf_pads {
+                // group-membership: Own leaf rotation. After an app update the
+                // leaf re-announces the core's capabilities at once: devices
+                // update at different times, so there is no crowd to spread.
+                if let Some(group_id) = main_id {
+                    tracing::info!("own leaf lacks the current capabilities; updating it now");
+                    self.rotation_at = None;
+                    out.push(Effect::Queue(JobSpec::Rotate {
+                        group_id: group_id.to_vec(),
+                    }));
+                }
+            } else if self.rotation_at.is_none()
+                && crate::keys::own_leaf_due(lobby.own_leaf_updated_at, wall, lobby.leaf_pads)
+            {
+                // The weekly rotation waits its jitter, so devices that joined
+                // together do not all commit at the same moment.
+                tracing::info!("own leaf is due for rotation");
+                self.rotation_at = Some(wall + upkeep.jitter);
+            }
         }
         if crate::keys::last_resort_due(upkeep.last_resort_uploaded_at, wall) {
             out.push(Effect::Queue(JobSpec::UploadKeyPackages {

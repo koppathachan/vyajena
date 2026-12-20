@@ -86,6 +86,11 @@ use step::{EnvelopeKind, Input, OwnCommit, Sequenced};
 /// injectable clock (design D7), so tests move time without waiting.
 pub(crate) const TICK: Duration = Duration::from_millis(100);
 
+/// How often a connected engine looks for own game events whose setup timed
+/// out (hidden-game-groups: Games in a chat are played in its hidden game
+/// group).
+const GAME_SETUP_CHECK_INTERVAL: Duration = Duration::from_secs(1);
+
 /// Jobs run only once the stream has been quiet this long, so a burst of
 /// catch-up is processed first.
 pub(crate) const JOB_QUIET: Duration = Duration::from_millis(100);
@@ -171,6 +176,9 @@ pub(crate) struct Shared {
     pub(crate) game_push_keys: Arc<dyn push_open::GamePushKeys>,
     /// game-push: the app id this device registers as.
     pub(crate) push_app_id: String,
+    /// The app version every request states (wire-transport: Minimum app
+    /// version is enforced).
+    pub(crate) app_version: Option<String>,
     /// game-push: set when this device's registrations may be due; the engine
     /// re-checks them after the frame or command (true at start).
     pub(crate) game_push_dirty: std::sync::atomic::AtomicBool,
@@ -292,6 +300,13 @@ pub(crate) struct Engine {
     /// hidden-game-groups: when this device last asked a chat's admins for its
     /// hidden game group, by the chat's group id.
     game_group_requested: BTreeMap<Vec<u8>, SystemTime>,
+    /// When the current connection came up (wall clock), `None` while
+    /// disconnected: an own game event's setup wait counts from it
+    /// (hidden-game-groups: Games in a chat are played in its hidden game
+    /// group).
+    connected_at: Option<SystemTime>,
+    /// When stale game setups were last looked for.
+    game_setup_checked: Instant,
 }
 
 fn random_msg_id() -> Result<[u8; 16], MlsError> {
@@ -408,6 +423,8 @@ impl Engine {
             games_off_removing: BTreeMap::new(),
             game_sync_pending: BTreeMap::new(),
             game_group_requested: BTreeMap::new(),
+            connected_at: None,
+            game_setup_checked: Instant::now(),
         };
         if let Some(row) = engine.shared.store.outgoing_commit()? {
             let group_id = pb::Envelope::decode(row.envelope.as_slice())
@@ -716,7 +733,6 @@ impl Engine {
                 .get(group_id)
                 .map(|group| crate::game_push::sync::GroupFacts {
                     is_game: mls_group::is_game(group.extensions()),
-                    gate_open: mls_group::game_push_gate_open(group),
                 })
         };
         if let Err(error) = crate::game_push::sync::sync_registrations(
@@ -858,6 +874,7 @@ impl Engine {
                     renew_at,
                 });
                 tracing::info!("connected");
+                self.connected_at = Some(self.now());
                 self.touch_connect();
                 self.emit(Event::Connection(ConnectionState::Connected));
                 self.save_resume().await;
@@ -900,6 +917,9 @@ impl Engine {
             Ok(Err(NetError::Rpc(status))) if status.code() == tonic::Code::PermissionDenied => {
                 self.removed();
             }
+            Ok(Err(error)) if error.update_required().is_some() => {
+                self.update_required(error.update_required().unwrap_or_default().to_owned());
+            }
             Ok(Err(error)) => {
                 tracing::debug!(%error, "connect failed");
                 self.next_attempt = Instant::now() + self.backoff.next_delay();
@@ -909,6 +929,25 @@ impl Engine {
                 self.next_attempt = Instant::now() + self.backoff.next_delay();
             }
         }
+    }
+
+    /// wire-transport: Minimum app version is enforced. The server refused this
+    /// app as older than `min_app_version`: nothing it sends is served until it
+    /// updates, so emit [`Event::UpdateRequired`] once and stop connecting until
+    /// the client starts again.
+    fn update_required(&mut self, min_app_version: String) {
+        if self.halted {
+            return;
+        }
+        tracing::info!(
+            min_app_version,
+            "the server requires a newer app; not reconnecting"
+        );
+        self.halted = true;
+        self.link = None;
+        *self.shared.session.lock() = None;
+        self.emit(Event::UpdateRequired { min_app_version });
+        self.emit(Event::Connection(ConnectionState::Disconnected));
     }
 
     /// The server said this device is revoked (`PERMISSION_DENIED` from
@@ -983,7 +1022,12 @@ impl Engine {
     /// Session resume; client-runtime: Connection lifecycle).
     async fn open_link(&mut self) -> Result<Link, NetError> {
         let trust = crate::net::account_trust(&self.account);
-        let conn = Conn::open(&self.account.relay_address, &trust).await?;
+        let conn = Conn::open(
+            &self.account.relay_address,
+            &trust,
+            self.shared.app_version.as_deref(),
+        )
+        .await?;
         // wire-transport: TLS key rotation, Rotation authority. The handshake
         // completed: store a followed key, a learned authority or sequence.
         let learned_authority = conn.trust().authority != trust.authority;
@@ -1106,6 +1150,7 @@ impl Engine {
         if self.link.take().is_none() {
             return;
         }
+        self.connected_at = None;
         self.touch_connect();
         tracing::info!(why, "disconnected; reconnecting");
         *self.shared.session.lock() = None;
@@ -1184,6 +1229,17 @@ impl Engine {
         if self.step.idle() && self.game_sync_retry_due() {
             self.game_sync_pass()?;
         }
+        if self.link.is_some()
+            && self.step.idle()
+            && self.game_setup_checked.elapsed() >= GAME_SETUP_CHECK_INTERVAL
+        {
+            self.game_setup_checked = Instant::now();
+            // A start that waited START_WAIT for users who cannot be added goes
+            // now.
+            if self.fail_stale_game_setups()? {
+                self.flush_outbox().await?;
+            }
+        }
         self.push_read_state_if_due().await
     }
 
@@ -1213,6 +1269,10 @@ impl Engine {
             }
             Err(NetError::Rpc(status)) if status.code() == tonic::Code::PermissionDenied => {
                 self.removed();
+                false
+            }
+            Err(error) if error.update_required().is_some() => {
+                self.update_required(error.update_required().unwrap_or_default().to_owned());
                 false
             }
             Err(error) => {

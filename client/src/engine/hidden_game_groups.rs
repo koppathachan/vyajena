@@ -38,8 +38,6 @@ pub(crate) struct ParentFacts {
     pub members: BTreeSet<String>,
     /// The referee this device's server offers, if it may be one.
     pub referee: Option<String>,
-    /// Whether every leaf lists `0xF0A9`.
-    pub gate_open: bool,
 }
 
 impl ParentFacts {
@@ -130,7 +128,6 @@ impl Engine {
             admins: mls_group::admin_set(group.extensions()).unwrap_or_default(),
             members,
             referee: self.offered_referee(),
-            gate_open: mls_group::hidden_game_gate_open(group),
         })
     }
 
@@ -217,13 +214,11 @@ impl Engine {
         let setup = rule::setup(SetupFacts {
             rule: facts.rule,
             parent_admin: facts.admins.contains(&own),
-            gate_open: facts.gate_open,
             linked,
             requested_since,
         });
         match setup {
             Setup::Ready | Setup::Wait => Ok(()),
-            Setup::AppTooOld => Err(ClientError::MemberAppTooOld),
             Setup::Request => {
                 let content = crate::messaging::encode_game_group_request(now)
                     .map_err(|_| ClientError::TooLong)?;
@@ -363,12 +358,7 @@ impl Engine {
         };
         let linked = self.store().game_group_of_parent(group_id)?.is_some();
         let own = self.user().to_string();
-        if rule::answers_request(
-            Some(facts.rule),
-            facts.admins.contains(&own),
-            facts.gate_open,
-            linked,
-        ) {
+        if rule::answers_request(Some(facts.rule), facts.admins.contains(&own), linked) {
             self.push_job(Job::CreateGameGroup {
                 parent_group_id: group_id.to_vec(),
                 reply: None,
@@ -393,7 +383,7 @@ impl Engine {
             let Some(facts) = self.chat_facts(&parent_group_id) else {
                 continue;
             };
-            if !facts.authorised(&own) || !facts.gate_open {
+            if !facts.authorised(&own) {
                 continue;
             }
             let actual = group_users(group);
@@ -499,12 +489,52 @@ impl Engine {
             return true;
         };
         let actual = group_users(group);
-        let missing = self.desired_of(&facts).difference(&actual).count();
+        let referee_in = facts
+            .referee
+            .as_ref()
+            .is_none_or(|referee| actual.contains(referee));
+        let missing = self
+            .desired_of(&facts)
+            .difference(&actual)
+            .filter(|user| Some(*user) != facts.referee.as_ref())
+            .count();
         let waited = self
             .now()
             .duration_since(message.created_at)
             .unwrap_or_default();
-        rule::start_ready(missing, waited)
+        rule::start_ready(referee_in, missing, waited)
+    }
+
+    /// hidden-game-groups: Games in a chat are played in its hidden game group.
+    /// Fails each own game event that has waited [`rule::GAME_SETUP_TIMEOUT`]
+    /// of connected time for its chat's hidden game group or referee; the app
+    /// shows "Couldn't set up the game" and may queue it again. Returns whether
+    /// own game events still wait for a hidden game group.
+    pub(super) fn fail_stale_game_setups(&mut self) -> Result<bool, EngineError> {
+        let Some(connected_at) = self.connected_at else {
+            return Ok(false);
+        };
+        if self.store().chats_waiting_for_game_group()?.is_empty() {
+            return Ok(false);
+        }
+        let now = self.now();
+        let waiting: Vec<_> = self
+            .store()
+            .outgoing_in_flight()?
+            .into_iter()
+            .filter(|m| m.via_game_group && m.sent_epoch.is_none())
+            .filter(|m| !self.step.apps_in_flight.contains_key(&m.msg_id))
+            .collect();
+        let mut still_waiting = false;
+        for message in waiting {
+            if !rule::setup_timed_out(message.created_at, connected_at, now) {
+                still_waiting = true;
+            } else if self.send_group_of(&message)?.is_none() {
+                tracing::info!(chat = message.chat, "a game could not be set up in time");
+                self.fail(message.id, rule::GAME_SETUP_FAILED)?;
+            }
+        }
+        Ok(still_waiting)
     }
 
     /// hidden-game-groups: Removal from a game group never decides a game.

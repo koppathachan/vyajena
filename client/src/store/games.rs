@@ -193,7 +193,7 @@ impl Store {
         let removals = if in_game_group || self.is_hidden_game(chat, game_id)? {
             self.game_removals(chat)?
         } else {
-            Vec::new()
+            legacy_void(&stored)
         };
         Ok(fold_game(&stored, &dropouts, &removals))
     }
@@ -402,6 +402,23 @@ fn fold_game(
         });
     }
     Some(game)
+}
+
+/// la-pipopipette: Starting a game. A game that started in a chat itself,
+/// before hidden game groups, is void ("Cancelled"): every user who sent one of
+/// its events is removed after its last event, which voids it unless it had
+/// already finished.
+fn legacy_void(stored: &[StoredGameEvent]) -> Vec<Removal> {
+    let mut users: Vec<UserId> = stored.iter().map(|event| event.sender.clone()).collect();
+    users.sort();
+    users.dedup();
+    users
+        .into_iter()
+        .map(|user| Removal {
+            user,
+            server_seq: u64::MAX,
+        })
+        .collect()
 }
 
 /// hidden-game-groups: Removal from a game group never decides a game. The

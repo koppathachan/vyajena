@@ -55,6 +55,8 @@ not happen today:
   enforced minimum, not the leaves); Games in a chat are played in its hidden
   game group (no fallback, the referee, the bounded wait).
 - `la-pipopipette`: Starting a game (old in-chat games end void).
+- `no-games`: An opted-out device declines invites (the old-app scenario becomes
+  an invite sent before the inviter's device saw the setting).
 
 ## Impact
 
