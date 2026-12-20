@@ -396,23 +396,8 @@ impl Engine {
             if !facts.authorised(&own) || !facts.gate_open {
                 continue;
             }
-            let actual: BTreeSet<String> = crate::mls::verify::members(group)
-                .into_iter()
-                .map(|(_, claim)| claim.user().to_string())
-                .collect();
-            let store = self.store();
-            let desired = desired_members(
-                facts.members.iter().map(String::as_str),
-                |user| {
-                    store
-                        .profile(user)
-                        .ok()
-                        .flatten()
-                        .and_then(|profile| profile.games_off)
-                        .unwrap_or(false)
-                },
-                facts.referee.as_deref(),
-            );
+            let actual = group_users(group);
+            let desired = self.desired_of(&facts);
             let group_pending: BTreeMap<SyncAction, std::time::Duration> = self
                 .game_sync_pending
                 .iter()
@@ -431,6 +416,10 @@ impl Engine {
                 actual,
                 own_user: &own,
                 rule: facts.rule,
+                dm_users: facts
+                    .dm_users
+                    .as_ref()
+                    .map(|(a, b)| (a.as_str(), b.as_str())),
                 pending: group_pending,
                 busy,
             });
@@ -465,6 +454,98 @@ impl Engine {
             }
         }
         self.game_sync_pending = pending;
+        Ok(())
+    }
+
+    /// The users the chat `facts` names wants in its hidden game group: its
+    /// members with games on, and the offered referee.
+    fn desired_of(&self, facts: &ParentFacts) -> BTreeSet<String> {
+        let store = self.store();
+        desired_members(
+            facts.members.iter().map(String::as_str),
+            |user| {
+                store
+                    .profile(user)
+                    .ok()
+                    .flatten()
+                    .and_then(|profile| profile.games_off)
+                    .unwrap_or(false)
+            },
+            facts.referee.as_deref(),
+        )
+    }
+
+    /// la-pipopipette: Starting a game. Whether the own game start `message`,
+    /// held for the hidden game group `game_group` of the chat `parent`, may
+    /// go out now ([`rule::start_ready`]). Any other message may.
+    pub(super) fn game_start_ready(
+        &self,
+        message: &crate::store::StoredMessage,
+        parent: &[u8],
+        game_group: &[u8],
+    ) -> bool {
+        let is_start = matches!(
+            crate::messaging::decode(&message.content).body,
+            crate::messaging::Decoded::GameEvent(crate::games::content::DecodedGameEvent {
+                action: crate::games::content::GameAction::Start { .. },
+                ..
+            })
+        );
+        if !is_start {
+            return true;
+        }
+        let (Some(facts), Some(group)) = (self.chat_facts(parent), self.side_group(game_group))
+        else {
+            return true;
+        };
+        let actual = group_users(group);
+        let missing = self.desired_of(&facts).difference(&actual).count();
+        let waited = self
+            .now()
+            .duration_since(message.created_at)
+            .unwrap_or_default();
+        rule::start_ready(missing, waited)
+    }
+
+    /// hidden-game-groups: Removal from a game group never decides a game.
+    /// After a commit at `server_seq` merged in `group`: each of `removed` left
+    /// with no leaf there is recorded as removed at that point of the log of
+    /// the chat its games are stored in, so the fold voids the games they
+    /// still take part in. Nothing for a group without the game marker.
+    pub(super) fn record_game_removals(
+        &self,
+        group: &openmls::prelude::MlsGroup,
+        removed: &[UserId],
+        server_seq: u64,
+    ) -> Result<(), EngineError> {
+        if removed.is_empty() || !mls_group::is_game(group.extensions()) {
+            return Ok(());
+        }
+        let group_id = group.group_id().as_slice();
+        let chat = match self.parent_facts(group_id) {
+            Some(facts) => facts.chat,
+            None => match self.store().dm_by_group(group_id)? {
+                Some(row) => row.chat,
+                None => return Ok(()),
+            },
+        };
+        let mut any = false;
+        for user in removed {
+            if crate::membership::leaves_of_user(group, user).is_empty() {
+                self.store()
+                    .mark_game_removal(chat, &user.to_string(), server_seq)?;
+                any = true;
+            }
+        }
+        if any {
+            tracing::info!(chat, server_seq, "a user left a game group");
+            for game_id in self.store().games_in_chat(chat)? {
+                self.emit(Event::GameChanged {
+                    chat: crate::events::ChatId(chat),
+                    game_id,
+                });
+            }
+        }
         Ok(())
     }
 
@@ -505,4 +586,12 @@ impl Engine {
                 crate::games::opt_out::removal_due(self.sync_busy(group_id, action), Some(since))
             })
     }
+}
+
+/// The users with a leaf in `group`.
+fn group_users(group: &openmls::prelude::MlsGroup) -> BTreeSet<String> {
+    crate::mls::verify::members(group)
+        .into_iter()
+        .map(|(_, claim)| claim.user().to_string())
+        .collect()
 }

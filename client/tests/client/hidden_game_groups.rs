@@ -7,8 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, SystemTime};
 
 use client::engine::step::hidden::{
-    HiddenContent, LinkFacts, ParentRule, REQUEST_RETRY, Route, SYNC_RETRY, Setup, SetupFacts,
-    SyncFacts, answers_request, gate_open, keeps, link_valid, parent_rule, route, setup, sync,
+    HiddenContent, LinkFacts, ParentRule, REQUEST_RETRY, Route, START_WAIT, SYNC_RETRY, Setup,
+    SetupFacts, SyncFacts, answers_request, dm_removes_allowed, gate_open, keeps, link_valid,
+    parent_rule, route, setup, start_ready, sync,
 };
 use client::keystore::MemoryKeyStore;
 use client::messaging::{encode_game_group_request, is_silent_content};
@@ -253,6 +254,7 @@ fn sync_facts<'a>(
         actual: users(actual),
         own_user: "alice@home",
         rule,
+        dm_users: (rule == ParentRule::Dm).then_some(("alice@home", "bob@home")),
         pending,
         busy,
     }
@@ -280,16 +282,37 @@ fn the_sync_adds_and_removes_to_mirror_the_chat() {
 }
 
 // spec: hidden-game-groups/the-system-keeps-the-game-group-in-sync
+// spec: hidden-game-groups/hidden-game-group-commit-authority-follows-its-parent
+// spec: no-games/admin-devices-remove-opted-out-members-from-game-groups
 #[test]
-fn a_dm_device_removes_no_other_user() {
+fn a_dm_device_removes_the_other_dm_user_but_not_the_referee() {
     let decision = sync(&sync_facts(
         &["alice@home"],
-        &["alice@home", "bob@home"],
+        &["alice@home", "bob@home", "old-ref@game"],
         ParentRule::Dm,
         BTreeMap::new(),
         BTreeSet::new(),
     ));
-    assert!(decision.queue.is_empty());
+    assert_eq!(
+        decision.queue,
+        [SyncAction::Remove("bob@home".into())],
+        "Bob turned games off and cannot remove his own last leaf; the referee stays"
+    );
+}
+
+// spec: la-pipopipette/starting-a-game
+// spec: hidden-game-groups/the-system-keeps-the-game-group-in-sync
+#[test]
+fn a_game_start_waits_for_the_hidden_group_to_hold_everyone() {
+    assert!(start_ready(0, Duration::ZERO));
+    assert!(
+        !start_ready(1, Duration::from_secs(1)),
+        "a member still being added would miss the start"
+    );
+    assert!(
+        start_ready(1, START_WAIT),
+        "a member who cannot be added does not hold the game"
+    );
 }
 
 // spec: hidden-game-groups/the-system-keeps-the-game-group-in-sync
@@ -351,8 +374,208 @@ fn games_off_members_are_left_out_and_removed() {
         actual: users(&["alice@home", "bob@home", "carol@home", "ref@game"]),
         own_user: "alice@home",
         rule: ParentRule::Admin,
+        dm_users: None,
         pending: BTreeMap::new(),
         busy: BTreeSet::new(),
     });
     assert_eq!(decision.queue, [SyncAction::Remove("carol@home".into())]);
+}
+
+// spec: hidden-game-groups/hidden-game-group-commit-authority-follows-its-parent
+#[test]
+fn a_dm_user_removes_the_other_only_after_they_turned_games_off() {
+    let bob_off = |user: &str| user == "bob@home";
+    assert!(dm_removes_allowed("alice@home", ["bob@home"], bob_off));
+    assert!(
+        !dm_removes_allowed("alice@home", ["bob@home"], |_| false),
+        "Alice cannot drop Bob mid-game while his games are on"
+    );
+    assert!(
+        dm_removes_allowed("alice@home", ["alice@home"], |_| false),
+        "her own devices"
+    );
+    assert!(dm_removes_allowed(
+        "alice@home",
+        std::iter::empty::<&str>(),
+        |_| false
+    ));
+}
+
+fn game_event(action: client::games::GameAction) -> client::games::content::DecodedGameEvent {
+    client::games::content::DecodedGameEvent {
+        game_id: GAME,
+        action,
+    }
+}
+
+fn user(name: &str) -> client::UserId {
+    client::UserId::parse(name).expect("user id")
+}
+
+// spec: hidden-game-groups/removal-from-a-game-group-never-decides-a-game
+// spec: la-pipopipette/resigning-removal-and-closed-conversations
+#[test]
+fn a_removal_voids_a_hidden_game_at_its_place_in_the_log() {
+    use client::games::{GameAction, GameResult};
+    let keys = MemoryKeyStore::new();
+    let dir = crate::support::temp_dir();
+    let store = crate::support::open_store(dir.path(), &keys);
+    let start = game_event(GameAction::Start {
+        box_rows: 2,
+        box_cols: 2,
+        players: vec![user("alice@home"), user("bob@home")],
+        open_seats: 0,
+        move_timeout_ms: 0,
+    });
+    let join = game_event(GameAction::Join);
+    store
+        .record_game_event(MAIN_CHAT, 1, "alice@home", 0, &start)
+        .expect("start");
+    store
+        .record_game_event(MAIN_CHAT, 2, "bob@home", 0, &join)
+        .expect("join");
+    store
+        .mark_game_removal(MAIN_CHAT, "bob@home", 3)
+        .expect("removal");
+    let game = store.game(MAIN_CHAT, &GAME).expect("read").expect("game");
+    assert!(
+        game.is_active(),
+        "a game started in the chat itself is not a hidden game group's"
+    );
+
+    store.mark_hidden_game(MAIN_CHAT, &GAME).expect("mark");
+    let game = store.game(MAIN_CHAT, &GAME).expect("read").expect("game");
+    assert_eq!(game.result(), Some(GameResult::Void));
+    assert!(game.view().resigned.is_empty(), "nobody resigned");
+
+    store
+        .record_game_event(
+            MAIN_CHAT,
+            4,
+            "alice@home",
+            0,
+            &game_event(GameAction::Resign),
+        )
+        .expect("a later resign");
+    assert_eq!(
+        store
+            .game(MAIN_CHAT, &GAME)
+            .expect("read")
+            .expect("game")
+            .result(),
+        Some(GameResult::Void),
+        "nothing after the removal decides it"
+    );
+}
+
+// spec: hidden-game-groups/the-system-keeps-the-game-group-in-sync
+// spec: hidden-game-groups/removal-from-a-game-group-never-decides-a-game
+//
+// The one-server flow (task 10.7): the admin removes Bob from a named group,
+// the sync pass removes him from its hidden game group too, and the game he
+// was playing there ends void.
+#[tokio::test(flavor = "multi_thread")]
+async fn removing_bob_from_a_named_group_removes_him_from_its_game_group() {
+    use crate::support::Check;
+    use crate::support::device;
+    use crate::support::server::TestServer;
+    use client::games::GameOutcome;
+    use client::{ChatId, Client, UserId};
+
+    let server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let alice = device::member_of_group(&admin, "alice").await;
+    let bob = device::member_of_group(&admin, "bob").await;
+    let everyone = [
+        device::member(&admin),
+        device::member(&alice),
+        device::member(&bob),
+    ];
+    for d in [&admin, &alice, &bob] {
+        d.wait_members(&everyone).await;
+    }
+    let weekend = admin
+        .client
+        .create_named_group(Some("Weekend"), &[alice.user(), bob.user()])
+        .await
+        .check("create Weekend");
+    let game_id = admin
+        .client
+        .start_game(weekend, 2, 2, &[bob.user()], 0, 0)
+        .check("start a game in Weekend");
+    let game_group = |c: &Client| -> Option<ChatId> {
+        c.game_group_chats()
+            .ok()?
+            .into_iter()
+            .find(|chat| c.game_group_parent(*chat).ok().flatten() == Some(weekend))
+    };
+    let holds = |c: &Client, user: &UserId| {
+        game_group(c).is_some_and(|chat| {
+            c.group_members(chat)
+                .is_ok_and(|members| members.iter().any(|m| m.user == *user))
+        })
+    };
+    admin
+        .wait_until("the game group holds Alice and Bob", |c| {
+            holds(c, &alice.user()) && holds(c, &bob.user())
+        })
+        .await;
+
+    let named = |c: &Client| -> Option<ChatId> {
+        c.chats()
+            .ok()?
+            .into_iter()
+            .find(|chat| matches!(chat.kind, client::ChatKind::Group { .. }))
+            .map(|chat| chat.id)
+    };
+    bob.wait_until("bob holds the game", |c| {
+        named(c).is_some_and(|chat| c.game_state(chat, game_id).ok().flatten().is_some())
+    })
+    .await;
+    let bob_weekend = named(&bob.client).expect("bob's Weekend");
+    bob.client
+        .join_game(bob_weekend, game_id)
+        .check("bob joins");
+    let outcome_on = |device: &crate::support::device::Device, chat: ChatId| {
+        device
+            .client
+            .game_state(chat, game_id)
+            .ok()
+            .flatten()
+            .and_then(|view| view.outcome)
+    };
+    admin
+        .wait_until("the game is active", |c| {
+            c.game_state(weekend, game_id)
+                .ok()
+                .flatten()
+                .is_some_and(|view| view.active)
+        })
+        .await;
+
+    admin
+        .client
+        .remove_from_group(weekend, &bob.user())
+        .await
+        .check("remove Bob from Weekend");
+    admin
+        .wait_until("the sync pass removes Bob from the game group", |c| {
+            !holds(c, &bob.user())
+        })
+        .await;
+    assert!(
+        holds(&admin.client, &alice.user()),
+        "Alice is still in the game group"
+    );
+    assert_eq!(
+        outcome_on(&admin, weekend),
+        Some(GameOutcome::Void),
+        "Bob's removal voids the game: no winner, nobody resigned"
+    );
+    let alice_weekend = named(&alice.client).expect("alice's Weekend");
+    alice
+        .wait_until("alice sees the game cancelled", |_| {
+            outcome_on(&alice, alice_weekend) == Some(GameOutcome::Void)
+        })
+        .await;
 }

@@ -99,27 +99,27 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 
 ## 5. Client core
 
-- [ ] 5.1 Pin the class with the identity key (store migration after the newest).
+- [x] 5.1 Pin the class with the identity key (store migration after the newest).
   A class flip is a key change. `client::engine::step` test tagged
   `service-accounts/clients-learn-the-account-class-with-the-identity-key`.
-- [ ] 5.2 Filter every list API by `is_listed`, and add `Client::game_referee` and
+- [x] 5.2 Filter every list API by `is_listed`, and add `Client::game_referee` and
   `Client::offered_referee`.
-- [ ] 5.3 Commit check: reject a service Add without `0xF0A4`, and refuse to open a
+- [x] 5.3 Commit check: reject a service Add without `0xF0A4`, and refuse to open a
   DM with a service account. Tests tagged
   `service-accounts/clients-add-the-referee-only-to-game-groups`.
-- [ ] 5.4 Message filter: from a service device, only `RefereeHello`. Tests tagged
+- [x] 5.4 Message filter: from a service device, only `RefereeHello`. Tests tagged
   `service-accounts/clients-accept-only-referee-messages-from-a-service-account`.
-- [ ] 5.5 Apply `referee_user_id` only for a `REFEREE`-class user on another
+- [x] 5.5 Apply `referee_user_id` only for a `REFEREE`-class user on another
   server. Tests tagged
   `service-accounts/only-a-service-referee-can-be-named-referee`,
   `service-accounts/the-referee-lives-on-its-own-game-server`.
-- [ ] 5.6 `Client::register_service(identity)` for `refereed`.
+- [x] 5.6 `Client::register_service(identity)` for `refereed`.
 
 ## 6. refereed
 
-- [ ] 6.1 `refereed identity --config <path>`: create the key if missing, print the
+- [x] 6.1 `refereed identity --config <path>`: create the key if missing, print the
   public key and fingerprint.
-- [ ] 6.2 Register with `RegisterService`. Drop `invite` from the config (refuse it
+- [x] 6.2 Register with `RegisterService`. Drop `invite` from the config (refuse it
   with a clear message). Send no read receipts or `Profile`. Update
   `refereed.example.toml`.
 
@@ -136,13 +136,13 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 
 ## 8. Flow tests (one per flow)
 
-- [ ] 8.1 `refereed/tests`, game server alone: provision, `RegisterService`, no
+- [x] 8.1 `refereed/tests`, game server alone: provision, `RegisterService`, no
   `JoinNotice`. Tagged `group-membership/automatic-add-of-new-users`.
-- [ ] 8.2 `server/tests`: a rotation in config revokes the device, and the game
+- [x] 8.2 (covered by the server test `a_rotated_key_revokes_the_referee_and_its_groups_get_the_server_remove`) `server/tests`: a rotation in config revokes the device, and the game
   group gets the server Remove. Tagged
   `service-accounts/rotating-or-revoking-the-service-key`,
   `service-accounts/a-compromised-referee-key-stays-inside-game-groups`.
-- [ ] 8.3 Two local servers (chat and game): the chat server offers
+- [x] 8.3 Two local servers (chat and game): the chat server offers
   `referee@game`, the admin adds it to a game group over the link, a player's
   lookup returns `REFEREE`, and the referee records a finished game. Tagged
   `service-accounts/account-class-travels-over-federation`,
@@ -168,7 +168,7 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
   `game-referee/game-groups-are-a-distinct-kind`,
   `hidden-game-groups/the-chat-server-sees-which-group-is-a-chats-game-group`.
   Raise `min_app_version` in the release config, using placeholders.
-- [ ] 10.5 Core: create or reuse, `GameGroupRequest`, the sync pass with
+- [x] 10.5 Core: create or reuse, `GameGroupRequest`, the sync pass with
   pending/retry entries (reuse #201's admin-removal pass), routing game events and
   dropping other content, the parent link check, and the `0xF0A9` gate. Fast tests
   tagged `hidden-game-groups/the-system-keeps-the-game-group-in-sync`,
@@ -180,14 +180,14 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
   pinned bar in the parent; "Setting up…" and the update message; the games switch
   text. Widget tests tagged
   `hidden-game-groups/hidden-game-groups-never-appear-in-any-list`.
-- [ ] 10.7 Flow test on one server: removing Bob from a named group removes him from
+- [x] 10.7 Flow test on one server: removing Bob from a named group removes him from
   its game group. Tagged `hidden-game-groups/the-system-keeps-the-game-group-in-sync`.
   Flow 8.3 starts its game in a DM, so it also covers create and play.
 - [x] 10.8 Supersede `app-game-groups`: its spec deltas are deleted and the reason
   is in its design. The game-push "A game push opens its game group" and the
   no-games admin removal rules are MODIFIED deltas in this change (both changes
   were archived first).
-- [ ] 10.10 O10/D14: removal never decides a game. Clients accept a DM user's
+- [x] 10.10 O10/D14: removal never decides a game. Clients accept a DM user's
   Remove of the other user only while that user's `games_off` is true; a removal from
   a hidden game group voids the removed user's unfinished games (engine result,
   "Cancelled" in the app); the referee records nothing for a void game; a timeout at

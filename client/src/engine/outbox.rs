@@ -348,7 +348,9 @@ impl Engine {
         let Some(row) = self.store().dm_by_group(&game_group)? else {
             return Ok(None);
         };
-        if self.store().has_unsent_in(row.chat)? {
+        if self.store().has_unsent_in(row.chat)?
+            || !self.game_start_ready(message, &parent, &game_group)
+        {
             return Ok(None);
         }
         self.sendable_group(row.chat)

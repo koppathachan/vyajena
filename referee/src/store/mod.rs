@@ -118,12 +118,22 @@ impl FinishedGame {
     /// Builds a finished game from the shared engine's [`GameResult`] and the
     /// per-player box scores it computed, deriving each player's [`Outcome`].
     /// `NoContest` (a game cancelled before play) records every player as a tie.
+    /// `Void` (a player's removal from the hidden game group ended it) has no
+    /// standings at all (hidden-game-groups: Removal from a game group never
+    /// decides a game).
     pub fn from_engine<P: AsRef<str>>(
         game_id: Vec<u8>,
         kind: i64,
         scores: &[(P, u32)],
         result: &GameResult<P>,
     ) -> Self {
+        if matches!(result, GameResult::Void) {
+            return Self {
+                game_id,
+                kind,
+                players: Vec::new(),
+            };
+        }
         let players = scores
             .iter()
             .map(|(player, score)| {
@@ -143,7 +153,7 @@ impl FinishedGame {
                             Outcome::Loss
                         }
                     }
-                    GameResult::NoContest => Outcome::Tie,
+                    GameResult::NoContest | GameResult::Void => Outcome::Tie,
                 };
                 PlayerResult {
                     player: name.to_owned(),
@@ -357,7 +367,11 @@ impl Store {
     /// transaction. Idempotent keyed on `game_id` — re-folding and re-applying the
     /// same finished game (a redelivery, or a restart re-fold) never
     /// double-counts. Returns `true` on the first recording, `false` afterwards.
+    /// A void game, which has no standings, is never recorded.
     pub fn record_finished_game(&self, finished: &FinishedGame) -> Result<bool, StoreError> {
+        if finished.players.is_empty() {
+            return Ok(false);
+        }
         self.db.transaction(|| {
             let newly = self.write_result(finished)?;
             if newly {

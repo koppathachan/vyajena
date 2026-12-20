@@ -602,8 +602,9 @@ opponent lose." Chosen:
 
 - **Purpose-bound.** A client accepts that Remove only while the target's `Profile`
   has `games_off = true`, so it only finishes the target's own games-off flow. The
-  server cannot read the `Profile` and checks only the shape; the target's devices
-  and the referee reject a Remove of a games-on user.
+  server and the referee never see the `Profile` and check only the shape; the
+  target's devices reject a Remove of a games-on user. Even if accepted, the Remove
+  only voids the game, so it never hands the remover a win.
 - **The leaver resigns.** Turning games off already resigns every unfinished game
   before the `Profile` goes out (no-games). That is the leaver's choice. The later
   Remove changes no result.

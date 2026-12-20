@@ -156,6 +156,21 @@ pub fn route(
     }
 }
 
+/// How long an own game start waits for the chat's hidden game group to hold
+/// every user the sync wants in it before it goes anyway.
+pub const START_WAIT: Duration = Duration::from_secs(30);
+
+/// la-pipopipette: Starting a game; hidden-game-groups: The system keeps the
+/// game group in sync. An own game start goes into the chat's hidden game group
+/// once the group holds every user the sync wants in it (`missing` of them do
+/// not have a leaf yet), so no member is added after the start they need to
+/// see the game; after [`START_WAIT`] it goes anyway, so a user who cannot be
+/// added does not hold the game back. The sync adds users one commit at a time,
+/// and a device that asked for the group may be welcomed before the others.
+pub fn start_ready(missing: usize, waited: Duration) -> bool {
+    missing == 0 || waited >= START_WAIT
+}
+
 /// What a message in a hidden game group carries, as far as keeping it goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HiddenContent {
@@ -202,6 +217,22 @@ pub fn link_valid(facts: LinkFacts) -> bool {
         && facts.sender_authorised
         && !facts.parent_taken
         && facts.members_in_parent
+}
+
+/// hidden-game-groups: Hidden game group commit authority follows its parent.
+/// In a DM's game group, whether the member Removes `removed` (their target
+/// users) from a device of `committer` are accepted: a Remove of the other DM
+/// user's devices only while that user's pinned `Profile` has games off
+/// (`games_off`), since it only finishes their own games-off flow and never
+/// drops an opponent at will.
+pub fn dm_removes_allowed<'a>(
+    committer: &str,
+    removed: impl IntoIterator<Item = &'a str>,
+    games_off: impl Fn(&str) -> bool,
+) -> bool {
+    removed
+        .into_iter()
+        .all(|target| target == committer || games_off(target))
 }
 
 /// service-accounts: Clients accept only referee messages from a service
@@ -254,9 +285,11 @@ pub struct SyncFacts<'a> {
     pub actual: BTreeSet<String>,
     /// This device's user.
     pub own_user: &'a str,
-    /// The parent's rule: in a DM's game group a device removes no other
-    /// user's devices.
+    /// The parent's rule: in a DM's game group a device removes only the
+    /// other DM user's devices, never the referee's.
     pub rule: ParentRule,
+    /// A DM's two users.
+    pub dm_users: Option<(&'a str, &'a str)>,
     /// The actions this device queued and did not see land, with how long ago.
     pub pending: BTreeMap<SyncAction, Duration>,
     /// The pending actions whose job is queued or committing now.
@@ -277,8 +310,10 @@ pub struct SyncDecision {
 
 /// hidden-game-groups: The system keeps the game group in sync; no-games: Admin
 /// devices remove opted-out members from game groups. The diff of the desired
-/// set against the group's leaves, without the own user, and without Removes of
-/// another user in a DM's game group. An action already pending is queued
+/// set against the group's leaves, without the own user, and in a DM's game
+/// group without Removes of anyone but the other DM user (a user who turned
+/// games off cannot remove their own last leaf, so the other user's device
+/// does). An action already pending is queued
 /// again only when its job is neither queued nor committing and it was queued
 /// [`SYNC_RETRY`] or more ago; a pending action no longer in the diff is done.
 pub fn sync(facts: &SyncFacts<'_>) -> SyncDecision {
@@ -290,7 +325,9 @@ pub fn sync(facts: &SyncFacts<'_>) -> SyncDecision {
     )
     .into_iter()
     .filter(|action| match (facts.rule, action) {
-        (ParentRule::Dm, SyncAction::Remove(user)) => user == facts.own_user,
+        (ParentRule::Dm, SyncAction::Remove(user)) => {
+            facts.dm_users.is_some_and(|(a, b)| user == a || user == b)
+        }
         _ => true,
     })
     .collect();

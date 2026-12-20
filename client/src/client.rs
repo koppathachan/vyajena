@@ -2484,8 +2484,9 @@ impl Client {
                     Some(GameResult::Winner(_)) => GameOverOutcome::Lost,
                     Some(GameResult::Tie(users)) if users.contains(&me) => GameOverOutcome::Tied,
                     Some(GameResult::Tie(_)) => GameOverOutcome::Lost,
-                    // Cancelled before a move: nothing to report.
-                    Some(GameResult::NoContest) | None => continue,
+                    // Cancelled before a move, or voided by a removal:
+                    // nothing to report.
+                    Some(GameResult::NoContest | GameResult::Void) | None => continue,
                 };
                 let your_score = scores
                     .iter()

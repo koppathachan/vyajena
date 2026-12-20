@@ -402,6 +402,7 @@ fn outcome_label(view: &GameView) -> &'static str {
         Some(GameOutcome::Winner(_)) => "winner",
         Some(GameOutcome::Tie(_)) => "tie",
         Some(GameOutcome::NoContest) => "no-contest",
+        Some(GameOutcome::Void) => "void",
         None => "unknown",
     }
 }
@@ -419,6 +420,7 @@ fn finished_from_view(view: &GameView) -> Option<FinishedGame> {
         GameOutcome::Winner(user) => GameResult::Winner(user.to_string()),
         GameOutcome::Tie(users) => GameResult::Tie(users.iter().map(|u| u.to_string()).collect()),
         GameOutcome::NoContest => GameResult::NoContest,
+        GameOutcome::Void => GameResult::Void,
     };
     Some(FinishedGame::from_engine(
         view.game_id.to_vec(),

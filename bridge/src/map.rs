@@ -117,7 +117,9 @@ fn game_outcome(outcome: client::games::GameOutcome) -> GameOutcomeView {
         client::games::GameOutcome::Tie(users) => GameOutcomeView::Tie {
             users: users.iter().map(user).collect(),
         },
-        client::games::GameOutcome::NoContest => GameOutcomeView::NoContest,
+        client::games::GameOutcome::NoContest | client::games::GameOutcome::Void => {
+            GameOutcomeView::NoContest
+        }
     }
 }
 

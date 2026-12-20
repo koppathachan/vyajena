@@ -247,6 +247,8 @@ pub struct HiddenParent<'a> {
     pub is_parent_member: &'a (dyn Fn(&str) -> bool + Sync),
     /// The referee this device's server offers, if it may be one.
     pub referee: Option<&'a str>,
+    /// Whether a user's pinned `Profile` has games off.
+    pub games_off: &'a (dyn Fn(&str) -> bool + Sync),
 }
 
 /// Owned form of a proposal for the rule.
@@ -396,13 +398,38 @@ pub fn review_commit(
                 hidden.is_parent_member,
                 &rule_proposals,
             )
+            .map_err(|e| e.to_string())
+            .and_then(|()| {
+                let member_removes =
+                    proposals
+                        .iter()
+                        .filter_map(|(sender, kind)| match (sender, kind) {
+                            (ProposalSender::Member { .. }, Kind::Remove(user)) => {
+                                Some(user.as_str())
+                            }
+                            _ => None,
+                        });
+                let is_dm = matches!(hidden.parent, Parent::Dm { .. });
+                if !is_dm
+                    || crate::engine::step::hidden::dm_removes_allowed(
+                        &committer_user,
+                        member_removes,
+                        hidden.games_off,
+                    )
+                {
+                    Ok(())
+                } else {
+                    Err("a Remove of the other DM user, whose games are on".to_owned())
+                }
+            })
         }
-        (None, None) => check_commit_authority(&rule, &rule_proposals),
+        (None, None) => check_commit_authority(&rule, &rule_proposals).map_err(|e| e.to_string()),
         (None, Some(users)) => {
             check_dm_commit_authority(&rule, (&users.0, &users.1), &rule_proposals)
+                .map_err(|e| e.to_string())
         }
     }
-    .map_err(|e| LeafProblem::Authority(e.to_string()))?;
+    .map_err(LeafProblem::Authority)?;
     review.self_removed = staged.self_removed();
     Ok(review)
 }

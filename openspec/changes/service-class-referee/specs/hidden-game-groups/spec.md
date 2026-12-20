@@ -47,8 +47,8 @@ DM user's devices (a user who turned games off cannot remove their own last leaf
 and a server-issued Remove. A client SHALL accept a DM user's Remove of the other DM
 user's devices only while that other user's `Profile` has `games_off = true`: the
 Remove exists only to finish the other user's own games-off flow, never to drop an
-opponent at will. Both the server and the client enforce this; the server, which
-cannot read the `Profile`, enforces only the shape.
+opponent at will. Both the server and the client enforce this; the server and the
+referee, which never see the `Profile`, check only the shape.
 
 #### Scenario: Bob adds the referee to his DM's game group
 - **WHEN** Bob's phone commits an Add of the offered referee's device in the Alice–Bob
@@ -58,7 +58,7 @@ cannot read the `Profile`, enforces only the shape.
 #### Scenario: Alice cannot drop Bob mid-game
 - **WHEN** Bob has games on and Alice's phone commits a Remove of Bob's phone in their
   DM's game group
-- **THEN** Bob's devices and the referee reject the commit, and no game changes
+- **THEN** Bob's devices reject the commit, and no game changes
 
 #### Scenario: A co-admin of the parent manages the game group
 - **WHEN** a co-admin of "Weekend" commits a Remove of Bob's phone in "Weekend"'s

@@ -5,6 +5,8 @@
 
 use std::time::SystemTime;
 
+use protocol::hidden_game_groups::SyncAction;
+
 use super::{Engine, EngineError, Job};
 use crate::events::{ChatId, Event, UserId};
 use crate::games::content::{DecodedGameEvent, GameAction};
@@ -206,19 +208,42 @@ impl Engine {
 
     /// After this device's own commit in `group_id` merged: each opted-out
     /// member it removed is reported once, on this device only, now that the
-    /// Remove has landed.
+    /// Remove has landed. A removal from a hidden game group by the sync pass
+    /// is reported under the group's chat.
     pub(super) fn games_off_removed(&mut self, group_id: &[u8], removed: &[UserId]) {
         let Ok(Some(row)) = self.store().dm_by_group(group_id) else {
             return;
         };
+        let parent_chat = self.parent_facts(group_id).map(|facts| facts.chat);
         for user in removed {
             let key = (group_id.to_vec(), user.to_string());
-            if self.games_off_removing.remove(&key).is_some() {
+            let synced = self
+                .game_sync_pending
+                .remove(&(group_id.to_vec(), SyncAction::Remove(user.to_string())))
+                .is_some();
+            let chat = if self.games_off_removing.remove(&key).is_some() {
+                Some(row.chat)
+            } else if synced && self.user_games_off(user) {
+                parent_chat
+            } else {
+                None
+            };
+            if let Some(chat) = chat {
                 self.emit(Event::GamesOffRemoved {
-                    chat: ChatId(row.chat),
+                    chat: ChatId(chat),
                     user: user.clone(),
                 });
             }
         }
+    }
+
+    /// Whether `user`'s pinned profile has games off.
+    pub(super) fn user_games_off(&self, user: &UserId) -> bool {
+        self.store()
+            .profile(&user.to_string())
+            .ok()
+            .flatten()
+            .and_then(|profile| profile.games_off)
+            .unwrap_or(false)
     }
 }

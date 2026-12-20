@@ -43,7 +43,7 @@ mod run;
 pub mod step;
 mod uploads;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -1857,11 +1857,23 @@ impl Engine {
         let parent = self.parent_facts(&envelope.group_id);
         let is_parent_member =
             |user: &str| parent.as_ref().is_some_and(|p| p.members.contains(user));
+        let games_off_users: BTreeSet<String> = parent
+            .as_ref()
+            .map(|p| {
+                p.members
+                    .iter()
+                    .filter(|user| UserId::parse(user).is_some_and(|u| self.user_games_off(&u)))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        let games_off = |user: &str| games_off_users.contains(user);
         let hidden = parent.as_ref().map(|p| verify::HiddenParent {
             parent: p.rule_for_check(),
             parent_admins: &p.admins,
             is_parent_member: &is_parent_member,
             referee: p.referee.as_deref(),
+            games_off: &games_off,
         });
         let review = loop {
             let review = verify::review_commit(
@@ -1937,6 +1949,12 @@ impl Engine {
         if mls_group::admin_set(group.extensions()) != admins_before {
             self.emit(Event::ChatsChanged);
         }
+        let removed_users: Vec<UserId> = review
+            .removed
+            .iter()
+            .map(|(user, _)| user.clone())
+            .collect();
+        self.record_game_removals(group, &removed_users, seq)?;
         let mut merged = self.merged(
             &envelope.group_id,
             kind != protocol::group_membership::GroupKind::System,
@@ -2694,6 +2712,9 @@ impl Engine {
             automatic,
         );
         self.games_off_removed(&group_id, &removed);
+        if let (Some(group), Some(seq)) = (self.group_ref(&group_id), own.accepted) {
+            self.record_game_removals(group, &removed, seq)?;
+        }
         let effects = self.step.step(Input::CommitMerged(merged));
         self.run_effects(effects).await?;
         self.finish(own.job).await;
