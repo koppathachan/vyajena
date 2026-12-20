@@ -75,6 +75,17 @@ impl Store {
         })
     }
 
+    /// Whether the chat `group_id` belongs to is muted on its own: a hidden
+    /// game group answers with its chat's mute (DM, named group or lobby),
+    /// since the user mutes the chat, never its game group (game-push:
+    /// Devices register sealed to the referee). Does not consult `muted_all`.
+    pub fn is_chat_muted(&self, group_id: &[u8]) -> Result<bool, StoreError> {
+        match self.game_group_parent(group_id)? {
+            Some(parent) => self.is_conversation_muted(&parent),
+            None => self.is_conversation_muted(group_id),
+        }
+    }
+
     /// Whether whole-app mute is set.
     pub fn muted_all(&self) -> Result<bool, StoreError> {
         self.db.with(|conn| {

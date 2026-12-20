@@ -1634,6 +1634,9 @@ impl Engine {
             pb::MuteScope::Global => self.store().set_muted_all(muted)?,
             _ => self.store().set_conversation_muted(group_id, muted)?,
         }
+        // game-push: a mute change re-registers the game groups, on the
+        // device that made it too.
+        self.mark_game_push_dirty();
         self.emit(crate::events::Event::MutePrefsChanged);
         tracing::info!(scope = scope.as_str_name(), muted, "set a mute preference");
         Ok(())

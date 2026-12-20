@@ -156,3 +156,37 @@ async fn a_second_device_adopts_the_mute_set_on_connect() {
         })
         .await;
 }
+
+// spec: game-push/devices-register-sealed-to-the-referee
+// A hidden game group has no mute of its own: muting its chat (a DM, a named
+// group or the lobby) is what the game push registration carries.
+#[test]
+fn a_hidden_game_group_answers_with_its_chats_mute() {
+    let dir = crate::support::temp_dir();
+    let keys = client::keystore::MemoryKeyStore::new();
+    let store = crate::support::open_store(dir.path(), &keys);
+    let dm = [0xD1_u8; 16];
+    let game = [0x6A_u8; 16];
+    let unlinked = [0x0C_u8; 16];
+    assert!(store.link_game_group(&game, &dm).check("link"));
+
+    assert!(!store.is_chat_muted(&game).check("unmuted"));
+    store
+        .set_mute_snapshot(&[dm.to_vec()], false)
+        .check("mute the dm");
+    assert!(store.is_chat_muted(&game).check("the dm's mute"));
+    assert!(store.is_chat_muted(&dm).check("the dm itself"));
+    assert!(!store.is_conversation_muted(&game).check("no own entry"));
+
+    store
+        .set_mute_snapshot(&[game.to_vec()], false)
+        .check("a stray game group entry");
+    assert!(
+        !store.is_chat_muted(&game).check("the dm decides"),
+        "only the chat's mute counts"
+    );
+    store
+        .set_mute_snapshot(&[unlinked.to_vec()], false)
+        .check("an old visible game group");
+    assert!(store.is_chat_muted(&unlinked).check("its own mute"));
+}

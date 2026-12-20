@@ -781,8 +781,13 @@ impl Engine {
                         self.removed();
                     }
                     Err(status) => {
-                        let why = format!("stream ended: {status}");
-                        self.drop_link(&why);
+                        let error = NetError::Rpc(status);
+                        if let Some(min) = error.update_required() {
+                            self.update_required(min.to_owned());
+                        } else {
+                            let why = format!("stream ended: {error}");
+                            self.drop_link(&why);
+                        }
                     }
                 },
                 command = self.commands.recv() => match command {
@@ -826,6 +831,13 @@ impl Engine {
                     if let Err(error) = self.run_next_job().await {
                         self.on_error(error);
                     }
+                    // game-push: a job (a mute, say) may make registrations due.
+                    if self.shared.game_push_dirty.load(std::sync::atomic::Ordering::Relaxed) {
+                        self.sync_game_push();
+                        if let Err(error) = self.flush_outbox().await {
+                            self.on_error(error);
+                        }
+                    }
                 }
                 () = tokio::time::sleep_until(reconnect_at), if waiting_to_connect => {}
             }
@@ -839,6 +851,14 @@ impl Engine {
     }
 
     fn on_error(&mut self, error: EngineError) {
+        // wire-transport: Minimum app version is enforced. A request the
+        // running engine sends can be refused like the connect.
+        if let EngineError::Net(ref net) = error
+            && let Some(min) = net.update_required()
+        {
+            self.update_required(min.to_owned());
+            return;
+        }
         match error {
             EngineError::LinkLost => self.drop_link("the connection broke"),
             EngineError::Net(NetError::Connect(why)) => self.drop_link(&why),

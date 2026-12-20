@@ -5,6 +5,7 @@
 // constant, never a server URL.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vyajena/chat/chat_screen.dart';
 import 'package:vyajena/core/core_service.dart';
 import 'package:vyajena/update/must_update_screen.dart';
 import 'package:vyajena/update/store_links.dart';
@@ -53,6 +54,33 @@ void main() {
     expect(mustUpdate, findsOneWidget);
     expect(core.updateStatus.value, UpdateStatus.mustUpdate);
     expect(core.running, isFalse);
+  });
+
+  // spec: app-ui/update-nudge
+  testWidgets('the refusal covers an open chat, and Retry returns to it', (
+    tester,
+  ) async {
+    final core = aliceInGroup()..appVersion = '1.5.0';
+    await openHome(tester, core);
+    await enterGroup(tester);
+    expect(find.byType(ChatScreen), findsOneWidget);
+
+    core.emit(const CoreEvent.updateRequired(minAppVersion: '1.6.0'));
+    await tester.pumpAndSettle();
+
+    expect(mustUpdate, findsOneWidget);
+    expect(find.byType(ChatScreen), findsNothing);
+    expect(core.running, isFalse);
+
+    core.advisory = const UpdateAdvisory(
+      latestAppVersion: '1.5.0',
+      minAppVersion: '1.0.0',
+      displayName: '',
+    );
+    await tap(tester, find.byKey(const Key('must-update-retry')));
+
+    expect(mustUpdate, findsNothing);
+    expect(find.byType(ChatScreen), findsOneWidget);
   });
 
   // spec: app-ui/update-nudge
