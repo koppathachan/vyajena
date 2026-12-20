@@ -1964,17 +1964,9 @@ impl Engine {
 
     /// key-directory: KeyPackage upload; Replenishment signal; Last-resort
     /// KeyPackage refresh.
-    /// key-directory: An upgraded core replaces its KeyPackages. Until the
-    /// server accepted one replacing upload, every upload is a full replacing
-    /// set, whatever asked for it.
     async fn upload_key_packages(&mut self, remaining: Option<u32>) -> Result<(), ClientError> {
         let session = self.session().map_err(ClientError::from)?;
-        let replace_one_time = !self.store().flag(super::CURRENT_KEY_PACKAGES_FLAG)?;
-        let count = if replace_one_time {
-            crate::keys::top_up(0)
-        } else {
-            remaining.map_or(0, crate::keys::top_up)
-        };
+        let count = remaining.map_or(0, crate::keys::top_up);
         let credential = self.credential();
         let signer = self.keys.mls_signer();
         let store = std::sync::Arc::clone(&self.shared.store);
@@ -1992,7 +1984,6 @@ impl Engine {
             .upload_key_packages(session.request(pb::UploadKeyPackagesRequest {
                 key_packages: upload.one_time,
                 last_resort_key_package: upload.last_resort,
-                replace_one_time,
             })?)
             .await
             .map_err(NetError::from)?;
@@ -2002,8 +1993,9 @@ impl Engine {
                 tracing::warn!(%error, "cannot delete an old last-resort KeyPackage");
             }
         }
-        store.set_flag(super::CURRENT_KEY_PACKAGES_FLAG, self.now())?;
-        tracing::info!(one_time = count, replace_one_time, "uploaded KeyPackages");
+        // direct-messages: Old apps never join a DM. These list 0xF0A2.
+        store.set_flag(super::DM_KEY_PACKAGES_FLAG, self.now())?;
+        tracing::info!(one_time = count, "uploaded KeyPackages");
         Ok(())
     }
 

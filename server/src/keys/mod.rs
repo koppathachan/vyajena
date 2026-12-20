@@ -173,6 +173,10 @@ fn store_key_packages(
     Ok(())
 }
 
+/// Takes one KeyPackage of `device_id`: the oldest one-time one, which is
+/// deleted, or else the last-resort one, which stays. With `needs`, only one
+/// that lists the extension of a DM or named group (key-directory: KeyPackage
+/// fetch).
 /// What a KeyPackage claim yields: the user's identity key, a `DeviceKeyPackage`
 /// per device with usable key material, and the low-water replenishment signals.
 type ClaimedKeyPackages = (Vec<u8>, Vec<pb::DeviceKeyPackage>, Vec<KeyPackagesLow>);
@@ -229,10 +233,6 @@ pub(crate) fn claim_key_packages(
     Ok(Some((user.identity_public_key, entries, low)))
 }
 
-/// Takes one KeyPackage of `device_id`: the newest one-time one, which is
-/// deleted, or else the last-resort one, which stays. With `needs`, only one
-/// that lists the extension of a DM or named group (key-directory: KeyPackage
-/// fetch).
 fn take_key_package(
     tx: &Transaction<'_>,
     device_id: &DeviceId,
@@ -244,7 +244,7 @@ fn take_key_package(
                  SELECT id FROM key_packages WHERE device_id = ?1 AND last_resort = 0
                    AND (?2 = 0 OR (?2 = 1 AND dm_capable = 1) OR (?2 = 2 AND named_group_capable = 1)
                         OR (?2 = 3 AND channels_capable = 1))
-                 ORDER BY id DESC LIMIT 1)
+                 ORDER BY id LIMIT 1)
              RETURNING key_package",
             params![device_id.as_slice(), needs as i64],
             |row| row.get(0),
@@ -298,14 +298,6 @@ impl Keys for KeysService {
                     Ok(flags) => flags,
                     Err(status) => return Ok(Err(status)),
                 };
-                // key-directory: KeyPackage upload. A replacing upload drops the
-                // device's stored one-time KeyPackages first, in this transaction.
-                if request.replace_one_time {
-                    tx.execute(
-                        "DELETE FROM key_packages WHERE device_id = ?1 AND last_resort = 0",
-                        params![caller.device_id.as_slice()],
-                    )?;
-                }
                 store_key_packages(
                     &tx,
                     &caller.device_id,

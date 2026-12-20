@@ -328,14 +328,11 @@ fn automatic_changes(
     Ok(automatic)
 }
 
-/// The [`Store::flag`] set once the server accepted an upload of KeyPackages
-/// that list every extension this core supports, the game push marker `0xF0A8`
-/// included, and that replaced the device's older one-time KeyPackages
-/// (key-directory: An upgraded core replaces its KeyPackages). An older core's
-/// flags ("admin_set_key_packages", "game_push_key_packages") do not count, so
-/// a device that only added a set, leaving its old ones in front, replaces them
-/// once.
-pub(crate) const CURRENT_KEY_PACKAGES_FLAG: &str = "replaced_key_packages";
+/// The [`Store::flag`] set once this core uploaded KeyPackages that list every
+/// extension it supports, the game push marker `0xF0A8` included (an older
+/// core's "admin_set_key_packages" flag does not count, so it uploads a fresh
+/// set on its first run with game push, as it did for co-admins).
+pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "game_push_key_packages";
 
 /// admin-roles: Server-admins. Set while `Devices.GetSelf` last said this user
 /// is a server-admin (the owner always is).
@@ -435,7 +432,7 @@ impl Engine {
         // reach only version 6 apps. A core of a new version uploads a fresh
         // set of KeyPackages that list its markers the first time it runs.
         if engine.shared.store.last_resort_uploaded_at()?.is_none()
-            || !engine.shared.store.flag(CURRENT_KEY_PACKAGES_FLAG)?
+            || !engine.shared.store.flag(DM_KEY_PACKAGES_FLAG)?
         {
             engine.push_job(Job::UploadKeyPackages { remaining: Some(0) });
         }

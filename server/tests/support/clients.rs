@@ -288,7 +288,6 @@ impl TestDevice {
                 pb::UploadKeyPackagesRequest {
                     key_packages,
                     last_resort_key_package: self.dm_key_package(),
-                    replace_one_time: false,
                 },
             ))
             .await
@@ -362,7 +361,6 @@ impl TestDevice {
                 pb::UploadKeyPackagesRequest {
                     key_packages,
                     last_resort_key_package: self.named_key_package(),
-                    replace_one_time: false,
                 },
             ))
             .await
@@ -397,7 +395,6 @@ impl TestDevice {
                 pb::UploadKeyPackagesRequest {
                     key_packages,
                     last_resort_key_package: self.admin_set_key_package(),
-                    replace_one_time: false,
                 },
             ))
             .await
@@ -508,7 +505,6 @@ impl TestDevice {
                 pb::UploadKeyPackagesRequest {
                     key_packages,
                     last_resort_key_package: self.channels_key_package(),
-                    replace_one_time: false,
                 },
             ))
             .await
@@ -715,7 +711,6 @@ impl TestDevice {
                 pb::UploadKeyPackagesRequest {
                     key_packages,
                     last_resort_key_package: self.key_package(),
-                    replace_one_time: false,
                 },
             ))
             .await

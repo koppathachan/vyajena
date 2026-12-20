@@ -31,41 +31,16 @@ async fn upload(
     key_packages: Vec<Vec<u8>>,
     last_resort: Vec<u8>,
 ) -> Result<(), tonic::Status> {
-    upload_with(conn, device, key_packages, last_resort, false).await
-}
-
-async fn upload_with(
-    conn: &Conn,
-    device: &TestDevice,
-    key_packages: Vec<Vec<u8>>,
-    last_resort: Vec<u8>,
-    replace_one_time: bool,
-) -> Result<(), tonic::Status> {
     conn.keys()
         .upload_key_packages(authed(
             device.token(),
             pb::UploadKeyPackagesRequest {
                 key_packages,
                 last_resort_key_package: last_resort,
-                replace_one_time,
             },
         ))
         .await
         .map(drop)
-}
-
-/// The KeyPackages one fetch for `device` alone hands out.
-async fn fetch_one(
-    conn: &Conn,
-    caller: &TestDevice,
-    user: pb::UserId,
-    device: &TestDevice,
-) -> Vec<u8> {
-    let mut response = fetch(conn, caller, user, &[device.device_id])
-        .await
-        .check("fetch");
-    assert_eq!(response.devices.len(), 1);
-    response.devices.remove(0).key_package
 }
 
 async fn fetch(
@@ -407,85 +382,4 @@ async fn listing_a_foreign_or_revoked_device_is_not_found_and_consumes_nothing()
         .check("fetch all");
     assert_eq!(all.devices.len(), 1);
     assert_eq!(all.devices[0].certificate, Some(tablet.certificate.clone()));
-}
-
-// spec: key-directory/keypackage-upload
-#[tokio::test]
-async fn a_replacing_upload_drops_the_devices_old_one_time_keypackages() {
-    let server = TestServer::start().await;
-    let conn = server.connect().await;
-    let (_, admin) = bootstrap_admin(&server, &conn).await;
-    let (bob_user, tablet) = invite_user(&conn, &admin, "bob").await;
-    let phone = link_device(&conn, &bob_user, &tablet).await;
-    tablet.upload_key_packages(&conn, 3).await;
-    phone.upload_key_packages(&conn, 5).await;
-
-    let fresh = vec![phone.key_package(), phone.key_package()];
-    upload_with(&conn, &phone, fresh.clone(), phone.key_package(), true)
-        .await
-        .check("replacing upload");
-    assert_eq!(one_time_count(&server, &phone).await, 2);
-    assert_eq!(
-        one_time_count(&server, &tablet).await,
-        3,
-        "the tablet keeps its own"
-    );
-
-    let mut handed = vec![
-        fetch_one(&conn, &admin, bob_user.pb_user_id(), &phone).await,
-        fetch_one(&conn, &admin, bob_user.pb_user_id(), &phone).await,
-    ];
-    handed.sort();
-    let mut expected = fresh;
-    expected.sort();
-    assert_eq!(handed, expected, "only the new set is handed out");
-}
-
-// spec: key-directory/keypackage-upload
-#[tokio::test]
-async fn a_rejected_replacing_upload_keeps_the_old_keypackages() {
-    let server = TestServer::start().await;
-    let conn = server.connect().await;
-    let (_, admin) = bootstrap_admin(&server, &conn).await;
-    let (_, bob) = invite_user(&conn, &admin, "bob").await;
-    bob.upload_key_packages(&conn, 3).await;
-
-    let result = upload_with(
-        &conn,
-        &bob,
-        vec![
-            bob.key_package(),
-            bob.key_package_without_admin_capability(),
-        ],
-        bob.key_package(),
-        true,
-    )
-    .await;
-    assert_eq!(result.err().map(|s| s.code()), Some(Code::InvalidArgument));
-    assert_eq!(one_time_count(&server, &bob).await, 3);
-}
-
-// spec: key-directory/keypackage-fetch
-#[tokio::test]
-async fn the_newest_one_time_keypackage_is_handed_out_first() {
-    let server = TestServer::start().await;
-    let conn = server.connect().await;
-    let (_, admin) = bootstrap_admin(&server, &conn).await;
-    let (bob_user, bob) = invite_user(&conn, &admin, "bob").await;
-    let (monday, friday) = (bob.key_package(), bob.key_package());
-    upload(&conn, &bob, vec![monday.clone()], bob.key_package())
-        .await
-        .check("Monday's upload");
-    upload(&conn, &bob, vec![friday.clone()], bob.key_package())
-        .await
-        .check("Friday's upload");
-
-    assert_eq!(
-        fetch_one(&conn, &admin, bob_user.pb_user_id(), &bob).await,
-        friday
-    );
-    assert_eq!(
-        fetch_one(&conn, &admin, bob_user.pb_user_id(), &bob).await,
-        monday
-    );
 }

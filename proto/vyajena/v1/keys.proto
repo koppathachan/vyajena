@@ -162,11 +162,6 @@ message UploadKeyPackagesRequest {
   repeated bytes key_packages = 1;
   // The last-resort KeyPackage, handed out when no one-time KeyPackage remains.
   bytes last_resort_key_package = 2;
-  // key-directory: KeyPackage upload. When set, the server deletes every
-  // one-time KeyPackage it holds for this device and stores these instead, in
-  // one transaction (an upgraded core whose old ones lack a capability marker;
-  // key-directory: An upgraded core replaces its KeyPackages). Unset adds them.
-  bool replace_one_time = 3;
 }
 
 message UploadKeyPackagesResponse {}

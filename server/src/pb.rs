@@ -330,12 +330,6 @@ pub struct UploadKeyPackagesRequest {
     /// The last-resort KeyPackage, handed out when no one-time KeyPackage remains.
     #[prost(bytes = "vec", tag = "2")]
     pub last_resort_key_package: ::prost::alloc::vec::Vec<u8>,
-    /// key-directory: KeyPackage upload. When set, the server deletes every
-    /// one-time KeyPackage it holds for this device and stores these instead, in
-    /// one transaction (an upgraded core whose old ones lack a capability marker;
-    /// key-directory: An upgraded core replaces its KeyPackages). Unset adds them.
-    #[prost(bool, tag = "3")]
-    pub replace_one_time: bool,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct UploadKeyPackagesResponse {}
