@@ -24,3 +24,17 @@ store_path = "/var/lib/refereed/referee.sqlite"
 
 # tracing EnvFilter.
 log = "refereed=info,client=warn"
+
+# game-push (change referee-game-push): the notifier's game socket, made by
+# vyajena-notify-game.socket; refereed is the only member of its group
+# vyajena-notify-game (harden.sh). The referee holds no push credentials.
+[notifier]
+socket = "/run/vyajena-notify/game.sock"
+
+[game_push]
+# The rollback switch: false sends no referee hellos, so no device registers.
+enabled = true
+# The app ids the notifier serves (push.toml's APNs topic and the Android
+# package); other apps' registrations are ignored.
+app_ids = ["com.purplechaamba.vyajena"]
+

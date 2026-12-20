@@ -10,8 +10,8 @@
 # file); later starts reuse the on-disk identity.
 [Unit]
 Description=vyajena2 game referee
-After=network-online.target vyajena@game.service
-Wants=network-online.target
+After=network-online.target vyajena@game.service vyajena-notify-game.socket
+Wants=network-online.target vyajena-notify-game.socket
 
 [Service]
 Type=exec
@@ -65,6 +65,7 @@ SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 # Loopback only: the referee reaches its co-located game instance over 127.0.0.1;
 # it never dials out (the game instance crosses the federation link, not refereed).
+# Game pushes leave through vyajena-notify's game.sock (AF_UNIX), never from here.
 IPAddressAllow=localhost
 IPAddressDeny=any
 
