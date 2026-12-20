@@ -29,7 +29,7 @@ const PLAYERS: [&str; 3] = ["alice", "bob", "carol"];
 fn gate_opens_only_when_every_leaf_lists_the_capability() {
     let new = [0xF0A1, GAME_PUSH_CAPABILITY];
     let old = [0xF0A1, 0xF0A4];
-    assert_eq!(GAME_PUSH_CAPABILITY, 0xF0A7);
+    assert_eq!(GAME_PUSH_CAPABILITY, 0xF0A8);
     assert!(gate_open([&new[..], &new[..]]));
     assert!(!gate_open([&new[..], &old[..]]));
     assert!(!gate_open(std::iter::empty::<&[u16]>()));

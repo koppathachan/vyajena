@@ -118,13 +118,13 @@ flowchart TD
 - This is the referee's first sent content. `game-referee` gains "Referee sends
   only its push key announcement": never a `GameEvent`, commit, text or settings.
 
-### D5 — Version gate: capability `0xF0A7`
+### D5 — Version gate: capability `0xF0A8`
 
 - An older app decodes an unknown `Content` body as unset and shows "needs a newer
   app version" in the chat.
-- A current core therefore lists `0xF0A7` (`GAME_PUSH_CAPABILITY`, no data) in its
+- A current core therefore lists `0xF0A8` (`GAME_PUSH_CAPABILITY`, no data) in its
   leaf capabilities. A device sends `RefereeHello` or `SealedToReferee` into a
-  group only while **every leaf in the current epoch lists `0xF0A7`**. Otherwise it
+  group only while **every leaf in the current epoch lists `0xF0A8`**. Otherwise it
   waits and re-checks after each commit.
 - A current core also drops both bodies silently from any sender, without a
   placeholder.
@@ -142,7 +142,7 @@ sequenceDiagram
   R->>G: RefereeHello{pk, key_id} (silent, MLS)
   G->>C: ForwardFromHome
   C-->>A: ciphertext, silent (no wake)
-  Note over A: accept: sender is referee_user_id, gate 0xF0A7
+  Note over A: accept: sender is referee_user_id, gate 0xF0A8
   A->>A: make (kid, game push key) for this referee
   A->>C: SealedToReferee{key_id, enc, ct} (silent, MLS)
   C->>G: forward (ciphertext only)
@@ -368,6 +368,14 @@ chooses.
 
 Made while building; none changes an owner decision.
 
+- **D5 marker number:** `0xF0A8`, not `0xF0A7`. `message-padding` (#199) took
+  `0xF0A7` for its own capability before this change merged; the gate works the
+  same. An upgraded core re-lists its capabilities with the own-leaf update
+  `message-padding` added, which now also waits for `0xF0A8`.
+- **no-games hook:** while the user has games off (`no-games-switch`, #201) the
+  core queues no `SealedToReferee`; turning games back on re-checks every group.
+- **Client migration:** `0035_game_push` (`0034` is `no-games-switch`'s).
+
 - **D10 key names:** keychain entries are named by key id
   (`game-push/<hex kid>`), not by referee. The iOS extension has only the key id
   from the payload, so lookup must be by kid; the referee-to-kid map lives in the
@@ -404,7 +412,7 @@ Made while building; none changes an owner decision.
 
 ## Migration Plan
 
-Additive and gated by `0xF0A7`. Order: `notifier-service` deploy, then the
+Additive and gated by `0xF0A8`. Order: `notifier-service` deploy, then the
 `refereed` deploy, then the app release. Rollback: stop the hellos (a referee
 config flag `game_push.enabled = false`). Devices keep their keys, and nothing
 else depends on them.

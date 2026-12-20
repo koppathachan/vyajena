@@ -62,6 +62,13 @@ class UnreadableNotice extends Notice {
   final int? acceptedAtMs;
 }
 
+/// no-games: this admin device removed [user], who turned games off, from
+/// this game group. Shown on this device only.
+class GamesOffRemovedNotice extends Notice {
+  const GamesOffRemovedNotice(this.user);
+  final UserRef user;
+}
+
 /// This device refused a commit and cannot follow the group until re-added.
 class CommitRefusedNotice extends Notice {
   const CommitRefusedNotice(this.reason);
@@ -693,7 +700,8 @@ class ChatModel extends ChangeNotifier {
     CoreEvent_Message(:final message) => message.chatId != chatId,
     CoreEvent_Unreadable(chatId: final id) ||
     CoreEvent_Gap(chatId: final id) ||
-    CoreEvent_OutOfSync(chatId: final id) => id != chatId,
+    CoreEvent_OutOfSync(chatId: final id) ||
+    CoreEvent_GamesOffRemoved(chatId: final id) => id != chatId,
     CoreEvent_SendStatus() ||
     CoreEvent_ProfileChanged() ||
     CoreEvent_IdentityKeyChanged() ||
@@ -750,6 +758,9 @@ class ChatModel extends ChangeNotifier {
           names.load([user]).then((_) => _changed());
           _notice(KeyChangedNotice(user));
         }
+      case CoreEvent_GamesOffRemoved(:final user):
+        names.load([user]).then((_) => _changed());
+        _notice(GamesOffRemovedNotice(user));
       case CoreEvent_CommitRefused(:final reason):
         _refusal = Refusal(reason, DateTime.now().millisecondsSinceEpoch);
         _notice(CommitRefusedNotice(reason));

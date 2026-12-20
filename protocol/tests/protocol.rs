@@ -38,6 +38,8 @@ mod key_directory;
 mod message_content;
 #[path = "protocol/message_deletion.rs"]
 mod message_deletion;
+#[path = "protocol/message_padding.rs"]
+mod message_padding;
 #[path = "protocol/named_groups.rs"]
 mod named_groups;
 #[path = "protocol/photo_sticker.rs"]

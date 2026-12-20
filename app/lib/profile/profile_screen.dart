@@ -71,6 +71,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// Guards the presence switch while a toggle is in flight.
   bool _presenceBusy = false;
 
+  /// no-games: whether this user turned games off, and whether a toggle is in
+  /// flight.
+  bool _gamesOff = false;
+  bool _gamesBusy = false;
+
   /// desktop-macos-shell: the macOS launch-at-login setting. [_launchSupported]
   /// is false off macOS and on macOS < 13 (no SMAppService), where the toggle is
   /// shown disabled; [_launchAtLogin] is the live login-item state.
@@ -96,10 +101,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // Keep the mute switch in step with changes from this or another device.
     _subscription = widget.core.events.listen((event) {
       if (event is CoreEvent_MutePrefsChanged) _loadMuted();
+      if (event is CoreEvent_ProfileChanged) _loadGamesOff();
     });
     _load();
     _loadMuted();
     _loadGamePush();
+    _loadGamesOff();
     _loadHoldsIdentity();
     _loadChallenge();
     if (isDesktop) _loadLaunchAtLogin();
@@ -230,6 +237,86 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     } finally {
       if (mounted) setState(() => _presenceBusy = false);
+    }
+  }
+
+  Future<void> _loadGamesOff() async {
+    try {
+      final off = await widget.core.gamesOff();
+      if (mounted && off != _gamesOff) setState(() => _gamesOff = off);
+    } on Object {
+      // Not readable yet: the switch shows games on.
+    }
+  }
+
+  /// no-games: A user can turn games off. Turning them off is refused while
+  /// the user administers a game group, and otherwise confirms first, naming
+  /// the unfinished games it resigns; turning them back on needs no
+  /// confirmation.
+  Future<void> _setGamesOn(bool on) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _gamesBusy = true);
+    try {
+      if (!on) {
+        final groups = await widget.core.gameGroupsAdministered();
+        if (!mounted) return;
+        if (groups.isNotEmpty) {
+          await showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              key: const Key('games-off-admin'),
+              title: const Text('Games stay on'),
+              content: Text(
+                'You are an admin of ${groups.join(', ')}. Close '
+                '${groups.length == 1 ? 'it' : 'them'} or hand admin to a '
+                'co-admin first.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          );
+          return;
+        }
+        final unfinished = await widget.core.unfinishedGames();
+        if (!mounted) return;
+        final count = unfinished.length;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            key: const Key('games-off-confirm'),
+            title: const Text('Turn games off?'),
+            content: Text(
+              count == 0
+                  ? 'Other members will see that you do not play games.'
+                  : 'You will resign $count unfinished '
+                        '${count == 1 ? 'game' : 'games'}. Other members '
+                        'will see that you do not play games.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                key: const Key('games-off-confirm-button'),
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('Turn off'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true) return;
+      }
+      await widget.core.setGamesOff(!on);
+      if (mounted) setState(() => _gamesOff = !on);
+    } catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+    } finally {
+      if (mounted) setState(() => _gamesBusy = false);
     }
   }
 
@@ -461,6 +548,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onChanged: _presenceBusy ? null : _setOnline,
         );
       },
+    ),
+    const SizedBox(height: 8),
+    Text('Games', style: Theme.of(context).textTheme.titleSmall),
+    // no-games: A user can turn games off. On by default; others see the
+    // setting.
+    SwitchListTile(
+      key: const Key('games-toggle'),
+      contentPadding: EdgeInsets.zero,
+      secondary: const Icon(Icons.grid_4x4_outlined),
+      title: const Text('Games'),
+      subtitle: Text(
+        _gamesOff
+            ? 'Games are hidden. Other members see that you do not play games.'
+            : 'Turning games off shows other members that you do not play '
+                  'games.',
+      ),
+      value: !_gamesOff,
+      onChanged: _gamesBusy ? null : _setGamesOn,
     ),
     const SizedBox(height: 8),
     Text('Notifications', style: Theme.of(context).textTheme.titleSmall),

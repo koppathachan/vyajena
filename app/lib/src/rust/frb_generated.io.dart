@@ -217,6 +217,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InvitePreview dco_decode_invite_preview(dynamic raw);
 
   @protected
+  List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
   List<AdminEventNotification> dco_decode_list_admin_event_notification(
     dynamic raw,
   );
@@ -276,6 +279,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<SavedStickerView> dco_decode_list_saved_sticker_view(dynamic raw);
+
+  @protected
+  List<UnfinishedGameView> dco_decode_list_unfinished_game_view(dynamic raw);
 
   @protected
   List<UserRef> dco_decode_list_user_ref(dynamic raw);
@@ -428,6 +434,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_u_8(dynamic raw);
+
+  @protected
+  UnfinishedGameView dco_decode_unfinished_game_view(dynamic raw);
 
   @protected
   void dco_decode_unit(dynamic raw);
@@ -662,6 +671,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InvitePreview sse_decode_invite_preview(SseDeserializer deserializer);
 
   @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
   List<AdminEventNotification> sse_decode_list_admin_event_notification(
     SseDeserializer deserializer,
   );
@@ -733,6 +745,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<SavedStickerView> sse_decode_list_saved_sticker_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<UnfinishedGameView> sse_decode_list_unfinished_game_view(
     SseDeserializer deserializer,
   );
 
@@ -911,6 +928,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
+
+  @protected
+  UnfinishedGameView sse_decode_unfinished_game_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
@@ -1207,6 +1229,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_invite_preview(InvitePreview self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_admin_event_notification(
     List<AdminEventNotification> self,
     SseSerializer serializer,
@@ -1314,6 +1339,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_saved_sticker_view(
     List<SavedStickerView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_unfinished_game_view(
+    List<UnfinishedGameView> self,
     SseSerializer serializer,
   );
 
@@ -1532,6 +1563,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_unfinished_game_view(
+    UnfinishedGameView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);

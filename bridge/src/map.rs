@@ -565,6 +565,10 @@ pub fn event(event: Event) -> CoreEvent {
         Event::PresenceChanged { user: u } => CoreEvent::PresenceChanged {
             user: u.as_ref().map(user),
         },
+        Event::GamesOffRemoved { chat, user: u } => CoreEvent::GamesOffRemoved {
+            chat_id: chat.0,
+            user: user(&u),
+        },
         _ => CoreEvent::Other,
     }
 }
@@ -649,6 +653,9 @@ pub fn error(error: ClientError) -> CoreError {
         // account-deletion: The admin cannot self-delete through the RPC. The
         // app greys the action out for the admin, so this is only a backstop.
         ClientError::AdminCannotDelete => K::Refused,
+        ClientError::GamesOff => K::GamesOff,
+        ClientError::UserGamesOff(_) => K::UserGamesOff,
+        ClientError::GameGroupAdmin(_) => K::GameGroupAdmin,
         _ => K::Internal,
     };
     CoreError::new(kind, error.to_string())

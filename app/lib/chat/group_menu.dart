@@ -165,6 +165,15 @@ class GroupMenu extends StatelessWidget {
               (me == null || e.key != '${me.username}@${me.serverId}'))
             e.value,
       ];
+      // no-games: a game group's add list leaves out members with games off.
+      if (await core.isGameChat(chatId)) {
+        final off = [
+          for (final user in candidates) await core.userGamesOff(user),
+        ];
+        for (var i = candidates.length - 1; i >= 0; i--) {
+          if (off[i]) candidates.removeAt(i);
+        }
+      }
       await names.load(candidates);
       if (!context.mounted) return;
       final picked = await _pick(context, candidates);

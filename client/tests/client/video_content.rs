@@ -23,6 +23,7 @@ fn video() -> VideoContent {
         blob_id: [1; 16],
         blob_key: [2; 32],
         blob_size: 4_000_000,
+        media_size: 0,
         duration_ms: 12_000,
         width: 854,
         height: 480,

@@ -25,7 +25,7 @@ new: moves stay `silent`, and there is no chat-server wake target.
   - a fresh per-device symmetric **game push key** and its key id;
   - the user's setting (`MY_TURN` default, or `EVERY_MOVE`);
   - whether the user muted that group.
-- **Version gate.** New capability marker `0xF0A7`. Hellos and registrations are
+- **Version gate.** New capability marker `0xF0A8`. Hellos and registrations are
   sent only while every leaf in the group lists it, so no older app shows a "needs
   a newer version" placeholder.
 - **Referee pushes.** The referee folds each event and works out who wants a
@@ -93,7 +93,7 @@ No open decisions remain.
 - **Depends on `notifier-service`** (the game socket and the sealed payload kind).
   Build it first.
 - **protocol/**: `game_push.rs` (labels, sizes, the capability gate, the
-  recipient rule, coalescing and retry timings) and `0xF0A7`.
+  recipient rule, coalescing and retry timings) and `0xF0A8`.
 - **client/**: register, seal, the key store entries, the setting, silent bodies,
   hello validation, and the referee's side of the policy.
 - **refereed/**: the HPKE key, sending hellos, the registration store, the push

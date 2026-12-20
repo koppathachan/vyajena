@@ -290,6 +290,10 @@ abstract class Core implements RustOpaqueInterface {
   /// first connect. The new-game picker bounds its width and height by this.
   Future<GameBoardMax> gameBoardMax();
 
+  /// no-games: the names of the game groups this user administers; while
+  /// there are any, games cannot be turned off.
+  Future<List<String>> gameGroupsAdministered();
+
   /// Whether every member's app in the game group can take game pushes; the
   /// group info shows "Game notifications need everyone on the latest app"
   /// when not.
@@ -307,6 +311,9 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Every game id in `chat_id`, oldest first.
   Future<List<Uint8List>> gamesInChat({required PlatformInt64 chatId});
+
+  /// no-games: whether this user turned games off (games are on by default).
+  Future<bool> gamesOff();
 
   /// admin-roles: the admins of the lobby (`chat_id` 0) or named group
   /// `chat_id`, sorted; empty for a DM.
@@ -772,6 +779,10 @@ abstract class Core implements RustOpaqueInterface {
   /// registration. Never sent to the chat server.
   Future<void> setGamePushSetting({required GamePushSetting setting});
 
+  /// no-games: turns games off (resigning every unfinished game first) or
+  /// back on, and tells every member through the lobby.
+  Future<void> setGamesOff({required bool off});
+
   /// A group admin sets the admin set of the lobby or named group `chat_id`
   /// (promote and demote group-admins). `MemberAppTooOld` when a member's
   /// app must update first.
@@ -832,12 +843,20 @@ abstract class Core implements RustOpaqueInterface {
   /// Unblocks `user` on this device; their messages and DM are shown again.
   Future<void> unblockUser({required UserRef user});
 
+  /// no-games: the unfinished games turning games off resigns, for the
+  /// confirmation.
+  Future<List<UnfinishedGameView>> unfinishedGames();
+
   /// The local ids of messages whose mention of this user is not seen yet,
   /// in chat order (client-runtime: Unseen mentions).
   Future<Int64List> unseenMentions();
 
   /// [`Core::unseen_mentions`] in chat `chat_id`.
   Future<Int64List> unseenMentionsIn({required PlatformInt64 chatId});
+
+  /// no-games: whether `user` has games off, so the app leaves them out of
+  /// game pickers and disables "start a game" in a DM with them.
+  Future<bool> userGamesOff({required UserRef user});
 
   /// This device's user, once registered or linked.
   Future<UserRef?> userId();

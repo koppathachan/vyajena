@@ -20,7 +20,7 @@ use super::types::{
     GameNotificationRef, GameOrientation, GamePushSetting, GamePushView, GameView, InviteInfo,
     MemberDevice, MentionSpan, NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies,
     PetSprite, PetView, PresenceStatus, ProfileInfo, PushPlatform, ReportView, SavedStickerView,
-    ServerAdminsInfo, StickerSource, UpdateAdvisory, UserRef, VerifiedStatus,
+    ServerAdminsInfo, StickerSource, UnfinishedGameView, UpdateAdvisory, UserRef, VerifiedStatus,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -1006,6 +1006,41 @@ impl Core {
     /// Turns pet sharing on or off for every member.
     pub fn set_pet_sharing(&self, on: bool) -> Result<(), CoreError> {
         forward(self.client.set_pet_sharing(on))
+    }
+
+    /// no-games: whether this user turned games off (games are on by default).
+    pub fn games_off(&self) -> Result<bool, CoreError> {
+        forward(self.client.games_off())
+    }
+
+    /// no-games: whether `user` has games off, so the app leaves them out of
+    /// game pickers and disables "start a game" in a DM with them.
+    pub fn user_games_off(&self, user: UserRef) -> Result<bool, CoreError> {
+        forward(self.client.user_games_off(&map::user_id(&user)))
+    }
+
+    /// no-games: the unfinished games turning games off resigns, for the
+    /// confirmation.
+    pub fn unfinished_games(&self) -> Result<Vec<UnfinishedGameView>, CoreError> {
+        Ok(forward(self.client.unfinished_games())?
+            .into_iter()
+            .map(|(chat, game_id)| UnfinishedGameView {
+                chat_id: chat.0,
+                game_id: game_id.to_vec(),
+            })
+            .collect())
+    }
+
+    /// no-games: the names of the game groups this user administers; while
+    /// there are any, games cannot be turned off.
+    pub fn game_groups_administered(&self) -> Result<Vec<String>, CoreError> {
+        forward(self.client.game_groups_administered())
+    }
+
+    /// no-games: turns games off (resigning every unfinished game first) or
+    /// back on, and tells every member through the lobby.
+    pub fn set_games_off(&self, off: bool) -> Result<(), CoreError> {
+        forward(self.client.set_games_off(off))
     }
 
     /// When the pet starts reading hungry from inactivity, in Unix

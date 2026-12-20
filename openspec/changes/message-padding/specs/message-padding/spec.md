@@ -46,8 +46,8 @@ envelope, `INVALID_ARGUMENT` for a blob over its configured cap) are unchanged.
   `APPLICATION` envelope
 
 #### Scenario: A large picture is padded to the cap, not past it
-- **WHEN** Alice sends a picture whose WebP is 1.9 MB in a group where blob
-  padding is on
+- **WHEN** Alice sends a picture whose WebP is more than 2 MiB minus 40 bytes
+  (and at most `MAX_IMAGE_BYTES`) in a group where blob padding is on
 - **THEN** its blob is exactly `MAX_BLOB_BYTES`, `Image.blob_size` says so, and
   `Blobs.UploadBlob` is accepted
 

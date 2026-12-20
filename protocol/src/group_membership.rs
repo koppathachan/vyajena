@@ -233,7 +233,7 @@ pub fn parse_game_extension(data: &[u8]) -> bool {
 /// the capabilities of every KeyPackage and leaf; it carries no data and never
 /// appears in a group context. A device sends `RefereeHello` or `SealedToReferee`
 /// into a group only while every leaf lists it.
-pub const GAME_PUSH_CAPABILITY: u16 = 0xF0A7;
+pub const GAME_PUSH_CAPABILITY: u16 = 0xF0A8;
 
 /// MLS extension type of the group context extension that marks the channels
 /// group (channels: The channels group, change `channels` design D1, D4). It

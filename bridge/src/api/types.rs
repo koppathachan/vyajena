@@ -246,6 +246,15 @@ pub struct GameBoxView {
     pub owner: UserRef,
 }
 
+/// no-games: an unfinished game the user is in, which turning games off
+/// resigns.
+pub struct UnfinishedGameView {
+    /// The conversation it is in.
+    pub chat_id: i64,
+    /// The 16-byte game id.
+    pub game_id: Vec<u8>,
+}
+
 /// la-pipopipette: one player's box count.
 pub struct GameScoreView {
     /// The player.
@@ -847,6 +856,14 @@ pub enum CoreEvent {
     PresenceChanged {
         /// The peer whose flag changed, or unset for this user's own flag.
         user: Option<UserRef>,
+    },
+    /// no-games: this admin device removed `user`, who turned games off, from
+    /// the game group `chat_id`. Shown on this device only.
+    GamesOffRemoved {
+        /// The game group.
+        chat_id: i64,
+        /// The member who turned games off.
+        user: UserRef,
     },
     /// An event this bridge version does not know yet.
     Other,

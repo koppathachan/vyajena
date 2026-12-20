@@ -4896,7 +4896,8 @@ pub struct Image {
     #[prost(bytes = "vec", tag = "5")]
     pub thumbhash: ::prost::alloc::vec::Vec<u8>,
     /// The blob ciphertext's size in bytes, at most
-    /// `protocol::blob_store::MAX_BLOB_BYTES`.
+    /// `protocol::blob_store::MAX_BLOB_BYTES`: the padded total when the blob is
+    /// padded (message-padding).
     #[prost(uint64, tag = "6")]
     pub blob_size: u64,
     /// Optional caption: UTF-8, limited like `Text.text`.
@@ -4906,6 +4907,12 @@ pub struct Image {
     /// (message-content: Image caption and mentions).
     #[prost(message, repeated, tag = "8")]
     pub caption_mentions: ::prost::alloc::vec::Vec<Mention>,
+    /// The real media length inside a padded blob (message-padding: Blobs are
+    /// padded to size buckets): the receiver keeps the first `media_size` bytes of
+    /// the plaintext and requires the rest to be zero. 0 for an unpadded blob,
+    /// whose whole plaintext is the media.
+    #[prost(uint64, tag = "9")]
+    pub media_size: u64,
 }
 /// message-content: Audio messages. One voice message: an Opus mono clip in an OGG
 /// container (RFC 7845), stored as an encrypted blob on the server (blob-store)
@@ -4931,7 +4938,8 @@ pub struct Audio {
     #[prost(bytes = "vec", tag = "2")]
     pub blob_key: ::prost::alloc::vec::Vec<u8>,
     /// The blob ciphertext's size in bytes, at most
-    /// `protocol::blob_store::MAX_BLOB_BYTES`.
+    /// `protocol::blob_store::MAX_BLOB_BYTES`: the padded total when the blob is
+    /// padded (message-padding).
     #[prost(uint64, tag = "3")]
     pub blob_size: u64,
     /// The clip's length in milliseconds, at least 1 and at most
@@ -4947,6 +4955,12 @@ pub struct Audio {
     /// replies). Same shape as `Text.reply_to`.
     #[prost(message, optional, tag = "6")]
     pub reply_to: ::core::option::Option<ReplyTo>,
+    /// The real media length inside a padded blob (message-padding: Blobs are
+    /// padded to size buckets): the receiver keeps the first `media_size` bytes of
+    /// the plaintext and requires the rest to be zero. 0 for an unpadded blob,
+    /// whose whole plaintext is the media.
+    #[prost(uint64, tag = "7")]
+    pub media_size: u64,
 }
 /// message-content: Video messages (change `video-messages`). One short video
 /// message: an MP4 clip (H.264 video + AAC audio), stored as an encrypted blob on
@@ -4972,7 +4986,8 @@ pub struct Video {
     pub blob_key: ::prost::alloc::vec::Vec<u8>,
     /// The blob ciphertext's size in bytes, at most the server's advertised
     /// `Limits.max_video_blob_bytes`, itself bounded by
-    /// `protocol::video::MAX_VIDEO_BYTES`.
+    /// `protocol::video::MAX_VIDEO_BYTES`; the padded total when the blob is
+    /// padded (message-padding).
     #[prost(uint64, tag = "3")]
     pub blob_size: u64,
     /// The clip's length in milliseconds, at least 1 and at most
@@ -5000,6 +5015,12 @@ pub struct Video {
     /// (message-content: Video caption and mentions).
     #[prost(message, repeated, tag = "9")]
     pub caption_mentions: ::prost::alloc::vec::Vec<Mention>,
+    /// The real media length inside a padded blob (message-padding: Blobs are
+    /// padded to size buckets): the receiver keeps the first `media_size` bytes of
+    /// the plaintext and requires the rest to be zero. 0 for an unpadded blob,
+    /// whose whole plaintext is the media.
+    #[prost(uint64, tag = "10")]
+    pub media_size: u64,
 }
 /// la-pipopipette: A game action travels as one encrypted content body (change
 /// `la-pipopipette`). One end-to-end-encrypted action in a La Pipopipette (Dots
@@ -5353,6 +5374,13 @@ pub struct Profile {
     /// choice alone.
     #[prost(bool, optional, tag = "9")]
     pub pet_share: ::core::option::Option<bool>,
+    /// message-content: No-games setting travels in the profile (change
+    /// `no-games-switch`). True means the user does not play games: their devices
+    /// hide games and decline invites, and other members' apps do not invite them.
+    /// Applied only to the sending user. Absent (never set, or an older client)
+    /// leaves the stored value alone; absent everywhere means false.
+    #[prost(bool, optional, tag = "10")]
+    pub games_off: ::core::option::Option<bool>,
 }
 /// device-history-sync: An online source device serves a bounded E2EE bundle
 /// (change `device-history-sync`). The plaintext a source device HPKE-seals to a

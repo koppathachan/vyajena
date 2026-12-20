@@ -22,7 +22,7 @@ use crate::store::{AccountRow, OutgoingMessage};
 pub(crate) struct GroupFacts {
     /// The group carries `0xF0A4`.
     pub(crate) is_game: bool,
-    /// Every leaf lists `0xF0A7`.
+    /// Every leaf lists `0xF0A8`.
     pub(crate) gate_open: bool,
 }
 

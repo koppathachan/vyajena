@@ -47,13 +47,13 @@ enforces acceptance; the referee enforces when it sends.
 - **THEN** every client drops it, and no device seals a registration to Carol's key
 
 ### Requirement: Game push needs every member's capability
-A client SHALL list capability `0xF0A7` in its leaf, and SHALL send `RefereeHello` or
+A client SHALL list capability `0xF0A8` in its leaf, and SHALL send `RefereeHello` or
 `SealedToReferee` into a group only while every leaf in the group's current epoch
-lists `0xF0A7`. A client SHALL never show a placeholder for either body. The client
+lists `0xF0A8`. A client SHALL never show a placeholder for either body. The client
 and the referee enforce this.
 
 #### Scenario: An old app in the group
-- **WHEN** Dave's phone runs an app without `0xF0A7` and is a member of the game
+- **WHEN** Dave's phone runs an app without `0xF0A8` and is a member of the game
   group
 - **THEN** no device sends a hello or registration there, and Dave sees no "needs a
   newer version" placeholder; registrations go out after Dave updates

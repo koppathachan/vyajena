@@ -1119,6 +1119,39 @@ class FakeCoreService extends CoreService {
   @override
   Future<void> setPetSharing(bool on) async => petSharingOn = on;
 
+  /// no-games: this user's switch, the users with games off, the unfinished
+  /// games turning it off resigns, and the game groups this user administers.
+  bool gamesOffOn = false;
+  final Set<String> gamesOffUsers = {};
+  List<UnfinishedGameView> unfinished = [];
+  List<String> administeredGameGroups = [];
+  int gamesResigned = 0;
+
+  @override
+  Future<bool> gamesOff() async => gamesOffOn;
+
+  @override
+  Future<bool> userGamesOff(UserRef user) async =>
+      gamesOffUsers.contains(user.username);
+
+  @override
+  Future<List<UnfinishedGameView>> unfinishedGames() async => unfinished;
+
+  @override
+  Future<List<String>> gameGroupsAdministered() async => administeredGameGroups;
+
+  @override
+  Future<void> setGamesOff(bool off) async {
+    if (off && administeredGameGroups.isNotEmpty) {
+      throw StateError('a game group admin');
+    }
+    if (off) {
+      gamesResigned += unfinished.length;
+      unfinished = [];
+    }
+    gamesOffOn = off;
+  }
+
   @override
   Future<DateTime?> petHungryAt() async => petHungry;
 

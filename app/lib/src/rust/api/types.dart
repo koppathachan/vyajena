@@ -677,6 +677,16 @@ sealed class CoreEvent with _$CoreEvent {
     UserRef? user,
   }) = CoreEvent_PresenceChanged;
 
+  /// no-games: this admin device removed `user`, who turned games off, from
+  /// the game group `chat_id`. Shown on this device only.
+  const factory CoreEvent.gamesOffRemoved({
+    /// The game group.
+    required PlatformInt64 chatId,
+
+    /// The member who turned games off.
+    required UserRef user,
+  }) = CoreEvent_GamesOffRemoved;
+
   /// An event this bridge version does not know yet.
   const factory CoreEvent.other() = CoreEvent_Other;
 }
@@ -1973,6 +1983,29 @@ enum StickerSource {
 
   /// Android ML Kit Subject Segmentation.
   androidMlKit,
+}
+
+/// no-games: an unfinished game the user is in, which turning games off
+/// resigns.
+class UnfinishedGameView {
+  /// The conversation it is in.
+  final PlatformInt64 chatId;
+
+  /// The 16-byte game id.
+  final Uint8List gameId;
+
+  const UnfinishedGameView({required this.chatId, required this.gameId});
+
+  @override
+  int get hashCode => chatId.hashCode ^ gameId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UnfinishedGameView &&
+          runtimeType == other.runtimeType &&
+          chatId == other.chatId &&
+          gameId == other.gameId;
 }
 
 /// The app-version advisory the server advertises on `ServerInfo` (change

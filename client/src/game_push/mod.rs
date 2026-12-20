@@ -63,7 +63,7 @@ pub enum HelloRefusal {
     NoReferee,
     /// The MLS sender's user is not the group's `referee_user_id`.
     NotReferee,
-    /// Not every leaf lists `0xF0A7`.
+    /// Not every leaf lists `0xF0A8`.
     GateClosed,
     /// The public key or key id has the wrong length.
     Malformed,
@@ -75,7 +75,7 @@ impl std::fmt::Display for HelloRefusal {
             HelloRefusal::NotGameGroup => "not a game group",
             HelloRefusal::NoReferee => "the group names no referee",
             HelloRefusal::NotReferee => "the sender is not the group's referee",
-            HelloRefusal::GateClosed => "not every member's app lists 0xF0A7",
+            HelloRefusal::GateClosed => "not every member's app lists 0xF0A8",
             HelloRefusal::Malformed => "malformed key bytes",
         })
     }
@@ -99,7 +99,7 @@ pub struct HelloContext<'a> {
     pub referee: Option<&'a str>,
     /// The MLS sender's user.
     pub sender: &'a str,
-    /// Every leaf lists `0xF0A7` ([`protocol::game_push::gate_open`]).
+    /// Every leaf lists `0xF0A8` ([`protocol::game_push::gate_open`]).
     pub gate_open: bool,
 }
 
@@ -359,7 +359,7 @@ pub fn new_referee_key() -> Result<RefereeKeyPair, GamePushError> {
 pub struct GroupRegistrationState<'a> {
     /// The group's accepted referee key, if a hello was accepted.
     pub referee_key: Option<&'a RefereeKey>,
-    /// Every leaf lists `0xF0A7`.
+    /// Every leaf lists `0xF0A8`.
     pub gate_open: bool,
     /// The fingerprint of the last registration sent to this group, if any.
     pub last_sent: Option<&'a [u8]>,

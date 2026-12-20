@@ -98,9 +98,14 @@ impl Conn {
         AdminClient::new(self.channel.clone())
     }
 
-    /// A `Blobs` client (change `media-blobs`).
+    /// A `Blobs` client (change `media-blobs`). It decodes a download up to
+    /// the largest video blob any server may take, not gRPC's 4 MiB default,
+    /// so a video blob padded to a 4 MiB bucket or above still downloads
+    /// (message-padding: Padded sizes stay within the server's limits).
     pub fn blobs(&self) -> BlobsClient<Channel> {
-        BlobsClient::new(self.channel.clone())
+        BlobsClient::new(self.channel.clone()).max_decoding_message_size(
+            protocol::video::max_upload_request_bytes(protocol::video::MAX_VIDEO_BYTES as u64),
+        )
     }
 
     /// A `Dms` client (change `dms`).

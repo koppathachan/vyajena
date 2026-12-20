@@ -401,6 +401,21 @@ class RustCoreService extends CoreService {
   Future<void> setPetSharing(bool on) => _c.setPetSharing(on_: on);
 
   @override
+  Future<bool> gamesOff() => _c.gamesOff();
+
+  @override
+  Future<bool> userGamesOff(UserRef user) => _c.userGamesOff(user: user);
+
+  @override
+  Future<List<UnfinishedGameView>> unfinishedGames() => _c.unfinishedGames();
+
+  @override
+  Future<List<String>> gameGroupsAdministered() => _c.gameGroupsAdministered();
+
+  @override
+  Future<void> setGamesOff(bool off) => _c.setGamesOff(off: off);
+
+  @override
   Future<DateTime?> petHungryAt() async {
     final ms = await _c.petHungryAtMs();
     return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms.toInt());

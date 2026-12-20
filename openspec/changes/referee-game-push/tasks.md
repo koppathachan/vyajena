@@ -38,7 +38,7 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
   `cargo run -p pbgen` and commit the output.
 
 ## 4. protocol/
-- [x] 4.1 `group_membership.rs`: `GAME_PUSH_CAPABILITY = 0xF0A7`.
+- [x] 4.1 `group_membership.rs`: `GAME_PUSH_CAPABILITY = 0xF0A8`.
 - [x] 4.2 `protocol/src/game_push.rs`:
   - the labels `GAME_PUSH_REG_LABEL` and `GAME_PUSH_AEAD_LABEL`;
   - the sizes `GAME_PUSH_REG_PADDED_BYTES` and `GAME_PUSH_BODY_PADDED_BYTES`
@@ -69,7 +69,7 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
   a char boundary, no sender field).
 
 ## 6. Device core (`client/`)
-- [x] 6.1 Leaf capabilities list `0xF0A7`. Re-upload KeyPackages once, as co-admins
+- [x] 6.1 Leaf capabilities list `0xF0A8`. Re-upload KeyPackages once, as co-admins
   did.
 - [x] 6.2 `messaging`:
   - decode the two new bodies, never as a placeholder;
@@ -173,6 +173,6 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
   `refereed`, then the app release. The chat server is not redeployed.
 
 ## 11. Validate
-- [ ] 11.1 `cargo nextest run --workspace`, clippy `-D warnings`,
+- [x] 11.1 `cargo nextest run --workspace`, clippy `-D warnings`,
   `cargo fmt --check`, `buf lint`, `cd app && flutter analyze && flutter test`,
   `openspec validate referee-game-push --strict`.
