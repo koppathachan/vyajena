@@ -25,6 +25,7 @@ pub mod members;
 pub mod outbox;
 pub mod pending;
 pub mod registry;
+pub mod revocations;
 
 use protocol::server_federation::{LinkError, negotiate_link};
 use protocol::wire_transport::{
@@ -353,6 +354,12 @@ async fn handle_link_frame(state: &State, peer_server_id: &str, frame: pb::LinkF
             state
                 .federation_identities
                 .resolve(peer_server_id, response);
+        }
+        Some(pb::link_frame::Frame::PeerDeviceRevoked(revoked)) => {
+            revocations::on_peer_device_revoked(state, peer_server_id, revoked).await;
+        }
+        Some(pb::link_frame::Frame::PeerDeviceRevokedAck(ack)) => {
+            revocations::on_ack(state, peer_server_id, ack).await;
         }
         _ => {}
     }

@@ -53,7 +53,10 @@ fn sweep_in(
         rejoin.extend(write::mark_undeliverable(conn, ctx, device_id)?);
     }
     for row in group::open_groups(conn)? {
-        if inactivity::needing_proposal(conn, &row.group_id, row.epoch)?.is_empty() {
+        if inactivity::needing_proposal(conn, &row.group_id, row.epoch)?.is_empty()
+            && crate::federation::revocations::needing_proposal(conn, &row.group_id, row.epoch)?
+                .is_empty()
+        {
             continue;
         }
         let mut state = GroupState::load(conn, &row.group_id)?

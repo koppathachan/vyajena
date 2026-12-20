@@ -93,7 +93,7 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 - [x] 4.6 `GetSelfResponse.referee`: only the configured `@peer` referee.
 - [x] 4.7 Federation: send the class, pin it in `federation_identities`, and treat a
   changed class as a conflict.
-- [ ] 4.8 Federation revocation: `PeerDeviceRevoked` link frame (durable until
+- [x] 4.8 Federation revocation: `PeerDeviceRevoked` link frame (durable until
   acked); the home issues server Removes of that `@peer` device's leaves. Tests
   tagged `server-federation/a-peers-device-revocation-reaches-the-groups-it-homes`.
 

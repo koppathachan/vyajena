@@ -4567,7 +4567,7 @@ pub mod messaging_client {
 /// the forwarder for the group a frame names (F1, D3).
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct LinkFrame {
-    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10")]
+    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12")]
     pub frame: ::core::option::Option<link_frame::Frame>,
 }
 /// Nested message and enum types in `LinkFrame`.
@@ -4616,6 +4616,15 @@ pub mod link_frame {
         /// The owning server's reply: the user's identity key, or not-found.
         #[prost(message, tag = "10")]
         IdentityResponse(super::IdentityResponse),
+        /// Owning server to home: one of its users' devices was revoked, so the home
+        /// removes that `@peer` device's leaves from the groups it homes. Durable on
+        /// the sender until acknowledged.
+        #[prost(message, tag = "11")]
+        PeerDeviceRevoked(super::PeerDeviceRevoked),
+        /// Home to owning server: the `PeerDeviceRevoked` for that device is applied,
+        /// so the sender stops re-sending it.
+        #[prost(message, tag = "12")]
+        PeerDeviceRevokedAck(super::PeerDeviceRevokedAck),
     }
 }
 /// server-federation: Link protocol-version negotiation. The opening frame each
@@ -4799,6 +4808,33 @@ pub struct IdentityResponse {
     /// service-accounts: Account class travels over federation.
     #[prost(enumeration = "AccountClass", tag = "4")]
     pub account_class: i32,
+}
+/// server-federation: A peer's device revocation reaches the groups it homes. When
+/// a server revokes a device of its own user, it tells each linked server that
+/// homes a group with that user as a `@peer` member, durably until acknowledged
+/// (`PeerDeviceRevokedAck`). The home accepts it only over the link of the server
+/// that owns the user (`user_id.server_id` is the link's peer) and then issues the
+/// server Removes of that device's leaves in every group it homes, through the
+/// revoked-leaf path (group-membership: Revoked devices leave every group). A
+/// replay is harmless: the home issues at most one Remove per leaf and epoch.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PeerDeviceRevoked {
+    /// The owning server's user whose device was revoked. Its `server_id` must be
+    /// the sending server's own; any other user is ignored.
+    #[prost(message, optional, tag = "1")]
+    pub user_id: ::core::option::Option<UserId>,
+    /// The revoked device (16 bytes).
+    #[prost(bytes = "vec", tag = "2")]
+    pub device_id: ::prost::alloc::vec::Vec<u8>,
+}
+/// server-federation: A peer's device revocation reaches the groups it homes. The
+/// home's acknowledgement of a `PeerDeviceRevoked` it applied; the owning server
+/// then drops it from its durable outbox.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PeerDeviceRevokedAck {
+    /// The device the acknowledged `PeerDeviceRevoked` named (16 bytes).
+    #[prost(bytes = "vec", tag = "1")]
+    pub device_id: ::prost::alloc::vec::Vec<u8>,
 }
 /// Generated client implementations.
 pub mod federation_client {

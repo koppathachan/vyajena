@@ -86,12 +86,19 @@ pub async fn on_key_package_request(
                 not_found()
             } else {
                 let username = user_id.username;
+                let requester = requester_server_id.clone();
                 let claimed = state
                     .store
                     .call(move |conn| {
                         let tx = conn.transaction()?;
                         let claimed =
                             keys::claim_key_packages(&tx, &username, &wanted, Needs::Named)?;
+                        // server-federation: A peer's device revocation reaches
+                        // the groups it homes. The requester is about to add the
+                        // user to a group it homes.
+                        if claimed.is_some() {
+                            super::revocations::record_user_home(&tx, &username, &requester)?;
+                        }
                         tx.commit()?;
                         Ok(claimed)
                     })

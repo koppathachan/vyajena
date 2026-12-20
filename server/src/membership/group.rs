@@ -1510,7 +1510,22 @@ impl GroupState {
                 let user_id = format!("{}@{server_id}", member.username);
                 Ok(Ok((member, user_id)))
             }
-            None => Ok(Err(malformed("a Remove names an empty leaf"))),
+            // server-federation: a `@peer` leaf is recorded in
+            // `federation_members`, with the user's own server.
+            None => match members::at_leaf(conn, self.group_id(), leaf.u32())? {
+                Some(remote) => {
+                    let user_id = format!("{}@{}", remote.username, remote.server_id);
+                    Ok(Ok((
+                        MemberDevice {
+                            username: remote.username,
+                            device_id: remote.device_id,
+                            leaf_index: remote.leaf_index,
+                        },
+                        user_id,
+                    )))
+                }
+                None => Ok(Err(malformed("a Remove names an empty leaf"))),
+            },
         }
     }
 }

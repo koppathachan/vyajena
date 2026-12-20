@@ -85,6 +85,8 @@ mod notification_reliability;
 mod notifier_wakes;
 #[path = "server/own_access_wake.rs"]
 mod own_access_wake;
+#[path = "server/peer_device_revocation.rs"]
+mod peer_device_revocation;
 #[path = "server/pinned_tls.rs"]
 mod pinned_tls;
 #[path = "server/presence.rs"]

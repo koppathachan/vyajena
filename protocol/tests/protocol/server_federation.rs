@@ -5,8 +5,9 @@
 
 use protocol::server_federation::{
     FederationLink, FederationLinkProblem, ForwardAdmit, HomeSequenceCursor, LinkError,
-    TLS_SPKI_SHA256_LEN, application_ciphertext_fits_link, forwarder_sees_member,
-    handshake_envelope_fits_link, negotiate_link, vouch_accepted,
+    PeerRevocationRefused, TLS_SPKI_SHA256_LEN, application_ciphertext_fits_link,
+    forwarder_sees_member, handshake_envelope_fits_link, negotiate_link, peer_device_revocation,
+    vouch_accepted,
 };
 use protocol::wire_transport::{
     MAX_APPLICATION_CIPHERTEXT_BYTES, MAX_HANDSHAKE_ENVELOPE_BYTES, SUPPORTED_PROTOCOL_VERSIONS,
@@ -170,4 +171,43 @@ fn the_link_enforces_the_fixed_protocol_ceilings() {
     assert!(!handshake_envelope_fits_link(
         MAX_HANDSHAKE_ENVELOPE_BYTES + 1
     ));
+}
+
+// spec: server-federation/a-peers-device-revocation-reaches-the-groups-it-homes
+#[test]
+fn a_peer_revokes_its_own_users_device() {
+    assert_eq!(
+        peer_device_revocation("game", "chat", Some("game"), &[0x5Au8; 16]),
+        Ok([0x5Au8; 16])
+    );
+}
+
+// spec: server-federation/a-peers-device-revocation-reaches-the-groups-it-homes
+#[test]
+fn a_peer_cannot_revoke_another_servers_user() {
+    assert_eq!(
+        peer_device_revocation("game", "chat", Some("chat"), &[0x5Au8; 16]),
+        Err(PeerRevocationRefused::OwnUser),
+        "the home's own user"
+    );
+    assert_eq!(
+        peer_device_revocation("game", "chat", Some("third"), &[0x5Au8; 16]),
+        Err(PeerRevocationRefused::NotThePeersUser),
+        "a third server's user"
+    );
+    assert_eq!(
+        peer_device_revocation("game", "chat", None, &[0x5Au8; 16]),
+        Err(PeerRevocationRefused::NoUser)
+    );
+}
+
+// spec: server-federation/a-peers-device-revocation-reaches-the-groups-it-homes
+#[test]
+fn a_revocation_with_a_malformed_device_id_is_ignored() {
+    for bad in [&[][..], &[1u8; 15][..], &[1u8; 17][..]] {
+        assert_eq!(
+            peer_device_revocation("game", "chat", Some("game"), bad),
+            Err(PeerRevocationRefused::BadDeviceId)
+        );
+    }
 }

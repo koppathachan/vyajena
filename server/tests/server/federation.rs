@@ -198,6 +198,49 @@ async fn a_vouched_peer_identity_is_pinned_on_first_sight_and_a_swap_is_refused(
     assert_eq!(none, None);
 }
 
+// A pinned @peer identity whose owning server later reports another account
+// class, with the same key, is a conflict like a changed key: the first class
+// stays pinned, so a peer cannot turn a user into the referee or back.
+//
+// spec: service-accounts/account-class-travels-over-federation
+#[tokio::test]
+async fn a_changed_account_class_for_a_pinned_peer_identity_is_a_conflict() {
+    use protocol::service_accounts::AccountClass;
+    use server::federation::identities::{self, Vouched};
+    let server = TestServer::start().await;
+    let now = server.clock_now();
+    let (first, flipped, flipped_back, pinned) = server
+        .state
+        .store
+        .call(move |conn| {
+            let key = [0xC3u8; 32];
+            let first =
+                identities::vouch(conn, "referee", "game", &key, AccountClass::Referee, now)?;
+            let flipped =
+                identities::vouch(conn, "referee", "game", &key, AccountClass::User, now)?;
+            let carol = identities::vouch(conn, "carol", "game", &key, AccountClass::User, now)?;
+            let flipped_back =
+                identities::vouch(conn, "carol", "game", &key, AccountClass::Referee, now)?;
+            assert_eq!(carol, Vouched::Learned);
+            let pinned = identities::identity_with_class(conn, "referee", "game")?;
+            Ok((first, flipped, flipped_back, pinned))
+        })
+        .await
+        .check("vouch with a changed class");
+    assert_eq!(first, Vouched::Learned);
+    assert_eq!(flipped, Vouched::Conflict, "REFEREE to USER is refused");
+    assert_eq!(
+        flipped_back,
+        Vouched::Conflict,
+        "USER to REFEREE is refused"
+    );
+    assert_eq!(
+        pinned,
+        Some((vec![0xC3u8; 32], AccountClass::Referee)),
+        "the first class stays pinned"
+    );
+}
+
 // spec: server-federation/cross-server-identity-vouching-with-tofu
 #[tokio::test]
 async fn a_server_serves_its_clients_a_vouched_peer_identity() {

@@ -89,6 +89,13 @@ message LinkFrame {
     IdentityRequest identity_request = 9;
     // The owning server's reply: the user's identity key, or not-found.
     IdentityResponse identity_response = 10;
+    // Owning server to home: one of its users' devices was revoked, so the home
+    // removes that `@peer` device's leaves from the groups it homes. Durable on
+    // the sender until acknowledged.
+    PeerDeviceRevoked peer_device_revoked = 11;
+    // Home to owning server: the `PeerDeviceRevoked` for that device is applied,
+    // so the sender stops re-sending it.
+    PeerDeviceRevokedAck peer_device_revoked_ack = 12;
   }
 }
 
@@ -245,4 +252,28 @@ message IdentityResponse {
   bytes identity_public_key = 3;
   // service-accounts: Account class travels over federation.
   AccountClass account_class = 4;
+}
+
+// server-federation: A peer's device revocation reaches the groups it homes. When
+// a server revokes a device of its own user, it tells each linked server that
+// homes a group with that user as a `@peer` member, durably until acknowledged
+// (`PeerDeviceRevokedAck`). The home accepts it only over the link of the server
+// that owns the user (`user_id.server_id` is the link's peer) and then issues the
+// server Removes of that device's leaves in every group it homes, through the
+// revoked-leaf path (group-membership: Revoked devices leave every group). A
+// replay is harmless: the home issues at most one Remove per leaf and epoch.
+message PeerDeviceRevoked {
+  // The owning server's user whose device was revoked. Its `server_id` must be
+  // the sending server's own; any other user is ignored.
+  UserId user_id = 1;
+  // The revoked device (16 bytes).
+  bytes device_id = 2;
+}
+
+// server-federation: A peer's device revocation reaches the groups it homes. The
+// home's acknowledgement of a `PeerDeviceRevoked` it applied; the owning server
+// then drops it from its durable outbox.
+message PeerDeviceRevokedAck {
+  // The device the acknowledged `PeerDeviceRevoked` named (16 bytes).
+  bytes device_id = 1;
 }

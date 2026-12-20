@@ -94,6 +94,15 @@ impl FederationLinks {
         }
     }
 
+    /// Wakes every live link's outbox pump.
+    pub fn wake_all(&self) {
+        if let Ok(map) = self.inner.lock() {
+            for link in map.values() {
+                link.notify.notify_one();
+            }
+        }
+    }
+
     /// Whether a link to `peer_server_id` is registered.
     pub fn is_linked(&self, peer_server_id: &str) -> bool {
         self.inner

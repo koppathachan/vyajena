@@ -681,6 +681,10 @@ fn own_access_changes(
     let in_before = |user: &str| before.iter().any(|m| m.username == user);
     let mut wake = Vec::new();
     for removed in &accepted.removed {
+        // A removed `@peer` device is woken by its own server, not here.
+        if crate::store::records::device(conn, removed.device_id.as_slice())?.is_none() {
+            continue;
+        }
         let stays = before.iter().any(|m| {
             m.username == removed.username
                 && !accepted.removed.iter().any(|r| r.device_id == m.device_id)
@@ -844,6 +848,19 @@ fn propose_remove(
     let Some(leaf) = state.leaf_of(conn, device_id)? else {
         return Ok(Vec::new());
     };
+    let notify = issue_remove(conn, ctx, state, leaf)?;
+    inactivity::set_proposed(conn, device_id, state.group_id(), state.epoch())?;
+    Ok(notify)
+}
+
+/// Issues the server's external Remove of `leaf` in the current epoch and queues
+/// it to the group's active local members, who are returned.
+fn issue_remove(
+    conn: &Transaction<'_>,
+    ctx: &Context<'_>,
+    state: &mut GroupState,
+    leaf: u32,
+) -> Result<Vec<DeviceId>, StoreError> {
     let proposal = state.issue_external_remove(leaf, ctx.keys)?;
     let mut msg_id = [0u8; MSG_ID_LEN];
     getrandom::fill(&mut msg_id)
@@ -871,7 +888,6 @@ fn propose_remove(
         log::insert_delivery(conn, &member, server_seq, false)?;
         notify.push(member);
     }
-    inactivity::set_proposed(conn, device_id, state.group_id(), state.epoch())?;
     tracing::info!(
         leaf,
         epoch = state.epoch(),
@@ -946,6 +962,14 @@ pub(crate) fn reissue_removes(
     let group_id = state.group_id().to_vec();
     for device_id in inactivity::needing_proposal(conn, &group_id, state.epoch())? {
         notify.extend(propose_remove(conn, ctx, state, &device_id)?);
+    }
+    // server-federation: A peer's device revocation reaches the groups it homes.
+    // A `@peer` device its owning server revoked is owed the same Remove.
+    for (device_id, leaf) in
+        crate::federation::revocations::needing_proposal(conn, &group_id, state.epoch())?
+    {
+        notify.extend(issue_remove(conn, ctx, state, leaf)?);
+        crate::federation::revocations::set_proposed(conn, &device_id, &group_id, state.epoch())?;
     }
     Ok(notify)
 }

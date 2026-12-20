@@ -132,10 +132,13 @@ pub(crate) fn receive_from_home(
         // users' devices as recipients. A device with no local `devices` row is
         // not one of them (a buggy or hostile home naming a stranger's device),
         // so it is never queued for or woken.
-        if crate::store::records::device(tx, device.as_slice())?.is_none() {
+        let Some(local) = crate::store::records::device(tx, device.as_slice())? else {
             tracing::warn!("forward-from-home: a recipient is not a local device; skipped");
             continue;
-        }
+        };
+        // server-federation: A peer's device revocation reaches the groups it
+        // homes. The recipient's user is a member of a group the peer homes.
+        super::revocations::record_user_home(tx, &local.username, home_server_id)?;
         let is_welcome = welcomed.contains(recipient.device_id.as_slice());
         // server-federation (M3): a full application queue marks the device
         // undeliverable instead of growing without bound, exactly as the local

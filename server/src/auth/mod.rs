@@ -161,6 +161,10 @@ pub fn revoke_device(
     // holding the ref; a ref shared by another live device stays active (change
     // `roster-of-record`).
     crate::membership::roster::tombstone_device_everywhere(tx, device_id, now)?;
+    // server-federation: A peer's device revocation reaches the groups it homes.
+    if changed > 0 {
+        crate::federation::revocations::enqueue_for_revoked(tx, device_id)?;
+    }
     Ok(changed > 0)
 }
 

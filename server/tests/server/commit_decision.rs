@@ -315,8 +315,11 @@ fn in_a_dm_game_group_either_user_adds_both_users_and_the_referee() {
         add_service(REFEREE, REFEREE_DEVICE),
     ];
     assert_eq!(decide_game_commit(&parent, &bob, &adds, nobody), Ok(()));
-    let result = decide_game_commit(&parent, &bob, &[remove("alice@chat", [5; 16])], nobody);
-    assert!(is_policy(&result), "Bob removes Alice: {result:?}");
+    assert_eq!(
+        decide_game_commit(&parent, &bob, &[remove("alice@chat", [5; 16])], nobody),
+        Ok(()),
+        "the server allows the shape; clients require Alice's games_off"
+    );
     let result = decide_game_commit(&parent, &bob, &[add("carol@chat", CAROL_PHONE)], nobody);
     assert!(is_policy(&result), "Carol is not in the DM: {result:?}");
 }
