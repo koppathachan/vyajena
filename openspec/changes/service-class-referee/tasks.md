@@ -28,12 +28,12 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 
 - [x] 1.1 Owner decided O1–O8 (2026-12-20). Recorded in design.md. O7 changed:
   the referee runs only on its own game server, and the specs enforce it.
-- [ ] 1.2 `openspec/config.yaml` context: the username invariant gets the O8
+- [x] 1.2 `openspec/config.yaml` context: the username invariant gets the O8
   wording; the commit-authority paragraph notes that service devices are refused
   outside game groups and that a hidden game group follows its parent's rule; and
   the server-blind wording records the server-visible game-group parent link (O9,
   D13.5).
-- [ ] 1.3 `docs/architecture-decisions.md`: game-referee section — service
+- [x] 1.3 `docs/architecture-decisions.md`: game-referee section — service
   account, provisioning flow (D2 diagram), topology (D8 diagram), threat notes.
 
 ## 2. Proto
@@ -206,5 +206,5 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 - [ ] 9.3 Owner, on devices: the checks moved from `referee-game-push` 9.7 (Android
   game push without catch-up, no fetch on a game push, iOS extension on a locked
   iPhone), now in hidden game groups.
-- [ ] 9.2 Release notes: the migration steps of design D9, described generically.
+- [x] 9.2 Release notes: the migration steps of design D9, described generically.
   Deploy only after the owner's demo sign-off.

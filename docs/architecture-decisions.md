@@ -520,6 +520,51 @@ sequenceDiagram
     Ref->>Ref: on finish → write result + player_stats
 ```
 
+### The referee is a service account (change `service-class-referee`, owner 2026-12-20)
+
+The referee is not a user. It is the game server's one **service account**: no
+`users` row, never in a list, a picker, a DM, an invite or an admin list, and only
+ever a member of game groups. It lives only on its own game server; a chat server
+offers it to its clients (`GetSelfResponse.referee`) from config and refuses to
+start if that referee is on its own server or if it holds a service account
+itself.
+
+```mermaid
+sequenceDiagram
+    participant Owner
+    participant Refd as refereed
+    participant Game as game server
+    Owner->>Refd: refereed identity (prints the public key + fingerprint)
+    Owner->>Game: [referee_account] username + identity key, restart
+    Note over Game: startup reconcile: provision / rotate / revoke, audited
+    Refd->>Game: Devices.RegisterService(key, signed certificate)
+    Game-->>Refd: user id (no invite, no JoinNotice, no lobby)
+```
+
+```mermaid
+flowchart LR
+  A["Alice@chat"] -- starts a game in a chat --> C["chat server<br/>(home of the hidden game group)"]
+  C -- federation link --> G["game server"]
+  G --> R["referee@game<br/>(service account, class REFEREE)"]
+```
+
+- **Account class.** Key lookups (`GetIdentityKeys`, `FetchKeyPackages`, the
+  federation identity and KeyPackage responses) carry `AccountClass`. Clients pin
+  it beside the identity key; a class change is a key change.
+- **Hidden game groups.** Starting a game in a chat creates (once) or reuses that
+  chat's game group through `GameGroups.CreateGameGroup`; the system adds the
+  chat's members with games on and the referee, and keeps it in sync with the chat.
+  Its commit authority follows the parent chat. Removal from it voids a game,
+  never decides it (O10).
+- **Rotation and revocation.** Editing `[referee_account]` revokes the old service
+  device through the revoked-device path; a `PeerDeviceRevoked` link frame tells
+  the chat server, which issues the server Removes in the groups it homes.
+- **Threats.** A stolen referee key reaches only game groups: clients refuse to add
+  a service device anywhere else, decode only `RefereeHello` from it, and accept it
+  as referee only if it is of class REFEREE on another server. The service account
+  is refused every RPC outside game play. The chat server sees which group is a
+  chat's game group (stated plainly as metadata), not what is in it.
+
 ## Testing (change `test-pyramid`)
 
 ```mermaid
