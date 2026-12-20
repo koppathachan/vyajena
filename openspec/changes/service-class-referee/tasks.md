@@ -187,6 +187,14 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
   is in its design. The game-push "A game push opens its game group" and the
   no-games admin removal rules are MODIFIED deltas in this change (both changes
   were archived first).
+- [ ] 10.10 O10/D14: removal never decides a game. Clients accept a DM user's
+  Remove of the other user only while that user's `games_off` is true; a removal from
+  a hidden game group voids the removed user's unfinished games (engine result,
+  "Cancelled" in the app); the referee records nothing for a void game; a timeout at
+  or after the removal is ignored. Fast tests tagged
+  `hidden-game-groups/removal-from-a-game-group-never-decides-a-game`,
+  `hidden-game-groups/hidden-game-group-commit-authority-follows-its-parent` and
+  `la-pipopipette/resigning-removal-and-closed-conversations`.
 - [ ] 10.9 Owner: after the release, close the old visible game groups with
   `Admin.CloseGroup` (design D13.4).
 

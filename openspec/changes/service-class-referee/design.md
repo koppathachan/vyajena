@@ -587,6 +587,32 @@ stays, since it is backward-compatible for users. The proto fields are additive.
 | O9d | The games switch as the only consent | Accepted |
 | O9e | Gap until an admin device removes a departed member | Accepted for v1 |
 | O9f | Old visible game groups and `app-game-groups` | Accepted: close them; change superseded |
+| O10 | Either DM user may remove the other user from the DM's game group | Accepted, owner: "as long as it is not a way to make the opponent lose." See D14 |
+
+### D14: Removal from a game group never decides a game (O10)
+
+The rule in D13 lets either DM user's device remove the other DM user from their
+hidden game group, because a user who turns games off cannot commit the Remove of
+their own last leaf. The owner accepted it "as long as it is not a way to make the
+opponent lose." Chosen:
+
+- **Purpose-bound.** A client accepts that Remove only while the target's `Profile`
+  has `games_off = true`, so it only finishes the target's own games-off flow. The
+  server cannot read the `Profile` and checks only the shape; the target's devices
+  and the referee reject a Remove of a games-on user.
+- **The leaver resigns.** Turning games off already resigns every unfinished game
+  before the `Profile` goes out (no-games). That is the leaver's choice. The later
+  Remove changes no result.
+- **Removal voids, never resigns.** In any hidden game group (DM, named or lobby
+  parent, or a server Remove), a removal ends the removed user's unfinished games
+  void: no winner, no loser, shown as "Cancelled". The referee records no outcome
+  for a void game. This replaces la-pipopipette's "removal = resign" there, so an
+  admin removing a player mid-game cannot hand the opponent a win either.
+- **No timeout across the removal.** A timeout whose deadline, by server accept
+  times, falls at or after the removal commit is ignored.
+
+Rejected: removal as resignation (the old rule), which lets the remover win, and a
+tie for both, which still changes the referee's stats.
 
 ## Open Questions
 

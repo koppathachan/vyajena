@@ -38,3 +38,30 @@ chat itself before hidden game groups SHALL keep folding there until it finishes
 - **WHEN** a second `GameStart` arrives for a `game_id` that already has one
 - **THEN** it is ignored and the original board and roster stand
 
+
+### Requirement: Resigning, removal and closed conversations
+
+A player SHALL resign a game by sending a `GameResign` for the `game_id`. A player
+removed from the group by an admin, or a DM that is closed, SHALL be treated as
+that player resigning from their games in that conversation, derived locally with
+no extra message, except in a hidden game group, where a removal voids the game
+instead (hidden-game-groups: Removal from a game group never decides a game). A
+game SHALL end when fewer than two active players remain, with the leading player
+(by boxes) declared the winner.
+
+#### Scenario: Resign ends a two-player game
+
+- **WHEN** one player in a two-player game resigns
+- **THEN** the game ends and the other player is the winner
+
+#### Scenario: Removed member drops out of the game
+
+- **WHEN** an admin removes a player's user from a group that is not a hidden game
+  group
+- **THEN** that player is treated as resigned from their games there, with no game
+  message sent, and a game with fewer than two active players ends
+
+#### Scenario: Removal from a hidden game group voids the game
+
+- **WHEN** a player's user is removed from a hidden game group mid-game
+- **THEN** the game ends void with no winner and nobody is resigned

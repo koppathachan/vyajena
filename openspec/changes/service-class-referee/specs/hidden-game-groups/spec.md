@@ -44,13 +44,21 @@ group-membership: Commit authority allows a non-admin. In a game group whose par
 is a DM, they SHALL accept from either DM user's device: an update of its own leaf,
 an Add of a device of either DM user or of the offered referee, a Remove of either
 DM user's devices (a user who turned games off cannot remove their own last leaf),
-and a server-issued Remove. Both the server and the client enforce
-this.
+and a server-issued Remove. A client SHALL accept a DM user's Remove of the other DM
+user's devices only while that other user's `Profile` has `games_off = true`: the
+Remove exists only to finish the other user's own games-off flow, never to drop an
+opponent at will. Both the server and the client enforce this; the server, which
+cannot read the `Profile`, enforces only the shape.
 
 #### Scenario: Bob adds the referee to his DM's game group
 - **WHEN** Bob's phone commits an Add of the offered referee's device in the Alice–Bob
   game group
 - **THEN** the server and Alice's devices accept it
+
+#### Scenario: Alice cannot drop Bob mid-game
+- **WHEN** Bob has games on and Alice's phone commits a Remove of Bob's phone in their
+  DM's game group
+- **THEN** Bob's devices and the referee reject the commit, and no game changes
 
 #### Scenario: A co-admin of the parent manages the game group
 - **WHEN** a co-admin of "Weekend" commits a Remove of Bob's phone in "Weekend"'s
@@ -144,3 +152,30 @@ is owner-accepted (O9).
 - **WHEN** Alice and Bob play in their DM's game group
 - **THEN** the server stores the link from the game group to the DM and routes opaque
   ciphertext, and holds no board, turn, score or result
+
+### Requirement: Removal from a game group never decides a game
+A user's removal from a hidden game group, by any device or the server, SHALL NOT be
+treated as that user resigning, forfeiting or timing out. Every game in that game
+group in which the removed user is still an active player SHALL end void at the
+removal commit: no winner and no loser, shown as "Cancelled". The referee SHALL
+record no outcome for any player of a void game. A per-move timeout whose deadline,
+by server accept times, falls at or after the removal commit SHALL be ignored, so the
+removal gap never counts against the removed player. A user who wants out of a game
+resigns it themself (no-games: Turning games off resigns unfinished games). Every
+client and the referee enforce this.
+
+#### Scenario: Removal voids an unfinished game
+- **WHEN** Bob is removed from the Alice–Bob DM's game group while a game between
+  them is unfinished
+- **THEN** the game ends void with no winner, Alice's and Bob's devices show it as
+  "Cancelled", and the referee records nothing for either of them
+
+#### Scenario: No timeout across the removal
+- **WHEN** a game has a per-move clock, it is Bob's turn, and Bob is removed before
+  the deadline passes
+- **THEN** a later timeout claim against Bob is ignored and Bob is never resigned
+
+#### Scenario: The leaver resigns, not the removed player
+- **WHEN** Bob turns games off with a game against Alice unfinished
+- **THEN** Bob's phone resigns that game before his `Profile` goes out, Alice wins it,
+  and Alice's later Remove of Bob's devices changes no result
