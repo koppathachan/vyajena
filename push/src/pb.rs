@@ -153,6 +153,42 @@ impl RejectionReason {
         }
     }
 }
+/// service-accounts: Clients learn the account class with the identity key
+/// (change `service-class-referee`). `UNSPECIFIED` (an older server or peer) reads
+/// as `USER`. A client pins the class with the identity key; a changed class for a
+/// pinned user is a changed identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum AccountClass {
+    Unspecified = 0,
+    /// An ordinary user, created by an admin's invite.
+    User = 1,
+    /// The server's one service account, the game referee, provisioned from host
+    /// config (service-accounts: Service account is provisioned from host config).
+    Referee = 2,
+}
+impl AccountClass {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "ACCOUNT_CLASS_UNSPECIFIED",
+            Self::User => "ACCOUNT_CLASS_USER",
+            Self::Referee => "ACCOUNT_CLASS_REFEREE",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "ACCOUNT_CLASS_UNSPECIFIED" => Some(Self::Unspecified),
+            "ACCOUNT_CLASS_USER" => Some(Self::User),
+            "ACCOUNT_CLASS_REFEREE" => Some(Self::Referee),
+            _ => None,
+        }
+    }
+}
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GetServerInfoRequest {}
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -269,6 +305,26 @@ pub struct RegisterResponse {
     #[prost(message, optional, tag = "1")]
     pub user_id: ::core::option::Option<UserId>,
 }
+/// service-accounts: Service device registers without an invite. Accepted only
+/// if `identity_public_key` equals the key the server's config names for its
+/// non-revoked service account and `certificate` names
+/// `<service username>@<server_id>` and verifies under that key; otherwise
+/// `PERMISSION_DENIED`, and `ALREADY_EXISTS` for a device id already registered.
+/// A new device revokes the account's previous one.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RegisterServiceRequest {
+    /// The service account's identity public key (Ed25519, 32 bytes).
+    #[prost(bytes = "vec", tag = "1")]
+    pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
+    /// A certificate for this device, signed by `identity_public_key`.
+    #[prost(message, optional, tag = "2")]
+    pub certificate: ::core::option::Option<SignedDeviceCertificate>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RegisterServiceResponse {
+    #[prost(message, optional, tag = "1")]
+    pub user_id: ::core::option::Option<UserId>,
+}
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GetChallengeRequest {}
 /// wire-transport: Session authentication. The nonce is 32 random bytes
@@ -357,6 +413,12 @@ pub struct GetSelfResponse {
     /// admin (change `co-admins`).
     #[prost(message, optional, tag = "5")]
     pub owner: ::core::option::Option<UserId>,
+    /// service-accounts: The server offers one referee to its clients. The
+    /// federated referee named by the server's config `\[game\] referee`; unset
+    /// when there is none. Never the server's own service account
+    /// (service-accounts: The referee lives on its own game server).
+    #[prost(message, optional, tag = "6")]
+    pub referee: ::core::option::Option<UserId>,
 }
 /// device-identity: Device revocation. Any authenticated device of a user may
 /// revoke another device of the same user. A revoked device fails authentication
@@ -580,10 +642,10 @@ pub mod notifier_client {
         dead_code,
         missing_docs,
         clippy::wildcard_imports,
-        clippy::let_unit_value
+        clippy::let_unit_value,
     )]
-    use tonic::codegen::http::Uri;
     use tonic::codegen::*;
+    use tonic::codegen::http::Uri;
     /// buf:lint:ignore SERVICE_SUFFIX
     /// Service name as used in the specs.
     #[derive(Debug, Clone)]
@@ -613,13 +675,14 @@ pub mod notifier_client {
             F: tonic::service::Interceptor,
             T::ResponseBody: Default,
             T: tonic::codegen::Service<
-                    http::Request<tonic::body::Body>,
-                    Response = http::Response<
-                        <T as tonic::client::GrpcService<tonic::body::Body>>::ResponseBody,
-                    >,
+                http::Request<tonic::body::Body>,
+                Response = http::Response<
+                    <T as tonic::client::GrpcService<tonic::body::Body>>::ResponseBody,
                 >,
-            <T as tonic::codegen::Service<http::Request<tonic::body::Body>>>::Error:
-                Into<StdError> + std::marker::Send + std::marker::Sync,
+            >,
+            <T as tonic::codegen::Service<
+                http::Request<tonic::body::Body>,
+            >>::Error: Into<StdError> + std::marker::Send + std::marker::Sync,
         {
             NotifierClient::new(InterceptedService::new(inner, interceptor))
         }
@@ -661,14 +724,18 @@ pub mod notifier_client {
             &mut self,
             request: impl tonic::IntoRequest<super::SendRequest>,
         ) -> std::result::Result<tonic::Response<super::SendResponse>, tonic::Status> {
-            self.inner.ready().await.map_err(|e| {
-                tonic::Status::unknown(format!("Service was not ready: {}", e.into()))
-            })?;
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
             let codec = tonic_prost::ProstCodec::default();
             let path = http::uri::PathAndQuery::from_static("/vyajena.v1.Notifier/Send");
             let mut req = request.into_request();
-            req.extensions_mut()
-                .insert(GrpcMethod::new("vyajena.v1.Notifier", "Send"));
+            req.extensions_mut().insert(GrpcMethod::new("vyajena.v1.Notifier", "Send"));
             self.inner.unary(req, path, codec).await
         }
     }

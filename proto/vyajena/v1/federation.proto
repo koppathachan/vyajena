@@ -203,6 +203,9 @@ message KeyPackageResponse {
   bytes identity_public_key = 3;
   // One entry per device, as `FetchKeyPackagesResponse.devices`.
   repeated DeviceKeyPackage devices = 4;
+  // service-accounts: Account class travels over federation. The receiving
+  // server pins it with the vouched identity.
+  AccountClass account_class = 5;
 }
 
 // UNUSED (server-federation-hardening S3): kept only to hold the wire contract of
@@ -240,4 +243,6 @@ message IdentityResponse {
   bool not_found = 2;
   // The user's identity public key (Ed25519, 32 bytes).
   bytes identity_public_key = 3;
+  // service-accounts: Account class travels over federation.
+  AccountClass account_class = 4;
 }

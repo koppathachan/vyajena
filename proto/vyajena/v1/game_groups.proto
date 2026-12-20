@@ -1,0 +1,45 @@
+// GameGroups service: a chat's hidden game group (change `service-class-referee`,
+// owner decision O9).
+//
+// Every RPC requires a session token (wire-transport: Session authentication).
+syntax = "proto3";
+
+package vyajena.v1;
+
+// buf:lint:ignore SERVICE_SUFFIX
+// Service name as used in the specs.
+service GameGroups {
+  // hidden-game-groups: Each chat has at most one hidden game group.
+  rpc CreateGameGroup(CreateGameGroupRequest) returns (CreateGameGroupResponse);
+}
+
+// hidden-game-groups: Each chat has at most one hidden game group. The calling
+// device has created an MLS group whose only member is itself, whose group
+// context lists the server as external sender and carries the admin (`0xF0A1`),
+// named (`0xF0A3`) and game (`0xF0A4`) extensions, and sends its epoch-0 public
+// state.
+//
+// Allowed for a member device of a DM parent, or an admin device (per the
+// parent's `0xF0A1`) of a named-group or lobby parent; otherwise
+// `PERMISSION_DENIED`. A parent that is the channels group, a game group or
+// closed gets `FAILED_PRECONDITION`; an unknown parent `NOT_FOUND`; a state that
+// does not parse, is not at epoch 0 with only the caller's device, or lacks the
+// server as external sender `INVALID_ARGUMENT`. If the parent already has a game
+// group, nothing is stored and the response names it with `created = false`.
+message CreateGameGroupRequest {
+  // The MLS group id of the parent chat.
+  bytes parent_group_id = 1;
+  // The new game group's MLS group id, 16 random bytes.
+  bytes group_id = 2;
+  // TLS-serialized `MLSMessage` carrying the epoch-0 GroupInfo, without the
+  // ratchet tree extension.
+  bytes group_info = 3;
+  // TLS-serialized MLS ratchet tree (RFC 9420 section 12.4.3.3).
+  bytes ratchet_tree = 4;
+}
+
+message CreateGameGroupResponse {
+  // False when the parent already had a game group; `group_id` is then that one.
+  bool created = 1;
+  bytes group_id = 2;
+}

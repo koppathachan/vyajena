@@ -235,6 +235,14 @@ pub fn parse_game_extension(data: &[u8]) -> bool {
 /// into a group only while every leaf lists it.
 pub const GAME_PUSH_CAPABILITY: u16 = 0xF0A8;
 
+/// The hidden game group capability marker (hidden-game-groups: Hidden game
+/// groups need every member's app, change `service-class-referee`). A current
+/// core lists it in the capabilities of every KeyPackage and leaf; it carries no
+/// data and never appears in a group context. A device creates a chat's hidden
+/// game group, or adds a device to one, only while every leaf of the chat lists
+/// it.
+pub const HIDDEN_GAME_GROUP_CAPABILITY: u16 = 0xF0A9;
+
 /// MLS extension type of the group context extension that marks the channels
 /// group (channels: The channels group, change `channels` design D1, D4). It
 /// travels next to [`ADMIN_EXTENSION_TYPE`] and never with [`DM_EXTENSION_TYPE`]
