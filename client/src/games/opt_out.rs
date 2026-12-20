@@ -2,6 +2,8 @@
 //! `no-games-switch`). Pure: the engine and the client read the facts from the
 //! store and act on the verdict.
 
+use std::time::Duration;
+
 use super::content::{DecodedGameEvent, GameAction};
 use super::engine::Game;
 use crate::events::UserId;
@@ -29,6 +31,20 @@ pub fn may_send(
         return false;
     }
     game_event.is_none_or(|event| matches!(event.action, GameAction::Resign))
+}
+
+/// How long an admin device waits before it commits again a Remove of an
+/// opted-out member that did not land (no-games: Admin devices remove opted-out
+/// members from game groups).
+pub const REMOVAL_RETRY: Duration = Duration::from_secs(30);
+
+/// Whether an admin device queues a Remove of an opted-out member of a game
+/// group it administers now: no Remove of theirs is queued or committing, and
+/// this device either never queued one or queued one at least
+/// [`REMOVAL_RETRY`] ago (`since_queued`) that did not land, since the member
+/// is still there.
+pub fn removal_due(busy: bool, since_queued: Option<Duration>) -> bool {
+    !busy && since_queued.is_none_or(|elapsed| elapsed >= REMOVAL_RETRY)
 }
 
 /// Whether the user must resign `game` before turning games off (no-games:

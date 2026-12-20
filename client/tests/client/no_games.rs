@@ -408,12 +408,15 @@ async fn the_host_removes_an_opted_out_member_from_a_game_group() {
             matches!(e, Event::GamesOffRemoved { chat, user } if *chat == room && *user == bob.user())
         })
         .await;
-    admin
-        .wait_until("bob is gone from Room", |c| {
-            c.group_members(room)
-                .is_ok_and(|members| members.iter().all(|m| m.user != bob.user()))
-        })
-        .await;
+    assert!(
+        admin
+            .client
+            .group_members(room)
+            .check("members")
+            .iter()
+            .all(|m| m.user != bob.user()),
+        "the notice shows once the Remove has landed",
+    );
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(
         admin.client.history_in(room, 100).check("history").len(),
@@ -431,4 +434,140 @@ async fn the_host_removes_an_opted_out_member_from_a_game_group() {
         ),
         "the host does not add Bob back",
     );
+}
+
+// spec: no-games/admin-devices-remove-opted-out-members-from-game-groups
+#[test]
+fn a_remove_that_did_not_land_is_due_again_after_the_retry_delay() {
+    assert!(opt_out::removal_due(false, None), "never queued");
+    assert!(
+        !opt_out::removal_due(true, None),
+        "one is queued or committing"
+    );
+    assert!(
+        !opt_out::removal_due(false, Some(Duration::from_secs(1))),
+        "just queued"
+    );
+    assert!(
+        opt_out::removal_due(false, Some(opt_out::REMOVAL_RETRY)),
+        "it did not land: queue it again, no restart needed",
+    );
+    assert!(!opt_out::removal_due(true, Some(opt_out::REMOVAL_RETRY)));
+}
+
+// spec: no-games/admin-devices-remove-opted-out-members-from-game-groups
+#[tokio::test(flavor = "multi_thread")]
+async fn two_co_admins_remove_an_opted_out_member_once() {
+    let server = TestServer::start().await;
+    let (admin, alice, bob) = lobby(&server).await;
+    let room = admin
+        .client
+        .create_game_group(Some("Room"))
+        .await
+        .check("create a game group");
+    for user in [alice.user(), bob.user()] {
+        admin
+            .client
+            .add_to_group(room, &user)
+            .await
+            .check("add a member");
+    }
+    admin
+        .client
+        .set_group_admins(room, &[admin.user(), alice.user()])
+        .await
+        .check("alice is a co-admin");
+    let a_room = |c: &client::Client| {
+        c.chats().ok().and_then(|chats| {
+            chats
+                .into_iter()
+                .find(|chat| matches!(chat.kind, ChatKind::Group { .. }))
+                .map(|chat| chat.id)
+        })
+    };
+    alice
+        .wait_until("alice administers Room", |c| {
+            a_room(c).is_some_and(|room| c.group_admins(room).is_ok_and(|admins| admins.len() == 2))
+        })
+        .await;
+    let alice_room = a_room(&alice.client).expect("alice's Room");
+
+    bob.client.set_games_off(true).check("turn games off");
+    for (device, chat) in [(&admin, room), (&alice, alice_room)] {
+        device
+            .wait_until("bob is gone from Room", |c| {
+                c.group_members(chat)
+                    .is_ok_and(|members| members.iter().all(|m| m.user != bob.user()))
+            })
+            .await;
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let notices = |device: &Device| {
+        device
+            .events()
+            .iter()
+            .filter(|e| matches!(e, Event::GamesOffRemoved { .. }))
+            .count()
+    };
+    assert_eq!(
+        notices(&admin) + notices(&alice),
+        1,
+        "only the admin device whose Remove landed shows the notice",
+    );
+}
+
+// spec: no-games/turning-games-off-resigns-unfinished-games
+// spec: la-pipopipette/a-named-invitee-declines-before-activation
+#[tokio::test(flavor = "multi_thread")]
+async fn a_joined_invitee_who_turns_games_off_leaves_the_waiting_game() {
+    let server = TestServer::start().await;
+    let (admin, alice, mut bob) = lobby(&server).await;
+    let game_id = alice
+        .client
+        .start_game(ChatId::MAIN, 2, 2, &[bob.user(), admin.user()], 0, 0)
+        .check("start");
+    bob.wait_event("the invite", |e| {
+        matches!(e, Event::Message(_) | Event::GameChanged { .. })
+    })
+    .await;
+    bob.wait_until("the game reaches bob", |c| {
+        c.game_state(ChatId::MAIN, game_id).ok().flatten().is_some()
+    })
+    .await;
+    bob.client.join_game(ChatId::MAIN, game_id).check("join");
+    alice
+        .wait_until("bob joined", |c| {
+            c.game_state(ChatId::MAIN, game_id)
+                .ok()
+                .flatten()
+                .is_some_and(|v| v.joined == 2)
+        })
+        .await;
+
+    bob.client.set_games_off(true).check("turn games off");
+    alice
+        .wait_until("bob left the roster", |c| {
+            c.game_state(ChatId::MAIN, game_id)
+                .ok()
+                .flatten()
+                .is_some_and(|v| !v.players.contains(&bob.user()))
+        })
+        .await;
+    admin
+        .wait_until("the game reaches the admin", |c| {
+            c.game_state(ChatId::MAIN, game_id).ok().flatten().is_some()
+        })
+        .await;
+    admin
+        .client
+        .join_game(ChatId::MAIN, game_id)
+        .check("admin joins");
+    alice
+        .wait_until("the game activates without bob", |c| {
+            c.game_state(ChatId::MAIN, game_id)
+                .ok()
+                .flatten()
+                .is_some_and(|v| v.active && v.players == vec![alice.user(), admin.user()])
+        })
+        .await;
 }

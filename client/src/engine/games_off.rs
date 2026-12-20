@@ -111,11 +111,14 @@ impl Engine {
 
     /// no-games: Admin devices remove opted-out members from game groups. For
     /// each open game group this user administers, a Remove of every member
-    /// whose profile has games off, once per member while it is pending; the
-    /// reason shows on this device only.
-    fn remove_opted_out(&mut self) -> Result<(), EngineError> {
+    /// whose profile has games off. A Remove that did not land (the member is
+    /// still there and none is queued or committing) is queued again after
+    /// [`opt_out::REMOVAL_RETRY`]; the notice waits for the merge
+    /// ([`Engine::games_off_removed`]).
+    pub(super) fn remove_opted_out(&mut self) -> Result<(), EngineError> {
         let own = self.user();
-        let mut removing = std::collections::BTreeSet::new();
+        let now = self.now();
+        let mut pending = std::collections::BTreeMap::new();
         for row in self.store().dms()? {
             if !row.game || !row.joined || row.closed_at.is_some() || !self.admin_in(&row.group_id)
             {
@@ -141,24 +144,71 @@ impl Engine {
                     continue;
                 }
                 let key = (row.group_id.clone(), user.to_string());
-                removing.insert(key.clone());
-                if self.games_off_removing.contains(&key) {
-                    continue;
+                let queued_at = self.games_off_removing.get(&key).copied();
+                let busy = self.games_off_remove_busy(&row.group_id, &user);
+                let since = queued_at.map(|at| now.duration_since(at).unwrap_or_default());
+                if opt_out::removal_due(busy, since) {
+                    tracing::info!(chat = row.chat, "removing a member who turned games off");
+                    self.push_job(Job::RemoveFromGroup {
+                        group_id: row.group_id.clone(),
+                        user,
+                        reply: None,
+                        after: None,
+                    });
+                    pending.insert(key, now);
+                } else if let Some(at) = queued_at {
+                    pending.insert(key, at);
                 }
-                tracing::info!(chat = row.chat, "removing a member who turned games off");
-                self.push_job(Job::RemoveFromGroup {
-                    group_id: row.group_id.clone(),
-                    user: user.clone(),
-                    reply: None,
-                    after: None,
-                });
+            }
+        }
+        self.games_off_removing = pending;
+        Ok(())
+    }
+
+    /// Whether a Remove of `user` from `group_id` is queued or committing.
+    fn games_off_remove_busy(&self, group_id: &[u8], user: &UserId) -> bool {
+        let removes = |job: &Job| {
+            matches!(job, Job::RemoveFromGroup { group_id: g, user: u, .. }
+                if g.as_slice() == group_id && u == user)
+        };
+        self.jobs.iter().any(removes)
+            || self
+                .step
+                .own_commit
+                .as_ref()
+                .is_some_and(|own| removes(&own.job))
+    }
+
+    /// Whether a Remove queued for an opted-out member may be due again: one
+    /// is pending and none of the pending ones is queued or committing. Cheap
+    /// enough for every tick.
+    pub(super) fn games_off_retry_due(&self) -> bool {
+        let now = self.now();
+        self.games_off_removing
+            .iter()
+            .any(|((group_id, user), at)| {
+                let since = now.duration_since(*at).unwrap_or_default();
+                UserId::parse(user).is_some_and(|user| {
+                    opt_out::removal_due(self.games_off_remove_busy(group_id, &user), Some(since))
+                })
+            })
+    }
+
+    /// After this device's own commit in `group_id` merged: each opted-out
+    /// member it removed is reported once, on this device only, now that the
+    /// Remove has landed.
+    pub(super) fn games_off_removed(&mut self, group_id: &[u8], removed: &[UserId]) {
+        let Ok(Some(row)) = self.store().dm_by_group(group_id) else {
+            return;
+        };
+        for user in removed {
+            let key = (group_id.to_vec(), user.to_string());
+            if self.games_off_removing.remove(&key).is_some() {
                 self.emit(Event::GamesOffRemoved {
                     chat: ChatId(row.chat),
-                    user,
+                    user: user.clone(),
                 });
             }
         }
-        self.games_off_removing = removing;
-        Ok(())
     }
 }

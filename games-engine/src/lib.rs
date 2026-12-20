@@ -681,15 +681,12 @@ impl<P: Clone + Ord> Game<P> {
     /// roster at activation; an un-joined named invitee is excluded (it matters
     /// only for an early `Begin`, since a full-roster activation has them all).
     /// la-pipopipette: A named invitee declines before activation. A named
-    /// invitee who has not joined closes their seat; the game is cancelled when
+    /// invitee, joined or not, closes their seat; the game is cancelled when
     /// fewer than two players can still take part, else it may now activate.
     fn decline(&mut self, actor: &P) -> bool {
         let Some(idx) = self.named.iter().position(|p| p == actor) else {
             return false;
         };
-        if self.named_joined.get(idx).copied().unwrap_or(true) {
-            return false; // joined already: a resign before play changes nothing.
-        }
         self.named.remove(idx);
         self.named_joined.remove(idx);
         self.declined.insert(actor.clone());

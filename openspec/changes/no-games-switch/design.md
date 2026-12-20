@@ -245,9 +245,17 @@ No spikes were planned for this change.
 - **Member flags.** Instead of a flag on every contact and member view, the
   bridge offers `user_games_off(user)`. The pickers and the DM entry ask it per
   user. Smaller bindings, same behaviour.
-- **Known gap.** An invitee who already joined a waiting game and then turns
-  games off resigns it through `unfinished_games`. The engine still ignores a
-  joined invitee's resign before activation, so they stay in the roster until
-  the game activates or is cancelled. The spec says nothing on this.
+- **Joined invitees (owner: "Fix both", 2026-12-20).** A named invitee who
+  joined a waiting game and then resigns before activation now declines too
+  (spec: la-pipopipette, A named invitee declines before activation, widened
+  from "before joining"). Without this, a user who turned games off while
+  waiting stayed in the roster until the game activated.
+- **Admin removal retries and reports what landed (owner: "Fix both").** The
+  pass keeps a pending entry per `(game group, member)` while the Remove is
+  queued or committing, and re-queues it on a later pass once that Remove is no
+  longer queued or in flight and the member is still there, so no restart is
+  needed. `GamesOffRemoved` is emitted only after this admin device's own
+  Remove of the member has merged. If the member is already gone because
+  a co-admin's Remove won, it commits nothing and shows no notice.
 - **3.8** `referee-game-push` has not landed here: there is no
   `SealedToReferee` to suppress yet.

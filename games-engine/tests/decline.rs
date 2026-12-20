@@ -71,13 +71,29 @@ fn an_open_seat_keeps_a_declined_two_player_game_alive() {
 
 // spec: la-pipopipette/a-named-invitee-declines-before-activation
 #[test]
-fn a_joined_invitee_s_resign_before_play_changes_nothing() {
+fn a_joined_invitee_withdraws_before_activation() {
     let mut game = Game::fold(&[
         start(&["alice", "bob", "carol"], 0),
         event("bob", EventKind::Join),
     ]);
-    assert!(!game.apply(&event("bob", EventKind::Resign)));
+    assert!(game.apply(&event("bob", EventKind::Resign)));
+    assert!(!game.can_join(&"bob"));
+    assert!(!game.view().players.contains(&"bob"));
+    assert!(!game.apply(&event("bob", EventKind::Join)));
     assert!(game.apply(&event("carol", EventKind::Join)));
     assert!(game.is_active());
-    assert_eq!(game.joined_count(), 3);
+    assert_eq!(game.view().players, vec!["alice", "carol"]);
+}
+
+// spec: la-pipopipette/a-named-invitee-declines-before-activation
+#[test]
+fn the_game_cancels_once_too_few_invitees_remain() {
+    let game = Game::fold(&[
+        start(&["alice", "bob", "carol"], 0),
+        event("bob", EventKind::Join),
+        event("bob", EventKind::Resign),
+        event("carol", EventKind::Resign),
+    ]);
+    assert!(game.is_finished());
+    assert_eq!(game.result(), Some(GameResult::NoContest));
 }
