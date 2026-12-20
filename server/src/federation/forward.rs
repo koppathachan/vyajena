@@ -261,6 +261,7 @@ pub async fn on_forward_from_home(state: &State, peer_server_id: &str, frame: pb
     let server_id = state.config.server_id.clone();
     let keys = state.keys.clone();
     let limits = state.config.limits;
+    let referee = state.config.game.referee.clone();
     let now = state.clock.now();
     let group_id = frame.group_id;
     let home_server_id = frame.home_server_id;
@@ -276,6 +277,7 @@ pub async fn on_forward_from_home(state: &State, peer_server_id: &str, frame: pb
                 keys: &keys,
                 now,
                 limits,
+                referee: referee.as_deref(),
             };
             let received = receive_from_home(&tx, &ctx, &home, &gid, &envelope, &recipients)?;
             // H2: a local member's own relayed send is acknowledged by the home
@@ -364,6 +366,7 @@ fn forwarded_caller(peer_server_id: &str, envelope: &pb::Envelope) -> Option<Cal
         user_id: format!("{}@{}", user.username, user.server_id),
         is_admin: false,
         is_server_admin: false,
+        is_service: false,
     })
 }
 
@@ -395,6 +398,7 @@ pub async fn on_forward_to_home(state: &State, peer_server_id: String, frame: pb
     let server_id = state.config.server_id.clone();
     let keys = state.keys.clone();
     let limits = state.config.limits;
+    let referee = state.config.game.referee.clone();
     let now = state.clock.now();
     let gid = group_id.clone();
     let peer = peer_server_id.clone();
@@ -419,6 +423,7 @@ pub async fn on_forward_to_home(state: &State, peer_server_id: String, frame: pb
                 keys: &keys,
                 now,
                 limits,
+                referee: referee.as_deref(),
             };
             let outcome = write::submit(&tx, &ctx, &caller, &envelope, kind)?;
             if matches!(outcome, write::Outcome::Accepted { .. }) {

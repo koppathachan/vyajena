@@ -27,6 +27,7 @@ fn caller(device: &TestDevice) -> Caller {
         user_id: format!("{}@chat", device.username),
         is_admin: device.username == "akhil",
         is_server_admin: device.username == "akhil",
+        is_service: false,
     }
 }
 
@@ -46,7 +47,7 @@ async fn submit(
             let Some(mut group) = GroupState::load_main(&tx)? else {
                 panic!("no group");
             };
-            let result = group.check_commit(&tx, &caller, "chat", &commit)?;
+            let result = group.check_commit(&tx, &caller, "chat", None, &commit)?;
             if result.is_ok() {
                 group.save(&tx)?;
                 tx.commit()?;

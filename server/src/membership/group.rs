@@ -37,10 +37,11 @@ use openmls_traits::types::SignatureScheme;
 use protocol::device_identity::DeviceId;
 use protocol::group_membership::{
     ADMIN_EXTENSION_TYPE, ADMIN_SET_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, Committer,
-    DM_EXTENSION_TYPE, NAMED_EXTENSION_TYPE, ProposalSender, admin_extension_data,
-    check_admin_set_gate, is_group_admin, parse_channels_extension, parse_dm_extension,
-    parse_named_extension,
+    DM_EXTENSION_TYPE, GAME_EXTENSION_TYPE, NAMED_EXTENSION_TYPE, ProposalSender,
+    admin_extension_data, check_admin_set_gate, is_group_admin, parse_channels_extension,
+    parse_dm_extension, parse_game_extension, parse_named_extension,
 };
+use protocol::service_accounts::AccountClass;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use tonic::Status;
 
@@ -52,7 +53,10 @@ use crate::store::StoreError;
 use crate::store::records::{self, DeviceRow};
 
 use super::certificate::{self, claimed_device_id, claimed_user};
-use super::decision::{ReviewedKind, ReviewedProposal, check_kind_extension, decide_commit};
+use super::decision::{
+    GameParent, ParentRule, ReviewedKind, ReviewedProposal, check_kind_extension, decide_commit,
+    decide_game_commit,
+};
 use crate::federation::{identities, members};
 
 /// The only ciphersuite the group and KeyPackages may use (key-directory:
@@ -108,6 +112,14 @@ pub enum GroupKind {
     /// The one channels group that carries every channel (channels: The
     /// channels group). Never closed.
     Channels,
+    /// A chat's hidden game group (hidden-game-groups), stored as a named group
+    /// linked to its parent chat.
+    Game {
+        /// The MLS group id of the parent chat.
+        parent_group_id: Vec<u8>,
+        /// When the server closed it.
+        closed_at: Option<std::time::SystemTime>,
+    },
 }
 
 impl GroupKind {
@@ -116,9 +128,15 @@ impl GroupKind {
         matches!(self, Self::Dm { .. })
     }
 
-    /// Whether this is a named group.
+    /// Whether this is a named group, a hidden game group included (it is
+    /// stored as one).
     pub fn is_named(&self) -> bool {
-        matches!(self, Self::Named { .. })
+        matches!(self, Self::Named { .. } | Self::Game { .. })
+    }
+
+    /// Whether this is a hidden game group.
+    pub fn is_game(&self) -> bool {
+        matches!(self, Self::Game { .. })
     }
 
     /// Whether this is the channels group (channels: The channels group).
@@ -134,6 +152,10 @@ impl GroupKind {
                 closed_at: Some(_),
                 ..
             } | Self::Named { closed_at: Some(_) }
+                | Self::Game {
+                    closed_at: Some(_),
+                    ..
+                }
         )
     }
 }
@@ -576,6 +598,81 @@ impl GroupState {
         Ok(state)
     }
 
+    /// `GameGroups.CreateGameGroup` (hidden-game-groups: Each chat has at most
+    /// one hidden game group): builds the hidden game group of `parent_group_id`
+    /// from its epoch-0 state, checks it and stores it with its parent link in
+    /// `tx`. The caller checks who may create it and that the parent has none.
+    ///
+    /// Checks: those of [`GroupState::from_epoch_zero`], a parsable, non-empty
+    /// [`ADMIN_EXTENSION_TYPE`] set, the [`NAMED_EXTENSION_TYPE`] and
+    /// [`GAME_EXTENSION_TYPE`] markers, and neither the DM nor the channels
+    /// extension.
+    pub fn create_game(
+        tx: &Transaction<'_>,
+        caller: &Caller,
+        parent_group_id: &[u8],
+        server: &ExternalSender,
+        request: &pb::CreateGameGroupRequest,
+        now: std::time::SystemTime,
+    ) -> Result<Self, CreateGroupError> {
+        if row(tx, &request.group_id)?.is_some() {
+            return Err(CreateGroupError::AlreadyExists);
+        }
+        let mut state = Self::from_epoch_zero(
+            tx,
+            caller,
+            server,
+            &request.group_id,
+            &request.group_info,
+            &request.ratchet_tree,
+        )?;
+        let extensions = state.group.group_context().extensions();
+        let admin_set_ok = extensions
+            .unknown(ADMIN_EXTENSION_TYPE)
+            .is_some_and(|ext| check_admin_set_gate(&ext.0, true).is_ok());
+        if !admin_set_ok {
+            return Err(invalid(
+                "the group context does not carry an admin set 0xF0A1",
+            ));
+        }
+        if !extensions
+            .unknown(NAMED_EXTENSION_TYPE)
+            .is_some_and(|ext| parse_named_extension(&ext.0))
+            || !extensions
+                .unknown(GAME_EXTENSION_TYPE)
+                .is_some_and(|ext| parse_game_extension(&ext.0))
+        {
+            return Err(invalid(
+                "a game group carries the named-group 0xF0A3 and game 0xF0A4 extensions",
+            ));
+        }
+        if extensions.unknown(DM_EXTENSION_TYPE).is_some()
+            || extensions.unknown(CHANNELS_EXTENSION_TYPE).is_some()
+        {
+            return Err(invalid(
+                "a game group must not carry the DM or channels extension",
+            ));
+        }
+        tx.execute(
+            "INSERT INTO mls_groups (group_id, kind, epoch, pi_sender_index, created_at,
+                                     parent_group_id)
+             VALUES (?1, 'named', 0, ?2, ?3, ?4)",
+            params![
+                request.group_id,
+                state.pi_sender_index,
+                unix_millis(now),
+                parent_group_id
+            ],
+        )
+        .map_err(StoreError::from)?;
+        state.kind = GroupKind::Game {
+            parent_group_id: parent_group_id.to_vec(),
+            closed_at: None,
+        };
+        state.save(tx)?;
+        Ok(state)
+    }
+
     /// The public state of a new group at epoch 0, not stored.
     ///
     /// Checks: the GroupInfo and tree parse and verify (OpenMLS), `group_id`
@@ -829,6 +926,7 @@ impl GroupState {
         conn: &Connection,
         caller: &Caller,
         server_id: &str,
+        referee: Option<&str>,
         mls_message: &[u8],
     ) -> Result<Result<AcceptedCommit, HandshakeRejection>, StoreError> {
         let from_epoch = self.epoch();
@@ -860,18 +958,40 @@ impl GroupState {
         // admin-roles: the committer is an admin of this group exactly when its
         // user is in the group's own 0xF0A1 set, as the epoch it commits from
         // has it; the owner-admin is no admin of a group it is not in the set of.
-        let rule = Committer {
-            user: &caller.user_id,
-            is_admin: self.is_group_admin(&caller.user_id),
-            leaf_index: committer_leaf,
+        // service-accounts: a service device is never an admin anywhere.
+        let decided = match &self.kind {
+            // hidden-game-groups: Hidden game group commit authority follows its
+            // parent, by the parent's current admin set or DM pair.
+            GroupKind::Game {
+                parent_group_id, ..
+            } => {
+                let (parent, parent_admin) =
+                    game_parent(conn, parent_group_id, server_id, &caller.user_id, referee)?;
+                let rule = Committer {
+                    user: &caller.user_id,
+                    is_admin: !caller.is_service && parent_admin,
+                    leaf_index: committer_leaf,
+                };
+                decide_game_commit(&parent, &rule, &review.proposals, |device_id| {
+                    members.contains(device_id)
+                })
+            }
+            _ => {
+                let rule = Committer {
+                    user: &caller.user_id,
+                    is_admin: !caller.is_service && self.is_group_admin(&caller.user_id),
+                    leaf_index: committer_leaf,
+                };
+                decide_commit(
+                    &self.kind,
+                    server_id,
+                    &rule,
+                    &review.proposals,
+                    |device_id| members.contains(device_id),
+                )
+            }
         };
-        if let Err(rejection) = decide_commit(
-            &self.kind,
-            server_id,
-            &rule,
-            &review.proposals,
-            |device_id| members.contains(device_id),
-        ) {
+        if let Err(rejection) = decided {
             return Ok(Err(rejection));
         }
         if let Err(rejection) = self.check_admin_set(conn, &staged, &review)? {
@@ -1139,8 +1259,13 @@ impl GroupState {
                             // leaf's server_id, not this server's.
                             let user_id = format!("{}@{}", added.username, added.server_id);
                             let device_id = added.device_id;
+                            let class = added.class;
                             review.added.push(added);
-                            ReviewedKind::Add { user_id, device_id }
+                            ReviewedKind::Add {
+                                user_id,
+                                device_id,
+                                class,
+                            }
                         }
                         Err(rejection) => return Ok(Err(rejection)),
                     }
@@ -1231,9 +1356,9 @@ impl GroupState {
         if device.revoked {
             return Ok(Err(policy("an added device is revoked")));
         }
-        let user = records::user(conn, &device.username)?
-            .ok_or_else(|| StoreError::Inconsistent("device without a user".into()))?;
-        match certificate::verify(&signed, &user.identity_public_key) {
+        let account = records::account(conn, &device.username)?
+            .ok_or_else(|| StoreError::Inconsistent("device without an account".into()))?;
+        match certificate::verify(&signed, &account.identity_public_key) {
             Ok(cert)
                 if cert.username == device.username
                     && cert.server_id == server_id
@@ -1248,6 +1373,7 @@ impl GroupState {
             username: device.username,
             server_id: server_id.to_owned(),
             device_id,
+            class: account.class,
         }))
     }
 
@@ -1266,7 +1392,9 @@ impl GroupState {
         peer_server_id: String,
         device_id: DeviceId,
     ) -> Result<Result<AddedLeaf, HandshakeRejection>, StoreError> {
-        let Some(identity_key) = identities::identity(conn, &username, &peer_server_id)? else {
+        let Some((identity_key, class)) =
+            identities::identity_with_class(conn, &username, &peer_server_id)?
+        else {
             return Ok(Err(policy("an added @peer leaf has no vouched identity")));
         };
         if let Err(rejection) = self.check_group_kind_extension(leaf) {
@@ -1287,6 +1415,7 @@ impl GroupState {
             username,
             server_id: peer_server_id,
             device_id,
+            class,
         }))
     }
 
@@ -1432,6 +1561,7 @@ struct AddedLeaf {
     username: String,
     server_id: String,
     device_id: DeviceId,
+    class: AccountClass,
 }
 
 /// Whether a leaf carries exactly `device`'s registered certificate and its
@@ -1468,18 +1598,23 @@ type RawRow = (
     Option<String>,
     Option<String>,
     Option<i64>,
+    Option<Vec<u8>>,
 );
 
 fn finish_row(
-    (group_id, kind, epoch, user_a, user_b, closed_at): RawRow,
+    (group_id, kind, epoch, user_a, user_b, closed_at, parent): RawRow,
 ) -> Result<GroupRow, StoreError> {
-    let kind = match (kind.as_str(), user_a, user_b) {
-        ("system", None, None) => GroupKind::System,
-        ("channels", None, None) => GroupKind::Channels,
-        ("named", None, None) => GroupKind::Named {
+    let kind = match (kind.as_str(), user_a, user_b, parent) {
+        ("system", None, None, None) => GroupKind::System,
+        ("channels", None, None, None) => GroupKind::Channels,
+        ("named", None, None, None) => GroupKind::Named {
             closed_at: closed_at.map(crate::runtime::clock::from_unix_millis),
         },
-        ("dm", Some(a), Some(b)) => GroupKind::Dm {
+        ("named", None, None, Some(parent_group_id)) => GroupKind::Game {
+            parent_group_id,
+            closed_at: closed_at.map(crate::runtime::clock::from_unix_millis),
+        },
+        ("dm", Some(a), Some(b), None) => GroupKind::Dm {
             users: (a, b),
             closed_at: closed_at.map(crate::runtime::clock::from_unix_millis),
         },
@@ -1492,7 +1627,7 @@ fn finish_row(
     })
 }
 
-const ROW_COLUMNS: &str = "group_id, kind, epoch, dm_user_a, dm_user_b, closed_at";
+const ROW_COLUMNS: &str = "group_id, kind, epoch, dm_user_a, dm_user_b, closed_at, parent_group_id";
 
 fn raw_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawRow> {
     Ok((
@@ -1502,6 +1637,7 @@ fn raw_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawRow> {
         row.get(3)?,
         row.get(4)?,
         row.get(5)?,
+        row.get(6)?,
     ))
 }
 
@@ -1514,20 +1650,8 @@ pub fn admin_usernames(
     group_id: &[u8],
     server_id: &str,
 ) -> Result<Vec<String>, StoreError> {
-    let kept: Option<Option<Vec<u8>>> = conn
-        .query_row(
-            "SELECT admin_set FROM mls_groups WHERE group_id = ?1",
-            params![group_id],
-            |row| row.get(0),
-        )
-        .optional()?;
-    let set = match kept {
-        None => return Ok(Vec::new()),
-        Some(Some(set)) => set,
-        Some(None) => match GroupState::load(conn, group_id)? {
-            Some(state) => state.admin_set().unwrap_or_default(),
-            None => return Ok(Vec::new()),
-        },
+    let Some(set) = admin_set_of(conn, group_id)? else {
+        return Ok(Vec::new());
     };
     let suffix = format!("@{server_id}");
     Ok(protocol::group_membership::parse_admin_set(&set)
@@ -1535,6 +1659,135 @@ pub fn admin_usernames(
         .into_iter()
         .filter_map(|id| id.strip_suffix(&suffix).map(str::to_owned))
         .collect())
+}
+
+/// `group_id`'s `0xF0A1` admin set as its last saved state has it, if the group
+/// exists and is open.
+fn admin_set_of(conn: &Connection, group_id: &[u8]) -> Result<Option<Vec<u8>>, StoreError> {
+    let kept: Option<Option<Vec<u8>>> = conn
+        .query_row(
+            "SELECT admin_set FROM mls_groups WHERE group_id = ?1",
+            params![group_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(match kept {
+        None => None,
+        Some(Some(set)) => Some(set),
+        Some(None) => {
+            GroupState::load(conn, group_id)?.map(|state| state.admin_set().unwrap_or_default())
+        }
+    })
+}
+
+/// Whether `user_id` is in `group_id`'s current `0xF0A1` admin set
+/// (admin-roles: Group admin set in the group context).
+pub fn is_admin_of(conn: &Connection, group_id: &[u8], user_id: &str) -> Result<bool, StoreError> {
+    Ok(is_group_admin(
+        admin_set_of(conn, group_id)?.as_deref(),
+        user_id,
+    ))
+}
+
+/// The user ids with a non-revoked leaf in `group_id`: its local members and
+/// its @peer members.
+pub fn member_user_ids(
+    conn: &Connection,
+    group_id: &[u8],
+    server_id: &str,
+) -> Result<Vec<String>, StoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT d.username FROM mls_members m
+         JOIN devices d ON d.device_id = m.device_id
+         WHERE m.group_id = ?1 AND d.revoked_at IS NULL",
+    )?;
+    let rows = stmt.query_map(params![group_id], |row| row.get::<_, String>(0))?;
+    let mut users = Vec::new();
+    for row in rows {
+        users.push(format!("{}@{server_id}", row?));
+    }
+    for member in members::of_group(conn, group_id)? {
+        let user = format!("{}@{}", member.username, member.server_id);
+        if !users.contains(&user) {
+            users.push(user);
+        }
+    }
+    Ok(users)
+}
+
+/// The parent of a hidden game group, for its commit decision, and whether
+/// `committer` is an admin of it (hidden-game-groups: Hidden game group commit
+/// authority follows its parent). A parent that is gone, closed or of a kind
+/// that cannot have a game group governs with no admin and no members, so only
+/// a member's own-leaf changes and the server's Removes pass.
+fn game_parent(
+    conn: &Connection,
+    parent_group_id: &[u8],
+    server_id: &str,
+    committer: &str,
+    referee: Option<&str>,
+) -> Result<(GameParent, bool), StoreError> {
+    let referee = referee.map(str::to_owned);
+    let none = |referee| {
+        (
+            GameParent {
+                rule: ParentRule::Admin,
+                members: Vec::new(),
+                referee,
+            },
+            false,
+        )
+    };
+    let Some(parent) = row(conn, parent_group_id)? else {
+        return Ok(none(referee));
+    };
+    if parent.kind.is_closed() {
+        return Ok(none(referee));
+    }
+    match parent.kind {
+        GroupKind::System | GroupKind::Named { .. } => {
+            let set = admin_set_of(conn, parent_group_id)?;
+            Ok((
+                GameParent {
+                    rule: ParentRule::Admin,
+                    members: member_user_ids(conn, parent_group_id, server_id)?,
+                    referee,
+                },
+                is_group_admin(set.as_deref(), committer),
+            ))
+        }
+        GroupKind::Dm { users, .. } => {
+            let users = (
+                format!("{}@{server_id}", users.0),
+                format!("{}@{server_id}", users.1),
+            );
+            Ok((
+                GameParent {
+                    members: vec![users.0.clone(), users.1.clone()],
+                    rule: ParentRule::Dm { users },
+                    referee,
+                },
+                false,
+            ))
+        }
+        GroupKind::Channels | GroupKind::Game { .. } => Ok(none(referee)),
+    }
+}
+
+/// The open hidden game group of `parent_group_id`, if any (hidden-game-groups:
+/// Each chat has at most one hidden game group).
+pub fn game_group_of(
+    conn: &Connection,
+    parent_group_id: &[u8],
+) -> Result<Option<Vec<u8>>, StoreError> {
+    Ok(conn
+        .query_row(
+            "SELECT group_id FROM mls_groups
+             WHERE parent_group_id = ?1 AND closed_at IS NULL",
+            params![parent_group_id],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 /// The `mls_groups` row of `group_id`.

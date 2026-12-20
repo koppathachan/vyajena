@@ -34,8 +34,14 @@ pub fn close_named_group(
         GroupKind::Dm { .. } => Ok(Err(Status::not_found("unknown group"))),
         GroupKind::Named {
             closed_at: Some(_), ..
+        }
+        | GroupKind::Game {
+            closed_at: Some(_), ..
         } => Ok(Ok(Vec::new())),
-        GroupKind::Named { closed_at: None } => {
+        GroupKind::Named { closed_at: None }
+        | GroupKind::Game {
+            closed_at: None, ..
+        } => {
             let mut owed = Vec::new();
             for member in GroupState::members(tx, group_id)? {
                 tx.execute(

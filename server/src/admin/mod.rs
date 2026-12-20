@@ -8,6 +8,7 @@ pub mod invites;
 use tonic::{Request, Response, Status};
 
 use protocol::invite_verified_identity::{MAX_CHALLENGE_QUESTION_BYTES, verify_attestation};
+use protocol::service_accounts::{ServiceRefusedRpc, refusal_message};
 
 use crate::auth::{self, Caller, caller};
 use crate::membership::{self, GroupState};
@@ -31,10 +32,23 @@ pub struct AdminService {
     state: State,
 }
 
+/// The authenticated caller, unless it is the service account's device: every
+/// `Admin` RPC refuses it with `FAILED_PRECONDITION` (service-accounts: Server
+/// refuses service accounts outside game play).
+fn not_service<T>(request: &Request<T>) -> Result<&Caller, Status> {
+    let caller = caller(request)?;
+    if caller.is_service {
+        return Err(Status::failed_precondition(refusal_message(
+            ServiceRefusedRpc::Admin,
+        )));
+    }
+    Ok(caller)
+}
+
 /// The authenticated caller, if it is a device of the owner-admin (admin-roles:
 /// Model A, the owner-admin is the root of promotion).
 fn owner<T>(request: &Request<T>) -> Result<Caller, Status> {
-    let caller = caller(request)?;
+    let caller = not_service(request)?;
     if !caller.is_admin {
         return Err(Status::permission_denied(
             "only the owner-admin's devices may do this",
@@ -46,7 +60,7 @@ fn owner<T>(request: &Request<T>) -> Result<Caller, Status> {
 /// The authenticated caller, if it is a device of a server-admin (admin-roles:
 /// Two admin tiers by scope).
 fn server_admin<T>(request: &Request<T>) -> Result<Caller, Status> {
-    let caller = caller(request)?;
+    let caller = not_service(request)?;
     if !caller.is_server_admin {
         return Err(Status::permission_denied(
             "only a server-admin's devices may do this",
@@ -117,6 +131,12 @@ impl Admin for AdminService {
             .store
             .call(move |conn| {
                 let tx = conn.transaction()?;
+                // device-identity: Usernames are unique across account classes.
+                if records::is_service_username(&tx, &username)? {
+                    return Ok(Err(Status::failed_precondition(refusal_message(
+                        ServiceRefusedRpc::CreateInvite,
+                    ))));
+                }
                 // invite-verified-identity: set or clear the agreed question for
                 // this username. A non-empty question starts a fresh challenge
                 // (clearing any stale proof); an empty one leaves no challenge,
@@ -143,10 +163,7 @@ impl Admin for AdminService {
                         invites::create(&tx, &username, now, invite_ttl, false)?
                     };
                 tx.commit()?;
-                // No Status error path remains now that a present user is
-                // invitable; annotate so the inner Result's error type is still
-                // inferred for the `.await??` in the handler.
-                Ok(Ok::<_, Status>(invite))
+                Ok(Ok(invite))
             })
             .await??;
         tracing::info!(username = %invite.username, "created an invite");
@@ -331,7 +348,7 @@ impl Admin for AdminService {
         &self,
         request: Request<pb::CloseGroupRequest>,
     ) -> Result<Response<pb::CloseGroupResponse>, Status> {
-        let caller = caller(&request)?.clone();
+        let caller = not_service(&request)?.clone();
         let group_id = request.into_inner().group_id;
         let now = self.state.clock.now();
         let notices = self
@@ -389,6 +406,11 @@ impl Admin for AdminService {
             .store
             .call(move |conn| {
                 let tx = conn.transaction()?;
+                if records::is_service_username(&tx, &user_id.username)? {
+                    return Ok(Err(Status::failed_precondition(refusal_message(
+                        ServiceRefusedRpc::RemoveUser,
+                    ))));
+                }
                 if records::user(&tx, &user_id.username)?.is_none() {
                     return Ok(Err(Status::not_found("unknown user")));
                 }

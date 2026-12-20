@@ -132,7 +132,16 @@ async fn a_vouched_peer_identity_is_pinned_on_first_sight_and_a_swap_is_refused(
     let first = server
         .state
         .store
-        .call(move |conn| identities::vouch(conn, "carol", "game", &key_a, now))
+        .call(move |conn| {
+            identities::vouch(
+                conn,
+                "carol",
+                "game",
+                &key_a,
+                protocol::service_accounts::AccountClass::User,
+                now,
+            )
+        })
         .await
         .check("first vouch");
     assert_eq!(first, Vouched::Learned);
@@ -145,8 +154,22 @@ async fn a_vouched_peer_identity_is_pinned_on_first_sight_and_a_swap_is_refused(
             .state
             .store
             .call(move |conn| {
-                let again = identities::vouch(conn, "carol", "game", &key_a, now)?;
-                let swap = identities::vouch(conn, "carol", "game", &key_b2, now)?;
+                let again = identities::vouch(
+                    conn,
+                    "carol",
+                    "game",
+                    &key_a,
+                    protocol::service_accounts::AccountClass::User,
+                    now,
+                )?;
+                let swap = identities::vouch(
+                    conn,
+                    "carol",
+                    "game",
+                    &key_b2,
+                    protocol::service_accounts::AccountClass::User,
+                    now,
+                )?;
                 let pinned = identities::identity(conn, "carol", "game")?;
                 Ok((again, swap, pinned))
             })
@@ -186,7 +209,14 @@ async fn a_server_serves_its_clients_a_vouched_peer_identity() {
         .state
         .store
         .call(move |conn| {
-            server::federation::identities::vouch(conn, "bob", "game", &vouch_key, now)
+            server::federation::identities::vouch(
+                conn,
+                "bob",
+                "game",
+                &vouch_key,
+                protocol::service_accounts::AccountClass::User,
+                now,
+            )
         })
         .await
         .check("vouch bob@game");
@@ -733,7 +763,14 @@ async fn a_vouched_peer_member_joins_a_shared_group_and_is_recorded_remotely() {
         .state
         .store
         .call(move |conn| {
-            server::federation::identities::vouch(conn, "bob", "game", &bob_identity_public, now)
+            server::federation::identities::vouch(
+                conn,
+                "bob",
+                "game",
+                &bob_identity_public,
+                protocol::service_accounts::AccountClass::User,
+                now,
+            )
         })
         .await
         .check("vouch bob@game");
@@ -831,7 +868,14 @@ async fn a_peer_cannot_forge_a_leaf_for_an_identity_it_vouched() {
         .state
         .store
         .call(move |conn| {
-            server::federation::identities::vouch(conn, "bob", "game", &bob_identity_public, now)
+            server::federation::identities::vouch(
+                conn,
+                "bob",
+                "game",
+                &bob_identity_public,
+                protocol::service_accounts::AccountClass::User,
+                now,
+            )
         })
         .await
         .check("vouch bob@game's real identity");
@@ -882,7 +926,14 @@ async fn join_bob_at_game(w: &mut World) -> crate::support::clients::TestDevice 
         .state
         .store
         .call(move |conn| {
-            server::federation::identities::vouch(conn, "bob", "game", &bob_identity_public, now)
+            server::federation::identities::vouch(
+                conn,
+                "bob",
+                "game",
+                &bob_identity_public,
+                protocol::service_accounts::AccountClass::User,
+                now,
+            )
         })
         .await
         .check("vouch bob@game");
@@ -1131,7 +1182,14 @@ async fn adding_a_peer_member_forwards_its_welcome_over_the_link() {
         .state
         .store
         .call(move |conn| {
-            server::federation::identities::vouch(conn, "bob", "game", &bob_identity_public, now)
+            server::federation::identities::vouch(
+                conn,
+                "bob",
+                "game",
+                &bob_identity_public,
+                protocol::service_accounts::AccountClass::User,
+                now,
+            )
         })
         .await
         .check("vouch bob@game");
@@ -1291,6 +1349,7 @@ async fn the_home_relays_a_key_package_fetch_to_the_owning_peer() {
                     certificate: Some(answer_cert),
                     key_package: bob_key_package,
                 }],
+                account_class: server::pb::AccountClass::User as i32,
             },
         );
     });

@@ -97,18 +97,19 @@ pub async fn on_key_package_request(
                     })
                     .await;
                 match claimed {
-                    Ok(Some((identity_public_key, devices, low))) => {
+                    Ok(Some(claimed)) => {
                         // The claimed device KeyPackages are this server's own
                         // users'; tell any that dropped low to replenish, as the
                         // RPC fetch does.
-                        for count in low {
+                        for count in claimed.low {
                             let _ = state.key_packages_low.send(count);
                         }
                         pb::KeyPackageResponse {
                             request_id,
                             not_found: false,
-                            identity_public_key,
-                            devices,
+                            identity_public_key: claimed.identity_public_key,
+                            devices: claimed.devices,
+                            account_class: claimed.class.to_wire(),
                         }
                     }
                     Ok(None) => not_found(),

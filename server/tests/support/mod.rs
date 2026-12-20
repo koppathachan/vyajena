@@ -111,6 +111,36 @@ pub async fn register(
         .into_inner())
 }
 
+/// `Devices.RegisterService` for the service account's `device`, its
+/// certificate signed by `identity` (service-accounts: Service device registers
+/// without an invite).
+pub async fn register_service(
+    conn: &harness::Conn,
+    identity: &ed25519_dalek::SigningKey,
+    device: &clients::TestDevice,
+) -> Result<pb::RegisterServiceResponse, tonic::Status> {
+    Ok(conn
+        .devices()
+        .register_service(pb::RegisterServiceRequest {
+            identity_public_key: identity.verifying_key().to_bytes().to_vec(),
+            certificate: Some(device.certificate.clone()),
+        })
+        .await?
+        .into_inner())
+}
+
+/// The `[referee_account]` config section for `username` with `identity`'s
+/// public key.
+pub fn referee_account_config(username: &str, identity: &ed25519_dalek::SigningKey) -> String {
+    let key: String = identity
+        .verifying_key()
+        .to_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("[referee_account]\nusername = \"{username}\"\nidentity_public_key = \"{key}\"\n")
+}
+
 /// A new invite for `username`, created by the admin's `device`.
 pub async fn create_invite(
     conn: &harness::Conn,

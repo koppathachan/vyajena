@@ -7,6 +7,7 @@
 use std::time::SystemTime;
 
 use protocol::device_identity::DeviceId;
+use protocol::service_accounts::{ServiceRefusedRpc, refusal_message};
 use rusqlite::{Connection, Transaction, params};
 use tonic::{Request, Response, Status};
 
@@ -59,8 +60,23 @@ fn create(
     let Some(peer) = request.peer.as_ref() else {
         return Ok(Err(Status::invalid_argument("peer is required")));
     };
+    // direct-messages: No DM with a service account, whether it is this
+    // server's or a peer's vouched referee.
+    let refused = || Status::failed_precondition(refusal_message(ServiceRefusedRpc::CreateDm));
     if peer.server_id != server_id {
+        let class = crate::federation::identities::identity_with_class(
+            tx,
+            &peer.username,
+            &peer.server_id,
+        )?
+        .map(|(_, class)| class);
+        if class.is_some_and(|class| class.is_service()) {
+            return Ok(Err(refused()));
+        }
         return Ok(Err(Status::not_found("unknown user")));
+    }
+    if records::is_service_username(tx, &peer.username)? {
+        return Ok(Err(refused()));
     }
     if peer.username == caller.username {
         return Ok(Err(Status::invalid_argument("a DM needs another user")));
@@ -152,6 +168,17 @@ impl Dms for DmsService {
     ) -> Result<Response<pb::CreateDmResponse>, Status> {
         let caller = caller(&request)?.clone();
         let request = request.into_inner();
+        // direct-messages: No DM with a service account: not by it, and not with
+        // the referee this server offers.
+        let names_referee = request.peer.as_ref().is_some_and(|peer| {
+            self.state.config.game.referee_parts()
+                == Some((peer.username.as_str(), peer.server_id.as_str()))
+        });
+        if caller.is_service || names_referee {
+            return Err(Status::failed_precondition(refusal_message(
+                ServiceRefusedRpc::CreateDm,
+            )));
+        }
         let server_id = self.state.config.server_id.clone();
         let server = external_sender(&server_id, &self.state.keys);
         let now = self.state.clock.now();

@@ -119,6 +119,7 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
     let keys = state.keys.clone();
     let server_id = state.config.server_id.clone();
     let limits = state.config.limits;
+    let referee = state.config.game.referee.clone();
     let swept = state
         .store
         .call(move |conn| {
@@ -128,6 +129,7 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
                 keys: &keys,
                 now,
                 limits,
+                referee: referee.as_deref(),
             };
             let swept = sweep_in(&tx, &ctx, &connected)?;
             tx.commit()?;

@@ -47,6 +47,8 @@ mod durable_storage;
 mod federation;
 #[path = "server/first_start.rs"]
 mod first_start;
+#[path = "server/game_groups.rs"]
+mod game_groups;
 #[path = "server/graceful_stop.rs"]
 mod graceful_stop;
 #[path = "server/group_membership.rs"]
@@ -105,6 +107,8 @@ mod roster;
 mod running_locally;
 #[path = "server/server_info.rs"]
 mod server_info;
+#[path = "server/service_accounts.rs"]
+mod service_accounts;
 #[path = "server/session_authentication.rs"]
 mod session_authentication;
 #[path = "server/signup.rs"]

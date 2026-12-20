@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 use protocol::device_identity::DeviceId;
 use protocol::device_identity::{PushTokenKind, push_token_problem};
+use protocol::service_accounts::{ServiceRefusedRpc, check_register_service, refusal_message};
 use protocol::wire_transport::{
     CHALLENGE_NONCE_LEN, MAX_APPLICATION_CIPHERTEXT_BYTES, MAX_HANDSHAKE_ENVELOPE_BYTES,
     SUPPORTED_PROTOCOL_VERSIONS, verify_auth_signature,
@@ -68,6 +69,71 @@ fn insert_device(
     )
     .map_err(StoreError::from)?;
     Ok(())
+}
+
+/// `FAILED_PRECONDITION` for `rpc` when `caller` is the service account's
+/// device (service-accounts: Server refuses service accounts outside game play).
+fn refuse_service(caller: &auth::Caller, rpc: ServiceRefusedRpc) -> Result<(), Status> {
+    if caller.is_service {
+        return Err(Status::failed_precondition(refusal_message(rpc)));
+    }
+    Ok(())
+}
+
+/// What `RegisterService` stored: the service username, the devices it
+/// revoked and the members owed their Removes.
+type RegisteredService = (String, Vec<DeviceId>, Vec<DeviceId>);
+
+/// service-accounts: Service device registers without an invite. Checks the
+/// request against the non-revoked service account, revokes its previous device
+/// and stores the new one, with an audit row, in `tx`.
+fn register_service(
+    tx: &Transaction<'_>,
+    ctx: &crate::messaging::Context<'_>,
+    identity_public_key: &[u8],
+    signed: &pb::SignedDeviceCertificate,
+) -> Result<Result<RegisteredService, Status>, StoreError> {
+    let account = crate::service_accounts::active(tx)?;
+    let cert = match certificate::verify(signed, identity_public_key) {
+        Ok(cert) => cert,
+        Err(problem) => return Ok(Err(problem.into())),
+    };
+    if let Err(error) = check_register_service(
+        account.as_ref(),
+        identity_public_key,
+        &cert.user_id(),
+        ctx.server_id,
+    ) {
+        return Ok(Err(Status::permission_denied(error.to_string())));
+    }
+    let Some(account) = account else {
+        return Ok(Err(Status::permission_denied(
+            "this server has no service account",
+        )));
+    };
+    if records::device(tx, &cert.device_id)?.is_some() {
+        return Ok(Err(Status::already_exists(
+            "this device is already registered",
+        )));
+    }
+    let (revoked, notify) = crate::service_accounts::revoke_devices(tx, ctx, &account.username)?;
+    if let Err(status) = insert_device(tx, &cert, ctx.now) {
+        return Ok(Err(status));
+    }
+    let event = if revoked.is_empty() {
+        crate::service_accounts::AuditEvent::DeviceRegistered
+    } else {
+        crate::service_accounts::AuditEvent::DeviceReplaced
+    };
+    crate::service_accounts::audit(
+        tx,
+        event,
+        &account.username,
+        None,
+        Some(&account.identity_public_key),
+        ctx.now,
+    )?;
+    Ok(Ok((account.username, revoked, notify)))
 }
 
 fn signed_certificate(device: &DeviceRow) -> pb::SignedDeviceCertificate {
@@ -140,6 +206,7 @@ impl Devices for DevicesService {
         let now = self.state.clock.now();
         let keys = self.state.keys.clone();
         let limits = self.state.config.limits;
+        let referee = self.state.config.game.referee.clone();
         let (username, revoked, notify) = self
             .state
             .store
@@ -167,6 +234,7 @@ impl Devices for DevicesService {
                     keys: &keys,
                     now,
                     limits,
+                    referee: referee.as_deref(),
                 };
                 let mut notify = Vec::new();
                 for device_id in &revoked {
@@ -198,6 +266,58 @@ impl Devices for DevicesService {
             tracing::info!(%username, revoked = revoked.len(), "re-keyed a user on re-invite");
         }
         Ok(Response::new(pb::RegisterResponse {
+            user_id: Some(pb::UserId {
+                username,
+                server_id: self.state.config.server_id.clone(),
+            }),
+        }))
+    }
+
+    async fn register_service(
+        &self,
+        request: Request<pb::RegisterServiceRequest>,
+    ) -> Result<Response<pb::RegisterServiceResponse>, Status> {
+        let request = request.into_inner();
+        let signed = request
+            .certificate
+            .ok_or_else(|| Status::invalid_argument("certificate is required"))?;
+        let identity_public_key = request.identity_public_key;
+        let server_id = self.state.config.server_id.clone();
+        let now = self.state.clock.now();
+        let keys = self.state.keys.clone();
+        let limits = self.state.config.limits;
+        let referee = self.state.config.game.referee.clone();
+        let (username, revoked, notify) = self
+            .state
+            .store
+            .call(move |conn| {
+                let tx = conn.transaction()?;
+                let ctx = crate::messaging::Context {
+                    server_id: &server_id,
+                    keys: &keys,
+                    now,
+                    limits,
+                    referee: referee.as_deref(),
+                };
+                let result = register_service(&tx, &ctx, &identity_public_key, &signed)?;
+                if result.is_ok() {
+                    tx.commit()?;
+                }
+                Ok(result)
+            })
+            .await??;
+        // service-accounts: The referee replaces its device. The previous
+        // device's stream closes now; its groups get the server's Removes.
+        for device_id in &revoked {
+            let _ = self.state.revocations.send(*device_id);
+        }
+        crate::messaging::notify(&self.state, notify, crate::push::PingClass::Nudge);
+        tracing::info!(
+            %username,
+            replaced = revoked.len(),
+            "registered the service account's device"
+        );
+        Ok(Response::new(pb::RegisterServiceResponse {
             user_id: Some(pb::UserId {
                 username,
                 server_id: self.state.config.server_id.clone(),
@@ -330,6 +450,7 @@ impl Devices for DevicesService {
         request: Request<pb::LinkDeviceRequest>,
     ) -> Result<Response<pb::LinkDeviceResponse>, Status> {
         let caller = caller(&request)?.clone();
+        refuse_service(&caller, ServiceRefusedRpc::LinkDevice)?;
         let signed = request
             .into_inner()
             .certificate
@@ -376,6 +497,17 @@ impl Devices for DevicesService {
                 username: self.state.config.admin_username.clone(),
                 server_id: self.state.config.server_id.clone(),
             }),
+            // service-accounts: The server offers one referee to its clients:
+            // only the configured federated `[game] referee`.
+            referee: self
+                .state
+                .config
+                .game
+                .referee_parts()
+                .map(|(username, server_id)| pb::UserId {
+                    username: username.to_owned(),
+                    server_id: server_id.to_owned(),
+                }),
         }))
     }
 
@@ -415,6 +547,7 @@ impl Devices for DevicesService {
         request: Request<pb::UpdatePushTokenRequest>,
     ) -> Result<Response<pb::UpdatePushTokenResponse>, Status> {
         let caller = caller(&request)?.clone();
+        refuse_service(&caller, ServiceRefusedRpc::UpdatePushToken)?;
         let token = match request.into_inner().push_token {
             None => None,
             Some(token) => {
@@ -458,6 +591,7 @@ impl Devices for DevicesService {
         request: Request<pb::DeleteAccountRequest>,
     ) -> Result<Response<pb::DeleteAccountResponse>, Status> {
         let caller = caller(&request)?.clone();
+        refuse_service(&caller, ServiceRefusedRpc::DeleteAccount)?;
         // account-deletion: The admin cannot self-delete through the RPC. The
         // admin's only reset path is the operator-only `server admin-reset`.
         if !protocol::account_deletion::may_delete_account(caller.is_admin) {
@@ -471,6 +605,7 @@ impl Devices for DevicesService {
         let server_id = self.state.config.server_id.clone();
         let keys = self.state.keys.clone();
         let limits = self.state.config.limits;
+        let referee = self.state.config.game.referee.clone();
         let (revoked, notify, invites, closed) = self
             .state
             .store
@@ -510,6 +645,7 @@ impl Devices for DevicesService {
                     keys: &keys,
                     now,
                     limits,
+                    referee: referee.as_deref(),
                 };
                 let mut notify = Vec::new();
                 for device in &devices {

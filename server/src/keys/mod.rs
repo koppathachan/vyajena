@@ -14,6 +14,7 @@ use protocol::group_membership::{
 };
 use protocol::invite_verified_identity::CHALLENGE_PROOF_LEN;
 use protocol::key_directory::KEY_PACKAGES_LOW_WATER_MARK;
+use protocol::service_accounts::AccountClass;
 use rusqlite::{OptionalExtension, Transaction, params};
 use tonic::{Request, Response, Status};
 
@@ -177,9 +178,18 @@ fn store_key_packages(
 /// deleted, or else the last-resort one, which stays. With `needs`, only one
 /// that lists the extension of a DM or named group (key-directory: KeyPackage
 /// fetch).
-/// What a KeyPackage claim yields: the user's identity key, a `DeviceKeyPackage`
-/// per device with usable key material, and the low-water replenishment signals.
-type ClaimedKeyPackages = (Vec<u8>, Vec<pb::DeviceKeyPackage>, Vec<KeyPackagesLow>);
+/// What a KeyPackage claim yields.
+pub(crate) struct ClaimedKeyPackages {
+    /// The account's identity key.
+    pub identity_public_key: Vec<u8>,
+    /// Its class (service-accounts: Clients learn the account class with the
+    /// identity key).
+    pub class: AccountClass,
+    /// A `DeviceKeyPackage` per device with usable key material.
+    pub devices: Vec<pb::DeviceKeyPackage>,
+    /// The low-water replenishment signals.
+    pub low: Vec<KeyPackagesLow>,
+}
 
 /// key-directory + server-federation (D13): claims and consumes one KeyPackage
 /// per non-revoked device of `username`, exactly as `FetchKeyPackages` does, and
@@ -194,10 +204,10 @@ pub(crate) fn claim_key_packages(
     wanted: &[DeviceId],
     needs: Needs,
 ) -> Result<Option<ClaimedKeyPackages>, StoreError> {
-    let Some(user) = records::user(tx, username)? else {
+    let Some(account) = records::account(tx, username)? else {
         return Ok(None);
     };
-    let mut devices = records::active_devices(tx, &user.username)?;
+    let mut devices = records::active_devices(tx, &account.username)?;
     if !wanted.is_empty() {
         if wanted
             .iter()
@@ -230,7 +240,12 @@ pub(crate) fn claim_key_packages(
             });
         }
     }
-    Ok(Some((user.identity_public_key, entries, low)))
+    Ok(Some(ClaimedKeyPackages {
+        identity_public_key: account.identity_public_key,
+        class: account.class,
+        devices: entries,
+        low,
+    }))
 }
 
 fn take_key_package(
@@ -359,6 +374,7 @@ impl Keys for KeysService {
         let server_id = self.state.config.server_id.clone();
         let keys = self.state.keys.clone();
         let limits = self.state.config.limits;
+        let referee = self.state.config.game.referee.clone();
         let refused_seq = request.refused_welcome_seq;
         let reason = request.reason.clone();
         let device_id = caller.device_id;
@@ -433,6 +449,7 @@ impl Keys for KeysService {
                     keys: &keys,
                     now,
                     limits,
+                    referee: referee.as_deref(),
                 };
                 // The server never commits a membership change itself. In the
                 // lobby the admin re-adds by its own authority and removes the
@@ -518,6 +535,7 @@ impl Keys for KeysService {
             let username = user_id.username.clone();
             let server_id = user_id.server_id.clone();
             let identity_public_key = response.identity_public_key.clone();
+            let class = AccountClass::from_wire(response.account_class);
             let vouched = self
                 .state
                 .store
@@ -529,18 +547,20 @@ impl Keys for KeysService {
                         &username,
                         &server_id,
                         &identity_public_key,
+                        class,
                         SystemTime::now(),
                     )
                 })
                 .await?;
             if vouched == crate::federation::identities::Vouched::Conflict {
                 return Err(Status::failed_precondition(
-                    "the peer presented a different identity key for this user",
+                    "the peer presented a different identity key or class for this user",
                 ));
             }
             return Ok(Response::new(pb::FetchKeyPackagesResponse {
                 identity_public_key: response.identity_public_key,
                 devices: response.devices,
+                account_class: class.to_wire(),
             }));
         }
         let mut wanted = Vec::with_capacity(request.device_ids.len());
@@ -556,7 +576,7 @@ impl Keys for KeysService {
             .store
             .call(move |conn| {
                 let tx = conn.transaction()?;
-                let Some(user) = records::user(&tx, &user_id.username)? else {
+                let Some(user) = records::account(&tx, &user_id.username)? else {
                     return Ok(Err(Status::not_found("unknown user")));
                 };
                 // key-directory: KeyPackage fetch, for a DM (change `dms`).
@@ -565,7 +585,11 @@ impl Keys for KeysService {
                     match group::row(&tx, &dm_group_id)? {
                         Some(group::GroupRow {
                             group_id,
-                            kind: group::GroupKind::Named { closed_at: None },
+                            kind:
+                                group::GroupKind::Named { closed_at: None }
+                                | group::GroupKind::Game {
+                                    closed_at: None, ..
+                                },
                             ..
                         }) => {
                             needs = Needs::Named;
@@ -630,9 +654,7 @@ impl Keys for KeysService {
                         None => return Ok(Err(Status::not_found("unknown group"))),
                     }
                 }
-                let Some((identity_public_key, entries, low)) =
-                    claim_key_packages(&tx, &user.username, &wanted, needs)?
-                else {
+                let Some(claimed) = claim_key_packages(&tx, &user.username, &wanted, needs)? else {
                     return Ok(Err(Status::not_found(
                         "a listed device is not a non-revoked device of this user",
                     )));
@@ -640,10 +662,11 @@ impl Keys for KeysService {
                 tx.commit()?;
                 Ok(Ok((
                     pb::FetchKeyPackagesResponse {
-                        identity_public_key,
-                        devices: entries,
+                        identity_public_key: claimed.identity_public_key,
+                        devices: claimed.devices,
+                        account_class: claimed.class.to_wire(),
                     },
-                    low,
+                    claimed.low,
                 )))
             })
             .await??;
@@ -681,31 +704,35 @@ impl Keys for KeysService {
                 let mut to_relay: Vec<pb::UserId> = Vec::new();
                 for user_id in wanted {
                     if user_id.server_id == server_id {
-                        let Some(user) = records::user(conn, &user_id.username)? else {
+                        // key-directory: Identity key lookup serves the service
+                        // account like a user, with its class.
+                        let Some(account) = records::account(conn, &user_id.username)? else {
                             return Ok(Err(Status::not_found("unknown user")));
                         };
-                        if records::active_devices(conn, &user.username)?.is_empty() {
+                        if records::active_devices(conn, &account.username)?.is_empty() {
                             return Ok(Err(Status::not_found(
                                 "a listed user has no non-revoked device",
                             )));
                         }
                         keys.push(pb::UserIdentityKey {
                             user_id: Some(user_id),
-                            identity_public_key: user.identity_public_key,
+                            identity_public_key: account.identity_public_key,
+                            account_class: account.class.to_wire(),
                         });
                     } else {
                         // server-federation: Cross-server identity vouching with TOFU —
                         // a server serves its own clients the pinned identity of a @peer
                         // user (D5). A pinned one is served straight away; an unpinned
                         // one is fetched from the owning peer below.
-                        match crate::federation::identities::identity(
+                        match crate::federation::identities::identity_with_class(
                             conn,
                             &user_id.username,
                             &user_id.server_id,
                         )? {
-                            Some(identity_public_key) => keys.push(pb::UserIdentityKey {
+                            Some((identity_public_key, class)) => keys.push(pb::UserIdentityKey {
                                 user_id: Some(user_id),
                                 identity_public_key,
+                                account_class: class.to_wire(),
                             }),
                             None => to_relay.push(user_id),
                         }
@@ -720,7 +747,7 @@ impl Keys for KeysService {
         // home-side members just as the home resolves the member (A). No link or an
         // unknown user maps to NOT_FOUND, exactly like a local miss.
         for user_id in to_relay {
-            let identity_public_key =
+            let (identity_public_key, class) =
                 crate::federation::identities::fetch_from_peer(&self.state, user_id.clone())
                     .await?;
             let username = user_id.username.clone();
@@ -735,18 +762,20 @@ impl Keys for KeysService {
                         &username,
                         &peer_server_id,
                         &pinned,
+                        class,
                         SystemTime::now(),
                     )
                 })
                 .await?;
             if vouched == crate::federation::identities::Vouched::Conflict {
                 return Err(Status::failed_precondition(
-                    "the peer presented a different identity key for this user",
+                    "the peer presented a different identity key or class for this user",
                 ));
             }
             keys.push(pb::UserIdentityKey {
                 user_id: Some(user_id),
                 identity_public_key,
+                account_class: class.to_wire(),
             });
         }
         Ok(Response::new(pb::GetIdentityKeysResponse { keys }))

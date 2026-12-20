@@ -73,6 +73,10 @@ pub enum StartError {
     /// The gRPC server failed.
     #[error("gRPC server: {0}")]
     Serve(#[from] tonic::transport::Error),
+    /// The `[referee_account]` section cannot be applied (service-accounts: A
+    /// server holds at most one service account).
+    #[error("service account: {0}")]
+    ServiceAccount(#[from] crate::service_accounts::StartupError),
 }
 
 /// Revocations buffered for slow subscribers before they lag.
@@ -218,22 +222,26 @@ impl Server {
             source,
         })?;
 
+        let state = State {
+            config: Arc::new(config),
+            keys: Arc::new(keys),
+            store,
+            clock,
+            revocations: broadcast::channel(REVOCATION_CHANNEL_CAPACITY).0,
+            key_packages_low: broadcast::channel(KEY_PACKAGES_LOW_CHANNEL_CAPACITY).0,
+            hub: Arc::new(Hub::new()),
+            push,
+            readd_asks: Arc::new(ReaddAsks::default()),
+            blobs,
+            federation_links: crate::federation::registry::FederationLinks::new(),
+            federation_key_packages: crate::federation::join::PendingKeyPackages::new(),
+            federation_identities: crate::federation::identities::PendingIdentities::new(),
+        };
+        // service-accounts: Service account is provisioned from host config. One
+        // transaction; a refused config stops the server with nothing written.
+        crate::service_accounts::reconcile_at_start(&state).await?;
         Ok(Self {
-            state: State {
-                config: Arc::new(config),
-                keys: Arc::new(keys),
-                store,
-                clock,
-                revocations: broadcast::channel(REVOCATION_CHANNEL_CAPACITY).0,
-                key_packages_low: broadcast::channel(KEY_PACKAGES_LOW_CHANNEL_CAPACITY).0,
-                hub: Arc::new(Hub::new()),
-                push,
-                readd_asks: Arc::new(ReaddAsks::default()),
-                blobs,
-                federation_links: crate::federation::registry::FederationLinks::new(),
-                federation_key_packages: crate::federation::join::PendingKeyPackages::new(),
-                federation_identities: crate::federation::identities::PendingIdentities::new(),
-            },
+            state,
             listener,
             local_addr,
             bootstrap,
@@ -315,6 +323,7 @@ pub fn routes(state: &State) -> Routes {
         .add_service(crate::keys::service(state).max_decoding_message_size(cap))
         .add_service(crate::admin::service(state).max_decoding_message_size(cap))
         .add_service(crate::dms::service(state).max_decoding_message_size(cap))
+        .add_service(crate::game_groups::service(state).max_decoding_message_size(cap))
         .add_service(crate::prefs::service(state).max_decoding_message_size(cap))
         .add_service(crate::blobs::service(state))
         .add_service(crate::messaging::service(state).max_decoding_message_size(cap))
@@ -402,6 +411,10 @@ fn log_bootstrap(config: &Config, bootstrap: &Bootstrap) {
 /// is in force. Never logs keys, key-file contents or message content.
 fn log_config(config: &Config) {
     let l = &config.limits;
+    let referee_fingerprint = config
+        .referee_account
+        .as_ref()
+        .map(|account| protocol::service_accounts::fingerprint(&account.identity_public_key));
     tracing::info!(
         server_id = %config.server_id,
         admin_username = %config.admin_username,
@@ -432,6 +445,14 @@ fn log_config(config: &Config) {
         // when unset, so the operator can see the effective nudge policy.
         app_latest_version = config.app.latest_version.as_deref().unwrap_or("-"),
         app_min_version = config.app.min_version.as_deref().unwrap_or("-"),
+        // service-accounts: the service account's username and key fingerprint,
+        // never the key; and the referee offered to clients.
+        referee_account = config
+            .referee_account
+            .as_ref()
+            .map_or("-", |account| account.username.as_str()),
+        referee_account_fingerprint = referee_fingerprint.as_deref().unwrap_or("-"),
+        game_referee = config.game.referee.as_deref().unwrap_or("-"),
         "effective configuration"
     );
 }

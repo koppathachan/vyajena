@@ -46,6 +46,10 @@ pub(crate) struct Context<'a> {
     pub now: SystemTime,
     /// The effective, operator-tunable limits (server-runtime: Configuration).
     pub limits: crate::runtime::config::Limits,
+    /// The referee this server offers (`[game] referee`), whom a hidden game
+    /// group may hold besides its parent's members (hidden-game-groups: A
+    /// hidden game group mirrors its chat).
+    pub referee: Option<&'a str>,
 }
 
 /// The result for one client envelope.
@@ -295,9 +299,10 @@ pub(crate) fn submit(
         && let Some(target) = &envelope.deletes
     {
         let authority = match group_kind {
-            GroupKind::System | GroupKind::Named { .. } | GroupKind::Channels => {
-                DeleteAuthority::Group
-            }
+            GroupKind::System
+            | GroupKind::Named { .. }
+            | GroupKind::Game { .. }
+            | GroupKind::Channels => DeleteAuthority::Group,
             GroupKind::Dm { .. } => DeleteAuthority::Dm,
         };
         let is_target_sender = target
@@ -318,16 +323,21 @@ pub(crate) fn submit(
         Kind::Commit => {
             let mut state = GroupState::load(conn, &group_id)?
                 .ok_or_else(|| StoreError::Inconsistent("group row without state".into()))?;
-            let accepted =
-                match state.check_commit(conn, caller, ctx.server_id, &envelope.ciphertext)? {
-                    Ok(accepted) => accepted,
-                    Err(rejection) => {
-                        return Ok(Outcome::Rejected {
-                            reason: rejection.reason(),
-                            current_epoch: rejection.current_epoch().unwrap_or(0),
-                        });
-                    }
-                };
+            let accepted = match state.check_commit(
+                conn,
+                caller,
+                ctx.server_id,
+                ctx.referee,
+                &envelope.ciphertext,
+            )? {
+                Ok(accepted) => accepted,
+                Err(rejection) => {
+                    return Ok(Outcome::Rejected {
+                        reason: rejection.reason(),
+                        current_epoch: rejection.current_epoch().unwrap_or(0),
+                    });
+                }
+            };
             if !welcome_matches(envelope.welcome.as_ref(), &accepted, ctx.server_id) {
                 return Ok(reject(RejectionReason::Malformed));
             }
@@ -682,7 +692,7 @@ fn own_access_changes(
             wake.push(removed.device_id);
         }
     }
-    if matches!(kind, GroupKind::Named { .. }) {
+    if kind.is_named() {
         for added in &accepted.added {
             if !in_before(&added.username) {
                 wake.push(added.device_id);

@@ -363,6 +363,7 @@ impl Session {
                 let server_id = self.state.config.server_id.clone();
                 let now = self.state.clock.now();
                 let limits = self.state.config.limits;
+                let referee = self.state.config.game.referee.clone();
                 let gid = group_id.clone();
                 let step = self
                     .store(move |conn| {
@@ -435,6 +436,7 @@ impl Session {
                             keys: &keys,
                             now,
                             limits,
+                            referee: referee.as_deref(),
                         };
                         let outcome = write::submit(&tx, &ctx, &caller, &envelope, kind)?;
                         if matches!(outcome, Outcome::Accepted { .. }) {

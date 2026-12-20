@@ -16,6 +16,7 @@ use super::pb::admin_client::AdminClient;
 use super::pb::blobs_client::BlobsClient;
 use super::pb::devices_client::DevicesClient;
 use super::pb::dms_client::DmsClient;
+use super::pb::game_groups_client::GameGroupsClient;
 use super::pb::keys_client::KeysClient;
 use super::pb::messaging_client::MessagingClient;
 use super::pb::prefs_client::PrefsClient;
@@ -91,6 +92,12 @@ impl TestServer {
     /// (video-messages: Config-driven limit).
     pub async fn start_with_blobs_and_config(blobs: Blobs, extra_config: &str) -> Self {
         Self::start_inner(true, blobs, extra_config.to_owned()).await
+    }
+
+    /// [`TestServer::start`] plus extra config TOML appended (e.g. a
+    /// `[referee_account]` section).
+    pub async fn start_with_config(extra_config: &str) -> Self {
+        Self::start_inner(true, Blobs::Off, extra_config.to_owned()).await
     }
 
     /// A store reviewers' server: `[review] reusable_admin_invite = true`, so
@@ -216,6 +223,36 @@ impl TestServer {
         self.stop = Some(stop);
     }
 
+    /// Stops the server and starts it again on the same database and keys with
+    /// `extra_config` instead of the extra config it had, as after a config edit
+    /// and restart. On a refused start the server stays stopped.
+    pub async fn restart_with_config(
+        &mut self,
+        extra_config: &str,
+    ) -> Result<(), server::runtime::StartError> {
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
+        self.extra_config = extra_config.to_owned();
+        let server = Self::start_server(
+            self._dir.path(),
+            &self.blobs,
+            &self.extra_config,
+            &self.clock,
+            &self.pushes,
+        )
+        .await?;
+        self.addr = server.local_addr();
+        self.pin = server.state().keys.tls_spki_sha256();
+        self.state = server.state().clone();
+        let (stop, stopped) = oneshot::channel::<()>();
+        tokio::spawn(server.serve(async {
+            let _ = stopped.await;
+        }));
+        self.stop = Some(stop);
+        Ok(())
+    }
+
     /// A new pinned TLS connection.
     pub async fn connect(&self) -> Conn {
         Conn::open(self.addr, self.pin).await
@@ -316,6 +353,11 @@ impl Conn {
     /// A `Dms` client.
     pub fn dms(&self) -> DmsClient<Channel> {
         DmsClient::new(self.channel.clone())
+    }
+
+    /// A `GameGroups` client (hidden-game-groups).
+    pub fn game_groups(&self) -> GameGroupsClient<Channel> {
+        GameGroupsClient::new(self.channel.clone())
     }
 
     /// A `Prefs` client (notification-prefs, change `mute-notifications`).

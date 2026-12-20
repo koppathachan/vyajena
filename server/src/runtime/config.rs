@@ -60,6 +60,19 @@
 //!                                        #   only accepts. Both still send over
 //!                                        #   the one link once it is up.
 //!
+//! [referee_account]                      # optional, ONLY on a game server: its
+//!                                        #   one service account, the game referee
+//!                                        #   (service-accounts). Provisioned,
+//!                                        #   rotated (new key) or revoked (section
+//!                                        #   removed) at start, each audited.
+//! username = "referee"                   # never a user's, never admin_username.
+//! identity_public_key = "<64 hex digits>" # the key `refereed identity` prints.
+//!
+//! [game]                                 # optional, ONLY on a chat server
+//! referee = "referee@<game server id>"   #   the federated referee its clients add
+//!                                        #   to game groups; never this server's
+//!                                        #   own id, never with [referee_account].
+//!
 //! [notifier]                             # optional: where wake pings go
 //! socket = "/run/vyajena-notify/chat.sock" #   (push-notifier). Absent: each ping
 //!                                        #   is only logged. `endpoint` (the
@@ -169,6 +182,28 @@ pub struct Config {
     /// `[notifier] socket = "<path>"` is the local notifier daemon; an absent
     /// `[notifier]` table logs each ping and sends nothing.
     pub notifier: crate::push::NotifierConfig,
+    /// service-accounts: Service account is provisioned from host config. The
+    /// `[referee_account]` section, if any.
+    pub referee_account: Option<protocol::service_accounts::ServiceAccountConfig>,
+    /// The `[game]` section: the referee this server offers its clients.
+    pub game: Game,
+}
+
+/// The `[game]` section (service-accounts: The server offers one referee to its
+/// clients).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Game {
+    /// The federated referee's user id, `<username>@<server_id>`, on another
+    /// server than this one (service-accounts: The referee lives on its own game
+    /// server).
+    pub referee: Option<String>,
+}
+
+impl Game {
+    /// The offered referee as `(username, server_id)`.
+    pub fn referee_parts(&self) -> Option<(&str, &str)> {
+        self.referee.as_deref()?.rsplit_once('@')
+    }
 }
 
 /// One `[[federation_link]]` entry: the shared [`protocol::server_federation::FederationLink`]
@@ -371,6 +406,16 @@ pub mod field {
     pub const FEDERATION_LINK: &str = "federation_link";
     /// `[notifier]`
     pub const NOTIFIER: &str = "notifier";
+    /// `[referee_account]`
+    pub const REFEREE_ACCOUNT: &str = "referee_account";
+    /// `referee_account.username`
+    pub const REFEREE_ACCOUNT_USERNAME: &str = "referee_account.username";
+    /// `referee_account.identity_public_key`
+    pub const REFEREE_ACCOUNT_IDENTITY_PUBLIC_KEY: &str = "referee_account.identity_public_key";
+    /// `[game]`
+    pub const GAME: &str = "game";
+    /// `game.referee`
+    pub const GAME_REFEREE: &str = "game.referee";
     /// `federation_link.peer_server_id`
     pub const FEDERATION_LINK_PEER_SERVER_ID: &str = "federation_link.peer_server_id";
     /// `federation_link.peer_relay_address`
@@ -400,6 +445,8 @@ pub mod field {
         APP,
         FEDERATION_LINK,
         NOTIFIER,
+        REFEREE_ACCOUNT,
+        GAME,
     ];
 
     /// The known fields inside the `[limits]` table.
@@ -528,6 +575,8 @@ impl Config {
                 field: field::NOTIFIER,
                 reason: error.to_string(),
             })?;
+        let referee_account = referee_account(&table, &admin_username)?;
+        let game = game(&table, &server_id, referee_account.is_some())?;
 
         Ok(Self {
             server_id,
@@ -544,6 +593,8 @@ impl Config {
             app,
             federation_links,
             notifier,
+            referee_account,
+            game,
         })
     }
 
@@ -974,6 +1025,99 @@ fn federation_links(table: &toml::Table) -> Result<Vec<ConfiguredLink>, ConfigEr
         });
     }
     Ok(links)
+}
+
+/// The `[referee_account]` table, if any (service-accounts: Service account is
+/// provisioned from host config). `username` must be a valid username other
+/// than `admin_username`; `identity_public_key` an Ed25519 public key as 64 hex
+/// digits.
+fn referee_account(
+    table: &toml::Table,
+    admin_username: &str,
+) -> Result<Option<protocol::service_accounts::ServiceAccountConfig>, ConfigError> {
+    let Some(value) = table.get(field::REFEREE_ACCOUNT) else {
+        return Ok(None);
+    };
+    let toml::Value::Table(sub) = value else {
+        return Err(ConfigError::Invalid {
+            field: field::REFEREE_ACCOUNT,
+            reason: format!("must be a table, found {}", value.type_str()),
+        });
+    };
+    const KNOWN: &[&str] = &["username", "identity_public_key"];
+    if let Some(unknown) = sub.keys().find(|key| !KNOWN.contains(&key.as_str())) {
+        return Err(ConfigError::Unknown {
+            field: format!("{}.{unknown}", field::REFEREE_ACCOUNT),
+        });
+    }
+    let username = required_sub_str(sub, "username", field::REFEREE_ACCOUNT_USERNAME)?;
+    check_user_id_part(field::REFEREE_ACCOUNT_USERNAME, &username)?;
+    if username == admin_username {
+        return Err(ConfigError::Invalid {
+            field: field::REFEREE_ACCOUNT_USERNAME,
+            reason: "is the admin's username; the service account needs its own".into(),
+        });
+    }
+    let key_text = required_sub_str(
+        sub,
+        "identity_public_key",
+        field::REFEREE_ACCOUNT_IDENTITY_PUBLIC_KEY,
+    )?;
+    let identity_public_key = super::server_keys::parse_hex32(&key_text)
+        .filter(|key| ed25519_dalek::VerifyingKey::from_bytes(key).is_ok())
+        .ok_or_else(|| ConfigError::Invalid {
+            field: field::REFEREE_ACCOUNT_IDENTITY_PUBLIC_KEY,
+            reason: "must be an Ed25519 public key as 64 hex digits".into(),
+        })?;
+    Ok(Some(protocol::service_accounts::ServiceAccountConfig {
+        username,
+        identity_public_key,
+    }))
+}
+
+/// The `[game]` table, if any. `referee` must name a user on another server,
+/// and a server with `[referee_account]` offers none (service-accounts: The
+/// referee lives on its own game server).
+fn game(
+    table: &toml::Table,
+    server_id: &str,
+    holds_service_account: bool,
+) -> Result<Game, ConfigError> {
+    let Some(value) = table.get(field::GAME) else {
+        return Ok(Game::default());
+    };
+    let toml::Value::Table(sub) = value else {
+        return Err(ConfigError::Invalid {
+            field: field::GAME,
+            reason: format!("must be a table, found {}", value.type_str()),
+        });
+    };
+    const KNOWN: &[&str] = &["referee"];
+    if let Some(unknown) = sub.keys().find(|key| !KNOWN.contains(&key.as_str())) {
+        return Err(ConfigError::Unknown {
+            field: format!("{}.{unknown}", field::GAME),
+        });
+    }
+    let referee = match sub.get("referee") {
+        None => None,
+        Some(_) => Some(required_sub_str(sub, "referee", field::GAME_REFEREE)?),
+    };
+    protocol::service_accounts::check_offered_referee(
+        server_id,
+        holds_service_account,
+        referee.as_deref(),
+    )
+    .map_err(|error| ConfigError::Invalid {
+        field: field::GAME_REFEREE,
+        reason: error.to_string(),
+    })?;
+    if let Some(referee) = &referee
+        && let Some((username, server)) = referee.rsplit_once('@')
+    {
+        check_user_id_part(field::GAME_REFEREE, username)?;
+        check_user_id_part(field::GAME_REFEREE, server)?;
+    }
+    Ok(Game { referee })
 }
 
 /// A required non-empty string field inside a sub-table, erroring (naming the
