@@ -26,17 +26,21 @@ use crate::mls::verify;
 use crate::pb;
 use crate::pb::content::Body;
 use crate::store::{IncomingMessage, InsertOutcome, ProfileRow, Store, StoredMessage};
+use protocol::message_padding::media_size_valid;
 
 /// The largest encoded `Content` the core sends. An application message's
 /// ciphertext is capped at
 /// [`protocol::wire_transport::MAX_APPLICATION_CIPHERTEXT_BYTES`]
-/// (wire-transport: Size limits); MLS adds a fixed overhead of under 200
-/// bytes (headers, the encrypted sender data, the signature and the AEAD
-/// tags; no padding). This leaves a 512-byte margin, so any `Content` up to
-/// this size encrypts within the cap (message-content: Text only). The
-/// engine checks the real ciphertext again before sending.
+/// (wire-transport: Size limits), and its encrypted content is padded to a
+/// bucket, the largest being
+/// [`protocol::message_padding::APPLICATION_TOP_BUCKET`] (message-padding:
+/// Padded sizes stay within the server's limits). This leaves room for the
+/// length prefix, the signature, the AEAD tag and a channel id, so any
+/// `Content` up to this size fits the top bucket and encrypts within the cap
+/// (message-content: Text only). The engine checks the real ciphertext again
+/// before sending.
 pub const MAX_CONTENT_BYTES: usize =
-    protocol::wire_transport::MAX_APPLICATION_CIPHERTEXT_BYTES - 512;
+    protocol::wire_transport::MAX_APPLICATION_CIPHERTEXT_BYTES - 1024;
 
 /// A `Text` body, decoded: the text, its valid mentions and what it answers
 /// (message-content: Text only; Mentions; Replies).
@@ -85,8 +89,11 @@ pub struct ImageContent {
     pub height: u32,
     /// The ThumbHash blur.
     pub thumbhash: Vec<u8>,
-    /// The blob's size on the server.
+    /// The blob's size on the server: the padded total when padded.
     pub blob_size: u64,
+    /// The real media length inside a padded blob, 0 for an unpadded one
+    /// (message-padding: Blobs are padded to size buckets).
+    pub media_size: u64,
     /// The caption, if any.
     pub caption: Option<String>,
     /// The valid caption mentions, sorted by `start`; empty without a caption.
@@ -101,8 +108,11 @@ pub struct AudioContent {
     pub blob_id: BlobId,
     /// The blob's key.
     pub blob_key: BlobKey,
-    /// The blob's size on the server.
+    /// The blob's size on the server: the padded total when padded.
     pub blob_size: u64,
+    /// The real media length inside a padded blob, 0 for an unpadded one
+    /// (message-padding: Blobs are padded to size buckets).
+    pub media_size: u64,
     /// The clip's length in milliseconds.
     pub duration_ms: u32,
     /// The amplitude peaks, one byte each.
@@ -132,8 +142,11 @@ pub struct VideoContent {
     pub blob_id: BlobId,
     /// The blob's key.
     pub blob_key: BlobKey,
-    /// The blob's size on the server.
+    /// The blob's size on the server: the padded total when padded.
     pub blob_size: u64,
+    /// The real media length inside a padded blob, 0 for an unpadded one
+    /// (message-padding: Blobs are padded to size buckets).
+    pub media_size: u64,
     /// The clip's length in milliseconds.
     pub duration_ms: u32,
     /// Pixel width.
@@ -212,6 +225,8 @@ pub fn decode(content: &[u8]) -> DecodedContent {
                 .pet_coarse_state
                 .and_then(crate::pet::PetBand::from_wire),
             pet_share: profile.pet_share,
+            games_off: profile.games_off,
+            games_off_at: None,
             display_name: profile.display_name,
             about: profile.about,
         }),
@@ -352,6 +367,7 @@ fn decode_image(image: pb::Image) -> Option<ImageContent> {
         || image.thumbhash.len() > MAX_THUMBHASH_BYTES
         || blob_size == 0
         || blob_size > MAX_BLOB_BYTES as u64
+        || !media_size_valid(image.media_size, blob_size)
     {
         return None;
     }
@@ -366,6 +382,7 @@ fn decode_image(image: pb::Image) -> Option<ImageContent> {
         height: image.height,
         thumbhash: image.thumbhash,
         blob_size,
+        media_size: image.media_size,
         caption: image.caption,
         mentions,
     })
@@ -381,6 +398,7 @@ fn decode_audio(audio: pb::Audio) -> Option<AudioContent> {
         || audio.waveform.len() > MAX_AUDIO_WAVEFORM_BYTES
         || audio.blob_size == 0
         || audio.blob_size > MAX_BLOB_BYTES as u64
+        || !media_size_valid(audio.media_size, audio.blob_size)
     {
         return None;
     }
@@ -388,6 +406,7 @@ fn decode_audio(audio: pb::Audio) -> Option<AudioContent> {
         blob_id: BlobId::try_from(audio.blob_id.as_slice()).ok()?,
         blob_key: BlobKey::try_from(audio.blob_key.as_slice()).ok()?,
         blob_size: audio.blob_size,
+        media_size: audio.media_size,
         duration_ms: audio.duration_ms,
         waveform: audio.waveform,
         reply: audio.reply_to.and_then(reply_from_pb),
@@ -447,6 +466,7 @@ fn decode_video(video: pb::Video) -> Option<VideoContent> {
         || video.thumbhash.len() > MAX_THUMBHASH_BYTES
         || video.blob_size == 0
         || video.blob_size > MAX_VIDEO_BYTES as u64
+        || !media_size_valid(video.media_size, video.blob_size)
     {
         return None;
     }
@@ -460,6 +480,7 @@ fn decode_video(video: pb::Video) -> Option<VideoContent> {
         blob_id: BlobId::try_from(video.blob_id.as_slice()).ok()?,
         blob_key: BlobKey::try_from(video.blob_key.as_slice()).ok()?,
         blob_size: video.blob_size,
+        media_size: video.media_size,
         duration_ms: video.duration_ms,
         width: video.width,
         height: video.height,
@@ -633,6 +654,7 @@ pub fn encode_image(image: &ImageContent, sent_at: SystemTime) -> Result<Vec<u8>
             height: image.height,
             thumbhash: image.thumbhash.clone(),
             blob_size: image.blob_size,
+            media_size: image.media_size,
             caption: image.caption.clone(),
             caption_mentions: mentions_to_pb(&image.mentions)?,
         }),
@@ -651,6 +673,7 @@ pub fn encode_audio(audio: &AudioContent, sent_at: SystemTime) -> Result<Vec<u8>
             duration_ms: audio.duration_ms,
             waveform: audio.waveform.clone(),
             reply_to: audio.reply.as_ref().map(reply_to_pb),
+            media_size: audio.media_size,
         }),
         sent_at,
     )
@@ -676,6 +699,7 @@ pub fn encode_video(video: &VideoContent, sent_at: SystemTime) -> Result<Vec<u8>
             thumbhash: video.thumbhash.clone(),
             caption: video.caption.clone(),
             caption_mentions: mentions_to_pb(&video.mentions)?,
+            media_size: video.media_size,
         }),
         sent_at,
     )
@@ -722,6 +746,7 @@ fn encode_profile_body(profile: &ProfileRow) -> pb::Profile {
             .filter(|_| profile.pet_share == Some(true))
             .map(crate::pet::PetBand::to_wire),
         pet_share: profile.pet_share,
+        games_off: profile.games_off,
     }
 }
 
@@ -1307,9 +1332,10 @@ pub(crate) fn receive_application(
                 }
             }
         }
-        Decoded::Profile(profile) => {
+        Decoded::Profile(mut profile) => {
             // message-content: User-owned profiles. Applied to the sending
-            // user only.
+            // user only; its no-games value is as new as its `sent_at`.
+            profile.games_off_at = Some(crate::clock::unix_millis(sent_at.unwrap_or(now)));
             let stored = store.profile(&sender_text)?.unwrap_or_default();
             store.set_profile(&sender_text, &profile, now)?;
             if store.profile(&sender_text)?.unwrap_or_default() == stored {

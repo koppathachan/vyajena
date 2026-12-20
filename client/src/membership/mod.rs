@@ -9,8 +9,8 @@
 
 use openmls::prelude::tls_codec::Deserialize as _;
 use openmls::prelude::{
-    KeyPackage, KeyPackageIn, LeafNodeIndex, MlsGroup, Proposal, ProtocolVersion, Sender,
-    SenderExtensionIndex,
+    KeyPackage, KeyPackageIn, LeafNodeIndex, LeafNodeParameters, MlsGroup, Proposal,
+    ProtocolVersion, Sender, SenderExtensionIndex,
 };
 use openmls_traits::OpenMlsProvider as _;
 use openmls_traits::signatures::Signer;
@@ -62,6 +62,14 @@ pub fn stage(
         builder = builder
             .propose_group_context_extensions(extensions)
             .map_err(|e| MlsError::new("proposing the group context", e))?;
+    }
+    // message-padding: The own leaf lists the core's current capabilities.
+    if plan.force_path {
+        builder = builder.leaf_node_parameters(
+            LeafNodeParameters::builder()
+                .with_capabilities(crate::mls::group::capabilities())
+                .build(),
+        );
     }
     let bundle = builder
         .propose_adds(plan.adds)

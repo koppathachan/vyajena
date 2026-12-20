@@ -29,6 +29,7 @@ use crate::pb;
 use crate::pb::client_frame::Frame as Out;
 use crate::pb::envelope::Kind;
 use crate::store::{OutgoingMessage, StoredMessage};
+use openmls_traits::OpenMlsProvider as _;
 
 impl Engine {
     /// Whether `message` is from a user this device has blocked (moderation: A
@@ -184,7 +185,10 @@ impl Engine {
         let now = self.now();
         let mut contents = Vec::new();
         if let Some(profile) = self.store().profile(&self.user().to_string())?
-            && (profile.display_name.is_some() || profile.about.is_some() || profile.pet.is_some())
+            && (profile.display_name.is_some()
+                || profile.about.is_some()
+                || profile.pet.is_some()
+                || profile.games_off.is_some())
         {
             match crate::messaging::encode_profile(&profile, now) {
                 Ok(content) => contents.push(content),
@@ -228,6 +232,11 @@ impl Engine {
                 held.insert(message.chat);
                 continue;
             };
+            // no-games: An opted-out device stays silent in a game group.
+            if message.sent_epoch.is_none() && self.games_off_blocks(&message)? {
+                self.fail(message.id, "games are off")?;
+                continue;
+            }
             // A queued image: its blob goes up first, in a task of its own, and
             // nothing of its chat goes out until the server has it.
             if self.store().is_blob_pending(message.id)? {
@@ -365,7 +374,16 @@ impl Engine {
             return Ok(None);
         };
         let cap = protocol::wire_transport::MAX_APPLICATION_CIPHERTEXT_BYTES;
+        // message-padding: Application messages are padded to buckets. A
+        // content no bucket holds is sent unpadded and fails the cap below.
+        let padding = protocol::message_padding::application_bucket(content.len()).unwrap_or(0);
         let encrypted = store.transaction(|| -> Result<Vec<u8>, EngineError> {
+            group
+                .set_configuration(
+                    store.mls().storage(),
+                    &mls_group::join_config_padded(padding),
+                )
+                .map_err(|e| MlsError::new("setting the padding", e))?;
             let out = group
                 .create_message(store.mls(), &signer, &content)
                 .map_err(|e| MlsError::new("encrypting a message", e))?;
@@ -493,6 +511,9 @@ impl Engine {
                 let stored = self.store().profile(&user.to_string())?.unwrap_or_default();
                 self.store().set_profile(&user.to_string(), &profile, now)?;
                 let changed = self.store().profile(&user.to_string())?.unwrap_or_default();
+                if changed.games_off != stored.games_off {
+                    self.games_off_pass()?;
+                }
                 if changed != stored {
                     self.emit(Event::ProfileChanged {
                         user,

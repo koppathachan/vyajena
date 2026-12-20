@@ -363,6 +363,10 @@ pub struct Game<P> {
     /// Which named invitees have joined (parallel to `named`; the starter, index
     /// 0, is joined by sending Start).
     named_joined: Vec<bool>,
+    /// Named invitees who declined before joining (la-pipopipette: A named
+    /// invitee declines before activation): out of `named`, and never able to
+    /// join or claim a seat.
+    declined: BTreeSet<P>,
     /// Open-seat claimers in claim order.
     seat_claimers: Vec<P>,
     /// Open seats still unclaimed.
@@ -410,6 +414,7 @@ impl<P: Clone + Ord> Game<P> {
             box_cols: 0,
             named: Vec::new(),
             named_joined: Vec::new(),
+            declined: BTreeSet::new(),
             seat_claimers: Vec::new(),
             open_seats_remaining: 0,
             resolved_order: Vec::new(),
@@ -528,8 +533,9 @@ impl<P: Clone + Ord> Game<P> {
     }
 
     fn apply_join(&mut self, actor: &P) -> bool {
-        if !self.defined || self.active {
-            // Joins only matter while assembling the roster.
+        if !self.defined || self.active || self.declined.contains(actor) {
+            // Joins only matter while assembling the roster, and a declined
+            // invitee's seat is closed.
             return false;
         }
         // A named invitee accepting.
@@ -616,9 +622,7 @@ impl<P: Clone + Ord> Game<P> {
                 self.finished = true;
                 return true;
             }
-            // A named invitee declining before activation: record it so the game
-            // can never wrongly activate, but it is not a player yet.
-            return false;
+            return self.decline(actor);
         }
         if self.resigned.contains(actor) {
             return false;
@@ -676,6 +680,27 @@ impl<P: Clone + Ord> Game<P> {
     /// start order, then open-seat claimers in claim order. This is the resolved
     /// roster at activation; an un-joined named invitee is excluded (it matters
     /// only for an early `Begin`, since a full-roster activation has them all).
+    /// la-pipopipette: A named invitee declines before activation. A named
+    /// invitee, joined or not, closes their seat; the game is cancelled when
+    /// fewer than two players can still take part, else it may now activate.
+    fn decline(&mut self, actor: &P) -> bool {
+        let Some(idx) = self.named.iter().position(|p| p == actor) else {
+            return false;
+        };
+        self.named.remove(idx);
+        self.named_joined.remove(idx);
+        self.declined.insert(actor.clone());
+        let possible = self.named.len()
+            + self.seat_claimers.len()
+            + usize::try_from(self.open_seats_remaining).unwrap_or(usize::MAX);
+        if possible < 2 {
+            self.finished = true;
+        } else {
+            self.recompute_activation();
+        }
+        true
+    }
+
     fn joined_order(&self) -> Vec<P> {
         let mut order: Vec<P> = self
             .named
@@ -865,11 +890,17 @@ impl<P: Clone + Ord> Game<P> {
         self.open_seats_remaining
     }
 
+    /// Whether `user` is a named invitee other than the starter (la-pipopipette:
+    /// A named invitee declines before activation).
+    pub fn is_named_invitee(&self, user: &P) -> bool {
+        self.named.iter().skip(1).any(|p| p == user)
+    }
+
     /// Whether `user` may still join this game: a named invitee who has not yet
     /// joined, or any member not already in the roster while an open seat remains
     /// (la-pipopipette: Joining and activation). Never once active or finished.
     pub fn can_join(&self, user: &P) -> bool {
-        if !self.is_waiting() {
+        if !self.is_waiting() || self.declined.contains(user) {
             return false;
         }
         if let Some(idx) = self.named.iter().position(|p| p == user) {

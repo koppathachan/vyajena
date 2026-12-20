@@ -16,6 +16,8 @@ use protocol::group_membership::{
     named_extension_data, parse_admin_set, parse_dm_extension,
 };
 
+use protocol::message_padding::PADDING_EXTENSION_TYPE;
+
 use super::MlsProvider;
 
 /// The only ciphersuite (key-directory: KeyPackage upload).
@@ -47,8 +49,9 @@ impl MlsError {
 /// v3 apps), the game extension `0xF0A4` (game-referee: a game group is a named
 /// group that also carries this marker), the channels extension `0xF0A5`
 /// (channels: Channels reach only version 5 apps), the admin-set marker
-/// `0xF0A6` (admin-roles: Admin sets reach only version 6 apps) and `LastResort` (which the last-resort
-/// KeyPackage carries).
+/// `0xF0A6` (admin-roles: Admin sets reach only version 6 apps), the padding
+/// marker `0xF0A7` (message-padding: Blob padding waits for every member's app)
+/// and `LastResort` (which the last-resort KeyPackage carries).
 pub fn capabilities() -> Capabilities {
     Capabilities::new(
         None,
@@ -60,6 +63,7 @@ pub fn capabilities() -> Capabilities {
             ExtensionType::Unknown(GAME_EXTENSION_TYPE),
             ExtensionType::Unknown(CHANNELS_EXTENSION_TYPE),
             ExtensionType::Unknown(ADMIN_SET_EXTENSION_TYPE),
+            ExtensionType::Unknown(PADDING_EXTENSION_TYPE),
             ExtensionType::LastResort,
         ]),
         None,
@@ -67,13 +71,53 @@ pub fn capabilities() -> Capabilities {
     )
 }
 
+/// The padding a group's stored configuration starts with: the smallest
+/// application bucket (message-padding D4). The send path sets the bucket of
+/// each message before encrypting it.
+pub const DEFAULT_PADDING: usize = protocol::message_padding::APPLICATION_BUCKETS[0];
+
+/// Whether `leaf` lists the padding marker `0xF0A7` (message-padding: Blob
+/// padding waits for every member's app).
+pub fn leaf_pads(leaf: &openmls::prelude::LeafNode) -> bool {
+    leaf.capabilities()
+        .extensions()
+        .contains(&ExtensionType::Unknown(PADDING_EXTENSION_TYPE))
+}
+
+/// Whether every leaf of `group` lists the padding marker, so a blob sent in
+/// it may be padded (message-padding: Blob padding waits for every member's
+/// app).
+pub fn every_leaf_pads(group: &MlsGroup) -> bool {
+    let public = group.public_group();
+    group
+        .members()
+        .all(|member| public.leaf(member.index).is_some_and(leaf_pads))
+}
+
+/// Whether this device's own leaf in `group` lists the padding marker; one
+/// that does not is due for rotation (message-padding: The own leaf lists the
+/// core's current capabilities).
+pub fn own_leaf_pads(group: &MlsGroup) -> bool {
+    group.own_leaf_node().is_some_and(leaf_pads)
+}
+
 /// How this device joins the group from a Welcome: handshakes as
-/// `PublicMessage`, the tree in the Welcome, no past epochs.
+/// `PublicMessage`, the tree in the Welcome, no past epochs, application
+/// messages padded to the smallest bucket.
 pub fn join_config() -> MlsGroupJoinConfig {
+    join_config_padded(DEFAULT_PADDING)
+}
+
+/// [`join_config`] with application messages padded to `bucket`
+/// (message-padding: Application messages are padded to buckets): OpenMLS then
+/// makes the encrypted content a multiple of `bucket`, exactly `bucket` when
+/// it fits.
+pub fn join_config_padded(bucket: usize) -> MlsGroupJoinConfig {
     MlsGroupJoinConfig::builder()
         .wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
         .use_ratchet_tree_extension(true)
         .max_past_epochs(MAX_PAST_EPOCHS)
+        .padding_size(bucket)
         .build()
 }
 
@@ -120,6 +164,7 @@ pub fn create(
         .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
         .use_ratchet_tree_extension(true)
         .max_past_epochs(MAX_PAST_EPOCHS)
+        .padding_size(DEFAULT_PADDING)
         .with_capabilities(capabilities())
         .with_group_context_extensions(extensions)
         .build(provider, signer, credential)
@@ -152,6 +197,7 @@ pub fn create_dm(
         .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
         .use_ratchet_tree_extension(true)
         .max_past_epochs(MAX_PAST_EPOCHS)
+        .padding_size(DEFAULT_PADDING)
         .with_capabilities(capabilities())
         .with_group_context_extensions(extensions)
         .build(provider, signer, credential)
@@ -189,6 +235,7 @@ pub fn create_named_group(
         .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
         .use_ratchet_tree_extension(true)
         .max_past_epochs(MAX_PAST_EPOCHS)
+        .padding_size(DEFAULT_PADDING)
         .with_capabilities(capabilities())
         .with_group_context_extensions(extensions)
         .build(provider, signer, credential)
@@ -228,6 +275,7 @@ pub fn create_game(
         .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
         .use_ratchet_tree_extension(true)
         .max_past_epochs(MAX_PAST_EPOCHS)
+        .padding_size(DEFAULT_PADDING)
         .with_capabilities(capabilities())
         .with_group_context_extensions(extensions)
         .build(provider, signer, credential)
@@ -264,6 +312,7 @@ pub fn create_channels(
         .with_wire_format_policy(PURE_PLAINTEXT_WIRE_FORMAT_POLICY)
         .use_ratchet_tree_extension(true)
         .max_past_epochs(MAX_PAST_EPOCHS)
+        .padding_size(DEFAULT_PADDING)
         .with_capabilities(capabilities())
         .with_group_context_extensions(extensions)
         .build(provider, signer, credential)

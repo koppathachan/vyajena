@@ -58,6 +58,15 @@ class _CreateNamedGroupScreenState extends State<CreateNamedGroupScreen> {
         for (final m in byUser(await widget.core.members()))
           if (me == null || _key(m.user) != _key(me)) m.user,
       ];
+      // no-games: Admin devices do not add opted-out members to game groups.
+      if (widget.game) {
+        final off = [
+          for (final user in candidates) await widget.core.userGamesOff(user),
+        ];
+        for (var i = candidates.length - 1; i >= 0; i--) {
+          if (off[i]) candidates.removeAt(i);
+        }
+      }
       await _names.load(candidates);
       if (mounted) setState(() => _candidates = candidates);
     } catch (error) {
