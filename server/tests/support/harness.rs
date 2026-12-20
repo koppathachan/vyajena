@@ -258,6 +258,12 @@ impl TestServer {
         Conn::open(self.addr, self.pin).await
     }
 
+    /// A new pinned TLS connection whose requests state app `version` in
+    /// `user-agent` (wire-transport: Minimum app version is enforced).
+    pub async fn connect_as_app(&self, version: &str) -> Conn {
+        Conn::open_as(self.addr, self.pin, Some(version)).await
+    }
+
     /// The server's current time.
     pub fn clock_now(&self) -> std::time::SystemTime {
         server::runtime::Clock::now(&self.clock)
@@ -303,6 +309,12 @@ pub struct Conn {
 impl Conn {
     /// Connects over pinned TLS and wraps the stream in a gRPC channel.
     pub async fn open(addr: SocketAddr, pin: [u8; 32]) -> Self {
+        Self::open_as(addr, pin, None).await
+    }
+
+    /// [`Conn::open`] stating app `version` in every request's `user-agent`,
+    /// or no app version with `None`.
+    pub async fn open_as(addr: SocketAddr, pin: [u8; 32], version: Option<&str>) -> Self {
         let tls = tls_client::connect_pinned(addr, pin)
             .await
             .check("pinned TLS connection");
@@ -316,7 +328,13 @@ impl Conn {
             )
             .check("TLS exporter");
         let slot = Arc::new(Mutex::new(Some(tls)));
-        let channel = Endpoint::from_static("http://vyajena2-server")
+        let mut endpoint = Endpoint::from_static("http://vyajena2-server");
+        if let Some(version) = version {
+            endpoint = endpoint
+                .user_agent(protocol::wire_transport::app_version::user_agent(version))
+                .check("user-agent");
+        }
+        let channel = endpoint
             .connect_with_connector(tower::service_fn(move |_| {
                 let stream = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
                 async move {

@@ -30,7 +30,7 @@ enforces `min_app_version` (Minimum app version is enforced).
 
 ### Requirement: Minimum app version is enforced
 An app SHALL state its version on every request in the `user-agent` header, as
-the product token `vyajena-app/<version>` (`protocol::app_version`). When the
+the product token `vyajena-app/<version>` (`protocol::wire_transport::app_version`). When the
 server's `[app] min_version` is set, the server SHALL refuse with
 `FAILED_PRECONDITION`, carrying the minimum in the `x-vyajena-min-app-version`
 response metadata, every request whose `user-agent` has no such token, whose

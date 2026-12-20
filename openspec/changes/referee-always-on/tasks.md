@@ -1,7 +1,7 @@
 ## 1. Minimum app version (server)
 
-- [ ] 1.1 `protocol::app_version`: parse, compare, `user-agent` token, metadata name; fast tests (spec: wire-transport/minimum-app-version-is-enforced)
-- [ ] 1.2 Auth layer and `Authenticate` refuse below the minimum, with the exemptions; startup warning when unset; proto comment; server tests (spec: wire-transport/minimum-app-version-is-enforced, wire-transport/protocol-version-negotiation)
+- [x] 1.1 `protocol::app_version`: parse, compare, `user-agent` token, metadata name; fast tests (spec: wire-transport/minimum-app-version-is-enforced)
+- [x] 1.2 Auth layer and `Authenticate` refuse below the minimum, with the exemptions; startup warning when unset; proto comment; server tests (spec: wire-transport/minimum-app-version-is-enforced, wire-transport/protocol-version-negotiation)
 
 ## 2. Core
 

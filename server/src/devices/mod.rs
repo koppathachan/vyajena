@@ -42,6 +42,9 @@ enum Authenticated {
     Revoked,
     /// Unknown, used or expired nonce, unknown device or bad signature.
     Rejected,
+    /// A valid signature from an app below the server's minimum
+    /// (wire-transport: Minimum app version is enforced).
+    UpdateRequired,
 }
 
 /// Stores a new device from a verified certificate.
@@ -364,6 +367,7 @@ impl Devices for DevicesService {
             .get::<TlsConnectInfo>()
             .map(|info| info.tls_exporter)
             .ok_or_else(|| Status::unauthenticated("no TLS exporter for this connection"))?;
+        let below_minimum = request.extensions().get::<auth::BelowMinimum>().is_some();
         let request = request.into_inner();
         let device = request
             .device
@@ -414,6 +418,12 @@ impl Devices for DevicesService {
                 if row.revoked {
                     return Ok(Authenticated::Revoked);
                 }
+                // wire-transport: Minimum app version is enforced. The service
+                // device (the referee) is no app and is exempt.
+                if below_minimum && !crate::service_accounts::is_service_user(conn, &row.username)?
+                {
+                    return Ok(Authenticated::UpdateRequired);
+                }
                 let tx = conn.transaction()?;
                 let issued = auth::issue_session(&tx, &row.device_id, now)?;
                 // wire-transport: Rotation readiness report. The authority hash
@@ -432,6 +442,9 @@ impl Devices for DevicesService {
             Authenticated::Issued(issued) => issued,
             Authenticated::Revoked => {
                 return Err(Status::permission_denied("this device was revoked"));
+            }
+            Authenticated::UpdateRequired => {
+                return Err(auth::update_required(&self.state.config));
             }
             Authenticated::Rejected => {
                 return Err(Status::unauthenticated(
