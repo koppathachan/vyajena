@@ -225,3 +225,37 @@ and every invariant in `openspec/config.yaml` stay as they are.
 
 App release only. An older app ignores `Profile.games_off` (an unknown field).
 Nothing needs migrating: absent means games on.
+
+## Implementation notes
+
+No spikes were planned for this change.
+
+- **Own setting applies at once.** `set_games_off` stores the setting with
+  `games_off_at` = now before the `Profile` is accepted, so the switch and the
+  hidden views follow at once. The resigns it queues first carry an earlier
+  `created_at`. The outbox backstop only holds back game-group messages
+  queued after `games_off_at`, so those resigns still go out.
+- **Where the rules run.** The pure verdicts are in `client::games::opt_out`.
+  The engine's `games_off` pass runs on a received `Profile`, a game card or
+  game update, an own `Profile` that changed the setting, and at upkeep. It
+  declines invites outside game groups and queues one admin `RemoveFromGroup`
+  per opted-out member of each administered game group, deduplicated in
+  memory. `Client::queue_content_with` refuses with `GamesOff`, and the
+  outbox fails a held message the same way.
+- **Member flags.** Instead of a flag on every contact and member view, the
+  bridge offers `user_games_off(user)`. The pickers and the DM entry ask it per
+  user. Smaller bindings, same behaviour.
+- **Joined invitees (owner: "Fix both", 2026-12-20).** A named invitee who
+  joined a waiting game and then resigns before activation now declines too
+  (spec: la-pipopipette, A named invitee declines before activation, widened
+  from "before joining"). Without this, a user who turned games off while
+  waiting stayed in the roster until the game activated.
+- **Admin removal retries and reports what landed (owner: "Fix both").** The
+  pass keeps a pending entry per `(game group, member)` while the Remove is
+  queued or committing, and re-queues it on a later pass once that Remove is no
+  longer queued or in flight and the member is still there, so no restart is
+  needed. `GamesOffRemoved` is emitted only after this admin device's own
+  Remove of the member has merged. If the member is already gone because
+  a co-admin's Remove won, it commits nothing and shows no notice.
+- **3.8** `referee-game-push` has not landed here: there is no
+  `SealedToReferee` to suppress yet.

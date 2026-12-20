@@ -36,5 +36,6 @@ String eventLabel(CoreEvent event) => switch (event) {
   CoreEvent_PresenceChanged(:final user) =>
     'presence-changed ${user == null ? 'self' : '${user.username}@${user.serverId}'}',
   CoreEvent_GameChanged(:final chatId) => 'game-changed chat=$chatId',
+  CoreEvent_GamesOffRemoved(:final chatId) => 'games-off-removed chat=$chatId',
   CoreEvent_Other() => 'other',
 };

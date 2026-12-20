@@ -32,6 +32,7 @@
 //! it commits (client-runtime: Local message store). Commits and Welcomes are
 //! checked with [`crate::mls::verify`] first.
 
+mod games_off;
 mod guard;
 mod history;
 mod jobs;
@@ -270,6 +271,10 @@ pub(crate) struct Engine {
     /// user's other devices learned this connection, and the reads waiting to
     /// be pushed (in memory only).
     read_state: read_state::ReadState,
+    /// no-games: the `(game group id, user)` Removes this admin device has
+    /// queued for members who turned games off, with when, so each is queued
+    /// once at a time and again if it did not land.
+    games_off_removing: BTreeMap<(Vec<u8>, String), SystemTime>,
 }
 
 fn random_msg_id() -> Result<[u8; 16], MlsError> {
@@ -382,6 +387,7 @@ impl Engine {
             jobs: VecDeque::new(),
             history_requests: BTreeMap::new(),
             read_state: read_state::ReadState::default(),
+            games_off_removing: BTreeMap::new(),
         };
         if let Some(row) = engine.shared.store.outgoing_commit()? {
             let group_id = pb::Envelope::decode(row.envelope.as_slice())
@@ -1086,6 +1092,9 @@ impl Engine {
             now: Instant::now(),
         });
         self.run_effects(effects).await?;
+        if self.step.idle() && self.games_off_retry_due() {
+            self.remove_opted_out()?;
+        }
         self.push_read_state_if_due().await
     }
 
@@ -1131,6 +1140,7 @@ impl Engine {
     async fn timed_checks(&mut self) -> Result<(), EngineError> {
         let wall = self.now();
         let upkeep = if self.step.upkeep_due(wall) {
+            self.games_off_pass()?;
             Some(self.upkeep()?)
         } else {
             None
@@ -1941,7 +1951,18 @@ impl Engine {
                 ),
             );
         }
+        let games_off_facts = match &received {
+            crate::messaging::Received::Profile { .. }
+            | crate::messaging::Received::GameUpdated { .. } => true,
+            crate::messaging::Received::Message(message) => {
+                matches!(message.body, crate::events::MessageBody::Game { .. })
+            }
+            _ => false,
+        };
         self.emit_received(received);
+        if games_off_facts {
+            self.games_off_pass()?;
+        }
         self.ack(&envelope.group_id, seq).await
     }
 
@@ -2495,6 +2516,11 @@ impl Engine {
                 self.emit(Event::ChatsChanged);
             }
         }
+        let removed: Vec<UserId> = review
+            .removed
+            .iter()
+            .map(|(user, _)| user.clone())
+            .collect();
         let merged = self.merged(
             &group_id,
             side,
@@ -2503,6 +2529,7 @@ impl Engine {
             Some(self.user()),
             automatic,
         );
+        self.games_off_removed(&group_id, &removed);
         let effects = self.step.step(Input::CommitMerged(merged));
         self.run_effects(effects).await?;
         self.finish(own.job).await;

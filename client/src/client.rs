@@ -361,6 +361,23 @@ pub enum ClientError {
     /// knowingly illegal move. The string says which.
     #[error("invalid game action: {0}")]
     InvalidGame(&'static str),
+
+    /// This user has games off, so the device sends nothing of games and
+    /// nothing into a game group (no-games: An opted-out device stays silent in
+    /// a game group).
+    #[error("games are off")]
+    GamesOff,
+
+    /// The user has games off, so they are not added to a game group (no-games:
+    /// Admin devices do not add opted-out members to game groups).
+    #[error("{0} has games off")]
+    UserGamesOff(UserId),
+
+    /// The user is an admin of these game groups, so games cannot be turned off
+    /// until they close them or hand admin to a co-admin (no-games: A
+    /// game-group admin cannot turn games off).
+    #[error("close or hand over the game groups first: {0:?}")]
+    GameGroupAdmin(Vec<String>),
 }
 
 struct Running {
@@ -1780,13 +1797,19 @@ impl Client {
     fn chats_now(&self) -> Result<Vec<Chat>, ClientError> {
         let store = &self.shared.store;
         let me = self.own_user()?;
+        // no-games: Games are hidden from an opted-out user; invite cards do
+        // not count as unread, and game groups are not listed.
+        let games_off = self.games_off()?;
         let summary = |id: ChatId, kind: ChatKind, group_id: &[u8]| -> Result<Chat, ClientError> {
+            let games_waiting = if games_off {
+                0
+            } else {
+                store.games_waiting_in(id.0, &me)?
+            };
             Ok(Chat {
                 id,
                 kind,
-                unread: store
-                    .unread_in(id.0)?
-                    .saturating_add(store.games_waiting_in(id.0, &me)?),
+                unread: store.unread_in(id.0)?.saturating_add(games_waiting),
                 unseen_mentions: u32::try_from(store.unseen_mentions_in(id.0)?.len())
                     .unwrap_or(u32::MAX),
                 last_message_at: store.last_message_at(id.0)?,
@@ -1817,7 +1840,7 @@ impl Client {
         }
         for dm in store.dms()? {
             let closed = dm.closed_at.is_some();
-            if dm.channels_group {
+            if dm.channels_group || (games_off && dm.game) {
                 continue;
             }
             if dm.named {
@@ -2272,6 +2295,9 @@ impl Client {
         let Some(me) = self.user_id()? else {
             return Ok(Vec::new());
         };
+        if self.games_off()? {
+            return Ok(Vec::new());
+        }
         let mut pending = Vec::new();
         for chat in chats {
             let notified = store.games_notified_in_chat(chat.id.0)?;
@@ -3746,6 +3772,8 @@ impl Client {
             pet: stored.pet,
             pet_coarse: stored.pet_coarse,
             pet_share: stored.pet_share,
+            games_off: stored.games_off,
+            games_off_at: stored.games_off_at,
         };
         let content = crate::messaging::encode_profile(&profile, self.now()).map_err(too_long)?;
         self.send_content(&content)
@@ -3954,6 +3982,104 @@ impl Client {
             let _ = self.pet_state(true)?;
         }
         self.emit_own_profile_changed(&own);
+        Ok(())
+    }
+
+    /// Whether this user turned games off (no-games: A user can turn games off).
+    /// Off means on: a user who never touched the switch plays games.
+    pub fn games_off(&self) -> Result<bool, ClientError> {
+        let Some(own) = self.user_id()? else {
+            return Ok(false);
+        };
+        self.user_games_off(&own)
+    }
+
+    /// Whether `user`'s latest profile says they have games off (no-games:
+    /// Others' devices do not invite an opted-out member).
+    pub fn user_games_off(&self, user: &UserId) -> Result<bool, ClientError> {
+        Ok(self
+            .shared
+            .store
+            .profile(&user.to_string())?
+            .and_then(|p| p.games_off)
+            .unwrap_or(false))
+    }
+
+    /// The unfinished games this user is in, across every conversation, oldest
+    /// first per chat: the ones turning games off resigns (no-games: Turning
+    /// games off resigns unfinished games).
+    pub fn unfinished_games(&self) -> Result<Vec<(ChatId, [u8; 16])>, ClientError> {
+        let own = self.own_user()?;
+        let store = &self.shared.store;
+        let mut chats = vec![ChatId::MAIN];
+        for dm in store.dms()? {
+            if !dm.channels_group && dm.closed_at.is_none() {
+                chats.push(ChatId(dm.chat));
+            }
+        }
+        for channel in store.channels()? {
+            chats.push(ChatId(channel.chat));
+        }
+        let mut games = Vec::new();
+        for chat in chats {
+            for game_id in store.games_in_chat(chat.0)? {
+                if let Some(game) = store.game(chat.0, &game_id)?
+                    && crate::games::opt_out::must_resign(&own, &game)
+                {
+                    games.push((chat, game_id));
+                }
+            }
+        }
+        Ok(games)
+    }
+
+    /// The names of the open game groups this user is an admin of: while there
+    /// are any, games cannot be turned off (no-games: A game-group admin cannot
+    /// turn games off).
+    pub fn game_groups_administered(&self) -> Result<Vec<String>, ClientError> {
+        let own = self.own_user()?;
+        let mut names = Vec::new();
+        for dm in self.shared.store.dms()? {
+            if dm.game
+                && dm.joined
+                && dm.closed_at.is_none()
+                && self.group_admins(ChatId(dm.chat))?.contains(&own)
+            {
+                names.push(dm.name.unwrap_or_default());
+            }
+        }
+        Ok(names)
+    }
+
+    /// Turns games off or back on for this user and tells every member through
+    /// the lobby (no-games: A user can turn games off). Turning them off is
+    /// refused with [`ClientError::GameGroupAdmin`] while the user administers a
+    /// game group; otherwise it first resigns every game in
+    /// [`Client::unfinished_games`], then sends the `Profile`.
+    pub fn set_games_off(&self, off: bool) -> Result<(), ClientError> {
+        let store = &self.shared.store;
+        let own = self.own_user()?.to_string();
+        if store.group()?.is_none() {
+            return Err(ClientError::NoGroup);
+        }
+        if off {
+            let admin_of = self.game_groups_administered()?;
+            if !admin_of.is_empty() {
+                return Err(ClientError::GameGroupAdmin(admin_of));
+            }
+            for (chat, game_id) in self.unfinished_games()? {
+                self.resign_game(chat, game_id)?;
+            }
+        }
+        let now = self.now();
+        let mut row = store.profile(&own)?.unwrap_or_default();
+        row.games_off = Some(off);
+        row.games_off_at = Some(ms(now));
+        store.set_profile(&own, &row, now)?;
+        let content = crate::messaging::encode_profile(&row, now).map_err(too_long)?;
+        self.send_content(&content)?;
+        self.emit_own_profile_changed(&own);
+        self.shared.events.emit(Event::ChatsChanged);
         Ok(())
     }
 
@@ -4193,6 +4319,18 @@ impl Client {
         blob_pending: bool,
     ) -> Result<MessageId, ClientError> {
         let account = self.account()?;
+        // no-games: An opted-out device stays silent in a game group, and sends
+        // no game event but a resign anywhere.
+        if self.games_off()? {
+            let game_event = match crate::messaging::decode(content).body {
+                crate::messaging::Decoded::GameEvent(event) => Some(event),
+                _ => None,
+            };
+            let in_game_group = self.is_game_chat(ChatId(chat))?;
+            if !crate::games::opt_out::may_send(true, in_game_group, game_event.as_ref()) {
+                return Err(ClientError::GamesOff);
+            }
+        }
         let mut msg_id = [0u8; 16];
         getrandom::fill(&mut msg_id)
             .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
