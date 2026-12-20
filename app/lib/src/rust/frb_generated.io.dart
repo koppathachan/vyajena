@@ -52,6 +52,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AccountClassView dco_decode_account_class_view(dynamic raw);
+
+  @protected
   AdminEventNotification dco_decode_admin_event_notification(dynamic raw);
 
   @protected
@@ -484,6 +487,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
+
+  @protected
+  AccountClassView sse_decode_account_class_view(SseDeserializer deserializer);
 
   @protected
   AdminEventNotification sse_decode_admin_event_notification(
@@ -987,6 +993,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_account_class_view(
+    AccountClassView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_admin_event_notification(

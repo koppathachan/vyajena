@@ -125,13 +125,13 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 
 ## 7. Bridge and app
 
-- [ ] 7.1 `bridge/src/api`: `UserRef.account_class`, `offered_referee`,
+- [x] 7.1 `bridge/src/api`: `Core::account_class`, `offered_referee`,
   `game_referee`. `bridge::map` test. `flutter_rust_bridge_codegen generate`.
-- [ ] 7.2 `group_menu.dart`: one-tap "Add referee", shown only with an offered
-  `REFEREE`. The game member list shows "Referee" with the mark. Widget tests
+- [x] 7.2 No "Add referee" (O9: the system adds it). The game info sheet shows
+  "Referee" with the mark. Widget tests
   tagged `service-accounts/the-server-offers-one-referee-to-its-clients`,
   `service-accounts/service-accounts-are-never-listed`.
-- [ ] 7.3 People, DM, member, invite and admin-user lists use the filtered core
+- [x] 7.3 People, DM, member, invite and admin-user lists use the filtered core
   APIs. Widget test tagged `service-accounts/service-accounts-are-never-listed`.
 
 ## 8. Flow tests (one per flow)
@@ -176,7 +176,7 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
   `hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group`,
   `hidden-game-groups/hidden-game-groups-need-every-members-app`,
   `la-pipopipette/starting-a-game`.
-- [ ] 10.6 App: remove "New game group" and "Add referee"; show games, cards and the
+- [x] 10.6 App: remove "New game group" and "Add referee"; show games, cards and the
   pinned bar in the parent; "Setting up…" and the update message; the games switch
   text. Widget tests tagged
   `hidden-game-groups/hidden-game-groups-never-appear-in-any-list`.

@@ -32,6 +32,12 @@ String serverLabel(String displayName, String serverId) {
 }
 
 /// Edit this user's profile.
+/// What the games switch says while games are on (hidden-game-groups: The
+/// games switch is the only consent).
+const gamesRefereedText =
+    'Games in a chat are refereed: the referee sees the game moves and who is '
+    'in the chat.';
+
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
@@ -552,7 +558,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     const SizedBox(height: 8),
     Text('Games', style: Theme.of(context).textTheme.titleSmall),
     // no-games: A user can turn games off. On by default; others see the
-    // setting.
+    // setting. hidden-game-groups: The games switch is the only consent, so it
+    // says that games in a chat are refereed.
     SwitchListTile(
       key: const Key('games-toggle'),
       contentPadding: EdgeInsets.zero,
@@ -561,8 +568,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       subtitle: Text(
         _gamesOff
             ? 'Games are hidden. Other members see that you do not play games.'
-            : 'Turning games off shows other members that you do not play '
-                  'games.',
+            : '$gamesRefereedText Turning games off shows other members that '
+                  'you do not play games.',
       ),
       value: !_gamesOff,
       onChanged: _gamesBusy ? null : _setGamesOn,

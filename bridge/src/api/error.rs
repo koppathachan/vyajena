@@ -65,7 +65,8 @@ pub enum CoreErrorKind {
     /// The server rejected the commit.
     Rejected,
     /// admin-roles: a member's app must update before the group can have
-    /// another admin.
+    /// another admin; hidden-game-groups: every member's app must update before
+    /// a game can start in the chat.
     MemberAppTooOld,
     /// admin-roles: a group keeps at least one admin.
     LastAdmin,
@@ -127,6 +128,9 @@ pub enum CoreErrorKind {
     /// no-games: the user administers game groups
     /// (`Core::game_groups_administered`), so games cannot be turned off yet.
     GameGroupAdmin,
+    /// service-accounts: the user is a service account (the referee), which
+    /// is never a DM peer or a group member outside game play.
+    ServiceAccount,
     /// Anything else (an internal failure of the core).
     Internal,
 }

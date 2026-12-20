@@ -7,16 +7,16 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use bridge::api::error::CoreErrorKind;
 use bridge::api::types::{
-    ChatBody, CoreEvent, GameOutcomeView, ImageView, MediaStatus, MemberDevice, MentionSpan,
-    MentionTarget,
+    AccountClassView, ChatBody, CoreEvent, GameOutcomeView, ImageView, MediaStatus, MemberDevice,
+    MentionSpan, MentionTarget,
 };
 use bridge::map;
 use client::games::{Event as GameEvent, EventKind, Game, GameOutcome, GameView};
 use client::media::{AudioError, ImageError, MediaError};
 use client::net::NetError;
 use client::{
-    ChatId, ClientError, Event, ImageBody, MediaState, Member, Mention, Message, MessageBody,
-    MessageId, UserId,
+    AccountClass, ChatId, ClientError, Event, ImageBody, MediaState, Member, Mention, Message,
+    MessageBody, MessageId, UserId,
 };
 
 use crate::support::device::user;
@@ -294,4 +294,35 @@ fn a_finished_game_view_names_the_outcome_and_the_scores() {
     let core_last = core.last_move.unwrap_or_else(|| panic!("a core last move"));
     assert_eq!(last.mover, map::user(&core_last.mover));
     assert_eq!(last.yours, core_last.yours);
+}
+
+// spec: service-accounts/clients-learn-the-account-class-with-the-identity-key
+#[test]
+fn the_pinned_account_class_reaches_the_app() {
+    assert_eq!(
+        map::account_class(AccountClass::User),
+        AccountClassView::User
+    );
+    assert_eq!(
+        map::account_class(AccountClass::Referee),
+        AccountClassView::Referee
+    );
+    assert_eq!(
+        map::account_class(AccountClass::Unknown(9)),
+        AccountClassView::Unknown
+    );
+}
+
+// spec: service-accounts/server-refuses-service-accounts-outside-game-play
+// spec: hidden-game-groups/hidden-game-groups-need-every-members-app
+#[test]
+fn a_service_account_and_an_old_app_have_their_own_kinds() {
+    assert_eq!(
+        kind(ClientError::ServiceAccount(core_user("referee"))),
+        CoreErrorKind::ServiceAccount
+    );
+    assert_eq!(
+        kind(ClientError::MemberAppTooOld),
+        CoreErrorKind::MemberAppTooOld
+    );
 }

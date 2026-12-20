@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/core/core_service.dart';
+import 'package:vyajena/profile/profile_screen.dart' show gamesRefereedText;
 
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
@@ -167,5 +168,13 @@ void main() {
     final entry = tester.widget<ListTile>(find.byKey(const Key('attach-game')));
     expect(entry.enabled, isFalse);
     expect(find.textContaining('has games off'), findsOneWidget);
+  });
+
+  // spec: hidden-game-groups/the-games-switch-is-the-only-consent
+  testWidgets('the games switch says games in a chat are refereed', (
+    tester,
+  ) async {
+    await openGamesSwitch(tester, aliceInGroup());
+    expect(find.textContaining(gamesRefereedText), findsOneWidget);
   });
 }

@@ -324,7 +324,11 @@ Order, generic (deploy tooling is the owner's):
 First drafted as a one-tap "Add referee". With O9 the app has no referee action
 and no "New game group": `group_menu.dart` loses both entries, and the system adds
 the referee (D13). People, DM, member, invite and admin-user lists come from the
-filtered core APIs. `bridge::map` carries the class into `UserRef`.
+filtered core APIs. The bridge exposes the class as `Core::account_class(user)`
+(mapped in `bridge::map`), not as a `UserRef` field: a referee reaches the app only
+through `game_referee`, and a field would put a core lookup in every `map::user`.
+A game push tap opens the parent chat, not the board: the push body carries no
+`game_id`, and adding one needs the native push-open path (left for later).
 
 ### D11 — Effects on existing specs and changes
 
@@ -374,7 +378,7 @@ Fast tests (no server), one per rule variant:
   `…/only-a-service-referee-can-be-named-referee`).
 - Server store tests: the audit rows and the append-only trigger, and the `devices`
   username trigger (`service-accounts/service-account-changes-are-audited`).
-- `bridge::map`: the class reaches `UserRef`. Flutter widget tests on the fake core:
+- `bridge::map`: the account class mapping. Flutter widget tests on the fake core:
   people, DM and member pickers omit the referee, the game member list shows
   "Referee", and "Add referee" is one tap
   (`service-accounts/service-accounts-are-never-listed`,

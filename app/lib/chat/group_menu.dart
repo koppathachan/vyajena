@@ -1,9 +1,9 @@
 // app-ui: Named group screen; Admin screens (change `lobby-multi-group`). The
 // named group's menu: everyone sees its members; its admins' devices also see
 // add member, remove member, admins, rename and close group (the server
-// rejects other devices' admin calls anyway; change `co-admins`). In a game
-// group its admins also name the referee (game-push: A group admin names the
-// referee).
+// rejects other devices' admin calls anyway; change `co-admins`). There is no
+// referee action: the system adds the referee to the hidden game group
+// (hidden-game-groups: Hidden game groups never appear in any list).
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
@@ -15,7 +15,6 @@ enum GroupMenuEntry {
   mute('Mute notifications', false),
   members('Members', false),
   addMember('Add member', true),
-  referee('Add referee', true),
   removeMember('Remove member', true),
   admins('Admins', true),
   rename('Rename group', true),
@@ -39,7 +38,6 @@ class GroupMenu extends StatelessWidget {
     required this.names,
     this.muted = false,
     this.closed = false,
-    this.game = false,
     this.onToggleMute,
   });
 
@@ -54,10 +52,6 @@ class GroupMenu extends StatelessWidget {
   /// Whether the server closed this group: history only, so no admin action
   /// is offered (app-ui: A closed group offers no admin actions).
   final bool closed;
-
-  /// Whether this is a game group: it offers "Add referee" to admins and its
-  /// members list shows whether game notifications can work.
-  final bool game;
 
   /// Mutes or unmutes this group.
   final Future<void> Function()? onToggleMute;
@@ -82,9 +76,6 @@ class GroupMenu extends StatelessWidget {
   Future<void> _show(BuildContext context) async {
     try {
       final users = await _members();
-      final referee = game ? await core.groupReferee(chatId) : null;
-      final gateOpen = !game || await core.gamePushGateOpen(chatId);
-      if (referee != null) await names.load([referee]);
       if (!context.mounted) return;
       await showDialog<void>(
         context: context,
@@ -98,21 +89,6 @@ class GroupMenu extends StatelessWidget {
                 ListTile(
                   key: ValueKey('group-member-${user.username}'),
                   title: Text(names.of(user)),
-                  subtitle:
-                      referee != null &&
-                          referee.username == user.username &&
-                          referee.serverId == user.serverId
-                      ? const Text('Referee')
-                      : null,
-                ),
-              // game-push: Game push needs every member's capability.
-              if (!gateOpen)
-                const ListTile(
-                  key: Key('game-push-gate-closed'),
-                  leading: Icon(Icons.info_outline),
-                  title: Text(
-                    'Game notifications need everyone on the latest app',
-                  ),
                 ),
             ],
           ),
@@ -165,49 +141,11 @@ class GroupMenu extends StatelessWidget {
               (me == null || e.key != '${me.username}@${me.serverId}'))
             e.value,
       ];
-      // no-games: a game group's add list leaves out members with games off.
-      if (await core.isGameChat(chatId)) {
-        final off = [
-          for (final user in candidates) await core.userGamesOff(user),
-        ];
-        for (var i = candidates.length - 1; i >= 0; i--) {
-          if (off[i]) candidates.removeAt(i);
-        }
-      }
       await names.load(candidates);
       if (!context.mounted) return;
       final picked = await _pick(context, candidates);
       if (picked == null) return;
       await core.addToGroup(chatId, picked);
-    } catch (error) {
-      if (context.mounted) _fail(context, error);
-    }
-  }
-
-  /// game-push: A group admin names the referee. Adds the picked user to the
-  /// group if needed, then names them in the group settings.
-  Future<void> _referee(BuildContext context) async {
-    try {
-      final inGroup = {
-        for (final u in await _members()) '${u.username}@${u.serverId}',
-      };
-      final me = core.user.value;
-      final everyone = <String, UserRef>{
-        for (final d in await core.members())
-          '${d.user.username}@${d.user.serverId}': d.user,
-      };
-      final candidates = [
-        for (final e in everyone.entries)
-          if (me == null || e.key != '${me.username}@${me.serverId}') e.value,
-      ];
-      await names.load(candidates);
-      if (!context.mounted) return;
-      final picked = await _pick(context, candidates);
-      if (picked == null) return;
-      if (!inGroup.contains('${picked.username}@${picked.serverId}')) {
-        await core.addToGroup(chatId, picked);
-      }
-      await core.setGroupReferee(chatId, picked);
     } catch (error) {
       if (context.mounted) _fail(context, error);
     }
@@ -326,7 +264,6 @@ class GroupMenu extends StatelessWidget {
       GroupMenuEntry.mute => onToggleMute?.call(),
       GroupMenuEntry.members => _show(context),
       GroupMenuEntry.addMember => _add(context),
-      GroupMenuEntry.referee => _referee(context),
       GroupMenuEntry.removeMember => _remove(context),
       GroupMenuEntry.admins => _admins(context),
       GroupMenuEntry.rename => _rename(context),
@@ -335,14 +272,11 @@ class GroupMenu extends StatelessWidget {
     itemBuilder: (context) => [
       for (final entry in GroupMenuEntry.values)
         if ((!entry.adminOnly || (admin && !closed)) &&
-            (entry != GroupMenuEntry.mute || onToggleMute != null) &&
-            (entry != GroupMenuEntry.referee || game))
+            (entry != GroupMenuEntry.mute || onToggleMute != null))
           PopupMenuItem(
-            key: switch (entry) {
-              GroupMenuEntry.mute => const Key('conversation-mute-toggle'),
-              GroupMenuEntry.referee => const Key('group-add-referee'),
-              _ => null,
-            },
+            key: entry == GroupMenuEntry.mute
+                ? const Key('conversation-mute-toggle')
+                : null,
             value: entry,
             child: Text(
               entry == GroupMenuEntry.mute && muted

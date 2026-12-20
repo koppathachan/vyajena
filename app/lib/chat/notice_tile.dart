@@ -40,7 +40,7 @@ String noticeText(
         ? 'A message could not be read.'
         : 'A message from ${name(sender)} could not be read.',
   GamesOffRemovedNotice(:final user) =>
-    '${name(user)} turned games off and was removed from this game group.',
+    '${name(user)} turned games off and was removed from games here.',
   CommitRefusedNotice(:final reason) =>
     'This phone stopped following the group until it is added again: '
         '$reason',

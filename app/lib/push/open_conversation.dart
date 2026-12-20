@@ -1,6 +1,7 @@
 // app-ui: A notification opens its conversation. Opens the chat a tapped
 // notification names (by its conversation id), starting from the chat list, as a
-// tap in the list would. An admin-event notification names no chat, or one that
+// tap in the list would. A game push names a hidden game group: it opens the chat
+// that group belongs to. An admin-event notification names no chat, or one that
 // is gone: it opens the chat list.
 import 'package:flutter/material.dart';
 
@@ -23,8 +24,12 @@ Future<void> openTappedConversation({
   // The chat list is the first screen; a conversation sits on top of it.
   navigator.popUntil((route) => route.isFirst);
   final group = tap.groupId == null ? null : groupIdBytes(tap.groupId!);
-  final id =
+  final found =
       tap.chatId ?? (group == null ? null : await core.chatForGroupId(group));
+  // game-push: A game push opens its game group, which is the chat its hidden
+  // game group belongs to; one with no valid parent is in no list and opens
+  // nothing.
+  final id = found == null ? null : await core.gameGroupParent(found) ?? found;
   if (id == null || !navigator.mounted) return;
   final chats = await core.chats();
   final target = chats.where((c) => c.chatId == id).firstOrNull;
