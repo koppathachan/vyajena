@@ -11,3 +11,7 @@
 ## 3. Migration and release notes (G, H)
 
 - [x] 3.1 `docs/release.md`: the old referee's closed DM in the migration steps
+
+## 4. Failed registration (I)
+
+- [x] 4.1 The outbox clears a group's sent registration when its `SealedToReferee` fails and marks game push dirty; referee e2e test (spec: game-push/devices-register-sealed-to-the-referee)

@@ -8,7 +8,9 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use client::{ChatId, Client, MuteTarget, PushPlatform, PushToken};
+use client::{
+    ChatId, Client, ConnectionState, Event, GamePushSetting, MuteTarget, PushPlatform, PushToken,
+};
 use parking_lot::Mutex;
 use push::{Notifier, Payload, SendResult, Target};
 use push_open::GamePushKeys as _;
@@ -119,15 +121,23 @@ async fn wait_folded(device: &Device, chat: ChatId, game_id: [u8; 16], drawn: us
         .await;
 }
 
-// spec: game-push/game-pushes-come-only-from-the-referee
-// spec: game-referee/referee-sends-only-its-push-key-announcement
-// spec: game-push/devices-register-sealed-to-the-referee
-//
-// A player's move reaches the other player as one push sealed to their own
-// device key, sent by the referee; the referee itself writes nothing to the
-// group but its push key announcement.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_move_pushes_the_next_player_through_the_referee() {
+/// Two players in a DM on the chat server, the game server's referee in its
+/// hidden game group, a game between them active, and both players
+/// registered with the referee.
+struct Table {
+    akira: Device,
+    bob: Device,
+    group: ChatId,
+    bob_group: ChatId,
+    game_id: [u8; 16],
+    referee: Referee,
+    referee_chat: ChatId,
+    group_id: Vec<u8>,
+    notifier: Arc<Recorder>,
+    _servers: (TestServer, TestServer),
+}
+
+async fn table() -> Table {
     let referee_device = Device::new().await;
     let identity = support::referee::identity_public(&referee_device.keys);
     let (chat, game) = TestServer::start_game_pair(&identity).await;
@@ -213,6 +223,41 @@ async fn a_move_pushes_the_next_player_through_the_referee() {
                 .is_ok_and(|regs| regs.len() == 2)
         })
         .await;
+    Table {
+        akira,
+        bob,
+        group,
+        bob_group,
+        game_id,
+        referee,
+        referee_chat,
+        group_id,
+        notifier,
+        _servers: (chat, game),
+    }
+}
+
+// spec: game-push/game-pushes-come-only-from-the-referee
+// spec: game-referee/referee-sends-only-its-push-key-announcement
+// spec: game-push/devices-register-sealed-to-the-referee
+//
+// A player's move reaches the other player as one push sealed to their own
+// device key, sent by the referee; the referee itself writes nothing to the
+// group but its push key announcement.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_pushes_the_next_player_through_the_referee() {
+    let Table {
+        akira,
+        bob,
+        group,
+        bob_group,
+        game_id,
+        mut referee,
+        referee_chat,
+        group_id,
+        notifier,
+        _servers,
+    } = table().await;
     referee
         .device
         .wait_until("the referee sees the game active", |c: &Client| {
@@ -280,6 +325,63 @@ async fn a_move_pushes_the_next_player_through_the_referee() {
     referee
         .sweep_until("bob's registration says muted", |store| {
             store.push_muted(&group_id, &bob_user).unwrap_or(false)
+        })
+        .await;
+}
+
+/// `vyajena.v1.GamePushSetting.GAME_PUSH_SETTING_EVERY_MOVE`.
+const EVERY_MOVE: i32 = 2;
+
+// spec: game-push/devices-register-sealed-to-the-referee
+//
+// A registration the outbox fails (here: before it could go out, Bob's phone
+// learns that he turned games off, stamped earlier as on his other phone)
+// counts as not sent, so it goes out once games are back on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_registration_goes_out_again() {
+    let Table {
+        mut bob,
+        mut referee,
+        _servers,
+        ..
+    } = table().await;
+    let bob_user = bob.user().to_string();
+    let relay = &_servers.0.relay;
+
+    relay.cut();
+    bob.wait_event("the drop", |e| {
+        matches!(e, Event::Connection(ConnectionState::Connecting))
+    })
+    .await;
+    bob.client
+        .set_game_push_setting(GamePushSetting::EveryMove)
+        .check("every move");
+    bob.wait_until("the registration is queued", |c: &Client| {
+        c.has_unsent().unwrap_or(false)
+    })
+    .await;
+    let queued_at = bob.client.now();
+    bob.clock.set(queued_at - Duration::from_secs(1));
+    bob.client.set_games_off(true).check("games off");
+    bob.clock.set(queued_at + Duration::from_secs(1));
+    relay.restore();
+    bob.wait_connected().await;
+    bob.wait_until("the outbox is done", |c: &Client| {
+        !c.has_unsent().unwrap_or(true)
+    })
+    .await;
+    referee.sweep().await;
+    assert_ne!(
+        referee.store.push_setting(&bob_user).check("setting"),
+        Some(EVERY_MOVE),
+        "nothing goes out while games are off"
+    );
+
+    bob.clock.advance(Duration::from_secs(5));
+    bob.client.set_games_off(false).check("games on");
+    referee
+        .sweep_until("bob's registration goes out again", |store| {
+            store.push_setting(&bob_user).ok().flatten() == Some(EVERY_MOVE)
         })
         .await;
 }

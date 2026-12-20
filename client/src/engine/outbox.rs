@@ -464,15 +464,26 @@ impl Engine {
                 reason: reason.to_owned(),
             },
         });
-        // la-pipopipette: One move in flight per game. A failed game event no
-        // longer holds the board, so the open board re-reads it.
-        if let Some(stored) = self.store().message(id)?
-            && let Decoded::GameEvent(ev) = crate::messaging::decode(&stored.content).body
-        {
-            self.emit(Event::GameChanged {
+        let Some(stored) = self.store().message(id)? else {
+            return Ok(());
+        };
+        match crate::messaging::decode(&stored.content).body {
+            // la-pipopipette: One move in flight per game. A failed game event
+            // no longer holds the board, so the open board re-reads it.
+            Decoded::GameEvent(ev) => self.emit(Event::GameChanged {
                 chat: crate::events::ChatId(stored.chat),
                 game_id: ev.game_id,
-            });
+            }),
+            // game-push: Devices register sealed to the referee. A registration
+            // that never went out counts as not sent, so it is due again.
+            Decoded::SealedToReferee(_) => {
+                if let Some(row) = self.store().dm_by_chat(stored.chat)? {
+                    self.store().set_game_push_sent(&row.group_id, None)?;
+                    self.mark_game_push_dirty();
+                    tracing::info!(chat = stored.chat, "a game push registration failed");
+                }
+            }
+            _ => {}
         }
         Ok(())
     }
