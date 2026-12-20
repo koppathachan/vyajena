@@ -113,8 +113,8 @@ user's devices and warns. The client enforces this.
 ### Requirement: Service accounts are never listed
 A client SHALL leave every member whose pinned class is not `ACCOUNT_CLASS_USER` out
 of people lists, member and invite pickers, DM pickers, admin user lists, presence
-and the game invite picker. In a game group's member list it SHALL show the referee
-only as "Referee", with a distinct referee mark, never as a display name from a
+and the game invite picker. It SHALL show the referee only as "Referee", with a
+distinct referee mark, in a game's info sheet, never as a display name from a
 `Profile`. The client enforces this.
 
 #### Scenario: The People tab
@@ -123,8 +123,8 @@ only as "Referee", with a distinct referee mark, never as a display name from a
 - **THEN** the referee is not listed, and it is not offered in "New message" or "Add
   member"
 
-#### Scenario: Game room members
-- **WHEN** Alice opens the member list of the game group "Room" whose referee is
+#### Scenario: Game info
+- **WHEN** Alice opens the info of a game in "Weekend", whose game group's referee is
   `referee@game`
 - **THEN** she sees the players and one "Referee" entry with the referee mark
 
@@ -145,7 +145,7 @@ A server's service account SHALL serve game groups only on other servers, as a
 to its own clients. A server SHALL refuse to start when its config has both
 `[referee_account]` and `[game] referee`, or when `[game] referee` names its own
 `server_id`. A client SHALL treat a referee-class user whose `server_id` is its own
-server's as "no referee": it never offers, adds, names or marks it as referee. Both
+server's as "no referee": it never adds, names or marks it as referee. Both
 the server and the client enforce this.
 
 #### Scenario: Chat server configured with its own referee
@@ -162,16 +162,16 @@ the server and the client enforce this.
 ### Requirement: The server offers one referee to its clients
 `Devices.GetSelf` SHALL return in `GetSelfResponse.referee` the federated referee
 named by the server's config `[game] referee`, and nothing when that is unset. A
-client SHALL offer "Add referee" in a game group only for that user, only if its
+client SHALL add a referee to a hidden game group only that user, only if its
 pinned class is `ACCOUNT_CLASS_REFEREE` and its `server_id` is not the client's own
 server's. The server enforces what it returns; the client enforces the class and
 server checks.
 
-#### Scenario: One-tap referee
-- **WHEN** the host of the game group "Room" on `chat` taps "Add referee" and the chat
-  server offers `referee@game`
-- **THEN** the host's device adds the referee's device over the federation link and
-  names it in `GroupSettings.referee_user_id`, with no picker
+#### Scenario: The system adds the referee
+- **WHEN** Alice's phone creates the hidden game group of her DM on `chat`, and the
+  chat server offers `referee@game`
+- **THEN** her phone adds the referee's device over the federation link and names it
+  in `GroupSettings.referee_user_id`, with no user action
 
 ### Requirement: Only a service referee can be named referee
 A client SHALL apply `GroupSettings.referee_user_id` only when the named user's

@@ -297,10 +297,10 @@ Order, generic (deploy tooling is the owner's):
    kept. Stats are keyed by player ids, not by the referee's id.
 4. The admin removes the old referee user with `RemoveUser`. Its leaves leave
    every group, including the lobby.
-5. Release the app. The admin of each game group taps "Add referee". Players
-   re-register for game push when they see the new `RefereeHello`. Old
-   registrations under the old key are dropped by the existing departed-device
-   rule.
+5. Release the app (with O9, D13). Hidden game groups get the new referee
+   added by the system. Players re-register for game push when they see the new
+   `RefereeHello`. Old registrations under the old key are dropped by the
+   existing departed-device rule. The old visible game groups are retired (D13.4).
 
 - **Alternative: convert the existing account in place** (move the row, keep the
   key). It keeps game memberships, but the server would have to remove a
@@ -319,13 +319,12 @@ Order, generic (deploy tooling is the owner's):
 
 **Owner decision O6 (accepted, 2026-12-20):** this path (recommended) or in-place conversion.
 
-### D10 — App: "Add referee" is one action
+### D10 — App: no referee action at all (superseded by O9)
 
-`group_menu.dart` drops the picker. "Add referee" is shown to a game group's admin
-only when `GetSelfResponse.referee` is set and its class is `REFEREE`. It adds that
-referee's devices if needed, then sets `referee_user_id`. People, DM, member,
-invite and admin-user lists come from the filtered core APIs. `bridge::map` carries
-the class into `UserRef`.
+First drafted as a one-tap "Add referee". With O9 the app has no referee action
+and no "New game group": `group_menu.dart` loses both entries, and the system adds
+the referee (D13). People, DM, member, invite and admin-user lists come from the
+filtered core APIs. `bridge::map` carries the class into `UserRef`.
 
 ### D11 — Effects on existing specs and changes
 
@@ -401,6 +400,148 @@ Flow 1 runs on the game server alone (provisioning, `RegisterService`, no
 `JoinNotice`); the game-group part of it moves into flow 3, so each flow is tested
 once.
 
+O9 (hidden game groups), tested the same way:
+- Fast, `protocol::hidden_game_groups` and `membership::decision`: create authority
+  per parent kind, one per parent, the subset rule, and the parent's commit rule
+  (DM, named, lobby). Tags: `hidden-game-groups/each-chat-has-at-most-one-hidden-game-group`,
+  `…/a-hidden-game-group-mirrors-its-chat`,
+  `…/hidden-game-group-commit-authority-follows-its-parent`,
+  `…/the-chat-server-sees-which-group-is-a-chats-game-group`,
+  `group-membership/commit-authority`, `game-referee/game-groups-are-a-distinct-kind`,
+  `game-referee/game-group-commit-authority-follows-the-named-group-rule`.
+- Fast, `client::engine::step`: the sync diff and the pending/retry entries
+  (`…/the-system-keeps-the-game-group-in-sync`, `…/the-games-switch-is-the-only-consent`),
+  routing game events to the hidden group and dropping other content
+  (`…/games-in-a-chat-are-played-in-its-hidden-game-group`,
+  `la-pipopipette/starting-a-game`), and the `0xF0A9` gate
+  (`…/hidden-game-groups-need-every-members-app`).
+- Widget tests: no "New game group" and no "Add referee", the hidden group in no
+  list, and games shown in the parent (`…/hidden-game-groups-never-appear-in-any-list`).
+- Slow: flow 3 (two servers) starts the first game in a DM, so it covers the
+  create, the system Add of the referee and play. There is one more flow, on one
+  server: the admin removes Bob from a named group and the game group follows.
+
+### D13 — Hidden game groups (owner O9, 2026-12-20)
+
+The owner: games are plumbing. They need a group, but no surface. So there is no
+"New game group" and no "Add referee". Starting a game in a chat (a DM, a named
+group or the lobby) creates or reuses that chat's **hidden game group**: the
+chat's members with games on, plus the referee, added by the system. Its
+membership follows the chat, and it never appears in a list.
+
+```mermaid
+sequenceDiagram
+    participant A as Alice (DM with Bob)
+    participant C as Chat server
+    participant B as Bob
+    participant R as referee@game (via link)
+    A->>C: GameGroups.CreateGameGroup(parent = DM)
+    C-->>A: group id (or ALREADY_EXISTS + id)
+    A->>C: COMMIT Add Bob's devices + referee, Welcome; GroupSettings{parent_group_id, referee_user_id}
+    C->>B: Welcome
+    C->>R: Welcome (forwarded over the link)
+    A->>C: GameStart (into the game group)
+    Note over A,B: the game shows inside the DM; the game group is never listed
+```
+
+**D13.1 — Who creates it, who owns it, commit authority.**
+- **DM:** either member's device creates it on the first game. That device adds the
+  other user's devices and the referee. Under the DM rule, either user's device may
+  add either user's devices and the offered referee, and remove only its own user's
+  devices. No one is admin.
+- **Named group, lobby:** an admin device of the parent creates and maintains it.
+  The game group's `0xF0A1` copies the parent's admin set, and the server checks
+  commits against the **parent's** current `0xF0A1`. A co-admin change in the
+  parent applies at once, with no extra commit. A non-admin who starts a game sends a
+  silent `GameGroupRequest` in the parent, and the first admin device that sees it
+  creates the group. The game shows "Setting up…" until then.
+- **Lobby:** included, since the owner said "any chat". Its game group holds every
+  user with games on, so the referee learns the full user list. Alternative: no
+  lobby games (DMs and named groups only). **O9a recommendation: include the
+  lobby.** The lobby is already where the "start a game" entry lives for most
+  users, and the referee is an owner-run service.
+- **Creation is lazy** (on the first game in a chat), not eager for every chat. This
+  keeps the referee and the game server from learning the membership of chats that
+  never play. **O9b recommendation: lazy.**
+- **Server:** a new `GameGroups.CreateGameGroup(parent_group_id, group_id,
+  group_info, ratchet_tree)`, with at most one game group per parent (`UNIQUE`).
+  The caller must be a DM member, or an admin of a named or lobby parent. Commits
+  in a game group are checked against the parent's rule, and Adds only of parent
+  members or the offered referee (hidden-game-groups: A hidden game group mirrors
+  its chat). That is a strong server check: no one outside the chat can be slipped
+  in.
+- **Alternative: keep game groups server-blind** (an ordinary named group, with the
+  link only in encrypted `GroupSettings`). The server could then not enforce the
+  subset, a DM's game group would need a server admin to create it (named groups are
+  server-admin only), and timing and membership show the link anyway (D13.5).
+  **O9c recommendation: an explicit server link.**
+
+**D13.2 — Consent rests on the games switch alone.** Being a member of a chat with
+games on means being in its game group. The referee then sees that user's game
+events and their membership of that chat. There is no per-group invite. A user
+still chooses each game: an invite needs a `GameJoin` to play. The switch's text
+says games are refereed. Turning it off removes the user from every hidden game
+group (#201's path: parent admin devices, or the user's own device in a DM's game
+group). They stay in every chat. **O9d recommendation: accept the switch as the
+only consent.** A per-chat opt-out would be a second switch with the same effect,
+which the owner rejected for no-games.
+
+**D13.3 — Membership sync and retry.** It is the same reconcile as #201's admin
+removal (no-games-switch design, "Admin removal retries and reports what landed").
+The desired set is the parent's members with games on, plus the offered referee.
+Each pass diffs the desired set against the game group's leaves and queues Adds and
+Removes. A pending entry per (game group, user, action) stays while the commit is
+queued or in flight, and is re-queued on a later pass if the user is still out of
+sync. A `STALE_EPOCH` loss re-diffs, and a co-admin's win clears the entry. Passes
+run after any parent commit, after a games switch change, after creation, and on
+connect. They are pure decisions in `client::engine::step` (fast tests).
+- **The gap:** a user removed from a named group stays in its game group until an
+  admin device runs a pass. In that window they can read game moves, but no chat.
+  The server could close the gap by refusing to deliver game-group traffic to
+  devices whose user left the parent. **O9e recommendation: accept the gap for v1**
+  (admins' devices reconnect often, and game moves are low-value). Add the delivery
+  filter only if the owner wants it.
+- A user added to the parent is added to the game group on the next pass, if games
+  are on.
+
+**D13.4 — Migration of existing visible game groups.** These have no parent and
+arbitrary members, so they cannot become a chat's hidden group. The new app hides
+any game group without a valid parent link. The owner closes the old ones with
+`Admin.CloseGroup` after the release, and their unfinished games end without a
+result. The referee's recorded results and stats are kept. Games already in
+progress inside a DM, named group or lobby (before hidden game groups) keep folding
+there until they finish. New games always go to the hidden group. The `app-game-groups`
+change (unarchived; "New game group", "game room" marker) is superseded. Delete its
+spec deltas instead of archiving them, and remove the UI it built.
+**O9f recommendation: close the old rooms and supersede app-game-groups.**
+
+**Old apps:** an old app would show a hidden game group as a game room in its chat
+list. So hidden game groups are gated on capability `0xF0A9` in every parent leaf
+("Everyone here needs the latest app to play"), and the server raises
+`min_app_version` with this release. That is fine for fewer than 20 phones.
+
+**D13.5 — Metadata, plainly.** The chat server now sees, for every chat where
+someone started a game:
+- a second group, linked to the chat by `parent_group_id`, so it knows it is a game
+  group (the "blind server never reads the marker" property is gone for these
+  groups);
+- its members (the chat's games-on members, so it also learns who has games off,
+  by difference);
+- when it was created (the first game in that chat);
+- the timing, size and volume of game traffic, per chat.
+
+The referee and its game server learn every refereed chat's membership: the referee
+as an MLS member, the game server only its own leaf (federation D9). Neither learns
+chat content. Before O9 the server could infer much of this from a visible game
+group's timing and members. The explicit link and the per-chat mapping are new.
+
+**Effects:** `game-push`'s "A game push opens its game group" now opens the parent
+chat (update its delta before archiving `referee-game-push`). `no-games`' "admin
+devices remove opted-out members from game groups" now also covers DM game groups,
+by the user's own device. `la-pipopipette` spectating stays "within the
+conversation", meaning the parent chat. The invariants in `openspec/config.yaml`
+gain the game-group commit rule and the server-visible parent link (tasks 1.2).
+
 ## Risks / Trade-offs
 
 - [A config edit is now an account action] → It needs host access, the same as
@@ -435,10 +576,17 @@ stays, since it is backward-compatible for users. The proto fields are additive.
 | O2 | Separate `service_accounts` table vs a class column on `users` (D3) | Accepted: separate table |
 | O3 | Audit as a table plus a log, or log only (D4) | Accepted: table plus log |
 | O4 | After rotation: the admin re-adds the referee, or the server prompts admins (D5) | Accepted: admin re-adds |
-| O5 | The referee is visible as "Referee" in the game group's member list (D7) | Accepted: visible |
+| O5 | The referee is visible as "Referee" in the game group's member list (D7) | Accepted: visible. Since O9 there is no member list, so it shows as "Referee" in a game's info sheet |
 | O6 | Migration: remove the old user and add the service referee, or convert in place (D9) | Accepted: remove and re-add |
 | O7 | Topology (D8) | **Changed from the recommendation:** the referee only on its own federated game server, never on the chat server. Enforced by server and client. Federation's 2b path becomes a dependency |
 | O8 | Invariant wording: "the admin chooses the username, except the one service account, which the host config names" | Accepted |
+| O9 | Game groups are hidden plumbing: no "New game group", no "Add referee"; each chat gets a system-maintained hidden game group (D13) | **Decided by the owner.** Sub-points still open, with recommendations: |
+| O9a | Lobby included | Include it |
+| O9b | Lazy or eager creation | Lazy: on the first game in a chat |
+| O9c | Explicit server link vs server-blind game groups | Explicit link (server enforces the chat subset) |
+| O9d | The games switch as the only consent | Accept |
+| O9e | Gap until an admin device removes a departed member | Accept for v1; delivery filter only on request |
+| O9f | Old visible game groups and `app-game-groups` | Close them; supersede the change |
 
 ## Open Questions
 

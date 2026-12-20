@@ -1,0 +1,40 @@
+## MODIFIED Requirements
+
+### Requirement: Starting a game
+
+A member of a DM, a named group or the system lobby SHALL start a game by sending
+a `GameStart` that carries the board size, the game's roster — an ordered list of
+named invited players (the starter included) and/or a count of open seats — and an
+optional per-move clock. The **first** valid `GameStart` for a `game_id` SHALL
+define the board, roster and clock; a later `GameStart` for the same id SHALL be
+ignored. Games SHALL be playable in DMs, named groups and the system lobby alike.
+In a DM a `GameStart` SHALL name a single invitee and SHALL declare no open seats.
+A game started in a chat SHALL be sent, with all its events, into that chat's
+hidden game group and shown in the chat (hidden-game-groups: Games in a chat are
+played in its hidden game group); "a member of the conversation" below means a
+member of the parent chat who is in its game group. A game already started in the
+chat itself before hidden game groups SHALL keep folding there until it finishes.
+
+#### Scenario: A named-group member starts a game
+
+- **WHEN** Alice, a member of a named group, sends a `GameStart` for a 5×5 board
+  naming herself, Bob and Carol
+- **THEN** a game with that board and player order is created for every recipient
+
+#### Scenario: A lobby game with open seats
+
+- **WHEN** a lobby member sends a `GameStart` naming only themselves plus one open
+  seat
+- **THEN** a game is created for every lobby member with one seat open to claim
+
+#### Scenario: A DM game goes to the hidden game group
+
+- **WHEN** Alice starts a game in her DM with Bob
+- **THEN** her device sends the `GameStart` into the DM's hidden game group, and both
+  see the game in the DM
+
+#### Scenario: A second start for the same id is ignored
+
+- **WHEN** a second `GameStart` arrives for a `game_id` that already has one
+- **THEN** it is ignored and the original board and roster stand
+

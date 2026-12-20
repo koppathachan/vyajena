@@ -56,6 +56,15 @@ list, and provisioned by the backend at deploy instead of by an invite.
   game group by its admin (design D9). Old apps keep working. Admins need the new
   app to add the referee.
 
+- **Hidden game groups** (owner O9): games are plumbing. There is no "New game group" and no
+  "Add referee". Starting a game in a DM, named group or the lobby creates or reuses
+  that chat's hidden game group: the chat's members with games on, plus the referee,
+  added and kept in sync by the system, and never listed. A new
+  `GameGroups.CreateGameGroup` links it to its chat. **The chat server can see that
+  link**, so it knows which group is a chat's game group (design D13.5). Consent is the
+  games switch. `app-game-groups` is superseded, and the old visible game groups are
+  closed.
+
 ## Capabilities
 
 ### New Capabilities
@@ -65,23 +74,34 @@ list, and provisioned by the backend at deploy instead of by an invite.
   referee-naming check, federation of the class, and what a compromised referee
   key can do.
 
+- `hidden-game-groups`: one hidden game group per chat; who creates it and commit
+  authority; mirroring and sync; consent; never listed; the app gate; what the
+  server sees.
+
 ### Modified Capabilities
 - `group-membership`: "Automatic add of new users" excludes service devices.
 - `key-directory`: "Identity key lookup" serves service accounts and their class.
 - `game-referee`: "Referee joins a game group as a member" becomes the service
-  referee, added through the offered referee and shown as "Referee".
+  referee, added by the system; "Game groups are a distinct kind" and "Game-group
+  commit authority follows the named-group rule" follow the parent chat.
+- `la-pipopipette`: "Starting a game" sends the game into the chat's hidden game
+  group.
+- `group-membership`: "Commit authority" defers to the parent's rule in a hidden
+  game group.
 - `direct-messages`: ADDED "No DM with a service account".
 - `device-identity`: ADDED "Usernames are unique across account classes".
 
 ## Open decisions this change resolves (owner)
 
-All decided by the owner on 2026-12-20 (design.md, "Owner decisions"): O1–O6
+O9 (hidden game groups) was decided by the owner on 2026-12-20. Its sub-points
+O9a–O9f are open, with recommendations in design D13. The rest were all decided by the owner on 2026-12-20 (design.md, "Owner decisions"): O1–O6
 and O8 as recommended. O7 differs: the referee runs only on its own federated game
 server, never on the chat server.
 
 ## Impact
 
-- **Proto:** `common.proto` (`AccountClass`), `keys.proto`
+- **Proto:** `game_groups.proto` (new: `GameGroups.CreateGameGroup`), `content.proto`
+  (`GroupSettings.parent_group_id`, `GameGroupRequest`), `common.proto` (`AccountClass`), `keys.proto`
   (`UserIdentityKey.account_class`, `FetchKeyPackagesResponse.account_class`),
   `devices.proto` (`RegisterService`, `GetSelfResponse.referee`),
   `federation.proto` (`IdentityResponse.account_class`,

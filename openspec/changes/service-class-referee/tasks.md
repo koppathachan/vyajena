@@ -29,8 +29,10 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 - [x] 1.1 Owner decided O1–O8 (2026-12-20). Recorded in design.md. O7 changed:
   the referee runs only on its own game server, and the specs enforce it.
 - [ ] 1.2 `openspec/config.yaml` context: the username invariant gets the O8
-  wording, and the commit-authority paragraph notes that service devices are
-  refused outside game groups.
+  wording; the commit-authority paragraph notes that service devices are refused
+  outside game groups and that a hidden game group follows its parent's rule; and
+  the server-blind wording records the server-visible game-group parent link (O9,
+  D13.5).
 - [ ] 1.3 `docs/architecture-decisions.md`: game-referee section — service
   account, provisioning flow (D2 diagram), topology (D8 diagram), threat notes.
 
@@ -143,6 +145,47 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
   `service-accounts/account-class-travels-over-federation`,
   `game-referee/referee-joins-a-game-group-as-a-member`,
   `key-directory/identity-key-lookup`.
+
+## 10. Hidden game groups (owner O9)
+
+- [ ] 10.1 Owner settles O9a–O9f (design.md, "Owner decisions"). Record the answers.
+- [ ] 10.2 Proto: `game_groups.proto` with `GameGroups.CreateGameGroup`
+  (`parent_group_id`, `group_id`, `group_info`, `ratchet_tree`; `ALREADY_EXISTS`
+  carries the existing id), `GroupSettings.parent_group_id = 3`, and
+  `GameGroupRequest` in `Content`. Run `cargo run -p pbgen`, `buf lint` and `buf breaking`.
+- [ ] 10.3 `protocol::hidden_game_groups`: create authority, the subset rule, the
+  parent's commit rule. Fast tests tagged
+  `hidden-game-groups/each-chat-has-at-most-one-hidden-game-group`,
+  `hidden-game-groups/a-hidden-game-group-mirrors-its-chat`,
+  `hidden-game-groups/hidden-game-group-commit-authority-follows-its-parent`.
+- [ ] 10.4 Server: migration (parent link, `UNIQUE`), `CreateGameGroup`, and
+  `membership::decision` using the parent's rule and the subset. Tests tagged
+  `group-membership/commit-authority`,
+  `game-referee/game-group-commit-authority-follows-the-named-group-rule`,
+  `game-referee/game-groups-are-a-distinct-kind`,
+  `hidden-game-groups/the-chat-server-sees-which-group-is-a-chats-game-group`.
+  Raise `min_app_version` in the release config, using placeholders.
+- [ ] 10.5 Core: create or reuse, `GameGroupRequest`, the sync pass with
+  pending/retry entries (reuse #201's admin-removal pass), routing game events and
+  dropping other content, the parent link check, and the `0xF0A9` gate. Fast tests
+  tagged `hidden-game-groups/the-system-keeps-the-game-group-in-sync`,
+  `hidden-game-groups/the-games-switch-is-the-only-consent`,
+  `hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group`,
+  `hidden-game-groups/hidden-game-groups-need-every-members-app`,
+  `la-pipopipette/starting-a-game`.
+- [ ] 10.6 App: remove "New game group" and "Add referee"; show games, cards and the
+  pinned bar in the parent; "Setting up…" and the update message; the games switch
+  text. Widget tests tagged
+  `hidden-game-groups/hidden-game-groups-never-appear-in-any-list`.
+- [ ] 10.7 Flow test on one server: removing Bob from a named group removes him from
+  its game group. Tagged `hidden-game-groups/the-system-keeps-the-game-group-in-sync`.
+  Flow 8.3 starts its game in a DM, so it also covers create and play.
+- [ ] 10.8 Supersede `app-game-groups`: delete its spec deltas and record why in
+  its design. Update `referee-game-push`'s "A game push opens its game group" to
+  open the parent chat, and `no-games`' admin removal to cover DM game groups, before
+  archiving them.
+- [ ] 10.9 Owner: after the release, close the old visible game groups with
+  `Admin.CloseGroup` (design D13.4).
 
 ## 9. Checks and release
 
