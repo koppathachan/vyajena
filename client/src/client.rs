@@ -4526,6 +4526,13 @@ impl Client {
             .filter(|referee| referee.server_id != account.server_id))
     }
 
+    /// hidden-game-groups: Games need the server's referee. Whether the server
+    /// offers games: it names a referee ([`Client::offered_referee`]). The app
+    /// shows no game surface while it does not.
+    pub fn games_offered(&self) -> Result<bool, ClientError> {
+        Ok(self.offered_referee()?.is_some())
+    }
+
     /// service-accounts: Clients learn the account class with the identity
     /// key. `user`'s pinned account class; one not pinned yet is a user.
     pub fn account_class(&self, user: &UserId) -> Result<AccountClass, ClientError> {

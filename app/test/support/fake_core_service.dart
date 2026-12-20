@@ -1130,6 +1130,12 @@ class FakeCoreService extends CoreService {
   @override
   Future<bool> gamesOff() async => gamesOffOn;
 
+  /// Whether the server offers games (names a referee).
+  bool gamesOfferedOn = true;
+
+  @override
+  Future<bool> gamesOffered() async => gamesOfferedOn;
+
   @override
   Future<bool> userGamesOff(UserRef user) async =>
       gamesOffUsers.contains(user.username);

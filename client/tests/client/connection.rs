@@ -539,3 +539,24 @@ async fn an_app_below_the_minimum_is_told_to_update() {
     };
     assert_eq!(error.update_required(), Some("2.0.0"));
 }
+
+// spec: hidden-game-groups/games-need-the-server-s-referee
+#[tokio::test(flavor = "multi_thread")]
+async fn games_are_offered_only_with_a_referee() {
+    let with = TestServer::start_with("[game]\nreferee = \"referee@game\"\n").await;
+    let admin = device::admin_with_group(&with).await;
+    admin
+        .wait_until("the server offers games", |c| {
+            c.games_offered().unwrap_or(false)
+        })
+        .await;
+}
+
+// spec: hidden-game-groups/games-need-the-server-s-referee
+#[tokio::test(flavor = "multi_thread")]
+async fn no_referee_means_no_games() {
+    let without = TestServer::start().await;
+    let admin = device::admin_with_group(&without).await;
+    admin.wait_until("connected", |c| c.is_connected()).await;
+    assert!(!admin.client.games_offered().check("games offered"));
+}

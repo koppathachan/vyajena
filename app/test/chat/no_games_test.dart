@@ -116,6 +116,52 @@ void main() {
     expect(find.byKey(const Key('attach-game')), findsNothing);
   });
 
+  // spec: hidden-game-groups/games-need-the-server-s-referee
+  testWidgets('a server with no referee shows no game card, bar or entry', (
+    tester,
+  ) async {
+    final core = aliceInGroup()..gamesOfferedOn = false;
+    core.receiveGame(
+      bob,
+      core.gameView(
+        gameId: _gameId,
+        players: const [bob],
+        waiting: true,
+        youCanJoin: true,
+        joined: 1,
+        starter: bob,
+        openSeats: 1,
+      ),
+    );
+    await openApp(tester, core);
+    expect(find.byKey(const Key('game-card')), findsNothing);
+    expect(find.byKey(const Key('game-pinned-bar')), findsNothing);
+    expect(find.byKey(const Key('attach-game')), findsNothing);
+  });
+
+  // spec: hidden-game-groups/games-need-the-server-s-referee
+  testWidgets('a server with no referee shows no Games switch', (tester) async {
+    tall(tester);
+    await openHome(tester, aliceInGroup()..gamesOfferedOn = false);
+    await openProfileTab(tester);
+    // The Games section sits right above Notifications: scrolled to it, the
+    // switch would be built.
+    await tester.scrollUntilVisible(
+      find.text('Notifications'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('profile-list')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(
+      find.byKey(const Key('games-toggle'), skipOffstage: false),
+      findsNothing,
+    );
+  });
+
   // spec: no-games/games-are-hidden-from-an-opted-out-user
   testWidgets('with games on the same lobby game shows in the bar', (tester) async {
     final core = aliceInGroup();

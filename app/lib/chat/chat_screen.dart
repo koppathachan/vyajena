@@ -121,8 +121,10 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _muted = false;
   StreamSubscription<CoreEvent>? _muteSub;
 
-  /// no-games: whether this user has games off (every game view is hidden),
-  /// and whether a DM's peer has (no game is started with them).
+  /// no-games: whether this user has games off, or (hidden-game-groups:
+  /// Games need the server's referee) the server offers no games: every game
+  /// view is hidden. And whether a DM's peer has games off (no game is
+  /// started with them).
   bool _gamesOff = false;
   bool _peerGamesOff = false;
 
@@ -183,7 +185,8 @@ class _ChatScreenState extends State<ChatScreen> {
   /// not invite an opted-out member.
   Future<void> _loadGamesOff() async {
     try {
-      final off = await widget.core.gamesOff();
+      final off =
+          await widget.core.gamesOff() || !await widget.core.gamesOffered();
       final peer = _model.peer;
       final peerOff = peer != null && await widget.core.userGamesOff(peer);
       if (mounted && (off != _gamesOff || peerOff != _peerGamesOff)) {

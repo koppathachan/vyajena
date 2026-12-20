@@ -686,6 +686,10 @@ abstract class CoreService {
   /// no-games: whether this user turned games off; on by default.
   Future<bool> gamesOff();
 
+  /// hidden-game-groups: Games need the server's referee. Whether the server
+  /// offers games; with none, the app shows no game surface.
+  Future<bool> gamesOffered();
+
   /// no-games: whether [user] has games off, so pickers leave them out and a
   /// DM with them offers no game.
   Future<bool> userGamesOff(UserRef user);
