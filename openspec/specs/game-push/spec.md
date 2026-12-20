@@ -50,16 +50,17 @@ enforces acceptance; the referee enforces when it sends.
 - **THEN** every client drops it, and no device seals a registration to Carol's key
 
 ### Requirement: Game push needs every member's capability
-A client SHALL list capability `0xF0A8` in its leaf, and SHALL send `RefereeHello` or
-`SealedToReferee` into a group only while every leaf in the group's current epoch
-lists `0xF0A8`. A client SHALL never show a placeholder for either body. The client
-and the referee enforce this.
+A client SHALL list capability `0xF0A8` in its leaf, and SHALL send `RefereeHello`
+and `SealedToReferee` into a game group whatever its other leaves list: every
+device that can connect runs an app that handles them (wire-transport: Minimum app
+version is enforced). A client SHALL never show a placeholder for either body. The
+client enforces this; the server enforces the minimum.
 
-#### Scenario: An old app in the group
-- **WHEN** Dave's phone runs an app without `0xF0A8` and is a member of the game
-  group
-- **THEN** no device sends a hello or registration there, and Dave sees no "needs a
-  newer version" placeholder; registrations go out after Dave updates
+#### Scenario: A stale leaf in the group
+- **WHEN** Dave's long-inactive phone is in a game group with a leaf made from an
+  old KeyPackage without `0xF0A8`
+- **THEN** the other devices send the hello and their registrations anyway, and
+  Dave's phone, which cannot connect until it updates, holds nothing back
 
 ### Requirement: Devices register sealed to the referee
 A device SHALL send its registration as `SealedToReferee`, HPKE-sealed to the
@@ -68,12 +69,29 @@ the sending device and the referee's `key_id`. The plaintext `GamePushRegistrati
 SHALL be padded to `GAME_PUSH_REG_PADDED_BYTES`. A device SHALL send it when it
 accepts a hello, when its push token or game push key changes, when the user changes
 the setting, when the user mutes or unmutes that group or the app, and, with
-`unregister`, at logout, and not otherwise. The client enforces this.
+`unregister`, at logout, and not otherwise. A hidden game group has no mute of its
+own: its registration SHALL carry the mute of the chat it belongs to (the DM, the
+named group or the lobby), and muting or unmuting that chat counts as muting or
+unmuting the group. The device that makes a mute change SHALL re-register as well as
+the user's other devices. A registration the device queued but did not send (its
+message failed) SHALL count as not sent, so the device sends it again when it may next
+register. The client enforces this.
 
 #### Scenario: New token re-registers
 - **WHEN** Bob's iPhone gets a new APNs token
 - **THEN** it rotates its game push key and sends one `SealedToReferee` to each
   refereed game group it is in, each the same size
+
+#### Scenario: Muting a DM silences its games
+- **WHEN** Bob mutes his DM with Alice on his phone, and the DM has a hidden game
+  group
+- **THEN** his phone re-registers in that game group with `muted` set, and the
+  referee sends Bob no game push for that DM's games
+
+#### Scenario: A failed registration goes out again
+- **WHEN** Bob's phone queues a registration, then learns that Bob turned games off
+  before it went out, so the message fails, and Bob later turns games back on
+- **THEN** his phone sends that registration again and the referee stores it
 
 ### Requirement: Only the referee can read a registration
 No party other than the referee SHALL be able to read a registration: not other
@@ -209,12 +227,15 @@ this.
 - **THEN** Bob's phone opens no connection to the chat server because of it
 
 ### Requirement: A game push opens its game group
-Tapping a game push SHALL open the game group named by the body's group id. The
+Tapping a game push SHALL open the chat that the game group named by the body's group
+id belongs to (hidden-game-groups: Hidden game groups never appear in any list),
+where the game shows in the chat's pinned bar. A game group with no valid parent link SHALL open nothing. The
 client enforces this.
 
 #### Scenario: Tap
-- **WHEN** Bob taps "Your turn in Room"
-- **THEN** the app opens, connects and shows the "Room" game group
+- **WHEN** Bob taps "Your turn in Weekend"
+- **THEN** the app opens, connects and shows the "Weekend" chat with the game in
+  its pinned bar, never the hidden game group itself
 
 ### Requirement: The referee forgets departed devices
 The referee SHALL delete a device's registration when it sees that device's leaf

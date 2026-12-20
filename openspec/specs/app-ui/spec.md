@@ -1897,8 +1897,13 @@ otherwise below the latest it SHALL show a soft, dismissible "Update available"
 banner; otherwise it SHALL show nothing. The blocking state takes precedence over
 the banner. The app compares versions as `major.minor.patch` integers (build
 metadata after `+` ignored); an empty or non-numeric advertised value is ignored,
-so the app never blocks or nags on an unparseable advisory. The app enforces this
-on the client.
+so the app never blocks or nags on an unparseable advisory. The app SHALL pass
+its running version to the core, which states it on every request
+(wire-transport: Minimum app version is enforced). When the core reports that
+the server requires an update, at signup, linking, any connect or at any point
+while running, the app SHALL show the same blocking screen and stop the core,
+whatever its own comparison said. The blocking screen SHALL cover whatever screen
+is open, a chat or a game included. The app enforces this on the client.
 
 #### Scenario: Below minimum blocks
 - **WHEN** the app's running version is `1.3.0` and `ServerInfo.min_app_version`
@@ -1919,6 +1924,12 @@ on the client.
 #### Scenario: Unparseable advisory is ignored
 - **WHEN** `min_app_version` is empty or `"newest"`
 - **THEN** the app treats that advisory as absent and never blocks on it
+
+#### Scenario: The server refuses mid-session
+- **WHEN** Bob's app is open on a game in a chat and the server restarts with a
+  minimum above his version
+- **THEN** his core reports that an update is required on the reconnect, and the
+  blocking "Please update" screen covers the game at once, without a relaunch
 
 ### Requirement: Update link is a client constant
 The app SHALL open only its own compiled-in store URL (App Store on iOS, Play

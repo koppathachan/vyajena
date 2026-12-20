@@ -91,6 +91,12 @@ optional per-move clock. The **first** valid `GameStart` for a `game_id` SHALL
 define the board, roster and clock; a later `GameStart` for the same id SHALL be
 ignored. Games SHALL be playable in DMs, named groups and the system lobby alike.
 In a DM a `GameStart` SHALL name a single invitee and SHALL declare no open seats.
+A game started in a chat SHALL be sent, with all its events, into that chat's
+hidden game group and shown in the chat (hidden-game-groups: Games in a chat are
+played in its hidden game group); "a member of the conversation" below means a
+member of the parent chat who is in its game group. A game started in the chat
+itself before hidden game groups SHALL end void, with no winner and no loser, shown
+as "Cancelled", and SHALL take no further move.
 
 #### Scenario: A named-group member starts a game
 
@@ -104,10 +110,23 @@ In a DM a `GameStart` SHALL name a single invitee and SHALL declare no open seat
   seat
 - **THEN** a game is created for every lobby member with one seat open to claim
 
+#### Scenario: A DM game goes to the hidden game group
+
+- **WHEN** Alice starts a game in her DM with Bob
+- **THEN** her device sends the `GameStart` into the DM's hidden game group, and both
+  see the game in the DM
+
 #### Scenario: A second start for the same id is ignored
 
 - **WHEN** a second `GameStart` arrives for a `game_id` that already has one
 - **THEN** it is ignored and the original board and roster stand
+
+#### Scenario: An old in-chat game ends void
+
+- **WHEN** Alice and Bob had an unfinished game that started in their DM itself
+  before hidden game groups, and Alice's phone updates
+- **THEN** her app shows that game as "Cancelled", with no winner, and offers no
+  move in it
 
 ### Requirement: Joining and activation
 
@@ -252,8 +271,10 @@ device MUST NOT resign a player on its local clock alone.
 A player SHALL resign a game by sending a `GameResign` for the `game_id`. A player
 removed from the group by an admin, or a DM that is closed, SHALL be treated as
 that player resigning from their games in that conversation, derived locally with
-no extra message. A game SHALL end when fewer than two active players remain, with
-the leading player (by boxes) declared the winner.
+no extra message, except in a hidden game group, where a removal voids the game
+instead (hidden-game-groups: Removal from a game group never decides a game). A
+game SHALL end when fewer than two active players remain, with the leading player
+(by boxes) declared the winner.
 
 #### Scenario: Resign ends a two-player game
 
@@ -262,9 +283,15 @@ the leading player (by boxes) declared the winner.
 
 #### Scenario: Removed member drops out of the game
 
-- **WHEN** an admin removes a player's user from the group
+- **WHEN** an admin removes a player's user from a group that is not a hidden game
+  group
 - **THEN** that player is treated as resigned from their games there, with no game
   message sent, and a game with fewer than two active players ends
+
+#### Scenario: Removal from a hidden game group voids the game
+
+- **WHEN** a player's user is removed from a hidden game group mid-game
+- **THEN** the game ends void with no winner and nobody is resigned
 
 ### Requirement: Finishing a game and declaring the result
 
