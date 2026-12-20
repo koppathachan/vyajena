@@ -323,6 +323,10 @@ abstract class Core implements RustOpaqueInterface {
   /// no-games: whether this user turned games off (games are on by default).
   Future<bool> gamesOff();
 
+  /// hidden-game-groups: Games need the server's referee. Whether the server
+  /// offers games; the app hides every game surface while it does not.
+  Future<bool> gamesOffered();
+
   /// admin-roles: the admins of the lobby (`chat_id` 0) or named group
   /// `chat_id`, sorted; empty for a DM.
   Future<List<UserRef>> groupAdmins({required PlatformInt64 chatId});

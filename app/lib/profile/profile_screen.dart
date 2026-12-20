@@ -82,6 +82,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _gamesOff = false;
   bool _gamesBusy = false;
 
+  /// hidden-game-groups: Games need the server's referee. Whether the server
+  /// offers games; the Games switch shows only when it does.
+  bool _gamesOffered = false;
+
   /// desktop-macos-shell: the macOS launch-at-login setting. [_launchSupported]
   /// is false off macOS and on macOS < 13 (no SMAppService), where the toggle is
   /// shown disabled; [_launchAtLogin] is the live login-item state.
@@ -249,7 +253,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _loadGamesOff() async {
     try {
       final off = await widget.core.gamesOff();
-      if (mounted && off != _gamesOff) setState(() => _gamesOff = off);
+      final offered = await widget.core.gamesOffered();
+      if (mounted && (off != _gamesOff || offered != _gamesOffered)) {
+        setState(() {
+          _gamesOff = off;
+          _gamesOffered = offered;
+        });
+      }
     } on Object {
       // Not readable yet: the switch shows games on.
     }
@@ -555,25 +565,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
       },
     ),
-    const SizedBox(height: 8),
-    Text('Games', style: Theme.of(context).textTheme.titleSmall),
-    // no-games: A user can turn games off. On by default; others see the
-    // setting. hidden-game-groups: The games switch is the only consent, so it
-    // says that games in a chat are refereed.
-    SwitchListTile(
-      key: const Key('games-toggle'),
-      contentPadding: EdgeInsets.zero,
-      secondary: const Icon(Icons.grid_4x4_outlined),
-      title: const Text('Games'),
-      subtitle: Text(
-        _gamesOff
-            ? 'Games are hidden. Other members see that you do not play games.'
-            : '$gamesRefereedText Turning games off shows other members that '
-                  'you do not play games.',
+    // hidden-game-groups: Games need the server's referee.
+    if (_gamesOffered) ...[
+      const SizedBox(height: 8),
+      Text('Games', style: Theme.of(context).textTheme.titleSmall),
+      // no-games: A user can turn games off. On by default; others see the
+      // setting. hidden-game-groups: The games switch is the only consent, so it
+      // says that games in a chat are refereed.
+      SwitchListTile(
+        key: const Key('games-toggle'),
+        contentPadding: EdgeInsets.zero,
+        secondary: const Icon(Icons.grid_4x4_outlined),
+        title: const Text('Games'),
+        subtitle: Text(
+          _gamesOff
+              ? 'Games are hidden. Other members see that you do not play games.'
+              : '$gamesRefereedText Turning games off shows other members that '
+                    'you do not play games.',
+        ),
+        value: !_gamesOff,
+        onChanged: _gamesBusy ? null : _setGamesOn,
       ),
-      value: !_gamesOff,
-      onChanged: _gamesBusy ? null : _setGamesOn,
-    ),
+    ],
     const SizedBox(height: 8),
     Text('Notifications', style: Theme.of(context).textTheme.titleSmall),
     // notification-prefs: Mute the whole app. A single switch; while on, every

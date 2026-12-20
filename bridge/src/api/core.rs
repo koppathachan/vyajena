@@ -1175,6 +1175,12 @@ impl Core {
             .map(map::user))
     }
 
+    /// hidden-game-groups: Games need the server's referee. Whether the server
+    /// offers games; the app hides every game surface while it does not.
+    pub fn games_offered(&self) -> Result<bool, CoreError> {
+        forward(self.client.games_offered())
+    }
+
     /// hidden-game-groups: the chat a hidden game group belongs to, or `None`
     /// for a chat that is not one or has no valid parent link.
     pub fn game_group_parent(&self, chat_id: i64) -> Result<Option<i64>, CoreError> {
