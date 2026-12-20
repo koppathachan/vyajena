@@ -2,7 +2,7 @@
 //! old apps kept out, DM join notices, closing on user removal, and what the
 //! Server stores.
 //!
-//! Cast (crate::support::messaging::World): the admin (`akhil`), Alice's laptop and
+//! Cast (crate::support::messaging::World): the admin (`akira`), Alice's laptop and
 //! Bob's phone, all in the main group. Alice and Bob run a version 2 core
 //! unless a test says otherwise.
 
@@ -439,7 +439,7 @@ async fn the_admin_has_no_call_on_other_peoples_dms() {
         .query(move |db| {
             db.query_row(
                 "SELECT count(*) FROM mls_members m JOIN devices d ON d.device_id = m.device_id
-                 WHERE m.group_id = ?1 AND d.username = 'akhil'",
+                 WHERE m.group_id = ?1 AND d.username = 'akira'",
                 [DM_ID],
                 |r| r.get(0),
             )

@@ -3,6 +3,7 @@
 
 pub mod device;
 pub mod mls;
+pub mod referee;
 pub mod relay;
 pub mod server;
 pub mod step;

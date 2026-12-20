@@ -1,6 +1,6 @@
 ## 0. Before starting
 
-- [x] 0.1 Owner report (Akhil, 2026-12-08): "some videos have no sound". Diagnosed
+- [x] 0.1 Owner report (Akira, 2026-12-08): "some videos have no sound". Diagnosed
       playback-side (iOS silent switch), not transcode — see design D1. No new
       decision needed.
 - [x] 0.2 Confirm the audio is present end to end: Android re-encodes non-AAC to

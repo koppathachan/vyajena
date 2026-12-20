@@ -84,7 +84,7 @@ async fn the_admin_cannot_self_delete() {
     );
 
     // The admin account, its device and nothing else changed: it still works.
-    assert_eq!(user_marker(&server, "akhil").await, Some(false));
+    assert_eq!(user_marker(&server, "akira").await, Some(false));
     conn.devices()
         .get_self(authed(admin.token(), pb::GetSelfRequest {}))
         .await

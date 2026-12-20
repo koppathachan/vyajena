@@ -11,7 +11,7 @@ import '../support/fake_core_service.dart';
 /// A core that counts the list's reads, and holds the first preview fetch
 /// open (returning what it saw when it started) until [release] is called.
 class CountingCore extends FakeCoreService {
-  CountingCore() : super(storedUser: akhil);
+  CountingCore() : super(storedUser: akira);
 
   /// The list's newest-message fetches (limit 1) of the DM: one per load. The
   /// conversation models also read chats() and history, so those are not

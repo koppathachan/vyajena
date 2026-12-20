@@ -1,6 +1,6 @@
 ## 0. Before starting
 
-- [x] 0.1 Owner approved the "top" lobby style (Akhil, 2026-11-26): hash tile in an
+- [x] 0.1 Owner approved the "top" lobby style (Akira, 2026-11-26): hash tile in an
       accent-tinted square, italic name, "system" tag pill, pinned to the top,
       subtle accent row tint.
 - [x] 0.2 Confirm `lobby-multi-group` (the `ChatKindInfo_Lobby` kind) and

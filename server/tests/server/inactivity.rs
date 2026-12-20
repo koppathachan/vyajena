@@ -355,13 +355,14 @@ async fn a_leftover_inactivity_remove_stops_prompting_after_the_upgrade() {
         "the leftover row reads as a re-add ask before the upgrade"
     );
 
-    // The upgrade runs the migration again on the old schema.
+    // The upgrade runs the migration on the old rows; later migrations keep
+    // the schema, so only its statement runs again here.
     w.server
         .query(|db| {
-            db.execute_batch(
-                "DELETE FROM advisory_prompts;
-                 PRAGMA user_version = 27;",
-            )
+            db.execute_batch("DELETE FROM advisory_prompts;")?;
+            db.execute_batch(include_str!(
+                "../../src/store/migrations/0028_drop_leftover_inactivity_removes.sql"
+            ))
         })
         .await;
     w.server.restart().await;

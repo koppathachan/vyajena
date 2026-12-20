@@ -90,3 +90,10 @@ Additive. New bridge wrappers + regenerated bindings; new app affordance + a fla
 an existing screen; a new model flag. No core/proto/server change, no DB change,
 nothing deploys. Rollback = drop the bridge wrappers, the affordance and the flag;
 the device core and existing gameplay are unaffected.
+
+## Superseded (2026-12-20)
+
+Owner decision O9 in `service-class-referee`: game groups are hidden plumbing. There
+is no "New game group" and no visible game room; each chat gets a system-maintained
+hidden game group. This change's spec deltas were deleted, not archived, and its UI is
+removed by `service-class-referee` (tasks 10.6).

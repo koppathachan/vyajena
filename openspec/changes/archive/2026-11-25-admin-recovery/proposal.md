@@ -18,7 +18,7 @@ So a single-device admin whose keys are gone has no path back, and the whole
 self-hosted deployment loses its only administrator. This is the admin-lockout risk
 recorded in `auth-model-and-admin-lockout` (owner, 2026-11-25).
 
-The decision (Akhil): **the admin OWNS the self-hosted server, so operator/host
+The decision (Akira): **the admin OWNS the self-hosted server, so operator/host
 access IS the recovery authority.** There is no need for cryptographic identity
 recovery for this break-glass path (that is the deferred `trust-verification`
 change). Whoever can reach the server's data directory on the box can already read

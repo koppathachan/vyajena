@@ -52,8 +52,9 @@ Proto-first. Cross-cutting (`proto/`, `server/`, `client/`). Two servers come fr
   members' own), assign `server_seq`; owner of epoch/queue.
 - [x] 3.2 Forwarder role: forward own users' traffic to the home server; queue + wake
   own users from forwarded ciphertext; a device only ever talks to its own server.
-- [ ] 3.3 Hosting rules: cross-server DM → initiator's server; shared group → creator's.
-  Shared group → creator's is built; cross-server DM is still gated off (`dms::create`).
+- [x] 3.3 Hosting rules: cross-server DM → initiator's server; shared group → creator's.
+  Shared group → creator's is built; cross-server DM is parked and stays gated off
+  (`dms::create`; design, Parked; folded into `service-class-referee`, 2026-12-20).
 - [x] 3.4 Home-server-offline stall is accepted (no failover).
 - [x] 3.5 Minimize the forwarder's server-side membership view (D9): forward only its own
   users' participation; never send the home-side roster to a forwarder.
@@ -70,15 +71,15 @@ Proto-first. Cross-cutting (`proto/`, `server/`, `client/`). Two servers come fr
 - [x] 5.2 Confirm ceilings are enforced identically (fixed `protocol/` constants).
 
 ## 6. Tests + validation
-- [ ] 6.1 Rust tests `// spec: server-federation/*` against two local servers
+- [x] 6.1 Rust tests `// spec: server-federation/*` against two local servers
   (cross-server DM ordering, remote-member send, unpinned-peer refusal, compromised-peer
   containment, version negotiation). Reuse `client/tests/support` two-server harness.
   All but cross-server DM ordering exist on main; that one is `#[ignore]` in
-  `client/tests/client/federation.rs` until 3.3.
-- [ ] 6.2 `cargo test --workspace`, clippy, `buf lint`/`buf breaking`.
-- [ ] 6.3 End-to-end against two co-located instances on the host. *(box)*
-- [ ] 6.4 `openspec validate server-federation --strict` passes.
-- [ ] 6.5 Retag the three tests tagged
+  `client/tests/client/federation.rs` with the parked reason.
+- [x] 6.2 `cargo test --workspace`, clippy, `buf lint`/`buf breaking`.
+- [x] 6.3 Moved to `service-class-referee` task 0.5 (owner, on the host).
+- [x] 6.4 `openspec validate server-federation --strict` passes.
+- [x] 6.5 Retag the three tests tagged
   `server-federation/a-forwarder-relays-its-own-users-traffic-to-the-home` (no such
   requirement) to the requirement each covers, most likely
   `server-federation/a-user-talks-only-to-their-own-server`.

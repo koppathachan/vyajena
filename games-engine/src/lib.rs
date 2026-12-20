@@ -103,6 +103,12 @@ pub enum EventKind<P> {
     /// on-turn player is then treated as resigned (la-pipopipette: Optional
     /// per-move clock). Validated against the event's server-accept time.
     Timeout,
+    /// The actor's user was removed from the game's hidden game group at this
+    /// point of the log (hidden-game-groups: Removal from a game group never
+    /// decides a game). A game the actor still takes part in ends void: no
+    /// winner, no loser, nobody resigned. Synthesized by the store from the
+    /// removal commit's `server_seq`; never sent.
+    Removed,
 }
 
 /// One resolved game event: who did it, what, and when the server accepted it.
@@ -128,6 +134,10 @@ pub enum GameResult<P> {
     Tie(Vec<P>),
     /// The game ended with no moves played (cancelled before activation).
     NoContest,
+    /// A player's removal from the hidden game group ended it (hidden-game-groups:
+    /// Removal from a game group never decides a game): no winner and no loser,
+    /// shown as "Cancelled", and the referee records nothing.
+    Void,
 }
 
 /// A self-contained board snapshot, the engine's view of `vyajena.v1.GameState`
@@ -390,6 +400,8 @@ pub struct Game<P> {
     activated_ever: bool,
     /// Whether the game is over.
     finished: bool,
+    /// Whether a player's removal from the hidden game group ended it.
+    voided: bool,
     /// Claimed edges.
     drawn: BTreeSet<Edge>,
     /// Claimed boxes keyed by `(row, col)`.
@@ -424,6 +436,7 @@ impl<P: Clone + Ord> Game<P> {
             active: false,
             activated_ever: false,
             finished: false,
+            voided: false,
             drawn: BTreeSet::new(),
             boxes: BTreeMap::new(),
             resigned: BTreeSet::new(),
@@ -474,6 +487,7 @@ impl<P: Clone + Ord> Game<P> {
             }
             EventKind::Resign => self.apply_resign(&event.actor),
             EventKind::Timeout => self.apply_timeout(&event.actor, event.accepted_at_ms),
+            EventKind::Removed => self.apply_removed(&event.actor),
         };
         // The move clock is measured from the last game event while the game is
         // live: any event that takes effect while (or that makes the game) active
@@ -638,6 +652,28 @@ impl<P: Clone + Ord> Game<P> {
         } else if was_on_turn {
             self.advance_turn();
         }
+        true
+    }
+
+    /// hidden-game-groups: Removal from a game group never decides a game. The
+    /// actor's user left the hidden game group: a game they still take part in
+    /// (a player not resigned, or while it assembles a named invitee or a seat
+    /// claimer) ends void. Every later event, a timeout claim included, is then
+    /// ignored, so the removal gap never counts against them.
+    fn apply_removed(&mut self, actor: &P) -> bool {
+        if !self.defined || self.finished {
+            return false;
+        }
+        let taking_part = if self.active {
+            self.resolved_order.iter().any(|p| p == actor) && !self.resigned.contains(actor)
+        } else {
+            self.named.iter().any(|p| p == actor) || self.seat_claimers.iter().any(|p| p == actor)
+        };
+        if !taking_part {
+            return false;
+        }
+        self.finished = true;
+        self.voided = true;
         true
     }
 
@@ -964,6 +1000,9 @@ impl<P: Clone + Ord> Game<P> {
     pub fn result(&self) -> Option<GameResult<P>> {
         if !self.finished {
             return None;
+        }
+        if self.voided {
+            return Some(GameResult::Void);
         }
         // A game that finished without ever activating was cancelled before play.
         if !self.activated_ever {

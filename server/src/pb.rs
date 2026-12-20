@@ -153,6 +153,42 @@ impl RejectionReason {
         }
     }
 }
+/// service-accounts: Clients learn the account class with the identity key
+/// (change `service-class-referee`). `UNSPECIFIED` (an older server or peer) reads
+/// as `USER`. A client pins the class with the identity key; a changed class for a
+/// pinned user is a changed identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum AccountClass {
+    Unspecified = 0,
+    /// An ordinary user, created by an admin's invite.
+    User = 1,
+    /// The server's one service account, the game referee, provisioned from host
+    /// config (service-accounts: Service account is provisioned from host config).
+    Referee = 2,
+}
+impl AccountClass {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "ACCOUNT_CLASS_UNSPECIFIED",
+            Self::User => "ACCOUNT_CLASS_USER",
+            Self::Referee => "ACCOUNT_CLASS_REFEREE",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "ACCOUNT_CLASS_UNSPECIFIED" => Some(Self::Unspecified),
+            "ACCOUNT_CLASS_USER" => Some(Self::User),
+            "ACCOUNT_CLASS_REFEREE" => Some(Self::Referee),
+            _ => None,
+        }
+    }
+}
 /// group-roster: Pseudonymous member reference. A device's per-group pseudonym
 /// and a signature binding it to the device. `member_ref` is 16 bytes
 /// (`HMAC(user identity secret, group_id)` truncated); `signature` is over
@@ -372,6 +408,9 @@ pub struct FetchKeyPackagesResponse {
     pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
     #[prost(message, repeated, tag = "2")]
     pub devices: ::prost::alloc::vec::Vec<DeviceKeyPackage>,
+    /// service-accounts: Clients learn the account class with the identity key.
+    #[prost(enumeration = "AccountClass", tag = "3")]
+    pub account_class: i32,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct DeviceKeyPackage {
@@ -406,6 +445,11 @@ pub struct UserIdentityKey {
     /// The user's identity public key (Ed25519, 32 bytes).
     #[prost(bytes = "vec", tag = "2")]
     pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
+    /// service-accounts: Clients learn the account class with the identity key.
+    /// key-directory: Identity key lookup serves the service account with
+    /// `ACCOUNT_CLASS_REFEREE`.
+    #[prost(enumeration = "AccountClass", tag = "3")]
+    pub account_class: i32,
 }
 /// group-membership: Re-add after an unusable Welcome.
 ///
@@ -3519,6 +3563,26 @@ pub struct RegisterResponse {
     #[prost(message, optional, tag = "1")]
     pub user_id: ::core::option::Option<UserId>,
 }
+/// service-accounts: Service device registers without an invite. Accepted only
+/// if `identity_public_key` equals the key the server's config names for its
+/// non-revoked service account and `certificate` names
+/// `<service username>@<server_id>` and verifies under that key; otherwise
+/// `PERMISSION_DENIED`, and `ALREADY_EXISTS` for a device id already registered.
+/// A new device revokes the account's previous one.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RegisterServiceRequest {
+    /// The service account's identity public key (Ed25519, 32 bytes).
+    #[prost(bytes = "vec", tag = "1")]
+    pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
+    /// A certificate for this device, signed by `identity_public_key`.
+    #[prost(message, optional, tag = "2")]
+    pub certificate: ::core::option::Option<SignedDeviceCertificate>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RegisterServiceResponse {
+    #[prost(message, optional, tag = "1")]
+    pub user_id: ::core::option::Option<UserId>,
+}
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GetChallengeRequest {}
 /// wire-transport: Session authentication. The nonce is 32 random bytes
@@ -3607,6 +3671,12 @@ pub struct GetSelfResponse {
     /// admin (change `co-admins`).
     #[prost(message, optional, tag = "5")]
     pub owner: ::core::option::Option<UserId>,
+    /// service-accounts: The server offers one referee to its clients. The
+    /// federated referee named by the server's config `\[game\] referee`; unset
+    /// when there is none. Never the server's own service account
+    /// (service-accounts: The referee lives on its own game server).
+    #[prost(message, optional, tag = "6")]
+    pub referee: ::core::option::Option<UserId>,
 }
 /// device-identity: Device revocation. Any authenticated device of a user may
 /// revoke another device of the same user. A revoked device fails authentication
@@ -3808,6 +3878,33 @@ pub mod devices_client {
             let mut req = request.into_request();
             req.extensions_mut()
                 .insert(GrpcMethod::new("vyajena.v1.Devices", "Register"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// Unauthenticated. Registers the device of the server's service account, the
+        /// game referee, with no invite (service-accounts: Service device registers
+        /// without an invite).
+        pub async fn register_service(
+            &mut self,
+            request: impl tonic::IntoRequest<super::RegisterServiceRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::RegisterServiceResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Devices/RegisterService",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Devices", "RegisterService"));
             self.inner.unary(req, path, codec).await
         }
         /// Unauthenticated. Issues a single-use challenge nonce (wire-transport:
@@ -4031,6 +4128,16 @@ pub mod devices_server {
             tonic::Response<super::RegisterResponse>,
             tonic::Status,
         >;
+        /// Unauthenticated. Registers the device of the server's service account, the
+        /// game referee, with no invite (service-accounts: Service device registers
+        /// without an invite).
+        async fn register_service(
+            &self,
+            request: tonic::Request<super::RegisterServiceRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::RegisterServiceResponse>,
+            tonic::Status,
+        >;
         /// Unauthenticated. Issues a single-use challenge nonce (wire-transport:
         /// Session authentication).
         async fn get_challenge(
@@ -4249,6 +4356,51 @@ pub mod devices_server {
                     let inner = self.inner.clone();
                     let fut = async move {
                         let method = RegisterSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/vyajena.v1.Devices/RegisterService" => {
+                    #[allow(non_camel_case_types)]
+                    struct RegisterServiceSvc<T: Devices>(pub Arc<T>);
+                    impl<
+                        T: Devices,
+                    > tonic::server::UnaryService<super::RegisterServiceRequest>
+                    for RegisterServiceSvc<T> {
+                        type Response = super::RegisterServiceResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::RegisterServiceRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as Devices>::register_service(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = RegisterServiceSvc(inner);
                         let codec = tonic_prost::ProstCodec::default();
                         let mut grpc = tonic::server::Grpc::new(codec)
                             .apply_compression_config(
@@ -4777,7 +4929,7 @@ pub struct Content {
     /// id. Empty everywhere else.
     #[prost(bytes = "vec", tag = "20")]
     pub channel_id: ::prost::alloc::vec::Vec<u8>,
-    #[prost(oneof = "content::Body", tags = "2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13")]
+    #[prost(oneof = "content::Body", tags = "2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14")]
     pub body: ::core::option::Option<content::Body>,
 }
 /// Nested message and enum types in `Content`.
@@ -4822,6 +4974,11 @@ pub mod content {
         /// game-push: Devices register sealed to the referee. Always `silent`.
         #[prost(message, tag = "13")]
         SealedToReferee(super::SealedToReferee),
+        /// hidden-game-groups: Games in a chat are played in its hidden game group.
+        /// A non-admin asks the parent's admin devices to create the chat's hidden
+        /// game group. Sent into the parent chat; always `silent`.
+        #[prost(message, tag = "14")]
+        GameGroupRequest(super::GameGroupRequest),
     }
 }
 /// channels: The channel directory. The admin's full list of channels, sent
@@ -5331,7 +5488,17 @@ pub struct GroupSettings {
     /// The user id of a game group's referee; present and empty clears it.
     #[prost(string, optional, tag = "2")]
     pub referee_user_id: ::core::option::Option<::prost::alloc::string::String>,
+    /// hidden-game-groups: Hidden game groups never appear in any list. In a hidden
+    /// game group, the MLS group id of the chat it belongs to; a client honours it
+    /// only from a device with commit authority there and only if it matches the
+    /// server's link.
+    #[prost(bytes = "vec", optional, tag = "3")]
+    pub parent_group_id: ::core::option::Option<::prost::alloc::vec::Vec<u8>>,
 }
+/// hidden-game-groups: Games in a chat are played in its hidden game group. No
+/// fields: the parent is the group it is sent in.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GameGroupRequest {}
 /// message-content: User-owned profiles. Clients apply a `Profile` only to the
 /// user whose device sent it, always show the username alongside the display
 /// name (e.g. "Ali (alice)"), and fall back to the username when no display name
@@ -7195,7 +7362,7 @@ pub mod messaging_server {
 /// the forwarder for the group a frame names (F1, D3).
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct LinkFrame {
-    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10")]
+    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12")]
     pub frame: ::core::option::Option<link_frame::Frame>,
 }
 /// Nested message and enum types in `LinkFrame`.
@@ -7244,6 +7411,15 @@ pub mod link_frame {
         /// The owning server's reply: the user's identity key, or not-found.
         #[prost(message, tag = "10")]
         IdentityResponse(super::IdentityResponse),
+        /// Owning server to home: one of its users' devices was revoked, so the home
+        /// removes that `@peer` device's leaves from the groups it homes. Durable on
+        /// the sender until acknowledged.
+        #[prost(message, tag = "11")]
+        PeerDeviceRevoked(super::PeerDeviceRevoked),
+        /// Home to owning server: the `PeerDeviceRevoked` for that device is applied,
+        /// so the sender stops re-sending it.
+        #[prost(message, tag = "12")]
+        PeerDeviceRevokedAck(super::PeerDeviceRevokedAck),
     }
 }
 /// server-federation: Link protocol-version negotiation. The opening frame each
@@ -7377,6 +7553,10 @@ pub struct KeyPackageResponse {
     /// One entry per device, as `FetchKeyPackagesResponse.devices`.
     #[prost(message, repeated, tag = "4")]
     pub devices: ::prost::alloc::vec::Vec<DeviceKeyPackage>,
+    /// service-accounts: Account class travels over federation. The receiving
+    /// server pins it with the vouched identity.
+    #[prost(enumeration = "AccountClass", tag = "5")]
+    pub account_class: i32,
 }
 /// UNUSED (server-federation-hardening S3): kept only to hold the wire contract of
 /// `LinkFrame.identity_vouch = 4` stable (federation.proto is already released on
@@ -7420,6 +7600,36 @@ pub struct IdentityResponse {
     /// The user's identity public key (Ed25519, 32 bytes).
     #[prost(bytes = "vec", tag = "3")]
     pub identity_public_key: ::prost::alloc::vec::Vec<u8>,
+    /// service-accounts: Account class travels over federation.
+    #[prost(enumeration = "AccountClass", tag = "4")]
+    pub account_class: i32,
+}
+/// server-federation: A peer's device revocation reaches the groups it homes. When
+/// a server revokes a device of its own user, it tells each linked server that
+/// homes a group with that user as a `@peer` member, durably until acknowledged
+/// (`PeerDeviceRevokedAck`). The home accepts it only over the link of the server
+/// that owns the user (`user_id.server_id` is the link's peer) and then issues the
+/// server Removes of that device's leaves in every group it homes, through the
+/// revoked-leaf path (group-membership: Revoked devices leave every group). A
+/// replay is harmless: the home issues at most one Remove per leaf and epoch.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PeerDeviceRevoked {
+    /// The owning server's user whose device was revoked. Its `server_id` must be
+    /// the sending server's own; any other user is ignored.
+    #[prost(message, optional, tag = "1")]
+    pub user_id: ::core::option::Option<UserId>,
+    /// The revoked device (16 bytes).
+    #[prost(bytes = "vec", tag = "2")]
+    pub device_id: ::prost::alloc::vec::Vec<u8>,
+}
+/// server-federation: A peer's device revocation reaches the groups it homes. The
+/// home's acknowledgement of a `PeerDeviceRevoked` it applied; the owning server
+/// then drops it from its durable outbox.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PeerDeviceRevokedAck {
+    /// The device the acknowledged `PeerDeviceRevoked` named (16 bytes).
+    #[prost(bytes = "vec", tag = "1")]
+    pub device_id: ::prost::alloc::vec::Vec<u8>,
 }
 /// Generated client implementations.
 pub mod federation_client {
@@ -7758,6 +7968,337 @@ pub mod federation_server {
     /// Generated gRPC service name
     pub const SERVICE_NAME: &str = "vyajena.v1.Federation";
     impl<T> tonic::server::NamedService for FederationServer<T> {
+        const NAME: &'static str = SERVICE_NAME;
+    }
+}
+/// hidden-game-groups: Each chat has at most one hidden game group. The calling
+/// device has created an MLS group whose only member is itself, whose group
+/// context lists the server as external sender and carries the admin (`0xF0A1`),
+/// named (`0xF0A3`) and game (`0xF0A4`) extensions, and sends its epoch-0 public
+/// state.
+///
+/// Allowed for a member device of a DM parent, or an admin device (per the
+/// parent's `0xF0A1`) of a named-group or lobby parent; otherwise
+/// `PERMISSION_DENIED`. A parent that is the channels group, a game group or
+/// closed gets `FAILED_PRECONDITION`; an unknown parent `NOT_FOUND`; a state that
+/// does not parse, is not at epoch 0 with only the caller's device, or lacks the
+/// server as external sender `INVALID_ARGUMENT`. If the parent already has a game
+/// group, nothing is stored and the response names it with `created = false`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CreateGameGroupRequest {
+    /// The MLS group id of the parent chat.
+    #[prost(bytes = "vec", tag = "1")]
+    pub parent_group_id: ::prost::alloc::vec::Vec<u8>,
+    /// The new game group's MLS group id, 16 random bytes.
+    #[prost(bytes = "vec", tag = "2")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// TLS-serialized `MLSMessage` carrying the epoch-0 GroupInfo, without the
+    /// ratchet tree extension.
+    #[prost(bytes = "vec", tag = "3")]
+    pub group_info: ::prost::alloc::vec::Vec<u8>,
+    /// TLS-serialized MLS ratchet tree (RFC 9420 section 12.4.3.3).
+    #[prost(bytes = "vec", tag = "4")]
+    pub ratchet_tree: ::prost::alloc::vec::Vec<u8>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CreateGameGroupResponse {
+    /// False when the parent already had a game group; `group_id` is then that one.
+    #[prost(bool, tag = "1")]
+    pub created: bool,
+    #[prost(bytes = "vec", tag = "2")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+}
+/// Generated client implementations.
+pub mod game_groups_client {
+    #![allow(
+        unused_variables,
+        dead_code,
+        missing_docs,
+        clippy::wildcard_imports,
+        clippy::let_unit_value,
+    )]
+    use tonic::codegen::*;
+    use tonic::codegen::http::Uri;
+    /// buf:lint:ignore SERVICE_SUFFIX
+    /// Service name as used in the specs.
+    #[derive(Debug, Clone)]
+    pub struct GameGroupsClient<T> {
+        inner: tonic::client::Grpc<T>,
+    }
+    impl<T> GameGroupsClient<T>
+    where
+        T: tonic::client::GrpcService<tonic::body::Body>,
+        T::Error: Into<StdError>,
+        T::ResponseBody: Body<Data = Bytes> + std::marker::Send + 'static,
+        <T::ResponseBody as Body>::Error: Into<StdError> + std::marker::Send,
+    {
+        pub fn new(inner: T) -> Self {
+            let inner = tonic::client::Grpc::new(inner);
+            Self { inner }
+        }
+        pub fn with_origin(inner: T, origin: Uri) -> Self {
+            let inner = tonic::client::Grpc::with_origin(inner, origin);
+            Self { inner }
+        }
+        pub fn with_interceptor<F>(
+            inner: T,
+            interceptor: F,
+        ) -> GameGroupsClient<InterceptedService<T, F>>
+        where
+            F: tonic::service::Interceptor,
+            T::ResponseBody: Default,
+            T: tonic::codegen::Service<
+                http::Request<tonic::body::Body>,
+                Response = http::Response<
+                    <T as tonic::client::GrpcService<tonic::body::Body>>::ResponseBody,
+                >,
+            >,
+            <T as tonic::codegen::Service<
+                http::Request<tonic::body::Body>,
+            >>::Error: Into<StdError> + std::marker::Send + std::marker::Sync,
+        {
+            GameGroupsClient::new(InterceptedService::new(inner, interceptor))
+        }
+        /// Compress requests with the given encoding.
+        ///
+        /// This requires the server to support it otherwise it might respond with an
+        /// error.
+        #[must_use]
+        pub fn send_compressed(mut self, encoding: CompressionEncoding) -> Self {
+            self.inner = self.inner.send_compressed(encoding);
+            self
+        }
+        /// Enable decompressing responses.
+        #[must_use]
+        pub fn accept_compressed(mut self, encoding: CompressionEncoding) -> Self {
+            self.inner = self.inner.accept_compressed(encoding);
+            self
+        }
+        /// Limits the maximum size of a decoded message.
+        ///
+        /// Default: `4MB`
+        #[must_use]
+        pub fn max_decoding_message_size(mut self, limit: usize) -> Self {
+            self.inner = self.inner.max_decoding_message_size(limit);
+            self
+        }
+        /// Limits the maximum size of an encoded message.
+        ///
+        /// Default: `usize::MAX`
+        #[must_use]
+        pub fn max_encoding_message_size(mut self, limit: usize) -> Self {
+            self.inner = self.inner.max_encoding_message_size(limit);
+            self
+        }
+        /// hidden-game-groups: Each chat has at most one hidden game group.
+        pub async fn create_game_group(
+            &mut self,
+            request: impl tonic::IntoRequest<super::CreateGameGroupRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::CreateGameGroupResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.GameGroups/CreateGameGroup",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.GameGroups", "CreateGameGroup"));
+            self.inner.unary(req, path, codec).await
+        }
+    }
+}
+/// Generated server implementations.
+pub mod game_groups_server {
+    #![allow(
+        unused_variables,
+        dead_code,
+        missing_docs,
+        clippy::wildcard_imports,
+        clippy::let_unit_value,
+    )]
+    use tonic::codegen::*;
+    /// Generated trait containing gRPC methods that should be implemented for use with GameGroupsServer.
+    #[async_trait]
+    pub trait GameGroups: std::marker::Send + std::marker::Sync + 'static {
+        /// hidden-game-groups: Each chat has at most one hidden game group.
+        async fn create_game_group(
+            &self,
+            request: tonic::Request<super::CreateGameGroupRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::CreateGameGroupResponse>,
+            tonic::Status,
+        >;
+    }
+    /// buf:lint:ignore SERVICE_SUFFIX
+    /// Service name as used in the specs.
+    #[derive(Debug)]
+    pub struct GameGroupsServer<T> {
+        inner: Arc<T>,
+        accept_compression_encodings: EnabledCompressionEncodings,
+        send_compression_encodings: EnabledCompressionEncodings,
+        max_decoding_message_size: Option<usize>,
+        max_encoding_message_size: Option<usize>,
+    }
+    impl<T> GameGroupsServer<T> {
+        pub fn new(inner: T) -> Self {
+            Self::from_arc(Arc::new(inner))
+        }
+        pub fn from_arc(inner: Arc<T>) -> Self {
+            Self {
+                inner,
+                accept_compression_encodings: Default::default(),
+                send_compression_encodings: Default::default(),
+                max_decoding_message_size: None,
+                max_encoding_message_size: None,
+            }
+        }
+        pub fn with_interceptor<F>(
+            inner: T,
+            interceptor: F,
+        ) -> InterceptedService<Self, F>
+        where
+            F: tonic::service::Interceptor,
+        {
+            InterceptedService::new(Self::new(inner), interceptor)
+        }
+        /// Enable decompressing requests with the given encoding.
+        #[must_use]
+        pub fn accept_compressed(mut self, encoding: CompressionEncoding) -> Self {
+            self.accept_compression_encodings.enable(encoding);
+            self
+        }
+        /// Compress responses with the given encoding, if the client supports it.
+        #[must_use]
+        pub fn send_compressed(mut self, encoding: CompressionEncoding) -> Self {
+            self.send_compression_encodings.enable(encoding);
+            self
+        }
+        /// Limits the maximum size of a decoded message.
+        ///
+        /// Default: `4MB`
+        #[must_use]
+        pub fn max_decoding_message_size(mut self, limit: usize) -> Self {
+            self.max_decoding_message_size = Some(limit);
+            self
+        }
+        /// Limits the maximum size of an encoded message.
+        ///
+        /// Default: `usize::MAX`
+        #[must_use]
+        pub fn max_encoding_message_size(mut self, limit: usize) -> Self {
+            self.max_encoding_message_size = Some(limit);
+            self
+        }
+    }
+    impl<T, B> tonic::codegen::Service<http::Request<B>> for GameGroupsServer<T>
+    where
+        T: GameGroups,
+        B: Body + std::marker::Send + 'static,
+        B::Error: Into<StdError> + std::marker::Send + 'static,
+    {
+        type Response = http::Response<tonic::body::Body>;
+        type Error = std::convert::Infallible;
+        type Future = BoxFuture<Self::Response, Self::Error>;
+        fn poll_ready(
+            &mut self,
+            _cx: &mut Context<'_>,
+        ) -> Poll<std::result::Result<(), Self::Error>> {
+            Poll::Ready(Ok(()))
+        }
+        fn call(&mut self, req: http::Request<B>) -> Self::Future {
+            match req.uri().path() {
+                "/vyajena.v1.GameGroups/CreateGameGroup" => {
+                    #[allow(non_camel_case_types)]
+                    struct CreateGameGroupSvc<T: GameGroups>(pub Arc<T>);
+                    impl<
+                        T: GameGroups,
+                    > tonic::server::UnaryService<super::CreateGameGroupRequest>
+                    for CreateGameGroupSvc<T> {
+                        type Response = super::CreateGameGroupResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::CreateGameGroupRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as GameGroups>::create_game_group(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = CreateGameGroupSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                _ => {
+                    Box::pin(async move {
+                        let mut response = http::Response::new(
+                            tonic::body::Body::default(),
+                        );
+                        let headers = response.headers_mut();
+                        headers
+                            .insert(
+                                tonic::Status::GRPC_STATUS,
+                                (tonic::Code::Unimplemented as i32).into(),
+                            );
+                        headers
+                            .insert(
+                                http::header::CONTENT_TYPE,
+                                tonic::metadata::GRPC_CONTENT_TYPE,
+                            );
+                        Ok(response)
+                    })
+                }
+            }
+        }
+    }
+    impl<T> Clone for GameGroupsServer<T> {
+        fn clone(&self) -> Self {
+            let inner = self.inner.clone();
+            Self {
+                inner,
+                accept_compression_encodings: self.accept_compression_encodings,
+                send_compression_encodings: self.send_compression_encodings,
+                max_decoding_message_size: self.max_decoding_message_size,
+                max_encoding_message_size: self.max_encoding_message_size,
+            }
+        }
+    }
+    /// Generated gRPC service name
+    pub const SERVICE_NAME: &str = "vyajena.v1.GameGroups";
+    impl<T> tonic::server::NamedService for GameGroupsServer<T> {
         const NAME: &'static str = SERVICE_NAME;
     }
 }

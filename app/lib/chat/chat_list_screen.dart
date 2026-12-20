@@ -324,16 +324,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   _newGroup();
                 },
               ),
-            if (widget.admin && _groups)
-              ListTile(
-                key: const Key('new-game-group'),
-                leading: const Icon(Icons.sports_esports_outlined),
-                title: const Text('New game group'),
-                onTap: () {
-                  Navigator.of(sheet).pop();
-                  _newGroup(game: true);
-                },
-              ),
           ],
         ),
       ),
@@ -388,12 +378,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   /// New group: the admin names it and picks its members; the core creates
   /// a named group and adds them (admin devices only; the server rejects a
-  /// non-admin's group RPCs anyway). With [game] it creates a dedicated game
-  /// group instead (change `app-game-groups`, game-referee design D5).
-  Future<void> _newGroup({bool game = false}) async {
+  /// non-admin's group RPCs anyway).
+  Future<void> _newGroup() async {
     final chatId = await Navigator.of(context).push<int>(
       MaterialPageRoute<int>(
-        builder: (_) => CreateNamedGroupScreen(core: widget.core, game: game),
+        builder: (_) => CreateNamedGroupScreen(core: widget.core),
       ),
     );
     await _load();

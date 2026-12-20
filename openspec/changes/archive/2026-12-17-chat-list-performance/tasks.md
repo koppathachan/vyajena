@@ -1,6 +1,6 @@
 ## 0. Before starting
 
-- [x] 0.1 Owner reported the slowness (Akhil, 2026-12-08: "chat list loads slowly
+- [x] 0.1 Owner reported the slowness (Akira, 2026-12-08: "chat list loads slowly
       and unevenly"). No new decision needed — pure performance fix, behaviour
       unchanged.
 - [x] 0.2 Confirm the keys are already available: `ChatMessage.chat_id` and

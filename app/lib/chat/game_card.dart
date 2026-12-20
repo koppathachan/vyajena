@@ -9,7 +9,10 @@
 // moves stream in with no per-move reposting. The board is interactive only on
 // this user's turn; a spectator or a player waiting their turn sees it read-only
 // (la-pipopipette: Non-player members may spectate; A board widget is read-only
-// off-turn).
+// off-turn). A game started here is played in the chat's hidden game group and
+// shown only here (hidden-game-groups: Games in a chat are played in its hidden
+// game group); the referee shows only as "Referee" in the game's info sheet
+// (service-accounts: Service accounts are never listed).
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -17,9 +20,22 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../app/names.dart';
 import '../core/core_service.dart';
 import 'game_board_geometry.dart';
 import 'send_sound.dart';
+
+/// What the pinned bar shows while own games wait for the chat's hidden game
+/// group.
+const gameSettingUpText = 'Setting up…';
+
+/// What starting a game says while a member's app cannot play in a hidden game
+/// group (hidden-game-groups: Hidden game groups need every member's app).
+const gameUpdateNeededText = 'Everyone here needs the latest app to play';
+
+/// The mark the referee carries wherever it shows: never a profile name or
+/// avatar (service-accounts: Service accounts are never listed).
+const refereeMark = Icons.gavel;
 
 /// Whether two game ids are the same game.
 bool sameGame(Uint8List a, Uint8List b) {
@@ -268,6 +284,7 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
   /// already finished when the bar first loaded is left to the history card.
   final Set<String> _justFinished = {};
   List<Uint8List> _ids = const [];
+  bool _settingUp = false;
   late final StreamSubscription<CoreEvent> _sub = widget.core.events.listen(_onEvent);
 
   @override
@@ -288,6 +305,7 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
       CoreEvent_GameChanged(:final chatId) => chatId == widget.chatId,
       CoreEvent_Message(:final message) =>
         message.chatId == widget.chatId && message.body is ChatBody_Game,
+      CoreEvent_ChatsChanged() => true,
       _ => false,
     };
     if (inChat) _reload();
@@ -300,8 +318,10 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
       final view = await widget.core.gameState(widget.chatId, id);
       if (view != null) views[gameHex(id)] = view;
     }
+    final settingUp = await widget.core.gameSettingUp(widget.chatId);
     if (!mounted) return;
     setState(() {
+      _settingUp = settingUp;
       // A game that was live in this bar and has now finished stays as a result
       // chip until the user opens it; one already finished at first load is not
       // added.
@@ -327,7 +347,7 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
         if (_views[gameHex(id)] case final view?)
           if (!view.finished || _justFinished.contains(gameHex(id))) (id, view),
     ];
-    if (show.isEmpty) return const SizedBox.shrink();
+    if (show.isEmpty && !_settingUp) return const SizedBox.shrink();
     return Container(
       key: const Key('game-pinned-bar'),
       width: double.infinity,
@@ -338,6 +358,16 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
+            if (_settingUp) ...[
+              const Chip(
+                key: Key('game-setting-up'),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                avatar: Icon(Icons.hourglass_top, size: 15),
+                label: Text(gameSettingUpText),
+              ),
+              const SizedBox(width: 6),
+            ],
             for (final (id, view) in show) ...[
               _GameChip(
                 core: widget.core,
@@ -414,6 +444,46 @@ class _GameChip extends StatelessWidget {
   }
 }
 
+/// The game's info sheet: its players by name, then the referee as "Referee"
+/// with [refereeMark], last.
+Future<void> showGameInfo(
+  BuildContext context,
+  CoreService core,
+  int chatId,
+  Uint8List gameId,
+) async {
+  final view = await core.gameState(chatId, gameId);
+  final referee = await core.gameReferee(chatId);
+  final names = UserNames(core);
+  final players = view?.players ?? const <UserRef>[];
+  await names.load(players);
+  if (!context.mounted) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    builder: (sheet) => SafeArea(
+      child: ListView(
+        key: const Key('game-info-sheet'),
+        shrinkWrap: true,
+        children: [
+          const ListTile(title: Text('Players')),
+          for (final player in players)
+            ListTile(
+              key: ValueKey('game-info-player-${player.username}'),
+              leading: const Icon(Icons.person_outline),
+              title: Text(names.of(player)),
+            ),
+          if (referee != null)
+            const ListTile(
+              key: Key('game-info-referee'),
+              leading: Icon(refereeMark),
+              title: Text('Referee'),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// la-pipopipette: the full-screen board for one game. A player makes moves here;
 /// a spectator or a player off-turn sees it read-only. Reached by tapping a chip
 /// in the pinned bar or a history card.
@@ -443,6 +513,12 @@ class GameBoardScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('La Pipopipette'),
         actions: [
+          IconButton(
+            key: const Key('game-info'),
+            tooltip: 'Game info',
+            icon: const Icon(Icons.info_outline),
+            onPressed: () => showGameInfo(context, core, chatId, gameId),
+          ),
           GameWatcher(
             core: core,
             chatId: chatId,

@@ -51,7 +51,7 @@ async fn first_start_creates_one_bootstrap_invite_for_the_admin() {
             server.bootstrap()
         );
     };
-    assert_eq!(invite.invite.username, "akhil");
+    assert_eq!(invite.invite.username, "akira");
     assert!(invite.invite.bootstrap);
     assert_eq!(invite.invite.created_at, crate::support::test_epoch());
     assert_eq!(
@@ -73,11 +73,11 @@ async fn first_start_creates_one_bootstrap_invite_for_the_admin() {
     let user = payload.user_id.clone().unwrap_or_default();
     assert_eq!(
         (user.username.as_str(), user.server_id.as_str()),
-        ("akhil", "chat")
+        ("akira", "chat")
     );
 
     let rows = bootstrap_rows(&server.state().store).await;
-    assert_eq!(rows, vec![(invite.invite.code.clone(), "akhil".to_owned())]);
+    assert_eq!(rows, vec![(invite.invite.code.clone(), "akira".to_owned())]);
 }
 
 // spec: device-identity/bootstrap-admin
@@ -106,7 +106,7 @@ async fn printed_payload_decodes_with_the_client_stubs() {
         decoded
             .user_id
             .map(|u| format!("{}@{}", u.username, u.server_id)),
-        Some("akhil@chat".to_owned())
+        Some("akira@chat".to_owned())
     );
 }
 
@@ -159,7 +159,7 @@ async fn no_bootstrap_invite_once_users_exist() {
         .call(|conn| {
             conn.execute(
                 "INSERT INTO users (username, identity_public_key, created_at) VALUES (?1, ?2, ?3)",
-                params!["akhil", vec![0u8; 32], 0_i64],
+                params!["akira", vec![0u8; 32], 0_i64],
             )?;
             Ok(())
         })
@@ -188,7 +188,7 @@ async fn healthy_server_with_other_users_does_not_re_bootstrap() {
         .call(|conn| {
             conn.execute(
                 "INSERT INTO users (username, identity_public_key, created_at) VALUES (?1, ?2, ?3)",
-                params!["akhil", vec![1u8; 32], 0_i64],
+                params!["akira", vec![1u8; 32], 0_i64],
             )?;
             conn.execute(
                 "INSERT INTO users (username, identity_public_key, created_at) VALUES (?1, ?2, ?3)",
@@ -222,7 +222,7 @@ async fn re_bootstrap_after_the_admin_is_removed() {
             conn.execute(
                 "INSERT INTO users (username, identity_public_key, created_at, removed_at)
                  VALUES (?1, ?2, ?3, ?4)",
-                params!["akhil", vec![1u8; 32], 0_i64, 1_i64],
+                params!["akira", vec![1u8; 32], 0_i64, 1_i64],
             )?;
             conn.execute(
                 "INSERT INTO users (username, identity_public_key, created_at) VALUES (?1, ?2, ?3)",
@@ -242,7 +242,7 @@ async fn re_bootstrap_after_the_admin_is_removed() {
     clock.advance(Duration::from_secs(60 * 60));
     let server = start(&config, &clock).await;
     assert!(
-        matches!(server.bootstrap(), Bootstrap::Created(invite) if invite.invite.username == "akhil"),
+        matches!(server.bootstrap(), Bootstrap::Created(invite) if invite.invite.username == "akira"),
         "expected a re-minted bootstrap invite for the admin, got {:?}",
         server.bootstrap()
     );

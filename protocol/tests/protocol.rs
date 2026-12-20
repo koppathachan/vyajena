@@ -30,6 +30,8 @@ mod games;
 mod group_membership;
 #[path = "protocol/group_roster.rs"]
 mod group_roster;
+#[path = "protocol/hidden_game_groups.rs"]
+mod hidden_game_groups;
 #[path = "protocol/invite_verified_identity.rs"]
 mod invite_verified_identity;
 #[path = "protocol/key_directory.rs"]
@@ -52,6 +54,8 @@ mod push_notifier;
 mod read_state_sync;
 #[path = "protocol/server_federation.rs"]
 mod server_federation;
+#[path = "protocol/service_accounts.rs"]
+mod service_accounts;
 #[path = "protocol/sticker_library.rs"]
 mod sticker_library;
 #[path = "protocol/tls_key_rotation.rs"]

@@ -3,7 +3,7 @@ schema: spec-driven
 context: |
   vyajena2: end-to-end encrypted chat (text, and one picture per message) for a system lobby and admin-created
   named groups, plus DMs between its members (changes `dms`, `lobby-multi-group`;
-  admin and owner: Akhil). Flutter UI (view only, never opens a connection) -> Rust core on
+  admin and owner: the server owner). Flutter UI (view only, never opens a connection) -> Rust core on
   each device (OpenMLS RFC 9420, networking, SQLite, keys in the OS key store, via
   flutter_rust_bridge) -> dumb GCP TCP relay (rathole) -> Rust server (tokio +
   tonic, SQLite WAL). gRPC over HTTP/2 with pinned TLS on port 443.
@@ -33,7 +33,12 @@ context: |
     (change `dms`, owner 2026-11-17); a named group uses the admin rule above
     (change `lobby-multi-group`, owner 2026-11-20); the one channels group
     (extension `0xF0A5`) uses the lobby's admin rule too (change `channels`,
-    owner 2026-12-17). The server and every client both check it.
+    owner 2026-12-17). The server and every client both check it. A service
+    device (the game referee) is added only to game groups, never the lobby,
+    the channels group or a DM. A hidden game group follows its parent chat's
+    rule: a DM parent's two users, or the parent's current admin set, and only
+    the parent's members plus the offered referee may join (change
+    `service-class-referee`, owner 2026-12-20).
   - Channels are encrypted labels inside the one channels group, never groups
     of their own (change `channels`, owner 2026-12-17): creating, joining,
     leaving and archiving a channel is never a commit. One owner-approved piece
@@ -78,7 +83,16 @@ context: |
     (desktop: the OS keychain; a 0600 key file only on explicit opt-in where
     there is none). OpenMLS group state is in SQLite only sealed under a
     storage key from the key store; messages are not encrypted at rest.
-  - User ids are <username>@<server_id>; the admin chooses the username.
+  - User ids are <username>@<server_id>; the admin chooses the username. A
+    username names exactly one account, a user or the server's one service
+    account (the game referee), never both. The service account is provisioned
+    only from the host config, has no users row, is never listed in any list,
+    picker, DM, invite or admin list, and lives only on its own game server,
+    never on a chat server (change `service-class-referee`, owner 2026-12-20).
+  - Game groups are hidden plumbing: each chat has at most one, created and
+    kept in sync by the system. The server knows which group is a chat's game
+    group (an explicit parent link), and nothing more of its content (change
+    `service-class-referee`, O9, owner 2026-12-20).
   - Limits, timings and signing context strings are defined once, in protocol/,
     which both the server and the core use. One owner-approved exception
     (change video-messages, 2026-11-23): the server's maximum blob size is

@@ -11,6 +11,19 @@ pub struct UserRef {
     pub server_id: String,
 }
 
+/// service-accounts: Clients learn the account class with the identity key. A
+/// user's class as this device pinned it; the app shows a referee only as
+/// "Referee", with the referee mark, never by a profile display name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountClassView {
+    /// An ordinary user, created by an admin's invite.
+    User,
+    /// The game referee, a service account.
+    Referee,
+    /// A class this version does not know: never listed, never a referee.
+    Unknown,
+}
+
 /// admin-roles: Server-admins. The owner-admin and the users it promoted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerAdminsInfo {

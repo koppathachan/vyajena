@@ -141,7 +141,7 @@ fn binary_prints_the_pin_and_bootstrap_invite_then_listens() {
     assert_eq!(pin.as_ref().map(String::len), Some(64), "{first:#?}");
     assert!(logged(&first, "payload").is_some(), "{first:#?}");
     assert!(logged(&first, "invite_code").is_some(), "{first:#?}");
-    assert_eq!(logged(&first, "user_id").as_deref(), Some("akhil@chat"));
+    assert_eq!(logged(&first, "user_id").as_deref(), Some("akira@chat"));
 
     // Restart keeps the pin, and the invite is printed only once.
     let second = run_until_listening(&config_path);

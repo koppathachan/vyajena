@@ -31,4 +31,4 @@ The server already publishes a GitHub Release on every `server-v*` tag (binaries
 2. **Android APK signing identity** — CI signs the AAB with the *upload* key, but Play re-signs with the *app-signing* key, so an upload-key APK would not share Play's signature (no cross-channel update). Choose: a dedicated distribution key, obtaining Play's app-signing certificate, or accepting separate installs.
 3. **Release mechanics** — GitHub Release as a draft for the owner to publish vs auto-published; release-notes source.
 
-These are policy/key decisions owned by Akhil; design D3 ("no key, certificate or profile is tracked by git") still holds — any signing material lives in GitHub Actions secrets or the runner keychain, never in the repo.
+These are policy/key decisions owned by Akira; design D3 ("no key, certificate or profile is tracked by git") still holds — any signing material lives in GitHub Actions secrets or the runner keychain, never in the repo.

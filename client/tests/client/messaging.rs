@@ -265,9 +265,9 @@ async fn profiles_apply_to_their_sender_and_always_show_the_username() {
     let profile = bob.client.profile(&user("alice")).check("profile");
     assert_eq!(profile.about.as_deref(), Some("climbing, tea"));
 
-    // Bob calls himself "akhil": he still reads as bob, and the admin's
+    // Bob calls himself "akira": he still reads as bob, and the admin's
     // own profile is untouched.
-    let id = bob.client.set_profile(Some("akhil"), None).check("profile");
+    let id = bob.client.set_profile(Some("akira"), None).check("profile");
     wait_accepted(&mut bob, id).await;
     alice
         .wait_event(
@@ -277,7 +277,7 @@ async fn profiles_apply_to_their_sender_and_always_show_the_username() {
         .await;
     assert_eq!(
         alice.client.display_name(&user("bob")).check("name"),
-        "akhil (bob)"
+        "akira (bob)"
     );
     assert_eq!(alice.client.display_name(&user(ADMIN)).check("name"), ADMIN);
     assert!(texts(&alice).is_empty(), "profiles are not chat messages");

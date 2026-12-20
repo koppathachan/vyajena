@@ -59,7 +59,16 @@ pub(crate) fn sync_registrations(
         let Some((public_key, key_id)) = row.hello.clone() else {
             continue;
         };
-        if row.referee.is_empty() {
+        // service-accounts: Only a service referee can be named referee; a
+        // registration is sealed to nobody else.
+        if row.referee.is_empty()
+            || !crate::engine::step::hidden::referee_applies(
+                store.pinned_class(&row.referee)?,
+                &row.referee,
+                &user_text,
+                &account.server_id,
+            )
+        {
             continue;
         }
         let Some(facts) = facts(&row.group_id).filter(|f| f.is_game) else {

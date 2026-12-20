@@ -292,7 +292,8 @@ fn the_referee_travels_in_group_settings_and_empty_clears_it() {
         decode(&set).body,
         Decoded::GroupSettings {
             name: None,
-            referee: Some("ref@game".into())
+            referee: Some("ref@game".into()),
+            parent: None,
         }
     );
     let cleared = encode_group_referee("", SystemTime::UNIX_EPOCH).unwrap();
@@ -300,7 +301,8 @@ fn the_referee_travels_in_group_settings_and_empty_clears_it() {
         decode(&cleared).body,
         Decoded::GroupSettings {
             name: None,
-            referee: Some(String::new())
+            referee: Some(String::new()),
+            parent: None,
         }
     );
 }

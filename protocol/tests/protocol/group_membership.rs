@@ -1,6 +1,6 @@
 //! External tests for `protocol::group_membership` (public API only).
 //!
-//! Cast: the admin (`akhil@chat`, phone at leaf 0), Alice (`alice@chat`, phone at
+//! Cast: the admin (`akira@chat`, phone at leaf 0), Alice (`alice@chat`, phone at
 //! leaf 1, tablet at leaf 2) and Bob (`bob@chat`, phone at leaf 3).
 
 use protocol::group_membership::{
@@ -8,7 +8,7 @@ use protocol::group_membership::{
     check_commit_authority,
 };
 
-const ADMIN: &str = "akhil@chat";
+const ADMIN: &str = "akira@chat";
 const ALICE: &str = "alice@chat";
 const BOB: &str = "bob@chat";
 const CAROL: &str = "carol@chat";
@@ -309,8 +309,8 @@ fn admin_extension_is_private_use_and_holds_the_user_id() {
     // RFC 9420 section 17.3: 0xF000-0xFFFF is reserved for private use.
     const { assert!(ADMIN_EXTENSION_TYPE >= 0xF000) };
     assert_eq!(
-        admin_extension_data(&["akhil@chat"]),
-        b"akhil@chat".to_vec()
+        admin_extension_data(&["akira@chat"]),
+        b"akira@chat".to_vec()
     );
 }
 

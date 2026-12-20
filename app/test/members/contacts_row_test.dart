@@ -15,7 +15,7 @@ import '../support/fake_core_service.dart';
 final contactsTab = find.byKey(const Key('tab-contacts'));
 
 FakeCoreService aliceWithAbouts() => aliceInGroup()
-  ..adminUserRef = akhil
+  ..adminUserRef = akira
   ..profiles = {
     'alice@chat': const ProfileInfo(displayName: 'Ali'),
     'bob@chat': const ProfileInfo(
@@ -49,15 +49,15 @@ void main() {
     expect(text.maxLines, 2);
     expect(text.overflow, TextOverflow.ellipsis);
 
-    // akhil set no about: the name alone, no "N devices", nothing else.
-    final akhilRow = find.byKey(const ValueKey('contact-akhil'));
+    // akira set no about: the name alone, no "N devices", nothing else.
+    final akiraRow = find.byKey(const ValueKey('contact-akira'));
     final shown = find
-        .descendant(of: akhilRow, matching: find.byType(Text))
+        .descendant(of: akiraRow, matching: find.byType(Text))
         .evaluate()
         .map((e) => (e.widget as Text).data)
         .toList();
     // The name, the avatar's monogram and the ADMIN tag: no subtitle text.
-    expect(shown, unorderedEquals(['akhil', 'A', 'ADMIN']));
+    expect(shown, unorderedEquals(['akira', 'A', 'ADMIN']));
     expect(find.textContaining('device'), findsNothing);
   });
 
@@ -74,7 +74,7 @@ void main() {
       ),
     );
     final you = find.byKey(const ValueKey('you-alice'));
-    final admin = find.byKey(const ValueKey('admin-badge-akhil'));
+    final admin = find.byKey(const ValueKey('admin-badge-akira'));
     expect(
       find.descendant(of: you, matching: find.text('YOU')),
       findsOneWidget,
@@ -89,7 +89,7 @@ void main() {
     expect(y.dx, lessThan(a.center.dx));
     expect(y.dy, lessThan(a.center.dy));
 
-    final k = avatar('akhil');
+    final k = avatar('akira');
     final d = tester.getCenter(admin);
     expect(d.dx, greaterThan(k.center.dx));
     expect(d.dy, greaterThan(k.center.dy));
@@ -152,7 +152,7 @@ void main() {
     // Above every member row.
     expect(
       square.bottom,
-      lessThan(tester.getRect(find.byKey(const ValueKey('contact-akhil'))).top),
+      lessThan(tester.getRect(find.byKey(const ValueKey('contact-akira'))).top),
     );
     expect(find.text('Invite a user'), findsOneWidget);
     expect(find.text('Remove a user'), findsOneWidget);

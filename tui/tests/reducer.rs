@@ -66,7 +66,7 @@ fn a_message_for_the_selected_chat_appends_to_the_pane() {
     app.on_event(&Event::Message(text_message(
         1,
         ChatId::MAIN,
-        "akhil",
+        "akira",
         "live!",
     )));
     assert_eq!(app.messages.len(), 1);

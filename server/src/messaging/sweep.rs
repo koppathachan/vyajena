@@ -53,7 +53,10 @@ fn sweep_in(
         rejoin.extend(write::mark_undeliverable(conn, ctx, device_id)?);
     }
     for row in group::open_groups(conn)? {
-        if inactivity::needing_proposal(conn, &row.group_id, row.epoch)?.is_empty() {
+        if inactivity::needing_proposal(conn, &row.group_id, row.epoch)?.is_empty()
+            && crate::federation::revocations::needing_proposal(conn, &row.group_id, row.epoch)?
+                .is_empty()
+        {
             continue;
         }
         let mut state = GroupState::load(conn, &row.group_id)?
@@ -119,6 +122,7 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
     let keys = state.keys.clone();
     let server_id = state.config.server_id.clone();
     let limits = state.config.limits;
+    let referee = state.config.game.referee.clone();
     let swept = state
         .store
         .call(move |conn| {
@@ -128,6 +132,7 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
                 keys: &keys,
                 now,
                 limits,
+                referee: referee.as_deref(),
             };
             let swept = sweep_in(&tx, &ctx, &connected)?;
             tx.commit()?;

@@ -61,7 +61,7 @@ async fn snapshot_while_alice_chats_is_a_valid_private_database() {
     let admin: String = db
         .query_row("SELECT username FROM users", [], |row| row.get(0))
         .check("the admin");
-    assert_eq!(admin, "akhil");
+    assert_eq!(admin, "akira");
     assert!(count(&db, "envelopes") >= 1);
     assert_eq!(count(&db, "mls_groups"), 1);
 

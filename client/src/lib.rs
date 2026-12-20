@@ -70,4 +70,5 @@ pub use notification::{
     AdminEvent, AdminEventKind, ConversationKind, ConversationSummary, GameNotification,
     GameOverOutcome, NotificationSummary,
 };
+pub use protocol::service_accounts::AccountClass;
 pub use verified_identity::{ChallengeOutcome, VerifiedState};

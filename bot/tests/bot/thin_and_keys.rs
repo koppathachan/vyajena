@@ -20,7 +20,7 @@ async fn a_driver_drives_the_core_and_names_no_protocol_type() {
     let server = TestServer::start().await;
     let admin = device::admin_with_group(&server).await;
     let (user, device, is_admin) = admin.driver.whoami().check("whoami");
-    assert_eq!(user, Some(device::user("akhil")));
+    assert_eq!(user, Some(device::user("akira")));
     assert!(device.is_some());
     assert!(is_admin, "the bootstrap device is the admin");
     let id = admin

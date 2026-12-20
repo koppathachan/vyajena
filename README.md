@@ -43,7 +43,7 @@ first start ──> creates keys + database in server/.server-local/
   every restart.
 - **Bootstrap invite:** the log line `bootstrap admin invite created` → fields
   `invite_code` and `payload` (what a client needs: relay address, pin, code).
-  It creates the admin, `akhil@chat`, and is valid for 7 days.
+  It creates the admin, `akira@chat`, and is valid for 7 days.
 - **Copy it the first time.** Later starts only say an invite is pending, never
   the code again.
 - **Lost it, or want a clean slate?** Stop the server, then:
@@ -90,7 +90,7 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios \
                    adb reverse tcp:8443 tcp:8443
                    cd app && flutter run -d emulator-5554
 4. first phone     paste the bootstrap invite → Check invite → Join
-                   → Create the group                   (you are akhil@chat)
+                   → Create the group                   (you are akira@chat)
                    menu → Invite a user → bob → Copy or Share the text
 5. second phone    paste bob's invite → Join → "Waiting for the admin's
                    device…" → the admin's phone adds it on its own → chat

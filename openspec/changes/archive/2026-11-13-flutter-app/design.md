@@ -501,7 +501,7 @@ sequenceDiagram
   participant B as the app on the simulator (Bob)
   R->>P: start on a free port (never server/local.toml)
   R->>A: bootstrap payload from the server log
-  A->>P: register akhil, CreateGroup, CreateInvite(bob)
+  A->>P: register akira, CreateGroup, CreateInvite(bob)
   A-->>R: invite.txt
   R->>B: adb reverse (Android); flutter test --dart-define=VYAJENA_INVITE
   B->>P: Register, UploadKeyPackages

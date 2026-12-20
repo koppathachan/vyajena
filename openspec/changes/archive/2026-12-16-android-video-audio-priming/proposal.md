@@ -1,7 +1,7 @@
 ## Why
 
 The owner reports some videos still play with no sound after
-`video-audio-playback` (Akhil, 2026-12-09, on the iPhone build of `main`).
+`video-audio-playback` (Akira, 2026-12-09, on the iPhone build of `main`).
 Inspecting the 25 clips cached on the owner's iPhone (track headers only):
 
 - Every clip normalized on iOS (`Core Media` handlers) has its AAC track.

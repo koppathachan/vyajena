@@ -132,3 +132,11 @@ pub fn identity_key(store: &dyn KeyStore) -> Result<Option<SigningKey>, KeyStore
 pub fn create_identity_key(store: &dyn KeyStore) -> Result<SigningKey, KeyStoreError> {
     signing_key(&create_fresh(store, KeyName::IdentityKey, SEED_LEN)?)
 }
+
+/// service-accounts: Service device registers without an invite. The service
+/// account's identity key in `store`, created on first use and never replaced
+/// (`refereed identity`; the deploy puts its public half in the server's
+/// config).
+pub fn service_identity_key(store: &dyn KeyStore) -> Result<SigningKey, KeyStoreError> {
+    signing_key(&get_or_create(store, KeyName::IdentityKey, SEED_LEN)?)
+}

@@ -14,7 +14,7 @@ import '../test/support/fake_core_service.dart';
 
 const ammu = UserRef(username: 'ammu', serverId: 'home');
 const appu = UserRef(username: 'appu', serverId: 'home');
-const me = UserRef(username: 'akhil', serverId: 'home');
+const me = UserRef(username: 'akira', serverId: 'home');
 
 ChatMessage text(int id, UserRef from, String body, {bool mine = false}) =>
     ChatMessage(
@@ -37,7 +37,7 @@ FakeCoreService sampleCore() => FakeCoreService(storedUser: me)
   ..displayNames = {
     'ammu@home': 'Amma',
     'appu@home': 'Appu',
-    'akhil@home': 'Akhil',
+    'akira@home': 'Akira',
   }
   ..memberDevices = [
     const MemberDevice(user: me, device: 'aa11'),

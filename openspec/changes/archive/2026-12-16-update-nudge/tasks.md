@@ -1,6 +1,6 @@
 ## 0. Before starting
 
-- [x] 0.1 Owner approved the advisory (Akhil, 2026-11-26): advertise latest/min
+- [x] 0.1 Owner approved the advisory (Akira, 2026-11-26): advertise latest/min
       app version on `ServerInfo`, operator-configurable, defaults = no advisory;
       banner below latest, blocking screen below min.
 - [x] 0.2 Confirm `ServerInfo` field numbers 5 and 6 are free and contend with no

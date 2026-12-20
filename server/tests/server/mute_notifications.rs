@@ -2,7 +2,7 @@
 //! per-user mute set, its sync on connect, and the wake push a muted
 //! conversation does not get.
 //!
-//! Cast (crate::support::messaging::World): the admin (`akhil`), Alice's laptop and
+//! Cast (crate::support::messaging::World): the admin (`akira`), Alice's laptop and
 //! Bob's phone, all in the main group (`GROUP_ID`).
 
 use std::time::Duration;

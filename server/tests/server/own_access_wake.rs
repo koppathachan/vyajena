@@ -4,7 +4,7 @@
 //! although the triggering entry is control traffic; a commit that only re-keys
 //! the group wakes nothing (unchanged from `push-kind-aware`).
 //!
-//! Cast (crate::support::messaging::World): the admin (`akhil`), Alice's laptop and
+//! Cast (crate::support::messaging::World): the admin (`akira`), Alice's laptop and
 //! Bob's phone. Bob's phone has a push token and is offline when it happens.
 
 use std::time::Duration;
@@ -59,7 +59,7 @@ async fn create_named(w: &mut World) {
     let server = server_external_sender(&w.conn).await;
     let request = w
         .admin
-        .create_named_group(NAMED, &server, "akhil@chat", true);
+        .create_named_group(NAMED, &server, "akira@chat", true);
     w.conn
         .admin()
         .create_named_group(authed(w.admin.token(), request))

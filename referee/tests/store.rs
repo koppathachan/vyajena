@@ -166,3 +166,21 @@ fn from_game_records_a_folded_engine_game() {
         "an unfinished game has no result to persist",
     );
 }
+
+// spec: hidden-game-groups/removal-from-a-game-group-never-decides-a-game
+#[test]
+fn a_void_game_records_nothing() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let store = Store::open(&dir.path().join("referee.sqlite")).expect("open");
+    let void = FinishedGame::from_engine(
+        vec![9; 16],
+        1,
+        &[("alice@chat", 2), ("bob@chat", 1)],
+        &GameResult::Void,
+    );
+    assert!(void.players.is_empty(), "no standing for anyone");
+    assert!(!store.record_finished_game(&void).expect("record"));
+    assert!(store.result_for_game(&[9; 16]).expect("rows").is_empty());
+    assert_eq!(store.player_stats("alice@chat", 1).expect("stats"), None);
+    assert_eq!(store.player_stats("bob@chat", 1).expect("stats"), None);
+}

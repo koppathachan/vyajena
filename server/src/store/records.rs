@@ -3,6 +3,7 @@
 //! (server-core design D1).
 
 use protocol::device_identity::DeviceId;
+use protocol::service_accounts::AccountClass;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::StoreError;
@@ -59,6 +60,58 @@ pub fn user(conn: &Connection, username: &str) -> Result<Option<UserRow>, StoreE
             },
         )
         .optional()?)
+}
+
+/// An account a device may belong to: a user or the service account
+/// (device-identity: Usernames are unique across account classes).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountRow {
+    /// The username (local part of the user id).
+    pub username: String,
+    /// The identity public key (Ed25519, 32 bytes).
+    pub identity_public_key: Vec<u8>,
+    /// A user, or the service account's class.
+    pub class: AccountClass,
+    /// Whether the user was removed or the service account revoked.
+    pub removed: bool,
+}
+
+/// The account called `username`: its user row, else its service account row.
+pub fn account(conn: &Connection, username: &str) -> Result<Option<AccountRow>, StoreError> {
+    if let Some(user) = user(conn, username)? {
+        return Ok(Some(AccountRow {
+            username: user.username,
+            identity_public_key: user.identity_public_key,
+            class: AccountClass::User,
+            removed: user.removed,
+        }));
+    }
+    let row: Option<(String, Vec<u8>, String, bool)> = conn
+        .query_row(
+            "SELECT username, identity_public_key, class, revoked_at IS NOT NULL
+             FROM service_accounts WHERE username = ?1",
+            params![username],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .optional()?;
+    Ok(row.map(
+        |(username, identity_public_key, class, removed)| AccountRow {
+            username,
+            identity_public_key,
+            class: AccountClass::parse(&class),
+            removed,
+        },
+    ))
+}
+
+/// Whether `username` is, or was, the service account's (revoked or not); such a
+/// username is never a user's.
+pub fn is_service_username(conn: &Connection, username: &str) -> Result<bool, StoreError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM service_accounts WHERE username = ?1)",
+        params![username],
+        |row| row.get(0),
+    )?)
 }
 
 const DEVICE_COLUMNS: &str = "device_id, username, auth_public_key, mls_signature_public_key,

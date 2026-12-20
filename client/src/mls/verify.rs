@@ -22,6 +22,8 @@ use openmls::prelude::{
 use protocol::group_membership::{
     Committer, ProposalKind, ProposalSender, check_commit_authority, check_dm_commit_authority,
 };
+use protocol::hidden_game_groups::{Parent, check_game_group_commit_authority};
+use protocol::service_accounts::AccountClass;
 
 use crate::events::{DeviceId, UserId};
 use crate::identity::certificate::{self, CertificateProblem, VerifiedCertificate};
@@ -234,6 +236,21 @@ pub fn own_commit_changes(
     review
 }
 
+/// What the review of a commit in a hidden game group reads about its chat
+/// (hidden-game-groups: Hidden game group commit authority follows its parent).
+pub struct HiddenParent<'a> {
+    /// The chat's rule: a DM's two users, or an admin-governed chat.
+    pub parent: Parent<'a>,
+    /// The chat's current admin set (empty for a DM).
+    pub parent_admins: &'a [String],
+    /// Whether a user is a member of the chat.
+    pub is_parent_member: &'a (dyn Fn(&str) -> bool + Sync),
+    /// The referee this device's server offers, if it may be one.
+    pub referee: Option<&'a str>,
+    /// Whether a user's pinned `Profile` has games off.
+    pub games_off: &'a (dyn Fn(&str) -> bool + Sync),
+}
+
 /// Owned form of a proposal for the rule.
 enum Kind {
     Add(String),
@@ -246,14 +263,19 @@ enum Kind {
 /// and keys of new and changed leaves, then commit authority.
 ///
 /// `committer` is the sender leaf, `server` the server's position in the external
-/// senders, `pinned` the pinned identity keys.
+/// senders, `pinned` the pinned identity keys, `class` the pinned account
+/// classes, and `hidden` the chat of a linked hidden game group, whose rule
+/// then applies instead of the group's own.
 pub fn review_commit(
     group: &MlsGroup,
     staged: &StagedCommit,
     committer: LeafNodeIndex,
     server: Option<u32>,
     pinned: &dyn Fn(&UserId) -> Option<Vec<u8>>,
+    class: &dyn Fn(&UserId) -> AccountClass,
+    hidden: Option<&HiddenParent<'_>>,
 ) -> Result<CommitReview, LeafProblem> {
+    let has_game_marker = super::group::is_game(group.extensions());
     let committer_claim = member_claim(group, committer)?;
     let committer_user = committer_claim.user().to_string();
     // direct-messages: a DM names its two users instead of an admin.
@@ -295,6 +317,13 @@ pub fn review_commit(
                 let leaf = add.key_package().leaf_node();
                 let claim = LeafClaim::read(leaf.credential(), leaf.signature_key().as_slice())?;
                 let verified = claim.verify(pinned)?;
+                // service-accounts: Clients add the referee only to game groups.
+                if !crate::engine::step::hidden::add_allowed(class(&verified.user), has_game_marker)
+                {
+                    return Err(LeafProblem::Authority(
+                        "a service device added outside a game group".into(),
+                    ));
+                }
                 review
                     .added
                     .push((verified.user.clone(), verified.device_id));
@@ -356,11 +385,51 @@ pub fn review_commit(
         is_admin: dm.is_none() && admins.contains(&committer_user),
         leaf_index: committer.u32(),
     };
-    match &dm {
-        None => check_commit_authority(&rule, &rule_proposals),
-        Some(users) => check_dm_commit_authority(&rule, (&users.0, &users.1), &rule_proposals),
+    match (hidden, &dm) {
+        (Some(hidden), _) => {
+            let rule = Committer {
+                is_admin: hidden.parent_admins.contains(&committer_user),
+                ..rule
+            };
+            check_game_group_commit_authority(
+                &rule,
+                hidden.parent,
+                hidden.referee,
+                hidden.is_parent_member,
+                &rule_proposals,
+            )
+            .map_err(|e| e.to_string())
+            .and_then(|()| {
+                let member_removes =
+                    proposals
+                        .iter()
+                        .filter_map(|(sender, kind)| match (sender, kind) {
+                            (ProposalSender::Member { .. }, Kind::Remove(user)) => {
+                                Some(user.as_str())
+                            }
+                            _ => None,
+                        });
+                let is_dm = matches!(hidden.parent, Parent::Dm { .. });
+                if !is_dm
+                    || crate::engine::step::hidden::dm_removes_allowed(
+                        &committer_user,
+                        member_removes,
+                        hidden.games_off,
+                    )
+                {
+                    Ok(())
+                } else {
+                    Err("a Remove of the other DM user, whose games are on".to_owned())
+                }
+            })
+        }
+        (None, None) => check_commit_authority(&rule, &rule_proposals).map_err(|e| e.to_string()),
+        (None, Some(users)) => {
+            check_dm_commit_authority(&rule, (&users.0, &users.1), &rule_proposals)
+                .map_err(|e| e.to_string())
+        }
     }
-    .map_err(|e| LeafProblem::Authority(e.to_string()))?;
+    .map_err(LeafProblem::Authority)?;
     review.self_removed = staged.self_removed();
     Ok(review)
 }
@@ -421,6 +490,7 @@ pub fn check_dm_welcome(
     context_extensions: &openmls::prelude::Extensions<openmls::prelude::GroupContext>,
     own_user: &UserId,
     pinned: &dyn Fn(&UserId) -> Option<Vec<u8>>,
+    class: &dyn Fn(&UserId) -> AccountClass,
 ) -> Result<UserId, LeafProblem> {
     if context_extensions
         .unknown(protocol::group_membership::ADMIN_EXTENSION_TYPE)
@@ -437,6 +507,10 @@ pub fn check_dm_welcome(
         _ => return Err(LeafProblem::Context("a DM that does not name this user")),
     };
     let peer = UserId::parse(&peer).ok_or(LeafProblem::Context("a DM peer without a server id"))?;
+    // direct-messages: No DM with a service account.
+    if class(&peer).is_service() {
+        return Err(LeafProblem::Context("a DM with a service account"));
+    }
     for member in members {
         let claim = LeafClaim::read(&member.credential, member.signature_key.as_slice())?;
         if *claim.user() != peer && claim.user() != own_user {
@@ -464,12 +538,21 @@ pub fn check_welcome(
     members: impl Iterator<Item = openmls::prelude::Member>,
     context_extensions: &openmls::prelude::Extensions<openmls::prelude::GroupContext>,
     pinned: &dyn Fn(&UserId) -> Option<Vec<u8>>,
+    class: &dyn Fn(&UserId) -> AccountClass,
 ) -> Result<(), LeafProblem> {
     if super::group::admin_set(context_extensions).is_none() {
         return Err(LeafProblem::Context("no admin extension"));
     }
+    let has_game_marker = super::group::is_game(context_extensions);
     for member in members {
-        LeafClaim::read(&member.credential, member.signature_key.as_slice())?.verify(pinned)?;
+        let verified =
+            LeafClaim::read(&member.credential, member.signature_key.as_slice())?.verify(pinned)?;
+        // service-accounts: Clients add the referee only to game groups.
+        if !crate::engine::step::hidden::add_allowed(class(&verified.user), has_game_marker) {
+            return Err(LeafProblem::Context(
+                "a service device outside a game group",
+            ));
+        }
     }
     Ok(())
 }

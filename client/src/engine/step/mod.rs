@@ -27,6 +27,7 @@
 //! read through [`Sequenced`].
 
 mod handshake;
+pub mod hidden;
 mod order;
 mod read_state;
 mod recovery;

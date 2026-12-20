@@ -133,7 +133,7 @@ async fn signup_uses_the_admins_username() {
             rows.collect()
         })
         .await;
-    assert_eq!(names, vec!["akhil".to_owned(), "alice".to_owned()]);
+    assert_eq!(names, vec!["akira".to_owned(), "alice".to_owned()]);
 }
 
 // spec: device-identity/admin-owned-usernames
@@ -167,9 +167,9 @@ async fn certificate_for_another_user_is_permission_denied_and_creates_nothing()
 async fn forged_certificate_is_permission_denied() {
     let server = TestServer::start().await;
     let conn = server.connect().await;
-    let admin = TestUser::new("akhil");
+    let admin = TestUser::new("akira");
     // Signed by some other key than the identity key sent with it.
-    let forger = TestUser::new("akhil");
+    let forger = TestUser::new("akira");
     let device = forger.new_device();
     let result = register(&conn, &server.bootstrap_code, &admin, &device).await;
     assert_eq!(result.err().map(|s| s.code()), Some(Code::PermissionDenied));
@@ -181,7 +181,7 @@ async fn forged_certificate_is_permission_denied() {
 async fn certificate_with_a_wrong_device_id_is_invalid() {
     let server = TestServer::start().await;
     let conn = server.connect().await;
-    let admin = TestUser::new("akhil");
+    let admin = TestUser::new("akira");
     let mut device = admin.new_device();
     // Signed correctly, but the device id is not derived from the auth key.
     let other_auth = crate::support::clients::new_key()
@@ -286,9 +286,9 @@ async fn user_from_the_bootstrap_invite_is_the_admin() {
         .check("GetSelf")
         .into_inner();
     assert!(me.is_admin);
-    assert_eq!(me.user_id.check("user_id").username, "akhil");
+    assert_eq!(me.user_id.check("user_id").username, "akira");
     // The bootstrap invite is used up.
-    let again = TestUser::new("akhil");
+    let again = TestUser::new("akira");
     let result = register(&conn, &server.bootstrap_code, &again, &again.new_device()).await;
     assert_eq!(result.err().map(|s| s.code()), Some(Code::PermissionDenied));
 }

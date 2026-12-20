@@ -136,7 +136,7 @@ async fn server_cannot_forge_a_badge() {
 
     // The signer is named as the admin, but the signature was made with a
     // different key: it does not verify against the admin's pinned key.
-    let impostor = TestUser::new("akhil");
+    let impostor = TestUser::new("akira");
     let mut att = attestation(
         &alice_user,
         "alice",
@@ -148,7 +148,7 @@ async fn server_cannot_forge_a_badge() {
     // Re-sign with the impostor key while keeping the admin as the named signer.
     let fields = AttestationFields {
         signer: UserIdParts {
-            username: "akhil",
+            username: "akira",
             server_id: SERVER_ID,
         },
         subject: UserIdParts {

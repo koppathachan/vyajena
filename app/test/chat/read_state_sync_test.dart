@@ -25,7 +25,7 @@ ChatSummary _dm({required int unread, required int mentions}) => ChatSummary(
 
 FakeCoreService _alice() => FakeCoreService(storedUser: alice)
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: alice, device: '02'),
     MemberDevice(user: bob, device: '03'),
   ]

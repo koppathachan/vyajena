@@ -1,10 +1,11 @@
 # refereed: the game referee daemon (change game-referee, design D1).
 #
 # Run with:
+#   refereed identity --config /etc/refereed/refereed.toml   (once, before the first run)
 #   refereed --config /etc/refereed/refereed.toml
 #
-# The referee is a headless device core on a file-backed keystore. It joins game
-# groups as an ordinary non-playing member, folds their GameEvents with the
+# The referee is a headless device core on a file-backed keystore. It joins
+# game groups as a non-playing service member, folds their GameEvents with the
 # shared engine, and persists finished results and player statistics to its own
 # score store. It folds and scores ONLY game-marked groups.
 
@@ -18,9 +19,17 @@ key_file = "/var/lib/refereed/referee.keys"
 # The referee's own authoritative score store (SQLite).
 store_path = "/var/lib/refereed/referee.sqlite"
 
-# A vyajena invite in text form, used ONLY on first run to register on the game
-# server. Remove it once the identity is on disk; later runs reuse that identity.
-# invite = "AAAA...base64url..."
+# Service account (change service-class-referee). The referee is the game
+# server's service account and registers without an invite:
+#   1. `refereed identity --config <this file>` creates the identity key in
+#      key_file and prints its hex public key and fingerprint;
+#   2. the deploy puts that public key in the game server's [referee_account];
+#   3. the first `refereed --config <this file>` registers with these three.
+# An `invite` key is refused.
+relay_address = "game.example.org:8443"
+# SHA-256 of the game server's TLS SubjectPublicKeyInfo, 64 hex characters.
+tls_pin = "0000000000000000000000000000000000000000000000000000000000000000"
+user_id = "referee@game.example.org"
 
 # tracing EnvFilter. Defaults to "refereed=info,client=warn" when omitted.
 log = "refereed=info,client=warn"

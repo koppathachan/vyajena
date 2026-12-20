@@ -590,7 +590,7 @@ pub async fn world_on(server: TestServer) -> World {
     let conn = server.connect().await;
     let (admin_user, mut admin) = bootstrap_admin(&server, &conn).await;
     let server_sender = server_external_sender(&conn).await;
-    let request = admin.create_group(GROUP_ID, &server_sender, "akhil@chat");
+    let request = admin.create_group(GROUP_ID, &server_sender, "akira@chat");
     conn.admin()
         .create_group(authed(admin.token(), request))
         .await

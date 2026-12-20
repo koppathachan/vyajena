@@ -14,17 +14,17 @@ final contactsTab = find.byKey(const Key('tab-contacts'));
 FakeCoreService group() => FakeCoreService(storedUser: alice)
   ..dms = true
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: alice, device: '02'),
     MemberDevice(user: bob, device: '03'),
   ]
   ..displayNames = {
     'alice@chat': 'Ali (alice)',
     'bob@chat': 'Bobby (bob)',
-    'akhil@chat': 'akhil',
+    'akira@chat': 'akira',
   };
 
-FakeCoreService adminCore() => FakeCoreService(storedUser: akhil)..admin = true;
+FakeCoreService adminCore() => FakeCoreService(storedUser: akira)..admin = true;
 
 void main() {
   // spec: invite-verified-identity/clients-verify-a-badge-against-the-admins-pinned-key-and-the-pinned-subject-key
@@ -155,7 +155,7 @@ void main() {
   ) async {
     final core = FakeCoreService(storedUser: bob)
       ..memberDevices = const [
-        MemberDevice(user: akhil, device: '01'),
+        MemberDevice(user: akira, device: '01'),
         MemberDevice(user: bob, device: '03'),
       ]
       ..challengeQuestionText = 'Our agreed phrase?';

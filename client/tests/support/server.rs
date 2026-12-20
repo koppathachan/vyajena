@@ -30,7 +30,18 @@ pub const SERVER_ID: &str = "chat";
 pub const WAIT: Duration = Duration::from_secs(120);
 
 /// The admin's username on test servers.
-pub const ADMIN: &str = "akhil";
+pub const ADMIN: &str = "akira";
+
+/// The game server's service account username, the referee.
+pub const REFEREE: &str = "referee";
+
+/// The `[referee_account]` section provisioning [`REFEREE`] with the identity
+/// public key `identity` (service-accounts: Service account is provisioned
+/// from host config).
+pub fn referee_account_config(identity: &[u8; 32]) -> String {
+    let key: String = identity.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("[referee_account]\nusername = \"{REFEREE}\"\nidentity_public_key = \"{key}\"\n")
+}
 
 /// How many [`TestServer`]s — hence heavy end-to-end tests — may run at once
 /// across the whole suite.
@@ -232,7 +243,7 @@ async fn serve(server: Server) -> oneshot::Sender<()> {
 }
 
 impl TestServer {
-    /// Starts a fresh server whose admin is `akhil@chat`.
+    /// Starts a fresh server whose admin is `akira@chat`.
     pub async fn start() -> Self {
         Self::start_inner("", true).await
     }
@@ -284,6 +295,26 @@ impl TestServer {
     /// link up. (server-federation: One bidirectional link reusing existing
     /// relays; task 6.1 two-server end-to-end.)
     pub async fn start_federated_pair() -> (Self, Self) {
+        Self::start_federated_pair_with("", "").await
+    }
+
+    /// [`TestServer::start_federated_pair`] with the game referee provisioned:
+    /// the peer `game` holds the service account `referee@game` with the
+    /// identity public key `referee_identity` (`[referee_account]`), and the
+    /// home `chat` offers it to its clients (`[game] referee`)
+    /// (service-accounts: The referee lives on its own game server).
+    pub async fn start_game_pair(referee_identity: &[u8; 32]) -> (Self, Self) {
+        Self::start_federated_pair_with(
+            &format!("[game]\nreferee = \"{REFEREE}@game\"\n"),
+            &referee_account_config(referee_identity),
+        )
+        .await
+    }
+
+    /// [`TestServer::start_federated_pair`] with extra config TOML appended
+    /// after each side's `[[federation_link]]`: `home_extra` for `chat`,
+    /// `peer_extra` for `game`.
+    pub async fn start_federated_pair_with(home_extra: &str, peer_extra: &str) -> (Self, Self) {
         super::init_logging();
         let slot = server_slots().acquire().await.check("server slot");
 
@@ -313,7 +344,7 @@ impl TestServer {
             dir_peer,
             relay_peer,
             "game",
-            &link("chat", addr_home, pin_home, false),
+            &format!("{}{peer_extra}", link("chat", addr_home, pin_home, false)),
             None,
         )
         .await;
@@ -321,7 +352,7 @@ impl TestServer {
             dir_home,
             relay_home,
             "chat",
-            &link("game", addr_peer, pin_peer, true),
+            &format!("{}{home_extra}", link("game", addr_peer, pin_peer, true)),
             Some(slot),
         )
         .await;
@@ -479,6 +510,12 @@ impl TestServer {
         self.stop().await;
         std::fs::remove_dir_all(self.dir.path().join("keys")).check("remove keys");
         self.restart().await;
+    }
+
+    /// The SHA-256 of the server's TLS SubjectPublicKeyInfo, the pin a device
+    /// registers with.
+    pub fn tls_pin(&self) -> [u8; 32] {
+        self.state.keys.tls_spki_sha256()
     }
 
     /// The server's key folder.

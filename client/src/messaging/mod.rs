@@ -174,14 +174,21 @@ pub enum Decoded {
     Video(VideoContent),
     /// A delete of another message (message-deletion).
     Delete(DeleteContent),
-    /// `GroupSettings`: the group's name and its referee.
+    /// `GroupSettings`: the group's name, its referee and, in a hidden game
+    /// group, its chat.
     GroupSettings {
         /// The name, if set.
         name: Option<String>,
         /// game-push: A group admin names the referee. `Some("")` clears it,
         /// `None` leaves it unchanged.
         referee: Option<String>,
+        /// hidden-game-groups: the group id of the chat a hidden game group
+        /// belongs to.
+        parent: Option<Vec<u8>>,
     },
+    /// hidden-game-groups: a member asks the chat's admin devices to create its
+    /// hidden game group. Never shown.
+    GameGroupRequest,
     /// game-push: The referee announces its push key. Never shown.
     RefereeHello {
         /// The referee's X25519 public key.
@@ -231,7 +238,9 @@ pub fn decode(content: &[u8]) -> DecodedContent {
         Some(Body::GroupSettings(settings)) => Decoded::GroupSettings {
             name: settings.name,
             referee: settings.referee_user_id,
+            parent: settings.parent_group_id,
         },
+        Some(Body::GameGroupRequest(_)) => Decoded::GameGroupRequest,
         Some(Body::RefereeHello(hello)) => Decoded::RefereeHello {
             public_key: hello.public_key,
             key_id: hello.key_id,
@@ -790,6 +799,7 @@ pub fn encode_group_settings(
         Body::GroupSettings(pb::GroupSettings {
             name: name.map(str::to_owned),
             referee_user_id: None,
+            parent_group_id: None,
         }),
         sent_at,
     )
@@ -802,9 +812,34 @@ pub fn encode_group_referee(referee: &str, sent_at: SystemTime) -> Result<Vec<u8
         Body::GroupSettings(pb::GroupSettings {
             name: None,
             referee_user_id: Some(referee.to_owned()),
+            parent_group_id: None,
         }),
         sent_at,
     )
+}
+
+/// hidden-game-groups: Hidden game groups never appear in any list. The
+/// `GroupSettings` a hidden game group's creator or syncing device sends into
+/// it: its chat's group id and, once it is a member, the referee.
+pub fn encode_hidden_settings(
+    parent_group_id: &[u8],
+    referee: Option<&str>,
+    sent_at: SystemTime,
+) -> Result<Vec<u8>, ContentError> {
+    encode(
+        Body::GroupSettings(pb::GroupSettings {
+            name: None,
+            referee_user_id: referee.map(str::to_owned),
+            parent_group_id: Some(parent_group_id.to_vec()),
+        }),
+        sent_at,
+    )
+}
+
+/// hidden-game-groups: Games in a chat are played in its hidden game group. A
+/// `GameGroupRequest` body, sent silently into the chat.
+pub fn encode_game_group_request(sent_at: SystemTime) -> Result<Vec<u8>, ContentError> {
+    encode(Body::GameGroupRequest(pb::GameGroupRequest {}), sent_at)
 }
 
 /// game-push: The referee announces its push key. A `RefereeHello` body.
@@ -875,7 +910,8 @@ pub fn is_silent_content(content: &[u8]) -> bool {
         | Decoded::Delete(_)
         | Decoded::ChannelDirectory(_)
         | Decoded::RefereeHello { .. }
-        | Decoded::SealedToReferee(_) => true,
+        | Decoded::SealedToReferee(_)
+        | Decoded::GameGroupRequest => true,
         Decoded::GameEvent(event) => !game_event_finishes(&event),
         _ => false,
     }
@@ -1014,7 +1050,8 @@ fn chat_parts(
         | Decoded::GroupSettings { .. }
         | Decoded::ChannelDirectory(_)
         | Decoded::RefereeHello { .. }
-        | Decoded::SealedToReferee(_) => None,
+        | Decoded::SealedToReferee(_)
+        | Decoded::GameGroupRequest => None,
     }
 }
 
@@ -1176,6 +1213,15 @@ pub(crate) enum Received {
     /// referee's core) the inbox of sealed registrations changed; the engine
     /// re-checks this device's registrations.
     GamePushChanged,
+    /// hidden-game-groups: a member asked for the hidden game group of the chat
+    /// `group_id`; an admin device of it may create it.
+    GameGroupRequest {
+        /// The chat's group id.
+        group_id: Vec<u8>,
+    },
+    /// hidden-game-groups: a hidden game group was linked to its chat; its
+    /// queued games may go out and its sync may run.
+    GameGroupLinked,
     /// Stored but nothing for the UI: a redelivery, `GroupSettings` from a
     /// non-admin device (which clients ignore), or a profile or group name
     /// equal to the stored one (a re-send after an add, qa-fixes D2).
@@ -1193,20 +1239,50 @@ pub(crate) enum Received {
     },
 }
 
+/// What [`receive_application`] reads about hidden game groups and service
+/// accounts (change `service-class-referee`), gathered by the engine before the
+/// group is borrowed.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HiddenContext {
+    /// This device's server id.
+    pub own_server: String,
+    /// The chat this group is linked to as its hidden game group, by chat id.
+    pub linked_chat: Option<i64>,
+    /// The chats this device holds that can have a hidden game group, by
+    /// group id, filled only when the envelope's group is a game group.
+    pub parents: std::collections::BTreeMap<Vec<u8>, crate::engine::ParentFacts>,
+}
+
+/// What [`receive_application`] reads besides the envelope.
+pub(crate) struct Receiving<'a> {
+    /// The group's admin set from the group context (`None` in a DM).
+    pub admins: Option<&'a [String]>,
+    /// This device's user.
+    pub own_user: &'a UserId,
+    /// Now, on the local clock.
+    pub now: SystemTime,
+    /// The hidden game group facts.
+    pub hidden: &'a HiddenContext,
+}
+
 /// Decrypts an `APPLICATION` envelope, checks that its MLS sender is the
 /// device the server names, stores it and applies a profile or group settings,
 /// inside the caller's store transaction (client-runtime: Local message
-/// store). `admins` is the group's admin set from the group context (`None`
-/// in a DM).
+/// store).
 pub(crate) fn receive_application(
     store: &Store,
     group: &mut MlsGroup,
     envelope: &pb::Envelope,
-    admins: Option<&[String]>,
-    own_user: &UserId,
-    now: SystemTime,
+    context: &Receiving<'_>,
     wipe_media: &mut Option<Vec<u8>>,
 ) -> Result<Received, EngineError> {
+    let &Receiving {
+        admins,
+        own_user,
+        now,
+        hidden,
+    } = context;
+    use crate::engine::step::hidden as rule;
     // change `dms`: the chat the envelope's group is (0 for the main group).
     let chat = store.chat_of(&envelope.group_id)?;
     let seq = envelope.server_seq;
@@ -1258,6 +1334,51 @@ pub(crate) fn receive_application(
     };
     let content = content.into_bytes();
     let decoded = decode(&content);
+    // service-accounts: Clients accept only referee messages from a service
+    // account. Anything else from it is dropped unseen.
+    let sender_class = store.pinned_class(&sender_user.to_string())?;
+    if !rule::accepts_from(
+        sender_class,
+        matches!(decoded.body, Decoded::RefereeHello { .. }),
+    ) {
+        tracing::info!(server_seq = seq, "dropped a message from a service account");
+        return Ok(Received::Nothing);
+    }
+    let in_game_group = crate::mls::group::is_game(group.extensions());
+    // hidden-game-groups: Games in a chat are played in its hidden game group.
+    // A game group carries games, the referee's messages and its settings; the
+    // rest is dropped unseen.
+    if in_game_group {
+        let kind = match &decoded.body {
+            Decoded::GameEvent(_) => rule::HiddenContent::Game,
+            Decoded::RefereeHello { .. } | Decoded::SealedToReferee(_) => {
+                rule::HiddenContent::Referee
+            }
+            Decoded::GroupSettings { .. } => rule::HiddenContent::Settings,
+            _ => rule::HiddenContent::Other,
+        };
+        if !rule::keeps(kind) {
+            tracing::info!(server_seq = seq, "dropped content in a game group");
+            return Ok(Received::Nothing);
+        }
+    }
+    if matches!(decoded.body, Decoded::GameGroupRequest) {
+        return Ok(if in_game_group {
+            Received::Nothing
+        } else {
+            Received::GameGroupRequest {
+                group_id: envelope.group_id.clone(),
+            }
+        });
+    }
+    // A game event of a linked hidden game group shows and folds in its chat.
+    let chat = match (&decoded.body, hidden.linked_chat) {
+        (Decoded::GameEvent(ev), Some(parent_chat)) if in_game_group => {
+            store.mark_hidden_game(parent_chat, &ev.game_id)?;
+            parent_chat
+        }
+        _ => chat,
+    };
     // channels: Channel posts carry the channel id. A post in the channels
     // group is filed under the channel its encrypted id names (never the clear
     // tag); one for a channel not yet in the directory waits there unnamed.
@@ -1438,7 +1559,12 @@ pub(crate) fn receive_application(
                 Received::Nothing
             }
         }
-        Decoded::GroupSettings { name, referee } => {
+        Decoded::GameGroupRequest => Received::Nothing,
+        Decoded::GroupSettings {
+            name,
+            referee,
+            parent,
+        } => {
             // message-content: Group settings travel encrypted. Only admin
             // devices change them.
             if !admins.is_some_and(|admins| admins.contains(&sender_text)) {
@@ -1452,10 +1578,35 @@ pub(crate) fn receive_application(
                 // a `GroupSettings` name for it is ignored.
                 Received::Nothing
             } else {
-                // game-push: A group admin names the referee, in a game group.
+                // hidden-game-groups: the link to the chat, checked first.
+                let linked = match parent.as_deref() {
+                    Some(parent) if in_game_group => link_parent(
+                        store,
+                        group,
+                        &envelope.group_id,
+                        parent,
+                        &sender_text,
+                        hidden,
+                    )?,
+                    _ => false,
+                };
+                // game-push: A group admin names the referee, in a game group;
+                // service-accounts: Only a service referee can be named referee.
+                let own_text = own_user.to_string();
                 let referee_changed = match referee.as_deref() {
-                    Some(referee) if crate::mls::group::is_game(group.extensions()) => {
-                        store.set_group_referee(&envelope.group_id, referee)?
+                    Some("") if in_game_group => store.set_group_referee(&envelope.group_id, "")?,
+                    Some(referee) if in_game_group => {
+                        if rule::referee_applies(
+                            store.pinned_class(referee)?,
+                            referee,
+                            &own_text,
+                            &hidden.own_server,
+                        ) {
+                            store.set_group_referee(&envelope.group_id, referee)?
+                        } else {
+                            tracing::info!(server_seq = seq, "ignored a referee that is not one");
+                            false
+                        }
                     }
                     _ => false,
                 };
@@ -1464,6 +1615,7 @@ pub(crate) fn receive_application(
                     Some(name) if store.set_named_name(&envelope.group_id, name)? => {
                         Received::ChatRenamed
                     }
+                    _ if linked => Received::GameGroupLinked,
                     _ if referee_changed => Received::GamePushChanged,
                     _ => Received::Nothing,
                 }
@@ -1473,9 +1625,23 @@ pub(crate) fn receive_application(
             // game-push: The referee announces its push key. Never shown;
             // accepted only from the group's referee while the gate holds.
             store.hide_message(id)?;
-            let referee = store
+            let own_text = own_user.to_string();
+            let referee = match store
                 .game_push_group(&envelope.group_id)?
-                .map(|row| row.referee);
+                .map(|row| row.referee)
+            {
+                Some(referee)
+                    if rule::referee_applies(
+                        store.pinned_class(&referee)?,
+                        &referee,
+                        &own_text,
+                        &hidden.own_server,
+                    ) =>
+                {
+                    Some(referee)
+                }
+                _ => None,
+            };
             let context = crate::game_push::HelloContext {
                 is_game_group: crate::mls::group::is_game(group.extensions()),
                 referee: referee.as_deref(),
@@ -1525,4 +1691,44 @@ pub(crate) fn receive_application(
             }
         }
     })
+}
+
+/// hidden-game-groups: Hidden game groups never appear in any list. Checks a
+/// `GroupSettings.parent_group_id` from `sender` in the game group `group_id`
+/// and links it to that chat when it holds (sent by a device with commit
+/// authority in a chat this device holds, a chat with no other game group,
+/// and nobody in the game group from outside the chat but the referee).
+/// Returns whether the link is new.
+fn link_parent(
+    store: &Store,
+    group: &MlsGroup,
+    group_id: &[u8],
+    parent: &[u8],
+    sender: &str,
+    hidden: &HiddenContext,
+) -> Result<bool, EngineError> {
+    use crate::engine::step::hidden as rule;
+    if store.game_group_parent(group_id)?.as_deref() == Some(parent) {
+        return Ok(false);
+    }
+    let facts = hidden.parents.get(parent);
+    let members_in_parent = facts.is_some_and(|facts| {
+        verify::members(group).iter().all(|(_, claim)| {
+            let user = claim.user().to_string();
+            facts.members.contains(&user) || store.pinned_class(&user).is_ok_and(|c| c.is_service())
+        })
+    });
+    let valid = rule::link_valid(rule::LinkFacts {
+        rule: facts.map(|facts| facts.rule),
+        sender_authorised: facts.is_some_and(|facts| facts.authorised(sender)),
+        parent_taken: store
+            .game_group_of_parent(parent)?
+            .is_some_and(|linked| linked != group_id),
+        members_in_parent,
+    });
+    if !valid {
+        tracing::info!("ignored a game group link that does not check out");
+        return Ok(false);
+    }
+    Ok(store.link_game_group(group_id, parent)?)
 }

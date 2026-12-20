@@ -8,17 +8,17 @@ import 'package:vyajena/members/contacts_tab.dart' show dmsUnavailableText;
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
 
-/// Alice's device in a group of akhil, alice and bob, where bob is "Bobby".
+/// Alice's device in a group of akira, alice and bob, where bob is "Bobby".
 FakeCoreService aliceInGroup() => FakeCoreService(storedUser: alice)
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: alice, device: '02'),
     MemberDevice(user: bob, device: '03'),
   ]
   ..displayNames = {
     'alice@chat': 'Ali (alice)',
     'bob@chat': 'Bobby (bob)',
-    'akhil@chat': 'akhil',
+    'akira@chat': 'akira',
   }
   ..profiles = {
     'alice@chat': const ProfileInfo(displayName: 'Ali'),
@@ -146,7 +146,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: picker, matching: find.text('akhil')),
+      find.descendant(of: picker, matching: find.text('akira')),
       findsNothing,
     );
     expect(

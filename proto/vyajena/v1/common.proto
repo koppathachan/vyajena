@@ -118,3 +118,16 @@ enum RejectionReason {
   // stored.
   REJECTION_REASON_GROUP_CLOSED = 6;
 }
+
+// service-accounts: Clients learn the account class with the identity key
+// (change `service-class-referee`). `UNSPECIFIED` (an older server or peer) reads
+// as `USER`. A client pins the class with the identity key; a changed class for a
+// pinned user is a changed identity.
+enum AccountClass {
+  ACCOUNT_CLASS_UNSPECIFIED = 0;
+  // An ordinary user, created by an admin's invite.
+  ACCOUNT_CLASS_USER = 1;
+  // The server's one service account, the game referee, provisioned from host
+  // config (service-accounts: Service account is provisioned from host config).
+  ACCOUNT_CLASS_REFEREE = 2;
+}

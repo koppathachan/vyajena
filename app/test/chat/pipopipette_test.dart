@@ -15,12 +15,12 @@ import '../support/fake_core_service.dart';
 
 final _gameId = Uint8List.fromList(List<int>.generate(16, (i) => i + 1));
 
-/// A group of alice (me), bob and akhil.
+/// A group of alice (me), bob and akira.
 FakeCoreService group() => FakeCoreService(storedUser: alice)
   ..memberDevices = const [
     MemberDevice(user: alice, device: '02'),
     MemberDevice(user: bob, device: '03'),
-    MemberDevice(user: akhil, device: '04'),
+    MemberDevice(user: akira, device: '04'),
   ];
 
 /// Pumps a lone [GameCard] over [core] for the set game: the result card the
@@ -128,7 +128,7 @@ void main() {
 
   // spec: la-pipopipette/joining-and-activation
   testWidgets('a non-player can claim an open seat with Join', (tester) async {
-    final core = FakeCoreService(storedUser: akhil); // not yet a player
+    final core = FakeCoreService(storedUser: akira); // not yet a player
     core.setGame(
       0,
       core.gameView(
@@ -221,7 +221,7 @@ void main() {
 
   // spec: la-pipopipette/non-player-members-may-spectate
   testWidgets('a spectator sees a read-only board with no move targets', (tester) async {
-    final core = FakeCoreService(storedUser: akhil); // not a player
+    final core = FakeCoreService(storedUser: akira); // not a player
     core.setGame(
       0,
       core.gameView(
@@ -450,18 +450,18 @@ void main() {
   testWidgets('a spectator sees the impersonal outcome, no first-person banner',
       (tester) async {
     final core = group();
-    await core.open(); // alice is a spectator of bob vs akhil
+    await core.open(); // alice is a spectator of bob vs akira
     core.setGame(
       0,
       core.gameView(
         gameId: _gameId,
-        players: const [bob, akhil],
+        players: const [bob, akira],
         active: true,
         finished: true,
         youArePlayer: false,
         scores: const [
           GameScoreView(user: bob, boxes: 4),
-          GameScoreView(user: akhil, boxes: 0),
+          GameScoreView(user: akira, boxes: 0),
         ],
         outcome: const GameOutcomeView.winner(user: bob),
       ),

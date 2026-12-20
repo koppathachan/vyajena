@@ -15,7 +15,7 @@
 - [x] 3.5 Silent in game groups: block every outgoing content into a `GroupKind::Game` group while games are off, `Profile` included; never send `Profile` outside the lobby (spec: no-games/an-opted-out-device-stays-silent-in-a-game-group, no-games/the-referee-never-receives-the-no-games-setting)
 - [x] 3.6 Admin side: on a `games_off = true` member of an administered game group, commit a Remove of their devices with no content; refuse an Add of such a member's devices; raise a local-only notice (spec: no-games/admin-devices-remove-opted-out-members-from-game-groups, no-games/admin-devices-do-not-add-opted-out-members-to-game-groups)
 - [x] 3.7 Unread and notifications: invite cards do not count, and no game-over notification, while games are off (spec: no-games/games-are-hidden-from-an-opted-out-user)
-- [ ] 3.8 If `referee-game-push` has landed: no `SealedToReferee` while games are off (spec: no-games/an-opted-out-user-gets-no-game-push). Not applicable yet: `referee-game-push` has not landed, so there is no `SealedToReferee` to suppress.
+- [x] 3.8 If `referee-game-push` has landed: no `SealedToReferee` while games are off (spec: no-games/an-opted-out-user-gets-no-game-push). Done in `referee-game-push` (#202, design "no-games hook"): the core queues no `SealedToReferee` while games are off.
 - [x] 3.9 One end-to-end test against a real server: Bob opts out, his tablet adopts it, the host's device removes him from a game group, and nothing from Bob reaches that group (spec: no-games/the-chat-server-learns-nothing-new-from-the-switch)
 
 ## 4. Bridge

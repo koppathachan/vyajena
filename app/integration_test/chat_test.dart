@@ -140,7 +140,7 @@ void main() {
           tester.getTopLeft(find.text('hey')).dy,
       isTrue,
     );
-    expect(find.text('akhil'), findsOneWidget);
+    expect(find.text('akira'), findsOneWidget);
     expect(find.byTooltip('Connected'), findsOneWidget);
 
     await core.stop();

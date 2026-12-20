@@ -16,11 +16,12 @@ use tokio::sync::Mutex;
 use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
-    ChallengeResult, ChannelInfo, ChatMessage, ChatSummary, CoreEvent, GameBoardMax,
-    GameNotificationRef, GameOrientation, GamePushSetting, GamePushView, GameView, InviteInfo,
-    MemberDevice, MentionSpan, NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies,
-    PetSprite, PetView, PresenceStatus, ProfileInfo, PushPlatform, ReportView, SavedStickerView,
-    ServerAdminsInfo, StickerSource, UnfinishedGameView, UpdateAdvisory, UserRef, VerifiedStatus,
+    AccountClassView, ChallengeResult, ChannelInfo, ChatMessage, ChatSummary, CoreEvent,
+    GameBoardMax, GameNotificationRef, GameOrientation, GamePushSetting, GamePushView, GameView,
+    InviteInfo, MemberDevice, MentionSpan, NotificationSummaryView, PaperInvite, PetAnimation,
+    PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo, PushPlatform, ReportView,
+    SavedStickerView, ServerAdminsInfo, StickerSource, UnfinishedGameView, UpdateAdvisory, UserRef,
+    VerifiedStatus,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -1132,24 +1133,6 @@ impl Core {
         .0)
     }
 
-    /// Admin: creates a dedicated game group with `name` (game-referee design
-    /// D5); its chat id. A game group is a named group that also carries the
-    /// game marker: the server sees and governs a named group, while clients
-    /// recognise the game ([`Core::is_game_chat`]) and a referee only ever
-    /// joins such a group. It is created empty; add players (and the referee)
-    /// with [`Core::add_to_group`], then start games with [`Core::start_game`].
-    /// The create finishes in the background (a chats-changed event follows).
-    pub async fn create_game_group(&self, name: Option<String>) -> Result<i64, CoreError> {
-        Ok(forward(self.client.create_game_group(name.as_deref()).await)?.0)
-    }
-
-    /// Whether `chat_id` is a game group: a named group carrying the game
-    /// marker (game-referee design D5). The app surfaces a game room distinctly
-    /// from a chat named group.
-    pub fn is_game_chat(&self, chat_id: i64) -> Result<bool, CoreError> {
-        forward(self.client.is_game_chat(ChatId(chat_id)))
-    }
-
     /// This user's game push choice, as this device holds it.
     pub fn game_push_setting(&self) -> Result<GamePushSetting, CoreError> {
         Ok(map::game_push_setting(forward(
@@ -1166,33 +1149,48 @@ impl Core {
         )
     }
 
-    /// Admin: names `referee` as the game group's referee (`None` clears it).
-    /// Add the referee to the group first ([`Core::add_to_group`]).
-    pub fn set_group_referee(
-        &self,
-        chat_id: i64,
-        referee: Option<UserRef>,
-    ) -> Result<(), CoreError> {
-        let referee = referee.as_ref().map(map::user_id);
-        forward(
-            self.client
-                .set_group_referee(ChatId(chat_id), referee.as_ref()),
-        )?;
-        Ok(())
+    /// service-accounts: Clients learn the account class with the identity
+    /// key. `user`'s pinned class; one not pinned yet is a user.
+    pub fn account_class(&self, user: UserRef) -> Result<AccountClassView, CoreError> {
+        Ok(map::account_class(forward(
+            self.client.account_class(&map::user_id(&user)),
+        )?))
     }
 
-    /// The referee the game group's admin named, if any.
-    pub fn group_referee(&self, chat_id: i64) -> Result<Option<UserRef>, CoreError> {
-        Ok(forward(self.client.group_referee(ChatId(chat_id)))?
+    /// service-accounts: The server offers one referee to its clients. The
+    /// referee the server named, if it is on another server.
+    pub fn offered_referee(&self) -> Result<Option<UserRef>, CoreError> {
+        Ok(forward(self.client.offered_referee())?
             .as_ref()
             .map(map::user))
     }
 
-    /// Whether every member's app in the game group can take game pushes; the
-    /// group info shows "Game notifications need everyone on the latest app"
-    /// when not.
-    pub fn game_push_gate_open(&self, chat_id: i64) -> Result<bool, CoreError> {
-        forward(self.client.game_push_gate_open(ChatId(chat_id)))
+    /// service-accounts: Service accounts are never listed. The referee of the
+    /// games in `chat_id` (a chat, or its game group), shown only as "Referee"
+    /// with the referee mark.
+    pub fn game_referee(&self, chat_id: i64) -> Result<Option<UserRef>, CoreError> {
+        Ok(forward(self.client.game_referee(ChatId(chat_id)))?
+            .as_ref()
+            .map(map::user))
+    }
+
+    /// hidden-game-groups: the chat a hidden game group belongs to, or `None`
+    /// for a chat that is not one or has no valid parent link.
+    pub fn game_group_parent(&self, chat_id: i64) -> Result<Option<i64>, CoreError> {
+        Ok(forward(self.client.game_group_parent(ChatId(chat_id)))?.map(|chat| chat.0))
+    }
+
+    /// hidden-game-groups: Hidden game groups need every member's app. Whether a
+    /// game may start in `chat_id`; the app says "Everyone here needs the
+    /// latest app to play" when not.
+    pub fn hidden_game_gate_open(&self, chat_id: i64) -> Result<bool, CoreError> {
+        forward(self.client.hidden_game_gate_open(ChatId(chat_id)))
+    }
+
+    /// hidden-game-groups: whether own games in `chat_id` wait for its hidden
+    /// game group; the app shows "Setting up…".
+    pub fn game_setting_up(&self, chat_id: i64) -> Result<bool, CoreError> {
+        forward(self.client.game_setting_up(ChatId(chat_id)))
     }
 
     /// The chat of a wire group id (a game push's), or `None` for an unknown

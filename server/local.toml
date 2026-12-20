@@ -8,7 +8,7 @@
 # The part after "@" in every user id.
 server_id = "chat"
 # The admin is admin_username@server_id; the bootstrap invite creates that user.
-admin_username = "akhil"
+admin_username = "akira"
 # Unprivileged local port; on the server this is the port the relay forwards to.
 listen_address = "127.0.0.1:8443"
 # What invite payloads tell clients to dial. Optional; defaults to listen_address.
@@ -67,3 +67,15 @@ key_dir = ".server-local/keys"
 # [app]
 # latest_version = "1.6.0"               # below it: dismissible "update available" banner.
 # min_version = "1.4.0"                  # below it: blocking "please update" screen.
+
+# Optional game referee (change `service-class-referee`). A server either holds
+# the referee's service account or offers a referee on another server, never
+# both. Edit and restart; a changed key or a removed section revokes the
+# referee's device, and every change is audited (fingerprints only).
+# Only on the game server:
+# [referee_account]
+# username = "referee"                   # never a user's or the admin's username.
+# identity_public_key = "<64 hex chars>" # the referee's Ed25519 identity key.
+# Only on a chat server:
+# [game]
+# referee = "referee@<game server id>"   # the one referee its game groups may add.

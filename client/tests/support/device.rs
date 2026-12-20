@@ -363,7 +363,7 @@ pub async fn member_of_group(admin: &Device, username: &str) -> Device {
 
 /// [`admin_with_group`] for a server whose `server_id` is not the default
 /// `chat` (server-federation: a peer server has its own admin, e.g.
-/// `akhil@game`).
+/// `akira@game`).
 pub async fn admin_with_group_on(server: &TestServer, server_id: &str) -> Device {
     let mut admin = Device::new().await;
     let id = admin

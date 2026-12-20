@@ -303,7 +303,7 @@ fn being_removed_from_a_named_group_by_another_user_is_an_admin_event() {
         true,
         &[],
         &[BOB_PHONE],
-        "akhil",
+        "akira",
     )));
     assert_eq!(
         effects,
@@ -313,7 +313,7 @@ fn being_removed_from_a_named_group_by_another_user_is_an_admin_event() {
     // inactivity Remove.
     let effects: Effects = state.step(Input::CommitMerged(merged(true, &[], &[BOB_PHONE], "bob")));
     assert!(!effects.contains(&removed_event));
-    let mut automatic = merged(true, &[], &[BOB_PHONE], "akhil");
+    let mut automatic = merged(true, &[], &[BOB_PHONE], "akira");
     automatic.automatic = vec![Member {
         user: user("bob"),
         device: BOB_PHONE,

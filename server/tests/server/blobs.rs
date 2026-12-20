@@ -2,7 +2,7 @@
 //! ack-delete, opaque ciphertext, the pluggable backend and graceful
 //! degradation.
 //!
-//! Cast (crate::support::messaging::World): the admin (`akhil`), Alice's laptop and
+//! Cast (crate::support::messaging::World): the admin (`akira`), Alice's laptop and
 //! Bob's phone, all in the main group. Alice's laptop uploads unless a test
 //! says otherwise.
 

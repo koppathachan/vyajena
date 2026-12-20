@@ -169,7 +169,7 @@ async fn used_invite_cannot_be_revoked_and_the_admin_cannot_be_re_invited() {
         .create_invite(authed(
             admin.token(),
             pb::CreateInviteRequest {
-                username: "akhil".to_owned(),
+                username: "akira".to_owned(),
                 challenge_question: String::new(),
             },
         ))

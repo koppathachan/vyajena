@@ -12,14 +12,14 @@ import '../support/fake_core_service.dart';
 
 FakeCoreService group() => FakeCoreService(storedUser: alice)
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: alice, device: '02'),
     MemberDevice(user: bob, device: '03'),
   ]
   ..displayNames = {
     'alice@chat': 'Ali (alice)',
     'bob@chat': 'Bobby (bob)',
-    'akhil@chat': 'akhil',
+    'akira@chat': 'akira',
   };
 
 ChatSummary dm(int id, UserRef peer, {bool closed = false}) => ChatSummary(
@@ -138,7 +138,7 @@ void main() {
 
   // spec: app-ui/forward-a-message
   testWidgets('the forward picker hides a closed DM', (tester) async {
-    final core = group()..dmChats = [dm(1, bob), dm(2, akhil, closed: true)];
+    final core = group()..dmChats = [dm(1, bob), dm(2, akira, closed: true)];
     await openHome(tester, core);
     await enterGroup(tester);
     core.receive(bob, 'hi');
