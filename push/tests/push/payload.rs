@@ -2,8 +2,8 @@
 //! serialized payloads both providers build carry only the wake and the generic
 //! string, and the allow-list rejects anything else.
 
+use push::payload;
 use serde_json::{Value, json};
-use server::push::payload;
 
 /// Every string and number anywhere in `value`, flattened.
 fn leaves(value: &Value, out: &mut Vec<String>) {

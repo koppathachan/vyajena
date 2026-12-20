@@ -1,6 +1,6 @@
-//! APNs over HTTP/2 with a token-based `.p8` key (push design D3): the server signs
-//! its own ES256 provider JWT and sends a visible alert with the fixed text
-//! and `mutable-content`.
+//! APNs over HTTP/2 with a token-based `.p8` key (push design D3): the notifier
+//! signs its own ES256 provider JWT and sends a visible alert with the fixed text
+//! of the payload's kind and `mutable-content`.
 //! Production first; only `BadDeviceToken` there tries the sandbox (Xcode
 //! builds), and the token is cleared only if both refuse it.
 
@@ -12,9 +12,9 @@ use protocol::device_identity::{PushTokenKind, push_token_problem};
 use serde_json::json;
 use tokio::time::Instant;
 
-use super::http::{Gate, backoff, client, retry_after, retryable};
-use super::jwt::{es256, now_secs};
-use super::{ApnsKey, COLLAPSE_KEY, Options, PushConfigError, WakeOutcome, payload};
+use crate::http::{Gate, backoff, client, retry_after, retryable};
+use crate::jwt::{es256, now_secs};
+use crate::{ApnsKey, Delivery, Options, Payload, PushConfigError, payload};
 
 /// A provider JWT is reused this long (Apple: refresh at most every 20
 /// minutes, valid for 60).
@@ -22,7 +22,7 @@ const JWT_LIFETIME: Duration = Duration::from_secs(50 * 60);
 /// `apns-expiration`: a ping older than this is not delivered.
 const PING_TTL_SECS: u64 = 86_400;
 
-/// Sends wake pings through APNs.
+/// Sends pushes through APNs.
 pub struct ApnsProvider {
     key: ApnsKey,
     team_id: String,
@@ -37,7 +37,7 @@ pub struct ApnsProvider {
 
 /// What one host made of the ping.
 enum Answer {
-    Done(WakeOutcome),
+    Done(Delivery),
     BadDeviceToken,
 }
 
@@ -67,12 +67,19 @@ impl ApnsProvider {
         })
     }
 
-    /// One wake ping to `token`, saying `queued` messages wait for the device.
-    pub async fn send(&self, token: &str, queued: u32) -> WakeOutcome {
+    /// One push of `payload` to `token`.
+    pub async fn send(&self, token: &str, payload: &Payload) -> Delivery {
         // The token goes into the request path: hex only.
         if push_token_problem(PushTokenKind::Apns, token).is_some() {
-            return WakeOutcome::TokenInvalid;
+            return Delivery::TokenInvalid;
         }
+        // Built in one place and checked against its kind's allow-list
+        // (push-notifier: The notifier builds every payload from a closed
+        // allow-list).
+        let Some(body) = payload::apns_body(payload) else {
+            return Delivery::Refused;
+        };
+        let collapse = payload.kind().collapse_key();
         let sandbox_first = self
             .sandbox_tokens
             .lock()
@@ -86,15 +93,15 @@ impl ApnsProvider {
             &[(production, false), (sandbox, true)]
         };
         for (base, is_sandbox) in hosts {
-            match self.send_to(base, token, queued).await {
+            match self.send_to(base, token, &body, collapse).await {
                 Answer::Done(outcome) => {
                     let mut known = self
                         .sandbox_tokens
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner);
-                    if outcome == WakeOutcome::Sent && *is_sandbox {
+                    if outcome == Delivery::Sent && *is_sandbox {
                         known.insert(token.to_owned());
-                    } else if outcome == WakeOutcome::Sent || outcome == WakeOutcome::TokenInvalid {
+                    } else if outcome == Delivery::Sent || outcome == Delivery::TokenInvalid {
                         known.remove(token);
                     }
                     return outcome;
@@ -107,21 +114,23 @@ impl ApnsProvider {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(token);
-        WakeOutcome::TokenInvalid
+        Delivery::TokenInvalid
     }
 
-    async fn send_to(&self, base: &str, token: &str, queued: u32) -> Answer {
+    async fn send_to(
+        &self,
+        base: &str,
+        token: &str,
+        body: &serde_json::Value,
+        collapse: &str,
+    ) -> Answer {
         let url = format!("{}/3/device/{token}", base.trim_end_matches('/'));
-        // A visible alert with the fixed text, `mutable-content` and the queued
-        // count, built in one place (message-delivery: Wake push payload is
-        // content-free and metadata-minimal).
-        let body = payload::apns(queued);
         let mut retries = 0;
         let mut reauthed = false;
         loop {
             self.gate.wait().await;
             let step = match self.provider_jwt() {
-                None => Step::Done(Answer::Done(WakeOutcome::Dropped)),
+                None => Step::Done(Answer::Done(Delivery::Dropped)),
                 Some(jwt) => {
                     match self
                         .client
@@ -130,9 +139,9 @@ impl ApnsProvider {
                         .header("apns-push-type", "alert")
                         .header("apns-priority", "10")
                         .header("apns-expiration", (now_secs() + PING_TTL_SECS).to_string())
-                        .header("apns-collapse-id", COLLAPSE_KEY)
+                        .header("apns-collapse-id", collapse)
                         .header("apns-topic", &self.topic)
-                        .json(&body)
+                        .json(body)
                         .send()
                         .await
                     {
@@ -154,16 +163,16 @@ impl ApnsProvider {
                 }
                 Step::Reauth => {
                     tracing::warn!(platform = "APNS", "APNs refused a fresh provider token");
-                    return Answer::Done(WakeOutcome::Dropped);
+                    return Answer::Done(Delivery::Dropped);
                 }
                 Step::Retry(after) => {
                     if retries >= self.options.max_retries {
-                        return Answer::Done(WakeOutcome::Dropped);
+                        return Answer::Done(Delivery::Dropped);
                     }
                     let wait = backoff(self.options.backoff_base, retries, after);
                     self.gate.hold(wait);
                     if wait > self.options.max_wait {
-                        return Answer::Done(WakeOutcome::Dropped);
+                        return Answer::Done(Delivery::Dropped);
                     }
                     retries += 1;
                 }
@@ -200,7 +209,7 @@ impl ApnsProvider {
 /// The APNs answer table (push design D4).
 fn classify(status: reqwest::StatusCode, after: Option<Duration>, body: &[u8]) -> Step {
     if status.is_success() {
-        return Step::Done(Answer::Done(WakeOutcome::Sent));
+        return Step::Done(Answer::Done(Delivery::Sent));
     }
     if retryable(status) {
         return Step::Retry(after);
@@ -209,7 +218,7 @@ fn classify(status: reqwest::StatusCode, after: Option<Duration>, body: &[u8]) -
     let reason = error["reason"].as_str().unwrap_or("");
     match (status.as_u16(), reason) {
         (410, _) | (400, "DeviceTokenNotForTopic") => {
-            Step::Done(Answer::Done(WakeOutcome::TokenInvalid))
+            Step::Done(Answer::Done(Delivery::TokenInvalid))
         }
         (400, "BadDeviceToken") => Step::Done(Answer::BadDeviceToken),
         (403, "ExpiredProviderToken" | "InvalidProviderToken") => Step::Reauth,
@@ -218,9 +227,9 @@ fn classify(status: reqwest::StatusCode, after: Option<Duration>, body: &[u8]) -
                 platform = "APNS",
                 status = status.as_u16(),
                 reason,
-                "APNs refused the ping"
+                "APNs refused the push"
             );
-            Step::Done(Answer::Done(WakeOutcome::Dropped))
+            Step::Done(Answer::Done(Delivery::Dropped))
         }
     }
 }

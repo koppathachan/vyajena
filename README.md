@@ -280,24 +280,38 @@ each instance have their own key folder and rotate separately.
 A closed app is woken by a notification with one fixed text, "New message":
 no content, sender, group or count reaches Google or Apple (change `push`).
 Android: FCM HTTP v1 (Firebase in the owner's project); iOS: APNs with a
-`.p8` key the server signs with, no Firebase on iOS. The review server only logs
-pings.
+`.p8` key, no Firebase on iOS. The review server only logs pings.
+
+The push keys live in one process: `vyajena-notify`, a loopback notifier (change
+`notifier-service`). The chat server holds no key: it decides whom to wake and
+sends `WakePayload{queued}` to the notifier's `chat.sock`. The game referee
+gets `game.sock` (sealed game pushes). Each socket's group is its caller's role.
 
 ```
 keys      ~/.vyajena-push/ (0700, files 0600; never in the repo)
             fcm-service-account.json   service account <service-account> (FCM only)
             AuthKey_<key id>.p8        the APNs key, named as Apple downloads it
             google-services.json       read by Gradle for Android builds (not sent to the server)
-deploy    deploy/server/deploy.sh          copies the two server keys to /var/lib/vyajena/push (0600)
-egress    vyajena-egress.service       127.0.0.1:8445, CONNECT only to fcm.googleapis.com,
+notifier  vyajena-notify.service       user vyajena-notify; keys in /var/lib/vyajena-notify/push
+          /run/vyajena-notify/chat.sock  group vyajena-notify-chat (user vyajena only)
+          /run/vyajena-notify/game.sock  group vyajena-notify-game (user refereed only)
+deploy    deploy/server/deploy.sh      starts the notifier with the keys, then the chat server
+egress    vyajena-egress.service       127.0.0.1:<egress port>, CONNECT only to fcm.googleapis.com,
                                        oauth2.googleapis.com, api(.sandbox).push.apple.com:443
-check     ~/.vyajena-relay/check.sh        the private hardening check (not in the repo)
+check     ~/.vyajena-relay/check.sh    the private hardening check (not in the repo)
 logs      ssh <user>@<server-address> sudo journalctl -u vyajena | grep "wake ping"
+          ssh <user>@<server-address> sudo journalctl -u vyajena-notify
 ```
 
-- The server stays loopback-only; its pings leave through the egress proxy
-  (`push.toml`: `credentials_dir`, `proxy`, APNs team and topic).
-- A platform without its key only logs pings; add the key and deploy again.
+- The chat server and the notifier stay loopback-only; pushes leave through
+  the egress proxy (`/etc/vyajena-notify/push.toml`: `credentials_dir`,
+  `proxy`, APNs team and topic).
+- The chat server's `[notifier] socket` picks the notifier; without it, wake
+  pings are only logged (local runs, tests, the review server).
+- A platform without its key is answered `NO_CREDENTIALS`; add the key and
+  deploy again.
+- Run it locally: `cargo run -p notifier -- --config <push.toml>` binds the
+  `chat_socket` and `game_socket` paths in that file.
 - The app asks for notification permission once, at its first connect after
   joining, and registers its token through the core on every connect.
 - Android builds without `~/.vyajena-push/google-services.json` have no push;
