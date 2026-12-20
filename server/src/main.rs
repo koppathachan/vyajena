@@ -79,13 +79,13 @@ fn main() -> Result<()> {
             tracing::info!(socket = %path.display(), "wake pings go through the notifier")
         }
     }
-    let push = config.notifier.build();
-
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .context("starting the async runtime")?
         .block_on(async {
+            // The notifier's channel needs the runtime's reactor.
+            let push = config.notifier.build();
             let shutdown = shutdown_signal();
             let server = Server::start_with_push(config, Arc::new(SystemClock), push).await?;
             server.serve(shutdown).await?;
