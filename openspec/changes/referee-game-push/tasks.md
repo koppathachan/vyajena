@@ -53,7 +53,7 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
     - the HPKE `info` builder;
     - `pad`/`unpad`.
 - [x] 4.3 Fast tests in `protocol/tests/`:
-  - `// spec: game-push/game-push-needs-every-members-capability`;
+  - `// spec: game-push/game-push-needs-every-member-s-capability`;
   - `// spec: game-push/the-referee-pushes-only-what-each-player-chose` (turn
     pass, capture keeps the turn, start puts P first, resign, timeout, finish,
     mover excluded, spectator excluded, mute, every-move coalescing).

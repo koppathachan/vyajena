@@ -260,7 +260,7 @@ GamePushBody { kind, group_id, room_name (≤ 64 bytes, cut at a char), game_id,
   - it stays well inside the extension's memory budget.
   Record the result here. If the keyring crate cannot set an access group,
   `push-open` and the core both use `security-framework` for this one item.
-- **Spike S2 result (2026-12-20, iPhone 12 mini, iOS 27.2.1, Xcode 27.3): passed.**
+- **Spike S2 result (2026-12-20, a physical iPhone): passed.**
   - A Rust `staticlib` (`push-open`, aarch64-apple-ios, ~6 MB `.a`) linked into
     both the app and a `UNNotificationServiceExtension` target through a C
     header as the Swift bridging header.
@@ -390,7 +390,9 @@ Made while building; none changes an owner decision.
   sender; the newest per device wins.
 - **D4 resend:** the referee re-sends its hello when the group's member devices
   change, after a rotation, and when a registration names a key id it does not
-  hold (it clears that group's sent-hello record).
+  hold (it clears that group's sent-hello record). An unknown key id resends at
+  most once per group every 10 minutes (`REFEREE_HELLO_RESEND_MIN_INTERVAL`), so
+  a member sending bogus key ids cannot make it announce repeatedly.
 - **Referee inbox:** registrations addressed to the referee are queued in the
   core's SQLite (`referee_inbox`) and taken by `refereed`, so a restart loses none.
 

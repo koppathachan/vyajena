@@ -42,6 +42,7 @@ FakeCoreService adminWithArena() => FakeCoreService(storedUser: akhil)
   ];
 
 void main() {
+  // spec: game-push/a-game-push-opens-its-game-group
   test('a group id travels as hex and back', () {
     expect(groupIdHex([0x0a, 0xff, 0x00]), '0aff00');
     expect(groupIdBytes('0aff00'), [0x0a, 0xff, 0x00]);
@@ -133,7 +134,7 @@ void main() {
     expect(find.byKey(const Key('group-add-referee')), findsNothing);
   });
 
-  // spec: game-push/game-push-needs-every-members-capability
+  // spec: game-push/game-push-needs-every-member-s-capability
   testWidgets('the members list says when game notifications cannot work', (
     tester,
   ) async {

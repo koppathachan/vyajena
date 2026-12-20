@@ -6,8 +6,8 @@ use std::time::{Duration, SystemTime};
 use protocol::game_push::{
     Coalesce, FoldedEvent, GAME_MOVE_PUSH_MIN_INTERVAL, GAME_PUSH_CAPABILITY,
     GAME_PUSH_REG_PADDED_BYTES, GAME_PUSH_RETRY_WINDOW, GameMoment, GamePushKind, GamePushSetting,
-    MAX_ROOM_NAME_BYTES, coalesce, cut_room_name, gate_open, pad, recipients, registration_info,
-    retry_after, unpad,
+    MAX_ROOM_NAME_BYTES, REFEREE_HELLO_RESEND_MIN_INTERVAL, coalesce, cut_room_name, gate_open,
+    hello_resend_due, pad, recipients, registration_info, retry_after, unpad,
 };
 
 fn moment(on_turn: Option<&'static str>, finished: bool) -> GameMoment<&'static str> {
@@ -24,7 +24,7 @@ fn nobody_muted(_: &&str) -> bool {
 
 const PLAYERS: [&str; 3] = ["alice", "bob", "carol"];
 
-// spec: game-push/game-push-needs-every-members-capability
+// spec: game-push/game-push-needs-every-member-s-capability
 #[test]
 fn gate_opens_only_when_every_leaf_lists_the_capability() {
     let new = [0xF0A1, GAME_PUSH_CAPABILITY];
@@ -271,4 +271,28 @@ fn room_names_are_cut_at_a_char_boundary() {
     assert_eq!(cut.len(), 64);
     let odd = format!("a{}", "é".repeat(40));
     assert_eq!(cut_room_name(&odd).len(), 63);
+}
+
+// spec: game-push/the-referee-announces-its-push-key
+//
+// A registration naming an unknown key id makes the referee announce again, but
+// bogus key ids from one member cannot make it announce more than once per
+// interval.
+#[test]
+fn an_unknown_key_id_resends_the_hello_at_most_once_per_interval() {
+    let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+    assert!(hello_resend_due(None, t0));
+    assert!(!hello_resend_due(Some(t0), t0));
+    assert!(!hello_resend_due(
+        Some(t0),
+        t0 + REFEREE_HELLO_RESEND_MIN_INTERVAL - Duration::from_secs(1)
+    ));
+    assert!(hello_resend_due(
+        Some(t0),
+        t0 + REFEREE_HELLO_RESEND_MIN_INTERVAL
+    ));
+    assert!(
+        !hello_resend_due(Some(t0 + Duration::from_secs(60)), t0),
+        "a clock that went back resends nothing"
+    );
 }

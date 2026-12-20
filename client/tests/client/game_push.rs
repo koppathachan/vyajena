@@ -84,7 +84,7 @@ fn a_hello_outside_a_game_group_is_dropped() {
     assert_eq!(registration_due(&state, &registration()), None);
 }
 
-// spec: game-push/game-push-needs-every-members-capability
+// spec: game-push/game-push-needs-every-member-s-capability
 #[test]
 fn nothing_is_accepted_or_sent_while_the_gate_is_closed() {
     let context = HelloContext {

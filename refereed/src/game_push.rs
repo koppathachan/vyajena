@@ -24,7 +24,8 @@ use client::game_push::{
 };
 use client::{ChatId, ChatKind, Client, ClientError, GamePushSetting, PushPlatform, UserId};
 use protocol::game_push::{
-    Coalesce, FoldedEvent, GamePushKind, REFEREE_OLD_KEY_GRACE, coalesce, recipients, retry_after,
+    Coalesce, FoldedEvent, GamePushKind, REFEREE_OLD_KEY_GRACE, coalesce, hello_resend_due,
+    recipients, retry_after,
 };
 use push::{Notifier, Payload, SendResult, Target};
 use referee::{PushRegistration, RefereeKeyRow, Store, StoreError};
@@ -93,6 +94,8 @@ pub struct GamePush {
     last_move: HashMap<DeviceKey, SystemTime>,
     held: HashMap<DeviceKey, Waiting>,
     retries: Vec<(DeviceKey, Waiting)>,
+    /// When an unknown key id last made a group's hello go out again.
+    hello_resent: HashMap<Vec<u8>, SystemTime>,
 }
 
 impl std::fmt::Debug for GamePush {
@@ -122,6 +125,7 @@ impl GamePush {
             last_move: HashMap::new(),
             held: HashMap::new(),
             retries: Vec::new(),
+            hello_resent: HashMap::new(),
         }
     }
 
@@ -228,7 +232,7 @@ impl GamePush {
 
     /// game-push: Only the referee can read a registration.
     fn open_inbox(
-        &self,
+        &mut self,
         client: &Client,
         store: &Store,
         groups: &HashMap<Vec<u8>, Group>,
@@ -251,9 +255,13 @@ impl GamePush {
                 })
             });
             let Some(key) = key else {
-                // An unknown key id: the device missed the current hello.
-                store.clear_push_hello(&item.group_id)?;
+                // An unknown key id: the device missed the current hello. Bogus
+                // key ids resend it at most once per interval.
                 info!(device = %redact(&item.sender_device), "a registration names an unknown key");
+                if hello_resend_due(self.hello_resent.get(&item.group_id).copied(), now) {
+                    store.clear_push_hello(&item.group_id)?;
+                    self.hello_resent.insert(item.group_id.clone(), now);
+                }
                 continue;
             };
             let sender = RegistrationSender {

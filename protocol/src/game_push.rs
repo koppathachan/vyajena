@@ -63,6 +63,21 @@ pub const GAME_PUSH_RETRY_MAX_DELAY: Duration = Duration::from_secs(2 * 60);
 /// open late registrations (The referee announces its push key).
 pub const REFEREE_OLD_KEY_GRACE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
+/// The least time between two hello resends to one game group that a
+/// registration naming an unknown key id can cause, so a member sending bogus
+/// key ids cannot make the referee announce over and over (The referee
+/// announces its push key).
+pub const REFEREE_HELLO_RESEND_MIN_INTERVAL: Duration = Duration::from_secs(10 * 60);
+
+/// Whether a registration naming an unknown key id may make the referee resend
+/// its hello to the group now, given the last such resend `last`.
+pub fn hello_resend_due(last: Option<SystemTime>, now: SystemTime) -> bool {
+    last.is_none_or(|last| {
+        now.duration_since(last)
+            .is_ok_and(|since| since >= REFEREE_HELLO_RESEND_MIN_INTERVAL)
+    })
+}
+
 /// game-push: Game push needs every member's capability. Whether every leaf of
 /// the group's current epoch lists [`GAME_PUSH_CAPABILITY`]; `leaves` yields each
 /// leaf's capability extension types. A group with no leaves is closed.
