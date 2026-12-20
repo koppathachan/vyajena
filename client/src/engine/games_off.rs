@@ -41,11 +41,16 @@ impl Engine {
     /// Acts on every games-off setting this device holds: declines the own
     /// user's open invites while their games are off, and removes opted-out
     /// members from the game groups this device administers.
+    /// The hidden game groups are kept in sync here too (hidden-game-groups:
+    /// The games switch is the only consent), and the chats whose queued games
+    /// wait for one get it.
     pub(super) fn games_off_pass(&mut self) -> Result<(), EngineError> {
         if self.own_games_off_at()?.is_some() {
             self.decline_invites()?;
         }
-        self.remove_opted_out()
+        self.remove_opted_out()?;
+        self.game_sync_pass()?;
+        self.ensure_game_groups()
     }
 
     /// no-games: An opted-out device declines invites. One `GameResign` per
@@ -120,7 +125,12 @@ impl Engine {
         let now = self.now();
         let mut pending = std::collections::BTreeMap::new();
         for row in self.store().dms()? {
-            if !row.game || !row.joined || row.closed_at.is_some() || !self.admin_in(&row.group_id)
+            // A linked hidden game group is kept by the sync pass instead.
+            if !row.game
+                || !row.joined
+                || row.closed_at.is_some()
+                || !self.admin_in(&row.group_id)
+                || self.store().game_group_parent(&row.group_id)?.is_some()
             {
                 continue;
             }

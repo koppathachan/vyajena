@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use parking_lot::Mutex;
+use protocol::service_accounts::AccountClass;
 use protocol::wire_transport::{SUPPORTED_PROTOCOL_VERSIONS, negotiate_protocol_version};
 use tokio::sync::{mpsc, oneshot};
 
@@ -396,6 +397,13 @@ pub enum ClientError {
     #[error("games are off")]
     GamesOff,
 
+    /// service-accounts: Clients add the referee only to game groups; No DM
+    /// with a service account. This user is a service account: it joins no
+    /// chat, no DM and no group but a game group, and there only as the
+    /// offered referee.
+    #[error("{0} is a service account")]
+    ServiceAccount(UserId),
+
     /// The user has games off, so they are not added to a game group (no-games:
     /// Admin devices do not add opted-out members to game groups).
     #[error("{0} has games off")]
@@ -440,6 +448,12 @@ impl Drop for Client {
 }
 
 /// Runs a key store call off the async runtime (it may wait on a prompt).
+/// The own identity key and account class a signup pins.
+struct OwnIdentity<'a> {
+    public: &'a [u8],
+    class: AccountClass,
+}
+
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, ClientError> + Send + 'static,
 ) -> Result<T, ClientError> {
@@ -725,9 +739,94 @@ impl Client {
             )));
         }
         tracing::info!(user = %user, "registered");
-        self.finish_signup(&conn, &keys, &user, relay_address, &info, &identity_public)
-            .await?;
+        self.finish_signup(
+            &conn,
+            &keys,
+            &user,
+            relay_address,
+            &info,
+            OwnIdentity {
+                public: &identity_public,
+                class: AccountClass::User,
+            },
+        )
+        .await?;
         Ok(user)
+    }
+
+    /// service-accounts: Service device registers without an invite. Registers
+    /// this device as the device of the service account `user` (the game
+    /// referee) on the server at `relay_address` with TLS pin `tls_pin`, with
+    /// `Devices.RegisterService`: the identity key must already be in the key
+    /// store ([`crate::identity::keys::service_identity_key`]) and is never
+    /// replaced; the device keys are fresh. Then it authenticates and uploads
+    /// KeyPackages like a signup. Call [`Client::start`] next.
+    pub async fn register_service(
+        &self,
+        relay_address: &str,
+        tls_pin: [u8; 32],
+        user: &UserId,
+    ) -> Result<UserId, ClientError> {
+        if self.shared.store.account()?.is_some() {
+            return Err(ClientError::AlreadyRegistered);
+        }
+        let store = Arc::clone(&self.shared.key_store);
+        let (keys, identity) = blocking(move || {
+            let identity = identity_key(store.as_ref())?;
+            let keys = DeviceKeys::create_fresh(store.as_ref())?;
+            Ok((keys, identity))
+        })
+        .await?;
+        let identity = identity.ok_or(ClientError::NotIdentityDevice)?;
+        let signed = certificate::sign(
+            &identity,
+            user,
+            &keys.auth_public(),
+            &keys.mls_public(),
+            self.now(),
+        );
+        let trust = ServerTrust {
+            pin: tls_pin,
+            authority: None,
+            seq: 0,
+            server_id: user.server_id.clone(),
+        };
+        let conn = self.open_conn(relay_address, &trust).await?;
+        let info = checked_server_info(&conn, &user.server_id).await?;
+        let identity_public = identity.verifying_key().to_bytes().to_vec();
+        let registered = conn
+            .devices()
+            .register_service(pb::RegisterServiceRequest {
+                identity_public_key: identity_public.clone(),
+                certificate: Some(signed),
+            })
+            .await
+            .map_err(NetError::from)?
+            .into_inner();
+        let registered_user = registered
+            .user_id
+            .as_ref()
+            .map(UserId::from_pb)
+            .ok_or_else(|| NetError::Protocol("RegisterService without user_id".into()))?;
+        if registered_user != *user {
+            return Err(ClientError::ServerMismatch(format!(
+                "registered as {registered_user}, expected {user}"
+            )));
+        }
+        tracing::info!(user = %user, "registered the service account's device");
+        self.finish_signup(
+            &conn,
+            &keys,
+            user,
+            relay_address,
+            &info,
+            OwnIdentity {
+                public: &identity_public,
+                class: AccountClass::Referee,
+            },
+        )
+        .await?;
+        Ok(registered_user)
     }
 
     /// The new device's half of linking, step 1 (device-identity: Device
@@ -826,19 +925,23 @@ impl Client {
             .await?;
         // The user's identity key, from the server (pinned on first sight), with
         // `Keys.GetIdentityKeys` (key-directory: Identity key lookup).
-        let identity = crate::keys::identity_keys(&session, std::slice::from_ref(&approval.user))
-            .await?
-            .remove(&approval.user)
-            .ok_or_else(|| {
-                NetError::Protocol("the server has no identity key for this user".into())
-            })?;
+        let (identity, _class) =
+            crate::keys::identity_keys(&session, std::slice::from_ref(&approval.user))
+                .await?
+                .remove(&approval.user)
+                .ok_or_else(|| {
+                    NetError::Protocol("the server has no identity key for this user".into())
+                })?;
         self.finish_signup(
             &conn,
             &keys,
             &approval.user,
             &approval.relay_address,
             &info,
-            &identity,
+            OwnIdentity {
+                public: &identity,
+                class: AccountClass::User,
+            },
         )
         .await?;
         tracing::info!(user = %approval.user, "linked to an existing user");
@@ -866,8 +969,12 @@ impl Client {
         user: &UserId,
         relay_address: &str,
         info: &pb::ServerInfo,
-        identity_public: &[u8],
+        identity: OwnIdentity<'_>,
     ) -> Result<(), ClientError> {
+        let OwnIdentity {
+            public: identity_public,
+            class,
+        } = identity;
         let session = conn
             .authenticate(
                 keys,
@@ -901,7 +1008,7 @@ impl Client {
             .ok_or_else(|| NetError::Protocol("ServerInfo without the external sender".into()))?;
         let now = self.now();
         let store = &self.shared.store;
-        store.pin_identity_key(&user.to_string(), identity_public, now)?;
+        store.pin_identity(&user.to_string(), identity_public, class, now)?;
         // The trust after this connection's handshake: what the payload said,
         // plus an authority or sequence learned from the pinned key.
         let trust = conn.trust();
@@ -1775,7 +1882,8 @@ impl Client {
                 // channels: a directory is never shown, so never replied to.
                 Decoded::ChannelDirectory(_)
                 | Decoded::RefereeHello { .. }
-                | Decoded::SealedToReferee(_) => return Err(ClientError::NoSuchMessage),
+                | Decoded::SealedToReferee(_)
+                | Decoded::GameGroupRequest => return Err(ClientError::NoSuchMessage),
                 // A game card (its `GameStart` anchor or its result card) is a
                 // chat message like any other: the quote names the game, as text
                 // every receiver can render (la-pipopipette: A game card can be
@@ -1893,7 +2001,9 @@ impl Client {
         }
         for dm in store.dms()? {
             let closed = dm.closed_at.is_some();
-            if dm.channels_group || (games_off && dm.game) {
+            // hidden-game-groups: Hidden game groups never appear in any list;
+            // nor do the old visible game groups, which have no chat.
+            if dm.channels_group || dm.game {
                 continue;
             }
             if dm.named {
@@ -2561,13 +2671,24 @@ impl Client {
         self.chat_of_group(group_id)
     }
 
-    /// The chat `group_id` belongs to, or `None` for an unknown group.
+    /// The chat `group_id` belongs to, or `None` for an unknown group. A hidden
+    /// game group belongs to its chat, and one with no valid link to no chat
+    /// (game-push: A game push opens its game group).
     fn chat_of_group(&self, group_id: &[u8]) -> Result<Option<ChatId>, ClientError> {
         let store = &self.shared.store;
         if store.is_main(group_id)? {
             return Ok(Some(ChatId::MAIN));
         }
-        Ok(store.dm_by_group(group_id)?.map(|dm| ChatId(dm.chat)))
+        let Some(dm) = store.dm_by_group(group_id)? else {
+            return Ok(None);
+        };
+        if !dm.game {
+            return Ok(Some(ChatId(dm.chat)));
+        }
+        match store.game_group_parent(group_id)? {
+            Some(parent) if parent != group_id => self.chat_of_group(&parent),
+            _ => Ok(None),
+        }
     }
 
     /// The member devices of the named group `chat`, as this device sees
@@ -2581,15 +2702,36 @@ impl Client {
         let Some(group) = group else {
             return Ok(Vec::new());
         };
-        let mut members: Vec<Member> = verify::members(&group)
-            .into_iter()
-            .map(|(_, claim)| Member {
-                user: claim.claimed.user,
-                device: claim.claimed.device_id,
-            })
-            .collect();
+        let mut members = self.listed_members(&group)?;
         members.sort();
         Ok(members)
+    }
+
+    /// service-accounts: Service accounts are never listed. The member devices
+    /// of `group` whose user's pinned class is `ACCOUNT_CLASS_USER`.
+    fn listed_members(
+        &self,
+        group: &openmls::prelude::MlsGroup,
+    ) -> Result<Vec<Member>, ClientError> {
+        let store = &self.shared.store;
+        let mut classes = std::collections::BTreeMap::new();
+        for (_, claim) in verify::members(group) {
+            let user = claim.claimed.user.to_string();
+            if let std::collections::btree_map::Entry::Vacant(entry) = classes.entry(user) {
+                let class = store.pinned_class(entry.key())?;
+                entry.insert(class);
+            }
+        }
+        let all = verify::members(group).into_iter().map(|(_, claim)| Member {
+            user: claim.claimed.user,
+            device: claim.claimed.device_id,
+        });
+        Ok(crate::engine::step::hidden::listed(all, |member| {
+            classes
+                .get(&member.user.to_string())
+                .copied()
+                .unwrap_or(AccountClass::User)
+        }))
     }
 
     /// Whether one of `peer`'s devices is in the DM `group_id` on this
@@ -2607,6 +2749,10 @@ impl Client {
     /// messages go out once one of the peer's devices is in it.
     pub async fn open_dm(&self, user: &UserId) -> Result<ChatId, ClientError> {
         let peer = user.to_string();
+        // direct-messages: No DM with a service account.
+        if self.shared.store.pinned_class(&peer)?.is_service() {
+            return Err(ClientError::ServiceAccount(user.clone()));
+        }
         if let Some(dm) = self.shared.store.open_dm_with(&peer)? {
             return Ok(ChatId(dm.chat));
         }
@@ -2723,7 +2869,10 @@ impl Client {
         }
         if matches!(
             crate::messaging::decode(&stored.content).body,
-            Decoded::Profile(_) | Decoded::GroupSettings { .. } | Decoded::Delete(_)
+            Decoded::Profile(_)
+                | Decoded::GroupSettings { .. }
+                | Decoded::Delete(_)
+                | Decoded::GameGroupRequest
         ) {
             return Err(ClientError::NoSuchMessage);
         }
@@ -4102,6 +4251,7 @@ impl Client {
             if dm.game
                 && dm.joined
                 && dm.closed_at.is_none()
+                && self.shared.store.game_group_parent(&dm.group_id)?.is_none()
                 && self.group_admins(ChatId(dm.chat))?.contains(&own)
             {
                 names.push(dm.name.unwrap_or_default());
@@ -4221,9 +4371,202 @@ impl Client {
                 move_timeout_ms,
             },
         };
-        let content = crate::messaging::encode_game(&event, self.now()).map_err(too_long)?;
-        self.queue_content(chat.0, &content)?;
+        self.queue_game(chat, &event)?;
         Ok(game_id)
+    }
+
+    /// la-pipopipette: Starting a game; hidden-game-groups: Games in a chat are
+    /// played in its hidden game group. Queues the own game event `event` of
+    /// `chat`: through the chat's hidden game group (creating or asking for it
+    /// first), or into the chat itself for a game started there before hidden
+    /// game groups or in a chat with no hidden game group. A new game in a chat
+    /// where a member's app lacks `0xF0A9` is refused with
+    /// [`ClientError::MemberAppTooOld`] ("Everyone here needs the latest app to
+    /// play").
+    fn queue_game(
+        &self,
+        chat: ChatId,
+        event: &crate::games::content::DecodedGameEvent,
+    ) -> Result<MessageId, ClientError> {
+        use crate::engine::step::hidden::{self as rule, Route};
+        use crate::games::content::GameAction;
+        let content = crate::messaging::encode_game(event, self.now()).map_err(too_long)?;
+        let store = &self.shared.store;
+        let is_start = matches!(event.action, GameAction::Start { .. });
+        let rule_of_chat = self.parent_rule_of(chat)?;
+        let route = rule::route(
+            rule_of_chat,
+            is_start,
+            store.is_hidden_game(chat.0, &event.game_id)?,
+            store.game(chat.0, &event.game_id)?.is_some(),
+        );
+        if route == Route::InChat {
+            return self.queue_content(chat.0, &content);
+        }
+        if is_start && !self.hidden_game_gate_open(chat)? {
+            return Err(ClientError::MemberAppTooOld);
+        }
+        if self.games_off()? && !matches!(event.action, GameAction::Resign) {
+            return Err(ClientError::GamesOff);
+        }
+        let account = self.account()?;
+        let mut msg_id = [0u8; 16];
+        getrandom::fill(&mut msg_id)
+            .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
+        let user = UserId::new(account.username, account.server_id).to_string();
+        let id = store.transaction(|| -> Result<MessageId, StoreError> {
+            let id = store.insert_outgoing_via_game_group(
+                chat.0,
+                &OutgoingMessage {
+                    msg_id,
+                    sender_user: &user,
+                    sender_device: account.device_id,
+                    content: &content,
+                    created_at: self.now(),
+                },
+            )?;
+            store.mark_hidden_game(chat.0, &event.game_id)?;
+            Ok(id)
+        })?;
+        if let Some(running) = self.running.lock().as_ref() {
+            let parent_group_id = self.group_id_of(chat)?;
+            if store.game_group_of_parent(&parent_group_id)?.is_none() {
+                let _ = running
+                    .commands
+                    .try_send(Command::Job(Job::CreateGameGroup {
+                        parent_group_id,
+                        reply: None,
+                    }));
+            }
+            let _ = running.commands.try_send(Command::Outbox);
+        }
+        Ok(id)
+    }
+
+    /// The hidden game group rule of `chat`, `None` for a chat that has none
+    /// (the channels, a channel, a game group).
+    fn parent_rule_of(
+        &self,
+        chat: ChatId,
+    ) -> Result<Option<crate::engine::step::hidden::ParentRule>, ClientError> {
+        use crate::engine::step::hidden::ParentRule;
+        if chat.is_main() {
+            return Ok(Some(ParentRule::Admin));
+        }
+        let Some(row) = self.shared.store.dm_by_chat(chat.0)? else {
+            return Ok(None);
+        };
+        Ok(if row.channels_group || row.channel.is_some() || row.game {
+            None
+        } else if row.named {
+            Some(ParentRule::Admin)
+        } else {
+            Some(ParentRule::Dm)
+        })
+    }
+
+    /// hidden-game-groups: Hidden game groups need every member's app. Whether
+    /// every member's app in `chat` lists `0xF0A9`, so a game may start there
+    /// (the app says "Everyone here needs the latest app to play" when not).
+    pub fn hidden_game_gate_open(&self, chat: ChatId) -> Result<bool, ClientError> {
+        let group_id = match self.group_id_of(chat) {
+            Ok(group_id) => group_id,
+            Err(ClientError::NoGroup | ClientError::NoSuchChat) => return Ok(false),
+            Err(error) => return Err(error),
+        };
+        let store = &self.shared.store;
+        let group = store.transaction(|| -> Result<_, ClientError> {
+            Ok(crate::mls::group::load(store.mls(), &group_id)?)
+        })?;
+        Ok(group.is_some_and(|g| crate::mls::group::hidden_game_gate_open(&g)))
+    }
+
+    /// hidden-game-groups: Games in a chat are played in its hidden game group.
+    /// Whether `chat` has own games waiting for its hidden game group ("Setting
+    /// up…").
+    pub fn game_setting_up(&self, chat: ChatId) -> Result<bool, ClientError> {
+        Ok(self.shared.store.has_unsent_via_game_group(chat.0)?)
+    }
+
+    /// The chat of the hidden game group `group_id`'s parent, if it is linked
+    /// (hidden-game-groups: Hidden game groups never appear in any list).
+    pub fn game_group_parent(&self, chat: ChatId) -> Result<Option<ChatId>, ClientError> {
+        let Some(row) = self.shared.store.dm_by_chat(chat.0)? else {
+            return Ok(None);
+        };
+        if !row.game {
+            return Ok(None);
+        }
+        self.chat_of_group(&row.group_id)
+    }
+
+    /// game-referee: the open game groups this device is in, hidden or not, for
+    /// the referee daemon, which is in no chat ([`Client::chats`] lists none of
+    /// them).
+    pub fn game_group_chats(&self) -> Result<Vec<ChatId>, ClientError> {
+        Ok(self
+            .shared
+            .store
+            .dms()?
+            .into_iter()
+            .filter(|row| row.game && row.joined && row.closed_at.is_none())
+            .map(|row| ChatId(row.chat))
+            .collect())
+    }
+
+    /// service-accounts: The server offers one referee to its clients. The
+    /// referee `Devices.GetSelf` last named, if it is on another server (The
+    /// referee lives on its own game server).
+    pub fn offered_referee(&self) -> Result<Option<UserId>, ClientError> {
+        let account = self.account()?;
+        Ok(self
+            .shared
+            .store
+            .offered_referee()?
+            .as_deref()
+            .and_then(UserId::parse)
+            .filter(|referee| referee.server_id != account.server_id))
+    }
+
+    /// service-accounts: Clients learn the account class with the identity
+    /// key. `user`'s pinned account class; one not pinned yet is a user.
+    pub fn account_class(&self, user: &UserId) -> Result<AccountClass, ClientError> {
+        Ok(self.shared.store.pinned_class(&user.to_string())?)
+    }
+
+    /// service-accounts: Service accounts are never listed; Only a service
+    /// referee can be named referee. The referee of the game in `chat` (a chat,
+    /// or a game group), shown only as "Referee": the user its game group's
+    /// settings named, if that user's pinned class is `ACCOUNT_CLASS_REFEREE`
+    /// and it is on another server.
+    pub fn game_referee(&self, chat: ChatId) -> Result<Option<UserId>, ClientError> {
+        let account = self.account()?;
+        let store = &self.shared.store;
+        let group_id = match self.group_id_of(chat) {
+            Ok(group_id) => group_id,
+            Err(ClientError::NoGroup | ClientError::NoSuchChat) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let game_group = match store.dm_by_group(&group_id)? {
+            Some(row) if row.game => group_id,
+            _ => match store.game_group_of_parent(&group_id)? {
+                Some(game_group) => game_group,
+                None => return Ok(None),
+            },
+        };
+        let Some(referee) = store
+            .game_push_group(&game_group)?
+            .map(|row| row.referee)
+            .filter(|referee| !referee.is_empty())
+        else {
+            return Ok(None);
+        };
+        let class = store.pinned_class(&referee)?;
+        Ok(
+            protocol::service_accounts::may_be_referee(class, &referee, &account.server_id)
+                .then(|| UserId::parse(&referee))
+                .flatten(),
+        )
     }
 
     /// Joins the game `game_id` in `chat`: confirms a named invitation, or claims
@@ -4270,8 +4613,7 @@ impl Client {
         action: crate::games::content::GameAction,
     ) -> Result<(), ClientError> {
         let event = crate::games::content::DecodedGameEvent { game_id, action };
-        let content = crate::messaging::encode_game(&event, self.now()).map_err(too_long)?;
-        self.queue_content(chat.0, &content)?;
+        self.queue_game(chat, &event)?;
         Ok(())
     }
 
@@ -4321,8 +4663,7 @@ impl Client {
                 snapshot: Some(game.view()),
             },
         };
-        let content = crate::messaging::encode_game(&event, self.now()).map_err(too_long)?;
-        self.queue_content(chat.0, &content)?;
+        self.queue_game(chat, &event)?;
         Ok(())
     }
 
@@ -4724,13 +5065,7 @@ impl Client {
         let Some(group) = group else {
             return Ok(Vec::new());
         };
-        let mut members: Vec<Member> = verify::members(&group)
-            .into_iter()
-            .map(|(_, claim)| Member {
-                user: claim.claimed.user,
-                device: claim.claimed.device_id,
-            })
-            .collect();
+        let mut members = self.listed_members(&group)?;
         members.sort();
         Ok(members)
     }

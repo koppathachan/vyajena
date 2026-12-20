@@ -44,6 +44,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0033_owner.sql"),
     include_str!("migrations/0034_games_off.sql"),
     include_str!("migrations/0035_game_push.sql"),
+    include_str!("migrations/0036_service_class_referee.sql"),
 ];
 
 /// The migration that adds `messages.quiet`, after which existing rows are
@@ -70,6 +71,10 @@ const OWNER_MIGRATION: usize = 33;
 
 /// The migration that adds `profiles.games_off` (change `no-games-switch`).
 const GAMES_OFF_MIGRATION: usize = 34;
+
+/// The migration that adds the pinned account class and the hidden game group
+/// tables (change `service-class-referee`).
+const SERVICE_CLASS_MIGRATION: usize = 36;
 
 /// The schema version this library writes.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -116,6 +121,11 @@ pub(super) fn apply(conn: &mut Connection) -> Result<(), StoreError> {
         } else if version == GAMES_OFF_MIGRATION {
             // Same re-apply guard as above.
             if !has_column(&tx, "profiles", "games_off")? {
+                tx.execute_batch(sql)?;
+            }
+        } else if version == SERVICE_CLASS_MIGRATION {
+            // Same re-apply guard as above.
+            if !has_column(&tx, "identity_keys", "account_class")? {
                 tx.execute_batch(sql)?;
             }
         } else if version == START_QUIET_MIGRATION {

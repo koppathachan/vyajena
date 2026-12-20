@@ -22,7 +22,7 @@ use std::time::{Duration, SystemTime};
 use client::game_push::{
     RegistrationSender, SealedRegistration, new_referee_key, open_registration,
 };
-use client::{ChatId, ChatKind, Client, ClientError, GamePushSetting, PushPlatform, UserId};
+use client::{ChatId, Client, ClientError, GamePushSetting, PushPlatform, UserId};
 use protocol::game_push::{
     Coalesce, FoldedEvent, GamePushKind, REFEREE_OLD_KEY_GRACE, coalesce, hello_resend_due,
     recipients, retry_after,
@@ -182,24 +182,18 @@ impl GamePush {
         own: &UserId,
     ) -> Result<HashMap<Vec<u8>, Group>, GamePushError> {
         let mut out = HashMap::new();
-        for chat in client.chats()? {
-            let ChatKind::Group { name, closed } = &chat.kind else {
-                continue;
-            };
-            if !client.is_game_chat(chat.id)? {
-                continue;
-            }
-            let group_id = client.chat_group_id(chat.id)?;
-            if *closed || client.group_referee(chat.id)?.as_ref() != Some(own) {
+        for chat in client.game_group_chats()? {
+            let group_id = client.chat_group_id(chat)?;
+            if client.group_referee(chat)?.as_ref() != Some(own) {
                 store.forget_push_group(&group_id)?;
                 continue;
             }
             out.insert(
                 group_id.clone(),
                 Group {
-                    chat: chat.id,
+                    chat,
                     group_id,
-                    room: name.clone().unwrap_or_default(),
+                    room: String::new(),
                 },
             );
         }

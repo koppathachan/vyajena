@@ -28,6 +28,7 @@ use crate::mls::group as mls_group;
 use crate::mls::verify::leaf_of;
 use crate::net::NetError;
 use crate::pb;
+use protocol::service_accounts::AccountClass;
 
 /// Something the engine does when it gets to it.
 pub(crate) enum Job {
@@ -100,6 +101,13 @@ pub(crate) enum Job {
         /// game-referee: when set, the group carries the game marker and is
         /// stored with the `game` kind; the server still sees a named group.
         game: bool,
+        reply: Option<Reply>,
+    },
+    /// hidden-game-groups: Each chat has at most one hidden game group. Get the
+    /// hidden game group of the chat `parent_group_id`: create it, or ask the
+    /// chat's admin devices for it.
+    CreateGameGroup {
+        parent_group_id: Vec<u8>,
         reply: Option<Reply>,
     },
     /// multi-group: Named group membership. Admin: add all of `user`'s
@@ -254,6 +262,7 @@ impl Job {
                 | Job::Rotate { .. }
                 | Job::UploadKeyPackages { .. }
                 | Job::AddToDm { .. }
+                | Job::CreateGameGroup { .. }
         )
     }
 
@@ -277,6 +286,14 @@ impl Job {
             | (Job::AddNew { device: a, .. }, Job::AddNew { device: b, .. }) => a == b,
             (Job::AddLinked { device: a }, Job::AddLinked { device: b }) => a == b,
             (Job::UploadKeyPackages { .. }, Job::UploadKeyPackages { .. }) => true,
+            (
+                Job::CreateGameGroup {
+                    parent_group_id: a, ..
+                },
+                Job::CreateGameGroup {
+                    parent_group_id: b, ..
+                },
+            ) => a == b,
             (
                 Job::AddToDm {
                     group_id: a,
@@ -359,6 +376,7 @@ impl Job {
             | Job::RequestReadd { .. }
             | Job::OpenDm { .. }
             | Job::CreateNamedGroup { .. }
+            | Job::CreateGameGroup { .. }
             | Job::CloseGroup { .. }
             | Job::RemoveClosedDm { .. }
             | Job::SetMutePref { .. }
@@ -396,6 +414,7 @@ impl Job {
             Job::OpenDm { .. } => "open_dm",
             Job::AddToDm { .. } => "dm_add",
             Job::CreateNamedGroup { .. } => "ng_create",
+            Job::CreateGameGroup { .. } => "game_group_create",
             Job::AddToGroup { .. } => "ng_add",
             Job::RemoveFromGroup { .. } => "ng_remove",
             Job::SetGroupAdmins { .. } => "set_admins",
@@ -417,6 +436,7 @@ impl Job {
             | Job::RemoveDevice { reply, .. }
             | Job::OpenDm { reply, .. }
             | Job::CreateNamedGroup { reply, .. }
+            | Job::CreateGameGroup { reply, .. }
             | Job::AddToGroup { reply, .. }
             | Job::RemoveFromGroup { reply, .. }
             | Job::SetGroupAdmins { reply, .. }
@@ -480,6 +500,21 @@ impl Engine {
                 let result = self.create_named_group(&job).await;
                 match result {
                     Ok(()) => job.succeed(),
+                    Err(error) => job.fail(error),
+                }
+                Ok(())
+            }
+            Job::CreateGameGroup {
+                ref parent_group_id,
+                ref reply,
+            } => {
+                let parent_group_id = parent_group_id.clone();
+                let retry = reply.is_none();
+                match self.create_game_group(&parent_group_id).await {
+                    Ok(()) => job.succeed(),
+                    Err(ClientError::Net(NetError::Connect(_)) | ClientError::Offline) if retry => {
+                        self.jobs.push_back(job);
+                    }
                     Err(error) => job.fail(error),
                 }
                 Ok(())
@@ -906,7 +941,11 @@ impl Engine {
         user: &UserId,
         response: &pb::FetchKeyPackagesResponse,
     ) -> Result<Vec<(KeyPackage, pb::DeviceRef)>, ClientError> {
-        self.check_pin(user, &response.identity_public_key)?;
+        self.check_pin(
+            user,
+            &response.identity_public_key,
+            AccountClass::from_wire(response.account_class),
+        )?;
         self.verified_key_packages(user, response, |device| leaf_of(group, device).is_none())
     }
 
@@ -948,6 +987,7 @@ impl Engine {
             } => self.prepare_set_group_admins(group_id, admins),
             Job::CreateGroup { .. }
             | Job::CreateNamedGroup { .. }
+            | Job::CreateGameGroup { .. }
             | Job::CloseGroup { .. }
             | Job::RemoveClosedDm { .. }
             | Job::SetMutePref { .. }
@@ -967,6 +1007,7 @@ impl Engine {
         let Some(response) = self.fetch(user, &[]).await? else {
             return Err(ClientError::UnknownUser(user.clone()));
         };
+        self.check_add_class(user, &response, &[])?;
         let checked = self.checked_for_lobby(user, &response)?;
         if checked.is_empty() {
             let all_in = !response.devices.is_empty();
@@ -1089,6 +1130,7 @@ impl Engine {
         let Some(response) = self.fetch(user, &[*device]).await? else {
             return Ok(Prepared::Nothing);
         };
+        self.check_add_class(user, &response, &[])?;
         // Pins the user's identity key on first sight; a changed key
         // fails with IdentityKeyChanged (after the warning event) and
         // the add waits for the admin to accept it.
@@ -1225,7 +1267,12 @@ impl Engine {
         let Some(response) = self.fetch_in(user, &[*device], group_id).await? else {
             return Ok(Prepared::Nothing);
         };
-        self.check_pin(user, &response.identity_public_key)?;
+        self.check_add_class(user, &response, group_id)?;
+        self.check_pin(
+            user,
+            &response.identity_public_key,
+            AccountClass::from_wire(response.account_class),
+        )?;
         let Some((key_package, recipient)) = self
             .verified_key_packages(user, &response, |id| id == device)?
             .into_iter()
@@ -1269,6 +1316,7 @@ impl Engine {
         let Some(response) = self.fetch_in(user, &[], group_id).await? else {
             return Err(ClientError::UnknownUser(user.clone()));
         };
+        self.check_add_class(user, &response, group_id)?;
         let group = self.side_group(group_id).ok_or(ClientError::NoSuchChat)?;
         let checked = self.checked_key_packages(group, user, &response)?;
         if checked.is_empty() {
@@ -1363,6 +1411,51 @@ impl Engine {
             },
         )?;
         Ok(Prepared::Commit(staged, Vec::new()))
+    }
+
+    /// service-accounts: Clients add the referee only to game groups; The
+    /// server offers one referee to its clients. hidden-game-groups: A hidden
+    /// game group mirrors its chat. Refuses an Add of `user`, whose fetch said
+    /// `response`, into `group_id` (empty: the lobby): a service account only
+    /// into a game group, and there only the referee this device's server
+    /// offers, on another server; into a linked hidden game group only a
+    /// member of its chat or that referee.
+    fn check_add_class(
+        &self,
+        user: &UserId,
+        response: &pb::FetchKeyPackagesResponse,
+        group_id: &[u8],
+    ) -> Result<(), ClientError> {
+        let class = AccountClass::from_wire(response.account_class);
+        let has_game_marker = !group_id.is_empty()
+            && self
+                .side_group(group_id)
+                .is_some_and(|group| mls_group::is_game(group.extensions()));
+        let text = user.to_string();
+        if !super::step::hidden::add_allowed(class, has_game_marker) {
+            return Err(ClientError::ServiceAccount(user.clone()));
+        }
+        let referee = self.offered_referee();
+        if class.is_service()
+            && (referee.as_deref() != Some(text.as_str())
+                || !protocol::service_accounts::may_be_referee(
+                    class,
+                    &text,
+                    &self.account.server_id,
+                ))
+        {
+            return Err(ClientError::ServiceAccount(user.clone()));
+        }
+        if let Some(facts) = self.parent_facts(group_id)
+            && !protocol::hidden_game_groups::may_join(
+                &text,
+                |member| facts.members.contains(member),
+                referee.as_deref(),
+            )
+        {
+            return Err(ClientError::NotAdmin);
+        }
+        Ok(())
     }
 
     /// The id of an open named group this device is in that `user` has a
@@ -1769,6 +1862,13 @@ impl Engine {
         if self.store().open_dm_with(&peer.to_string())?.is_some() {
             return Ok(());
         }
+        // direct-messages: No DM with a service account.
+        self.resolve_users(std::iter::once(peer.clone()))
+            .await
+            .map_err(ClientError::from)?;
+        if self.store().pinned_class(&peer.to_string())?.is_service() {
+            return Err(ClientError::ServiceAccount(peer.clone()));
+        }
         let session = self.session().map_err(ClientError::from)?;
         let group_id = mls_group::new_group_id()?;
         let own = self.user().to_string();
@@ -1885,7 +1985,7 @@ impl Engine {
         }
     }
 
-    fn credential(&self) -> openmls::prelude::CredentialWithKey {
+    pub(super) fn credential(&self) -> openmls::prelude::CredentialWithKey {
         credential_with_key(
             &pb::SignedDeviceCertificate {
                 certificate: self.account.certificate.clone(),

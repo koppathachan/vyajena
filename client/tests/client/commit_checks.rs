@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use crate::support::Check;
+use client::AccountClass;
 use client::UserId;
 use client::identity::DeviceKeys;
 use client::identity::certificate;
@@ -248,6 +249,8 @@ fn review(
         openmls::prelude::LeafNodeIndex::new(committer),
         server_index,
         &|user| users.get(user).cloned(),
+        &|_| AccountClass::User,
+        None,
     );
     if result.is_ok() {
         setup.carol.merge(staged);
@@ -401,9 +404,15 @@ fn review_with_lookup(
     let server_index = mls_group::pi_sender_index(group.extensions(), &setup.server);
     let mut pinned = users.clone();
     loop {
-        let result = verify::review_commit(group, &staged, committer, server_index, &|user| {
-            pinned.get(user).cloned()
-        });
+        let result = verify::review_commit(
+            group,
+            &staged,
+            committer,
+            server_index,
+            &|user| pinned.get(user).cloned(),
+            &|_| AccountClass::User,
+            None,
+        );
         let problem = match result {
             Ok(review) => return Ok(review),
             Err(problem) => problem,
@@ -512,6 +521,7 @@ fn a_dm_welcome_names_its_two_users_and_nobody_else_joins_it() {
         group.extensions(),
         &UserId::new("bob", SERVER),
         &pinned,
+        &|_| AccountClass::User,
     )
     .check("Bob checks the DM");
     assert_eq!(peer, UserId::new("alice", SERVER));
@@ -521,13 +531,43 @@ fn a_dm_welcome_names_its_two_users_and_nobody_else_joins_it() {
         group.extensions(),
         &UserId::new("carol", SERVER),
         &pinned,
+        &|_| AccountClass::User,
     );
     assert!(matches!(refused, Err(LeafProblem::Context(_))));
     // And a main-group check refuses a DM's context (no admin extension).
     assert!(matches!(
-        verify::check_welcome(group.members(), group.extensions(), &pinned),
+        verify::check_welcome(group.members(), group.extensions(), &pinned, &|_| {
+            AccountClass::User
+        }),
         Err(LeafProblem::Context(_))
     ));
+}
+
+// spec: service-accounts/clients-add-the-referee-only-to-game-groups
+// spec: direct-messages/no-dm-with-a-service-account
+#[test]
+fn a_dm_with_a_service_account_is_refused() {
+    let (users, alice, _server) = dm_of_alice_and_bob();
+    let group = alice.group.as_ref().check("group");
+    let pinned = |user: &UserId| users.get(user).cloned();
+    let alice_is_a_service = |user: &UserId| {
+        if *user == UserId::new("alice", SERVER) {
+            AccountClass::Referee
+        } else {
+            AccountClass::User
+        }
+    };
+    let refused = verify::check_dm_welcome(
+        group.members(),
+        group.extensions(),
+        &UserId::new("bob", SERVER),
+        &pinned,
+        &alice_is_a_service,
+    );
+    assert!(
+        refused.is_err(),
+        "Bob's core joins no DM with a service account"
+    );
 }
 
 // spec: group-membership/commit-authority
@@ -555,6 +595,8 @@ fn in_a_dm_a_member_adds_the_peers_device_but_removes_only_its_own() {
         group.own_leaf_index(),
         server_index,
         &|user| users.get(user).cloned(),
+        &|_| AccountClass::User,
+        None,
     );
     assert!(review.is_ok(), "{review:?}");
     group
@@ -576,6 +618,8 @@ fn in_a_dm_a_member_adds_the_peers_device_but_removes_only_its_own() {
         group.own_leaf_index(),
         server_index,
         &|user| users.get(user).cloned(),
+        &|_| AccountClass::User,
+        None,
     );
     assert!(
         matches!(review, Err(LeafProblem::Authority(_))),

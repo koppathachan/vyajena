@@ -34,6 +34,7 @@
 
 mod games_off;
 mod guard;
+mod hidden_game_groups;
 mod history;
 mod jobs;
 mod outbox;
@@ -73,8 +74,10 @@ use crate::pb::client_frame::Frame as Out;
 use crate::pb::envelope::Kind;
 use crate::pb::server_frame::Frame as In;
 use crate::store::{AccountRow, OutgoingCommitRow, PinOutcome, Store, StoreError};
+use protocol::service_accounts::AccountClass;
 
 pub(crate) use guard::EngineGuard;
+pub(crate) use hidden_game_groups::ParentFacts;
 pub(crate) use jobs::Job;
 
 use step::{EnvelopeKind, Input, OwnCommit, Sequenced};
@@ -282,6 +285,13 @@ pub(crate) struct Engine {
     /// queued for members who turned games off, with when, so each is queued
     /// once at a time and again if it did not land.
     games_off_removing: BTreeMap<(Vec<u8>, String), SystemTime>,
+    /// hidden-game-groups: The system keeps the game group in sync. The sync
+    /// actions this device queued per hidden game group, with when, so each is
+    /// queued once at a time and again if it did not land.
+    game_sync_pending: BTreeMap<(Vec<u8>, protocol::hidden_game_groups::SyncAction), SystemTime>,
+    /// hidden-game-groups: when this device last asked a chat's admins for its
+    /// hidden game group, by the chat's group id.
+    game_group_requested: BTreeMap<Vec<u8>, SystemTime>,
 }
 
 fn random_msg_id() -> Result<[u8; 16], MlsError> {
@@ -329,10 +339,11 @@ fn automatic_changes(
 }
 
 /// The [`Store::flag`] set once this core uploaded KeyPackages that list every
-/// extension it supports, the game push marker `0xF0A8` included (an older
-/// core's "admin_set_key_packages" flag does not count, so it uploads a fresh
-/// set on its first run with game push, as it did for co-admins).
-pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "game_push_key_packages";
+/// extension it supports, the hidden game group marker `0xF0A9` included (an
+/// older core's "game_push_key_packages" flag does not count, so it uploads a
+/// fresh set on its first run with hidden game groups, as it did for game
+/// push).
+pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "hidden_game_group_key_packages";
 
 /// admin-roles: Server-admins. Set while `Devices.GetSelf` last said this user
 /// is a server-admin (the owner always is).
@@ -395,6 +406,8 @@ impl Engine {
             history_requests: BTreeMap::new(),
             read_state: read_state::ReadState::default(),
             games_off_removing: BTreeMap::new(),
+            game_sync_pending: BTreeMap::new(),
+            game_group_requested: BTreeMap::new(),
         };
         if let Some(row) = engine.shared.store.outgoing_commit()? {
             let group_id = pb::Envelope::decode(row.envelope.as_slice())
@@ -511,7 +524,13 @@ impl Engine {
 
     /// admin-roles: Group admin set lives in the group context. Whether this
     /// user is in the admin set of the group `group_id` this device holds.
+    /// In a linked hidden game group, whether this user may manage it by its
+    /// chat's rule (hidden-game-groups: Hidden game group commit authority
+    /// follows its parent).
     pub(crate) fn admin_in(&self, group_id: &[u8]) -> bool {
+        if let Some(manages) = self.manages_hidden(group_id) {
+            return manages;
+        }
         self.groups
             .get(group_id)
             .is_some_and(|g| mls_group::is_admin_of(g.extensions(), &self.user().to_string()))
@@ -644,6 +663,11 @@ impl Engine {
         .and_then(|()| match me.owner.as_ref() {
             Some(owner) => store.set_owner_user_id(&UserId::from_pb(owner).to_string()),
             None => Ok(()),
+        })
+        .and_then(|()| {
+            // service-accounts: The server offers one referee to its clients.
+            let referee = me.referee.as_ref().map(|r| UserId::from_pb(r).to_string());
+            store.set_offered_referee(referee.as_deref())
         });
         if let Err(error) = result {
             tracing::warn!(%error, "cannot store this user's roles");
@@ -839,6 +863,11 @@ impl Engine {
                 self.save_resume().await;
                 self.refresh_roles().await;
                 if let Err(error) = self.run_effects(resend).await {
+                    self.on_error(error);
+                }
+                // hidden-game-groups: The system keeps the game group in sync,
+                // on every connect.
+                if let Err(error) = self.games_off_pass() {
                     self.on_error(error);
                 }
                 if let Err(error) = self.flush_outbox().await {
@@ -1151,6 +1180,9 @@ impl Engine {
         self.run_effects(effects).await?;
         if self.step.idle() && self.games_off_retry_due() {
             self.remove_opted_out()?;
+        }
+        if self.step.idle() && self.game_sync_retry_due() {
+            self.game_sync_pass()?;
         }
         self.push_read_state_if_due().await
     }
@@ -1821,10 +1853,26 @@ impl Engine {
         // user) is accepted once the server confirms the new key; the key is
         // re-pinned and the UI warned. From anyone else it is refused.
         let mut repinned: Vec<(UserId, Vec<u8>)> = Vec::new();
+        let classes = self.classes_of(pinned.keys());
+        let parent = self.parent_facts(&envelope.group_id);
+        let is_parent_member =
+            |user: &str| parent.as_ref().is_some_and(|p| p.members.contains(user));
+        let hidden = parent.as_ref().map(|p| verify::HiddenParent {
+            parent: p.rule_for_check(),
+            parent_admins: &p.admins,
+            is_parent_member: &is_parent_member,
+            referee: p.referee.as_deref(),
+        });
         let review = loop {
-            let review = verify::review_commit(group, &staged, committer, server_index, &|user| {
-                pinned.get(user).cloned()
-            });
+            let review = verify::review_commit(
+                group,
+                &staged,
+                committer,
+                server_index,
+                &|user| pinned.get(user).cloned(),
+                &|user| classes.get(user).copied().unwrap_or(AccountClass::User),
+                hidden.as_ref(),
+            );
             let problem = match review {
                 Ok(review) => break review,
                 Err(problem) => problem,
@@ -1898,10 +1946,16 @@ impl Engine {
             automatic,
         );
         // The group is out of `self.groups` while it is processed.
-        merged.is_admin = mls_group::is_admin_of(group.extensions(), &self.user().to_string());
+        merged.is_admin = match self.manages_hidden(&envelope.group_id) {
+            Some(manages) => manages,
+            None => mls_group::is_admin_of(group.extensions(), &self.user().to_string()),
+        };
         let effects = self.step.step(Input::CommitMerged(merged));
         self.run_effects(effects).await?;
-        self.ack(&envelope.group_id, seq).await
+        self.ack(&envelope.group_id, seq).await?;
+        // hidden-game-groups: The system keeps the game group in sync, after
+        // any commit in a chat or its game group.
+        self.after_membership_change()
     }
 
     /// A proposal (the server's inactivity Removes): store it so the next commit
@@ -1978,6 +2032,10 @@ impl Engine {
         let local_epoch = group.epoch().as_u64();
         let wrong_epoch = envelope.epoch != local_epoch;
         let admins = mls_group::admin_set(group.extensions());
+        let hidden = self.hidden_context(&envelope.group_id);
+        let Some(group) = self.groups.get_mut(&envelope.group_id) else {
+            return self.ack(&envelope.group_id, seq).await;
+        };
         // client-runtime: Deleted media is wiped from the cache. A group/lobby
         // media delete sets this to the blob to erase; the wipe runs after the
         // transaction commits (the media cache takes the store's writer lock,
@@ -1988,9 +2046,12 @@ impl Engine {
                 &store,
                 group,
                 &envelope,
-                admins.as_deref(),
-                &own_user,
-                now,
+                &crate::messaging::Receiving {
+                    admins: admins.as_deref(),
+                    own_user: &own_user,
+                    now,
+                    hidden: &hidden,
+                },
                 &mut wipe_media,
             )?;
             store.set_processed_seq_in(&envelope.group_id, seq)?;
@@ -2015,14 +2076,23 @@ impl Engine {
                 ),
             );
         }
-        let games_off_facts = match &received {
-            crate::messaging::Received::Profile { .. }
-            | crate::messaging::Received::GameUpdated { .. } => true,
-            crate::messaging::Received::Message(message) => {
-                matches!(message.body, crate::events::MessageBody::Game { .. })
+        let mut sync_facts = false;
+        match &received {
+            crate::messaging::Received::GameGroupRequest { group_id } => {
+                self.on_game_group_request(group_id)?;
             }
-            _ => false,
-        };
+            crate::messaging::Received::GameGroupLinked => sync_facts = true,
+            _ => {}
+        }
+        let games_off_facts = sync_facts
+            || match &received {
+                crate::messaging::Received::Profile { .. }
+                | crate::messaging::Received::GameUpdated { .. } => true,
+                crate::messaging::Received::Message(message) => {
+                    matches!(message.body, crate::events::MessageBody::Game { .. })
+                }
+                _ => false,
+            };
         self.emit_received(received);
         if games_off_facts {
             self.games_off_pass()?;
@@ -2076,6 +2146,8 @@ impl Engine {
         // whoever signed the Welcome; the server vouches for every key a device
         // first sees in a Welcome anyway (owner 2026-11-11, task 6.4).
         let mut repinned: Vec<(UserId, Vec<u8>)> = Vec::new();
+        let classes = self.classes_of(pinned.keys());
+        let class = |user: &UserId| classes.get(user).copied().unwrap_or(AccountClass::User);
         loop {
             let checked = if is_dm {
                 verify::check_dm_welcome(
@@ -2083,6 +2155,7 @@ impl Engine {
                     staged.group_context().extensions(),
                     &self.user(),
                     &|user| pinned.get(user).cloned(),
+                    &class,
                 )
                 .map(Some)
             } else {
@@ -2090,6 +2163,7 @@ impl Engine {
                     staged.members(),
                     staged.group_context().extensions(),
                     &|user| pinned.get(user).cloned(),
+                    &class,
                 )
                 .map(|()| None)
             };
@@ -2278,6 +2352,11 @@ impl Engine {
         if let Err(error) = self.resend_channel_directory(group_id) {
             tracing::error!(%error, "cannot queue the re-send of the channel directory");
         }
+        // hidden-game-groups: devices just added to a hidden game group learn
+        // its chat and its referee.
+        if let Err(error) = self.queue_hidden_settings(group_id) {
+            tracing::error!(%error, "cannot queue a game group's settings");
+        }
     }
 
     /// A merged commit's review as data for the step.
@@ -2332,10 +2411,10 @@ impl Engine {
         };
         match looked_up {
             Ok(found) => {
-                for (user, key) in found {
+                for (user, (key, class)) in found {
                     if self
                         .store()
-                        .pin_identity_key(&user.to_string(), &key, self.now())?
+                        .pin_identity(&user.to_string(), &key, class, self.now())?
                         == PinOutcome::Pinned
                     {
                         keys.insert(user, key);
@@ -2348,7 +2427,9 @@ impl Engine {
     }
 
     /// The identity key the server has now for `user`, if it differs from the
-    /// pinned one.
+    /// pinned one. A served account class that differs from the pinned one is
+    /// never taken this way (service-accounts: a class flip is a changed
+    /// identity, which only the user accepts).
     async fn changed_identity_key(&self, user: &UserId) -> Option<Vec<u8>> {
         let session = self.session().ok()?;
         let found = match crate::keys::identity_keys(&session, std::slice::from_ref(user)).await {
@@ -2358,8 +2439,17 @@ impl Engine {
                 return None;
             }
         };
-        let key = found.get(user)?.clone();
+        let (key, class) = found.get(user)?.clone();
         let pinned = self.store().pinned_identity_key(&user.to_string()).ok()??;
+        if protocol::service_accounts::class_conflict(pinned.class, class) {
+            if let Ok(PinOutcome::Changed) =
+                self.store()
+                    .pin_identity(&user.to_string(), &key, class, self.now())
+            {
+                self.identity_key_changed(user.clone());
+            }
+            return None;
+        }
         (pinned.key != key).then_some(key)
     }
 
@@ -2376,21 +2466,31 @@ impl Engine {
         let Some(key) = self.changed_identity_key(&user).await else {
             return;
         };
+        let class = self
+            .store()
+            .pinned_class(&user.to_string())
+            .unwrap_or(protocol::service_accounts::AccountClass::User);
         if let Ok(PinOutcome::Changed) =
             self.store()
-                .pin_identity_key(&user.to_string(), &key, self.now())
+                .pin_identity(&user.to_string(), &key, class, self.now())
         {
             self.identity_key_changed(user);
         }
     }
 
-    /// Pins the identity key a fetch returned for `user`. A key that differs
-    /// from the pinned one warns the UI and refuses (key-directory: Clients
-    /// verify the identity chain).
-    fn check_pin(&self, user: &UserId, key: &[u8]) -> Result<(), ClientError> {
+    /// Pins the identity key and account class a fetch returned for `user`. A
+    /// key or class that differs from the pinned one warns the UI and refuses
+    /// (key-directory: Clients verify the identity chain; service-accounts:
+    /// Clients learn the account class with the identity key).
+    fn check_pin(
+        &self,
+        user: &UserId,
+        key: &[u8],
+        class: protocol::service_accounts::AccountClass,
+    ) -> Result<(), ClientError> {
         match self
             .store()
-            .pin_identity_key(&user.to_string(), key, self.now())?
+            .pin_identity(&user.to_string(), key, class, self.now())?
         {
             PinOutcome::Pinned | PinOutcome::Matches => Ok(()),
             PinOutcome::Changed => {
@@ -2597,7 +2697,14 @@ impl Engine {
         let effects = self.step.step(Input::CommitMerged(merged));
         self.run_effects(effects).await?;
         self.finish(own.job).await;
-        Ok(())
+        self.after_membership_change()
+    }
+
+    /// hidden-game-groups: The system keeps the game group in sync. After a
+    /// commit merged in any group: the games-off and sync passes, and the
+    /// hidden game groups queued games wait for.
+    fn after_membership_change(&mut self) -> Result<(), EngineError> {
+        self.games_off_pass()
     }
 
     /// A user's identity key changed (a reset user): drop their stored

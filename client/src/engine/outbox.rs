@@ -90,7 +90,8 @@ impl Engine {
                 accepted_at,
                 chat,
             }),
-            Received::Nothing => {}
+            Received::GameGroupRequest { .. } | Received::Nothing => {}
+            Received::GameGroupLinked => self.emit(Event::ChatsChanged),
         }
         if let Some(chat) = read_elsewhere {
             self.emit(Event::ChatRead { chat });
@@ -229,11 +230,14 @@ impl Engine {
             .collect();
         let mut held = std::collections::BTreeSet::new();
         for message in waiting {
-            if held.contains(&message.chat) {
+            // hidden-game-groups: a chat's games wait for its hidden game group
+            // apart from the chat's own messages.
+            let lane = (message.chat, message.via_game_group);
+            if held.contains(&lane) {
                 continue;
             }
-            let Some(group_id) = self.sendable_group(message.chat)? else {
-                held.insert(message.chat);
+            let Some(group_id) = self.send_group_of(&message)? else {
+                held.insert(lane);
                 continue;
             };
             // no-games: An opted-out device stays silent in a game group.
@@ -244,12 +248,12 @@ impl Engine {
             // A queued image: its blob goes up first, in a task of its own, and
             // nothing of its chat goes out until the server has it.
             if self.store().is_blob_pending(message.id)? {
-                held.insert(message.chat);
+                held.insert(lane);
                 self.start_upload(&message, group_id)?;
                 continue;
             }
             let Some(group) = self.group_ref(&group_id) else {
-                held.insert(message.chat);
+                held.insert(lane);
                 continue;
             };
             let epoch = group.epoch().as_u64();
@@ -265,14 +269,14 @@ impl Engine {
                     // After STALE_EPOCH, wait for the commits that moved the
                     // group on; keep the order of own messages.
                     if epoch < self.step.server_epochs.get(&group_id).copied().unwrap_or(0) {
-                        held.insert(message.chat);
+                        held.insert(lane);
                         continue;
                     }
                     if group.pending_proposals().next().is_some() {
                         self.push_job(Job::CommitServerRemoves {
                             group_id: group_id.clone(),
                         });
-                        held.insert(message.chat);
+                        held.insert(lane);
                         continue;
                     }
                     // client-runtime: Send status. A group this device cannot
@@ -281,7 +285,7 @@ impl Engine {
                         Ok(Some(ciphertext)) => (epoch, ciphertext),
                         Ok(None) => continue,
                         Err(EngineError::Mls(error)) => {
-                            held.insert(message.chat);
+                            held.insert(lane);
                             self.step.mark_wedged(
                                 &group_id,
                                 format!("cannot encrypt at epoch {epoch}: {error}"),
@@ -314,6 +318,40 @@ impl Engine {
             self.step.apps_in_flight.insert(message.msg_id, message.id);
         }
         Ok(())
+    }
+
+    /// The group the own message `message` can go out in now: its chat's
+    /// group, or for a game event sent through the chat's hidden game group
+    /// that group, once it is linked and its own settings went out first
+    /// (hidden-game-groups: Games in a chat are played in its hidden game
+    /// group).
+    pub(super) fn send_group_of(
+        &self,
+        message: &StoredMessage,
+    ) -> Result<Option<Vec<u8>>, EngineError> {
+        if !message.via_game_group {
+            return self.sendable_group(message.chat);
+        }
+        let parent = if message.chat == crate::store::MAIN_CHAT {
+            self.main_id()
+        } else {
+            self.store()
+                .dm_by_chat(message.chat)?
+                .map(|row| row.group_id)
+        };
+        let Some(parent) = parent else {
+            return Ok(None);
+        };
+        let Some(game_group) = self.store().game_group_of_parent(&parent)? else {
+            return Ok(None);
+        };
+        let Some(row) = self.store().dm_by_group(&game_group)? else {
+            return Ok(None);
+        };
+        if self.store().has_unsent_in(row.chat)? {
+            return Ok(None);
+        }
+        self.sendable_group(row.chat)
     }
 
     /// The group an own message in `chat` can go out in now: the main group
@@ -482,8 +520,11 @@ impl Engine {
                         "own message was stale; resending after catching up"
                     );
                     self.store().clear_sent(id)?;
-                    let chat = self.store().message(id)?.map_or(0, |m| m.chat);
-                    if let Some(group_id) = self.sendable_group(chat)? {
+                    let group = match self.store().message(id)? {
+                        Some(message) => self.send_group_of(&message)?,
+                        None => self.sendable_group(crate::store::MAIN_CHAT)?,
+                    };
+                    if let Some(group_id) = group {
                         let hint = self.step.server_epochs.entry(group_id).or_default();
                         *hint = (*hint).max(rejected.current_epoch);
                     }
