@@ -129,11 +129,11 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
     to `YOUR_TURN`, and the chat server stored only `silent` envelopes.
 
 ## 8. Bridge
-- [ ] 8.1 `bridge/src/api/`: `set_game_push_setting`, `game_push_setting`,
+- [x] 8.1 `bridge/src/api/`: `set_game_push_setting`, `game_push_setting`,
   `set_group_referee(chat, user_id)`, and `open_game_push(kid, ciphertext) ->
   GamePushView` (no client start). Run `cd app && flutter_rust_bridge_codegen
   generate` and commit the output.
-- [ ] 8.2 Bridge test for `open_game_push` with no client running.
+- [x] 8.2 Bridge test for `open_game_push` with no client running.
 
 ## 9. App
 - [ ] 9.1 Settings: "Game notifications: My turn / Every move".

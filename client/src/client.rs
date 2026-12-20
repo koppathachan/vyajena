@@ -2529,6 +2529,12 @@ impl Client {
         crate::moderation::parse(text)
     }
 
+    /// The chat whose wire `group_id` this is, or `None` for an unknown group
+    /// (game-push: A game push opens its game group).
+    pub fn chat_for_group_id(&self, group_id: &[u8]) -> Result<Option<ChatId>, ClientError> {
+        self.chat_of_group(group_id)
+    }
+
     /// The chat `group_id` belongs to, or `None` for an unknown group.
     fn chat_of_group(&self, group_id: &[u8]) -> Result<Option<ChatId>, ClientError> {
         let store = &self.shared.store;

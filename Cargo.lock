@@ -530,12 +530,14 @@ name = "bridge"
 version = "0.1.0"
 dependencies = [
  "android_log-sys",
+ "base64 0.22.1",
  "client",
  "flutter_rust_bridge",
  "image",
  "oslog",
  "parking_lot",
  "prost",
+ "push-open",
  "rusqlite",
  "server",
  "tempfile",

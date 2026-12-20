@@ -20,6 +20,10 @@ use zeroize::Zeroizing;
 use crate::events::{PushPlatform, UserId};
 use crate::pb;
 
+/// What a sealed game push says, opened on this device, and why one did not open.
+pub use protocol::game_push::GamePushKind;
+pub use push_open::{Error as PushOpenError, GamePushView};
+
 /// The HPKE suite of a registration (design D6): base mode, DHKEM(X25519,
 /// HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305.
 const HPKE: HpkeConfig = HpkeConfig(
@@ -423,4 +427,11 @@ pub fn platform_keys() -> std::sync::Arc<dyn push_open::GamePushKeys> {
         }
     }
     std::sync::Arc::new(push_open::MemoryGamePushKeys::default())
+}
+
+/// game-push: Android opens a game push without catching up. Opens the push's
+/// base64url key id `k` and ciphertext `e` with this device's game push key
+/// from the platform key store; no client, no connection.
+pub fn open_push(k: &str, e: &str) -> Result<GamePushView, PushOpenError> {
+    push_open::open_encoded(platform_keys().as_ref(), k, e)
 }

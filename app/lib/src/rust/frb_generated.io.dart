@@ -76,6 +76,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GameOutcomeView dco_decode_box_autoadd_game_outcome_view(dynamic raw);
 
   @protected
+  GamePushView dco_decode_box_autoadd_game_push_view(dynamic raw);
+
+  @protected
   GameView dco_decode_box_autoadd_game_view(dynamic raw);
 
   @protected
@@ -182,6 +185,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GameOverOutcomeView dco_decode_game_over_outcome_view(dynamic raw);
+
+  @protected
+  GamePushKind dco_decode_game_push_kind(dynamic raw);
+
+  @protected
+  GamePushSetting dco_decode_game_push_setting(dynamic raw);
+
+  @protected
+  GamePushView dco_decode_game_push_view(dynamic raw);
 
   @protected
   GameScoreView dco_decode_game_score_view(dynamic raw);
@@ -302,6 +314,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GameOutcomeView? dco_decode_opt_box_autoadd_game_outcome_view(dynamic raw);
+
+  @protected
+  GamePushView? dco_decode_opt_box_autoadd_game_push_view(dynamic raw);
 
   @protected
   GameView? dco_decode_opt_box_autoadd_game_view(dynamic raw);
@@ -492,6 +507,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  GamePushView sse_decode_box_autoadd_game_push_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   GameView sse_decode_box_autoadd_game_view(SseDeserializer deserializer);
 
   @protected
@@ -610,6 +630,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GameOverOutcomeView sse_decode_game_over_outcome_view(
     SseDeserializer deserializer,
   );
+
+  @protected
+  GamePushKind sse_decode_game_push_kind(SseDeserializer deserializer);
+
+  @protected
+  GamePushSetting sse_decode_game_push_setting(SseDeserializer deserializer);
+
+  @protected
+  GamePushView sse_decode_game_push_view(SseDeserializer deserializer);
 
   @protected
   GameScoreView sse_decode_game_score_view(SseDeserializer deserializer);
@@ -750,6 +779,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GameOutcomeView? sse_decode_opt_box_autoadd_game_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  GamePushView? sse_decode_opt_box_autoadd_game_push_view(
     SseDeserializer deserializer,
   );
 
@@ -972,6 +1006,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_game_push_view(
+    GamePushView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_game_view(
     GameView self,
     SseSerializer serializer,
@@ -1132,6 +1172,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     GameOverOutcomeView self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_game_push_kind(GamePushKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_game_push_setting(
+    GamePushSetting self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_game_push_view(GamePushView self, SseSerializer serializer);
 
   @protected
   void sse_encode_game_score_view(GameScoreView self, SseSerializer serializer);
@@ -1313,6 +1365,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_game_outcome_view(
     GameOutcomeView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_game_push_view(
+    GamePushView? self,
     SseSerializer serializer,
   );
 
