@@ -580,16 +580,14 @@ stays, since it is backward-compatible for users. The proto fields are additive.
 | O6 | Migration: remove the old user and add the service referee, or convert in place (D9) | Accepted: remove and re-add |
 | O7 | Topology (D8) | **Changed from the recommendation:** the referee only on its own federated game server, never on the chat server. Enforced by server and client. Federation's 2b path becomes a dependency |
 | O8 | Invariant wording: "the admin chooses the username, except the one service account, which the host config names" | Accepted |
-| O9 | Game groups are hidden plumbing: no "New game group", no "Add referee"; each chat gets a system-maintained hidden game group (D13) | **Decided by the owner.** Sub-points still open, with recommendations: |
-| O9a | Lobby included | Include it |
-| O9b | Lazy or eager creation | Lazy: on the first game in a chat |
-| O9c | Explicit server link vs server-blind game groups | Explicit link (server enforces the chat subset) |
-| O9d | The games switch as the only consent | Accept |
-| O9e | Gap until an admin device removes a departed member | Accept for v1; delivery filter only on request |
-| O9f | Old visible game groups and `app-game-groups` | Close them; supersede the change |
+| O9 | Game groups are hidden plumbing: no "New game group", no "Add referee"; each chat gets a system-maintained hidden game group (D13) | **Decided by the owner.** Sub-points accepted as recommended (owner, 2026-12-20): |
+| O9a | Lobby included | Accepted: include it |
+| O9b | Lazy or eager creation | Accepted: lazy, on the first game in a chat |
+| O9c | Explicit server link vs server-blind game groups | Accepted: explicit link |
+| O9d | The games switch as the only consent | Accepted |
+| O9e | Gap until an admin device removes a departed member | Accepted for v1 |
+| O9f | Old visible game groups and `app-game-groups` | Accepted: close them; change superseded |
 
 ## Open Questions
 
-- Whether `GetSelfResponse.referee` should be visible to every member or only to
-  admins. Recommendation: every member, since it is only a user id and every game
-  member sees the referee anyway. Not an owner decision unless the owner wants it.
+None. `GetSelfResponse.referee` is returned to every member (only a user id).

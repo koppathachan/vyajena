@@ -72,7 +72,7 @@ async fn the_home_admin_adds_a_peer_user_over_the_link_and_pins_its_identity() {
     assert_eq!(vouched, 1, "the home pinned bob@game's vouched identity");
 }
 
-// spec: server-federation/a-forwarder-relays-its-own-users-traffic-to-the-home
+// spec: server-federation/cross-server-join-without-a-direct-device-connection
 // spec: server-federation/cross-server-identity-vouching-with-tofu
 //
 // The full cross-server JOIN end to end: the symmetric identity relay (A) + its
@@ -112,7 +112,7 @@ async fn a_peer_user_joins_a_shared_group_over_the_link() {
     .await;
 }
 
-// spec: server-federation/a-forwarder-relays-its-own-users-traffic-to-the-home
+// spec: server-federation/a-user-talks-only-to-their-own-server
 // spec: server-federation/one-home-server-owns-each-shared-group-f1
 //
 // A remote (`@peer`) member's message crosses the link both ways: bob@game sends
@@ -160,7 +160,7 @@ async fn a_peer_members_message_crosses_the_link_both_ways() {
     wait_text(&mut bob, "hi from akhil@chat").await;
 }
 
-// spec: server-federation/a-forwarder-relays-its-own-users-traffic-to-the-home
+// spec: server-federation/a-user-talks-only-to-their-own-server
 // spec: direct-messages/dm-members
 //
 // A cross-server DM both ways: akhil@chat opens a DM with bob@game. The home is
@@ -179,7 +179,7 @@ async fn a_peer_members_message_crosses_the_link_both_ways() {
 // forward the DM Welcome and record the federation member — the same JOIN
 // machinery named groups use, applied to the DM-open path. Pending the owner's
 // go-ahead on that server-side scope (D3 homes a DM at its initiator's server).
-#[ignore = "cross-server DM creation gate not yet lifted on the server (see doc)"]
+#[ignore = "cross-server DMs are parked (server-federation design, Parked); the server gates them off"]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cross_server_dm_carries_messages_both_ways() {
     let (home, peer) = TestServer::start_federated_pair().await;

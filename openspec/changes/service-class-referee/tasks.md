@@ -11,14 +11,14 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
   pinning, F1 home ordering, forwarding, `@peer` join (D13), identity vouching,
   and "shared group → creator's server" (`server-federation` 3.1, 3.2, 3.5, 4.x, 5.x
   and the hardening section).
-- [ ] 0.2 Retag the three tests tagged
+- [x] 0.2 Retag the three tests tagged
   `server-federation/a-forwarder-relays-its-own-users-traffic-to-the-home` to the
   requirement each covers (its 6.5).
-- [ ] 0.3 In `server-federation`'s design, mark the cross-server DM part of its 3.3
+- [x] 0.3 In `server-federation`'s design, mark the cross-server DM part of its 3.3
   as parked and out of scope. DMs stay gated off in `dms::create`, and the ignored
   ordering test stays ignored with that reason. Then tick its 3.3, 6.1, 6.2 and 6.4
   as covered here, and run `openspec validate server-federation --strict`.
-- [ ] 0.4 Archive `server-federation`, so its capability is in `openspec/specs/`
+- [x] 0.4 Archive `server-federation`, so its capability is in `openspec/specs/`
   and `server-federation/*` tags resolve. Do this before archiving this change.
 - [ ] 0.5 Owner, on the host: two co-located instances (chat and game) with a
   federation link, and the referee on the game server added to a test game group
@@ -148,7 +148,7 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 
 ## 10. Hidden game groups (owner O9)
 
-- [ ] 10.1 Owner settles O9a–O9f (design.md, "Owner decisions"). Record the answers.
+- [x] 10.1 Owner settles O9a–O9f (design.md, "Owner decisions"). Record the answers.
 - [ ] 10.2 Proto: `game_groups.proto` with `GameGroups.CreateGameGroup`
   (`parent_group_id`, `group_id`, `group_info`, `ratchet_tree`; `ALREADY_EXISTS`
   carries the existing id), `GroupSettings.parent_group_id = 3`, and
@@ -180,10 +180,10 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 - [ ] 10.7 Flow test on one server: removing Bob from a named group removes him from
   its game group. Tagged `hidden-game-groups/the-system-keeps-the-game-group-in-sync`.
   Flow 8.3 starts its game in a DM, so it also covers create and play.
-- [ ] 10.8 Supersede `app-game-groups`: delete its spec deltas and record why in
-  its design. Update `referee-game-push`'s "A game push opens its game group" to
-  open the parent chat, and `no-games`' admin removal to cover DM game groups, before
-  archiving them.
+- [x] 10.8 Supersede `app-game-groups`: its spec deltas are deleted and the reason
+  is in its design. The game-push "A game push opens its game group" and the
+  no-games admin removal rules are MODIFIED deltas in this change (both changes
+  were archived first).
 - [ ] 10.9 Owner: after the release, close the old visible game groups with
   `Admin.CloseGroup` (design D13.4).
 
@@ -192,5 +192,8 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 - [ ] 9.1 `cargo nextest run --workspace`, clippy `-D warnings`, `cargo fmt
   --check`, `buf lint`, `flutter analyze`, `flutter test`,
   `openspec validate service-class-referee --strict`.
+- [ ] 9.3 Owner, on devices: the checks moved from `referee-game-push` 9.7 (Android
+  game push without catch-up, no fetch on a game push, iOS extension on a locked
+  iPhone), now in hidden game groups.
 - [ ] 9.2 Release notes: the migration steps of design D9, described generically.
   Deploy only after the owner's demo sign-off.

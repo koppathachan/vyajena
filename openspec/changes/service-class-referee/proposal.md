@@ -94,7 +94,7 @@ list, and provisioned by the backend at deploy instead of by an invite.
 ## Open decisions this change resolves (owner)
 
 O9 (hidden game groups) was decided by the owner on 2026-12-20. Its sub-points
-O9a–O9f are open, with recommendations in design D13. The rest were all decided by the owner on 2026-12-20 (design.md, "Owner decisions"): O1–O6
+O9a–O9f were accepted as recommended (design D13). The rest were all decided by the owner on 2026-12-20 (design.md, "Owner decisions"): O1–O6
 and O8 as recommended. O7 differs: the referee runs only on its own federated game
 server, never on the chat server.
 

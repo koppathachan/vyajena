@@ -303,6 +303,16 @@ for the same reason.
 5. Test end-to-end against two co-located instances; rollback = drop the link (each
    server keeps serving its own users).
 
+## Parked (2026-12-20)
+
+- **Cross-server DMs.** Their home rule (the initiator's server) is specified, but
+  creation stays gated off on the server (`dms::create`), and the ordering test is
+  ignored. The game referee, the only user of federation today, never needs a DM:
+  DMs with a service account are refused (`service-class-referee`). They are built
+  when federation between real operators is unparked.
+- **The on-host check with two co-located instances** (task 6.3) moved to
+  `service-class-referee` task 0.5, which runs it with the referee.
+
 ## Open Questions
 
 None open. Resolved 2026-12-13 (owner): cross-server JOIN = relay the existing join RPCs
