@@ -42,6 +42,17 @@ impl Home {
         Self { dir }
     }
 
+    /// A fresh folder whose `server.toml` also has `extra` (a table, last).
+    pub fn with(extra: &str) -> Self {
+        let dir = tempfile::tempdir().check("temp dir");
+        std::fs::write(
+            dir.path().join("server.toml"),
+            format!("{}\n{extra}\n", config_text()),
+        )
+        .check("write server.toml");
+        Self { dir }
+    }
+
     /// The folder.
     pub fn path(&self) -> &Path {
         self.dir.path()

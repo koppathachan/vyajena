@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use push::SendResult;
 
+use crate::support::binary::{Home, logged};
 use crate::support::harness::{TestServer, authed};
 use crate::support::messaging::{World, offline, receive, reconnect, say, wait_offline, world_on};
 use crate::support::{Check, pb};
@@ -86,4 +87,21 @@ fn the_removed_push_flag_is_refused() {
         text.contains("push now goes through the notifier"),
         "{text}"
     );
+}
+
+// spec: server-runtime/wake-pings-go-through-the-notifier
+#[tokio::test]
+async fn the_binary_starts_with_a_notifier_socket_and_stops_cleanly() {
+    let socket_dir = tempfile::tempdir().check("socket dir");
+    let socket = socket_dir.path().join("chat.sock");
+    let home = Home::with(&notifier_config(&socket));
+    let server = home.start();
+    assert_eq!(
+        logged(&server.log, "socket").as_deref(),
+        Some(socket.display().to_string().as_str()),
+        "{:#?}",
+        server.log
+    );
+    server.signal("TERM");
+    assert!(server.wait().await.success());
 }
