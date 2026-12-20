@@ -260,6 +260,25 @@ GamePushBody { kind, group_id, room_name (≤ 64 bytes, cut at a char), game_id,
   - it stays well inside the extension's memory budget.
   Record the result here. If the keyring crate cannot set an access group,
   `push-open` and the core both use `security-framework` for this one item.
+- **Spike S2 result (2026-12-20, iPhone 12 mini, iOS 27.2.1, Xcode 27.3): passed.**
+  - A Rust `staticlib` (`push-open`, aarch64-apple-ios, ~6 MB `.a`) linked into
+    both the app and a `UNNotificationServiceExtension` target through a C
+    header as the Swift bridging header.
+  - The app wrote two test items with `apple-native-keyring-store`'s protected
+    store, configured with `access-group = <TeamID>.<shared group>` and the
+    `access-policy` modifier: one `AfterFirstUnlockThisDeviceOnly`, one
+    `WhenUnlockedThisDeviceOnly` (the control). Both targets carry the same
+    `keychain-access-groups` entitlement.
+  - A `mutable-content` push arrived with the phone locked. The extension read
+    the `AfterFirstUnlockThisDeviceOnly` item (same value as written), while
+    the control read failed with "User interaction is not allowed"
+    (errSecInteractionNotAllowed) and a complete-protection file write failed,
+    proving the phone was locked. Unlocked, both reads succeed.
+  - The extension's footprint was about 3 MB around the reads, far inside the
+    extension's memory budget.
+  - Choice: the core and `push-open` both use `apple-native-keyring-store`
+    (the crate the core already uses) with an access group; no
+    `security-framework` code is needed.
 
 ### D11 — iOS: the extension opens it in Rust
 
@@ -372,4 +391,4 @@ else depends on them.
 
 No owner decisions remain open: D1, D7 and D9 accepted (owner 2026-12-19).
 
-- Spike S2 result (a build-time check, not a decision).
+- Spike S2: passed (D10); nothing open.

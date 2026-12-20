@@ -15,7 +15,7 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
   game push, the new invariant, and a flow diagram.
 
 ## 2. Spike
-- [ ] 2.1 Spike S2 (design D10), in `spikes/nse-push-open/`, on a real iPhone:
+- [x] 2.1 Spike S2 (design D10), in `spikes/nse-push-open/`, on a real iPhone:
   - the NSE target links a Rust `staticlib`;
   - it reads a shared-group, `AfterFirstUnlockThisDeviceOnly` keychain item
     written by the app's Rust code, while the phone is locked;
