@@ -314,7 +314,7 @@ fn the_pinned_account_class_reaches_the_app() {
 }
 
 // spec: service-accounts/server-refuses-service-accounts-outside-game-play
-// spec: hidden-game-groups/hidden-game-groups-need-every-members-app
+// spec: admin-roles/admin-sets-reach-only-version-6-apps
 #[test]
 fn a_service_account_and_an_old_app_have_their_own_kinds() {
     assert_eq!(
@@ -324,5 +324,36 @@ fn a_service_account_and_an_old_app_have_their_own_kinds() {
     assert_eq!(
         kind(ClientError::MemberAppTooOld),
         CoreErrorKind::MemberAppTooOld
+    );
+}
+
+// spec: wire-transport/minimum-app-version-is-enforced
+// spec: app-ui/update-nudge
+#[test]
+fn the_servers_update_refusal_has_its_own_kind_and_event() {
+    let mut metadata = tonic::metadata::MetadataMap::new();
+    metadata.insert(
+        protocol::wire_transport::app_version::MIN_APP_VERSION_METADATA_KEY,
+        "1.15.0".parse().expect("metadata value"),
+    );
+    let refusal = tonic::Status::with_metadata(tonic::Code::FailedPrecondition, "update", metadata);
+    assert_eq!(
+        kind(ClientError::Net(NetError::Rpc(refusal))),
+        CoreErrorKind::UpdateRequired
+    );
+    assert_eq!(
+        kind(ClientError::Net(NetError::Rpc(
+            tonic::Status::failed_precondition("something else")
+        ))),
+        CoreErrorKind::Refused,
+        "only the refusal that names the minimum"
+    );
+    assert_eq!(
+        map::event(Event::UpdateRequired {
+            min_app_version: "1.15.0".into()
+        }),
+        CoreEvent::UpdateRequired {
+            min_app_version: "1.15.0".into()
+        }
     );
 }

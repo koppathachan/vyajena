@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use protocol::group_membership::GroupKind;
-use protocol::hidden_game_groups::{HIDDEN_GAME_GROUP_CAPABILITY, SyncAction, sync_plan};
+use protocol::hidden_game_groups::{SyncAction, sync_plan};
 use protocol::service_accounts::{AccountClass, client_allows_add, may_be_referee};
 
 /// How long a device that asked the parent's admins for a chat's hidden game
@@ -21,20 +21,6 @@ pub const REQUEST_RETRY: Duration = Duration::from_secs(60);
 /// (hidden-game-groups: The system keeps the game group in sync). The same wait
 /// as the no-games removal pass.
 pub const SYNC_RETRY: Duration = crate::games::opt_out::REMOVAL_RETRY;
-
-/// hidden-game-groups: Hidden game groups need every member's app. Whether
-/// every leaf of a chat lists `0xF0A9`: `leaves` holds each leaf's private
-/// capability codes. A chat with no leaf is closed.
-pub fn gate_open<'a>(leaves: impl IntoIterator<Item = &'a [u16]>) -> bool {
-    let mut any = false;
-    for capabilities in leaves {
-        if !capabilities.contains(&HIDDEN_GAME_GROUP_CAPABILITY) {
-            return false;
-        }
-        any = true;
-    }
-    any
-}
 
 /// The rule a chat's hidden game group follows, by the chat's kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,9 +52,6 @@ pub enum Setup {
     Request,
     /// It asked a moment ago: wait for an admin device.
     Wait,
-    /// A member's app does not list `0xF0A9`: "Everyone here needs the latest
-    /// app to play".
-    AppTooOld,
 }
 
 /// What [`setup`] reads.
@@ -78,8 +61,6 @@ pub struct SetupFacts {
     pub rule: ParentRule,
     /// Whether this user is in the parent's admin set (named group, lobby).
     pub parent_admin: bool,
-    /// Whether every leaf of the parent lists `0xF0A9`.
-    pub gate_open: bool,
     /// Whether this device holds the chat's hidden game group and its link.
     pub linked: bool,
     /// How long ago this device last asked for it, if it did.
@@ -88,15 +69,13 @@ pub struct SetupFacts {
 
 /// hidden-game-groups: Games in a chat are played in its hidden game group;
 /// Hidden game groups need every member's app. How this device gets the chat's
-/// hidden game group: a DM member or a parent admin creates it, anyone else asks
-/// the admins (again after [`REQUEST_RETRY`]), and nobody creates one or adds to
-/// one while a member's app is too old.
+/// hidden game group: a DM member or a parent admin creates it, and anyone else
+/// asks the admins (again after [`REQUEST_RETRY`]), whatever the chat's leaves
+/// list: the server's enforced minimum app version stands for every member's
+/// app (change `referee-always-on`, D2).
 pub fn setup(facts: SetupFacts) -> Setup {
     if facts.linked {
         return Setup::Ready;
-    }
-    if !facts.gate_open {
-        return Setup::AppTooOld;
     }
     match facts.rule {
         ParentRule::Dm => Setup::Create,
@@ -116,14 +95,9 @@ pub fn setup(facts: SetupFacts) -> Setup {
 
 /// Whether a device that received a `GameGroupRequest` in a chat creates the
 /// chat's hidden game group: an admin device of a named group or the lobby,
-/// with the gate open, while the chat has none.
-pub fn answers_request(
-    rule: Option<ParentRule>,
-    parent_admin: bool,
-    gate_open: bool,
-    linked: bool,
-) -> bool {
-    rule == Some(ParentRule::Admin) && parent_admin && gate_open && !linked
+/// while the chat has none.
+pub fn answers_request(rule: Option<ParentRule>, parent_admin: bool, linked: bool) -> bool {
+    rule == Some(ParentRule::Admin) && parent_admin && !linked
 }
 
 /// Where an own game event of a chat goes.
@@ -131,44 +105,71 @@ pub fn answers_request(
 pub enum Route {
     /// Through the chat's hidden game group (shown and folded in the chat).
     HiddenGroup,
-    /// Into the chat itself, as before hidden game groups.
-    InChat,
+    /// Into the group itself: a game group's own games.
+    InGroup,
+    /// Nowhere: the game started in the chat itself before hidden game groups
+    /// and is void ("Cancelled").
+    Refused,
 }
 
 /// la-pipopipette: Starting a game; hidden-game-groups: Games in a chat are
-/// played in its hidden game group. A new game and every event of a game that
-/// started in the hidden group go there; an event of a game that started in
-/// the chat itself before hidden game groups keeps folding there. `rule` is the
-/// chat's ([`parent_rule`]), `None` for a chat without a hidden game group.
-pub fn route(
-    rule: Option<ParentRule>,
-    is_start: bool,
-    hidden_game: bool,
-    game_in_chat: bool,
-) -> Route {
-    if rule.is_none() {
-        return Route::InChat;
-    }
-    if is_start || hidden_game || !game_in_chat {
-        Route::HiddenGroup
-    } else {
-        Route::InChat
+/// played in its hidden game group. In a chat that can have a hidden game group
+/// (`rule` is the chat's [`parent_rule`]), every own game event goes through it,
+/// never into the chat itself: an event of a game that started in the chat
+/// itself before hidden game groups (`legacy_game`) is refused, since that game
+/// is void. A game group's own games stay in it.
+pub fn route(rule: Option<ParentRule>, legacy_game: bool) -> Route {
+    match (rule, legacy_game) {
+        (None, _) => Route::InGroup,
+        (Some(_), true) => Route::Refused,
+        (Some(_), false) => Route::HiddenGroup,
     }
 }
 
+/// hidden-game-groups: Games in a chat are played in its hidden game group. A
+/// game event received in a group of `kind`, outside any game group, is kept
+/// only where no hidden game group can exist: a game event in a DM, a named
+/// group or the lobby itself is dropped.
+pub fn keeps_game_in(kind: GroupKind) -> bool {
+    parent_rule(kind).is_none()
+}
+
 /// How long an own game start waits for the chat's hidden game group to hold
-/// every user the sync wants in it before it goes anyway.
+/// every user the sync wants in it before it goes without them.
 pub const START_WAIT: Duration = Duration::from_secs(30);
 
-/// la-pipopipette: Starting a game; hidden-game-groups: The system keeps the
-/// game group in sync. An own game start goes into the chat's hidden game group
-/// once the group holds every user the sync wants in it (`missing` of them do
-/// not have a leaf yet), so no member is added after the start they need to
-/// see the game; after [`START_WAIT`] it goes anyway, so a user who cannot be
-/// added does not hold the game back. The sync adds users one commit at a time,
-/// and a device that asked for the group may be welcomed before the others.
-pub fn start_ready(missing: usize, waited: Duration) -> bool {
-    missing == 0 || waited >= START_WAIT
+/// How long, in connected time, an own game event waits for the chat's hidden
+/// game group and its referee before it fails with [`GAME_SETUP_FAILED`]
+/// (hidden-game-groups: Games in a chat are played in its hidden game group).
+pub const GAME_SETUP_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// The failure an own game event that timed out waiting for its hidden game
+/// group records; the app shows "Couldn't set up the game".
+pub const GAME_SETUP_FAILED: &str = "the game could not be set up";
+
+/// la-pipopipette: Starting a game; hidden-game-groups: Games in a chat are
+/// played in its hidden game group; The system keeps the game group in sync.
+/// An own game start goes into the chat's hidden game group once the group holds
+/// the referee the server offers (`referee_in`; true when it offers none),
+/// which is never waived: a game is never played without the offered referee. It also waits for every other user the sync wants in the group
+/// (`missing` of them have no leaf yet), so no member is added after the start
+/// they need to see the game, but only for [`START_WAIT`], so a user who cannot
+/// be added (an app that cannot connect) holds nothing back.
+pub fn start_ready(referee_in: bool, missing: usize, waited: Duration) -> bool {
+    referee_in && (missing == 0 || waited >= START_WAIT)
+}
+
+/// hidden-game-groups: Games in a chat are played in its hidden game group.
+/// Whether an own game event that cannot go out yet has waited too long: for
+/// [`GAME_SETUP_TIMEOUT`] since the later of its creation and the current
+/// connection, so one queued offline gets the full wait once connected.
+pub fn setup_timed_out(
+    created_at: std::time::SystemTime,
+    connected_at: std::time::SystemTime,
+    now: std::time::SystemTime,
+) -> bool {
+    let since = created_at.max(connected_at);
+    now.duration_since(since).unwrap_or_default() >= GAME_SETUP_TIMEOUT
 }
 
 /// What a message in a hidden game group carries, as far as keeping it goes.

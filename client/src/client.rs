@@ -101,6 +101,19 @@ pub struct ServerAdmins {
     pub server_admins: Vec<UserId>,
 }
 
+/// hidden-game-groups: Games in a chat are played in its hidden game group.
+/// Where a chat's own game events stand with its hidden game group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameSetup {
+    /// Nothing waits.
+    None,
+    /// Own game events wait for the group or its referee ("Setting up game…").
+    SettingUp,
+    /// Own game events failed after the setup wait ("Couldn't set up the
+    /// game").
+    Failed,
+}
+
 #[derive(Clone)]
 pub struct ClientConfig {
     /// Where the database lives.
@@ -124,6 +137,10 @@ pub struct ClientConfig {
     /// game-push: the app id a registration names (the APNs topic or the
     /// Android package); empty registers nothing.
     pub push_app_id: String,
+    /// The app's store version, stated on every request (wire-transport:
+    /// Minimum app version is enforced); `None` states none, which a server
+    /// with a minimum refuses unless the device is a service account's.
+    pub app_version: Option<String>,
 }
 
 impl ClientConfig {
@@ -137,7 +154,15 @@ impl ClientConfig {
             media_cache_bytes: crate::media::DEFAULT_CACHE_BYTES,
             game_push_keys: crate::game_push::platform_keys(),
             push_app_id: crate::game_push::default_app_id(),
+            app_version: None,
         }
+    }
+
+    /// The same config stating app `version` on every request; an empty one
+    /// states none.
+    pub fn with_app_version(mut self, version: impl Into<String>) -> Self {
+        self.app_version = Some(version.into()).filter(|version| !version.is_empty());
+        self
     }
 
     /// The same config with game push keys in `keys` (tests).
@@ -514,6 +539,7 @@ impl Client {
             media_cache_bytes,
             game_push_keys,
             push_app_id,
+            app_version,
         } = config;
         let media = MediaCache::new(
             media_dir.unwrap_or_else(|| data_dir.join("media")),
@@ -541,6 +567,7 @@ impl Client {
                 media,
                 game_push_keys,
                 push_app_id,
+                app_version,
                 game_push_dirty: std::sync::atomic::AtomicBool::new(true),
             }),
             stream: Some(stream),
@@ -949,7 +976,7 @@ impl Client {
     }
 
     async fn open_conn(&self, address: &str, trust: &ServerTrust) -> Result<Conn, ClientError> {
-        match Conn::open(address, trust).await {
+        match Conn::open(address, trust, self.shared.app_version.as_deref()).await {
             Ok(conn) => Ok(conn),
             Err(NetError::ServerIdentity) => {
                 self.shared.events.emit(Event::ServerIdentityError);
@@ -3049,11 +3076,10 @@ impl Client {
         mentions: &[crate::Mention],
     ) -> Result<MessageId, ClientError> {
         let (blob_id, blob_key) = crate::media::crypto::fresh().map_err(MediaError::from)?;
-        let (blob_size, media_size) = self.blob_sizes(
-            chat,
+        let (blob_size, media_size) = blob_sizes(
             image.webp.len(),
             protocol::blob_store::MAX_BLOB_BYTES as u64,
-        )?;
+        );
         let content = crate::messaging::ImageContent {
             blob_id,
             blob_key,
@@ -3327,11 +3353,8 @@ impl Client {
         reply: Option<crate::messaging::ReplyTo>,
     ) -> Result<MessageId, ClientError> {
         let (blob_id, blob_key) = crate::media::crypto::fresh().map_err(MediaError::from)?;
-        let (blob_size, media_size) = self.blob_sizes(
-            chat,
-            audio.ogg.len(),
-            protocol::blob_store::MAX_BLOB_BYTES as u64,
-        )?;
+        let (blob_size, media_size) =
+            blob_sizes(audio.ogg.len(), protocol::blob_store::MAX_BLOB_BYTES as u64);
         let content = crate::messaging::AudioContent {
             blob_id,
             blob_key,
@@ -3554,8 +3577,7 @@ impl Client {
         mentions: &[crate::Mention],
     ) -> Result<MessageId, ClientError> {
         let (blob_id, blob_key) = crate::media::crypto::fresh().map_err(MediaError::from)?;
-        let (blob_size, media_size) =
-            self.blob_sizes(chat, mp4.len(), self.max_video_blob_bytes())?;
+        let (blob_size, media_size) = blob_sizes(mp4.len(), self.max_video_blob_bytes());
         let content = crate::messaging::VideoContent {
             blob_id,
             blob_key,
@@ -3895,40 +3917,6 @@ impl Client {
             .dm_by_chat(chat.0)?
             .ok_or(ClientError::NoSuchChat)?
             .group_id)
-    }
-
-    /// message-padding: Blob padding waits for every member's app. Whether
-    /// every leaf of `chat`'s group lists the padding marker now.
-    fn blob_padding_on(&self, chat: ChatId) -> Result<bool, ClientError> {
-        let group_id = self.group_id_of(chat)?;
-        let store = &self.shared.store;
-        let group = store.transaction(|| -> Result<_, ClientError> {
-            Ok(crate::mls::group::load(store.mls(), &group_id)?)
-        })?;
-        Ok(group.is_some_and(|group| crate::mls::group::every_leaf_pads(&group)))
-    }
-
-    /// The `(blob_size, media_size)` of a blob holding `media_len` bytes in
-    /// `chat` under `cap` (message-padding: Blobs are padded to size buckets):
-    /// its bucket and the media length when blob padding is on, else the
-    /// unpadded blob and 0. Fixed in the stored `Content`, so a retried upload
-    /// is identical.
-    fn blob_sizes(
-        &self,
-        chat: ChatId,
-        media_len: usize,
-        cap: u64,
-    ) -> Result<(u64, u64), ClientError> {
-        let unpadded = protocol::video::blob_size(media_len);
-        if !self.blob_padding_on(chat)? {
-            return Ok((unpadded, 0));
-        }
-        Ok(
-            match protocol::message_padding::blob_bucket(unpadded, cap) {
-                Some(bucket) => (bucket, media_len as u64),
-                None => (unpadded, 0),
-            },
-        )
     }
 
     /// [`Client::history`] of chat `chat` (change `dms`).
@@ -4379,11 +4367,9 @@ impl Client {
     /// la-pipopipette: Starting a game; hidden-game-groups: Games in a chat are
     /// played in its hidden game group. Queues the own game event `event` of
     /// `chat`: through the chat's hidden game group (creating or asking for it
-    /// first), or into the chat itself for a game started there before hidden
-    /// game groups or in a chat with no hidden game group. A new game in a chat
-    /// where a member's app lacks `0xF0A9` is refused with
-    /// [`ClientError::MemberAppTooOld`] ("Everyone here needs the latest app to
-    /// play").
+    /// first), never into the chat itself, or into a game group's own log. An
+    /// event of a game that started in the chat itself before hidden game
+    /// groups is refused: that game is void.
     fn queue_game(
         &self,
         chat: ChatId,
@@ -4394,18 +4380,13 @@ impl Client {
         let content = crate::messaging::encode_game(event, self.now()).map_err(too_long)?;
         let store = &self.shared.store;
         let is_start = matches!(event.action, GameAction::Start { .. });
-        let rule_of_chat = self.parent_rule_of(chat)?;
-        let route = rule::route(
-            rule_of_chat,
-            is_start,
-            store.is_hidden_game(chat.0, &event.game_id)?,
-            store.game(chat.0, &event.game_id)?.is_some(),
-        );
-        if route == Route::InChat {
-            return self.queue_content(chat.0, &content);
-        }
-        if is_start && !self.hidden_game_gate_open(chat)? {
-            return Err(ClientError::MemberAppTooOld);
+        let legacy_game = !is_start
+            && !store.is_hidden_game(chat.0, &event.game_id)?
+            && store.game(chat.0, &event.game_id)?.is_some();
+        match rule::route(self.parent_rule_of(chat)?, legacy_game) {
+            Route::InGroup => return self.queue_content(chat.0, &content),
+            Route::Refused => return Err(ClientError::InvalidGame("the game was cancelled")),
+            Route::HiddenGroup => {}
         }
         if self.games_off()? && !matches!(event.action, GameAction::Resign) {
             return Err(ClientError::GamesOff);
@@ -4466,27 +4447,43 @@ impl Client {
         })
     }
 
-    /// hidden-game-groups: Hidden game groups need every member's app. Whether
-    /// every member's app in `chat` lists `0xF0A9`, so a game may start there
-    /// (the app says "Everyone here needs the latest app to play" when not).
-    pub fn hidden_game_gate_open(&self, chat: ChatId) -> Result<bool, ClientError> {
-        let group_id = match self.group_id_of(chat) {
-            Ok(group_id) => group_id,
-            Err(ClientError::NoGroup | ClientError::NoSuchChat) => return Ok(false),
-            Err(error) => return Err(error),
-        };
+    /// hidden-game-groups: Games in a chat are played in its hidden game group.
+    /// Where `chat`'s own game events stand with its hidden game group: waiting
+    /// ("Setting up game…"), failed after the setup wait ("Couldn't set up the
+    /// game"), or neither.
+    pub fn game_setup(&self, chat: ChatId) -> Result<GameSetup, ClientError> {
         let store = &self.shared.store;
-        let group = store.transaction(|| -> Result<_, ClientError> {
-            Ok(crate::mls::group::load(store.mls(), &group_id)?)
-        })?;
-        Ok(group.is_some_and(|g| crate::mls::group::hidden_game_gate_open(&g)))
+        Ok(if store.has_unsent_via_game_group(chat.0)? {
+            GameSetup::SettingUp
+        } else if store.has_failed_via_game_group(chat.0)? {
+            GameSetup::Failed
+        } else {
+            GameSetup::None
+        })
     }
 
     /// hidden-game-groups: Games in a chat are played in its hidden game group.
-    /// Whether `chat` has own games waiting for its hidden game group ("Setting
-    /// up…").
-    pub fn game_setting_up(&self, chat: ChatId) -> Result<bool, ClientError> {
-        Ok(self.shared.store.has_unsent_via_game_group(chat.0)?)
+    /// Queues `chat`'s own game events that failed to set up again, with a
+    /// fresh setup wait.
+    pub fn retry_game_setup(&self, chat: ChatId) -> Result<(), ClientError> {
+        if self
+            .shared
+            .store
+            .retry_failed_via_game_group(chat.0, self.now())?
+            > 0
+            && let Some(running) = self.running.lock().as_ref()
+        {
+            let _ = running.commands.try_send(Command::Outbox);
+        }
+        Ok(())
+    }
+
+    /// hidden-game-groups: Games in a chat are played in its hidden game group.
+    /// Drops `chat`'s own game events that failed to set up; they were never
+    /// sent.
+    pub fn dismiss_game_setup(&self, chat: ChatId) -> Result<(), ClientError> {
+        self.shared.store.drop_failed_via_game_group(chat.0)?;
+        Ok(())
     }
 
     /// The chat of the hidden game group `group_id`'s parent, if it is linked
@@ -4773,22 +4770,9 @@ impl Client {
             .and_then(|row| UserId::parse(&row.referee)))
     }
 
-    /// game-push: Game push needs every member's capability. Whether every
-    /// member's app in `chat` can take game pushes (the app shows "Game
-    /// notifications need everyone on the latest app" when not).
-    pub fn game_push_gate_open(&self, chat: ChatId) -> Result<bool, ClientError> {
-        let row = self.named_group(chat)?;
-        let store = &self.shared.store;
-        let group = store.transaction(|| -> Result<_, ClientError> {
-            Ok(crate::mls::group::load(store.mls(), &row.group_id)?)
-        })?;
-        Ok(group.is_some_and(|g| crate::mls::group::game_push_gate_open(&g)))
-    }
-
     /// game-push: The referee announces its push key. On the referee's own core:
     /// sends `RefereeHello` into the game group `chat`, only if this user is the
-    /// group's referee and every member's app lists `0xF0A8`. Returns whether it
-    /// was queued.
+    /// group's referee. Returns whether it was queued.
     pub fn send_referee_hello(
         &self,
         chat: ChatId,
@@ -4798,9 +4782,6 @@ impl Client {
         let row = self.named_group(chat)?;
         let own = self.user_id()?.ok_or(ClientError::NotRegistered)?;
         if !row.game || row.closed_at.is_some() || self.group_referee(chat)? != Some(own) {
-            return Ok(false);
-        }
-        if !self.game_push_gate_open(chat)? {
             return Ok(false);
         }
         let content = crate::messaging::encode_referee_hello(public_key, key_id, self.now())
@@ -4856,7 +4837,6 @@ impl Client {
                 .flatten()?;
             Some(crate::game_push::sync::GroupFacts {
                 is_game: crate::mls::group::is_game(group.extensions()),
-                gate_open: crate::mls::group::game_push_gate_open(&group),
             })
         };
         match crate::game_push::sync::sync_registrations(
@@ -5258,4 +5238,18 @@ fn invite_info(invite: &pb::Invite) -> Result<InviteInfo, ClientError> {
             .ok_or_else(|| NetError::Protocol("an invite without expires_at".into()))?,
         payload: Vec::new(),
     })
+}
+
+/// The `(blob_size, media_size)` of a blob holding `media_len` bytes under `cap`
+/// (message-padding: Blobs are padded to size buckets; Blob padding waits for
+/// every member's app, which the server's enforced minimum app version now
+/// stands for): its bucket and the media length, or the unpadded blob and 0
+/// when no bucket fits under `cap`. Fixed in the stored `Content`, so a retried
+/// upload is identical.
+fn blob_sizes(media_len: usize, cap: u64) -> (u64, u64) {
+    let unpadded = protocol::video::blob_size(media_len);
+    match protocol::message_padding::blob_bucket(unpadded, cap) {
+        Some(bucket) => (bucket, media_len as u64),
+        None => (unpadded, 0),
+    }
 }

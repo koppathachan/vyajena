@@ -22,8 +22,6 @@ use crate::store::{AccountRow, OutgoingMessage};
 pub(crate) struct GroupFacts {
     /// The group carries `0xF0A4`.
     pub(crate) is_game: bool,
-    /// Every leaf lists `0xF0A8`.
-    pub(crate) gate_open: bool,
 }
 
 /// Queues every registration that is due (or, with `unregister`, an
@@ -71,9 +69,9 @@ pub(crate) fn sync_registrations(
         {
             continue;
         }
-        let Some(facts) = facts(&row.group_id).filter(|f| f.is_game) else {
+        if !facts(&row.group_id).is_some_and(|f| f.is_game) {
             continue;
-        };
+        }
         let (kid, key) = device_key(shared, &row.referee)?;
         let registration = Registration {
             platform,
@@ -90,7 +88,6 @@ pub(crate) fn sync_registrations(
         let Some(fingerprint) = super::registration_due(
             &GroupRegistrationState {
                 referee_key: Some(&referee_key),
-                gate_open: facts.gate_open,
                 last_sent: row.sent_fingerprint.as_deref(),
             },
             &registration,

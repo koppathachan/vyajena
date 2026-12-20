@@ -1361,6 +1361,14 @@ pub(crate) fn receive_application(
             tracing::info!(server_seq = seq, "dropped content in a game group");
             return Ok(Received::Nothing);
         }
+    } else if matches!(decoded.body, Decoded::GameEvent(_))
+        && !rule::keeps_game_in(crate::mls::group::kind_of(group.extensions()))
+    {
+        tracing::info!(
+            server_seq = seq,
+            "dropped a game event sent in a chat itself"
+        );
+        return Ok(Received::Nothing);
     }
     if matches!(decoded.body, Decoded::GameGroupRequest) {
         return Ok(if in_game_group {
@@ -1646,7 +1654,6 @@ pub(crate) fn receive_application(
                 is_game_group: crate::mls::group::is_game(group.extensions()),
                 referee: referee.as_deref(),
                 sender: &sender_text,
-                gate_open: crate::mls::group::game_push_gate_open(group),
             };
             match crate::game_push::accept_hello(&context, &public_key, &key_id) {
                 Ok(key) => {

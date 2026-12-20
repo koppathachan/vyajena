@@ -48,6 +48,10 @@ enum CoreErrorKind {
   /// The server could not be reached, or answered something unexpected.
   network,
 
+  /// The server refused this app as older than its minimum (app-ui: Update
+  /// nudge).
+  updateRequired,
+
   /// The server refused the call (for example a used invite, or an admin call
   /// from a non-admin device).
   refused,

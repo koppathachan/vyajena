@@ -32,7 +32,10 @@ class RustCoreService extends CoreService {
   Future<void> openCore() async {
     final dataDir = await platformChannel.invokeMethod<String>('dataDir');
     if (dataDir == null) throw StateError('no data folder from the platform');
-    final core = await rust.Core.open(dataDir: dataDir);
+    // wire-transport: Minimum app version is enforced. The core states this
+    // store version on every request; the server refuses one below its minimum.
+    final appVersion = (await PackageInfo.fromPlatform()).version;
+    final core = await rust.Core.open(dataDir: dataDir, appVersion: appVersion);
     // lock-safe-db-reads: the Rust core opened its SQLite database in WAL mode,
     // creating the `-shm` wal-index. Relax ONLY that content-free file to
     // NSFileProtectionCompleteUntilFirstUserAuthentication so the core's
@@ -111,15 +114,14 @@ class RustCoreService extends CoreService {
     List<UserRef> invitees,
     int openSeats,
     int moveTimeoutMs,
-  ) =>
-      _c.startGame(
-        chatId: chatId,
-        boxRows: boxRows,
-        boxCols: boxCols,
-        invitees: invitees,
-        openSeats: openSeats,
-        moveTimeoutMs: moveTimeoutMs,
-      );
+  ) => _c.startGame(
+    chatId: chatId,
+    boxRows: boxRows,
+    boxCols: boxCols,
+    invitees: invitees,
+    openSeats: openSeats,
+    moveTimeoutMs: moveTimeoutMs,
+  );
 
   @override
   Future<void> joinGame(int chatId, Uint8List gameId) =>
@@ -144,14 +146,13 @@ class RustCoreService extends CoreService {
     GameOrientation orientation,
     int row,
     int col,
-  ) =>
-      _c.playMove(
-        chatId: chatId,
-        gameId: gameId,
-        orientation: orientation,
-        row: row,
-        col: col,
-      );
+  ) => _c.playMove(
+    chatId: chatId,
+    gameId: gameId,
+    orientation: orientation,
+    row: row,
+    col: col,
+  );
 
   @override
   Future<GameView?> gameState(int chatId, Uint8List gameId) =>
@@ -667,7 +668,14 @@ class RustCoreService extends CoreService {
   Future<UserRef?> gameReferee(int chatId) => _c.gameReferee(chatId: chatId);
 
   @override
-  Future<bool> gameSettingUp(int chatId) => _c.gameSettingUp(chatId: chatId);
+  Future<GameSetupView> gameSetup(int chatId) => _c.gameSetup(chatId: chatId);
+
+  @override
+  Future<void> retryGameSetup(int chatId) => _c.retryGameSetup(chatId: chatId);
+
+  @override
+  Future<void> dismissGameSetup(int chatId) =>
+      _c.dismissGameSetup(chatId: chatId);
 
   @override
   Future<void> setAppMuted(bool muted) => _c.setAppMuted(muted: muted);

@@ -520,3 +520,22 @@ async fn server_advisory_surfaces_the_configured_app_versions() {
     assert_eq!(advisory.min_app_version, "1.4.0");
     assert_eq!(advisory.display_name, "Family");
 }
+
+// spec: wire-transport/minimum-app-version-is-enforced
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_below_the_minimum_is_told_to_update() {
+    let server = TestServer::start_with("[app]\nmin_version = \"2.0.0\"\n").await;
+    let dir = crate::support::temp_dir();
+    let keys = client::keystore::MemoryKeyStore::new();
+    let old = client::Client::open(
+        client::ClientConfig::new(dir.path(), crate::support::shared(&keys))
+            .with_app_version("1.9.9"),
+    )
+    .await
+    .check("open");
+    let result = old.register(&server.bootstrap).await;
+    let Err(ClientError::Net(error)) = &result else {
+        panic!("an old app registered: {result:?}");
+    };
+    assert_eq!(error.update_required(), Some("2.0.0"));
+}

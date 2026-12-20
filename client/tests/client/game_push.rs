@@ -38,7 +38,6 @@ fn hello_context<'a>(sender: &'a str, referee: Option<&'a str>) -> HelloContext<
         is_game_group: true,
         referee,
         sender,
-        gate_open: true,
     }
 }
 
@@ -78,7 +77,6 @@ fn a_hello_outside_a_game_group_is_dropped() {
     // No accepted key: no registration is ever due.
     let state = GroupRegistrationState {
         referee_key: None,
-        gate_open: true,
         last_sent: None,
     };
     assert_eq!(registration_due(&state, &registration()), None);
@@ -86,25 +84,20 @@ fn a_hello_outside_a_game_group_is_dropped() {
 
 // spec: game-push/game-push-needs-every-member-s-capability
 #[test]
-fn nothing_is_accepted_or_sent_while_the_gate_is_closed() {
-    let context = HelloContext {
-        gate_open: false,
-        ..hello_context("ref@game", Some("ref@game"))
-    };
-    assert_eq!(
-        accept_hello(&context, &[7; 32], &[8; 8]),
-        Err(HelloRefusal::GateClosed)
-    );
-    let key = RefereeKey {
-        public_key: vec![7; 32],
-        key_id: vec![8; 8],
-    };
-    let closed = GroupRegistrationState {
+fn a_hello_and_a_registration_need_no_leaf_gate() {
+    // No leaf is read: the server's enforced minimum app version stands for
+    // every member's app, so a stale leaf holds nothing back.
+    let key = accept_hello(
+        &hello_context("ref@game", Some("ref@game")),
+        &[7; 32],
+        &[8; 8],
+    )
+    .expect("accepted");
+    let state = GroupRegistrationState {
         referee_key: Some(&key),
-        gate_open: false,
         last_sent: None,
     };
-    assert_eq!(registration_due(&closed, &registration()), None);
+    assert!(registration_due(&state, &registration()).is_some());
     // Both bodies decode as themselves, never as the "newer version" placeholder.
     let hello = encode_referee_hello(&[7; 32], &[8; 8], SystemTime::UNIX_EPOCH).unwrap();
     assert!(matches!(decode(&hello).body, Decoded::RefereeHello { .. }));
@@ -121,7 +114,6 @@ fn a_registration_is_due_only_when_something_changed() {
     let first = registration();
     let fresh = GroupRegistrationState {
         referee_key: Some(&key),
-        gate_open: true,
         last_sent: None,
     };
     let sent = registration_due(&fresh, &first).expect("a newly accepted hello registers");

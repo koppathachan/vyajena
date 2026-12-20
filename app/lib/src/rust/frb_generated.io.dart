@@ -202,6 +202,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GameScoreView dco_decode_game_score_view(dynamic raw);
 
   @protected
+  GameSetupView dco_decode_game_setup_view(dynamic raw);
+
+  @protected
   GameView dco_decode_game_view(dynamic raw);
 
   @protected
@@ -657,6 +660,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GameScoreView sse_decode_game_score_view(SseDeserializer deserializer);
+
+  @protected
+  GameSetupView sse_decode_game_setup_view(SseDeserializer deserializer);
 
   @protected
   GameView sse_decode_game_view(SseDeserializer deserializer);
@@ -1221,6 +1227,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_game_score_view(GameScoreView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_game_setup_view(GameSetupView self, SseSerializer serializer);
 
   @protected
   void sse_encode_game_view(GameView self, SseSerializer serializer);

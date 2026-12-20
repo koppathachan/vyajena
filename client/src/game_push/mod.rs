@@ -63,8 +63,6 @@ pub enum HelloRefusal {
     NoReferee,
     /// The MLS sender's user is not the group's `referee_user_id`.
     NotReferee,
-    /// Not every leaf lists `0xF0A8`.
-    GateClosed,
     /// The public key or key id has the wrong length.
     Malformed,
 }
@@ -75,7 +73,6 @@ impl std::fmt::Display for HelloRefusal {
             HelloRefusal::NotGameGroup => "not a game group",
             HelloRefusal::NoReferee => "the group names no referee",
             HelloRefusal::NotReferee => "the sender is not the group's referee",
-            HelloRefusal::GateClosed => "not every member's app lists 0xF0A8",
             HelloRefusal::Malformed => "malformed key bytes",
         })
     }
@@ -99,13 +96,12 @@ pub struct HelloContext<'a> {
     pub referee: Option<&'a str>,
     /// The MLS sender's user.
     pub sender: &'a str,
-    /// Every leaf lists `0xF0A8` ([`protocol::game_push::gate_open`]).
-    pub gate_open: bool,
 }
 
 /// game-push: The referee announces its push key. Accepts a hello only from the
-/// group's referee, in a game group, while the gate holds, with well-formed key
-/// bytes.
+/// group's referee, in a game group, with well-formed key bytes, whatever the
+/// group's leaves list (game-push: Game push needs every member's capability:
+/// the server's enforced minimum app version stands for it).
 pub fn accept_hello(
     context: &HelloContext<'_>,
     public_key: &[u8],
@@ -119,9 +115,6 @@ pub fn accept_hello(
     };
     if referee != context.sender {
         return Err(HelloRefusal::NotReferee);
-    }
-    if !context.gate_open {
-        return Err(HelloRefusal::GateClosed);
     }
     if public_key.len() != REFEREE_PUBLIC_KEY_BYTES || key_id.len() != REFEREE_KEY_ID_BYTES {
         return Err(HelloRefusal::Malformed);
@@ -359,15 +352,13 @@ pub fn new_referee_key() -> Result<RefereeKeyPair, GamePushError> {
 pub struct GroupRegistrationState<'a> {
     /// The group's accepted referee key, if a hello was accepted.
     pub referee_key: Option<&'a RefereeKey>,
-    /// Every leaf lists `0xF0A8`.
-    pub gate_open: bool,
     /// The fingerprint of the last registration sent to this group, if any.
     pub last_sent: Option<&'a [u8]>,
 }
 
 /// game-push: Devices register sealed to the referee. Whether this device should
 /// send `registration` to the group now: only to a group with an accepted
-/// referee key and an open gate, and only when it differs from what was last
+/// referee key, and only when it differs from what was last
 /// sent (a hello accepted, a token or key change, a setting or mute change, an
 /// unregister). Returns the new fingerprint to store once it is queued.
 pub fn registration_due(
@@ -375,9 +366,6 @@ pub fn registration_due(
     registration: &Registration,
 ) -> Option<Vec<u8>> {
     let key = state.referee_key?;
-    if !state.gate_open {
-        return None;
-    }
     if registration.unregister && state.last_sent.is_none() {
         return None;
     }

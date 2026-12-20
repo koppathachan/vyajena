@@ -75,6 +75,8 @@ mod message_deletion;
 mod message_delivery;
 #[path = "server/messaging_stream.rs"]
 mod messaging_stream;
+#[path = "server/min_app_version.rs"]
+mod min_app_version;
 #[path = "server/mute_notifications.rs"]
 mod mute_notifications;
 #[path = "server/named_groups.rs"]

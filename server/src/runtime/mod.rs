@@ -455,4 +455,12 @@ fn log_config(config: &Config) {
         game_referee = config.game.referee.as_deref().unwrap_or("-"),
         "effective configuration"
     );
+    // wire-transport: Minimum app version is enforced. Clients drop their
+    // per-leaf capability gates on the strength of the minimum (change
+    // `referee-always-on`, D2), so an unset one is worth a warning.
+    if config.app.min_version.is_none() {
+        tracing::warn!(
+            "no [app] min_version: every app version is served; set it to the oldest app release this server supports"
+        );
+    }
 }

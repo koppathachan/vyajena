@@ -83,8 +83,28 @@ fn board_after(events: &[(&str, EventKind)]) -> Game {
     Game::fold(&folded)
 }
 
+// The fixture game is played in the chat's hidden game group, where every game
+// runs; a game started in the chat itself is void (see below).
 fn open(dir: &std::path::Path, keys: &MemoryKeyStore) -> client::store::Store {
-    crate::support::open_store(dir, keys)
+    let store = crate::support::open_store(dir, keys);
+    store.mark_hidden_game(CHAT, &GAME).expect("mark hidden");
+    store
+}
+
+// spec: la-pipopipette/starting-a-game
+#[test]
+fn a_game_started_in_the_chat_itself_is_cancelled() {
+    let keys = MemoryKeyStore::new();
+    let dir = crate::support::temp_dir();
+    let store = crate::support::open_store(dir.path(), &keys);
+    store
+        .record_game_event(CHAT, 1, "a@s", 0, &start(&["a", "b"], 0))
+        .expect("start");
+    store
+        .record_game_event(CHAT, 2, "b@s", 0, &join())
+        .expect("join");
+    let game = store.game(CHAT, &GAME).expect("read").expect("game");
+    assert_eq!(game.result(), Some(GameResult::Void));
 }
 
 // spec: la-pipopipette/joining-and-activation

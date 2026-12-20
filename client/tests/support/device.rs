@@ -60,6 +60,9 @@ pub struct Device {
     seen: usize,
 }
 
+/// The app version test devices report: newer than any minimum the tests set.
+pub const TEST_APP_VERSION: &str = "99.0.0";
+
 async fn open(
     dir: &std::path::Path,
     keys: &MemoryKeyStore,
@@ -71,7 +74,8 @@ async fn open(
         ClientConfig::new(dir, Arc::new(keys.clone()))
             .with_clock(Arc::new(clock.clone()))
             .with_push_app_id(PUSH_APP_ID)
-            .with_game_push_keys(push_keys),
+            .with_game_push_keys(push_keys)
+            .with_app_version(TEST_APP_VERSION),
     )
     .await
     .check("open client");

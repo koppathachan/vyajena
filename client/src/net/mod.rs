@@ -47,3 +47,21 @@ pub enum NetError {
     #[error("unexpected answer from the server: {0}")]
     Protocol(String),
 }
+
+impl NetError {
+    /// The server's minimum app version, when the server refused this app as
+    /// older than it (wire-transport: Minimum app version is enforced).
+    pub fn update_required(&self) -> Option<&str> {
+        let NetError::Rpc(status) = self else {
+            return None;
+        };
+        if status.code() != tonic::Code::FailedPrecondition {
+            return None;
+        }
+        status
+            .metadata()
+            .get(protocol::wire_transport::app_version::MIN_APP_VERSION_METADATA_KEY)?
+            .to_str()
+            .ok()
+    }
+}
