@@ -40,6 +40,7 @@ fn upkeep() -> Upkeep {
         lobby: Some(LobbyUpkeep {
             stalled: false,
             own_leaf_updated_at: wall() - Duration::from_secs(3600),
+            leaf_pads: true,
         }),
         last_resort_uploaded_at: Some(wall() - Duration::from_secs(3600)),
         is_admin: false,
@@ -271,6 +272,7 @@ fn a_due_lobby_rotation_waits_its_jitter_then_is_queued_once() {
     due.lobby = Some(LobbyUpkeep {
         stalled: false,
         own_leaf_updated_at: wall() - 8 * DAY,
+        leaf_pads: true,
     });
     assert!(state.upkeep_due(wall()));
     let effects = state.step(Input::Timers(timers(now, Some(due))));
@@ -303,6 +305,7 @@ fn the_upkeep_runs_only_when_idle_once_per_interval_and_skips_a_stalled_lobby() 
     stalled.lobby = Some(LobbyUpkeep {
         stalled: true,
         own_leaf_updated_at: wall() - 30 * DAY,
+        leaf_pads: true,
     });
     state.step(Input::Timers(timers(now, Some(stalled))));
     assert_eq!(state.rotation_at, None);
@@ -336,6 +339,7 @@ fn server_removes_are_committed_by_an_admin_in_the_lobby_and_by_any_dm_member() 
     member.dms = vec![DmUpkeep {
         group_id: DM.to_vec(),
         own_leaf_updated_at: wall() - 8 * DAY,
+        leaf_pads: true,
         has_server_removes: true,
     }];
     let mut state = connected(now);
@@ -463,4 +467,41 @@ fn jobs_wait_for_the_named_epoch_unless_the_group_is_wedged_or_not_followed() {
     assert!(!state.can_run_job(false, at(5), |_| true));
     state.mark_wedged(DM, "behind".into());
     assert!(state.can_run_job(true, at(4), |_| true));
+}
+
+// spec: message-padding/the-own-leaf-lists-the-core-s-current-capabilities
+// spec: test-pyramid/engine-rules-are-tested-without-a-server
+#[test]
+fn a_fresh_leaf_without_the_padding_marker_is_due_for_rotation() {
+    let now = Instant::now();
+    let mut state = connected(now);
+    let mut upgraded = upkeep();
+    upgraded.lobby = Some(LobbyUpkeep {
+        stalled: false,
+        own_leaf_updated_at: wall() - Duration::from_secs(60),
+        leaf_pads: false,
+    });
+    upgraded.dms = vec![
+        DmUpkeep {
+            group_id: DM.to_vec(),
+            own_leaf_updated_at: wall() - Duration::from_secs(60),
+            leaf_pads: false,
+            has_server_removes: false,
+        },
+        DmUpkeep {
+            group_id: b"listed".to_vec(),
+            own_leaf_updated_at: wall() - Duration::from_secs(60),
+            leaf_pads: true,
+            has_server_removes: false,
+        },
+    ];
+    let effects = state.step(Input::Timers(timers(now, Some(upgraded))));
+    // The lobby waits its jitter; a DM or named group rotates as when due.
+    assert_eq!(state.rotation_at, Some(wall() + Duration::from_secs(30)));
+    assert_eq!(
+        queued(&effects),
+        vec![JobSpec::Rotate {
+            group_id: DM.to_vec()
+        }]
+    );
 }

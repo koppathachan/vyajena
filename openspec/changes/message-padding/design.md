@@ -30,7 +30,7 @@ been since the first core commit, so every installed app has the same library):
   `plaintext_len + aead_tag_len` is a multiple of `padding_size`
   (`framing/private_message.rs`, `encode_padded_ciphertext_content_detached`).
   The plaintext of an application message is `application_data` (a TLS varint
-  length plus the bytes) and the Ed25519 signature (1 + 64 bytes). With
+  length plus the bytes) and the Ed25519 signature (2 + 64 bytes; S1). With
   `padding_size = B` and `plaintext_len + 16 ≤ B`, the `PrivateMessage.ciphertext`
   field is exactly `B` bytes.
 - A receiver strips RFC 9420 padding whatever its own `padding_size`, and
@@ -83,7 +83,8 @@ The encrypted content of every application message (the
 ```
 
 `TOP` is `MAX_APPLICATION_CIPHERTEXT_BYTES - 512`. The core computes
-`need = len(Content) + varint_len(len(Content)) + 65 + 16`, picks the smallest
+`need = len(Content) + varint_len(len(Content)) + 66 + 16` (S1: the
+signature's prefix is two bytes), picks the smallest
 bucket `B ≥ need`, calls `set_configuration` with the group's usual join config
 and `padding_size = B`, then `create_message`, in the same store transaction as
 today (`engine/outbox.rs: encrypt`). The ciphertext field is then exactly `B`.
@@ -113,7 +114,7 @@ picture.
 ### D3: How texts and game moves land
 
 `need` for a text is about `len(text) + 20` (`sent_at`, the oneof tag and
-lengths) plus 83–85. A game move is a `GameEvent{game_id, kind, move{edge, move_number,
+lengths) plus 84–86. A game move is a `GameEvent{game_id, kind, move{edge, move_number,
 snapshot: GameState}}` with the full board each time. `GameState` holds the
 roster (`players`, each a `UserId` of about 20–30 bytes), `drawn_edges`
 (`(r+1)c + r(c+1)` bits) and `box_owners` (`r·c` bytes): its size depends on
@@ -128,6 +129,12 @@ the board and roster only, varying by a few bytes over a game.
 | 10×10 board, 8 players | ≈ 405 | ≈ 490 | 512 |
 | 25×25 board, 8 players (max) | ≈ 1,065 | ≈ 1,150 | 2048 |
 | 1,000-char text | ≈ 1,020 | ≈ 1,105 | 2048 |
+
+Measured (2026-12-19, test
+`a_game_s_moves_stay_in_one_bucket_and_small_ones_look_like_short_texts`,
+user ids of about 20 bytes): 3×3 with 2 players is 256, 5×5 with 4 players
+and 10×10 with 8 players are 512, 25×25 with 8 players is 2048, for the first,
+second, middle and last move alike.
 
 So a small game's moves are the same size as short chat, and the largest board
 looks like a long paragraph. Residual: a board whose `need` sits within a few
@@ -182,8 +189,15 @@ for videos. So no padded blob is refused by an old receiver's
 | 2 min voice (max) | 360 KB | 384 KiB | +33 KB |
 | picture | 300 KB | 320 KiB | +28 KB |
 | picture | 1.1 MB | 1.25 MiB | +210 KB |
-| picture | 1.9 MB | cap (2 MiB + 40) | +200 KB |
+| picture | 1.9 MB | 2 MiB | +197 KB |
+| picture | 2 MiB − 20 B | cap (2 MiB + 40) | +60 B |
 | 30 s video | 4.0 MB | 4 MiB, or cap | ≤ +200 KB |
+
+Correction (implementation, 2026-12-19): the table first said a 1.9 MB
+picture pads to the cap. By this rule it pads to the 2 MiB bucket; only a
+WebP above 2 MiB − 40 bytes (whose blob is above 2 MiB) pads to the cap. The
+spec's scenario "A large picture is padded to the cap, not past it" now names
+such a WebP. The rule is unchanged.
 
 Average overhead about 12 %, worst 25 % (just above a step). The blob store
 quota (1 GiB, 7-day TTL) holds about 12 % fewer blobs at once; on the real
@@ -299,11 +313,45 @@ never decodes `Content`, so no deploy is needed.
   bucket edge) with `set_configuration(padding_size = application_bucket(n))`
   and check the `PrivateMessage.ciphertext` length equals the bucket, the whole
   envelope is constant per bucket and under 65,536, and a group reloaded from
-  storage keeps decrypting both ways. Result: _to record here_.
+  storage keeps decrypting both ways. Result (2026-12-19, run as the tests
+  `every_content_length_encrypts_to_exactly_its_bucket` and
+  `padded_and_unpadded_messages_both_decrypt_after_reload` in
+  `client/tests/client/message_padding.rs`, kept): confirmed once the
+  signature's length prefix is counted as two bytes (64 is above the one-byte
+  varint range), so `need = len(Content) + varint_len(len(Content)) + 66 + 16`,
+  one byte more than D2 first said; `APPLICATION_SIGNATURE_BYTES` is `2 + 64`.
+  For every length from 0 to `MAX_CONTENT_BYTES` (each bucket edge and its
+  neighbours) the envelope is the bucket, its varint and a constant 60 bytes;
+  the largest is 65,088 bytes, under 65,536. A receiver whose stored config has
+  `padding_size` 0 decrypts padded messages, a padding sender decrypts
+  unpadded ones, and a reloaded group keeps its padding. A short text (up to
+  about 150 ASCII characters) and a 3×3 two-player move are 256; 200- and
+  380-character texts are both 512 (full-path test
+  `texts_and_the_largest_text_go_out_padded_to_their_buckets`).
 - **S2 (before the gate code):** commit an own-leaf update with
   `leaf_node_parameters` carrying `capabilities()` plus `0xF0A7` against a real
   test server; check the server accepts it and other members see the new
-  capabilities. Result: _to record here_.
+  capabilities. Result (2026-12-19, run as the test
+  `own_leaf_updates_list_the_marker_and_open_the_blob_gate` and the existing
+  rotation tests against a real test server, kept): confirmed. A
+  `force_self_update` commit with `leaf_node_parameters` carrying
+  `capabilities()` replaces a leaf that lacked `0xF0A7` with one that lists it;
+  the other member sees it after merging, and the blob gate opens once both
+  leaves list it. The server accepts every rotation commit and every
+  KeyPackage listing `0xF0A7` (its capability checks look only for the markers
+  it requires). The params are set only on commits that force a path, so add
+  and remove commits stay as they were. A DM or named group whose own leaf
+  lacks the marker rotates at the next upkeep check like a due weekly rotation
+  (no jitter, as for every DM rotation today); the lobby waits its usual
+  jitter.
+
+Found while implementing (2026-12-19): the core's `Blobs` client decoded at
+most gRPC's default 4 MiB, so a video blob of 4 MiB or more could be uploaded
+but not downloaded. Padding makes this common (every video between 3.5 and
+4 MiB pads to the 4 MiB bucket), so the client now decodes downloads up to
+`protocol::video::max_upload_request_bytes(MAX_VIDEO_BYTES)`; the full-path
+test `a_video_above_the_last_bucket_pads_to_the_cap_and_is_accepted` covers a
+4.5 MB clip padded to a 5,000,000-byte cap.
 
 ## Risks / Trade-offs
 
