@@ -6,7 +6,8 @@ use std::time::Duration;
 use crate::support::Check;
 use crate::support::device::{self, Device};
 use crate::support::server::TestServer;
-use client::Event;
+use client::store::Store;
+use client::{DATABASE_FILE, Event};
 
 const WEEK: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const HOUR: Duration = Duration::from_secs(60 * 60);
@@ -182,4 +183,57 @@ async fn a_low_key_packages_notice_makes_the_device_upload_more() {
     }
     assert_eq!(one_time_count(&server, id).await, 20);
     let _ = Device::new;
+}
+
+/// The one-time KeyPackages the server holds for `device`.
+async fn one_time_key_packages(server: &TestServer, device: [u8; 16]) -> Vec<Vec<u8>> {
+    server
+        .query(move |conn| {
+            let mut statement = conn.prepare(
+                "SELECT key_package FROM key_packages WHERE device_id = ?1 AND last_resort = 0",
+            )?;
+            let rows = statement
+                .query_map([device.as_slice()], |row| row.get(0))?
+                .collect::<Result<Vec<Vec<u8>>, _>>()?;
+            Ok(rows)
+        })
+        .await
+}
+
+// spec: key-directory/an-upgraded-core-replaces-its-keypackages
+// spec: key-directory/keypackage-upload
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upgraded_core_replaces_its_old_key_packages_once() {
+    let server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let mut bob = device::invited_while_admin_away(&admin, "bob").await;
+    let id = bob.device_id();
+    let old = one_time_key_packages(&server, id).await;
+    assert_eq!(old.len(), 20);
+
+    // Bob's phone as an older core left it: no replacing upload recorded.
+    bob.client.stop();
+    Store::open(&bob.data_dir().join(DATABASE_FILE), &bob.keys)
+        .check("open the store")
+        .clear_flag("replaced_key_packages")
+        .check("clear the flag");
+    bob.restart().await;
+    let deadline = tokio::time::Instant::now() + crate::support::device::WAIT;
+    let fresh = loop {
+        let now = one_time_key_packages(&server, id).await;
+        if !now.iter().any(|kp| old.contains(kp)) {
+            break now;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "no replacing upload"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(fresh.len(), 20, "a full set replaced the old one");
+
+    // Once: the next start keeps them.
+    bob.restart().await;
+    let_timers_run().await;
+    assert_eq!(one_time_key_packages(&server, id).await, fresh);
 }

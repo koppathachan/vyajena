@@ -936,13 +936,14 @@ impl Client {
             .upload_key_packages(session.request(pb::UploadKeyPackagesRequest {
                 key_packages: upload.one_time,
                 last_resort_key_package: upload.last_resort,
+                replace_one_time: false,
             })?)
             .await
             .map_err(NetError::from)?;
         store.add_last_resort(&upload.last_resort_ref, now)?;
         // direct-messages: Old apps never join a DM. These list 0xF0A2 and
         // 0xF0A6 already, so the first start needs no second upload.
-        store.set_flag(crate::engine::DM_KEY_PACKAGES_FLAG, now)?;
+        store.set_flag(crate::engine::CURRENT_KEY_PACKAGES_FLAG, now)?;
         if me.is_server_admin || me.is_admin {
             store.set_flag(crate::engine::SERVER_ADMIN_FLAG, now)?;
         }

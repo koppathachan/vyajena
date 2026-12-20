@@ -136,6 +136,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
             CoreEvent_SendStatus() ||
             CoreEvent_MutePrefsChanged():
           _reload();
+        // The server's features (DMs, named groups, channels) are known only
+        // once the core connects; a cold start reads them before that, so
+        // the `+` button and the Channels row wait for this reload (app-ui:
+        // Create affordance).
+        case CoreEvent_Connection(status: ConnectionStatus.connected):
+          _reload();
         default:
           break;
       }

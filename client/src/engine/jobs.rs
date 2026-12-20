@@ -1191,7 +1191,13 @@ impl Engine {
             }
             dm.state.own_leaf_updated_at
         };
-        if !crate::keys::rotation_due(updated_at, self.now()) {
+        // The same rule as the upkeep that queued this job: a leaf without the
+        // core's current markers is due however fresh it is.
+        let leaf_current = self
+            .group_ref(group_id)
+            .is_none_or(crate::mls::group::own_leaf_is_current);
+        if !crate::keys::own_leaf_due(updated_at, self.now(), leaf_current) {
+            tracing::debug!("own leaf is current and fresh; nothing to rotate");
             return Ok(Prepared::Nothing);
         }
         let staged = self.stage_in(
@@ -1958,9 +1964,17 @@ impl Engine {
 
     /// key-directory: KeyPackage upload; Replenishment signal; Last-resort
     /// KeyPackage refresh.
+    /// key-directory: An upgraded core replaces its KeyPackages. Until the
+    /// server accepted one replacing upload, every upload is a full replacing
+    /// set, whatever asked for it.
     async fn upload_key_packages(&mut self, remaining: Option<u32>) -> Result<(), ClientError> {
         let session = self.session().map_err(ClientError::from)?;
-        let count = remaining.map_or(0, crate::keys::top_up);
+        let replace_one_time = !self.store().flag(super::CURRENT_KEY_PACKAGES_FLAG)?;
+        let count = if replace_one_time {
+            crate::keys::top_up(0)
+        } else {
+            remaining.map_or(0, crate::keys::top_up)
+        };
         let credential = self.credential();
         let signer = self.keys.mls_signer();
         let store = std::sync::Arc::clone(&self.shared.store);
@@ -1978,6 +1992,7 @@ impl Engine {
             .upload_key_packages(session.request(pb::UploadKeyPackagesRequest {
                 key_packages: upload.one_time,
                 last_resort_key_package: upload.last_resort,
+                replace_one_time,
             })?)
             .await
             .map_err(NetError::from)?;
@@ -1987,9 +2002,8 @@ impl Engine {
                 tracing::warn!(%error, "cannot delete an old last-resort KeyPackage");
             }
         }
-        // direct-messages: Old apps never join a DM. These list 0xF0A2.
-        store.set_flag(super::DM_KEY_PACKAGES_FLAG, self.now())?;
-        tracing::info!(one_time = count, "uploaded KeyPackages");
+        store.set_flag(super::CURRENT_KEY_PACKAGES_FLAG, self.now())?;
+        tracing::info!(one_time = count, replace_one_time, "uploaded KeyPackages");
         Ok(())
     }
 
