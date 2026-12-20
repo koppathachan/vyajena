@@ -59,12 +59,12 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
     mover excluded, spectator excluded, mute, every-move coalescing).
 
 ## 5. `push-open` crate
-- [ ] 5.1 A new workspace crate: `seal(key, kid, body) -> ciphertext` (used by the
+- [x] 5.1 A new workspace crate: `seal(key, kid, body) -> ciphertext` (used by the
   referee) and `open(key, kid, ciphertext) -> GamePushBody` (used by devices).
   Its `ffi` module (the only unsafe code) exposes one C function for the iOS
   extension, which reads the key by `kid` from the shared keychain group (the S2
   choice). It builds as `staticlib` + `rlib`.
-- [ ] 5.2 Fast tests: `// spec: game-push/the-game-push-payload-is-sealed-per-device`
+- [x] 5.2 Fast tests: `// spec: game-push/the-game-push-payload-is-sealed-per-device`
   (round trip, exact length, wrong key, wrong `kid` AAD, tamper, room name cut at
   a char boundary, no sender field).
 

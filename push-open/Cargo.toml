@@ -1,0 +1,33 @@
+[package]
+name = "push-open"
+version = "0.1.0"
+description = "Seals and opens the referee's per-device game pushes (referee-game-push D9, D11): ChaCha20-Poly1305 under a device's game push key, plus one C function for the iOS notification extension. No MLS, no SQLite, no network."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+# rlib for the referee, the device core and the bridge; staticlib for the iOS
+# notification extension (spike S2).
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+protocol = { path = "../protocol" }
+# push-open/src/pb.rs: game_push.proto and its imports, messages only, generated
+# by `cargo run -p pbgen` and committed.
+prost = "0.14"
+prost-types = "0.14"
+chacha20poly1305 = "0.10"
+getrandom = "0.3"
+base64 = "0.22"
+zeroize = "1"
+# The game push keys live in the OS key store; on iOS in the keychain access
+# group shared with the extension (design D10, spike S2).
+keyring-core = "1"
+thiserror = "2"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+apple-native-keyring-store = { version = "1.0.2", features = ["protected"] }
+
+[dev-dependencies]
+prost-types = "0.14"
