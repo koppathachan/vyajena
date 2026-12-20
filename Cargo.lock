@@ -2624,6 +2624,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
+name = "listenfd"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b87bc54a4629b4294d0b3ef041b64c40c611097a677d9dc07b2c67739fe39dba"
+dependencies = [
+ "libc",
+ "uuid",
+ "winapi",
+]
+
+[[package]]
 name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2868,6 +2879,38 @@ checksum = "d273983c5a657a70a3e8f2a01329822f3b8c8172b73826411a55751e404a0a4a"
 dependencies = [
  "memchr",
  "minimal-lexical",
+]
+
+[[package]]
+name = "notifier"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "listenfd",
+ "prost",
+ "prost-types",
+ "protocol",
+ "push",
+ "rcgen",
+ "ring",
+ "rsa",
+ "rustls",
+ "rustls-pki-types",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-stream",
+ "toml",
+ "tonic",
+ "tonic-prost",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -3218,6 +3261,7 @@ name = "pbgen"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "prost-types",
  "protox",
  "tonic-prost-build",
 ]
@@ -3594,6 +3638,37 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "84bbb29c624230c4bd1047bbdb2aa47e41c860e9665ce62ba9504eebe91bf867"
 dependencies = [
  "pulldown-cmark",
+]
+
+[[package]]
+name = "push"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "prost",
+ "prost-types",
+ "protocol",
+ "rcgen",
+ "reqwest",
+ "ring",
+ "rsa",
+ "rustls",
+ "rustls-pki-types",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "toml",
+ "tonic",
+ "tonic-prost",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -4244,6 +4319,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "notifier",
  "openmls",
  "openmls_basic_credential",
  "openmls_memory_storage",
@@ -4252,15 +4328,14 @@ dependencies = [
  "prost",
  "prost-types",
  "protocol",
+ "push",
  "rcgen",
- "reqwest",
  "ring",
  "rsa",
  "rusqlite",
  "rustls",
  "rustls-pki-types",
  "rustls-webpki",
- "serde",
  "serde_json",
  "sha2 0.10.9",
  "tempfile",

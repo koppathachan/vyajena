@@ -14,6 +14,14 @@
 //! - `server/tests/support/pb.rs`: messages plus client stubs (the server's tests).
 //! - `client/src/pb.rs`: messages plus client stubs (the device core,
 //!   client-core design D1).
+//! - `notifier/src/pb.rs`: the host-internal `notify.proto` and what it imports,
+//!   messages plus server stubs (the `vyajena-notify` daemon).
+//! - `push/src/pb.rs`: the same, messages plus client stubs (the callers: the
+//!   chat server and the referee).
+//!
+//! `notify.proto` is host-internal: it is left out of the server's and the
+//! device core's files, and only it and its imports go into the notifier's and
+//! `push`'s (notifier-service design D3).
 //!
 //! The output is committed. CI never runs this; it only builds the committed
 //! files.
@@ -24,12 +32,26 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use prost_types::FileDescriptorSet;
+
+/// The one host-internal proto file (notifier-service design D3).
+const NOTIFY_PROTO: &str = "vyajena/v1/notify.proto";
+
+/// Which proto files one generated file covers.
+#[derive(Clone, Copy)]
+enum Scope {
+    /// Every file but [`NOTIFY_PROTO`].
+    Wire,
+    /// [`NOTIFY_PROTO`] and the files it imports, with only its service.
+    Notify,
+}
 
 /// One generated file: where it goes and which stubs it holds.
 struct Target {
     path: &'static str,
     server: bool,
     client: bool,
+    scope: Scope,
 }
 
 const TARGETS: &[Target] = &[
@@ -37,16 +59,31 @@ const TARGETS: &[Target] = &[
         path: "server/src/pb.rs",
         server: true,
         client: true,
+        scope: Scope::Wire,
     },
     Target {
         path: "server/tests/support/pb.rs",
         server: false,
         client: true,
+        scope: Scope::Wire,
     },
     Target {
         path: "client/src/pb.rs",
         server: false,
         client: true,
+        scope: Scope::Wire,
+    },
+    Target {
+        path: "notifier/src/pb.rs",
+        server: true,
+        client: false,
+        scope: Scope::Notify,
+    },
+    Target {
+        path: "push/src/pb.rs",
+        server: false,
+        client: true,
+        scope: Scope::Notify,
     },
 ];
 
@@ -77,7 +114,7 @@ fn main() -> Result<()> {
             .build_transport(false)
             .emit_rerun_if_changed(false)
             .out_dir(&scratch)
-            .compile_fds(fds.clone())
+            .compile_fds(scoped(&fds, target.scope))
             .with_context(|| format!("generating {}", target.path))?;
 
         let generated = scratch.join(format!("{PACKAGE}.rs"));
@@ -94,6 +131,44 @@ fn main() -> Result<()> {
         println!("wrote {}", target.path);
     }
     Ok(())
+}
+
+/// The part of `fds` that `scope` covers.
+fn scoped(fds: &FileDescriptorSet, scope: Scope) -> FileDescriptorSet {
+    let file = match scope {
+        Scope::Wire => fds
+            .file
+            .iter()
+            .filter(|f| f.name() != NOTIFY_PROTO)
+            .cloned()
+            .collect(),
+        Scope::Notify => {
+            let mut wanted = vec![NOTIFY_PROTO.to_owned()];
+            let mut i = 0;
+            while i < wanted.len() {
+                if let Some(f) = fds.file.iter().find(|f| f.name() == wanted[i]) {
+                    for dep in &f.dependency {
+                        if !wanted.contains(dep) {
+                            wanted.push(dep.clone());
+                        }
+                    }
+                }
+                i += 1;
+            }
+            fds.file
+                .iter()
+                .filter(|f| wanted.iter().any(|w| w == f.name()))
+                .map(|f| {
+                    let mut f = f.clone();
+                    if f.name() != NOTIFY_PROTO {
+                        f.service.clear();
+                    }
+                    f
+                })
+                .collect()
+        }
+    };
+    FileDescriptorSet { file }
 }
 
 fn header(target: &Target) -> String {

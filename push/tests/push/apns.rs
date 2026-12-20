@@ -5,13 +5,13 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::push_support::{
+use crate::support::{
     FakeServer, Reply, apns_key, apns_token, credentials_dir, options, verify_es256, write_key,
 };
-use server::pb;
-use server::push::{Credentials, Providers, PushProvider, PushSettings, WakeOutcome};
+use push::pb;
+use push::{Credentials, Deliver, Delivery, Providers, PushSettings};
 
-const DEVICE: [u8; 16] = [9; 16];
+const WAKE: push::Payload = push::Payload::Wake { queued: 1 };
 
 struct Apns {
     production: FakeServer,
@@ -68,8 +68,8 @@ async fn real_apns_ping_is_an_http2_alert_with_only_the_fixed_text() {
     let a = apns().await;
     assert!(a.push.has_apns() && !a.push.has_fcm());
     let t = apns_token(0xab);
-    assert_eq!(a.push.wake(DEVICE, token(&t), 1).await, WakeOutcome::Sent);
-    assert_eq!(a.push.wake(DEVICE, token(&t), 1).await, WakeOutcome::Sent);
+    assert_eq!(a.push.deliver(&token(&t), &WAKE).await, Delivery::Sent);
+    assert_eq!(a.push.deliver(&token(&t), &WAKE).await, Delivery::Sent);
 
     let sent = a.production.requests();
     assert_eq!(sent.len(), 2);
@@ -115,10 +115,10 @@ async fn a_sandbox_token_is_found_and_tried_there_first() {
     let a = apns().await;
     a.production.respond(|_| reason(400, "BadDeviceToken"));
     let t = apns_token(1);
-    assert_eq!(a.push.wake(DEVICE, token(&t), 1).await, WakeOutcome::Sent);
+    assert_eq!(a.push.deliver(&token(&t), &WAKE).await, Delivery::Sent);
     assert_eq!(a.production.requests().len(), 1);
     assert_eq!(a.sandbox.requests().len(), 1);
-    assert_eq!(a.push.wake(DEVICE, token(&t), 1).await, WakeOutcome::Sent);
+    assert_eq!(a.push.deliver(&token(&t), &WAKE).await, Delivery::Sent);
     assert_eq!(a.production.requests().len(), 1, "sandbox first now");
     assert_eq!(a.sandbox.requests().len(), 2);
 }
@@ -131,25 +131,25 @@ async fn apns_answers_that_clear_the_token_and_ones_that_do_not() {
     a.production.respond(|_| reason(400, "BadDeviceToken"));
     a.sandbox.respond(|_| reason(400, "BadDeviceToken"));
     assert_eq!(
-        a.push.wake(DEVICE, token(&apns_token(2)), 1).await,
-        WakeOutcome::TokenInvalid
+        a.push.deliver(&token(&apns_token(2)), &WAKE).await,
+        Delivery::TokenInvalid
     );
 
     let cases = [
-        (reason(410, "Unregistered"), WakeOutcome::TokenInvalid),
+        (reason(410, "Unregistered"), Delivery::TokenInvalid),
         (
             reason(400, "DeviceTokenNotForTopic"),
-            WakeOutcome::TokenInvalid,
+            Delivery::TokenInvalid,
         ),
-        (reason(400, "BadTopic"), WakeOutcome::Dropped),
-        (reason(413, "PayloadTooLarge"), WakeOutcome::Dropped),
+        (reason(400, "BadTopic"), Delivery::Dropped),
+        (reason(413, "PayloadTooLarge"), Delivery::Dropped),
     ];
     for (reply, want) in cases {
         let a = apns().await;
         let answer = reply.clone();
         a.production.respond(move |_| answer.clone());
         assert_eq!(
-            a.push.wake(DEVICE, token(&apns_token(3)), 1).await,
+            a.push.deliver(&token(&apns_token(3)), &WAKE).await,
             want,
             "{reply:?}"
         );
@@ -163,8 +163,8 @@ async fn apns_answers_that_clear_the_token_and_ones_that_do_not() {
     // A token that is not hex never reaches APNs (it would be in the path).
     let a = apns().await;
     assert_eq!(
-        a.push.wake(DEVICE, token("../../3/device/x"), 1).await,
-        WakeOutcome::TokenInvalid
+        a.push.deliver(&token("../../3/device/x"), &WAKE).await,
+        Delivery::TokenInvalid
     );
     assert!(a.production.requests().is_empty());
 }
@@ -182,8 +182,8 @@ async fn an_expired_provider_token_is_re_signed_once_and_5xx_retries() {
             _ => Reply::new(200, ""),
         });
     assert_eq!(
-        a.push.wake(DEVICE, token(&apns_token(4)), 1).await,
-        WakeOutcome::Sent
+        a.push.deliver(&token(&apns_token(4)), &WAKE).await,
+        Delivery::Sent
     );
     let sent = a.production.requests();
     assert_eq!(sent.len(), 3);
@@ -197,20 +197,20 @@ async fn an_expired_provider_token_is_re_signed_once_and_5xx_retries() {
     a.production
         .respond(|_| reason(403, "InvalidProviderToken"));
     assert_eq!(
-        a.push.wake(DEVICE, token(&apns_token(5)), 1).await,
-        WakeOutcome::Dropped
+        a.push.deliver(&token(&apns_token(5)), &WAKE).await,
+        Delivery::Dropped
     );
     assert_eq!(a.production.requests().len(), 2);
 }
 
-// spec: server-runtime/push-provider-interface
+// spec: push-notifier/the-notifier-retries-and-reports-one-outcome
 #[tokio::test]
-async fn only_apns_configured_an_fcm_token_is_only_logged() {
+async fn only_apns_configured_an_fcm_token_has_no_credentials() {
     let a = apns().await;
     let fcm = pb::PushToken {
         platform: pb::PushPlatform::Fcm as i32,
         token: "bob-android".into(),
     };
-    assert_eq!(a.push.wake(DEVICE, fcm, 1).await, WakeOutcome::Sent);
+    assert_eq!(a.push.deliver(&fcm, &WAKE).await, Delivery::NoCredentials);
     assert!(a.production.requests().is_empty() && a.sandbox.requests().is_empty());
 }

@@ -1,9 +1,11 @@
 // Single integration-test binary for the server crate (test-build-speed R3/D2).
 // Former tests/<area>.rs are modules under tests/server/; the shared helpers live
-// once here as `mod support` (tests/support/) and `mod push_support`
-// (tests/push_support/), referenced as crate::support / crate::push_support.
+// once here as `mod support` (tests/support/) and `mod push_support` (the push
+// crate's fake APNs/FCM servers, push/tests/support/), referenced as
+// crate::support / crate::push_support.
 // #[path] is needed: a crate-root file resolves `mod x` in its own dir.
 
+#[path = "../../push/tests/support/mod.rs"]
 mod push_support;
 mod support;
 
@@ -79,24 +81,18 @@ mod mute_notifications;
 mod named_groups;
 #[path = "server/notification_reliability.rs"]
 mod notification_reliability;
+#[path = "server/notifier_deploy_files.rs"]
+mod notifier_deploy_files;
+#[path = "server/notifier_wakes.rs"]
+mod notifier_wakes;
 #[path = "server/own_access_wake.rs"]
 mod own_access_wake;
 #[path = "server/pinned_tls.rs"]
 mod pinned_tls;
 #[path = "server/presence.rs"]
 mod presence;
-#[path = "server/push_apns.rs"]
-mod push_apns;
-#[path = "server/push_config.rs"]
-mod push_config;
 #[path = "server/push_deploy_files.rs"]
 mod push_deploy_files;
-#[path = "server/push_fcm.rs"]
-mod push_fcm;
-#[path = "server/push_payload.rs"]
-mod push_payload;
-#[path = "server/push_proxy.rs"]
-mod push_proxy;
 #[path = "server/push_tokens.rs"]
 mod push_tokens;
 #[path = "server/read_state_sync.rs"]

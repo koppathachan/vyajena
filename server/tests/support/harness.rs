@@ -100,10 +100,16 @@ impl TestServer {
         Self::start_inner(true, Blobs::Off, REVIEW_CONFIG.to_owned()).await
     }
 
-    /// Starts a fresh server with the default push provider (the logging
-    /// one); [`TestServer::pushes`] stays empty.
+    /// Starts a fresh server with the notifier its config names (none: the
+    /// logging one); [`TestServer::pushes`] stays empty.
     pub async fn start_with_default_push() -> Self {
         Self::start_inner(false, Blobs::Off, String::new()).await
+    }
+
+    /// Starts a fresh server whose wake pings go through the notifier `extra_config`'s
+    /// `[notifier]` section names; [`TestServer::pushes`] stays empty.
+    pub async fn start_with_notifier_config(extra_config: &str) -> Self {
+        Self::start_inner(false, Blobs::Off, extra_config.to_owned()).await
     }
 
     async fn start_inner(record: bool, blobs: Blobs, extra_config: String) -> Self {
@@ -157,13 +163,15 @@ impl TestServer {
     ) -> Result<Server, server::runtime::StartError> {
         let config = config_with(dir, &format!("{}{extra_config}", blobs.config()));
         let clock = Arc::new(clock.clone());
-        let pushes = Arc::new(pushes.clone());
-        match blobs {
+        let recorder = Arc::new(pushes.clone());
+        let server = match blobs {
             Blobs::Backend(backend) => {
-                Server::start_with_blobs(config, clock, pushes, Some(backend.clone())).await
+                Server::start_with_blobs(config, clock, recorder, Some(backend.clone())).await
             }
-            _ => Server::start_with_push(config, clock, pushes).await,
-        }
+            _ => Server::start_with_push(config, clock, recorder).await,
+        }?;
+        pushes.attach(server.state().store.clone());
+        Ok(server)
     }
 
     /// The directory the filesystem blob backend writes to.

@@ -1,0 +1,21 @@
+# The notifier's chat socket (push-notifier: The caller's socket decides what it
+# may send), installed by deploy.sh as
+# /etc/systemd/system/vyajena-notify-chat.socket. systemd makes it outside the
+# notifier's sandbox, owned by vyajena-notify with group vyajena-notify-chat,
+# mode 0660: only that group's member, the chat server (user vyajena), can connect.
+# A call on this socket is role chat (notifier-service design D2, spike S1).
+[Unit]
+Description=vyajena2 push notifier, chat socket
+PartOf=vyajena-notify.service
+
+[Socket]
+ListenStream=/run/vyajena-notify/chat.sock
+SocketUser=vyajena-notify
+SocketGroup=vyajena-notify-chat
+SocketMode=0660
+DirectoryMode=0751
+FileDescriptorName=chat
+Service=vyajena-notify.service
+
+[Install]
+WantedBy=sockets.target

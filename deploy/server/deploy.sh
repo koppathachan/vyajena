@@ -4,8 +4,8 @@
 # design D5). Run on the Mac from anywhere in the repo:
 #
 #   deploy/server/deploy.sh               build, harden, install, restart
-#   deploy/server/deploy.sh --no-build    install target/server/{vyajena-server,rathole} as is
-#   deploy/server/deploy.sh --rollback    swap back the previous server binary
+#   deploy/server/deploy.sh --no-build    install target/server/{vyajena-server,vyajena-notify,rathole} as is
+#   deploy/server/deploy.sh --rollback    swap back the previous server and notifier binaries
 #   deploy/server/deploy.sh --reset       pre-change step, then DELETE the group: a fresh
 #                                     Server with a new pin (asks for the server id)
 #   deploy/server/deploy.sh --reset-review  wipe only the store reviewers' server
@@ -35,8 +35,13 @@
 # needs passwordless sudo. The server config, the tunnel and its token come
 # from ~/.vyajena-relay/ through deploy/relay/render.sh (relay design D5, D6).
 # The push keys (fcm-service-account.json, AuthKey_<key id>.p8) come from the
-# owner-only ~/.vyajena-push/ (PUSH_DIR overrides) and go only to
-# /var/lib/vyajena/push (push design D6); without them pings are only logged.
+# owner-only ~/.vyajena-push/ (PUSH_DIR overrides) and go only to the notifier,
+# /var/lib/vyajena-notify/push (push-notifier; notifier-service design D8):
+# deploy starts vyajena-notify and waits for its sockets before it restarts the
+# chat server, which holds no push key, then deletes the chat server's old
+# /var/lib/vyajena/push. Without keys the notifier answers NO_CREDENTIALS.
+# --rollback to a server from before the notifier puts the keys back in
+# /var/lib/vyajena/push and runs it with --push, and stops the notifier.
 # Except with --reset, the database and keys in /var/lib/vyajena are never
 # touched, so the TLS pin and the users survive every upgrade. A new bootstrap
 # invite is saved to an owner-only file in INVITE_DIR (default
@@ -80,13 +85,14 @@ readonly SERVER
 . "$HERE/rotation.sh"
 REPO="$(cd "$HERE/../.." && pwd)"
 BINARY="$REPO/target/server/vyajena-server"
+NOTIFY_BINARY="$REPO/target/server/vyajena-notify"
 REFEREED_BINARY="$REPO/target/server/refereed"
 RATHOLE="$REPO/target/server/rathole"
 RENDER="$REPO/deploy/relay/render.sh"
 INVITE_DIR="${INVITE_DIR:-${RELAY_SECRETS:-$HOME/.vyajena-relay}/invites}"
 PRE_CHANGE="${PRE_CHANGE:-${RELAY_SECRETS:-$HOME/.vyajena-relay}/pre-change.sh}"
 PUSH_DIR="${PUSH_DIR:-$HOME/.vyajena-push}"
-readonly HERE REPO BINARY REFEREED_BINARY RATHOLE RENDER INVITE_DIR PRE_CHANGE PUSH_DIR
+readonly HERE REPO BINARY NOTIFY_BINARY REFEREED_BINARY RATHOLE RENDER INVITE_DIR PRE_CHANGE PUSH_DIR
 # The game referee daemon (game-referee design D1) is installed additively only
 # when REFEREE=yes in network.conf; unset, the real/review/instance path is
 # untouched. Normalised here so every check below is a plain "= yes".
@@ -397,14 +403,18 @@ remote_wipe_review() {
   echo "deleted the review server's database and keys in /var/lib/vyajena-review" >&2
 }
 
-# Puts the staged push keys into /var/lib/vyajena/push (0700, files 0600,
-# owner vyajena) and removes any the Mac no longer has (server-deployment: Push
-# credentials). The review server never gets them.
+# remote_push_keys <staged> [user]: puts the staged push keys into
+# /var/lib/<user>/push (0700, files 0600, owned by <user>, default
+# vyajena-notify, the notifier) and removes any the Mac no longer has
+# (server-deployment: Deploy moves the push credentials to the notifier). Only a
+# rollback to a server from before the notifier passes vyajena. The review
+# server never gets them.
 remote_push_keys() {
   set -euo pipefail
-  local staged="$1" dir=/var/lib/vyajena/push f name
-  install -d -m 0700 -o vyajena -g vyajena /var/lib/vyajena
-  install -d -m 0700 -o vyajena -g vyajena "$dir"
+  local staged="$1" owner="${2:-vyajena-notify}" f name
+  local dir="/var/lib/$owner/push"
+  install -d -m 0700 -o "$owner" -g "$owner" "/var/lib/$owner"
+  install -d -m 0700 -o "$owner" -g "$owner" "$dir"
   for f in "$dir"/*; do
     [ -e "$f" ] || continue
     name="${f##*/}"
@@ -415,8 +425,65 @@ remote_push_keys() {
   done
   for f in "$staged"/*; do
     [ -e "$f" ] || continue
-    install -m 0600 -o vyajena -g vyajena "$f" "$dir/${f##*/}"
+    install -m 0600 -o "$owner" -g "$owner" "$f" "$dir/${f##*/}"
   done
+}
+
+# remote_wait_notify: the notifier is active and both its sockets exist.
+remote_wait_notify() {
+  local _
+  for _ in $(seq 1 40); do
+    if systemctl is-active --quiet vyajena-notify.service &&
+      [ -S /run/vyajena-notify/chat.sock ] && [ -S /run/vyajena-notify/game.sock ]; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  journalctl -u vyajena-notify -n 30 --no-pager >&2
+  echo "vyajena-notify is not active with both sockets" >&2
+  return 1
+}
+
+# remote_install_binary <staged> <installed>: installs a new build, keeping the
+# previous one as <installed>.prev for --rollback (the same build again keeps
+# the real previous one).
+remote_install_binary() {
+  local staged="$1" bin="$2"
+  install -m 0755 -o root -g root "$staged" "$bin.new"
+  if [ ! -e "$bin" ]; then
+    mv "$bin.new" "$bin"
+  elif cmp -s "$bin" "$bin.new"; then
+    rm -f "$bin.new"
+  else
+    mv -f "$bin" "$bin.prev"
+    mv "$bin.new" "$bin"
+  fi
+}
+
+# remote_notifier_install <staging>: the notifier's config, units, binary and
+# keys (push-notifier; notifier-service design D8). The units are installed, not
+# started: remote_install starts the notifier before the chat server.
+remote_notifier_install() {
+  set -euo pipefail
+  local staging="$1"
+  install -d -m 0755 -o root -g root /etc/vyajena-notify
+  install -m 0644 -o root -g root "$staging/push.toml" /etc/vyajena-notify/push.toml
+  local unit
+  for unit in vyajena-notify.service vyajena-notify-chat.socket vyajena-notify-game.socket; do
+    install -m 0644 -o root -g root "$staging/$unit" "/etc/systemd/system/$unit"
+  done
+  remote_install_binary "$staging/vyajena-notify" /usr/local/bin/vyajena-notify
+  remote_push_keys "$staging/push"
+}
+
+# remote_notifier_start: (re)starts the notifier with its sockets and waits for
+# them, so the chat server's first wake finds it.
+remote_notifier_start() {
+  set -euo pipefail
+  systemctl enable --quiet vyajena-notify-chat.socket vyajena-notify-game.socket vyajena-notify.service
+  systemctl restart vyajena-notify-chat.socket vyajena-notify-game.socket
+  systemctl restart vyajena-notify.service
+  remote_wait_notify
 }
 
 # Databases from before the server was named generically (change
@@ -457,6 +524,12 @@ remote_refereed() {
   fi
   if ! getent passwd refereed >/dev/null; then
     useradd --system --no-create-home --shell /usr/sbin/nologin refereed
+  fi
+  # The notifier's game socket is its alone (harden.sh notifier_users does the
+  # same on later deploys).
+  if getent group vyajena-notify-game >/dev/null &&
+    ! id -nG refereed | tr ' ' '\n' | grep -qx vyajena-notify-game; then
+    usermod -aG vyajena-notify-game refereed
   fi
   install -d -m 0755 -o root -g root /etc/refereed
   install -m 0644 -o root -g root "$staging/refereed.toml" /etc/refereed/refereed.toml
@@ -518,9 +591,8 @@ remote_install() {
   fi
   remote_rename_legacy_database
   install -m 0644 -o root -g root "$staging/config.toml" /etc/vyajena/config.toml
-  install -m 0644 -o root -g root "$staging/push.toml" /etc/vyajena/push.toml
   install -m 0644 -o root -g root "$staging/vyajena-egress.service" /etc/systemd/system/vyajena-egress.service
-  remote_push_keys "$staging/push"
+  remote_notifier_install "$staging"
   install -m 0644 -o root -g root "$staging/review.toml" /etc/vyajena/review.toml
   install -m 0644 -o root -g root "$staging/vyajena-review.service" /etc/systemd/system/vyajena-review.service
   install -m 0600 -o root -g root "$staging/tunnel.toml" /etc/vyajena/tunnel.toml
@@ -532,24 +604,27 @@ remote_install() {
   # legacy real and review units above are untouched. Per-instance configs and
   # users are written by provision.sh, not here; upgrades reuse them.
   install -m 0644 -o root -g root "$staging/vyajena@.service" /etc/systemd/system/vyajena@.service
-  install -m 0755 -o root -g root "$staging/vyajena-server" "$bin.new"
   if [ "$first" = yes ]; then
-    mv "$bin.new" "$bin"
-  elif cmp -s "$bin" "$bin.new"; then
-    # The same build again: keep the real previous binary for rollback.
-    rm -f "$bin.new"
+    install -m 0755 -o root -g root "$staging/vyajena-server" "$bin"
   else
-    mv -f "$bin" "$bin.prev"
-    mv "$bin.new" "$bin"
+    remote_install_binary "$staging/vyajena-server" "$bin"
   fi
   systemctl daemon-reload
   systemctl enable --quiet vyajena-egress.service vyajena.service vyajena-review.service
   systemctl restart vyajena-egress.service
   remote_wait_ready vyajena-egress.service "$egress_port"
+  # The notifier first, with both sockets, then the chat server without --push
+  # (server-deployment: Deploy moves the push credentials to the notifier).
+  remote_notifier_start
   remote_rotation_authority "$authority"
   since="$(date +%s)"
   systemctl restart vyajena.service
   remote_wait_ready vyajena.service "$server_port"
+  # Healthy without keys of its own: the chat server's old ones go.
+  if [ -e /var/lib/vyajena/push ] || [ -e /etc/vyajena/push.toml ]; then
+    rm -rf /var/lib/vyajena/push /etc/vyajena/push.toml
+    echo "removed the chat server's old push credentials (/var/lib/vyajena/push): the notifier holds them" >&2
+  fi
   systemctl restart vyajena-review.service
   remote_wait_ready vyajena-review.service "$review_port"
   systemctl enable --quiet vyajena-tunnel.service
@@ -576,21 +651,54 @@ remote_install() {
 
 remote_rollback() {
   set -euo pipefail
-  local server_port="$1" review_port="$2"
-  local bin=/usr/local/bin/vyajena-server since
+  local staging="$1" server_port="$2" review_port="$3"
+  local bin=/usr/local/bin/vyajena-server notify=/usr/local/bin/vyajena-notify since help
+  local unit=/etc/systemd/system/vyajena.service config=/etc/vyajena/config.toml
   [ -e "$bin.prev" ] || { echo "no previous binary ($bin.prev)" >&2; return 1; }
   mv -f "$bin" "$bin.rollback"
   mv -f "$bin.prev" "$bin"
   mv -f "$bin.rollback" "$bin.prev"
-  # A binary from before push has no --push and no egress-proxy (push design,
-  # Rollback): run it without them. The next normal deploy puts them back.
-  if ! "$bin" --help 2>/dev/null | grep -q -- '--push'; then
-    sed -i 's| --push /etc/vyajena/push.toml||' /etc/systemd/system/vyajena.service
-    systemctl disable --now --quiet vyajena-egress.service 2>/dev/null || true
+  if [ -e "$notify.prev" ]; then
+    mv -f "$notify" "$notify.rollback"
+    mv -f "$notify.prev" "$notify"
+    mv -f "$notify.rollback" "$notify.prev"
+  fi
+  help="$("$bin" --help 2>&1 || true)"
+  if grep -q -- '--push' <<<"$help"; then
+    # A server from before the notifier (notifier-service design D8): it reads
+    # its own keys with --push and knows no [notifier]. Its keys go back in
+    # /var/lib/vyajena/push, as a deploy installs them, and the notifier stops.
+    remote_push_keys "$staging/push" vyajena
+    sed 's|^credentials_dir = .*|credentials_dir = "/var/lib/vyajena/push"|; /^chat_socket = /d; /^game_socket = /d' \
+      "$staging/push.toml" >/etc/vyajena/push.toml
+    chmod 0644 /etc/vyajena/push.toml
+    sed -i '/^# Wake pings go through the notifier/,/^socket = /d' "$config"
+    grep -q -- ' --push ' "$unit" ||
+      sed -i 's|^ExecStart=/usr/local/bin/vyajena-server --config /etc/vyajena/config.toml$|& --push /etc/vyajena/push.toml|' "$unit"
+    systemctl disable --now --quiet vyajena-notify.service vyajena-notify-chat.socket vyajena-notify-game.socket 2>/dev/null || true
+    systemctl daemon-reload
+    systemctl restart vyajena-egress.service
+    echo "the previous server predates the notifier: it runs with --push and its own keys; vyajena-notify is off" >&2
+  elif grep -q 'notifier' <<<"$help"; then
+    # A server with the notifier (rolling forward again): no --push, the
+    # [notifier] socket, and the notifier running with the keys.
+    sed -i 's| --push /etc/vyajena/push.toml||' "$unit"
+    grep -q '^\[notifier\]' "$config" ||
+      printf '\n# Wake pings go through the notifier.\n[notifier]\nsocket = "/run/vyajena-notify/chat.sock"\n' >>"$config"
+    remote_push_keys "$staging/push"
+    systemctl daemon-reload
+    systemctl restart vyajena-egress.service
+    remote_notifier_start
+    rm -rf /var/lib/vyajena/push /etc/vyajena/push.toml
+  else
+    # A binary from before push has no --push and no egress-proxy (push design,
+    # Rollback): run it without them. The next normal deploy puts them back.
+    sed -i 's| --push /etc/vyajena/push.toml||' "$unit"
+    sed -i '/^# Wake pings go through the notifier/,/^socket = /d' "$config"
+    systemctl disable --now --quiet vyajena-egress.service vyajena-notify.service \
+      vyajena-notify-chat.socket vyajena-notify-game.socket 2>/dev/null || true
     systemctl daemon-reload
     echo "the previous binary predates push: vyajena.service runs without --push, vyajena-egress is off" >&2
-  else
-    systemctl restart vyajena-egress.service
   fi
   since="$(date +%s)"
   systemctl restart vyajena.service vyajena-review.service
@@ -605,6 +713,7 @@ run_remote() {
   local fn="$1"
   shift
   { declare -f remote_wait_ready remote_wait_tunnel remote_wipe remote_wipe_review remote_report \
+      remote_wait_notify remote_install_binary remote_notifier_install remote_notifier_start \
       remote_push_keys remote_blob_store remote_rename_legacy_database \
       remote_boot_block remote_status_display remote_rotation_authority "$fn"
     printf '%s' "$fn"; printf ' %q' "$@"; echo; } |
@@ -657,7 +766,7 @@ mode_of() {
 
 # The push keys to send, one per line (server-deployment: Push credentials):
 # refuses a folder or file open to group or others, more than one .p8, or an
-# odd .p8 name. No folder: none (pings are only logged).
+# odd .p8 name. No folder: none (the notifier answers NO_CREDENTIALS).
 push_keys() {
   [ -d "$PUSH_DIR" ] || return 0
   local m f p8=0
@@ -676,6 +785,18 @@ push_keys() {
     echo "$f"
   done
   [ "$p8" -le 1 ] || die "$PUSH_DIR has $p8 AuthKey_*.p8 files; keep exactly one"
+}
+
+# stage_push <staging> <key files>: the notifier's push.toml and the push keys,
+# owner-only in the staging folder, never printed.
+stage_push() {
+  local staging="$1" files="$2" key
+  "$RENDER" server-file push.toml | server "cat > '$staging/push.toml'"
+  server "umask 077; mkdir '$staging/push'"
+  while IFS= read -r key; do
+    [ -n "$key" ] || continue
+    server "umask 077; cat > '$staging/push/${key##*/}'" <"$key"
+  done <<<"$files"
 }
 
 # The owner types the server id before anything is deleted.
@@ -839,7 +960,7 @@ main() {
   local push_files
   push_files="$(push_keys)" || exit 1
   if [ -z "$push_files" ]; then
-    say "no push keys in $PUSH_DIR: wake pings will only be logged"
+    say "no push keys in $PUSH_DIR: the notifier will send no push (NO_CREDENTIALS)"
   fi
   "$RENDER" server-config >/dev/null
   "$RENDER" server-tunnel >/dev/null
@@ -854,8 +975,12 @@ main() {
 
   open_session
   if [ "$rollback" = yes ]; then
-    say "rolling back to the previous binary on $SERVER"
-    run_remote remote_rollback "$SERVER_PORT" "$REVIEW_SERVER_PORT"
+    say "rolling back to the previous binaries on $SERVER"
+    local staging
+    staging="$(server mktemp -d /tmp/vyajena-deploy.XXXXXX)"
+    stage_push "$staging" "$push_files"
+    run_remote remote_rollback "$staging" "$SERVER_PORT" "$REVIEW_SERVER_PORT"
+    server rm -rf "$staging"
     return
   fi
 
@@ -863,15 +988,17 @@ main() {
     say "building"
     "$HERE/build.sh"
   fi
-  for f in "$BINARY" "$RATHOLE"; do
+  for f in "$BINARY" "$NOTIFY_BINARY" "$RATHOLE"; do
     [ -x "$f" ] || die "no $f; run deploy/server/build.sh"
     file -b "$f" | grep -q "ARM aarch64" || die "$f is not an aarch64 binary"
   done
 
   local staging
   staging="$(server mktemp -d /tmp/vyajena-deploy.XXXXXX)"
-  scp -q -o ControlPath="$CONTROL" "$BINARY" "$RATHOLE" \
+  scp -q -o ControlPath="$CONTROL" "$BINARY" "$NOTIFY_BINARY" "$RATHOLE" \
     "$HERE/vyajena.service" "$HERE/vyajena-review.service" "$HERE/vyajena@.service" \
+    "$HERE/vyajena-notify.service" "$HERE/vyajena-notify-chat.socket" \
+    "$HERE/vyajena-notify-game.socket" \
     "$HERE/vyajena-status" "$HERE/vyajena-status.service" "$SERVER:$staging/"
   # The game referee daemon (game-referee design D1): additive, staged only when
   # REFEREE=yes. The binary comes from build.sh; its config has no secrets or
@@ -886,16 +1013,10 @@ main() {
   fi
   # The files that name addresses and ports are rendered from network.conf.
   local f
-  for f in harden.sh nftables.conf push.toml vyajena-egress.service; do
+  for f in harden.sh nftables.conf vyajena-egress.service; do
     "$RENDER" server-file "$f" | server "cat > '$staging/$f'"
   done
-  # The push keys: owner-only in the staging folder, never printed.
-  server "umask 077; mkdir '$staging/push'"
-  local key
-  while IFS= read -r key; do
-    [ -n "$key" ] || continue
-    server "umask 077; cat > '$staging/push/${key##*/}'" <"$key"
-  done <<<"$push_files"
+  stage_push "$staging" "$push_files"
   "$RENDER" server-review-config | server "cat > '$staging/review.toml'"
   # Rendered from ~/.vyajena-relay/; tunnel.toml holds the token.
   "$RENDER" server-config | server "cat > '$staging/config.toml'"

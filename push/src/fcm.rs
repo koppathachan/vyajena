@@ -8,15 +8,15 @@ use protocol::device_identity::{PushTokenKind, push_token_problem};
 use serde_json::json;
 use tokio::time::Instant;
 
-use super::http::{Gate, backoff, client, retry_after, retryable};
-use super::jwt::{now_secs, rs256};
-use super::{FcmServiceAccount, Options, PushConfigError, WakeOutcome, payload};
+use crate::http::{Gate, backoff, client, retry_after, retryable};
+use crate::jwt::{now_secs, rs256};
+use crate::{Delivery, FcmServiceAccount, Options, Payload, PushConfigError, payload};
 
 const SCOPE: &str = "https://www.googleapis.com/auth/firebase.messaging";
 /// An access token is renewed this long before Google says it expires.
 const RENEW_EARLY: Duration = Duration::from_secs(300);
 
-/// Sends wake pings through FCM.
+/// Sends pushes through FCM.
 pub struct FcmProvider {
     account: FcmServiceAccount,
     client: reqwest::Client,
@@ -28,7 +28,7 @@ pub struct FcmProvider {
 
 /// What to do after one HTTP answer.
 enum Step {
-    Done(WakeOutcome),
+    Done(Delivery),
     /// The access token was refused: get a new one, retry once.
     Reauth,
     /// 429, 5xx or no answer: wait (`Retry-After` if given) and retry.
@@ -53,15 +53,17 @@ impl FcmProvider {
         })
     }
 
-    /// One wake ping to `token` (server-runtime: Push errors for the retries).
-    pub async fn send(&self, token: &str) -> WakeOutcome {
+    /// One push of `payload` to `token` (push-notifier: The notifier retries and
+    /// reports one outcome).
+    pub async fn send(&self, token: &str, payload: &Payload) -> Delivery {
         if push_token_problem(PushTokenKind::Fcm, token).is_some() {
-            return WakeOutcome::TokenInvalid;
+            return Delivery::TokenInvalid;
         }
-        // A high-priority data message with nothing but a wake flag, built in
-        // one place (message-delivery: Wake push payload is content-free and
-        // metadata-minimal): no notification block, sender, group id or count.
-        let body = payload::fcm(token);
+        // A high-priority data message built in one place and checked against
+        // its kind's allow-list: no notification block, sender or group id.
+        let Some(body) = payload::fcm_body(token, payload) else {
+            return Delivery::Refused;
+        };
         let mut retries = 0;
         let mut reauthed = false;
         loop {
@@ -95,16 +97,16 @@ impl FcmProvider {
                 }
                 Step::Reauth => {
                     tracing::warn!(platform = "FCM", "FCM refused a fresh access token");
-                    return WakeOutcome::Dropped;
+                    return Delivery::Dropped;
                 }
                 Step::Retry(after) => {
                     if retries >= self.options.max_retries {
-                        return WakeOutcome::Dropped;
+                        return Delivery::Dropped;
                     }
                     let wait = backoff(self.options.backoff_base, retries, after);
                     self.gate.hold(wait);
                     if wait > self.options.max_wait {
-                        return WakeOutcome::Dropped;
+                        return Delivery::Dropped;
                     }
                     retries += 1;
                 }
@@ -134,7 +136,7 @@ impl FcmProvider {
         });
         let assertion = rs256(&self.account.key, header, claims).map_err(|_| {
             tracing::error!(platform = "FCM", "signing the OAuth JWT failed");
-            Step::Done(WakeOutcome::Dropped)
+            Step::Done(Delivery::Dropped)
         })?;
         // The JWT is base64url and dots: URL-safe as it is.
         let form = format!(
@@ -171,7 +173,7 @@ impl FcmProvider {
                 status = status.as_u16(),
                 "FCM sign-in failed"
             );
-            return Err(Step::Done(WakeOutcome::Dropped));
+            return Err(Step::Done(Delivery::Dropped));
         };
         let lifetime = Duration::from_secs(answer.expires_in)
             .saturating_sub(RENEW_EARLY)
@@ -184,7 +186,7 @@ impl FcmProvider {
 /// The FCM answer table (push design D4).
 fn classify(status: reqwest::StatusCode, after: Option<Duration>, body: &[u8]) -> Step {
     if status.is_success() {
-        return Step::Done(WakeOutcome::Sent);
+        return Step::Done(Delivery::Sent);
     }
     if status == reqwest::StatusCode::UNAUTHORIZED {
         return Step::Reauth;
@@ -209,13 +211,13 @@ fn classify(status: reqwest::StatusCode, after: Option<Duration>, body: &[u8]) -
     if matches!(code, "UNREGISTERED" | "SENDER_ID_MISMATCH")
         || (status == reqwest::StatusCode::BAD_REQUEST && token_field)
     {
-        return Step::Done(WakeOutcome::TokenInvalid);
+        return Step::Done(Delivery::TokenInvalid);
     }
     tracing::error!(
         platform = "FCM",
         status = status.as_u16(),
         error_code = code,
-        "FCM refused the ping"
+        "FCM refused the push"
     );
-    Step::Done(WakeOutcome::Dropped)
+    Step::Done(Delivery::Dropped)
 }

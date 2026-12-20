@@ -29,6 +29,35 @@ log() {
   echo "harden.sh: $*" >&2
 }
 
+# The push notifier's user and its two socket groups (push-notifier;
+# notifier-service design D2, D8). The chat server's user is the only member of
+# vyajena-notify-chat, and refereed (when it exists: REFEREE=yes) the only member
+# of vyajena-notify-game. Anyone else in either group is taken out.
+notifier_users() {
+  if ! id vyajena-notify >/dev/null 2>&1; then
+    useradd --system --user-group --home-dir /var/lib/vyajena-notify --no-create-home \
+      --shell /usr/sbin/nologin vyajena-notify
+    log "created the vyajena-notify system user"
+  fi
+  local group member want
+  for group in vyajena-notify-chat vyajena-notify-game; do
+    getent group "$group" >/dev/null || { groupadd --system "$group"; log "created group $group"; }
+    want=vyajena
+    [ "$group" = vyajena-notify-game ] && want=refereed
+    for member in $(getent group "$group" | cut -d: -f4 | tr ',' ' '); do
+      if [ "$member" != "$want" ]; then
+        gpasswd -d "$member" "$group" >/dev/null
+        log "removed $member from $group"
+      fi
+    done
+    if id "$want" >/dev/null 2>&1 && ! id -nG "$want" | tr ' ' '\n' | grep -qx "$group"; then
+      usermod -aG "$group" "$want"
+      log "added $want to $group"
+    fi
+  done
+  install -d -m 0755 -o root -g root /etc/vyajena-notify
+}
+
 base() {
   if ! id vyajena >/dev/null 2>&1; then
     useradd --system --user-group --home-dir /var/lib/vyajena --no-create-home \
@@ -42,6 +71,7 @@ base() {
     log "created the vyajena-review system user"
   fi
   install -d -m 0755 -o root -g root /etc/vyajena
+  notifier_users
 
   # Nothing but SSH and the server listens (server-deployment: Host hardening).
   local unit

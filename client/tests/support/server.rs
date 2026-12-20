@@ -11,8 +11,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use prost::Message as _;
-use server::push::{PushProvider, WakeOutcome};
+use server::push::{Notifier, Payload, SendResult, Target};
 use server::runtime::{Bootstrap, Clock as _, Config, ManualClock, Server, ServerKeys, State};
+use server::store::Store;
 use tokio::sync::oneshot;
 
 use super::relay::Relay;
@@ -66,11 +67,14 @@ fn server_slots() -> &'static tokio::sync::Semaphore {
     &SLOTS
 }
 
-/// Records every wake ping the test server sends: only what the provider
-/// interface carries, the device id and its token (message-delivery:
-/// Content-free wake pings).
+/// Records every wake ping the test server sends: the device id (looked up by
+/// its token in the server's store, as the notifier interface carries only the
+/// token) and the token (message-delivery: Content-free wake pings).
 #[derive(Debug, Clone, Default)]
-pub struct Pushes(Arc<Mutex<Vec<Ping>>>);
+pub struct Pushes {
+    sent: Arc<Mutex<Vec<Ping>>>,
+    store: Arc<Mutex<Option<Store>>>,
+}
 
 /// One recorded ping: the device id and its token.
 type Ping = ([u8; 16], String);
@@ -78,7 +82,7 @@ type Ping = ([u8; 16], String);
 impl Pushes {
     /// The pings so far, oldest first: device id and token.
     pub fn sent(&self) -> Vec<Ping> {
-        self.0
+        self.sent
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -88,26 +92,59 @@ impl Pushes {
     pub fn count(&self, device: &[u8; 16]) -> usize {
         self.sent().iter().filter(|(id, _)| id == device).count()
     }
+
+    fn attach(&self, store: Store) {
+        *self.store.lock().unwrap_or_else(PoisonError::into_inner) = Some(store);
+    }
+
+    async fn device_of(store: Option<Store>, token: String) -> [u8; 16] {
+        let Some(store) = store else {
+            return [0; 16];
+        };
+        store
+            .call(move |conn| {
+                Ok(conn
+                    .query_row(
+                        "SELECT device_id FROM devices WHERE push_token = ?1",
+                        [token],
+                        |row| row.get::<_, Vec<u8>>(0),
+                    )
+                    .ok())
+            })
+            .await
+            .ok()
+            .flatten()
+            .and_then(|id| id.try_into().ok())
+            .unwrap_or_default()
+    }
 }
 
 // What `#[async_trait]` expands to, written out: the bridge tests share this
 // file and do not depend on tonic or async-trait.
-impl PushProvider for Pushes {
-    fn wake<'life0, 'async_trait>(
+impl Notifier for Pushes {
+    fn send<'life0, 'async_trait>(
         &'life0 self,
-        device_id: [u8; 16],
-        token: server::pb::PushToken,
-        _queued: u32,
-    ) -> Pin<Box<dyn Future<Output = WakeOutcome> + Send + 'async_trait>>
+        target: Target,
+        _payload: Payload,
+    ) -> Pin<Box<dyn Future<Output = SendResult> + Send + 'async_trait>>
     where
         'life0: 'async_trait,
         Self: 'async_trait,
     {
-        self.0
+        let Target::Token(token) = target;
+        let store = self
+            .store
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push((device_id, token.token));
-        Box::pin(std::future::ready(WakeOutcome::Sent))
+            .clone();
+        let sent = Arc::clone(&self.sent);
+        Box::pin(async move {
+            let device_id = Self::device_of(store, token.token.clone()).await;
+            sent.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push((device_id, token.token));
+            SendResult::Sent
+        })
     }
 }
 
@@ -326,6 +363,7 @@ impl TestServer {
             other => panic!("expected a bootstrap invite, got {other:?}"),
         };
         let state = server.state().clone();
+        pushes.attach(state.store.clone());
         let stop = serve(server).await;
         Self {
             pushes,
@@ -386,6 +424,7 @@ impl TestServer {
             other => panic!("expected a bootstrap invite, got {other:?}"),
         };
         let state = server.state().clone();
+        pushes.attach(state.store.clone());
         let stop = serve(server).await;
         Self {
             pushes,
@@ -429,6 +468,7 @@ impl TestServer {
         self.addr = server.local_addr();
         self.relay.retarget(self.addr);
         self.state = server.state().clone();
+        self.pushes.attach(self.state.store.clone());
         self.stop = Some(serve(server).await);
     }
 
