@@ -69,25 +69,25 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
   a char boundary, no sender field).
 
 ## 6. Device core (`client/`)
-- [ ] 6.1 Leaf capabilities list `0xF0A7`. Re-upload KeyPackages once, as co-admins
+- [x] 6.1 Leaf capabilities list `0xF0A7`. Re-upload KeyPackages once, as co-admins
   did.
-- [ ] 6.2 `messaging`:
+- [x] 6.2 `messaging`:
   - decode the two new bodies, never as a placeholder;
   - `is_silent_content` is true for both;
   - `GroupSettings.referee_user_id` is honoured only from admin devices.
-- [ ] 6.3 Hello acceptance and the registration state machine (pure, in
+- [x] 6.3 Hello acceptance and the registration state machine (pure, in
   `engine::step` or a `game_push` module):
   - accept a hello per D4;
   - send triggers per D6;
   - gate per D5;
   - key rotation on a token change;
   - `unregister` at logout.
-- [ ] 6.4 Key store: `game-push/<referee>` entries. On iOS, the shared access group
+- [x] 6.4 Key store: `game-push/<referee>` entries. On iOS, the shared access group
   and `AfterFirstUnlockThisDeviceOnly` for these entries only.
-- [ ] 6.5 The setting: stored locally, `set_game_push_setting` /
+- [x] 6.5 The setting: stored locally, `set_game_push_setting` /
   `game_push_setting`, and a re-register on change. A mute change re-registers
   the affected groups.
-- [ ] 6.6 Fast tests:
+- [x] 6.6 Fast tests:
   - `// spec: game-push/a-group-admin-names-the-referee`;
   - `// spec: game-push/the-referee-announces-its-push-key` (forged hello dropped);
   - `// spec: game-push/devices-register-sealed-to-the-referee` (triggers, fixed
@@ -100,23 +100,23 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
     registrations are `silent`, and no wake field exists).
 
 ## 7. Referee (`refereed/`)
-- [ ] 7.1 The HPKE key pair in its `FileKeyStore`, rotation, and the old key kept
+- [x] 7.1 The HPKE key pair in its `FileKeyStore`, rotation, and the old key kept
   for the grace period.
-- [ ] 7.2 Send `RefereeHello` when named in a game group, after rotation, and on an
+- [x] 7.2 Send `RefereeHello` when named in a game group, after rotation, and on an
   unknown `key_id`. It sends nothing else.
-- [ ] 7.3 Open registrations: check the `info` binding, take the device from the
+- [x] 7.3 Open registrations: check the `info` binding, take the device from the
   MLS sender, filter `app_id`. Store them in the new tables (design D14), mode
   0600.
-- [ ] 7.4 Policy loop: fold, then `protocol::game_push::recipients`, then per
+- [x] 7.4 Policy loop: fold, then `protocol::game_push::recipients`, then per
   device `push_open::seal`, then the `push::Notifier` from config
   (`LocalSocketNotifier` on `game.sock`). Coalesce
   `MOVE`. Retry `YOUR_TURN`/`GAME_OVER` within the window. React to outcomes
   (design D8).
-- [ ] 7.5 Forget on leaf removal, `unregister`, `TOKEN_INVALID`, and a cleared
+- [x] 7.5 Forget on leaf removal, `unregister`, `TOKEN_INVALID`, and a cleared
   `referee_user_id`. Logs name no token, key or room.
-- [ ] 7.6 Config: `[notifier] socket`, `[game_push] app_ids`,
+- [x] 7.6 Config: `[notifier] socket`, `[game_push] app_ids`,
   `game_push.enabled`. Update `refereed.example.toml`.
-- [ ] 7.7 Tests:
+- [x] 7.7 Tests:
   - fast: `// spec: game-push/only-the-referee-can-read-a-registration`
     (a replayed registration fails);
   - fast: `// spec: game-push/referee-retries-only-turn-pushes`;

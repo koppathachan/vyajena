@@ -9,6 +9,11 @@
 //! core's folded game views and records the finished ones. It folds and scores
 //! ONLY game-marked groups — chat groups are skipped entirely.
 //!
+//! Since change `referee-game-push` it also sends the game pushes: it
+//! announces its push key in each game group that names it, opens the sealed
+//! registrations and pushes each player what they chose through the notifier's
+//! `game.sock` ([`refereed::game_push`]).
+//!
 //! Usage:
 //!   refereed --config <path.toml>
 //!
@@ -20,12 +25,16 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use std::time::{Duration, SystemTime};
+
 use anyhow::{Context, Result, bail};
 use client::games::{GameOutcome, GameView};
 use client::keystore::{FileKeyStore, KeyFileOptIn};
 use client::{ChatId, Client, ClientConfig};
 use games_engine::GameResult;
+use push::NotifierConfig;
 use referee::{FinishedGame, Store};
+use refereed::game_push::{GamePush, GamePushConfig};
 use serde::Deserialize;
 use tracing::{info, warn};
 
@@ -52,6 +61,37 @@ struct Config {
     /// The `tracing` `EnvFilter` string.
     #[serde(default = "default_log")]
     log: String,
+    /// game-push: the notifier's game socket (`[notifier] socket`); without it
+    /// pushes are only logged.
+    #[serde(default)]
+    notifier: Option<toml::Value>,
+    /// game-push: `[game_push] enabled` and `app_ids` (design D15, D16).
+    #[serde(default)]
+    game_push: GamePushSection,
+}
+
+/// `[game_push]` in `refereed.toml`.
+#[derive(Debug, Deserialize)]
+struct GamePushSection {
+    /// The rollback switch: `false` sends no hellos.
+    #[serde(default = "default_true")]
+    enabled: bool,
+    /// The app ids the notifier serves.
+    #[serde(default)]
+    app_ids: Vec<String>,
+}
+
+impl Default for GamePushSection {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            app_ids: Vec::new(),
+        }
+    }
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_log() -> String {
@@ -91,17 +131,37 @@ async fn run() -> Result<()> {
 
     let mut store = open_store(&config.store_path)?;
 
+    let base = config_base();
+    let notifier = NotifierConfig::from_toml(config.notifier.as_ref(), &base)
+        .context("reading [notifier]")?
+        .build();
+    let mut game_push = GamePush::new(
+        GamePushConfig {
+            enabled: config.game_push.enabled,
+            app_ids: config.game_push.app_ids.clone(),
+        },
+        notifier,
+    );
+
     sweep(&client, &mut store, &config.store_path);
+    push_sweep(&mut game_push, &client, &store).await;
 
     loop {
+        let due = game_push.next_due().map_or(Duration::from_secs(60), |at| {
+            at.duration_since(SystemTime::now()).unwrap_or_default()
+        });
         tokio::select! {
             event = events.next() => match event {
-                Some(_) => sweep(&client, &mut store, &config.store_path),
+                Some(_) => {
+                    sweep(&client, &mut store, &config.store_path);
+                    push_sweep(&mut game_push, &client, &store).await;
+                }
                 None => {
                     warn!("event stream ended");
                     break;
                 }
             },
+            () = tokio::time::sleep(due) => push_sweep(&mut game_push, &client, &store).await,
             () = shutdown_signal() => {
                 info!("shutdown signal received");
                 break;
@@ -112,6 +172,23 @@ async fn run() -> Result<()> {
     client.stop();
     info!("referee stopped");
     Ok(())
+}
+
+/// game-push: one pass of the push policy; a failure is logged and the next
+/// event retries.
+async fn push_sweep(game_push: &mut GamePush, client: &Client, store: &Store) {
+    if let Err(error) = game_push.sweep(client, store, SystemTime::now()).await {
+        warn!(%error, "game push sweep failed");
+    }
+}
+
+/// The directory relative paths in the config are read from.
+fn config_base() -> PathBuf {
+    std::env::args()
+        .skip_while(|arg| arg != "--config")
+        .nth(1)
+        .and_then(|path| Path::new(&path).parent().map(Path::to_path_buf))
+        .unwrap_or_default()
 }
 
 /// Parses `--config <path>` from the process arguments.
