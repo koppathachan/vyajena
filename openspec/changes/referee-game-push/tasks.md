@@ -176,3 +176,9 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
 - [x] 11.1 `cargo nextest run --workspace`, clippy `-D warnings`,
   `cargo fmt --check`, `buf lint`, `cd app && flutter analyze && flutter test`,
   `openspec validate referee-game-push --strict`.
+
+## 12. Stale KeyPackages
+- [x] 12.1 The key directory deletes a device's one-time KeyPackages that lack an
+  extension its new upload's last-resort KeyPackage lists (design notes, spec
+  `key-directory` "KeyPackage upload"); tests in
+  `server/tests/server/key_packages.rs`.

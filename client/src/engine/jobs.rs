@@ -1191,7 +1191,13 @@ impl Engine {
             }
             dm.state.own_leaf_updated_at
         };
-        if !crate::keys::rotation_due(updated_at, self.now()) {
+        // The same rule as the upkeep that queued this job: a leaf without the
+        // core's current markers is due however fresh it is.
+        let leaf_current = self
+            .group_ref(group_id)
+            .is_none_or(crate::mls::group::own_leaf_is_current);
+        if !crate::keys::own_leaf_due(updated_at, self.now(), leaf_current) {
+            tracing::debug!("own leaf is current and fresh; nothing to rotate");
             return Ok(Prepared::Nothing);
         }
         let staged = self.stage_in(

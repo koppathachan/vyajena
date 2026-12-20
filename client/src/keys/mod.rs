@@ -130,6 +130,15 @@ pub fn rotation_due(updated_at: SystemTime, now: SystemTime) -> bool {
     own_leaf_rotation_due(now.duration_since(updated_at).unwrap_or_default())
 }
 
+/// Whether the own leaf needs an update commit: it was last replaced a week
+/// or more before `now`, or `leaf_current` says it does not list the core's
+/// current capability markers (group-membership: Own leaf rotation;
+/// message-padding: The own leaf lists the core's current capabilities). The
+/// upkeep that queues a rotation and the job that commits it both ask this.
+pub fn own_leaf_due(updated_at: SystemTime, now: SystemTime, leaf_current: bool) -> bool {
+    !leaf_current || rotation_due(updated_at, now)
+}
+
 /// A random delay in `[0, ROTATION_MAX_JITTER]` before a due rotation, so
 /// devices do not all commit at once (group-membership: Own leaf rotation).
 pub fn rotation_jitter() -> Duration {

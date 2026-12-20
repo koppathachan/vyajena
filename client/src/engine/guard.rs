@@ -53,10 +53,11 @@ pub(crate) struct EngineGuard {
     key: PathBuf,
     id: u64,
     stop: watch::Receiver<bool>,
-    // Fields drop in this order: the OS lock is released before `_running`
-    // wakes a newer start waiting in this process, so it never finds the file
-    // still locked and fails with `CoreBusy`.
-    _file: Option<File>,
+    // The OS lock is released in `drop` before the registry entry goes, and
+    // `_running` (a field, dropped after `drop`) wakes a newer start waiting in
+    // this process last: a start that finds no entry, or is woken, never finds
+    // the file still locked and fails with `CoreBusy`.
+    file: Option<File>,
     _running: OwnedMutexGuard<()>,
 }
 
@@ -118,7 +119,7 @@ impl EngineGuard {
             key,
             id,
             stop: stop_rx,
-            _file: file,
+            file,
             _running: running,
         })
     }
@@ -134,6 +135,7 @@ impl EngineGuard {
 
 impl Drop for EngineGuard {
     fn drop(&mut self) {
+        drop(self.file.take());
         let mut registry = REGISTRY.lock();
         if registry
             .slots

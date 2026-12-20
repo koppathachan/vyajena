@@ -119,4 +119,23 @@ void main() {
     await openHome(tester, core);
     expect(fab, findsNothing);
   });
+
+  // spec: app-ui/create-affordance
+  testWidgets('After a cold start the + button appears once the core connects '
+      'and the server turns out to offer DMs', (tester) async {
+    // Before the first connect the core does not know the server's features.
+    final core = aliceInGroup()
+      ..admin = false
+      ..dms = false;
+    await openHome(tester, core);
+    expect(fab, findsNothing);
+
+    core
+      ..dms = true
+      ..emit(const CoreEvent.connection(status: ConnectionStatus.connected));
+    await settle(tester);
+    expect(fab, findsOneWidget);
+    await tapFab(tester);
+    expect(find.byKey(const Key('new-dm')), findsOneWidget);
+  });
 }
