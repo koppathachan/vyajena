@@ -188,10 +188,10 @@ fn every_repo_path_a_test_reads_is_declared() {
 // spec: test-pyramid/test-inputs-outside-a-crate-are-declared
 #[test]
 fn a_new_read_would_be_caught() {
-    let top: BTreeSet<String> = ["deploy", "client", ".gitignore"].map(str::to_owned).into();
+    let top: BTreeSet<String> = ["tools", "client", ".gitignore"].map(str::to_owned).into();
     assert_eq!(
-        repo_path("../deploy/relay/relay.conf", &top).as_deref(),
-        Some("deploy/relay/relay.conf")
+        repo_path("../tools/local/relay.py", &top).as_deref(),
+        Some("tools/local/relay.py")
     );
     assert_eq!(repo_path(".gitignore", &top).as_deref(), Some(".gitignore"));
     assert_eq!(repo_path("client", &top), None, "a bare word is no path");

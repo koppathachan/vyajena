@@ -130,6 +130,9 @@ printf '      - uses: "actions/checkout@%s" # v7.0.1\n' "${pin:0:12}" >"$tmp/sho
 expect_fail "short SHA is refused" "short.yml:1" "$guard" pins "$tmp/short.yml"
 d="$(good_workflow | sed "s|actions/checkout@$pin # v7.0.1|actions/checkout@v7|" | fixture unpinned)"
 expect_fail "checker runs the pin check" "actions/checkout@v7" "$check" "$d"
+d="$(good_workflow | fixture ci-unpinned)"
+printf 'jobs:\n  test:\n    steps:\n      - uses: Swatinem/rust-cache@v2\n' >"$d/ci.yml"
+expect_fail "the pin check covers every workflow" "ci.yml:4: Swatinem/rust-cache@v2" "$check" "$d"
 
 # --- release-automation/release-tag-matches-the-repository --------------------
 # A throwaway repo. main: "one" (1.0.0+4, server 0.1.0, tag app-v1.0.0+4) then
@@ -188,7 +191,7 @@ expect_pass "version server" bash -c "cd '$r' && test \"\$('$guard' version serv
 # --- release-automation/server-release-files ----------------------------------
 # spec: release-automation/server-release-files
 wf="$repo/.github/workflows/release-server.yml"
-if grep -q 'deploy/server/build.sh' "$wf" && [ "$(grep -c '= "SHA256SUMS rathole vyajena-server "' "$wf")" = 2 ] &&
+if grep -q 'tools/build-server.sh' "$wf" && [ "$(grep -c '= "SHA256SUMS rathole vyajena-server "' "$wf")" = 2 ] &&
   grep -q 'actions/attest-build-provenance@' "$wf"; then
   ok "server release: build.sh, three files checked twice, provenance"
 else
@@ -228,8 +231,6 @@ if ruby -ryaml -e '
 # spec: release-automation/server-deploys-stay-manual
 d="$(good_workflow | sed 's/      - run: echo dry/      - run: ssh server@host true/' | fixture ssh)"
 expect_fail "workflow reaching the server is refused" "reaches the server or relay" "$check" "$d"
-d="$(good_workflow | sed 's|      - run: echo dry|      - run: deploy/server/deploy.sh --no-build|' | fixture deploy)"
-expect_fail "workflow running deploy.sh is refused" "reaches the server or relay" "$check" "$d"
 
 # --- release-automation/owner-approval-gate: the environment is really protected
 # spec: release-automation/owner-approval-gate
@@ -309,7 +310,6 @@ expect_out "client code: client and bridge, not server" client/src/engine/mod.rs
 # spec: test-pyramid/ci-runs-the-tests-of-every-crate-a-change-can-break
 expect_out "protocol code: every crate" protocol/src/lib.rs "proto=false rust=true crates=bridge client protocol server flutter=false lint=true "
 expect_out "Cargo.lock: everything" Cargo.lock "$all"
-expect_out "deploy files: server (its tests read them)" deploy/server/deploy.sh "proto=false rust=true crates=server flutter=false lint=true "
 expect_out "proto: proto and the server tests that read it" proto/vyajena/v1/x.proto "proto=true rust=true crates=server flutter=false lint=true "
 expect_out "app: flutter" app/lib/main.dart "proto=false rust=false crates= flutter=true lint=false "
 expect_out "pubspec version bump: nothing runs" app/pubspec.yaml "$none"

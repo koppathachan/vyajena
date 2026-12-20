@@ -360,8 +360,8 @@ every start (owner: the drive is auto-mounted at a fixed path). Config is a
 `[blob_store]` table — `backend = "filesystem"` and, for it, `path = "…"`; when
 the table is absent the feature is off. The database and keys stay in
 `/var/lib/vyajena` on the server's main storage (invariant; server-runtime: Durable
-storage unchanged). Blobs are not backed up (`backup.sh` keeps covering DB + keys
-only); losing them loses at most 7 days of re-sendable images (owner).
+storage unchanged). Losing the blobs loses at most 7 days of re-sendable images
+(owner).
 
 **No extra at-rest encryption layer (owner, 2026-11-19):** blobs are already
 client-side ciphertext and the decryption key never reaches the server, so a LUKS

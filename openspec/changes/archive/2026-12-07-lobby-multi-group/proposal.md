@@ -145,7 +145,7 @@ the existing group, relabelled.
 - **Bridge and app:** `ChatKindInfo` gains `Lobby` and `Group`; chat list, admin
   create-group and close-group screens, named-group screen.
 - **Ops:** server upgrade before the app update; the upgrade is backwards
-  compatible (version 1 and 2 apps keep working, without named groups). A backup
-  is taken before the migration.
+  compatible (version 1 and 2 apps keep working, without named groups). The owner's
+  pre-change step runs before the migration.
 - **Depends on:** `dms` applied and merged first. Server and core build on its
   multi-group store and engine, and on protocol version 2.

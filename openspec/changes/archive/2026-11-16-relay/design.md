@@ -23,7 +23,7 @@
 
 **Goals:** devices anywhere reach the server through `vyajarelay.purplechaamba.com:443`; nothing
 listens at home; the relay is stateless, rebuildable and checked by one command;
-the server starts fresh, backed up first.
+the server starts fresh, after the owner's pre-change step.
 
 **Non-Goals:** real push (next change); a CA certificate (the pin is enough); HTTP/3;
 direct IPv6; migrating devices that joined in the home-LAN phase.
@@ -219,12 +219,12 @@ not yet listening. `systemd-analyze security vyajena-relay.service`: **1.4**
 flowchart TB
   start["deploy/server/deploy.sh --reset"] --> confirm{"owner types 'server'"}
   confirm -->|no| stop1["exit, nothing touched"]
-  confirm -->|yes| backup["deploy/server/backup.sh"]
-  backup -->|fails| stop2["exit, nothing deleted"]
-  backup -->|ok| deploy["harden + install (new config, tunnel)"]
+  confirm -->|yes| pre["owner's pre-change step"]
+  pre -->|fails| stop2["exit, nothing deleted"]
+  pre -->|ok| deploy["harden + install (new config, tunnel)"]
   deploy --> wipe["stop vyajena; delete /var/lib/vyajena/*"]
   wipe --> fresh["start: new keys, new DB"]
-  fresh --> out["print new pin; invite -> ~/vyajena-server-backups/bootstrap-invite-UTC.txt (0600)"]
+  fresh --> out["print new pin; invite -> owner-only file (0600)"]
 ```
 
 - The wipe runs only inside `deploy.sh`'s remote install, never by hand.
@@ -301,8 +301,7 @@ The owner changed "for now lets avoid the dns" to "lets do dns now".
 ### Results: the server on the relay (2026-11-16, tasks 5.1–5.3)
 
 - Owner's yes to the reset. `deploy/server/deploy.sh --no-build --reset` (typed
-  `server`): `backup.sh` first (3 users, database ok, keys) into
-  `~/vyajena-server-backups/`; the firewall step applied the new `nftables.conf`
+  `server`): the owner's pre-change step ran first; the firewall step applied the new `nftables.conf`
   with its 2-minute undo and was committed; the remote install deleted
   `/var/lib/vyajena/*` and started fresh: **new TLS pin**, new bootstrap
   invite saved to an owner-only file (`bootstrap-invite-<UTC>.txt`, 0600) and
@@ -372,12 +371,12 @@ context, so it changes only with `--reset`. Networking does not use it.
    approve the `gcloud` commands and the cost.
 2. `deploy/relay/build.sh`, `secrets.sh`, `create.sh`, `deploy.sh`, `check.sh`.
 3. Owner: yes to the reset. `deploy/server/build.sh`, then
-   `deploy/server/deploy.sh --no-build --reset` (backup first), `check.sh`.
+   `deploy/server/deploy.sh --no-build --reset` (the owner's pre-change step runs first), `check.sh`.
 4. Owner re-joins devices with the new bootstrap invite.
 
 **Rollback:** restore the home-LAN files from git (`deploy/server/` at the commit
-before this change), `deploy/server/deploy.sh`, then restore the backup's
-`server.sqlite` and `keys/` into `/var/lib/vyajena` (old pin and users come back;
+before this change), `deploy/server/deploy.sh`, then put the old
+`server.sqlite` and `keys/` back into `/var/lib/vyajena` (old pin and users come back;
 devices that re-joined the new server re-join again). The relay can stay or be
 deleted (`gcloud compute instances delete`, `addresses delete`).
 

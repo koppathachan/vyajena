@@ -12,7 +12,7 @@ How the server is authenticated today:
 - Device authentication signs a TLS exporter value of the connection, so it is
   bound to whichever key the connection used; it needs no change.
 
-There is no way to move clients to a new key. `deploy.sh --reset` makes one by
+There is no way to move clients to a new key. A reset of the server makes one by
 deleting the database and keys, which loses every user, device, group and
 queued message. The owner's requirement: change the key with no loss of data or
 history and no action from users.
@@ -59,9 +59,8 @@ Alternatives considered:
 
 ### D2. The authority's private key stays with the owner
 
-`secrets.sh` creates it once in the settings folder outside the repository
-(`~/.vyajena-relay/tls-rotation.key`, mode 0600), beside the secrets that
-folder already holds. Only its public half goes to the server's key folder.
+The owner's private tooling creates it once on the Mac, outside the repository
+(mode 0600), beside the owner's other secrets. Only its public half goes to the server's key folder.
 Someone who steals the host gets the TLS key but cannot make a statement.
 
 That folder already holds the SSH key to the host and the tunnel token, so it
@@ -71,7 +70,7 @@ Decided (owner, 2026-12-05): the authority is this off-host key, and it must
 have a copy off the machine that does not depend on one computer or one
 operating system. Unlike the folder's other secrets, which can be made again,
 a lost authority key cannot be replaced: no further rotation is possible
-without it (see Risks). The key is 32 bytes, so its backup is one line of text
+without it (see Risks). The key is 32 bytes, so its copy is one line of text
 that fits any password manager:
 
 ```
@@ -84,9 +83,9 @@ vyajena-rotation-key-v1:<43 characters>
 - `secrets.sh rotation-key verify` asks the owner to paste the stored line
   back, without echo, and compares it with the key on disk. On a match it
   records the key's public hash in `tls-rotation.key.verified`.
-- `secrets.sh rotation-key restore` takes the pasted line the same way and
+- The tooling's restore step takes the pasted line the same way and
   writes the key file with mode 0600, on a new machine.
-- **No unproven key goes into service**: `deploy.sh` installs the authority's
+- **No unproven key goes into service**: the deploy installs the authority's
   public half on the server, and invites start carrying it, only when the
   verified marker matches the key. Until then deploy works as before and says
   what is missing.
@@ -208,7 +207,7 @@ would be locked out. So:
   version numbers, only whether a device can follow a rotation.
 - Devices inactive for longer do not block: they are already out of their
   groups and come back through the existing flows.
-- Emergency override: `deploy.sh --rotate-tls --strand <user>[,<user>...]`.
+- Emergency override: the rotation names users to strand.
   It takes users, not device ids, and any number of them: naming a user
   accepts stranding that user's not-ready devices (their ready devices carry
   on). It goes ahead only when every not-ready device belongs to a named
@@ -366,11 +365,11 @@ reported this server's authority.
    against the real server in `client/tests/` (a server restarted with a
    rotated key twice, a device offline across both) and the rule's variants,
    replay included, in `protocol/tests/`.
-2. Release server and app (D8 step 1). `deploy.sh` creates the authority key
-   if absent; the owner stores and verifies its backup (D2); the next deploy
+2. Release server and app (D8 step 1). The owner's tooling creates the authority key
+   if absent; the owner stores and verifies its copy (D2); the next deploy
    installs its public half. The pin is unchanged. Replace the review
    server's invite in the store review forms.
-3. When the gate is clean and the owner chooses: `deploy.sh --rotate-tls`.
+3. When the gate is clean and the owner chooses: the owner runs the rotation.
 
 Rollback: before a rotation, deploying the previous server version is safe
 (clients ignore a missing extension). After a rotation there is no way back to
@@ -378,6 +377,6 @@ the old key, by design.
 
 ## Open Questions
 
-None. Decided by the owner on 2026-12-05: the off-host authority key, its
-backup in a password manager, the authority in invites, the gate override by
+None. Decided by the owner on 2026-12-05: the off-host authority key, a
+copy of it in a password manager, the authority in invites, the gate override by
 user, and the rollout order.

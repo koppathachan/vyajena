@@ -57,4 +57,4 @@ None.
 - `bridge/src/api/`: new event fields, `own_user` on messages, `reconnect_now`;
   frb bindings regenerated.
 - `app/`: message tile, notice tiles, connectivity listener, removed state.
-- `deploy/server/check.sh`. The server gets the new server (deploy after a backup).
+- `deploy/server/check.sh`. The server gets the new server.

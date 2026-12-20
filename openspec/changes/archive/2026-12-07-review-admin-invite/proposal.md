@@ -27,7 +27,7 @@ That PR is closed in favour of this change.
 - **Hand-off command.** `server review-invite --config <file>` (host access
   only) prints the reusable invite. `deploy/server/deploy.sh --review-invite`
   runs it on the review server and saves it to the owner-only
-  `~/vyajena-server-backups/review-admin-invite-<UTC>.txt`.
+  `INVITE_DIR/review-admin-invite-<UTC>.txt`.
 - **Guard rails.** The real server's config never sets `[review]`;
   `deploy/server/check.sh` fails if it does. The server logs a startup `WARN`
   when the flag is on.

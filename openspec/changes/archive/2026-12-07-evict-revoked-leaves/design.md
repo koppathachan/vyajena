@@ -1,6 +1,6 @@
 ## Context
 
-Diagnosis, 2026-11-30, from a production backup and a live device:
+Diagnosis, 2026-11-30, from a production database snapshot and a live device:
 
 - The DM between the admin and the re-keyed user held four leaves: the admin's two
   devices, the user's current device, and the user's old device — revoked on the

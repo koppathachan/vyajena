@@ -2,7 +2,7 @@
 
 app-release design D3. The keys themselves live with the owner, outside the
 repo, never in CI (`~/.vyajena-release/`, passwords in the macOS Keychain, a
-backup in the password manager). This file holds only **public** certificate
+copy in the password manager). This file holds only **public** certificate
 fingerprints, which `release-check.sh` compares against the bundle's signer.
 
 Recorded 2026-11-15 (CN=Akhil Sasidharan, O=purplechaamba.com, C=IN). After

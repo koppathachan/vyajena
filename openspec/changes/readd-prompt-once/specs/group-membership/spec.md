@@ -14,12 +14,12 @@ after it connects. A prompt still changes nothing; the group is unchanged until 
 person acts (Manual re-add by explicit action).
 
 #### Scenario: Reconnecting does not repeat the prompt
-- **WHEN** the admin's phone was prompted to re-add `thalasserykalaapam`'s phone in the
+- **WHEN** the admin's phone was prompted to re-add `bob`'s phone in the
   lobby, and reconnects ten times while the lobby's epoch stays the same
 - **THEN** it gets no further re-add prompt for that phone
 
 #### Scenario: A new epoch prompts again
-- **WHEN** the admin's phone was prompted about `thalasserykalaapam`'s phone and then a
+- **WHEN** the admin's phone was prompted about `bob`'s phone and then a
   commit moves the lobby to its next epoch while the phone is still undeliverable
 - **THEN** the admin's phone is prompted about it once more on its next connect
 
@@ -75,11 +75,11 @@ fresh Add and Welcome. The client requests, confirms and re-adds; the server sco
 membership and the prompt to the group and commits nothing itself.
 
 #### Scenario: Stuck DM device is re-added by the peer
-- **WHEN** `thalasserykalaapam`'s replacement phone is a member of its DM with
-  `vyajan` on the server but holds no local group for it, and `vyajan`'s device is
+- **WHEN** `bob`'s replacement phone is a member of its DM with
+  `alice` on the server but holds no local group for it, and `alice`'s device is
   online
-- **THEN** the core asks to be added again for that DM's `group_id`, `vyajan`'s app
-  prompts, and on `vyajan`'s confirmation `vyajan`'s device re-adds the phone with a
+- **THEN** the core asks to be added again for that DM's `group_id`, `alice`'s app
+  prompts, and on `alice`'s confirmation `alice`'s device re-adds the phone with a
   fresh Welcome and a held message goes to accepted
 
 #### Scenario: Waiting for the peer is not a self re-add

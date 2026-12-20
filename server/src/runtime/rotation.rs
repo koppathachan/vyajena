@@ -48,7 +48,7 @@ pub enum RotateError {
     NoKeys(String),
     /// No authority is installed, so there is nothing to rotate with.
     #[error(
-        "no rotation authority in the key folder (deploy installs it once the backup is verified)"
+        "no rotation authority in the key folder (deploy installs it once the owner's copy is verified)"
     )]
     NoAuthority,
     /// `commit` without a prepared key.

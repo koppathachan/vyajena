@@ -19,7 +19,7 @@ flowchart LR
 | `server-v0.2.0` | `release-server` | GitHub Release: `vyajena-server`, `rathole`, `SHA256SUMS`, provenance |
 | Run workflow (Actions tab) | either | **dry run**: builds, checks, uploads nothing, needs no secret |
 
-The server is never deployed from CI. You still run `deploy/server/deploy.sh`.
+The server is never deployed from CI; the owner deploys it with private tooling.
 
 Rules for every step below:
 
@@ -104,7 +104,7 @@ base64 -i ~/.vyajena-push/google-services.json | gh secret set ANDROID_GOOGLE_SE
 The job checks the bundle against the fingerprint in `app/store/signing.md`,
 so it must be the same upload key Play knows.
 
-**GitHub is not a backup:** a secret can be written, never read back. Keep
+**GitHub cannot give a secret back:** a secret can be written, never read back. Keep
 `upload.jks` and both passwords in your password manager (Bitwarden: the
 `.jks` as a file attachment, which needs Premium; the passwords as fields).
 If it is ever lost anyway, Play can reset the upload key (see the table at the
@@ -319,10 +319,10 @@ If you still release by hand (`docs/release.md`), pushing that tag also starts
    ```
 
    ```bash
-   chmod 0755 target/server/vyajena-server target/server/rathole && deploy/server/deploy.sh --no-build
+   chmod 0755 target/server/vyajena-server target/server/rathole
    ```
 
-   (Making `deploy.sh` do this itself is open item O1.)
+   Then deploy them with the owner's private tooling (open item O1: verify there).
 
 ## If something leaks or goes wrong
 
@@ -334,7 +334,7 @@ If you still release by hand (`docs/release.md`), pushing that tag also starts
 | Play access | `gcloud iam workload-identity-pools providers disable <provider> --project=vyajena --location=global --workload-identity-pool=github-pool`; Play Console › Users and permissions › remove the service account. |
 | Distribution certificate | developer.apple.com › Certificates › **Revoke**; redo step 7. Installed builds keep working. |
 | App Store Connect key | App Store Connect › Integrations › Keys › **Revoke** (immediate); redo step 8. |
-| A rogue GitHub Release | Delete it (Releases › … › Delete); `deploy/server/deploy.sh --rollback` if it was deployed. |
+| A rogue GitHub Release | Delete it (Releases › … › Delete); roll the host back if it was deployed. |
 | A compromised action | Revert its pin; rotate the secrets of every job that ran it. |
 
 More detail: `openspec/changes/ci-release/design.md` D12.

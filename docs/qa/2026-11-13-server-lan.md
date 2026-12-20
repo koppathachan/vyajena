@@ -7,7 +7,7 @@ from its screenshots on 2026-11-14.
 
 ```
 iOS Simulator iPhone 16 (admin akhil@chat) ─┐
-                                          ├─▶ server <server-address>:<server-port> (vyajena.service)
+                                          ├─▶ server <server-address>:<server-port>
 Android emulator vyajena_test (bob@chat) ───┘    no adb reverse
 ```
 
@@ -73,7 +73,7 @@ Most of these were run on 2026-11-14: see [2026-11-14-server-lan-run2.md](2026-1
 
 ## IPv6 router test (2026-11-14)
 
-With the server's own IPv6 block lifted for the test (temporary nftables rules
+With the server's own IPv6 block lifted for the test (temporary firewall rules
 allowing inbound IPv6 TCP 22, <server-port> and ping, confirmed live; no reboot), the
 owner ran the outside check from a phone hotspot on mobile data: **no ping
 answer, and ports 22 and <server-port> closed or filtered on both of the server's global IPv6

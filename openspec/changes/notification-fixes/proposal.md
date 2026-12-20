@@ -1,6 +1,6 @@
 ## Why
 
-The owner tested release 1.13.0+23 on an iPhone 12 mini and a Pixel 7 and found
+The owner tested release 1.13.0+23 on an test iPhone and a test Android phone and found
 a batch of notification, unread-count and game-card bugs:
 
 - iOS closed-app pushes show the generic "New message" with the system sound,

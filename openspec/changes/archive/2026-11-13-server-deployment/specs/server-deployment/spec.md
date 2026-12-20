@@ -78,13 +78,3 @@ ports, nftables rules, SSH settings and unattended upgrades.
 #### Scenario: Root login re-enabled
 - **WHEN** `PermitRootLogin` on the server is changed back to allow keys
 - **THEN** the check fails and names the SSH root-login setting
-
-### Requirement: Backup to the Mac
-The project SHALL provide one command that copies a consistent snapshot of the
-server's database and keys to a folder on the Mac with owner-only permissions, never
-into the repository.
-
-#### Scenario: Backup while running
-- **WHEN** the owner runs the backup while Alice is chatting
-- **THEN** the Mac gets a snapshot that opens as a valid database, and the service
-  keeps running

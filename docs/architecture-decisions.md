@@ -62,11 +62,11 @@ flowchart LR
     core --- ks
   end
 
-  subgraph gcp["GCP e2-micro, asia-south1 (Mumbai) — sees TLS bytes only"]
-    relay["rathole relay<br/>TCP passthrough, no state"]
+  subgraph gcp["Relay VM — sees TLS bytes only"]
+    relay["relay<br/>TCP passthrough, no state"]
   end
 
-  subgraph home["Home network, India — sees ciphertext only"]
+  subgraph home["Owner's host — sees ciphertext only"]
     server["server<br/>tokio + tonic, one binary"]
     pidb[("SQLite WAL<br/>users · devices · KeyPackages · invites<br/>public group state · commit log · queues")]
     server --- pidb
@@ -75,7 +75,7 @@ flowchart LR
   push["FCM / APNs"]
 
   core -->|"gRPC · HTTP/2 · TLS on 443"| relay
-  server -->|"dials out: rathole token + Noise"| relay
+  server -->|"dials out: tunnel token + Noise"| relay
   relay ==>|"client bytes through the tunnel"| server
   core -. "TLS session ends on the server, key pinned" .- server
   server -->|"content-free wake ping, via the server's egress proxy"| push
@@ -102,7 +102,7 @@ flowchart TB
 
 - **Flutter UI:** draws screens only; never opens a connection. iOS and Android (`app/`); every call goes through `flutter_rust_bridge` to the core (`bridge/`, no logic). Decrypted text is in Dart memory only while shown; the core's SQLite keeps the only copy. Pictures are made, encrypted, uploaded and decrypted by the core, which keeps them in its own cache; Dart is handed the picked file going in and WebP bytes to draw coming out (change `media-blobs`). Video is the one media the core does not transform: a native plugin normalizes the clip to H.264/MP4 (change `video-messages`, a documented departure) and the core does the blob crypto, handed the normalized bytes going in and a cached MP4 file path to play coming out. The normalize plugin **bakes capture rotation into the pixels** (change `fix-video-orientation`): it rotates the frames at transcode, reports upright display dimensions and strips the rotation tag (`setOrientationHint(0)` on Android, an identity `preferredTransform` on iOS), and rotates the Android first frame to match — so the poster and the player show the clip in capture orientation without relying on an MP4 display matrix that the renderers apply inconsistently across platforms. No invariant change: the native-transcode departure is unchanged. The app watches whether the phone has a network (`connectivity_plus`, state only, no connection) and tells the core to reconnect at once when one comes up (qa-fixes).
 - **Rust core:** OpenMLS, networking, local SQLite, keys in the OS key store (Keystore/Keychain on phones, the OS keychain on desktop). Linked through `flutter_rust_bridge`.
-- **GCP relay:** dumb TCP passthrough so no port opens at home.
+- **Relay:** dumb TCP passthrough so no port opens at home.
 - **server:** routes, orders and queues ciphertext; stores encrypted picture blobs; decides which devices to wake and when.
 - **vyajena-notify** (change `notifier-service`): a loopback daemon on the same host, the only process that holds the APNs and FCM keys. Callers reach it on role-bound Unix sockets (`chat.sock`: wakes only; `game.sock`: sealed game pushes only), made by systemd socket units whose group is the role. It builds every payload from a closed allow-list, retries, caps rates per token and per role, stores no token and never learns why a push is sent. Callers depend on the `push::Notifier` interface; config picks `LocalSocketNotifier` or `LoggingNotifier` (a remote, mutual-TLS notifier is designed, not built). A chat-server compromise can no longer read the keys or push arbitrary text; it gives no privacy gain against the operator, who runs every process.
 
@@ -112,7 +112,7 @@ OpenMLS (RFC 9420) runs inside the Rust core on every device, so the relay and t
 
 | Party | Sees | Cannot see |
 | --- | --- | --- |
-| GCP relay | TLS bytes, client IPs, timing | Anything inside TLS |
+| Relay | TLS bytes, client IPs, timing | Anything inside TLS |
 | Server | Group id, member devices and their public leaf keys, admin id, epoch, sender, time, size, membership changes; for a picture, the group it was uploaded for, its size and when | Message content, group name and settings, profiles, a picture or its key |
 | Apple / Google | **Only a content-free wake:** when a device gets a wake ping (its push token, the fixed text "New message" and, on iOS, `mutable-content` and how many messages are queued for that device) | Content, sender, group id, conversation type — nothing the device later shows |
 
@@ -222,12 +222,12 @@ The server is the single authority for routing, ordering and membership, and nev
 - **Key directory:** stores and hands out each device's MLS KeyPackages with its certificate.
 - **Membership:** tracks the group's public state with OpenMLS `PublicGroup`, checks every Commit, and as an MLS external sender proposes the removal of **revoked or re-keyed** leaves only. Inactivity does not remove a device (change `membership-liveness-split`; see "Membership, deliverability and validity").
 - **New users join on their own (flutter-app, owner 2026-11-12):** the admin inviting a user is the consent, so nobody taps "add". Once a new user's device uploads its first KeyPackages, the server sends a `JoinNotice` to the admin's connected devices, and again on every admin connect until that device is a member. The first admin device fetches that device's KeyPackage, checks its certificate (pinning the user's key on first sight) and commits the Add with its Welcome; a race loser gets `STALE_EPOCH` and does nothing. A changed identity key waits for the admin to accept it, and the accept is the add.
-- **Admin recovery — break-glass (change `admin-recovery`, owner 2026-11-25):** a single-device admin that loses its key store is otherwise locked out, because only the admin can mint invites and bootstrap fires only on an empty database. Since the admin owns the box, **host/operator access is the recovery authority**: `server admin-reset --config <toml>`, run locally on the server (never a network RPC — there is no way to reset the admin over the wire), opens the server's own SQLite directly, marks the admin removed and revokes the admin's devices and unused invites, and touches nothing else (other users, groups, DMs, TLS/server keys and stored envelopes are left intact). It is **not** the whole-server `deploy.sh --reset`, which wipes everything. An optional `[recovery] passphrase` adds a defense-in-depth secret on top of host access. Bootstrap then re-fires for a removed admin (it now gates on "no **active** admin", not "no users"), the admin re-registers a new device through the existing removed-user re-key path (a **new** identity key; old devices stay revoked), and because the admin re-keys, **every member sees a "⚠️ `<admin>`'s safety number changed — re-trust?" prompt** and must acknowledge before the admin is trusted again; the client never silently auto-accepts a changed key. Richer trust recovery (same-key recovery phrase, quorum vouches, badges) is the deferred `trust-verification` change.
-- **Review server exception — reusable admin invite (change `review-admin-invite`, owner 2026-11-27):** the store reviewers' server (change `review-server`) holds no real data, and reviewers must be able to join as its admin and re-join any number of times without the owner resetting anything. A server whose config sets `[review] reusable_admin_invite = true` keeps **one** admin invite that never expires and is never used up; each `Devices.Register` with it takes over the admin seat in one transaction, running the same steps as `server admin-reset` (revoke the admin's devices and single-use invites, re-seed the lobby) and then re-keying the admin. **Last join wins**: the previous reviewer's device is revoked. This is the one exception to "no network path re-seats the admin": setting the flag is the operator's consent, given with host access, and without it a reusable invite row is unknown. The invite comes only from the host-only `server review-invite` subcommand (`deploy.sh --review-invite` saves it to an owner-only file), never from a log line or an RPC. The real server must never set `[review]`; the private hardening check (`~/.vyajena-relay/check.sh`) fails if it does. No proto, app or core change: it is an ordinary `InvitePayload`. Replaces the open-mode onboarding of PR koppathachan/vyajena#71, which could not re-join an existing admin and left the app without a server address.
+- **Admin recovery — break-glass (change `admin-recovery`, owner 2026-11-25):** a single-device admin that loses its key store is otherwise locked out, because only the admin can mint invites and bootstrap fires only on an empty database. Since the admin owns the box, **host/operator access is the recovery authority**: `server admin-reset --config <toml>`, run locally on the server (never a network RPC — there is no way to reset the admin over the wire), opens the server's own SQLite directly, marks the admin removed and revokes the admin's devices and unused invites, and touches nothing else (other users, groups, DMs, TLS/server keys and stored envelopes are left intact). It is **not** a whole-server reset, which wipes everything. An optional `[recovery] passphrase` adds a defense-in-depth secret on top of host access. Bootstrap then re-fires for a removed admin (it now gates on "no **active** admin", not "no users"), the admin re-registers a new device through the existing removed-user re-key path (a **new** identity key; old devices stay revoked), and because the admin re-keys, **every member sees a "⚠️ `<admin>`'s safety number changed — re-trust?" prompt** and must acknowledge before the admin is trusted again; the client never silently auto-accepts a changed key. Richer trust recovery (same-key recovery phrase, quorum vouches, badges) is the deferred `trust-verification` change.
+- **Review server exception — reusable admin invite (change `review-admin-invite`, owner 2026-11-27):** the store reviewers' server (change `review-server`) holds no real data, and reviewers must be able to join as its admin and re-join any number of times without the owner resetting anything. A server whose config sets `[review] reusable_admin_invite = true` keeps **one** admin invite that never expires and is never used up; each `Devices.Register` with it takes over the admin seat in one transaction, running the same steps as `server admin-reset` (revoke the admin's devices and single-use invites, re-seed the lobby) and then re-keying the admin. **Last join wins**: the previous reviewer's device is revoked. This is the one exception to "no network path re-seats the admin": setting the flag is the operator's consent, given with host access, and without it a reusable invite row is unknown. The invite comes only from the host-only `server review-invite` subcommand, never from a log line or an RPC. The real server must never set `[review]`; the owner's private hardening check fails if it does. No proto, app or core change: it is an ordinary `InvitePayload`. Replaces the open-mode onboarding of PR koppathachan/vyajena#71, which could not re-join an existing admin and left the app without a server address.
 - **Ordering:** checks the epoch on every envelope, gives each accepted one the next `server_seq` for the group, and appends Commits and Proposals to the commit log.
 - **Queues:** per-device store-and-forward queue of application ciphertext.
 - **Blobs (change `media-blobs`, owner 2026-11-19):** the `Blobs` service stores a picture as opaque XChaCha20-Poly1305 ciphertext the sending device made under a fresh key that travels only inside MLS. Upload and download are checked against group membership; a blob is deleted when every member device has acked it or after 7 days. The bytes go through a pluggable backend, so a bucket or other cheap storage can replace the first one, the local filesystem at one stable path (the owner's auto-mounted drive); the metadata, access rules and expiry stay in the server's SQLite whatever the backend. With no backend, or one that is absent, `Blobs` answers `UNAVAILABLE` and messaging goes on.
-- **Push (change `push`, owner 2026-11-16):** sends a wake ping when a device with no open stream gets a new entry, at most once a minute. Android: FCM HTTP v1 with a service account of GCP project `vyajena` (Firebase added to it). iOS: APNs directly, with a `.p8` key the server signs its own ES256 JWT with; no Firebase SDK on iOS. Every ping is a visible notification with the one fixed text "New message" and nothing else; a new one replaces the shown one. A token the platform calls invalid is cleared; 429/5xx back off and retry. The server stays loopback-only: pings leave through `vyajena-egress.service`, a CONNECT proxy that reaches only the FCM, Google OAuth and APNs hosts on 443. Keys live only in `~/.vyajena-push/` on the Mac and `/var/lib/vyajena/push/` on the server. The review server only logs pings. The app registers its token through the core on every connect and asks for notification permission once, at its first connect after joining.
+- **Push (change `push`, owner 2026-11-16):** sends a wake ping when a device with no open stream gets a new entry, at most once a minute. Android: FCM HTTP v1 with a service account of GCP project `vyajena` (Firebase added to it). iOS: APNs directly, with a `.p8` key the server signs its own ES256 JWT with; no Firebase SDK on iOS. Every ping is a visible notification with the one fixed text "New message" and nothing else; a new one replaces the shown one. A token the platform calls invalid is cleared; 429/5xx back off and retry. The server stays loopback-only: pings leave through an egress CONNECT proxy that reaches only the FCM, Google OAuth and APNs hosts on 443. Keys live only on the owner's Mac and the host. The review server only logs pings. The app registers its token through the core on every connect and asks for notification permission once, at its first connect after joining.
 
 **What it stores:** users and their identity public keys, devices with their certificates, KeyPackages (each flagged DM-capable or not), invite codes, push tokens, session token hashes, for each group (the main group and each DM, with a DM's two usernames and when it was closed) the group id + epoch + member devices + public ratchet tree and group context, the commit log with a cursor per device, pending ciphertext, and dedup records (sender device, `msg_id`) for 7 days; and, for each picture blob, its id, group, uploader, size, ciphertext hash and times (the ciphertext itself is in the blob backend, not the database). Nothing else.
 
@@ -277,14 +277,14 @@ stateDiagram-v2
 
 ## Connectivity
 
-No port is opened at home: the server dials out to a free GCP relay, and TLS ends on the server, not the relay.
+No port is opened at home: the server dials out to a relay, and TLS ends on the server, not the relay.
 
 ```mermaid
 sequenceDiagram
   participant C as Rust core (phone)
-  participant R as GCP relay (rathole)
+  participant R as relay
   participant P as server
-  P->>R: Dial out, authenticate with rathole token + Noise
+  P->>R: Dial out, authenticate with tunnel token + Noise
   Note over R,P: Tunnel stays up. Nothing listens at home.
   C->>R: TCP connect to port 443
   R->>P: Forward the connection through the tunnel
@@ -294,23 +294,12 @@ sequenceDiagram
   C->>P: gRPC over HTTP/2, Messaging.Connect stream
 ```
 
-- **Relay:** its own GCP e2-micro, `vyajena-relay` in `asia-south1-c` (Mumbai; moved from `us-east1-b` in change `relay-mumbai`, owner 2026-11-20, to cut ~260 ms per round trip to tens of ms; not free tier, about $11/month) (project `vyajena`, its own VPC), running rathole 0.5.0 as a TCP passthrough: 443 for devices, <tunnel-port> for the tunnel. A reserved static IPv4 named `vyajarelay.purplechaamba.com` (one A record; owner, 2026-11-16): invites name `vyajarelay.purplechaamba.com:443`, so moving the relay needs a new A record, not a re-join. The server's tunnel dials the IP and needs no DNS. It holds no state and can be rebuilt, or moved to any VPS, from `deploy/relay/` and `~/.vyajena-relay/` (change `relay`).
-- **Tunnel auth:** rathole's Noise NK transport with the relay's static key pinned on the server (a fake relay cannot attach the server), plus a service token (nobody else can attach in the server's place). The tunnel port is open to all because the home IPv4 is dynamic.
+- **Relay:** a separate VM running a TCP passthrough for devices and the tunnel. It holds no state and can be rebuilt or moved; invites name its DNS name, so moving it needs a DNS change, not a re-join.
+- **Review server** (change `review-server`): store reviewers use a second, separate server instance with its own data, keys and pin, reached through the same relay. They never join or see the real group.
+- **Tunnel auth:** a Noise NK transport with the relay's static key pinned on the server (a fake relay cannot attach the server), plus a service token (nobody else can attach in the server's place). The tunnel port is open to all because the home IPv4 is dynamic.
 - **TLS:** the client pins the server's TLS public key. No domain or certificate authority needed.
 - **TLS key rotation (change `tls-key-rotation`, owner 2026-12-05):** who vouches for a new server key is the owner's **rotation authority**, an Ed25519 key kept only on the owner's Mac (and its verified copy in a password manager), never on the host. A rotation statement (`protocol::wire_transport`, label `vyajena2-tls-rotation-v1`) binds server id, a sequence number that only goes up, the new key's SPKI hash and the next authority. The self-signed certificate carries the authority and the statement chain in two private extensions, so a device decides in the TLS handshake: the pinned key, or a key a chain from the held authority vouches for with a higher sequence; it stores the new pin only after the handshake completes. Invites and link approvals carry the authority; older devices learn it once over the pinned key. Each device reports the hash of the authority it holds at `Authenticate`, and `rotate-tls status` refuses a rotation while an active device is not ready. Federation links follow a peer's rotation with the same rule. The old private key is deleted at once; there is no overlap period.
 - **Transport:** gRPC over HTTP/2 + TLS on TCP 443. HTTP/3 (tonic-h3) stays deferred while it is experimental.
-- **Latency:** India → US relay → server in India: two intercontinental legs per round trip, roughly 0.4–0.6 s per send. Accepted for the MVP.
-- **Cost:** the static IPv4 is billed, about $3.65/month (owner, 2026-11-15); the e2-micro, 10 GB standard disk and 1 GB/month outbound data are free tier. Watch the bill and the outbound data.
-- **Review server** (change `review-server`, owner 2026-11-16): store reviewers use a second, separate server on the server (own user, data, keys, pin; ids `<name>@review.purplechaamba.com`) at `vyajarelay.purplechaamba.com:<review-port>`, through the same tunnel with its own token. They never join or see the real group.
-- **Direct IPv6** to the server (the Airtel router drops inbound IPv6 today) is a possible later improvement, last.
-
-### Home-LAN phase (ended 2026-11-15)
-
-From `server-deployment` until the `relay` change, devices on the home Wi-Fi
-dialed the server at `<server-address>:<server-port>` and nothing outside home could reach it.
-The relay change moved the server to `127.0.0.1:<server-port>` behind the tunnel,
-removed the LAN <server-port> rule, and reset the server (no migration): every device
-re-joined with an invite naming the relay.
 
 ## Storage, keys and hardening
 
@@ -329,39 +318,16 @@ Messages are not encrypted at rest; keys live in the OS key store and every mach
 - Only on a machine without a keychain, and only after the user explicitly opts in, they live in one key file with mode `0600`; without the opt-in the core refuses to create keys and says how to opt in.
 - OpenMLS group state (epoch secrets, leaf keys, secret tree) is stored in SQLite with every value sealed (XChaCha20-Poly1305) under the storage key, so a copied database shows messages but cannot decrypt new group traffic. Messages are plain SQLite, as on phones.
 
-**Server**
+**Server and relay**
 
-- SSH with keys only, no password or root login.
-- nftables drops all inbound except SSH from the home subnet; the server only
-  makes the outbound tunnel. The server listens on loopback only and may
-  reach only loopback; the tunnel (`vyajena-tunnel.service`, a dynamic user)
-  only loopback and the relay.
-- Server runs as its own system user `vyajena` (no login shell); database and
-  keys in `/var/lib/vyajena`, mode `700`, files `600`.
-- systemd sandboxing: `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`,
-  `PrivateTmp`, no capabilities, a system call filter; writable only
-  `/var/lib/vyajena`, plus the blob path when one is configured. It stops
+- Host hardening, service sandboxing, firewalling and deployment are private to
+  the owner and not described here.
+- The server listens on loopback only and makes the outbound tunnel; it stops
   cleanly on `SIGTERM`.
-- Picture blobs (change `media-blobs`): `BLOB_DIR` in `deploy/server/server.conf`, empty
-  (images off) until the owner names the path their drive is mounted at.
-  Deploy never mounts or makes it: it gives the path to the service only if it
-  is on a mount of its own, so a missing drive can never turn internal storage into
-  the blob store. The server boots and serves text without the drive. Blobs are
-  ciphertext with no key on the server, so there is no encryption layer of its own,
-  and they are not copied anywhere: they are short-lived and can be sent again.
-- Unattended security updates, never an automatic reboot (the hardening check
-  reports a pending one); nothing but SSH and the server listens (mDNS off).
-- Built on the Mac in an arm64 container; no toolchain on the server. Deploy and
-  check are one command each (`deploy/server/`).
-
-**Relay**
-
-- Its own VM and VPC (owner, 2026-11-15): nothing else shares it. Worst case for chat, if it is compromised: DoS plus client IPs and timing.
-- VPC firewall: 443 and the tunnel port public, SSH only from Google IAP's range, everything else dropped; firewall logging off.
-- SSH only through GCP IAP, keys only (the relay key in `~/.vyajena-relay/`), no root; the host key is pinned from the VM's guest attributes.
-- VPC flow logs off, rathole logs at `warn`, the journal in RAM only: client IPs are not kept.
-- No service account or API scopes; rathole runs under a dynamic user with only `CAP_NET_BIND_SERVICE` and no writable path.
-- Unattended security updates, never an automatic reboot; checked by `deploy/relay/check.sh`.
+- Picture blobs (change `media-blobs`) are off until a blob path is configured;
+  the server boots and serves text without it. Blobs are ciphertext with no key
+  on the server and are short-lived.
+- Worst case for chat if the relay is compromised: DoS plus client IPs and timing.
 
 ## Wire protocol
 
@@ -565,7 +531,7 @@ Nothing here is built in the MVP, but the protocol leaves room for each.
 - [x] Desktop clients in the MVP, or mobile only? **Mobile now, desktop later** (owner, 2026-11-11; flutter-app): the Flutter app targets iOS and Android only; desktop builds come in a later change.
 - [x] Key rotation for idle groups? **Every 7 days, with jitter** (client-core): each device commits an update of its own leaf once it is 7 days old and replaces its last-resort KeyPackage once that is 7 days old, checking on connect and daily, with a random delay of up to an hour.
 - [x] Max message size? **64 KB** of application ciphertext (core-wire-protocol); Commit envelopes, Welcome included, up to 256 KB.
-- [x] Relay on the shared VM or its own VM? **Its own VM** (owner, 2026-11-15; relay): a new free-tier e2-micro in `us-east1`, project `vyajena` (owner, 2026-11-16; first built in `purple-eccdf`), used by nothing else; a static IPv4 (about $3.65/month) named `vyajarelay.purplechaamba.com`. Real push comes in the next change. (2026-11-20, change `relay-mumbai`: moved to `asia-south1`, no longer free tier.)
+- [x] Relay on the shared VM or its own VM? **Its own VM** (owner, 2026-11-15; relay), used by nothing else, with a static address behind a DNS name.
 - [x] Build order? **Changed** (owner, 2026-11-11; flutter-app): 1. Server ✅, 2. Rust core library ✅, 3. Flutter app (iOS and Android; the first point where two people can chat locally, on two simulators), 4. question-and-answer verification (`qa-verification`), 5. relay and server deployment ✅ (relay first, real push (FCM/APNs) in the next change; owner, 2026-11-15), 6. the terminal client. (Was, server-core: server, core, terminal client, deployment, then the app with push.)
 - [x] How does a locked-out admin recover? **Operator/host access, not a cryptographic recovery key** (owner, 2026-11-25; `admin-recovery`): the admin owns the self-hosted box, so a local `server admin-reset` (host access to the data directory, optionally plus a passphrase) re-seats the admin via the existing bootstrap + removed-user re-key paths. No network reset endpoint (that would be a catastrophic attack surface), and no stored break-glass key (another single point of failure). The re-keyed admin is a changed safety number to every member, who must acknowledge a re-trust prompt — never silently auto-accepted. Same-key recovery (keep the key, no re-trust) and quorum/badges are deferred to `trust-verification`.
 - [x] How is the app distributed? **Privately first** (owner, 2026-11-15; app-release): a new Play app `com.purplechaamba.vyajena` on internal testing now, TestFlight internal testing once the owner's individual Apple account exists; Android 7.0+ and iOS 15.0+, iPhone only; name "Vyajena", icon "വ്യ"; export compliance `ITSAppUsesNonExemptEncryption = NO` on App Store Connect's own answer for standard algorithms outside France (was YES; France left out); upload key and certificate held only by the owner (Keychain + password manager), never in the repo or CI; policy at https://www.purplechaamba.com/vyajena/privacy/. The old vyajena Play app and its CI deployment are deleted once this app runs. A **public** listing waits for: the relay (reviewers must reach the server), in-app account deletion, report/block, real push, and Play's 12-tester closed test. Steps: `docs/release.md`.

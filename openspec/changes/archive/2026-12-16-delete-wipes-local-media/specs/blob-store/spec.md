@@ -8,8 +8,8 @@ named group, or the device that uploaded the blob in a DM. The server SHALL reco
 uploading device per blob so a DM purge can be authorised, and SHALL reject an
 unauthorised call with `PERMISSION_DENIED`, purging nothing. The server SHALL hold one
 copy per `blob_id`, SHALL delete it, and SHALL answer `NOT_FOUND` for it thereafter. A
-purged `blob_id` SHALL NOT be resurrected by restoring a server backup taken before the
-delete: image blobs are not copied into backups (server-deployment: Backup to the Mac),
+purged `blob_id` SHALL NOT be resurrected by restoring a database snapshot taken before the
+delete: image blobs are never in a snapshot,
 so a restore brings back no blob files, and a restored metadata row whose bytes are
 absent from the blob store SHALL answer `NOT_FOUND`. A deleted blob never returns to
 service. A `DeleteBlob` for an expired, already-deleted or unknown blob SHALL succeed as
@@ -27,7 +27,7 @@ a no-op. The server enforces this.
 - **THEN** the server removes the one stored copy
 
 #### Scenario: Restore does not resurrect a purged blob
-- **WHEN** a blob is purged after a backup was taken, and that backup (the database,
+- **WHEN** a blob is purged after a snapshot was taken, and that snapshot (the database,
   which carries no blob files) is later restored
 - **THEN** the restored `blobs` row has no bytes behind it in the blob store, so
   `Blobs.DownloadBlob` still answers `NOT_FOUND`

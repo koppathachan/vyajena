@@ -7,7 +7,7 @@ the "Not tested yet" items that can be done from the Mac. Run 00:38–01:46 IST.
 
 ```
 iOS Simulator iPhone 16 (admin akhil@chat) ───────┐
-Android emulator vyajena_test  (bob@chat, phone) ─┼─▶ server <server-address>:<server-port> (vyajena.service)
+Android emulator vyajena_test  (bob@chat, phone) ─┼─▶ server <server-address>:<server-port>
 Android emulator vyajena_test2 (bob@chat, linked) ┘    no adb reverse
 ```
 
@@ -45,7 +45,7 @@ Android emulator vyajena_test2 (bob@chat, linked) ┘    no adb reverse
 | 18 | Reset | Accept → "new key was accepted" → Bob added, chat both ways | group-membership | ✅ |
 | 19 | server updates | `apt full-upgrade` (154 packages, kernel 6.18.34 → 6.18.60) with both apps connected | server-deployment | ✅ service kept running |
 | 20 | server updates | Reboot → back in ~40 s, same pin, both apps reconnect on their own, chat both ways | server-deployment | ✅ |
-| 21 | server updates | `deploy/server/check.sh` after the reboot | server-deployment | ✅ 0 failed, 0 warnings |
+| 21 | server updates | the hardening check after the reboot | server-deployment | ✅ 0 failed, 0 warnings |
 | 22 | Privacy | server journal for the run holds no message text, group name or profile text | app-ui: UI goes through the core | ✅ |
 
 **How the background step was shortened.** The 1-hour value in the protocol is
@@ -59,7 +59,7 @@ hour. The admin's app was connected 58 minutes when the server reboot cut it.
 **Server update details.**
 - Downloaded at 01:32, installed at 01:38, after the temporary IPv6 test rule
   was due to remove itself (01:30). The rule was already gone (tracker note:
-  firewall restored). The nftables rule set had the same hash before and after.
+  firewall restored). The firewall rule set had the same hash before and after.
 - Rebooted at 01:43:00. Port <server-port> was back at 01:43:43, Bob reconnected at
   01:43:51 and the admin about the same time. The pin did not change.
 

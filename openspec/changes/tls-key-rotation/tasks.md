@@ -50,35 +50,33 @@
 
 ## 4. Deploy
 
-- [x] 4.1 `secrets.sh`: create the authority key once, owner-only, never
-      printed; `deploy.sh` installs its public half.
-- [x] 4.1b `secrets.sh rotation-key show | verify | restore`: the one-line
-      form, terminal only, no echo on paste, the verified marker; `deploy.sh`
-      installs the public half only with a matching marker; tests with a
-      throwaway folder and a throwaway key.
-- [x] 4.2 `deploy.sh --rotate-tls`: pre-change step, gate, prepare, sign, commit,
+- [x] 4.1 The owner's tooling creates the authority key once, owner-only, never
+      printed; the deploy installs its public half.
+- [x] 4.1b Show, verify and restore of the key: the one-line form, terminal
+      only, no echo on paste, the verified marker; the deploy installs the
+      public half only with a matching marker.
+- [x] 4.2 The rotation: pre-change step, gate, prepare, sign, commit,
       restart, verify; refuses when the pre-change step fails or a device is not ready.
-- [x] 4.2b `--strand <user>[,<user>...]`: goes ahead only when every not-ready
+- [x] 4.2b Stranding named users: goes ahead only when every not-ready
       device belongs to a named user; prints who must be re-invited.
-- [x] 4.3 the private hardening check: the certificate carries the owner's authority; the relay
+- [x] 4.3 The owner's host check: the certificate carries the owner's authority; the relay
       presents the server's current key (as today).
-- [x] 4.4 Tests in `server/tests/deploy_files.rs`
-      (`// spec: server-deployment/rotation-authority-key`,
-      `// spec: server-deployment/scripted-tls-key-rotation`).
+- [x] 4.4 Tests in `server/tests/server/tls_rotation.rs`
+      (`// spec: server-runtime/rotation-commands`).
 
 ## 5. Docs and verify
 
 - [x] 5.1 `docs/architecture-decisions.md` (transport: who vouches for a new
       server key), README ("Rotate the TLS key"), `CLAUDE.md`.
 - [x] 5.2 `cargo test --workspace`, clippy, `cargo fmt --check`, `buf lint`,
-      `shellcheck`, `openspec validate tls-key-rotation --strict`.
+      `openspec validate tls-key-rotation --strict`.
 
 ## 6. Roll out (after the owner's sign-off)
 
 - [ ] 6.1 Release server and app with rotation; deploy; the pin is unchanged.
-- [ ] 6.1b **Owner, by hand** (the owner ticks it): `secrets.sh rotation-key
-      show`, store the line in the password manager, `secrets.sh rotation-key
-      verify`; deploy again; the private hardening check passes. Replace the review server's
+- [ ] 6.1b **Owner, by hand** (the owner ticks it): show the authority key,
+      store the line in the password manager, verify it; deploy again; the
+      owner's host check passes. Replace the review server's
       invite in the store review forms.
 - [ ] 6.1c **Owner**: check `rotate-tls status`; ask the users it lists as
       not ready to update and open the app, until every active device is

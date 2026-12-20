@@ -127,7 +127,7 @@ dtoverlay=piscreen,drm,speed=16000000,rotate=90
 # vyajena-status end
 ```
 
-It adds, replaces or removes only that block, keeps a backup of the previous
+It adds, replaces or removes only that block, keeps a copy of the previous
 file, and prints "reboot needed" when the settings in effect changed (comments
 and a repeated section header do not count). The block starts with `[all]` so
 it applies whatever section the file ended in.
@@ -166,7 +166,7 @@ present. Setting empty: the unit and the block are absent.
 - [CI has no panel] → file-level tests run in CI; the picture itself is
   verified on a host with the panel at deploy, with the owner's sign-off.
 - [A wrong overlay line can leave the LCD white] → the server still boots and
-  SSH still works; deploy keeps a backup of the boot config.
+  SSH still works; deploy keeps a copy of the boot config.
 
 ## Migration Plan
 

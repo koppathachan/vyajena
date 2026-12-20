@@ -4,7 +4,7 @@
 //! holder of push credentials).
 //!
 //! ```toml
-//! credentials_dir = "/var/lib/vyajena-notify/push"   # relative: from this file's folder
+//! credentials_dir = "/srv/notifier/push"             # relative: from this file's folder
 //! proxy = "http://127.0.0.1:8445"             # optional: the egress proxy
 //! apns_team_id = "XMVHK3YASX"
 //! apns_topic = "com.purplechaamba.vyajena"

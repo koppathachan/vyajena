@@ -4,7 +4,7 @@ The architecture doc lists voice and video under "Future". `audio-messages` adds
 recorded voice *notes*; this change is the separate, real-time feature: **1-on-1
 end-to-end-encrypted voice calls** between two members who already share a DM. The
 owner approved planning it (2026-11-20, relayed by the tracker). This is a planning
-change only — proposal, design, specs; no code, no deploy, no `gcloud`.
+change only — proposal, design, specs; no code, no deploy, no cloud change.
 
 A draft the owner supplied had the right core but did not fit this repo (it
 hardcoded real infrastructure, cited capabilities and sources that do not exist
@@ -35,10 +35,9 @@ real capabilities.
   Opus ~48 kbps mono with in-band FEC. Media goes **peer-to-peer when NAT allows,
   else TURN-relayed**; it never traverses the server.
 - **TURN server: coturn co-located on the existing relay VM** (owner, 2026-11-20),
-  **gated** behind `deploy/relay/create.sh --dry-run` + a shown cost + the owner's
-  yes; **no deploy happens from this change**. The repo carries **placeholders
+  **gated** behind a shown cost + the owner's yes; **no deploy happens from this change**. The repo carries **placeholders
   only** — no real host, port, region or address (invariant: real addresses live
-  in `~/.vyajena-relay/network.conf`). Ephemeral HMAC TURN credentials (TTL ≤ 1 h)
+  in the owner's private config). Ephemeral HMAC TURN credentials (TTL ≤ 1 h)
   are issued by a new `Calls.GetTurnCredentials` RPC; the server holds the coturn
   shared secret.
 - **One call at a time** (owner, 2026-11-20): a device with an active or ringing
@@ -94,7 +93,7 @@ real capabilities.
   `GetTurnCredentials`.
 - `protocol/`: the call-auth export label `b"vyajena2-call-v1"`, the ring/offer
   timeout, the single-active-call rule, the TURN credential TTL, and placeholder
-  names for the TURN endpoints (resolved from `~/.vyajena-relay/network.conf` at
+  names for the TURN endpoints (resolved from the owner's private config at
   deploy, never in the repo).
 - All additive: `buf breaking` passes.
 
@@ -129,8 +128,8 @@ real capabilities.
   unchanged (media never touches the server). No call content, no call state on the
   server.
 - **Ops (gated, not in this change's code):** a coturn service on the relay VM and
-  a firewall rule for the TURN UDP port + media range, added to `deploy/relay/`;
-  stood up only behind `create.sh --dry-run` + cost + the owner's yes.
+  a firewall rule for the TURN UDP port + media range, in the owner's private
+  deploy tooling; stood up only behind a shown cost + the owner's yes.
 - **Depends on:** `dms` (the call rides an existing DM), `relay`/`push` (the VM and
   the wake ping). Independent of `lobby-multi-group`, `delete-messages`,
   `audio-messages` beyond coordinating the `Content` field number.

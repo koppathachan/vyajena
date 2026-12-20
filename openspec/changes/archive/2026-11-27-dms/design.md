@@ -187,8 +187,8 @@
     on its own: a save of one group never rewrites another. An end-to-end
     test with two groups confirms it (task 3.1).
   - `key_packages.dm_capable`.
-- **Backup:** `backup.sh` and `deploy.sh` take a backup before the
-  migration, as for every upgrade.
+- **Before the migration:** the owner's pre-change step runs first, as for
+  every upgrade.
 
 ### D9. The core
 
@@ -318,7 +318,7 @@ sequenceDiagram
 2. Release the app (owner step).
 3. Devices that update get their DMs through D6.
 
-**Rollback:** the server rollback restores the backup. DMs created since are
+**Rollback:** the server rollback restores the earlier database. DMs created since are
 lost, and the main group is unaffected.
 
 ## Open Questions (owner)

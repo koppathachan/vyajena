@@ -6,7 +6,7 @@ first-frame ThumbHash poster plus a `video_player` bubble and full-screen player
 Portrait recordings render **sideways** on receivers.
 
 ### Root cause (confirmed by decoding the actual stored clips)
-Two portrait clips from a live test (Android Jelly Star, iPhone 12 mini) were both
+Two portrait clips from a live test (an Android phone, test iPhone) were both
 sideways on iOS receiver sims. Parsing the received, decrypted MP4s (hand-written
 box probe) and decoding real frames with `AVAssetImageGenerator` both ways settled
 it:
@@ -139,7 +139,7 @@ concern beyond reverting the app change.
 ## Correction — on-device verification (Android), 2026-12-07
 
 Task 5 (on-device verification) was skipped at the original merge; running it on a
-real device (Pixel 7, Android 15) showed the first implementation (D2/D3 as written,
+real device (test Android phone, Android 15) showed the first implementation (D2/D3 as written,
 tasks 2.1–2.3) **double-rotated** Android clips → still 90° sideways in both the
 poster and the player. Proven by dumping decoded frames at transcode:
 
@@ -168,7 +168,7 @@ Both platforms differ per device/version, so decide at runtime instead of assumi
   (a 90/270 rotation shows as a near-zero `stMatrix[0]`). The encoder surface stays
   sized to the display dims, so either branch yields an upright, aspect-correct MP4.
 
-**Verified on-device (Pixel 7):** after the fix, the decoded encoded-video frame and
+**Verified on-device (test Android phone):** after the fix, the decoded encoded-video frame and
 the poster are both upright portrait (frame dumps inspected). `// spec:
 client-runtime/video-orientation-is-verified-on-device` (Android).
 iOS (D2 / AppDelegate.swift) is **unchanged and NOT re-verified on real hardware** in

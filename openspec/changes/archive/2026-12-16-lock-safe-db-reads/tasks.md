@@ -45,8 +45,8 @@
 ## 6. Validate
 - [x] 6.1 `openspec validate lock-safe-db-reads --strict` passes.
 
-## 7. On-device verification (not the admin iPhone 17)
-- [ ] 7.1 Run the app on the iPhone 12 mini (TEST, udid …401E), keep the engine
+## 7. On-device verification (not the admin iPhone)
+- [ ] 7.1 Run the app on the test iPhone (the test device), keep the engine
   ticking, lock the device for several minutes, and confirm it no longer SIGBUSes
   (before the fix it crashes; after, it survives and resumes on unlock). The
   Simulator does not enforce Data Protection, so it cannot reproduce the fault.

@@ -2,7 +2,7 @@
 
 ## The crash
 
-Seven crash reports from the owner's iPhone (app 1.10.0 build 19, iOS 27.2.1),
+Seven crash reports from the owner's iPhone (app 1.10.0 build 19, iOS 27),
 `EXC_BAD_ACCESS (SIGBUS)`, subtype `FS pagein error: 1 Operation not permitted`,
 all on a background tokio worker:
 
@@ -118,8 +118,8 @@ changes, and WAL is unchanged everywhere.
   loud otherwise, and the `-wal` sidecar is present after a write), and
   `own_message_survives_a_crash` still passes (WAL crash recovery intact).
 - The `-shm` protection-class relax is iOS Data Protection, a no-op off-device, so
-  it cannot be unit-tested; it is verified on device. Lock the iPhone 12 mini
-  (TEST, udid …401E) or — noting the Simulator does not enforce Data Protection —
+  it cannot be unit-tested; it is verified on device. Lock the test iPhone
+  (the test device) or — noting the Simulator does not enforce Data Protection —
   keep the engine ticking and confirm no SIGBUS over several minutes locked (before
-  the fix it crashes; after, it survives and resumes on unlock). The iPhone 17
+  the fix it crashes; after, it survives and resumes on unlock). The admin iPhone
   admin device is off-limits.

@@ -24,7 +24,7 @@ everywhere, docs included, and to stop calling the server by its hardware name.
   names: `deploy/pi/` → `deploy/server/`, capabilities `pi-deployment` and
   `pi-runtime` → `server-deployment` and `server-runtime`, test helpers
   (`TestPi` → `TestServer`), the TLS SNI name `vyajena2-pi` → `vyajena2-server`,
-  `PI=` → `SERVER=`, `~/vyajena-pi-backups` → `~/vyajena-server-backups`.
+  `PI=` → `SERVER=`.
 - **The database file** `pi.sqlite` is now `server.sqlite`; deploy moves an existing
   one (and its WAL) once, with the services stopped, before restarting.
 - No `.proto` field or wire change; proto comments only. Generated `pb.rs` and the

@@ -20,4 +20,4 @@
 
 - [ ] 5.0 Server version 0.2.0 → 0.3.0 (`server/Cargo.toml`, `Cargo.lock`); release by tag `server-v0.3.0` (docs/ci-release.md)
 - [ ] 5.1 build, test, clippy `-D warnings`, fmt, `buf lint`, shellcheck, `openspec validate --all --strict`
-- [ ] 5.2 Owner's go; `deploy/server/backup.sh`, `build.sh`, `deploy.sh --no-build`, `check.sh` 0 failed, relay check
+- [ ] 5.2 Owner's go; the owner's pre-change step, `build.sh`, `deploy.sh --no-build`, `check.sh` 0 failed, relay check

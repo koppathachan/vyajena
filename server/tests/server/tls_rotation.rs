@@ -195,7 +195,7 @@ fn a_commit_stopped_before_the_rename_is_finished_on_the_next_load() {
     assert!(!key_dir.join(NEXT_TLS_KEY_FILE).exists());
 }
 
-// spec: server-deployment/rotation-authority-key
+// spec: server-runtime/rotation-commands
 #[test]
 fn the_authority_key_line_round_trips_and_a_bad_line_is_refused() {
     let key = authority(5);
@@ -230,7 +230,7 @@ fn device(user: &str) -> Subject {
 }
 
 // spec: server-runtime/rotation-commands
-// spec: server-deployment/scripted-tls-key-rotation
+// spec: server-runtime/rotation-commands
 #[test]
 fn the_readiness_rule_and_the_strand_override() {
     let current = [1u8; 32];

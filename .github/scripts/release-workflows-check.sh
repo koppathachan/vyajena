@@ -4,7 +4,8 @@
 #
 #   release-workflows-check.sh [<workflows dir>]   default .github/workflows
 #
-# Every workflow:     no pull_request_target; no ssh, scp or deploy/server/deploy.sh.
+# Every workflow:     no pull_request_target; no ssh or scp;
+#                     every action pinned to a commit SHA (release-guard.sh pins).
 # release-*.yml       (except release-lint.yml):
 #   - triggers only `push: tags` and `workflow_dispatch`
 #   - top-level `permissions: {}`
@@ -16,7 +17,6 @@
 #   - a job without the environment uses no secret and asks for no write
 #   - no cache (actions/cache, rust-cache, flutter-action cache: true)
 #   - every checkout has persist-credentials: false
-#   - every action is pinned (release-guard.sh pins)
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -43,8 +43,8 @@ Dir.glob(File.join(dir, "*.{yml,yaml}")).sort.each do |path|
   (doc["jobs"] || {}).each do |job_id, job|
     (job["steps"] || []).each do |step|
       run = step["run"].to_s
-      if run =~ /(^|[\s;&|(])(ssh|scp)\s/ || run =~ /(^|[\s;&|(])(\.\/)?deploy\/server\/deploy\.sh/
-        problems << "#{name}: job #{job_id} reaches the server or relay (ssh/scp/deploy.sh)"
+      if run =~ /(^|[\s;&|(])(ssh|scp)\s/
+        problems << "#{name}: job #{job_id} reaches the server or relay (ssh/scp)"
       end
     end
   end
@@ -87,7 +87,7 @@ Dir.glob(File.join(dir, "*.{yml,yaml}")).sort.each do |path|
       if writes.include?("id-token")
         steps.each do |s|
           run = s["run"].to_s.strip
-          next unless run =~ /(^|[\s;&|(])(\.github\/scripts\/(android-aab|ios-ipa)\.sh|flutter|cargo|\.\/gradlew|gradle|deploy\/server\/build\.sh)(\s|$)/
+          next unless run =~ /(^|[\s;&|(])(\.github\/scripts\/(android-aab|ios-ipa)\.sh|flutter|cargo|\.\/gradlew|gradle|tools\/build-server\.sh)(\s|$)/
           unless run.start_with?("env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL ")
             problems << "#{name}: job #{job_id} step #{(s['name'] || run[0, 30]).inspect} can ask for the OIDC token"
           end
@@ -123,12 +123,9 @@ exit(problems.empty? ? 0 : 1)
 RUBY
 
 shopt -s nullglob
-release_files=()
-for f in "$dir"/release-*.yml; do
-  [ "$(basename "$f")" = release-lint.yml ] || release_files+=("$f")
-done
-if [ "${#release_files[@]}" -gt 0 ]; then
-  "$here/release-guard.sh" pins "${release_files[@]}" || status=1
+workflow_files=("$dir"/*.yml "$dir"/*.yaml)
+if [ "${#workflow_files[@]}" -gt 0 ]; then
+  "$here/release-guard.sh" pins "${workflow_files[@]}" || status=1
 fi
 
 [ "$status" = 0 ] && echo "workflows: release-automation checks pass"

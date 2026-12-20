@@ -1,6 +1,6 @@
 ## Why
 
-On the owner's Android phone (user `vyajan`, second device next to an iPhone, app
+On the owner's Android phone (user `alice`, second device next to an iPhone, app
 1.9.0), nothing has been accepted from the phone in the server's whole 7-day dedup
 window. It still receives, but the iPhone's new messages show as "could not be read".
 Its own messages sit on ⏳ for ever with no error, no out-of-sync banner and no retry,

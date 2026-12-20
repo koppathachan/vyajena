@@ -183,5 +183,5 @@ The server logs `revoked an invite` (the kind of event and ids, never content), 
 
 ## Migration Plan
 
-Deploy the new server to the server after `backup.sh`. Old apps keep working (they
+Deploy the new server to the server. Old apps keep working (they
 retry on `PERMISSION_DENIED` as on any error). The group is kept; no re-join.

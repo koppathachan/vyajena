@@ -10,8 +10,8 @@
 - [ ] 2.1 Read an operator-configured feedback channel from config (email or URL +
       label; unset ⇒ `NONE`) and return it in `GetServerInfo`; no storage, no new
       RPC; tests `user-feedback/feedback-channel-is-operator-configured`
-- [ ] 2.2 `deploy/server/` optional `feedback` config key documented as
-      operator-set, never committed with a real address; the private hardening check note
+- [ ] 2.2 The optional `feedback` config key documented as operator-set, never
+      committed with a real address
 
 ## 3. Core / bridge
 
