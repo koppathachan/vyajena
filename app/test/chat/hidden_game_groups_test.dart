@@ -88,44 +88,44 @@ void main() {
   });
 
   // spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
-  testWidgets('a game waiting for the hidden game group shows Setting up…', (
+  testWidgets(
+    'a game waiting for the hidden game group shows Setting up game…',
+    (tester) async {
+      final core = FakeCoreService(storedUser: alice)..gamesSettingUp.add(0);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: GamePinnedBar(core: core, chatId: 0)),
+        ),
+      );
+      await _settle(tester);
+      expect(find.byKey(const Key('game-setting-up')), findsOneWidget);
+      expect(find.text(gameSettingUpText), findsOneWidget);
+
+      core.gamesSettingUp.clear();
+      core.emit(const CoreEvent.chatsChanged());
+      await _settle(tester);
+      expect(find.byKey(const Key('game-setting-up')), findsNothing);
+    },
+  );
+
+  // spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
+  testWidgets('a game that could not be set up says so and a tap retries it', (
     tester,
   ) async {
-    final core = FakeCoreService(storedUser: alice)..gamesSettingUp.add(0);
+    final core = FakeCoreService(storedUser: alice)..gameSetupsFailed.add(0);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(body: GamePinnedBar(core: core, chatId: 0)),
       ),
     );
     await _settle(tester);
-    expect(find.byKey(const Key('game-setting-up')), findsOneWidget);
-    expect(find.text(gameSettingUpText), findsOneWidget);
+    expect(find.text(gameSetupFailedText), findsOneWidget);
 
-    core.gamesSettingUp.clear();
-    core.emit(const CoreEvent.chatsChanged());
+    await tester.tap(find.byKey(const Key('game-setup-failed')));
     await _settle(tester);
-    expect(find.byKey(const Key('game-setting-up')), findsNothing);
-  });
-
-  // spec: hidden-game-groups/hidden-game-groups-need-every-members-app
-  testWidgets('starting a game with an old app in the chat says everyone needs '
-      'the latest app', (tester) async {
-    final core = FakeCoreService(storedUser: alice)
-      ..memberDevices = const [
-        MemberDevice(user: alice, device: '02'),
-        MemberDevice(user: bob, device: '03'),
-      ]
-      ..fails['startGame'] = const CoreError(
-        kind: CoreErrorKind.memberAppTooOld,
-        message: 'a member app is too old',
-      );
-    await openApp(tester, core);
-    await tap(tester, find.byKey(const Key('attach-image')));
-    await tap(tester, find.byKey(const Key('attach-game')));
-    await tap(tester, find.byKey(const Key('invite-bob')));
-    await tap(tester, find.byKey(const Key('new-game-start')));
-    expect(find.text(gameUpdateNeededText), findsOneWidget);
-    expect(find.byKey(const Key('game-card')), findsNothing);
+    expect(core.calls, contains('retryGameSetup'));
+    expect(find.byKey(const Key('game-setup-failed')), findsNothing);
+    expect(find.byKey(const Key('game-setting-up')), findsOneWidget);
   });
 
   // spec: service-accounts/service-accounts-are-never-listed

@@ -291,6 +291,13 @@ abstract class CoreService {
       _connection.value = status;
     }
     if (event is CoreEvent_Removed) _removed.value = true;
+    // app-ui: Update nudge. The server refused this app as older than its
+    // minimum (wire-transport: Minimum app version is enforced): block on the
+    // update screen, whatever the app's own comparison said, and stop the core.
+    if (event is CoreEvent_UpdateRequired) {
+      _updateStatus.value = UpdateStatus.mustUpdate;
+      unawaited(stop());
+    }
     // manual-presence: keep the own-presence flag in step with a change from
     // this or another of the user's devices.
     if (event case CoreEvent_PresenceChanged(:final user) when user == null) {
@@ -883,10 +890,17 @@ abstract class CoreService {
   /// referee mark (service-accounts: Service accounts are never listed).
   Future<UserRef?> gameReferee(int chatId);
 
-  /// Whether own games in [chatId] wait for its hidden game group: the app
-  /// shows "Setting up…" (hidden-game-groups: Games in a chat are played in
-  /// its hidden game group).
-  Future<bool> gameSettingUp(int chatId);
+  /// Where own games in [chatId] stand with its hidden game group: the app
+  /// shows "Setting up game…" while they wait, and "Couldn't set up the game"
+  /// once they failed (hidden-game-groups: Games in a chat are played in its
+  /// hidden game group).
+  Future<GameSetupView> gameSetup(int chatId);
+
+  /// Queues the own games in [chatId] that failed to set up again.
+  Future<void> retryGameSetup(int chatId);
+
+  /// Drops the own games in [chatId] that failed to set up.
+  Future<void> dismissGameSetup(int chatId);
 
   /// Admin: removes [user] from the named group [chatId] (not from the lobby).
   Future<void> removeFromGroup(int chatId, UserRef user);

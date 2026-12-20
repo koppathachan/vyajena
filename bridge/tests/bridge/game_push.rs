@@ -7,7 +7,7 @@ use crate::support::server::TestServer;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use bridge::api::core::open_game_push;
-use bridge::api::types::{AccountClassView, GamePushSetting};
+use bridge::api::types::{AccountClassView, GamePushSetting, GameSetupView};
 
 // spec: game-push/android-opens-a-game-push-without-catching-up
 //
@@ -72,7 +72,10 @@ async fn the_setting_the_referee_and_the_gate_through_the_bridge() {
         AccountClassView::User,
     );
     assert_eq!(alice.core.game_group_parent(lobby).check("parent"), None);
-    assert!(!alice.core.game_setting_up(lobby).check("setting up"));
+    assert_eq!(
+        alice.core.game_setup(lobby).check("game setup"),
+        GameSetupView::None
+    );
     assert_eq!(
         alice
             .core
@@ -80,9 +83,4 @@ async fn the_setting_the_referee_and_the_gate_through_the_bridge() {
             .check("unknown group"),
         None,
     );
-    alice
-        .wait_until("every member's app lists 0xF0A9", |core| {
-            core.hidden_game_gate_open(lobby).unwrap_or(false)
-        })
-        .await;
 }

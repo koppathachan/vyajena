@@ -178,20 +178,22 @@ class _ContactsTabState extends State<ContactsTab> {
             customBorder: box.shape,
             child: Ink(
               decoration: box,
-              padding: const EdgeInsets.all(6),
+              padding: const EdgeInsets.all(4),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(icon, size: 28, color: scheme.onPrimary),
-                  const SizedBox(height: 6),
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.labelMedium?.copyWith(color: scheme.onPrimary),
+                  Icon(icon, size: 24, color: scheme.onPrimary),
+                  const SizedBox(height: 4),
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.labelSmall?.copyWith(color: scheme.onPrimary),
+                    ),
                   ),
                 ],
               ),
@@ -202,9 +204,10 @@ class _ContactsTabState extends State<ContactsTab> {
     );
   }
 
-  /// The admin's actions at the top of the tab: square tiles two by two (an
-  /// empty slot when the server offers no named groups); the owner's Server
-  /// admins tile starts a third row.
+  /// The admin's actions at the top of the tab: square tiles up to
+  /// [adminTilesPerRow] to a row across the tab's width, so eight take two
+  /// rows on a 375 pt wide phone (app-shell: Contacts tab). A short last row
+  /// keeps its tiles the full rows' size.
   Widget _adminSquare() {
     final tiles = <Widget>[
       _action(
@@ -242,8 +245,14 @@ class _ContactsTabState extends State<ContactsTab> {
     ];
     Widget slot(int i) =>
         Expanded(child: i < tiles.length ? tiles[i] : const SizedBox.shrink());
-    Widget pair(int i) =>
-        Row(children: [slot(i), const SizedBox(width: 12), slot(i + 1)]);
+    Widget row(int start) => Row(
+      children: [
+        for (var i = start; i < start + adminTilesPerRow; i++) ...[
+          if (i > start) const SizedBox(width: adminTileGap),
+          slot(i),
+        ],
+      ],
+    );
     return Center(
       key: const Key('contacts-admin-square'),
       child: ConstrainedBox(
@@ -253,9 +262,9 @@ class _ContactsTabState extends State<ContactsTab> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (var i = 0; i < tiles.length; i += 2) ...[
-                if (i > 0) const SizedBox(height: 12),
-                pair(i),
+              for (var i = 0; i < tiles.length; i += adminTilesPerRow) ...[
+                if (i > 0) const SizedBox(height: adminTileGap),
+                row(i),
               ],
             ],
           ),
@@ -372,8 +381,21 @@ class _ContactsTabState extends State<ContactsTab> {
 /// owner): it must read as "admin", apart from the YOU tag's accent colour.
 const adminTagColor = Color(0xFF2E9E5B);
 
-/// The widest the admin's square of four action tiles grows.
-const adminSquareSize = 248.0;
+/// The most admin action tiles to a row.
+const adminTilesPerRow = 4;
+
+/// The space between admin action tiles.
+const adminTileGap = 12.0;
+
+/// The widest an admin action tile grows.
+const adminTileMax = 96.0;
+
+/// The widest the admin's block of action tiles grows: a full row of
+/// [adminTileMax] tiles and its padding.
+const adminSquareSize =
+    adminTilesPerRow * adminTileMax +
+    (adminTilesPerRow - 1) * adminTileGap +
+    32;
 
 /// The avatar tags' type size: small enough to sit on a corner without
 /// covering the avatar.

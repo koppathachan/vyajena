@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1558489108;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1024152374;
 
 // Section: executor
 
@@ -2190,6 +2190,57 @@ fn wire__crate__api__core__Core_device_id_impl(
         },
     )
 }
+fn wire__crate__api__core__Core_dismiss_game_setup_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Core_dismiss_game_setup",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>,
+            >>::sse_decode(&mut deserializer);
+            let api_chat_id = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::error::CoreError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok =
+                        crate::api::core::Core::dismiss_game_setup(&*api_that_guard, api_chat_id)?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__core__Core_display_name_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2827,7 +2878,7 @@ fn wire__crate__api__core__Core_game_referee_impl(
         },
     )
 }
-fn wire__crate__api__core__Core_game_setting_up_impl(
+fn wire__crate__api__core__Core_game_setup_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -2835,7 +2886,7 @@ fn wire__crate__api__core__Core_game_setting_up_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "Core_game_setting_up",
+            debug_name: "Core_game_setup",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -2871,7 +2922,7 @@ fn wire__crate__api__core__Core_game_setting_up_impl(
                     }
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok =
-                        crate::api::core::Core::game_setting_up(&*api_that_guard, api_chat_id)?;
+                        crate::api::core::Core::game_setup(&*api_that_guard, api_chat_id)?;
                     Ok(output_ok)
                 })())
             }
@@ -3178,59 +3229,6 @@ fn wire__crate__api__core__Core_has_unsent_impl(
                     }
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok = crate::api::core::Core::has_unsent(&*api_that_guard)?;
-                    Ok(output_ok)
-                })())
-            }
-        },
-    )
-}
-fn wire__crate__api__core__Core_hidden_game_gate_open_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "Core_hidden_game_gate_open",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>,
-            >>::sse_decode(&mut deserializer);
-            let api_chat_id = <i64>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, crate::api::error::CoreError>((move || {
-                    let mut api_that_guard = None;
-                    let decode_indices_ =
-                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                &api_that, 0, false,
-                            ),
-                        ]);
-                    for i in decode_indices_ {
-                        match i {
-                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                            _ => unreachable!(),
-                        }
-                    }
-                    let api_that_guard = api_that_guard.unwrap();
-                    let output_ok = crate::api::core::Core::hidden_game_gate_open(
-                        &*api_that_guard,
-                        api_chat_id,
-                    )?;
                     Ok(output_ok)
                 })())
             }
@@ -4554,11 +4552,13 @@ fn wire__crate__api__core__Core_open_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_data_dir = <String>::sse_decode(&mut deserializer);
+            let api_app_version = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::api::error::CoreError>(
                     (move || async move {
-                        let output_ok = crate::api::core::Core::open(api_data_dir).await?;
+                        let output_ok =
+                            crate::api::core::Core::open(api_data_dir, api_app_version).await?;
                         Ok(output_ok)
                     })()
                     .await,
@@ -6124,6 +6124,57 @@ fn wire__crate__api__core__Core_resign_game_impl(
                         api_chat_id,
                         api_game_id,
                     )?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__core__Core_retry_game_setup_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Core_retry_game_setup",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>,
+            >>::sse_decode(&mut deserializer);
+            let api_chat_id = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::error::CoreError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok =
+                        crate::api::core::Core::retry_game_setup(&*api_that_guard, api_chat_id)?;
                     Ok(output_ok)
                 })())
             }
@@ -9176,58 +9227,59 @@ impl SseDecode for crate::api::error::CoreErrorKind {
             1 => crate::api::error::CoreErrorKind::Storage,
             2 => crate::api::error::CoreErrorKind::ServerIdentity,
             3 => crate::api::error::CoreErrorKind::Network,
-            4 => crate::api::error::CoreErrorKind::Refused,
-            5 => crate::api::error::CoreErrorKind::InviteExpired,
-            6 => crate::api::error::CoreErrorKind::InvalidPayload,
-            7 => crate::api::error::CoreErrorKind::NotRegistered,
-            8 => crate::api::error::CoreErrorKind::AlreadyRegistered,
-            9 => crate::api::error::CoreErrorKind::Offline,
-            10 => crate::api::error::CoreErrorKind::NotAdmin,
-            11 => crate::api::error::CoreErrorKind::NotIdentityDevice,
-            12 => crate::api::error::CoreErrorKind::NoLinkRequest,
-            13 => crate::api::error::CoreErrorKind::ServerMismatch,
-            14 => crate::api::error::CoreErrorKind::NoGroup,
-            15 => crate::api::error::CoreErrorKind::AlreadyInGroup,
-            16 => crate::api::error::CoreErrorKind::Stalled,
-            17 => crate::api::error::CoreErrorKind::IdentityKeyChanged,
-            18 => crate::api::error::CoreErrorKind::Certificate,
-            19 => crate::api::error::CoreErrorKind::UnknownUser,
-            20 => crate::api::error::CoreErrorKind::NoKeyPackages,
-            21 => crate::api::error::CoreErrorKind::TooLarge,
-            22 => crate::api::error::CoreErrorKind::TooLong,
-            23 => crate::api::error::CoreErrorKind::InvalidMention,
-            24 => crate::api::error::CoreErrorKind::NoSuchMessage,
-            25 => crate::api::error::CoreErrorKind::InvalidPetName,
-            26 => crate::api::error::CoreErrorKind::PetAlive,
-            27 => crate::api::error::CoreErrorKind::Rejected,
-            28 => crate::api::error::CoreErrorKind::MemberAppTooOld,
-            29 => crate::api::error::CoreErrorKind::LastAdmin,
-            30 => crate::api::error::CoreErrorKind::NotYet,
-            31 => crate::api::error::CoreErrorKind::NoSuchChat,
-            32 => crate::api::error::CoreErrorKind::ChatClosed,
-            33 => crate::api::error::CoreErrorKind::DmsUnavailable,
-            34 => crate::api::error::CoreErrorKind::GroupsUnavailable,
-            35 => crate::api::error::CoreErrorKind::ChannelsUnavailable,
-            36 => crate::api::error::CoreErrorKind::InvalidChannelName,
-            37 => crate::api::error::CoreErrorKind::ChannelExists,
-            38 => crate::api::error::CoreErrorKind::TooManyChannels,
-            39 => crate::api::error::CoreErrorKind::ImageUnsupported,
-            40 => crate::api::error::CoreErrorKind::ImageTooLarge,
-            41 => crate::api::error::CoreErrorKind::AudioUnsupported,
-            42 => crate::api::error::CoreErrorKind::AudioTooLong,
-            43 => crate::api::error::CoreErrorKind::VideoTooLong,
-            44 => crate::api::error::CoreErrorKind::VideoTooLarge,
-            45 => crate::api::error::CoreErrorKind::NotAVideo,
-            46 => crate::api::error::CoreErrorKind::VideoUnsupported,
-            47 => crate::api::error::CoreErrorKind::MediaExpired,
-            48 => crate::api::error::CoreErrorKind::MediaNotOnDevice,
-            49 => crate::api::error::CoreErrorKind::StickerLibraryFull,
-            50 => crate::api::error::CoreErrorKind::EventsTaken,
-            51 => crate::api::error::CoreErrorKind::GamesOff,
-            52 => crate::api::error::CoreErrorKind::UserGamesOff,
-            53 => crate::api::error::CoreErrorKind::GameGroupAdmin,
-            54 => crate::api::error::CoreErrorKind::ServiceAccount,
-            55 => crate::api::error::CoreErrorKind::Internal,
+            4 => crate::api::error::CoreErrorKind::UpdateRequired,
+            5 => crate::api::error::CoreErrorKind::Refused,
+            6 => crate::api::error::CoreErrorKind::InviteExpired,
+            7 => crate::api::error::CoreErrorKind::InvalidPayload,
+            8 => crate::api::error::CoreErrorKind::NotRegistered,
+            9 => crate::api::error::CoreErrorKind::AlreadyRegistered,
+            10 => crate::api::error::CoreErrorKind::Offline,
+            11 => crate::api::error::CoreErrorKind::NotAdmin,
+            12 => crate::api::error::CoreErrorKind::NotIdentityDevice,
+            13 => crate::api::error::CoreErrorKind::NoLinkRequest,
+            14 => crate::api::error::CoreErrorKind::ServerMismatch,
+            15 => crate::api::error::CoreErrorKind::NoGroup,
+            16 => crate::api::error::CoreErrorKind::AlreadyInGroup,
+            17 => crate::api::error::CoreErrorKind::Stalled,
+            18 => crate::api::error::CoreErrorKind::IdentityKeyChanged,
+            19 => crate::api::error::CoreErrorKind::Certificate,
+            20 => crate::api::error::CoreErrorKind::UnknownUser,
+            21 => crate::api::error::CoreErrorKind::NoKeyPackages,
+            22 => crate::api::error::CoreErrorKind::TooLarge,
+            23 => crate::api::error::CoreErrorKind::TooLong,
+            24 => crate::api::error::CoreErrorKind::InvalidMention,
+            25 => crate::api::error::CoreErrorKind::NoSuchMessage,
+            26 => crate::api::error::CoreErrorKind::InvalidPetName,
+            27 => crate::api::error::CoreErrorKind::PetAlive,
+            28 => crate::api::error::CoreErrorKind::Rejected,
+            29 => crate::api::error::CoreErrorKind::MemberAppTooOld,
+            30 => crate::api::error::CoreErrorKind::LastAdmin,
+            31 => crate::api::error::CoreErrorKind::NotYet,
+            32 => crate::api::error::CoreErrorKind::NoSuchChat,
+            33 => crate::api::error::CoreErrorKind::ChatClosed,
+            34 => crate::api::error::CoreErrorKind::DmsUnavailable,
+            35 => crate::api::error::CoreErrorKind::GroupsUnavailable,
+            36 => crate::api::error::CoreErrorKind::ChannelsUnavailable,
+            37 => crate::api::error::CoreErrorKind::InvalidChannelName,
+            38 => crate::api::error::CoreErrorKind::ChannelExists,
+            39 => crate::api::error::CoreErrorKind::TooManyChannels,
+            40 => crate::api::error::CoreErrorKind::ImageUnsupported,
+            41 => crate::api::error::CoreErrorKind::ImageTooLarge,
+            42 => crate::api::error::CoreErrorKind::AudioUnsupported,
+            43 => crate::api::error::CoreErrorKind::AudioTooLong,
+            44 => crate::api::error::CoreErrorKind::VideoTooLong,
+            45 => crate::api::error::CoreErrorKind::VideoTooLarge,
+            46 => crate::api::error::CoreErrorKind::NotAVideo,
+            47 => crate::api::error::CoreErrorKind::VideoUnsupported,
+            48 => crate::api::error::CoreErrorKind::MediaExpired,
+            49 => crate::api::error::CoreErrorKind::MediaNotOnDevice,
+            50 => crate::api::error::CoreErrorKind::StickerLibraryFull,
+            51 => crate::api::error::CoreErrorKind::EventsTaken,
+            52 => crate::api::error::CoreErrorKind::GamesOff,
+            53 => crate::api::error::CoreErrorKind::UserGamesOff,
+            54 => crate::api::error::CoreErrorKind::GameGroupAdmin,
+            55 => crate::api::error::CoreErrorKind::ServiceAccount,
+            56 => crate::api::error::CoreErrorKind::Internal,
             _ => unreachable!("Invalid variant for CoreErrorKind: {}", inner),
         };
     }
@@ -9343,12 +9395,18 @@ impl SseDecode for crate::api::types::CoreEvent {
                 return crate::api::types::CoreEvent::ServerIdentityError;
             }
             16 => {
-                return crate::api::types::CoreEvent::Removed;
+                let mut var_minAppVersion = <String>::sse_decode(deserializer);
+                return crate::api::types::CoreEvent::UpdateRequired {
+                    min_app_version: var_minAppVersion,
+                };
             }
             17 => {
-                return crate::api::types::CoreEvent::JoinedGroup;
+                return crate::api::types::CoreEvent::Removed;
             }
             18 => {
+                return crate::api::types::CoreEvent::JoinedGroup;
+            }
+            19 => {
                 let mut var_added =
                     <Vec<crate::api::types::MemberDevice>>::sse_decode(deserializer);
                 let mut var_removed =
@@ -9363,26 +9421,26 @@ impl SseDecode for crate::api::types::CoreEvent {
                     automatic: var_automatic,
                 };
             }
-            19 => {
+            20 => {
                 let mut var_reason = <String>::sse_decode(deserializer);
                 return crate::api::types::CoreEvent::CommitRefused { reason: var_reason };
             }
-            20 => {
+            21 => {
                 let mut var_outcome = <crate::api::types::ReaddAnswer>::sse_decode(deserializer);
                 return crate::api::types::CoreEvent::ReaddRequested {
                     outcome: var_outcome,
                 };
             }
-            21 => {
+            22 => {
                 let mut var_status =
                     <crate::api::types::ConnectionStatus>::sse_decode(deserializer);
                 return crate::api::types::CoreEvent::Connection { status: var_status };
             }
-            22 => {
+            23 => {
                 let mut var_user = <Option<crate::api::types::UserRef>>::sse_decode(deserializer);
                 return crate::api::types::CoreEvent::PresenceChanged { user: var_user };
             }
-            23 => {
+            24 => {
                 let mut var_chatId = <i64>::sse_decode(deserializer);
                 let mut var_user = <crate::api::types::UserRef>::sse_decode(deserializer);
                 return crate::api::types::CoreEvent::GamesOffRemoved {
@@ -9390,7 +9448,7 @@ impl SseDecode for crate::api::types::CoreEvent {
                     user: var_user,
                 };
             }
-            24 => {
+            25 => {
                 return crate::api::types::CoreEvent::Other;
             }
             _ => {
@@ -9595,6 +9653,19 @@ impl SseDecode for crate::api::types::GameScoreView {
         return crate::api::types::GameScoreView {
             user: var_user,
             boxes: var_boxes,
+        };
+    }
+}
+
+impl SseDecode for crate::api::types::GameSetupView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::types::GameSetupView::None,
+            1 => crate::api::types::GameSetupView::SettingUp,
+            2 => crate::api::types::GameSetupView::Failed,
+            _ => unreachable!("Invalid variant for GameSetupView: {}", inner),
         };
     }
 }
@@ -10815,40 +10886,37 @@ fn pde_ffi_dispatcher_primary_impl(
             wire__crate__api__core__Core_demote_server_admin_impl(port, ptr, rust_vec_len, data_len)
         }
         39 => wire__crate__api__core__Core_device_id_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__core__Core_display_name_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__core__Core_dms_available_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__core__Core_download_audio_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__core__Core_download_image_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__core__Core_download_video_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__core__Core_epoch_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__core__Core_events_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__core__Core_game_board_max_impl(port, ptr, rust_vec_len, data_len),
-        48 => {
+        40 => {
+            wire__crate__api__core__Core_dismiss_game_setup_impl(port, ptr, rust_vec_len, data_len)
+        }
+        41 => wire__crate__api__core__Core_display_name_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__core__Core_dms_available_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__core__Core_download_audio_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__core__Core_download_image_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__core__Core_download_video_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__core__Core_epoch_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__core__Core_events_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__core__Core_game_board_max_impl(port, ptr, rust_vec_len, data_len),
+        49 => {
             wire__crate__api__core__Core_game_group_parent_impl(port, ptr, rust_vec_len, data_len)
         }
-        49 => wire__crate__api__core__Core_game_groups_administered_impl(
+        50 => wire__crate__api__core__Core_game_groups_administered_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        50 => {
+        51 => {
             wire__crate__api__core__Core_game_push_setting_impl(port, ptr, rust_vec_len, data_len)
         }
-        51 => wire__crate__api__core__Core_game_referee_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__core__Core_game_setting_up_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__core__Core_game_state_impl(port, ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__core__Core_games_in_chat_impl(port, ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__core__Core_games_off_impl(port, ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__core__Core_group_admins_impl(port, ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__core__Core_group_members_impl(port, ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__core__Core_has_unsent_impl(port, ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__core__Core_hidden_game_gate_open_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
+        52 => wire__crate__api__core__Core_game_referee_impl(port, ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__core__Core_game_setup_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__core__Core_game_state_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__core__Core_games_in_chat_impl(port, ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__core__Core_games_off_impl(port, ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__core__Core_group_admins_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__core__Core_group_members_impl(port, ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__core__Core_has_unsent_impl(port, ptr, rust_vec_len, data_len),
         60 => wire__crate__api__core__Core_history_impl(port, ptr, rust_vec_len, data_len),
         61 => wire__crate__api__core__Core_history_in_impl(port, ptr, rust_vec_len, data_len),
         62 => {
@@ -10944,94 +11012,97 @@ fn pde_ffi_dispatcher_primary_impl(
         111 => wire__crate__api__core__Core_resend_image_impl(port, ptr, rust_vec_len, data_len),
         112 => wire__crate__api__core__Core_resend_video_impl(port, ptr, rust_vec_len, data_len),
         113 => wire__crate__api__core__Core_resign_game_impl(port, ptr, rust_vec_len, data_len),
-        114 => wire__crate__api__core__Core_revoke_badge_impl(port, ptr, rust_vec_len, data_len),
-        115 => wire__crate__api__core__Core_revoke_device_impl(port, ptr, rust_vec_len, data_len),
-        116 => wire__crate__api__core__Core_revoke_invite_impl(port, ptr, rust_vec_len, data_len),
-        117 => {
+        114 => {
+            wire__crate__api__core__Core_retry_game_setup_impl(port, ptr, rust_vec_len, data_len)
+        }
+        115 => wire__crate__api__core__Core_revoke_badge_impl(port, ptr, rust_vec_len, data_len),
+        116 => wire__crate__api__core__Core_revoke_device_impl(port, ptr, rust_vec_len, data_len),
+        117 => wire__crate__api__core__Core_revoke_invite_impl(port, ptr, rust_vec_len, data_len),
+        118 => {
             wire__crate__api__core__Core_save_sticker_cutout_impl(port, ptr, rust_vec_len, data_len)
         }
-        118 => wire__crate__api__core__Core_save_sticker_from_message_impl(
+        119 => wire__crate__api__core__Core_save_sticker_from_message_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        119 => wire__crate__api__core__Core_save_sticker_imported_impl(
+        120 => wire__crate__api__core__Core_save_sticker_imported_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        120 => {
+        121 => {
             wire__crate__api__core__Core_saved_sticker_image_impl(port, ptr, rust_vec_len, data_len)
         }
-        121 => wire__crate__api__core__Core_saved_stickers_impl(port, ptr, rust_vec_len, data_len),
-        122 => wire__crate__api__core__Core_send_audio_impl(port, ptr, rust_vec_len, data_len),
-        123 => wire__crate__api__core__Core_send_audio_in_impl(port, ptr, rust_vec_len, data_len),
-        124 => wire__crate__api__core__Core_send_image_impl(port, ptr, rust_vec_len, data_len),
-        125 => wire__crate__api__core__Core_send_image_in_impl(port, ptr, rust_vec_len, data_len),
-        126 => wire__crate__api__core__Core_send_message_impl(port, ptr, rust_vec_len, data_len),
-        127 => wire__crate__api__core__Core_send_message_in_impl(port, ptr, rust_vec_len, data_len),
-        128 => wire__crate__api__core__Core_send_saved_sticker_in_impl(
+        122 => wire__crate__api__core__Core_saved_stickers_impl(port, ptr, rust_vec_len, data_len),
+        123 => wire__crate__api__core__Core_send_audio_impl(port, ptr, rust_vec_len, data_len),
+        124 => wire__crate__api__core__Core_send_audio_in_impl(port, ptr, rust_vec_len, data_len),
+        125 => wire__crate__api__core__Core_send_image_impl(port, ptr, rust_vec_len, data_len),
+        126 => wire__crate__api__core__Core_send_image_in_impl(port, ptr, rust_vec_len, data_len),
+        127 => wire__crate__api__core__Core_send_message_impl(port, ptr, rust_vec_len, data_len),
+        128 => wire__crate__api__core__Core_send_message_in_impl(port, ptr, rust_vec_len, data_len),
+        129 => wire__crate__api__core__Core_send_saved_sticker_in_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        129 => wire__crate__api__core__Core_send_sticker_in_impl(port, ptr, rust_vec_len, data_len),
-        130 => wire__crate__api__core__Core_send_text_impl(port, ptr, rust_vec_len, data_len),
-        131 => wire__crate__api__core__Core_send_video_impl(port, ptr, rust_vec_len, data_len),
-        132 => wire__crate__api__core__Core_send_video_in_impl(port, ptr, rust_vec_len, data_len),
-        133 => wire__crate__api__core__Core_server_advisory_impl(port, ptr, rust_vec_len, data_len),
-        134 => wire__crate__api__core__Core_set_app_muted_impl(port, ptr, rust_vec_len, data_len),
-        135 => wire__crate__api__core__Core_set_conversation_muted_impl(
+        130 => wire__crate__api__core__Core_send_sticker_in_impl(port, ptr, rust_vec_len, data_len),
+        131 => wire__crate__api__core__Core_send_text_impl(port, ptr, rust_vec_len, data_len),
+        132 => wire__crate__api__core__Core_send_video_impl(port, ptr, rust_vec_len, data_len),
+        133 => wire__crate__api__core__Core_send_video_in_impl(port, ptr, rust_vec_len, data_len),
+        134 => wire__crate__api__core__Core_server_advisory_impl(port, ptr, rust_vec_len, data_len),
+        135 => wire__crate__api__core__Core_set_app_muted_impl(port, ptr, rust_vec_len, data_len),
+        136 => wire__crate__api__core__Core_set_conversation_muted_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        137 => wire__crate__api__core__Core_set_game_push_setting_impl(
+        138 => wire__crate__api__core__Core_set_game_push_setting_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        138 => wire__crate__api__core__Core_set_games_off_impl(port, ptr, rust_vec_len, data_len),
-        139 => {
+        139 => wire__crate__api__core__Core_set_games_off_impl(port, ptr, rust_vec_len, data_len),
+        140 => {
             wire__crate__api__core__Core_set_group_admins_impl(port, ptr, rust_vec_len, data_len)
         }
-        140 => wire__crate__api__core__Core_set_pet_notifications_impl(
+        141 => wire__crate__api__core__Core_set_pet_notifications_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        141 => wire__crate__api__core__Core_set_pet_sharing_impl(port, ptr, rust_vec_len, data_len),
-        142 => wire__crate__api__core__Core_set_presence_impl(port, ptr, rust_vec_len, data_len),
-        143 => wire__crate__api__core__Core_set_profile_impl(port, ptr, rust_vec_len, data_len),
-        144 => wire__crate__api__core__Core_set_push_token_impl(port, ptr, rust_vec_len, data_len),
-        145 => wire__crate__api__core__Core_start_impl(port, ptr, rust_vec_len, data_len),
-        146 => wire__crate__api__core__Core_start_game_impl(port, ptr, rust_vec_len, data_len),
-        147 => wire__crate__api__core__Core_stop_impl(port, ptr, rust_vec_len, data_len),
-        148 => wire__crate__api__core__Core_unblock_user_impl(port, ptr, rust_vec_len, data_len),
-        149 => {
+        142 => wire__crate__api__core__Core_set_pet_sharing_impl(port, ptr, rust_vec_len, data_len),
+        143 => wire__crate__api__core__Core_set_presence_impl(port, ptr, rust_vec_len, data_len),
+        144 => wire__crate__api__core__Core_set_profile_impl(port, ptr, rust_vec_len, data_len),
+        145 => wire__crate__api__core__Core_set_push_token_impl(port, ptr, rust_vec_len, data_len),
+        146 => wire__crate__api__core__Core_start_impl(port, ptr, rust_vec_len, data_len),
+        147 => wire__crate__api__core__Core_start_game_impl(port, ptr, rust_vec_len, data_len),
+        148 => wire__crate__api__core__Core_stop_impl(port, ptr, rust_vec_len, data_len),
+        149 => wire__crate__api__core__Core_unblock_user_impl(port, ptr, rust_vec_len, data_len),
+        150 => {
             wire__crate__api__core__Core_unfinished_games_impl(port, ptr, rust_vec_len, data_len)
         }
-        150 => wire__crate__api__core__Core_unseen_mentions_impl(port, ptr, rust_vec_len, data_len),
-        151 => {
+        151 => wire__crate__api__core__Core_unseen_mentions_impl(port, ptr, rust_vec_len, data_len),
+        152 => {
             wire__crate__api__core__Core_unseen_mentions_in_impl(port, ptr, rust_vec_len, data_len)
         }
-        152 => wire__crate__api__core__Core_user_games_off_impl(port, ptr, rust_vec_len, data_len),
-        153 => wire__crate__api__core__Core_user_id_impl(port, ptr, rust_vec_len, data_len),
-        154 => wire__crate__api__core__Core_verified_state_impl(port, ptr, rust_vec_len, data_len),
-        155 => {
+        153 => wire__crate__api__core__Core_user_games_off_impl(port, ptr, rust_vec_len, data_len),
+        154 => wire__crate__api__core__Core_user_id_impl(port, ptr, rust_vec_len, data_len),
+        155 => wire__crate__api__core__Core_verified_state_impl(port, ptr, rust_vec_len, data_len),
+        156 => {
             wire__crate__api__core__Core_verify_challenge_impl(port, ptr, rust_vec_len, data_len)
         }
-        156 => wire__crate__api__core__open_game_push_impl(port, ptr, rust_vec_len, data_len),
-        159 => {
+        157 => wire__crate__api__core__open_game_push_impl(port, ptr, rust_vec_len, data_len),
+        160 => {
             wire__crate__api__types__profile_info_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        163 => {
+        164 => {
             wire__crate__api__types__update_advisory_default_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -11047,12 +11118,12 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         67 => wire__crate__api__core__Core_is_desktop_impl(ptr, rust_vec_len, data_len),
-        136 => wire__crate__api__core__Core_set_desktop_impl(ptr, rust_vec_len, data_len),
-        157 => wire__crate__api__text__parse_invite_impl(ptr, rust_vec_len, data_len),
-        158 => wire__crate__api__core__pet_sprite_impl(ptr, rust_vec_len, data_len),
-        160 => wire__crate__api__core__text_fits_impl(ptr, rust_vec_len, data_len),
-        161 => wire__crate__api__core__thumbhash_is_transparent_impl(ptr, rust_vec_len, data_len),
-        162 => wire__crate__api__core__thumbhash_preview_impl(ptr, rust_vec_len, data_len),
+        137 => wire__crate__api__core__Core_set_desktop_impl(ptr, rust_vec_len, data_len),
+        158 => wire__crate__api__text__parse_invite_impl(ptr, rust_vec_len, data_len),
+        159 => wire__crate__api__core__pet_sprite_impl(ptr, rust_vec_len, data_len),
+        161 => wire__crate__api__core__text_fits_impl(ptr, rust_vec_len, data_len),
+        162 => wire__crate__api__core__thumbhash_is_transparent_impl(ptr, rust_vec_len, data_len),
+        163 => wire__crate__api__core__thumbhash_preview_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -11425,58 +11496,59 @@ impl flutter_rust_bridge::IntoDart for crate::api::error::CoreErrorKind {
             Self::Storage => 1.into_dart(),
             Self::ServerIdentity => 2.into_dart(),
             Self::Network => 3.into_dart(),
-            Self::Refused => 4.into_dart(),
-            Self::InviteExpired => 5.into_dart(),
-            Self::InvalidPayload => 6.into_dart(),
-            Self::NotRegistered => 7.into_dart(),
-            Self::AlreadyRegistered => 8.into_dart(),
-            Self::Offline => 9.into_dart(),
-            Self::NotAdmin => 10.into_dart(),
-            Self::NotIdentityDevice => 11.into_dart(),
-            Self::NoLinkRequest => 12.into_dart(),
-            Self::ServerMismatch => 13.into_dart(),
-            Self::NoGroup => 14.into_dart(),
-            Self::AlreadyInGroup => 15.into_dart(),
-            Self::Stalled => 16.into_dart(),
-            Self::IdentityKeyChanged => 17.into_dart(),
-            Self::Certificate => 18.into_dart(),
-            Self::UnknownUser => 19.into_dart(),
-            Self::NoKeyPackages => 20.into_dart(),
-            Self::TooLarge => 21.into_dart(),
-            Self::TooLong => 22.into_dart(),
-            Self::InvalidMention => 23.into_dart(),
-            Self::NoSuchMessage => 24.into_dart(),
-            Self::InvalidPetName => 25.into_dart(),
-            Self::PetAlive => 26.into_dart(),
-            Self::Rejected => 27.into_dart(),
-            Self::MemberAppTooOld => 28.into_dart(),
-            Self::LastAdmin => 29.into_dart(),
-            Self::NotYet => 30.into_dart(),
-            Self::NoSuchChat => 31.into_dart(),
-            Self::ChatClosed => 32.into_dart(),
-            Self::DmsUnavailable => 33.into_dart(),
-            Self::GroupsUnavailable => 34.into_dart(),
-            Self::ChannelsUnavailable => 35.into_dart(),
-            Self::InvalidChannelName => 36.into_dart(),
-            Self::ChannelExists => 37.into_dart(),
-            Self::TooManyChannels => 38.into_dart(),
-            Self::ImageUnsupported => 39.into_dart(),
-            Self::ImageTooLarge => 40.into_dart(),
-            Self::AudioUnsupported => 41.into_dart(),
-            Self::AudioTooLong => 42.into_dart(),
-            Self::VideoTooLong => 43.into_dart(),
-            Self::VideoTooLarge => 44.into_dart(),
-            Self::NotAVideo => 45.into_dart(),
-            Self::VideoUnsupported => 46.into_dart(),
-            Self::MediaExpired => 47.into_dart(),
-            Self::MediaNotOnDevice => 48.into_dart(),
-            Self::StickerLibraryFull => 49.into_dart(),
-            Self::EventsTaken => 50.into_dart(),
-            Self::GamesOff => 51.into_dart(),
-            Self::UserGamesOff => 52.into_dart(),
-            Self::GameGroupAdmin => 53.into_dart(),
-            Self::ServiceAccount => 54.into_dart(),
-            Self::Internal => 55.into_dart(),
+            Self::UpdateRequired => 4.into_dart(),
+            Self::Refused => 5.into_dart(),
+            Self::InviteExpired => 6.into_dart(),
+            Self::InvalidPayload => 7.into_dart(),
+            Self::NotRegistered => 8.into_dart(),
+            Self::AlreadyRegistered => 9.into_dart(),
+            Self::Offline => 10.into_dart(),
+            Self::NotAdmin => 11.into_dart(),
+            Self::NotIdentityDevice => 12.into_dart(),
+            Self::NoLinkRequest => 13.into_dart(),
+            Self::ServerMismatch => 14.into_dart(),
+            Self::NoGroup => 15.into_dart(),
+            Self::AlreadyInGroup => 16.into_dart(),
+            Self::Stalled => 17.into_dart(),
+            Self::IdentityKeyChanged => 18.into_dart(),
+            Self::Certificate => 19.into_dart(),
+            Self::UnknownUser => 20.into_dart(),
+            Self::NoKeyPackages => 21.into_dart(),
+            Self::TooLarge => 22.into_dart(),
+            Self::TooLong => 23.into_dart(),
+            Self::InvalidMention => 24.into_dart(),
+            Self::NoSuchMessage => 25.into_dart(),
+            Self::InvalidPetName => 26.into_dart(),
+            Self::PetAlive => 27.into_dart(),
+            Self::Rejected => 28.into_dart(),
+            Self::MemberAppTooOld => 29.into_dart(),
+            Self::LastAdmin => 30.into_dart(),
+            Self::NotYet => 31.into_dart(),
+            Self::NoSuchChat => 32.into_dart(),
+            Self::ChatClosed => 33.into_dart(),
+            Self::DmsUnavailable => 34.into_dart(),
+            Self::GroupsUnavailable => 35.into_dart(),
+            Self::ChannelsUnavailable => 36.into_dart(),
+            Self::InvalidChannelName => 37.into_dart(),
+            Self::ChannelExists => 38.into_dart(),
+            Self::TooManyChannels => 39.into_dart(),
+            Self::ImageUnsupported => 40.into_dart(),
+            Self::ImageTooLarge => 41.into_dart(),
+            Self::AudioUnsupported => 42.into_dart(),
+            Self::AudioTooLong => 43.into_dart(),
+            Self::VideoTooLong => 44.into_dart(),
+            Self::VideoTooLarge => 45.into_dart(),
+            Self::NotAVideo => 46.into_dart(),
+            Self::VideoUnsupported => 47.into_dart(),
+            Self::MediaExpired => 48.into_dart(),
+            Self::MediaNotOnDevice => 49.into_dart(),
+            Self::StickerLibraryFull => 50.into_dart(),
+            Self::EventsTaken => 51.into_dart(),
+            Self::GamesOff => 52.into_dart(),
+            Self::UserGamesOff => 53.into_dart(),
+            Self::GameGroupAdmin => 54.into_dart(),
+            Self::ServiceAccount => 55.into_dart(),
+            Self::Internal => 56.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -11580,15 +11652,18 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::CoreEvent {
                 [14.into_dart(), user.into_into_dart().into_dart()].into_dart()
             }
             crate::api::types::CoreEvent::ServerIdentityError => [15.into_dart()].into_dart(),
-            crate::api::types::CoreEvent::Removed => [16.into_dart()].into_dart(),
-            crate::api::types::CoreEvent::JoinedGroup => [17.into_dart()].into_dart(),
+            crate::api::types::CoreEvent::UpdateRequired { min_app_version } => {
+                [16.into_dart(), min_app_version.into_into_dart().into_dart()].into_dart()
+            }
+            crate::api::types::CoreEvent::Removed => [17.into_dart()].into_dart(),
+            crate::api::types::CoreEvent::JoinedGroup => [18.into_dart()].into_dart(),
             crate::api::types::CoreEvent::MembersChanged {
                 added,
                 removed,
                 by,
                 automatic,
             } => [
-                18.into_dart(),
+                19.into_dart(),
                 added.into_into_dart().into_dart(),
                 removed.into_into_dart().into_dart(),
                 by.into_into_dart().into_dart(),
@@ -11596,24 +11671,24 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::CoreEvent {
             ]
             .into_dart(),
             crate::api::types::CoreEvent::CommitRefused { reason } => {
-                [19.into_dart(), reason.into_into_dart().into_dart()].into_dart()
+                [20.into_dart(), reason.into_into_dart().into_dart()].into_dart()
             }
             crate::api::types::CoreEvent::ReaddRequested { outcome } => {
-                [20.into_dart(), outcome.into_into_dart().into_dart()].into_dart()
+                [21.into_dart(), outcome.into_into_dart().into_dart()].into_dart()
             }
             crate::api::types::CoreEvent::Connection { status } => {
-                [21.into_dart(), status.into_into_dart().into_dart()].into_dart()
+                [22.into_dart(), status.into_into_dart().into_dart()].into_dart()
             }
             crate::api::types::CoreEvent::PresenceChanged { user } => {
-                [22.into_dart(), user.into_into_dart().into_dart()].into_dart()
+                [23.into_dart(), user.into_into_dart().into_dart()].into_dart()
             }
             crate::api::types::CoreEvent::GamesOffRemoved { chat_id, user } => [
-                23.into_dart(),
+                24.into_dart(),
                 chat_id.into_into_dart().into_dart(),
                 user.into_into_dart().into_dart(),
             ]
             .into_dart(),
-            crate::api::types::CoreEvent::Other => [24.into_dart()].into_dart(),
+            crate::api::types::CoreEvent::Other => [25.into_dart()].into_dart(),
             _ => {
                 unimplemented!("");
             }
@@ -11918,6 +11993,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::GameScoreView>
     for crate::api::types::GameScoreView
 {
     fn into_into_dart(self) -> crate::api::types::GameScoreView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::GameSetupView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::None => 0.into_dart(),
+            Self::SettingUp => 1.into_dart(),
+            Self::Failed => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::GameSetupView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::GameSetupView>
+    for crate::api::types::GameSetupView
+{
+    fn into_into_dart(self) -> crate::api::types::GameSetupView {
         self
     }
 }
@@ -13033,58 +13130,59 @@ impl SseEncode for crate::api::error::CoreErrorKind {
                 crate::api::error::CoreErrorKind::Storage => 1,
                 crate::api::error::CoreErrorKind::ServerIdentity => 2,
                 crate::api::error::CoreErrorKind::Network => 3,
-                crate::api::error::CoreErrorKind::Refused => 4,
-                crate::api::error::CoreErrorKind::InviteExpired => 5,
-                crate::api::error::CoreErrorKind::InvalidPayload => 6,
-                crate::api::error::CoreErrorKind::NotRegistered => 7,
-                crate::api::error::CoreErrorKind::AlreadyRegistered => 8,
-                crate::api::error::CoreErrorKind::Offline => 9,
-                crate::api::error::CoreErrorKind::NotAdmin => 10,
-                crate::api::error::CoreErrorKind::NotIdentityDevice => 11,
-                crate::api::error::CoreErrorKind::NoLinkRequest => 12,
-                crate::api::error::CoreErrorKind::ServerMismatch => 13,
-                crate::api::error::CoreErrorKind::NoGroup => 14,
-                crate::api::error::CoreErrorKind::AlreadyInGroup => 15,
-                crate::api::error::CoreErrorKind::Stalled => 16,
-                crate::api::error::CoreErrorKind::IdentityKeyChanged => 17,
-                crate::api::error::CoreErrorKind::Certificate => 18,
-                crate::api::error::CoreErrorKind::UnknownUser => 19,
-                crate::api::error::CoreErrorKind::NoKeyPackages => 20,
-                crate::api::error::CoreErrorKind::TooLarge => 21,
-                crate::api::error::CoreErrorKind::TooLong => 22,
-                crate::api::error::CoreErrorKind::InvalidMention => 23,
-                crate::api::error::CoreErrorKind::NoSuchMessage => 24,
-                crate::api::error::CoreErrorKind::InvalidPetName => 25,
-                crate::api::error::CoreErrorKind::PetAlive => 26,
-                crate::api::error::CoreErrorKind::Rejected => 27,
-                crate::api::error::CoreErrorKind::MemberAppTooOld => 28,
-                crate::api::error::CoreErrorKind::LastAdmin => 29,
-                crate::api::error::CoreErrorKind::NotYet => 30,
-                crate::api::error::CoreErrorKind::NoSuchChat => 31,
-                crate::api::error::CoreErrorKind::ChatClosed => 32,
-                crate::api::error::CoreErrorKind::DmsUnavailable => 33,
-                crate::api::error::CoreErrorKind::GroupsUnavailable => 34,
-                crate::api::error::CoreErrorKind::ChannelsUnavailable => 35,
-                crate::api::error::CoreErrorKind::InvalidChannelName => 36,
-                crate::api::error::CoreErrorKind::ChannelExists => 37,
-                crate::api::error::CoreErrorKind::TooManyChannels => 38,
-                crate::api::error::CoreErrorKind::ImageUnsupported => 39,
-                crate::api::error::CoreErrorKind::ImageTooLarge => 40,
-                crate::api::error::CoreErrorKind::AudioUnsupported => 41,
-                crate::api::error::CoreErrorKind::AudioTooLong => 42,
-                crate::api::error::CoreErrorKind::VideoTooLong => 43,
-                crate::api::error::CoreErrorKind::VideoTooLarge => 44,
-                crate::api::error::CoreErrorKind::NotAVideo => 45,
-                crate::api::error::CoreErrorKind::VideoUnsupported => 46,
-                crate::api::error::CoreErrorKind::MediaExpired => 47,
-                crate::api::error::CoreErrorKind::MediaNotOnDevice => 48,
-                crate::api::error::CoreErrorKind::StickerLibraryFull => 49,
-                crate::api::error::CoreErrorKind::EventsTaken => 50,
-                crate::api::error::CoreErrorKind::GamesOff => 51,
-                crate::api::error::CoreErrorKind::UserGamesOff => 52,
-                crate::api::error::CoreErrorKind::GameGroupAdmin => 53,
-                crate::api::error::CoreErrorKind::ServiceAccount => 54,
-                crate::api::error::CoreErrorKind::Internal => 55,
+                crate::api::error::CoreErrorKind::UpdateRequired => 4,
+                crate::api::error::CoreErrorKind::Refused => 5,
+                crate::api::error::CoreErrorKind::InviteExpired => 6,
+                crate::api::error::CoreErrorKind::InvalidPayload => 7,
+                crate::api::error::CoreErrorKind::NotRegistered => 8,
+                crate::api::error::CoreErrorKind::AlreadyRegistered => 9,
+                crate::api::error::CoreErrorKind::Offline => 10,
+                crate::api::error::CoreErrorKind::NotAdmin => 11,
+                crate::api::error::CoreErrorKind::NotIdentityDevice => 12,
+                crate::api::error::CoreErrorKind::NoLinkRequest => 13,
+                crate::api::error::CoreErrorKind::ServerMismatch => 14,
+                crate::api::error::CoreErrorKind::NoGroup => 15,
+                crate::api::error::CoreErrorKind::AlreadyInGroup => 16,
+                crate::api::error::CoreErrorKind::Stalled => 17,
+                crate::api::error::CoreErrorKind::IdentityKeyChanged => 18,
+                crate::api::error::CoreErrorKind::Certificate => 19,
+                crate::api::error::CoreErrorKind::UnknownUser => 20,
+                crate::api::error::CoreErrorKind::NoKeyPackages => 21,
+                crate::api::error::CoreErrorKind::TooLarge => 22,
+                crate::api::error::CoreErrorKind::TooLong => 23,
+                crate::api::error::CoreErrorKind::InvalidMention => 24,
+                crate::api::error::CoreErrorKind::NoSuchMessage => 25,
+                crate::api::error::CoreErrorKind::InvalidPetName => 26,
+                crate::api::error::CoreErrorKind::PetAlive => 27,
+                crate::api::error::CoreErrorKind::Rejected => 28,
+                crate::api::error::CoreErrorKind::MemberAppTooOld => 29,
+                crate::api::error::CoreErrorKind::LastAdmin => 30,
+                crate::api::error::CoreErrorKind::NotYet => 31,
+                crate::api::error::CoreErrorKind::NoSuchChat => 32,
+                crate::api::error::CoreErrorKind::ChatClosed => 33,
+                crate::api::error::CoreErrorKind::DmsUnavailable => 34,
+                crate::api::error::CoreErrorKind::GroupsUnavailable => 35,
+                crate::api::error::CoreErrorKind::ChannelsUnavailable => 36,
+                crate::api::error::CoreErrorKind::InvalidChannelName => 37,
+                crate::api::error::CoreErrorKind::ChannelExists => 38,
+                crate::api::error::CoreErrorKind::TooManyChannels => 39,
+                crate::api::error::CoreErrorKind::ImageUnsupported => 40,
+                crate::api::error::CoreErrorKind::ImageTooLarge => 41,
+                crate::api::error::CoreErrorKind::AudioUnsupported => 42,
+                crate::api::error::CoreErrorKind::AudioTooLong => 43,
+                crate::api::error::CoreErrorKind::VideoTooLong => 44,
+                crate::api::error::CoreErrorKind::VideoTooLarge => 45,
+                crate::api::error::CoreErrorKind::NotAVideo => 46,
+                crate::api::error::CoreErrorKind::VideoUnsupported => 47,
+                crate::api::error::CoreErrorKind::MediaExpired => 48,
+                crate::api::error::CoreErrorKind::MediaNotOnDevice => 49,
+                crate::api::error::CoreErrorKind::StickerLibraryFull => 50,
+                crate::api::error::CoreErrorKind::EventsTaken => 51,
+                crate::api::error::CoreErrorKind::GamesOff => 52,
+                crate::api::error::CoreErrorKind::UserGamesOff => 53,
+                crate::api::error::CoreErrorKind::GameGroupAdmin => 54,
+                crate::api::error::CoreErrorKind::ServiceAccount => 55,
+                crate::api::error::CoreErrorKind::Internal => 56,
                 _ => {
                     unimplemented!("");
                 }
@@ -13188,11 +13286,15 @@ impl SseEncode for crate::api::types::CoreEvent {
             crate::api::types::CoreEvent::ServerIdentityError => {
                 <i32>::sse_encode(15, serializer);
             }
-            crate::api::types::CoreEvent::Removed => {
+            crate::api::types::CoreEvent::UpdateRequired { min_app_version } => {
                 <i32>::sse_encode(16, serializer);
+                <String>::sse_encode(min_app_version, serializer);
+            }
+            crate::api::types::CoreEvent::Removed => {
+                <i32>::sse_encode(17, serializer);
             }
             crate::api::types::CoreEvent::JoinedGroup => {
-                <i32>::sse_encode(17, serializer);
+                <i32>::sse_encode(18, serializer);
             }
             crate::api::types::CoreEvent::MembersChanged {
                 added,
@@ -13200,35 +13302,35 @@ impl SseEncode for crate::api::types::CoreEvent {
                 by,
                 automatic,
             } => {
-                <i32>::sse_encode(18, serializer);
+                <i32>::sse_encode(19, serializer);
                 <Vec<crate::api::types::MemberDevice>>::sse_encode(added, serializer);
                 <Vec<crate::api::types::MemberDevice>>::sse_encode(removed, serializer);
                 <Option<crate::api::types::UserRef>>::sse_encode(by, serializer);
                 <Vec<crate::api::types::MemberDevice>>::sse_encode(automatic, serializer);
             }
             crate::api::types::CoreEvent::CommitRefused { reason } => {
-                <i32>::sse_encode(19, serializer);
+                <i32>::sse_encode(20, serializer);
                 <String>::sse_encode(reason, serializer);
             }
             crate::api::types::CoreEvent::ReaddRequested { outcome } => {
-                <i32>::sse_encode(20, serializer);
+                <i32>::sse_encode(21, serializer);
                 <crate::api::types::ReaddAnswer>::sse_encode(outcome, serializer);
             }
             crate::api::types::CoreEvent::Connection { status } => {
-                <i32>::sse_encode(21, serializer);
+                <i32>::sse_encode(22, serializer);
                 <crate::api::types::ConnectionStatus>::sse_encode(status, serializer);
             }
             crate::api::types::CoreEvent::PresenceChanged { user } => {
-                <i32>::sse_encode(22, serializer);
+                <i32>::sse_encode(23, serializer);
                 <Option<crate::api::types::UserRef>>::sse_encode(user, serializer);
             }
             crate::api::types::CoreEvent::GamesOffRemoved { chat_id, user } => {
-                <i32>::sse_encode(23, serializer);
+                <i32>::sse_encode(24, serializer);
                 <i64>::sse_encode(chat_id, serializer);
                 <crate::api::types::UserRef>::sse_encode(user, serializer);
             }
             crate::api::types::CoreEvent::Other => {
-                <i32>::sse_encode(24, serializer);
+                <i32>::sse_encode(25, serializer);
             }
             _ => {
                 unimplemented!("");
@@ -13404,6 +13506,23 @@ impl SseEncode for crate::api::types::GameScoreView {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::types::UserRef>::sse_encode(self.user, serializer);
         <u32>::sse_encode(self.boxes, serializer);
+    }
+}
+
+impl SseEncode for crate::api::types::GameSetupView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::types::GameSetupView::None => 0,
+                crate::api::types::GameSetupView::SettingUp => 1,
+                crate::api::types::GameSetupView::Failed => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

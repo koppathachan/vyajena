@@ -544,6 +544,7 @@ pub fn event(event: Event) -> CoreEvent {
         Event::OutOfSync { chat } => CoreEvent::OutOfSync { chat_id: chat.0 },
         Event::IdentityKeyChanged { user: u } => CoreEvent::IdentityKeyChanged { user: user(&u) },
         Event::ServerIdentityError => CoreEvent::ServerIdentityError,
+        Event::UpdateRequired { min_app_version } => CoreEvent::UpdateRequired { min_app_version },
         Event::Removed => CoreEvent::Removed,
         Event::JoinedGroup => CoreEvent::JoinedGroup,
         Event::MembersChanged {
@@ -605,6 +606,8 @@ pub fn error(error: ClientError) -> CoreError {
         ClientError::KeyStore(_) => K::KeyStore,
         ClientError::Store(_) => K::Storage,
         ClientError::Net(NetError::ServerIdentity) => K::ServerIdentity,
+        // wire-transport: Minimum app version is enforced (app-ui: Update nudge).
+        ClientError::Net(net) if net.update_required().is_some() => K::UpdateRequired,
         // An expired invite gets a distinct kind so the app can explain it
         // (app-ui: Invite expiry is surfaced).
         ClientError::InviteExpired => K::InviteExpired,
@@ -847,5 +850,15 @@ pub(crate) fn game_push_view(
         room_name: view.room_name.clone(),
         game_id: view.game_id.clone(),
         text: view.text(),
+    }
+}
+
+/// A chat's game setup state for the app.
+pub fn game_setup(setup: client::GameSetup) -> crate::api::types::GameSetupView {
+    use crate::api::types::GameSetupView as V;
+    match setup {
+        client::GameSetup::None => V::None,
+        client::GameSetup::SettingUp => V::SettingUp,
+        client::GameSetup::Failed => V::Failed,
     }
 }

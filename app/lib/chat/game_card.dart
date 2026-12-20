@@ -26,12 +26,13 @@ import 'game_board_geometry.dart';
 import 'send_sound.dart';
 
 /// What the pinned bar shows while own games wait for the chat's hidden game
-/// group.
-const gameSettingUpText = 'Setting up…';
+/// group and its referee (hidden-game-groups: Games in a chat are played in
+/// its hidden game group).
+const gameSettingUpText = 'Setting up game…';
 
-/// What starting a game says while a member's app cannot play in a hidden game
-/// group (hidden-game-groups: Hidden game groups need every member's app).
-const gameUpdateNeededText = 'Everyone here needs the latest app to play';
+/// What the pinned bar shows once own games failed to set up in time; a tap
+/// queues them again.
+const gameSetupFailedText = "Couldn't set up the game. Tap to retry.";
 
 /// The mark the referee carries wherever it shows: never a profile name or
 /// avatar (service-accounts: Service accounts are never listed).
@@ -47,8 +48,7 @@ bool sameGame(Uint8List a, Uint8List b) {
 }
 
 /// A short hex of a game id, for widget keys.
-String gameHex(Uint8List id) =>
-    id.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+String gameHex(Uint8List id) => id.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
 /// Opens the full-screen board for a game (la-pipopipette: tapping a pinned chip
 /// opens the full-screen board).
@@ -211,7 +211,8 @@ Widget gameResultBanner(BuildContext context, GameView view, String? me) {
   if (result == null) return const SizedBox.shrink();
   final text = Theme.of(context).textTheme;
   final scheme = Theme.of(context).colorScheme;
-  final won = view.outcome is GameOutcomeView_Winner &&
+  final won =
+      view.outcome is GameOutcomeView_Winner &&
       (view.outcome as GameOutcomeView_Winner).user.username == me;
   final score = gameScoreLine(view, me);
   return Column(
@@ -226,8 +227,7 @@ Widget gameResultBanner(BuildContext context, GameView view, String? me) {
           color: won ? scheme.primary : scheme.onSurface,
         ),
       ),
-      if (score != null)
-        Text(score, key: const Key('game-you-score'), style: text.titleMedium),
+      if (score != null) Text(score, key: const Key('game-you-score'), style: text.titleMedium),
     ],
   );
 }
@@ -284,7 +284,7 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
   /// already finished when the bar first loaded is left to the history card.
   final Set<String> _justFinished = {};
   List<Uint8List> _ids = const [];
-  bool _settingUp = false;
+  GameSetupView _setup = GameSetupView.none;
   late final StreamSubscription<CoreEvent> _sub = widget.core.events.listen(_onEvent);
 
   @override
@@ -306,6 +306,8 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
       CoreEvent_Message(:final message) =>
         message.chatId == widget.chatId && message.body is ChatBody_Game,
       CoreEvent_ChatsChanged() => true,
+      // A game that failed to set up fails as a send.
+      CoreEvent_SendStatus() => true,
       _ => false,
     };
     if (inChat) _reload();
@@ -318,10 +320,10 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
       final view = await widget.core.gameState(widget.chatId, id);
       if (view != null) views[gameHex(id)] = view;
     }
-    final settingUp = await widget.core.gameSettingUp(widget.chatId);
+    final setup = await widget.core.gameSetup(widget.chatId);
     if (!mounted) return;
     setState(() {
-      _settingUp = settingUp;
+      _setup = setup;
       // A game that was live in this bar and has now finished stays as a result
       // chip until the user opens it; one already finished at first load is not
       // added.
@@ -347,7 +349,9 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
         if (_views[gameHex(id)] case final view?)
           if (!view.finished || _justFinished.contains(gameHex(id))) (id, view),
     ];
-    if (show.isEmpty && !_settingUp) return const SizedBox.shrink();
+    if (show.isEmpty && _setup == GameSetupView.none) {
+      return const SizedBox.shrink();
+    }
     return Container(
       key: const Key('game-pinned-bar'),
       width: double.infinity,
@@ -358,13 +362,31 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            if (_settingUp) ...[
+            if (_setup == GameSetupView.settingUp) ...[
               const Chip(
                 key: Key('game-setting-up'),
                 visualDensity: VisualDensity.compact,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 avatar: Icon(Icons.hourglass_top, size: 15),
                 label: Text(gameSettingUpText),
+              ),
+              const SizedBox(width: 6),
+            ],
+            if (_setup == GameSetupView.failed) ...[
+              InputChip(
+                key: const Key('game-setup-failed'),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                avatar: const Icon(Icons.error_outline, size: 15),
+                label: const Text(gameSetupFailedText),
+                onPressed: () async {
+                  await widget.core.retryGameSetup(widget.chatId);
+                  await _reload();
+                },
+                onDeleted: () async {
+                  await widget.core.dismissGameSetup(widget.chatId);
+                  await _reload();
+                },
               ),
               const SizedBox(width: 6),
             ],
@@ -533,11 +555,7 @@ class GameBoardScreen extends StatelessWidget {
                 // app-ui: Resign sits in the game menu, away from the board.
                 onSelected: (_) => core.resignGame(chatId, gameId),
                 itemBuilder: (context) => const [
-                  PopupMenuItem(
-                    key: Key('game-resign'),
-                    value: 'resign',
-                    child: Text('Resign'),
-                  ),
+                  PopupMenuItem(key: Key('game-resign'), value: 'resign', child: Text('Resign')),
                 ],
               );
             },
@@ -610,10 +628,7 @@ class GameBoardScreen extends StatelessWidget {
               Container(
                 width: 10,
                 height: 10,
-                decoration: BoxDecoration(
-                  color: playerColor(context, i),
-                  shape: BoxShape.circle,
-                ),
+                decoration: BoxDecoration(color: playerColor(context, i), shape: BoxShape.circle),
               ),
               const SizedBox(width: 4),
               Text(
@@ -690,8 +705,8 @@ class GameBoardScreen extends StatelessWidget {
     final label = view.moveSending
         ? kMoveSending
         : view.yourTurn
-            ? 'Your turn'
-            : "$turn's turn";
+        ? 'Your turn'
+        : "$turn's turn";
     return Row(
       children: [
         Text(key: const Key('game-turn'), label, style: text.titleMedium),
@@ -813,10 +828,7 @@ class GameCard extends StatelessWidget {
             Icon(Icons.grid_4x4, size: 18, color: scheme.primary),
             const SizedBox(width: 6),
             Expanded(
-              child: Text(
-                'La Pipopipette · ${gameShortStatus(view)}',
-                style: text.bodyMedium,
-              ),
+              child: Text('La Pipopipette · ${gameShortStatus(view)}', style: text.bodyMedium),
             ),
             Icon(Icons.open_in_full, size: 16, color: scheme.onSurfaceVariant),
           ],
@@ -899,19 +911,14 @@ class GameBoard extends StatefulWidget {
 const kLastMoveBlinks = 3;
 const kLastMoveBlink = Duration(milliseconds: 500);
 
-class _GameBoardState extends State<GameBoard>
-    with SingleTickerProviderStateMixin {
+class _GameBoardState extends State<GameBoard> with SingleTickerProviderStateMixin {
   final _zoom = TransformationController();
   late final AnimationController _blink;
 
   @override
   void initState() {
     super.initState();
-    _blink = AnimationController(
-      vsync: this,
-      duration: kLastMoveBlink,
-      value: 1,
-    );
+    _blink = AnimationController(vsync: this, duration: kLastMoveBlink, value: 1);
     _startBlink();
   }
 
@@ -964,9 +971,7 @@ class _GameBoardState extends State<GameBoard>
     for (final box in view.boxes) {
       ownerAt['${box.row},${box.col}'] = _playerIndex(view, box.owner.username);
     }
-    final drawn = <String>{
-      for (final e in view.drawn) _edgeKey(e.orientation, e.row, e.col),
-    };
+    final drawn = <String>{for (final e in view.drawn) _edgeKey(e.orientation, e.row, e.col)};
     final last = view.lastMove;
     Widget content = Center(
       child: CustomPaint(
@@ -987,10 +992,7 @@ class _GameBoardState extends State<GameBoard>
             ? null
             : LastMovePainter(
                 edge: last.edge,
-                color: playerColor(
-                  context,
-                  _playerIndex(view, last.mover.username),
-                ),
+                color: playerColor(context, _playerIndex(view, last.mover.username)),
                 cell: cell,
                 pad: boardPad,
                 blink: _blink,
@@ -1077,10 +1079,7 @@ class LastMovePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(LastMovePainter old) =>
-      old.edge != edge ||
-      old.color != color ||
-      old.cell != cell ||
-      old.pad != pad;
+      old.edge != edge || old.color != color || old.cell != cell || old.pad != pad;
 }
 
 class _BoardPainter extends CustomPainter {

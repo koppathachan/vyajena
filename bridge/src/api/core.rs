@@ -17,11 +17,11 @@ use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
     AccountClassView, ChallengeResult, ChannelInfo, ChatMessage, ChatSummary, CoreEvent,
-    GameBoardMax, GameNotificationRef, GameOrientation, GamePushSetting, GamePushView, GameView,
-    InviteInfo, MemberDevice, MentionSpan, NotificationSummaryView, PaperInvite, PetAnimation,
-    PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo, PushPlatform, ReportView,
-    SavedStickerView, ServerAdminsInfo, StickerSource, UnfinishedGameView, UpdateAdvisory, UserRef,
-    VerifiedStatus,
+    GameBoardMax, GameNotificationRef, GameOrientation, GamePushSetting, GamePushView,
+    GameSetupView, GameView, InviteInfo, MemberDevice, MentionSpan, NotificationSummaryView,
+    PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo,
+    PushPlatform, ReportView, SavedStickerView, ServerAdminsInfo, StickerSource,
+    UnfinishedGameView, UpdateAdvisory, UserRef, VerifiedStatus,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -106,8 +106,9 @@ impl Core {
     /// storage) and the keys in the OS key store. The decrypted pictures
     /// are cached in `data_dir/media`: `data_dir` is the folder the platform
     /// keeps out of backups and encrypts at rest (app-ui: Data on the phone),
-    /// so the cache is too.
-    pub async fn open(data_dir: String) -> Result<Core, CoreError> {
+    /// so the cache is too. `app_version` is the app's store version, stated on
+    /// every request (wire-transport: Minimum app version is enforced).
+    pub async fn open(data_dir: String, app_version: String) -> Result<Core, CoreError> {
         let key_store = tokio::task::spawn_blocking(|| {
             open_key_store(&KeyStoreConfig {
                 profile: KEY_STORE_PROFILE.to_owned(),
@@ -117,7 +118,7 @@ impl Core {
         .await
         .map_err(|e| CoreError::new(CoreErrorKind::Internal, e.to_string()))?
         .map_err(|e| map::error(e.into()))?;
-        Self::open_with(ClientConfig::new(data_dir, key_store)).await
+        Self::open_with(ClientConfig::new(data_dir, key_store).with_app_version(app_version)).await
     }
 
     /// Opens the core with `config` (tests: a memory key store and a manual
@@ -1180,17 +1181,25 @@ impl Core {
         Ok(forward(self.client.game_group_parent(ChatId(chat_id)))?.map(|chat| chat.0))
     }
 
-    /// hidden-game-groups: Hidden game groups need every member's app. Whether a
-    /// game may start in `chat_id`; the app says "Everyone here needs the
-    /// latest app to play" when not.
-    pub fn hidden_game_gate_open(&self, chat_id: i64) -> Result<bool, CoreError> {
-        forward(self.client.hidden_game_gate_open(ChatId(chat_id)))
+    /// hidden-game-groups: Games in a chat are played in its hidden game group.
+    /// Where own games in `chat_id` stand with its hidden game group: the app
+    /// shows "Setting up game…" or "Couldn't set up the game".
+    pub fn game_setup(&self, chat_id: i64) -> Result<GameSetupView, CoreError> {
+        Ok(map::game_setup(forward(
+            self.client.game_setup(ChatId(chat_id)),
+        )?))
     }
 
-    /// hidden-game-groups: whether own games in `chat_id` wait for its hidden
-    /// game group; the app shows "Setting up…".
-    pub fn game_setting_up(&self, chat_id: i64) -> Result<bool, CoreError> {
-        forward(self.client.game_setting_up(ChatId(chat_id)))
+    /// hidden-game-groups: queues the own games in `chat_id` that failed to set
+    /// up again, with a fresh wait.
+    pub fn retry_game_setup(&self, chat_id: i64) -> Result<(), CoreError> {
+        forward(self.client.retry_game_setup(ChatId(chat_id)))
+    }
+
+    /// hidden-game-groups: drops the own games in `chat_id` that failed to set
+    /// up; they were never sent.
+    pub fn dismiss_game_setup(&self, chat_id: i64) -> Result<(), CoreError> {
+        forward(self.client.dismiss_game_setup(ChatId(chat_id)))
     }
 
     /// The chat of a wire group id (a game push's), or `None` for an unknown
