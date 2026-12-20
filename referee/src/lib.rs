@@ -14,6 +14,10 @@
 //! - `player_stats`: the running leaderboard — per player, per game kind, the
 //!   win / loss / tie tallies and a reserved `rating`.
 //!
+//! Since change `referee-game-push` it also keeps the push store (design D14):
+//! the referee's HPKE key pairs, each device's registration, each user's
+//! setting and mute bits, the hellos sent and each game's push cursor.
+//!
 //! Writing a finished game is idempotent, keyed on the game id: re-folding and
 //! re-applying the same finished game (after a redelivery or a restart) never
 //! double-counts it.
@@ -23,6 +27,6 @@
 mod store;
 
 pub use store::{
-    FinishedGame, Outcome, PlayerResult, PlayerStats, SCHEMA_VERSION, Store, StoreError,
-    StoredResult,
+    FinishedGame, Outcome, PlayerResult, PlayerStats, PushRegistration, RefereeKeyRow,
+    SCHEMA_VERSION, SentHello, Store, StoreError, StoredResult,
 };

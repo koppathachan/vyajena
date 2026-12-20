@@ -16,6 +16,8 @@ mod chat;
 mod desktop_macos;
 #[path = "bridge/dms.rs"]
 mod dms;
+#[path = "bridge/game_push.rs"]
+mod game_push;
 #[path = "bridge/join.rs"]
 mod join;
 #[path = "bridge/logging.rs"]

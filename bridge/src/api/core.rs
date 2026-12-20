@@ -17,10 +17,10 @@ use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
     ChallengeResult, ChannelInfo, ChatMessage, ChatSummary, CoreEvent, GameBoardMax,
-    GameNotificationRef, GameOrientation, GameView, InviteInfo, MemberDevice, MentionSpan,
-    NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView,
-    PresenceStatus, ProfileInfo, PushPlatform, ReportView, SavedStickerView, ServerAdminsInfo,
-    StickerSource, UnfinishedGameView, UpdateAdvisory, UserRef, VerifiedStatus,
+    GameNotificationRef, GameOrientation, GamePushSetting, GamePushView, GameView, InviteInfo,
+    MemberDevice, MentionSpan, NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies,
+    PetSprite, PetView, PresenceStatus, ProfileInfo, PushPlatform, ReportView, SavedStickerView,
+    ServerAdminsInfo, StickerSource, UnfinishedGameView, UpdateAdvisory, UserRef, VerifiedStatus,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -88,6 +88,16 @@ pub fn pet_sprite(species: PetSpecies, animation: PetAnimation) -> PetSprite {
         map::pet_species(species),
         map::pet_animation(animation),
     ))
+}
+
+/// Opens a game push with this device's game push key, with no core open and
+/// no connection (game-push: Android opens a game push without catching up).
+/// `kid` and `ciphertext` are the push's base64url `k` and `g` fields. `None`
+/// when it does not open here: the app shows "Game update".
+pub fn open_game_push(kid: String, ciphertext: String) -> Option<GamePushView> {
+    client::game_push::open_push(&kid, &ciphertext)
+        .ok()
+        .map(|view| map::game_push_view(&view))
 }
 
 impl Core {
@@ -1138,6 +1148,57 @@ impl Core {
     /// from a chat named group.
     pub fn is_game_chat(&self, chat_id: i64) -> Result<bool, CoreError> {
         forward(self.client.is_game_chat(ChatId(chat_id)))
+    }
+
+    /// This user's game push choice, as this device holds it.
+    pub fn game_push_setting(&self) -> Result<GamePushSetting, CoreError> {
+        Ok(map::game_push_setting(forward(
+            self.client.game_push_setting(),
+        )?))
+    }
+
+    /// Sets the game push choice; every refereed game group gets a new
+    /// registration. Never sent to the chat server.
+    pub fn set_game_push_setting(&self, setting: GamePushSetting) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .set_game_push_setting(map::to_game_push_setting(setting)),
+        )
+    }
+
+    /// Admin: names `referee` as the game group's referee (`None` clears it).
+    /// Add the referee to the group first ([`Core::add_to_group`]).
+    pub fn set_group_referee(
+        &self,
+        chat_id: i64,
+        referee: Option<UserRef>,
+    ) -> Result<(), CoreError> {
+        let referee = referee.as_ref().map(map::user_id);
+        forward(
+            self.client
+                .set_group_referee(ChatId(chat_id), referee.as_ref()),
+        )?;
+        Ok(())
+    }
+
+    /// The referee the game group's admin named, if any.
+    pub fn group_referee(&self, chat_id: i64) -> Result<Option<UserRef>, CoreError> {
+        Ok(forward(self.client.group_referee(ChatId(chat_id)))?
+            .as_ref()
+            .map(map::user))
+    }
+
+    /// Whether every member's app in the game group can take game pushes; the
+    /// group info shows "Game notifications need everyone on the latest app"
+    /// when not.
+    pub fn game_push_gate_open(&self, chat_id: i64) -> Result<bool, CoreError> {
+        forward(self.client.game_push_gate_open(ChatId(chat_id)))
+    }
+
+    /// The chat of a wire group id (a game push's), or `None` for an unknown
+    /// group: a game push tap opens it.
+    pub fn chat_for_group_id(&self, group_id: Vec<u8>) -> Result<Option<i64>, CoreError> {
+        Ok(forward(self.client.chat_for_group_id(&group_id))?.map(|chat| chat.0))
     }
 
     /// Admin: adds all of `user`'s devices to the named group `chat_id`.

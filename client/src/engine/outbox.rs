@@ -67,6 +67,10 @@ impl Engine {
                 about: profile.about,
             }),
             Received::ChatRenamed => self.emit(Event::ChatsChanged),
+            Received::GamePushChanged => {
+                self.mark_game_push_dirty();
+                self.emit(Event::ChatsChanged);
+            }
             Received::GameUpdated {
                 chat,
                 game_id,
@@ -522,7 +526,9 @@ impl Engine {
                     });
                 }
             }
-            Decoded::GroupSettings { name: Some(name) } => {
+            Decoded::GroupSettings {
+                name: Some(name), ..
+            } => {
                 // multi-group: a named group's name applies here too; the
                 // lobby's name is fixed.
                 if stored.chat != crate::store::MAIN_CHAT

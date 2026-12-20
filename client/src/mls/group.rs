@@ -50,8 +50,9 @@ impl MlsError {
 /// group that also carries this marker), the channels extension `0xF0A5`
 /// (channels: Channels reach only version 5 apps), the admin-set marker
 /// `0xF0A6` (admin-roles: Admin sets reach only version 6 apps), the padding
-/// marker `0xF0A7` (message-padding: Blob padding waits for every member's app)
-/// and `LastResort` (which the last-resort KeyPackage carries).
+/// marker `0xF0A7` (message-padding: Blob padding waits for every member's app),
+/// the game push marker `0xF0A8` (game-push: Game push needs every member's
+/// capability) and `LastResort` (which the last-resort KeyPackage carries).
 pub fn capabilities() -> Capabilities {
     Capabilities::new(
         None,
@@ -64,6 +65,7 @@ pub fn capabilities() -> Capabilities {
             ExtensionType::Unknown(CHANNELS_EXTENSION_TYPE),
             ExtensionType::Unknown(ADMIN_SET_EXTENSION_TYPE),
             ExtensionType::Unknown(PADDING_EXTENSION_TYPE),
+            ExtensionType::Unknown(protocol::game_push::GAME_PUSH_CAPABILITY),
             ExtensionType::LastResort,
         ]),
         None,
@@ -94,11 +96,26 @@ pub fn every_leaf_pads(group: &MlsGroup) -> bool {
         .all(|member| public.leaf(member.index).is_some_and(leaf_pads))
 }
 
-/// Whether this device's own leaf in `group` lists the padding marker; one
-/// that does not is due for rotation (message-padding: The own leaf lists the
-/// core's current capabilities).
+/// Whether this device's own leaf in `group` lists the padding marker
+/// (message-padding: The own leaf lists the core's current capabilities).
 pub fn own_leaf_pads(group: &MlsGroup) -> bool {
     group.own_leaf_node().is_some_and(leaf_pads)
+}
+
+/// Whether this device's own leaf in `group` lists the core's current markers,
+/// padding and game push; one that does not is due for rotation
+/// (message-padding: The own leaf lists the core's current capabilities;
+/// game-push: Game push needs every member's capability).
+pub fn own_leaf_is_current(group: &MlsGroup) -> bool {
+    group.own_leaf_node().is_some_and(|leaf| {
+        leaf_pads(leaf)
+            && leaf
+                .capabilities()
+                .extensions()
+                .contains(&ExtensionType::Unknown(
+                    protocol::game_push::GAME_PUSH_CAPABILITY,
+                ))
+    })
 }
 
 /// How this device joins the group from a Welcome: handshakes as
@@ -119,6 +136,26 @@ pub fn join_config_padded(bucket: usize) -> MlsGroupJoinConfig {
         .max_past_epochs(MAX_PAST_EPOCHS)
         .padding_size(bucket)
         .build()
+}
+
+/// game-push: Game push needs every member's capability. Whether every leaf of
+/// `group`'s current epoch lists `0xF0A8`.
+pub fn game_push_gate_open(group: &MlsGroup) -> bool {
+    let leaves: Vec<Vec<u16>> = group
+        .members()
+        .filter_map(|member| group.public_group().leaf(member.index))
+        .map(|leaf| {
+            leaf.capabilities()
+                .extensions()
+                .iter()
+                .filter_map(|ext| match ext {
+                    ExtensionType::Unknown(code) => Some(*code),
+                    _ => None,
+                })
+                .collect()
+        })
+        .collect();
+    protocol::game_push::gate_open(leaves.iter().map(Vec::as_slice))
 }
 
 /// The server's external sender entry from `ServerInfo.external_sender`.

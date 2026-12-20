@@ -439,12 +439,22 @@ enum Push {
 
   /// app-ui: A notification opens its conversation. The extension put the
   /// conversation's id in `userInfo` when exactly one was involved.
+  /// A game push carries its game group's id instead (game-push: A game push
+  /// opens its game group).
   static func tapped(_ userInfo: [AnyHashable: Any]) {
     let chat = (userInfo["chatId"] as? NSNumber)?.intValue
+    let group = userInfo["groupId"] as? String
     if dartListening {
-      channel?.invokeMethod("notificationTapped", arguments: chat)
+      if let group {
+        channel?.invokeMethod("notificationTapped", arguments: ["groupId": group])
+      } else {
+        channel?.invokeMethod("notificationTapped", arguments: chat)
+      }
     } else {
-      pendingTap = ["chatId": chat as Any? ?? NSNull()]
+      pendingTap = [
+        "chatId": chat as Any? ?? NSNull(),
+        "groupId": group as Any? ?? NSNull(),
+      ]
     }
   }
 

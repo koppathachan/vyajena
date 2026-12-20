@@ -1,5 +1,12 @@
 // The notification extension carries the app's version (FLUTTER_BUILD_NAME and
 // FLUTTER_BUILD_NUMBER, which flutter writes to Generated.xcconfig): App Store
-// validation needs the extension's version to equal the app's. No Pods here: the
-// extension decrypts nothing and links no Flutter or Rust code.
+// validation needs the extension's version to equal the app's. No Pods and no
+// Flutter here; the one Rust code it links is `push-open` (game-push design
+// D11), built by NotificationService/build_push_open.sh, which opens a
+// referee's game push and nothing else.
 #include "Generated.xcconfig"
+
+SWIFT_OBJC_BRIDGING_HEADER = NotificationService/NotificationService-Bridging-Header.h
+HEADER_SEARCH_PATHS = $(inherited) $(SRCROOT)/../../push-open/include
+LIBRARY_SEARCH_PATHS = $(inherited) $(CONFIGURATION_TEMP_DIR)/push-open
+OTHER_LDFLAGS = $(inherited) -lpush_open -framework Security

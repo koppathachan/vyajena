@@ -9,6 +9,7 @@ package vyajena.v1;
 
 import "google/protobuf/timestamp.proto";
 import "vyajena/v1/common.proto";
+import "vyajena/v1/game_push.proto";
 
 // message-content: Inner content format. A client send time and exactly one
 // body. A client that decrypts a `Content` whose body it does not know (the
@@ -38,6 +39,13 @@ message Content {
     // channels: The channel directory (change `channels`). Only honoured from
     // an admin device, in the channels group.
     ChannelDirectory channel_directory = 11;
+    // game-push: The referee announces its push key (change
+    // `referee-game-push`). Numbers 12 and 13 follow `audio-calls` (9, reserved)
+    // and `channels` (11). Always `silent`; only honoured from the group's
+    // `GroupSettings.referee_user_id`.
+    RefereeHello referee_hello = 12;
+    // game-push: Devices register sealed to the referee. Always `silent`.
+    SealedToReferee sealed_to_referee = 13;
   }
   // channels: Channel posts carry the channel id. In the channels group, the
   // 16-byte id of the channel a post is in; the receiver files the post by this
@@ -448,6 +456,9 @@ message ReplyTo {
 message GroupSettings {
   // The group's display name.
   optional string name = 1;
+  // game-push: A group admin names the referee (change `referee-game-push`).
+  // The user id of a game group's referee; present and empty clears it.
+  optional string referee_user_id = 2;
 }
 
 // message-content: User-owned profiles. Clients apply a `Profile` only to the

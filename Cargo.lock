@@ -530,12 +530,14 @@ name = "bridge"
 version = "0.1.0"
 dependencies = [
  "android_log-sys",
+ "base64 0.22.1",
  "client",
  "flutter_rust_bridge",
  "image",
  "oslog",
  "parking_lot",
  "prost",
+ "push-open",
  "rusqlite",
  "server",
  "tempfile",
@@ -736,6 +738,7 @@ dependencies = [
  "prost",
  "prost-types",
  "protocol",
+ "push-open",
  "referee",
  "rusqlite",
  "rustls",
@@ -3672,6 +3675,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "push-open"
+version = "0.1.0"
+dependencies = [
+ "apple-native-keyring-store",
+ "base64 0.22.1",
+ "chacha20poly1305",
+ "getrandom 0.3.4",
+ "keyring-core",
+ "prost",
+ "prost-types",
+ "protocol",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3908,10 +3927,22 @@ dependencies = [
  "anyhow",
  "client",
  "games-engine",
+ "parking_lot",
+ "prost",
+ "prost-types",
+ "protocol",
+ "push",
+ "push-open",
  "referee",
+ "rusqlite",
  "serde",
+ "server",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "toml",
+ "tonic",
  "tracing",
  "tracing-subscriber",
 ]

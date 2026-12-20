@@ -33,6 +33,7 @@ mod client;
 pub mod clock;
 pub mod engine;
 mod events;
+pub mod game_push;
 pub mod games;
 pub mod identity;
 pub mod keys;
@@ -54,7 +55,8 @@ pub mod store;
 pub mod verified_identity;
 
 pub use client::{
-    Client, ClientConfig, ClientError, DATABASE_FILE, PaperInvite, ServerAdmins, ServerAdvisory,
+    Client, ClientConfig, ClientError, DATABASE_FILE, GamePushSetting, PaperInvite, ServerAdmins,
+    ServerAdvisory,
 };
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use events::{

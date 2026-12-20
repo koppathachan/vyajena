@@ -941,6 +941,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 names: _model.names,
                 muted: _muted,
                 closed: _model.closed,
+                game: _model.isGame,
                 onToggleMute: _toggleMuted,
               )
             else

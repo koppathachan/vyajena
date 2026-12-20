@@ -100,6 +100,43 @@ flowchart TB
   core --> local["local notification, same words:<br/>'3 new in Work' (More) or 'New message' (Basic)"]
 ```
 
+### Game pushes from the referee (change `referee-game-push`, owner 2026-12-19)
+
+One exception to the content-free push: the game referee MAY send a game push
+whose payload is sealed to one device. It is an AEAD ciphertext under a game push
+key that device gave only to the referee, padded to one fixed size, with an opaque
+key id and the one fixed fallback text "Game update". Apple and Google see only
+its timing, its fixed size and the app. Only the referee sends it, only to players
+of a game in a game group (`0xF0A4`) whose settings name that referee, and only
+through the notifier (`game.sock`). The chat server never learns of a game push:
+game events stay `silent` and carry no wake target. The device opens it in Rust
+(the core on Android, the extension's `push-open` library on iOS), never in Dart
+or Swift, and never contacts the server to show it.
+
+- A group admin names the referee in the group settings. Hellos and registrations
+  go out only when every leaf lists capability `0xF0A8`.
+- The referee announces an X25519 key (`RefereeHello`). Each device answers with
+  a `SealedToReferee` registration: HPKE to that key, bound to group, sender user,
+  sender device and key id, padded to 1024 bytes. It carries the push token, a
+  fresh 32-byte game push key and its key id, the user's "My turn / Every move"
+  setting and the group's mute. Both bodies are hidden and `silent`.
+- The referee keeps registrations in its own 0600 store; it pushes `YOUR_TURN`
+  (retried for 10 minutes), `MOVE` (at most one per 10 s per device) and
+  `GAME_OVER` (retried), and forgets a device that left, unregistered or whose
+  token the provider calls invalid.
+
+```mermaid
+flowchart LR
+  admin["admin device"] -->|"GroupSettings.referee_user_id (MLS)"| group["game group 0xF0A4"]
+  referee["refereed"] -->|"RefereeHello (silent)"| group
+  device["player device"] -->|"SealedToReferee: HPKE(token, push key, setting, mute)"| group
+  group --> referee
+  referee -->|"game.sock: token + kid + ChaCha20-Poly1305(kind, room, game)"| notify["vyajena-notify"]
+  notify -->|"'Game update' + k/e (APNs) or k/g (FCM data)"| provider["Apple / Google"]
+  provider --> nse["iOS extension: push-open opens with the<br/>shared-keychain key -> 'Your turn in Room'"]
+  provider --> android["Android: core opens it -> local notification"]
+```
+
 - **Flutter UI:** draws screens only; never opens a connection. iOS and Android (`app/`); every call goes through `flutter_rust_bridge` to the core (`bridge/`, no logic). Decrypted text is in Dart memory only while shown; the core's SQLite keeps the only copy. Pictures are made, encrypted, uploaded and decrypted by the core, which keeps them in its own cache; Dart is handed the picked file going in and WebP bytes to draw coming out (change `media-blobs`). Video is the one media the core does not transform: a native plugin normalizes the clip to H.264/MP4 (change `video-messages`, a documented departure) and the core does the blob crypto, handed the normalized bytes going in and a cached MP4 file path to play coming out. The normalize plugin **bakes capture rotation into the pixels** (change `fix-video-orientation`): it rotates the frames at transcode, reports upright display dimensions and strips the rotation tag (`setOrientationHint(0)` on Android, an identity `preferredTransform` on iOS), and rotates the Android first frame to match — so the poster and the player show the clip in capture orientation without relying on an MP4 display matrix that the renderers apply inconsistently across platforms. No invariant change: the native-transcode departure is unchanged. The app watches whether the phone has a network (`connectivity_plus`, state only, no connection) and tells the core to reconnect at once when one comes up (qa-fixes).
 - **Rust core:** OpenMLS, networking, local SQLite, keys in the OS key store (Keystore/Keychain on phones, the OS keychain on desktop). Linked through `flutter_rust_bridge`.
 - **Relay:** dumb TCP passthrough so no port opens at home.

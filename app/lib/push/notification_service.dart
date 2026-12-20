@@ -9,8 +9,11 @@
 // - Android: the data wake reaches [handleWake]: the core catches up, the summary
 //   is rendered at the chosen detail level and posted as local notifications.
 // - iOS: the system shows the server's "New message" alert and the Notification
-//   Service Extension rewrites it from the snapshot [refreshSnapshot] keeps in
-//   the App Group. The extension decrypts nothing and sees no sender.
+//   Service Extension rewrites it from the push's own `queued` count ("3 new
+//   messages") and the saved theme sound; it reads nothing the app saved about
+//   unread chats, decrypts nothing and sees no sender. A referee's game push is
+//   the one exception it opens, in Rust (`push-open`), with this device's game
+//   push key (game-push: The iOS extension opens a game push without the core).
 //
 // Nothing here reads message text or a sender: the summary has none.
 import 'dart:async';

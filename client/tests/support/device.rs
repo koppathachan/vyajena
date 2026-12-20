@@ -31,6 +31,9 @@ pub const WAIT: Duration = Duration::from_secs(120);
 /// How long a test waits to be sure something does not happen.
 pub const QUIET: Duration = Duration::from_millis(800);
 
+/// The app id every test device registers for game pushes as.
+pub const PUSH_APP_ID: &str = "com.example.app";
+
 /// `<username>@chat`.
 pub fn user(username: &str) -> UserId {
     UserId::new(username, SERVER_ID)
@@ -48,6 +51,8 @@ pub struct Device {
     pub client: Client,
     /// Its keys (shared by a restarted client).
     pub keys: MemoryKeyStore,
+    /// Its game push keys (game-push), shared by a restarted client.
+    pub push_keys: Arc<push_open::MemoryGamePushKeys>,
     /// Its clock.
     pub clock: ManualClock,
     dir: tempfile::TempDir,
@@ -58,10 +63,15 @@ pub struct Device {
 async fn open(
     dir: &std::path::Path,
     keys: &MemoryKeyStore,
+    push_keys: &Arc<push_open::MemoryGamePushKeys>,
     clock: &ManualClock,
 ) -> (Client, Arc<Log>) {
+    let push_keys: Arc<dyn push_open::GamePushKeys> = push_keys.clone();
     let mut client = Client::open(
-        ClientConfig::new(dir, Arc::new(keys.clone())).with_clock(Arc::new(clock.clone())),
+        ClientConfig::new(dir, Arc::new(keys.clone()))
+            .with_clock(Arc::new(clock.clone()))
+            .with_push_app_id(PUSH_APP_ID)
+            .with_game_push_keys(push_keys),
     )
     .await
     .check("open client");
@@ -87,10 +97,12 @@ impl Device {
     pub async fn with_clock(clock: ManualClock) -> Self {
         let dir = super::temp_dir();
         let keys = MemoryKeyStore::new();
-        let (client, log) = open(dir.path(), &keys, &clock).await;
+        let push_keys = Arc::new(push_open::MemoryGamePushKeys::default());
+        let (client, log) = open(dir.path(), &keys, &push_keys, &clock).await;
         Self {
             client,
             keys,
+            push_keys,
             clock,
             dir,
             log,
@@ -103,10 +115,11 @@ impl Device {
     /// holds the old install's keys.
     pub async fn reinstalled(&self) -> Self {
         let dir = super::temp_dir();
-        let (client, log) = open(dir.path(), &self.keys, &self.clock).await;
+        let (client, log) = open(dir.path(), &self.keys, &self.push_keys, &self.clock).await;
         Self {
             client,
             keys: self.keys.clone(),
+            push_keys: Arc::clone(&self.push_keys),
             clock: self.clock.clone(),
             dir,
             log,
@@ -118,7 +131,7 @@ impl Device {
     /// once) and opens a new one on the same database and keys, then starts
     /// it.
     pub async fn restart(&mut self) {
-        let (client, log) = open(self.dir.path(), &self.keys, &self.clock).await;
+        let (client, log) = open(self.dir.path(), &self.keys, &self.push_keys, &self.clock).await;
         // Dropping the old client aborts its engine.
         self.client = client;
         self.log = log;
@@ -151,10 +164,11 @@ impl Device {
                 std::fs::copy(&path, dir.path().join(path.file_name().check("name"))).check("copy");
             }
         }
-        let (client, log) = open(dir.path(), &self.keys, &self.clock).await;
+        let (client, log) = open(dir.path(), &self.keys, &self.push_keys, &self.clock).await;
         Self {
             client,
             keys: self.keys.clone(),
+            push_keys: Arc::clone(&self.push_keys),
             clock: self.clock.clone(),
             dir,
             log,

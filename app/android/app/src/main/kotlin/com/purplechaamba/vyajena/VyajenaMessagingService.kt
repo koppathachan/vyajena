@@ -24,6 +24,15 @@ class VyajenaMessagingService : FirebaseMessagingService() {
 
     // FCM calls this on a worker thread and gives the app a few seconds.
     override fun onMessageReceived(message: RemoteMessage) {
+        // game-push: the referee's sealed game push (`k` key id, `g` sealed
+        // body): opened in Rust, never a catch-up (Android opens a game push
+        // without catching up).
+        val kid = message.data["k"]
+        val sealed = message.data["g"]
+        if (kid != null && sealed != null) {
+            WakeRunner.onGamePush(applicationContext, kid, sealed)
+            return
+        }
         if (message.data["wake"] != "1") return
         WakeRunner.onWake(applicationContext)
     }

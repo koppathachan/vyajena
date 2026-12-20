@@ -47,6 +47,97 @@ object WakeRunner {
         runInCallback(app)
     }
 
+    /** How long a game push may take to open before "Game update" shows. */
+    private const val GAME_PUSH_CAP_MS = 5_000L
+
+    /**
+     * game-push: FCM delivered the referee's sealed game push (on FCM's worker
+     * thread). Rust opens it ([kid], [sealed]: base64url) in the app's engine if
+     * it runs, or in a headless one running `gamePush`; no core opens, nothing
+     * catches up and nothing connects (Android opens a game push without
+     * catching up). Out of time or failing, it shows "Game update".
+     */
+    fun onGamePush(context: Context, kid: String, sealed: String) {
+        val app = context.applicationContext
+        val done = CountDownLatch(1)
+        val shown = java.util.concurrent.atomic.AtomicBoolean(false)
+        val show = { text: String, groupId: String? ->
+            if (shown.compareAndSet(false, true)) {
+                if (!inFront) LocalNotifications.showGame(app, text, groupId)
+                done.countDown()
+            }
+        }
+        Handler(Looper.getMainLooper()).post { openGamePush(app, kid, sealed, show) }
+        if (!done.await(GAME_PUSH_CAP_MS, TimeUnit.MILLISECONDS)) {
+            show(LocalNotifications.GAME_UPDATE_TEXT, null)
+        }
+    }
+
+    /** On the main thread: opens one game push in Dart and calls [show] once. */
+    private fun openGamePush(
+        app: Context,
+        kid: String,
+        sealed: String,
+        show: (String, String?) -> Unit,
+    ) {
+        val shownBy = { result: Any? ->
+            val map = result as? Map<*, *>
+            show(
+                map?.get("text") as? String ?: LocalNotifications.GAME_UPDATE_TEXT,
+                map?.get("groupId") as? String,
+            )
+        }
+        val args = mapOf("k" to kid, "g" to sealed)
+        val live = PushChannel.channel
+        if (live != null) {
+            live.invokeMethod("gamePush", args, object : MethodChannel.Result {
+                override fun success(result: Any?) = shownBy(result)
+                override fun error(code: String, message: String?, details: Any?) = shownBy(null)
+                override fun notImplemented() = shownBy(null)
+            })
+            return
+        }
+        val engine = try {
+            Keyring.initializeNdkContext(app)
+            val loader = FlutterInjector.instance().flutterLoader()
+            loader.startInitialization(app)
+            loader.ensureInitializationComplete(app, null)
+            FlutterEngine(app)
+        } catch (error: Exception) {
+            shownBy(null)
+            return
+        }
+        val main = Handler(Looper.getMainLooper())
+        var destroyed = false
+        val destroy = {
+            if (!destroyed) {
+                destroyed = true
+                engine.destroy()
+            }
+        }
+        // A Dart side that never answers is cut off after the cap.
+        main.postDelayed({ destroy() }, GAME_PUSH_CAP_MS + ABORT_GRACE_MS)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "vyajena/push")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "gamePushArgs" -> result.success(args)
+                    "gamePushDone" -> {
+                        result.success(null)
+                        shownBy(call.arguments)
+                        main.post { destroy() }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // In the main library, as `notificationWake` (AOT keeps only those).
+        engine.dartExecutor.executeDartEntrypoint(
+            DartExecutor.DartEntrypoint(
+                FlutterInjector.instance().flutterLoader().findAppBundlePath(),
+                "gamePush",
+            ),
+        )
+    }
+
     /** Blocks the calling (FCM) thread until the wake is handled or the cap. */
     private fun runInCallback(app: Context) {
         val done = CountDownLatch(1)

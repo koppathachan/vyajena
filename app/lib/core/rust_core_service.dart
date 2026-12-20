@@ -655,6 +655,28 @@ class RustCoreService extends CoreService {
       _c.setConversationMuted(chatId: chatId, muted: muted);
 
   @override
+  Future<GamePushSetting> gamePushSetting() => _c.gamePushSetting();
+
+  @override
+  Future<void> setGamePushSetting(GamePushSetting setting) =>
+      _c.setGamePushSetting(setting: setting);
+
+  @override
+  Future<void> setGroupReferee(int chatId, UserRef? referee) =>
+      _c.setGroupReferee(chatId: chatId, referee: referee);
+
+  @override
+  Future<UserRef?> groupReferee(int chatId) => _c.groupReferee(chatId: chatId);
+
+  @override
+  Future<bool> gamePushGateOpen(int chatId) =>
+      _c.gamePushGateOpen(chatId: chatId);
+
+  @override
+  Future<int?> chatForGroupId(Uint8List groupId) async =>
+      (await _c.chatForGroupId(groupId: groupId))?.toInt();
+
+  @override
   Future<void> setAppMuted(bool muted) => _c.setAppMuted(muted: muted);
 
   @override

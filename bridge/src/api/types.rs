@@ -1100,3 +1100,41 @@ pub struct PetSprite {
     /// How long each frame shows, in milliseconds.
     pub frame_ms: u32,
 }
+
+/// Which game pushes the user wants (game-push: Each user chooses every move or
+/// my turn).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GamePushSetting {
+    /// When the turn passes to the user and when a game ends (the default).
+    MyTurn,
+    /// Also every other player's move.
+    EveryMove,
+}
+
+/// What a game push says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GamePushKind {
+    /// The turn passed to the user.
+    YourTurn,
+    /// Another player moved.
+    Move,
+    /// The game finished.
+    GameOver,
+}
+
+/// A game push opened on this device (game-push: Android opens a game push
+/// without catching up).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GamePushView {
+    /// What happened.
+    pub kind: GamePushKind,
+    /// The game group's wire group id: the tap opens it
+    /// ([`super::core::Core::chat_for_group_id`]).
+    pub group_id: Vec<u8>,
+    /// The game group's name.
+    pub room_name: String,
+    /// The game's id.
+    pub game_id: Vec<u8>,
+    /// The notification text, e.g. "Your turn in Room".
+    pub text: String,
+}
