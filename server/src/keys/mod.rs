@@ -94,16 +94,75 @@ fn check_key_package(
         named: extensions.contains(&ExtensionType::Unknown(NAMED_EXTENSION_TYPE)),
         channels: extensions.contains(&ExtensionType::Unknown(CHANNELS_EXTENSION_TYPE)),
         admin_set: extensions.contains(&ExtensionType::Unknown(ADMIN_SET_EXTENSION_TYPE)),
+        extensions: extensions.to_vec(),
     })
 }
 
+/// The extension types a stored KeyPackage's leaf capabilities list, or `None`
+/// if it no longer validates (an expired lifetime, say).
+fn listed_extensions(crypto: &RustCrypto, bytes: &[u8]) -> Option<Vec<ExtensionType>> {
+    let key_package = KeyPackageIn::tls_deserialize_exact(bytes)
+        .ok()?
+        .validate(crypto, ProtocolVersion::Mls10)
+        .ok()?;
+    Some(key_package.leaf_node().capabilities().extensions().to_vec())
+}
+
+/// The extension types the device's stored last-resort KeyPackage lists: what
+/// its current app supports.
+fn last_resort_extensions(
+    tx: &Transaction<'_>,
+    crypto: &RustCrypto,
+    device_id: &DeviceId,
+) -> Result<Option<Vec<ExtensionType>>, StoreError> {
+    let bytes: Option<Vec<u8>> = tx
+        .query_row(
+            "SELECT key_package FROM key_packages WHERE device_id = ?1 AND last_resort = 1",
+            params![device_id.as_slice()],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(bytes.and_then(|bytes| listed_extensions(crypto, &bytes)))
+}
+
+/// key-directory: KeyPackage upload. Deletes the device's one-time KeyPackages
+/// that do not list every extension in `current` (its last-resort KeyPackage's): an older app made them, and handing one out would add the
+/// device without a capability its app now has. Returns how many it deleted.
+fn drop_stale_one_time(
+    tx: &Transaction<'_>,
+    crypto: &RustCrypto,
+    device_id: &DeviceId,
+    current: &[ExtensionType],
+) -> Result<usize, StoreError> {
+    let stored: Vec<(i64, Vec<u8>)> = tx
+        .prepare(
+            "SELECT id, key_package FROM key_packages WHERE device_id = ?1 AND last_resort = 0",
+        )?
+        .query_map(params![device_id.as_slice()], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?
+        .collect::<Result<_, _>>()?;
+    let mut delete = tx.prepare("DELETE FROM key_packages WHERE id = ?1")?;
+    let mut deleted = 0;
+    for (id, bytes) in stored {
+        let stale = listed_extensions(crypto, &bytes)
+            .is_none_or(|listed| current.iter().any(|wanted| !listed.contains(wanted)));
+        if stale {
+            deleted += delete.execute(params![id])?;
+        }
+    }
+    Ok(deleted)
+}
+
 /// The optional group-context extensions a KeyPackage lists.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Caps {
     dm: bool,
     named: bool,
     channels: bool,
     admin_set: bool,
+    /// Every extension type the leaf capabilities list.
+    extensions: Vec<ExtensionType>,
 }
 
 /// Which capability a fetch for a group needs (key-directory: KeyPackage fetch).
@@ -219,7 +278,13 @@ pub(crate) fn claim_key_packages(
     }
     let mut entries = Vec::with_capacity(devices.len());
     let mut low = Vec::new();
+    let crypto = RustCrypto::default();
     for device in devices {
+        // key-directory: KeyPackage upload. Never hand out a one-time
+        // KeyPackage an older app of this device made.
+        if let Some(current) = last_resort_extensions(tx, &crypto, &device.device_id)? {
+            drop_stale_one_time(tx, &crypto, &device.device_id, &current)?;
+        }
         let before = records::one_time_key_packages(tx, &device.device_id)?;
         // A device that never uploaded KeyPackages cannot be added yet and is
         // left out.
@@ -313,6 +378,11 @@ impl Keys for KeysService {
                     Ok(flags) => flags,
                     Err(status) => return Ok(Err(status)),
                 };
+                let stale =
+                    drop_stale_one_time(&tx, &crypto, &caller.device_id, &flags.1.extensions)?;
+                if stale > 0 {
+                    tracing::info!(stale, "an upgraded app's upload replaced stale KeyPackages");
+                }
                 store_key_packages(
                     &tx,
                     &caller.device_id,

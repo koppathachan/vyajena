@@ -7,7 +7,7 @@ use std::time::Duration;
 use crate::support::clients::TestDevice;
 use crate::support::harness::{Conn, TestServer, authed};
 use crate::support::messaging::{
-    Stream, commit_envelope, offline, say, say_silent, wait_offline, world,
+    Stream, commit_envelope, offline, reconnect, say, say_silent, wait_offline, world,
 };
 use crate::support::{Check, pb};
 
@@ -211,6 +211,9 @@ async fn a_silent_only_backlog_is_not_swept() {
     w.server.sweep().await;
     pings_settle(&w.server, &w.phone, 0).await;
 
+    // Two minutes on the server clock pass the admin stream's idle timeout,
+    // so the server may have closed it: the admin connects again first.
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
     // A real message makes it notifiable again: it is woken exactly once.
     say(&mut w.admin, &mut w.admin_stream, b"a real message").await;
     pings_settle(&w.server, &w.phone, 1).await;

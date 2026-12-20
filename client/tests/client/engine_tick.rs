@@ -505,3 +505,21 @@ fn a_fresh_leaf_without_the_padding_marker_is_due_for_rotation() {
         }]
     );
 }
+
+// spec: message-padding/the-own-leaf-lists-the-core-s-current-capabilities
+// spec: group-membership/own-leaf-rotation
+// spec: test-pyramid/engine-rules-are-tested-without-a-server
+#[test]
+fn the_rotate_job_commits_a_fresh_leaf_that_lacks_the_current_markers() {
+    use client::keys::own_leaf_due;
+    let fresh = wall() - Duration::from_secs(60);
+    let week_old = wall() - protocol::group_membership::OWN_LEAF_MAX_AGE;
+    // The rule the upkeep queues a rotation by is the one the job commits by.
+    assert!(
+        own_leaf_due(fresh, wall(), false),
+        "an upgraded core's old leaf"
+    );
+    assert!(!own_leaf_due(fresh, wall(), true));
+    assert!(own_leaf_due(week_old, wall(), true));
+    assert!(own_leaf_due(week_old, wall(), false));
+}
