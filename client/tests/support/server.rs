@@ -30,7 +30,7 @@ pub const SERVER_ID: &str = "chat";
 pub const WAIT: Duration = Duration::from_secs(120);
 
 /// The admin's username on test servers.
-pub const ADMIN: &str = "akhil";
+pub const ADMIN: &str = "akira";
 
 /// The game server's service account username, the referee.
 pub const REFEREE: &str = "referee";
@@ -243,7 +243,7 @@ async fn serve(server: Server) -> oneshot::Sender<()> {
 }
 
 impl TestServer {
-    /// Starts a fresh server whose admin is `akhil@chat`.
+    /// Starts a fresh server whose admin is `akira@chat`.
     pub async fn start() -> Self {
         Self::start_inner("", true).await
     }

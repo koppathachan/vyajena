@@ -8,7 +8,7 @@
 # The part after "@" in every user id.
 server_id = "chat"
 # The admin is admin_username@server_id; the bootstrap invite creates that user.
-admin_username = "akhil"
+admin_username = "akira"
 # Unprivileged local port; on the server this is the port the relay forwards to.
 listen_address = "127.0.0.1:8443"
 # What invite payloads tell clients to dial. Optional; defaults to listen_address.

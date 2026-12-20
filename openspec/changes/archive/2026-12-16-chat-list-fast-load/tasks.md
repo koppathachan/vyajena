@@ -1,7 +1,7 @@
 ## 0. Before starting
 
 - [x] 0.1 Owner reported the first load is unchanged and uneven after
-      `chat-list-performance` (Akhil, 2026-12-09) and approved all three fixes:
+      `chat-list-performance` (Akira, 2026-12-09) and approved all three fixes:
       read-only reads, indexed queries, even stagger.
 - [x] 0.2 No proto, bridge-API or server change: the core keeps its API; the
       app's calls are unchanged.

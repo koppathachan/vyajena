@@ -35,8 +35,8 @@ fn reads_every_setting() {
         Err(error) => panic!("valid config refused: {error}"),
     };
     assert_eq!(config.server_id, "chat");
-    assert_eq!(config.admin_username, "akhil");
-    assert_eq!(config.admin_user_id(), "akhil@chat");
+    assert_eq!(config.admin_username, "akira");
+    assert_eq!(config.admin_user_id(), "akira@chat");
     assert_eq!(config.listen_address.to_string(), "127.0.0.1:0");
     assert_eq!(config.public_address, "relay.example:443");
     // Relative paths are resolved from the config file's folder.
@@ -101,7 +101,7 @@ fn invalid_values_name_their_field() {
         ("public_address", r#""relay.example""#),
         ("public_address", r#""relay.example:99999""#),
         ("public_address", r#"":443""#),
-        ("admin_username", r#""akhil@chat""#),
+        ("admin_username", r#""akira@chat""#),
         ("admin_username", r#""ak hil""#),
         ("admin_username", r#""""#),
         ("server_id", r#""server@home""#),
@@ -122,7 +122,7 @@ fn invalid_values_name_their_field() {
 #[test]
 fn unknown_fields_are_refused_by_name() {
     let error = parse(&format!(
-        "{}\nadmin_user = \"akhil\"\n",
+        "{}\nadmin_user = \"akira\"\n",
         crate::support::config_text()
     ))
     .err();

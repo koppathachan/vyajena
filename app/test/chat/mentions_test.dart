@@ -12,11 +12,11 @@ import '../support/fake_core_service.dart';
 
 const carol = UserRef(username: 'carol', serverId: 'chat');
 
-/// [me]'s device in a group of akhil, alice, bob and carol, where bob is
+/// [me]'s device in a group of akira, alice, bob and carol, where bob is
 /// "Bobby" and alice "Ali".
 FakeCoreService groupAs(UserRef me) => FakeCoreService(storedUser: me)
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: alice, device: '02'),
     MemberDevice(user: bob, device: '03'),
     MemberDevice(user: carol, device: '04'),
@@ -25,7 +25,7 @@ FakeCoreService groupAs(UserRef me) => FakeCoreService(storedUser: me)
     'alice@chat': 'Ali (alice)',
     'bob@chat': 'Bobby (bob)',
     'carol@chat': 'carol',
-    'akhil@chat': 'akhil',
+    'akira@chat': 'akira',
   }
   ..profiles = {
     'alice@chat': const ProfileInfo(displayName: 'Ali'),
@@ -127,7 +127,7 @@ void main() {
     await settle(tester);
     // Every other member is offered, and everyone.
     final picker = find.byKey(const Key('mention-picker'));
-    for (final name in ['Ali (alice)', 'Bobby (bob)', 'akhil', 'everyone']) {
+    for (final name in ['Ali (alice)', 'Bobby (bob)', 'akira', 'everyone']) {
       expect(
         find.descendant(of: picker, matching: find.textContaining(name)),
         findsWidgets,
@@ -247,7 +247,7 @@ void main() {
       emitEvent: false,
     );
     for (var i = 0; i < 25; i++) {
-      core.receive(akhil, 'filler $i', emitEvent: false);
+      core.receive(akira, 'filler $i', emitEvent: false);
     }
     final second = core.receive(
       alice,
@@ -257,7 +257,7 @@ void main() {
       emitEvent: false,
     );
     for (var i = 25; i < 50; i++) {
-      core.receive(akhil, 'filler $i', emitEvent: false);
+      core.receive(akira, 'filler $i', emitEvent: false);
     }
     // Bob had read to the newest message, so the chat opens at the bottom,
     // scrolled past the two older mentions (which stay unseen). Without a
@@ -360,7 +360,7 @@ void main() {
     final core = groupAs(bob);
     final original = core.receive(alice, 'dinner at 8?', emitEvent: false);
     for (var i = 0; i < 40; i++) {
-      core.receive(akhil, 'filler $i', emitEvent: false);
+      core.receive(akira, 'filler $i', emitEvent: false);
     }
     core.receive(
       carol,

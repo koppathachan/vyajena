@@ -3,7 +3,7 @@
 //! trail, `Devices.RegisterService`, the identity lookup with the class, and
 //! what the server refuses a service account.
 //!
-//! Cast: the admin (`akhil`), Alice and Bob on server `chat`
+//! Cast: the admin (`akira`), Alice and Bob on server `chat`
 //! (crate::support::messaging::World), and the service account `referee`.
 
 use ed25519_dalek::SigningKey;
@@ -100,7 +100,7 @@ fn a_malformed_referee_account_is_refused() {
         bad_key.err().check("short key").field(),
         Some("referee_account.identity_public_key")
     );
-    let admin = config(&referee_account_config("akhil", &new_key())).err();
+    let admin = config(&referee_account_config("akira", &new_key())).err();
     assert_eq!(
         admin.check("the admin's username").field(),
         Some("referee_account.username")
@@ -447,7 +447,7 @@ async fn a_rotated_key_revokes_the_referee_and_its_groups_get_the_server_remove(
     let server = server_external_sender(&w.conn).await;
     let request = w
         .admin
-        .create_named_group(NAMED, &server, "akhil@chat", true);
+        .create_named_group(NAMED, &server, "akira@chat", true);
     w.conn
         .admin()
         .create_named_group(authed(w.admin.token(), request))

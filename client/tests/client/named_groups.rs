@@ -3,7 +3,7 @@
 //! subset of the members, its name, membership, closing, and removing a user
 //! from every group.
 //!
-//! Cast: the admin (`akhil`), Alice, Bob and Carol, all in the lobby.
+//! Cast: the admin (`akira`), Alice, Bob and Carol, all in the lobby.
 
 use crate::support::Check;
 use crate::support::device::{self, Device, member, user};

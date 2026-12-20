@@ -12,11 +12,11 @@ import '../support/app.dart';
 import '../support/fake_core_service.dart';
 import '../support/fake_video.dart';
 
-/// Bob's device in a group with akhil and alice.
+/// Bob's device in a group with akira and alice.
 FakeCoreService groupAsBob() =>
     FakeCoreService(storedUser: bob)
       ..memberDevices = const [
-        MemberDevice(user: akhil, device: '01'),
+        MemberDevice(user: akira, device: '01'),
         MemberDevice(user: alice, device: '02'),
         MemberDevice(user: bob, device: '03'),
       ];

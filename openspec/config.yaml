@@ -3,7 +3,7 @@ schema: spec-driven
 context: |
   vyajena2: end-to-end encrypted chat (text, and one picture per message) for a system lobby and admin-created
   named groups, plus DMs between its members (changes `dms`, `lobby-multi-group`;
-  admin and owner: Akhil). Flutter UI (view only, never opens a connection) -> Rust core on
+  admin and owner: the server owner). Flutter UI (view only, never opens a connection) -> Rust core on
   each device (OpenMLS RFC 9420, networking, SQLite, keys in the OS key store, via
   flutter_rust_bridge) -> dumb GCP TCP relay (rathole) -> Rust server (tokio +
   tonic, SQLite WAL). gRPC over HTTP/2 with pinned TLS on port 443.

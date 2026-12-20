@@ -407,7 +407,7 @@ async fn devices_report_the_authority_and_status_gates_on_it() {
     assert!(
         lines
             .iter()
-            .any(|l| l.starts_with("not ready") && l.contains("akhil@chat")),
+            .any(|l| l.starts_with("not ready") && l.contains("akira@chat")),
         "{lines:?}"
     );
     assert!(
@@ -417,7 +417,7 @@ async fn devices_report_the_authority_and_status_gates_on_it() {
         "{lines:?}"
     );
 
-    let stranded = rotation::status(config, now, &["akhil@chat".to_owned()])
+    let stranded = rotation::status(config, now, &["akira@chat".to_owned()])
         .await
         .check("status");
     assert!(stranded.passes());

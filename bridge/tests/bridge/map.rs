@@ -197,13 +197,13 @@ fn members_changed_names_the_devices_and_the_committer() {
         map::event(Event::MembersChanged {
             added: vec![bob.clone()],
             removed: Vec::new(),
-            by: Some(core_user("akhil")),
+            by: Some(core_user("akira")),
             automatic: Vec::new(),
         }),
         CoreEvent::MembersChanged {
             added: vec![bob_view.clone()],
             removed: Vec::new(),
-            by: Some(user("akhil")),
+            by: Some(user("akira")),
             automatic: Vec::new(),
         }
     );

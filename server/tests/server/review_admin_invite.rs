@@ -13,7 +13,7 @@ async fn admin_key(server: &TestServer) -> Vec<u8> {
     server
         .query(|conn| {
             conn.query_row(
-                "SELECT identity_public_key FROM users WHERE username = 'akhil'",
+                "SELECT identity_public_key FROM users WHERE username = 'akira'",
                 [],
                 |row| row.get(0),
             )
@@ -38,7 +38,7 @@ async fn lobby_exists(server: &TestServer) -> bool {
 
 /// A reviewer joins as the admin with the reusable invite and authenticates.
 async fn join(server: &TestServer, conn: &Conn) -> (TestUser, TestDevice) {
-    let reviewer = TestUser::new("akhil");
+    let reviewer = TestUser::new("akira");
     let mut device = reviewer.new_device();
     register(conn, &server.bootstrap_code, &reviewer, &device)
         .await
@@ -50,7 +50,7 @@ async fn join(server: &TestServer, conn: &Conn) -> (TestUser, TestDevice) {
 /// `Admin.CreateGroup` for the system lobby from `admin`.
 async fn create_lobby(conn: &Conn, admin: &mut TestDevice) -> Result<(), tonic::Status> {
     let sender = server_external_sender(conn).await;
-    let request = admin.create_group(b"review-lobby-0001", &sender, "akhil@chat");
+    let request = admin.create_group(b"review-lobby-0001", &sender, "akira@chat");
     conn.admin()
         .create_group(authed(admin.token(), request))
         .await
@@ -251,14 +251,14 @@ async fn a_normal_server_rejects_a_reusable_code() {
         .query(|conn| {
             conn.execute(
                 "INSERT INTO invites (code, username, created_at, expires_at, bootstrap, reusable)
-                 VALUES ('reusablecode0000000001', 'akhil', 0, ?1, 0, 1)",
+                 VALUES ('reusablecode0000000001', 'akira', 0, ?1, 0, 1)",
                 params![i64::MAX],
             )?;
             Ok(())
         })
         .await;
     let conn = server.connect().await;
-    let user = TestUser::new("akhil");
+    let user = TestUser::new("akira");
     let result = register(&conn, "reusablecode0000000001", &user, &user.new_device()).await;
     assert_eq!(
         result.err().map(|s| s.code()),
@@ -298,7 +298,7 @@ async fn only_the_reusable_code_re_seats_the_admin() {
     let (alice, alice_device) = join(&server, &conn).await;
 
     // A made-up code and Admin.CreateInvite for the admin do not re-seat it.
-    let mallory = TestUser::new("akhil");
+    let mallory = TestUser::new("akira");
     let made_up = register(
         &conn,
         "notthereusablecode0001",

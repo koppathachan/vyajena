@@ -6,7 +6,7 @@ from its screenshots on 2026-11-14.
 **Setup**
 
 ```
-iOS Simulator iPhone 16 (admin akhil@chat) ─┐
+iOS Simulator iPhone 16 (admin akira@chat) ─┐
                                           ├─▶ server <server-address>:<server-port>
 Android emulator vyajena_test (bob@chat) ───┘    no adb reverse
 ```
@@ -48,7 +48,7 @@ The invite in screenshot 2 was single-use and is already used.
   Expected: own messages right-aligned and compact.
 - **Own messages are labelled "bob"** on Bob's own phone. A "You" label, or none,
   would read better.
-- No display names were set, so senders show as usernames ("akhil", "bob");
+- No display names were set, so senders show as usernames ("akira", "bob");
   the "Ali (alice)" form was not exercised.
 
 ## Not tested yet

@@ -2,7 +2,7 @@
 //! decision O9): `GameGroups.CreateGameGroup`, the stored parent link, and a
 //! game group's commits decided by its parent's rule.
 //!
-//! Cast (crate::support::messaging::World): the admin (`akhil`), Alice's laptop
+//! Cast (crate::support::messaging::World): the admin (`akira`), Alice's laptop
 //! and Bob's phone in the lobby; Dan, invited but in no group.
 
 use tonic::Code;
@@ -24,7 +24,7 @@ async fn create(
         Who::Admin => &mut w.admin,
         Who::Alice => &mut w.laptop,
     };
-    let request = device.create_game_group(group_id, &server, &["akhil@chat"], GROUP_ID);
+    let request = device.create_game_group(group_id, &server, &["akira@chat"], GROUP_ID);
     w.conn
         .game_groups()
         .create_game_group(authed(device.token(), request))

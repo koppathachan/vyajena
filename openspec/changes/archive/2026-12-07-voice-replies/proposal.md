@@ -31,7 +31,7 @@ no server, relay or wire-envelope code.
   empty-quote-means-unsupported rule is removed; the placeholder is reserved for a
   genuinely unknown body. This fix is **general across media** (image and audio),
   not voice-only: quoting a picture previously showed the "needs a newer version"
-  fallback too (Akhil hit it on an image), and this fixes both.
+  fallback too (Akira hit it on an image), and this fixes both.
 - **The composer keeps the mic while a reply is pending (app-ui: Reply with a voice
   message).** `_micShown` drops the `reply == null` term; recording with a reply
   pending sends a voice message answering it and clears the reply bar. Typing text

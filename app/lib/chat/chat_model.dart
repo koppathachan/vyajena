@@ -116,10 +116,10 @@ enum MemberChange {
   removedDevice,
 
   /// Another user removed some of [MemberNotice.user]'s devices, not all:
-  /// "akhil removed a device of bob".
+  /// "akira removed a device of bob".
   removedDeviceOf,
 
-  /// All devices of a user were removed by another user: "akhil removed
+  /// All devices of a user were removed by another user: "akira removed
   /// bob".
   removedUser,
 }

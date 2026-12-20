@@ -2,7 +2,7 @@
 //! group admin shares their group's admin set, a co-admin runs the group, and
 //! the owner promotes a server-admin who creates a group the owner is not in.
 //!
-//! Cast: the owner (`akhil`), Alice, Bob and Carol, all in the lobby.
+//! Cast: the owner (`akira`), Alice, Bob and Carol, all in the lobby.
 
 use crate::support::Check;
 use crate::support::device::{self, Device, member, user};
@@ -69,7 +69,7 @@ async fn a_co_admin_runs_the_group_and_can_drop_the_creator() {
     let bob_chat = wait_group(&bob, "Weekend").await;
     assert_eq!(
         admin.client.group_admins(chat).check("admins"),
-        vec![user("akhil")]
+        vec![user("akira")]
     );
     assert!(!alice.client.is_group_admin(alice_chat).check("alice"));
 
@@ -79,11 +79,11 @@ async fn a_co_admin_runs_the_group_and_can_drop_the_creator() {
 
     admin
         .client
-        .set_group_admins(chat, &[user("akhil"), user("alice")])
+        .set_group_admins(chat, &[user("akira"), user("alice")])
         .await
         .check("share the admin set");
-    wait_admins(&alice, alice_chat, &[user("akhil"), user("alice")]).await;
-    wait_admins(&bob, bob_chat, &[user("akhil"), user("alice")]).await;
+    wait_admins(&alice, alice_chat, &[user("akira"), user("alice")]).await;
+    wait_admins(&bob, bob_chat, &[user("akira"), user("alice")]).await;
     assert!(alice.client.is_group_admin(alice_chat).check("alice"));
 
     // The co-admin adds Carol and renames the group.
@@ -140,7 +140,7 @@ async fn a_promoted_server_admin_creates_a_group_the_owner_is_not_in() {
     // A promotion makes no group commit: the lobby's set is the owner's alone.
     assert_eq!(
         bob.client.group_admins(ChatId::MAIN).check("lobby admins"),
-        vec![user("akhil")]
+        vec![user("akira")]
     );
 
     let chat = bob
@@ -160,12 +160,12 @@ async fn a_promoted_server_admin_creates_a_group_the_owner_is_not_in() {
     );
 
     let listed = bob.client.list_server_admins().await.check("list");
-    assert_eq!(listed.owner, user("akhil"));
+    assert_eq!(listed.owner, user("akira"));
     assert_eq!(listed.server_admins, vec![user("bob")]);
     // The owner stays the one who signs attestations and takes reports.
     assert_eq!(
         alice.client.admin_user().check("owner"),
-        Some(user("akhil"))
+        Some(user("akira"))
     );
 
     admin
@@ -173,6 +173,6 @@ async fn a_promoted_server_admin_creates_a_group_the_owner_is_not_in() {
         .demote_server_admin(&user("bob"))
         .await
         .check("demote Bob");
-    let refused = admin.client.demote_server_admin(&user("akhil")).await;
+    let refused = admin.client.demote_server_admin(&user("akira")).await;
     assert!(refused.is_err(), "the owner seat is permanent");
 }

@@ -65,7 +65,7 @@ void main() {
     await waitFor(tester, find.byKey(const Key('new-game-dialog')));
     expect(find.byKey(const Key('new-game-size-small')), findsNothing);
     expect(find.byKey(const Key('new-game-cols')), findsOneWidget);
-    await tap(tester, find.byKey(const Key('invite-akhil')));
+    await tap(tester, find.byKey(const Key('invite-akira')));
     await tap(tester, find.byKey(const Key('new-game-start')));
 
     // The game is in the lobby on the capped board.

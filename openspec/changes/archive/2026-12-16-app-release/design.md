@@ -205,7 +205,7 @@ a kill + relaunch with its keys.
 S2 result (2026-11-15, throwaway AVD `vyajena_release_throwaway`, Android 15,
 release APK with R8, signed with a throwaway key in `spikes/`): **pass.**
 Joined a temp server from its bootstrap invite (`Devices.Register`), created the
-group, sent a text (✓ accepted), killed and relaunched: still `akhil@chat`,
+group, sent a text (✓ accepted), killed and relaunched: still `akira@chat`,
 connected, history there, so the Android Keystore key and the sealed MLS state
 survived. `logcat`: no line from the app's Dart code or the core, and not the
 sent text (only the engine's Impeller line). Control build with the keep rules

@@ -29,7 +29,7 @@ pub struct Binary {
     pub log: Vec<String>,
 }
 
-/// A temp folder with a config for the binary (admin `akhil@chat`).
+/// A temp folder with a config for the binary (admin `akira@chat`).
 pub struct Home {
     dir: tempfile::TempDir,
 }
@@ -168,7 +168,7 @@ impl Drop for Binary {
 /// created and a stream open.
 pub async fn admin_on(server: &Binary) -> (Conn, TestUser, TestDevice, Stream) {
     let conn = Conn::open(server.addr, server.pin).await;
-    let admin = TestUser::new("akhil");
+    let admin = TestUser::new("akira");
     let mut device = admin.new_device();
     let code = server
         .invite_code
@@ -179,7 +179,7 @@ pub async fn admin_on(server: &Binary) -> (Conn, TestUser, TestDevice, Stream) {
         .check("Register (bootstrap)");
     device.authenticate(&conn).await;
     let server_sender = server_external_sender(&conn).await;
-    let request = device.create_group(GROUP_ID, &server_sender, "akhil@chat");
+    let request = device.create_group(GROUP_ID, &server_sender, "akira@chat");
     conn.admin()
         .create_group(authed(device.token(), request))
         .await

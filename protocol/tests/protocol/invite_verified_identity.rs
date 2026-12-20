@@ -16,7 +16,7 @@ fn identity_key(seed: u8) -> SigningKey {
 
 fn admin() -> UserIdParts<'static> {
     UserIdParts {
-        username: "akhil",
+        username: "akira",
         server_id: "chat",
     }
 }

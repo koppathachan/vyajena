@@ -125,14 +125,14 @@ async fn poll_until(what: &str, mut f: impl FnMut() -> bool) {
     }
 }
 
-/// The chat server with Akhil and Bob in a DM, and the game server holding
+/// The chat server with Akira and Bob in a DM, and the game server holding
 /// the referee, registered from its config and connected.
 struct World {
     _chat: TestServer,
     _game: TestServer,
-    akhil: Device,
+    akira: Device,
     bob: Device,
-    akhil_dm: ChatId,
+    akira_dm: ChatId,
     bob_dm: ChatId,
     referee: Referee,
 }
@@ -163,25 +163,25 @@ async fn world() -> World {
         clock,
     };
 
-    let akhil = device::admin_with_group(&chat).await;
-    let bob = device::member_of_group(&akhil, "bob").await;
-    let everyone = [device::member(&akhil), device::member(&bob)];
-    akhil.wait_members(&everyone).await;
+    let akira = device::admin_with_group(&chat).await;
+    let bob = device::member_of_group(&akira, "bob").await;
+    let everyone = [device::member(&akira), device::member(&bob)];
+    akira.wait_members(&everyone).await;
     bob.wait_members(&everyone).await;
-    for d in [&akhil, &bob] {
+    for d in [&akira, &bob] {
         d.wait_until("the chat server offers referee@game", |c| {
             c.offered_referee().ok().flatten() == Some(referee_user())
         })
         .await;
     }
-    let akhil_dm = akhil.client.open_dm(&bob.user()).await.check("open dm");
-    let bob_dm = bob.client.open_dm(&akhil.user()).await.check("bob's dm");
+    let akira_dm = akira.client.open_dm(&bob.user()).await.check("open dm");
+    let bob_dm = bob.client.open_dm(&akira.user()).await.check("bob's dm");
     World {
         _chat: chat,
         _game: game,
-        akhil,
+        akira,
         bob,
-        akhil_dm,
+        akira_dm,
         bob_dm,
         referee,
     }
@@ -208,17 +208,17 @@ async fn wait_active(device: &Device, chat: ChatId, game_id: [u8; 16]) {
         .await;
 }
 
-/// Akhil starts a 2×2 game in the DM inviting Bob, Bob joins, and both see it
+/// Akira starts a 2×2 game in the DM inviting Bob, Bob joins, and both see it
 /// active.
 async fn start_and_join(w: &mut World) -> [u8; 16] {
     let game_id = w
-        .akhil
+        .akira
         .client
-        .start_game(w.akhil_dm, 2, 2, &[w.bob.user()], 0, 0)
+        .start_game(w.akira_dm, 2, 2, &[w.bob.user()], 0, 0)
         .check("start game");
     wait_game_start(&mut w.bob, game_id).await;
     w.bob.client.join_game(w.bob_dm, game_id).check("bob joins");
-    wait_active(&w.akhil, w.akhil_dm, game_id).await;
+    wait_active(&w.akira, w.akira_dm, game_id).await;
     wait_active(&w.bob, w.bob_dm, game_id).await;
     game_id
 }
@@ -302,7 +302,7 @@ fn finished_from_view(view: &GameView) -> FinishedGame {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_dm_game_is_refereed_by_the_game_servers_referee_over_the_link() {
     let mut w = world().await;
-    let chats_before = w.akhil.client.chats().check("chats").len();
+    let chats_before = w.akira.client.chats().check("chats").len();
 
     let game_id = start_and_join(&mut w).await;
     let referee_chat = w.referee.game_group().await;
@@ -313,24 +313,24 @@ async fn a_dm_game_is_refereed_by_the_game_servers_referee_over_the_link() {
             .check("referee game chat"),
         "the referee folds a group whose context carries the game marker",
     );
-    let akhil_game_group = w
-        .akhil
+    let akira_game_group = w
+        .akira
         .client
         .game_group_chats()
-        .check("akhil's game groups")
+        .check("akira's game groups")
         .into_iter()
-        .find(|chat| w.akhil.client.game_group_parent(*chat).ok().flatten() == Some(w.akhil_dm))
+        .find(|chat| w.akira.client.game_group_parent(*chat).ok().flatten() == Some(w.akira_dm))
         .check("the DM's hidden game group");
     assert!(
-        w.akhil
+        w.akira
             .client
-            .group_members(akhil_game_group)
+            .group_members(akira_game_group)
             .check("members")
             .iter()
             .all(|m| m.user != referee_user()),
         "the referee is a member but in no member list",
     );
-    for d in [&w.akhil, &w.bob] {
+    for d in [&w.akira, &w.bob] {
         assert_eq!(
             d.client.account_class(&referee_user()).check("class"),
             AccountClass::Referee,
@@ -338,26 +338,26 @@ async fn a_dm_game_is_refereed_by_the_game_servers_referee_over_the_link() {
         );
     }
     assert_eq!(
-        w.akhil.client.game_referee(w.akhil_dm).check("referee"),
+        w.akira.client.game_referee(w.akira_dm).check("referee"),
         Some(referee_user()),
         "the DM's games are refereed by the offered referee",
     );
     assert_eq!(
-        w.akhil.client.chats().check("chats").len(),
+        w.akira.client.chats().check("chats").len(),
         chats_before,
         "the hidden game group is in no list",
     );
 
-    play_to_finish(game_id, &[(&w.akhil, w.akhil_dm), (&w.bob, w.bob_dm)]).await;
+    play_to_finish(game_id, &[(&w.akira, w.akira_dm), (&w.bob, w.bob_dm)]).await;
     let referee_view = w.referee.finished(game_id).await;
-    let akhil_view = w
-        .akhil
+    let akira_view = w
+        .akira
         .client
-        .game_state(w.akhil_dm, game_id)
-        .check("akhil view")
+        .game_state(w.akira_dm, game_id)
+        .check("akira view")
         .expect("game");
-    assert_eq!(referee_view.scores, akhil_view.scores);
-    assert_eq!(referee_view.outcome, akhil_view.outcome);
+    assert_eq!(referee_view.scores, akira_view.scores);
+    assert_eq!(referee_view.outcome, akira_view.outcome);
     assert!(
         !referee_view.you_are_player && !referee_view.players.contains(&referee_user()),
         "the referee never plays",
@@ -384,7 +384,7 @@ async fn a_dm_game_is_refereed_by_the_game_servers_referee_over_the_link() {
     let second = w
         .bob
         .client
-        .start_game(w.bob_dm, 2, 2, &[w.akhil.user()], 0, 0)
+        .start_game(w.bob_dm, 2, 2, &[w.akira.user()], 0, 0)
         .check("bob starts a second game");
     poll_until("the referee sees the second game", || {
         w.referee
@@ -409,7 +409,7 @@ async fn a_dm_game_is_refereed_by_the_game_servers_referee_over_the_link() {
 async fn the_referee_keeps_its_identity_score_and_open_game_across_a_restart() {
     let mut w = world().await;
 
-    // A resigned game gives a decisive result: Akhil wins.
+    // A resigned game gives a decisive result: Akira wins.
     let finished_id = start_and_join(&mut w).await;
     w.bob
         .client
@@ -422,7 +422,7 @@ async fn the_referee_keeps_its_identity_score_and_open_game_across_a_restart() {
         .check("record");
     assert_eq!(
         finished_view.outcome,
-        Some(GameOutcome::Winner(w.akhil.user()))
+        Some(GameOutcome::Winner(w.akira.user()))
     );
     let stats = |store: &Store, user: &client::UserId| {
         let s = store
@@ -431,12 +431,12 @@ async fn the_referee_keeps_its_identity_score_and_open_game_across_a_restart() {
             .expect("the player has stats");
         (s.wins, s.losses, s.ties)
     };
-    assert_eq!(stats(&w.referee.store(), &w.akhil.user()), (1, 0, 0));
+    assert_eq!(stats(&w.referee.store(), &w.akira.user()), (1, 0, 0));
     assert_eq!(stats(&w.referee.store(), &w.bob.user()), (0, 1, 0));
 
     // A second game left open after two moves.
     let open_id = start_and_join(&mut w).await;
-    for (index, (mover, chat)) in [(&w.akhil, w.akhil_dm), (&w.bob, w.bob_dm)]
+    for (index, (mover, chat)) in [(&w.akira, w.akira_dm), (&w.bob, w.bob_dm)]
         .into_iter()
         .enumerate()
     {
@@ -452,7 +452,7 @@ async fn the_referee_keeps_its_identity_score_and_open_game_across_a_restart() {
             .client
             .play_move(chat, open_id, edge)
             .check("play move");
-        for (d, c) in [(&w.akhil, w.akhil_dm), (&w.bob, w.bob_dm)] {
+        for (d, c) in [(&w.akira, w.akira_dm), (&w.bob, w.bob_dm)] {
             d.wait_until("the move folds", |cl| {
                 cl.game_state(c, open_id)
                     .ok()
@@ -515,7 +515,7 @@ async fn the_referee_keeps_its_identity_score_and_open_game_across_a_restart() {
         2,
         "both result rows survive the restart",
     );
-    assert_eq!(stats(&store, &w.akhil.user()), (1, 0, 0), "the tally too");
+    assert_eq!(stats(&store, &w.akira.user()), (1, 0, 0), "the tally too");
 
     poll_until("the referee re-folds the open game", || {
         w.referee
@@ -548,8 +548,8 @@ async fn play_completes_with_the_referee_offline_then_it_catches_up() {
     .await;
 
     let game_id = start_and_join(&mut w).await;
-    play_to_finish(game_id, &[(&w.akhil, w.akhil_dm), (&w.bob, w.bob_dm)]).await;
-    for (d, chat) in [(&w.akhil, w.akhil_dm), (&w.bob, w.bob_dm)] {
+    play_to_finish(game_id, &[(&w.akira, w.akira_dm), (&w.bob, w.bob_dm)]).await;
+    for (d, chat) in [(&w.akira, w.akira_dm), (&w.bob, w.bob_dm)] {
         assert!(
             d.client
                 .game_state(chat, game_id)

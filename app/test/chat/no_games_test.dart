@@ -13,10 +13,10 @@ import '../support/fake_core_service.dart';
 
 final _gameId = Uint8List.fromList(List<int>.generate(16, (i) => i + 1));
 
-/// Alice's device in a group of akhil, alice and bob.
+/// Alice's device in a group of akira, alice and bob.
 FakeCoreService aliceInGroup() => FakeCoreService(storedUser: alice)
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: alice, device: '02'),
     MemberDevice(user: bob, device: '03'),
   ];
@@ -123,7 +123,7 @@ void main() {
       bob,
       core.gameView(
         gameId: _gameId,
-        players: const [bob, akhil],
+        players: const [bob, akira],
         active: true,
         playerOnTurn: bob,
       ),
@@ -142,7 +142,7 @@ void main() {
     await tap(tester, find.byKey(const Key('attach-game')));
     expect(find.byKey(const Key('new-game-dialog')), findsOneWidget);
     expect(find.byKey(const Key('invite-bob')), findsNothing);
-    expect(find.byKey(const Key('invite-akhil')), findsOneWidget);
+    expect(find.byKey(const Key('invite-akira')), findsOneWidget);
   });
 
   // spec: no-games/others-devices-do-not-invite-an-opted-out-member

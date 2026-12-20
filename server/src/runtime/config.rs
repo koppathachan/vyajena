@@ -3,7 +3,7 @@
 //!
 //! ```toml
 //! server_id = "chat"                       # the `<server_id>` in every user id
-//! admin_username = "akhil"               # the admin is `<admin_username>@<server_id>`
+//! admin_username = "akira"               # the admin is `<admin_username>@<server_id>`
 //! listen_address = "127.0.0.1:8443"      # where the server listens (TLS)
 //! public_address = "relay.example:443"   # optional: put in invite payloads
 //! database_path = "data/server.sqlite"       # relative paths: from the config file's folder

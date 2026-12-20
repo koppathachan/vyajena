@@ -6,7 +6,7 @@ the "Not tested yet" items that can be done from the Mac. Run 00:38–01:46 IST.
 **Setup**
 
 ```
-iOS Simulator iPhone 16 (admin akhil@chat) ───────┐
+iOS Simulator iPhone 16 (admin akira@chat) ───────┐
 Android emulator vyajena_test  (bob@chat, phone) ─┼─▶ server <server-address>:<server-port>
 Android emulator vyajena_test2 (bob@chat, linked) ┘    no adb reverse
 ```
@@ -69,7 +69,7 @@ hour. The admin's app was connected 58 minutes when the server reboot cut it.
   1. The admin renames the group to "Home chat"; Bob sets display name "Bobby".
   2. Link a second device to Bob (or reset Bob and re-add him).
   3. On the new device the title is "Vyajena" and senders show as "bob" and
-     "akhil", not "Bobby (bob)" (shots 18, 19, 39, 43). The older devices show
+     "akira", not "Bobby (bob)" (shots 18, 19, 39, 43). The older devices show
      both correctly.
 
   Expected (app-ui: Chat screen): every member's device shows "Ali (alice)".
@@ -119,7 +119,7 @@ the tail of long strings unless typed in small chunks.
 
 ## State left behind
 
-- Group "Home chat" (renamed in this run), members `akhil@chat` (1 device) and
+- Group "Home chat" (renamed in this run), members `akira@chat` (1 device) and
   `bob@chat` (1 device, the reinstalled `vyajena_test`). Bob's old linked device
   was removed with him. The admin can rename the group back.
 - No unused invites: carol's was revoked and Bob's second one was used.

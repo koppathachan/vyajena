@@ -32,7 +32,7 @@ pub fn manual_clock() -> ManualClock {
 pub fn config_text() -> String {
     r#"
 server_id = "chat"
-admin_username = "akhil"
+admin_username = "akira"
 listen_address = "127.0.0.1:0"
 public_address = "relay.example:443"
 database_path = "server.sqlite"
@@ -78,13 +78,13 @@ impl<T> Check<T> for Option<T> {
     }
 }
 
-/// The admin (`akhil@chat`) registered from the bootstrap invite, with one
+/// The admin (`akira@chat`) registered from the bootstrap invite, with one
 /// authenticated device.
 pub async fn bootstrap_admin(
     server: &harness::TestServer,
     conn: &harness::Conn,
 ) -> (clients::TestUser, clients::TestDevice) {
-    let admin = clients::TestUser::new("akhil");
+    let admin = clients::TestUser::new("akira");
     let mut device = admin.new_device();
     register(conn, &server.bootstrap_code, &admin, &device)
         .await

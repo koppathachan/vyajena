@@ -4,7 +4,7 @@
 //! `group_id` alone, an unread-based count, the admin-event set and its mute
 //! gate, and the per-device "Notification detail" level.
 //!
-//! Cast: the admin (`akhil`), Alice, Bob and Carol, all in the lobby.
+//! Cast: the admin (`akira`), Alice, Bob and Carol, all in the lobby.
 
 use crate::support::Check;
 use crate::support::device::{self, Device, member, user};

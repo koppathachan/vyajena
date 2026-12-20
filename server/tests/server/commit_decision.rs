@@ -1,7 +1,7 @@
 //! test-pyramid: The server decides commits over values. Each rule of
 //! `membership::decision` over plain values: no database, no MLS group.
 //!
-//! Cast: the admin (`akhil`), Alice, Bob and Carol on server `chat`.
+//! Cast: the admin (`akira`), Alice, Bob and Carol on server `chat`.
 
 use protocol::device_identity::DeviceId;
 use protocol::group_membership::{
@@ -117,7 +117,7 @@ fn a_re_add_without_the_remove_of_the_old_leaf_is_refused() {
     let result = decide_commit(
         &GroupKind::System,
         SERVER,
-        &by("akhil@chat", true),
+        &by("akira@chat", true),
         &proposals,
         still_member,
     );
@@ -127,7 +127,7 @@ fn a_re_add_without_the_remove_of_the_old_leaf_is_refused() {
     let result = decide_commit(
         &GroupKind::System,
         SERVER,
-        &by("akhil@chat", true),
+        &by("akira@chat", true),
         &proposals,
         still_member,
     );
@@ -141,7 +141,7 @@ fn the_same_device_added_twice_is_refused() {
     let result = decide_commit(
         &GroupKind::System,
         SERVER,
-        &by("akhil@chat", true),
+        &by("akira@chat", true),
         &proposals,
         nobody,
     );
@@ -159,7 +159,7 @@ fn in_the_lobby_a_member_adds_only_their_own_devices() {
         assert_eq!(decide_commit(&kind, SERVER, &bob, &own, nobody), Ok(()));
         let result = decide_commit(&kind, SERVER, &bob, &other, nobody);
         assert!(is_policy(&result), "{kind:?}: {result:?}");
-        let admin = decide_commit(&kind, SERVER, &by("akhil@chat", true), &other, nobody);
+        let admin = decide_commit(&kind, SERVER, &by("akira@chat", true), &other, nobody);
         assert_eq!(admin, Ok(()), "{kind:?}: the admin commits anything");
     }
 }
@@ -216,7 +216,7 @@ fn game() -> GroupKind {
 fn weekend() -> GameParent {
     GameParent {
         rule: ParentRule::Admin,
-        members: vec!["akhil@chat".into(), "alice@chat".into(), "bob@chat".into()],
+        members: vec!["akira@chat".into(), "alice@chat".into(), "bob@chat".into()],
         referee: Some(REFEREE.into()),
     }
 }
@@ -236,8 +236,8 @@ fn alice_bob() -> GameParent {
 #[test]
 fn a_service_device_joins_no_lobby_channels_group_or_dm() {
     let proposals = [add_service("referee@chat", REFEREE_DEVICE)];
-    let admin = by("akhil@chat", true);
-    for kind in [GroupKind::System, GroupKind::Channels, dm("akhil", "alice")] {
+    let admin = by("akira@chat", true);
+    for kind in [GroupKind::System, GroupKind::Channels, dm("akira", "alice")] {
         let result = decide_commit(&kind, SERVER, &admin, &proposals, nobody);
         assert!(is_policy(&result), "{kind:?}: {result:?}");
     }
@@ -254,7 +254,7 @@ fn a_service_device_joins_no_lobby_channels_group_or_dm() {
 #[test]
 fn a_parent_admin_manages_its_game_group_and_a_member_only_their_own_devices() {
     let parent = weekend();
-    let admin = by("akhil@chat", true);
+    let admin = by("akira@chat", true);
     let adds = [
         add("bob@chat", BOB_PHONE),
         add_service(REFEREE, REFEREE_DEVICE),
@@ -288,7 +288,7 @@ fn a_parent_admin_manages_its_game_group_and_a_member_only_their_own_devices() {
 // spec: hidden-game-groups/a-hidden-game-group-mirrors-its-chat
 #[test]
 fn no_outsider_and_no_other_service_device_joins_a_game_group() {
-    let admin = by("akhil@chat", true);
+    let admin = by("akira@chat", true);
     let outsider = [add("dan@chat", [7; 16])];
     let result = decide_game_commit(&weekend(), &admin, &outsider, nobody);
     assert!(is_policy(&result), "{result:?}");

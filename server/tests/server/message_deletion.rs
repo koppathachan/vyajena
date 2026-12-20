@@ -4,7 +4,7 @@
 //! Delete (message-delivery: Deletion retracts undelivered copies;
 //! message-deletion: Who may delete; Tombstone, not erasure).
 //!
-//! Cast (crate::support::messaging::World): the admin (`akhil`), Alice's laptop and
+//! Cast (crate::support::messaging::World): the admin (`akira`), Alice's laptop and
 //! Bob's phone, all in the main group.
 
 use crate::support::clients::TestDevice;

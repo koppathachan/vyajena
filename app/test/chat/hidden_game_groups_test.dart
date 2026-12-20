@@ -26,18 +26,18 @@ ChatSummary weekend() => const ChatSummary(
   historyFloor: false,
 );
 
-/// The admin akhil, in "Weekend" with alice and bob.
-FakeCoreService adminInWeekend() => FakeCoreService(storedUser: akhil)
+/// The admin akira, in "Weekend" with alice and bob.
+FakeCoreService adminInWeekend() => FakeCoreService(storedUser: akira)
   ..admin = true
   ..groupChats = [weekend()]
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: alice, device: '02'),
     MemberDevice(user: bob, device: '03'),
   ]
   ..groupMemberDevices = {
     100: const [
-      MemberDevice(user: akhil, device: '01'),
+      MemberDevice(user: akira, device: '01'),
       MemberDevice(user: alice, device: '02'),
     ],
   };
@@ -57,7 +57,7 @@ void main() {
       100,
       core.gameView(
         gameId: _gameId,
-        players: const [akhil, alice],
+        players: const [akira, alice],
         youArePlayer: true,
         active: true,
         playerOnTurn: alice,
@@ -142,7 +142,7 @@ void main() {
       100,
       core.gameView(
         gameId: _gameId,
-        players: const [akhil, alice],
+        players: const [akira, alice],
         youArePlayer: true,
         active: true,
       ),
@@ -184,7 +184,7 @@ void main() {
     final core = adminInWeekend();
     core.setGame(
       100,
-      core.gameView(gameId: _gameId, players: const [akhil, alice]),
+      core.gameView(gameId: _gameId, players: const [akira, alice]),
     );
     await tester.pumpWidget(
       MaterialApp(

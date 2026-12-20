@@ -201,9 +201,9 @@ struct Setup {
 }
 
 fn setup() -> Setup {
-    let (akhil, alice_user, carol_user) =
-        (User::new("akhil"), User::new("alice"), User::new("carol"));
-    let mut admin = akhil.device();
+    let (akira, alice_user, carol_user) =
+        (User::new("akira"), User::new("alice"), User::new("carol"));
+    let mut admin = akira.device();
     let mut alice = alice_user.device();
     let mut carol = carol_user.device();
     let server = server();
@@ -214,14 +214,14 @@ fn setup() -> Setup {
             admin.credential(),
             mls_group::new_group_id().check("group id"),
             server.clone(),
-            "akhil@chat",
+            "akira@chat",
         )
         .check("create"),
     );
     let (_, welcome) = admin.add(vec![alice.key_package(), carol.key_package()]);
     alice.join(&welcome);
     carol.join(&welcome);
-    let users = [&akhil, &alice_user, &carol_user]
+    let users = [&akira, &alice_user, &carol_user]
         .iter()
         .map(|u| (u.id.clone(), u.public()))
         .collect();

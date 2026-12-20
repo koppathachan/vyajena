@@ -19,7 +19,7 @@ async fn shared_group_with_bob_at_game(w: &mut World) -> TestDevice {
     let server = server_external_sender(&w.conn).await;
     let request = w
         .admin
-        .create_named_group(SHARED, &server, "akhil@chat", true);
+        .create_named_group(SHARED, &server, "akira@chat", true);
     w.conn
         .admin()
         .create_named_group(authed(w.admin.token(), request))
@@ -195,7 +195,7 @@ async fn a_peer_cannot_revoke_another_servers_user() {
     let laptop = w.laptop.device_id;
     for frame in [
         revoked_frame("alice", "chat", &laptop),
-        revoked_frame("akhil", "chat", &w.admin.device_id),
+        revoked_frame("akira", "chat", &w.admin.device_id),
         revoked_frame("bob", "third", &bob.device_id),
     ] {
         server::federation::revocations::on_peer_device_revoked(state, "game", frame).await;

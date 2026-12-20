@@ -121,7 +121,7 @@ void main() {
       0,
       core.gameView(
         gameId: _gameId,
-        players: const [bob, akhil],
+        players: const [bob, akira],
         active: true,
         playerOnTurn: bob,
       ),

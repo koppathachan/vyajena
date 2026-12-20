@@ -30,8 +30,8 @@ When a user's identity key changes, clients SHALL drop that user's stored profil
 - **THEN** other members show "Ali (alice)" for her messages
 
 #### Scenario: Profile cannot impersonate
-- **WHEN** Bob sends a `Profile` with display name "akhil"
-- **THEN** clients still show Bob's username next to it, so it reads "akhil (bob)"
+- **WHEN** Bob sends a `Profile` with display name "akira"
+- **THEN** clients still show Bob's username next to it, so it reads "akira (bob)"
 
 #### Scenario: New device learns the names
 - **WHEN** Bob set display name "Bobby" and later Bob's tablet is added

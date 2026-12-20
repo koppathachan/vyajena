@@ -23,7 +23,7 @@ FakeCoreService aliceWithEverything() {
     ..groupChats = [g.group(100, 'Weekend', unread: 2)]
     ..groupMemberDevices = {
       100: const [
-        MemberDevice(user: akhil, device: '01'),
+        MemberDevice(user: akira, device: '01'),
         MemberDevice(user: alice, device: '02'),
         MemberDevice(user: bob, device: '03'),
       ],
@@ -167,7 +167,7 @@ void main() {
       'and unread count', (tester) async {
     final core = aliceWithEverything();
     core.receive(bob, 'see you at noon', chatId: 1, emitEvent: false);
-    core.receive(akhil, 'hello all', chatId: 100, emitEvent: false);
+    core.receive(akira, 'hello all', chatId: 100, emitEvent: false);
     core.receiveAudio(bob, chatId: 1);
     await openHome(tester, core);
     final rows = tester
@@ -179,7 +179,7 @@ void main() {
     expect(find.byKey(const ValueKey('chat-unread-1')), findsOneWidget);
     // A group preview names the sender; a DM's does not. A voice message
     // shows the mic glyph.
-    expect(find.text('akhil: hello all'), findsOneWidget);
+    expect(find.text('akira: hello all'), findsOneWidget);
     expect(find.text('Voice message'), findsOneWidget);
     expect(find.byIcon(Icons.mic_none), findsOneWidget);
   });
@@ -272,12 +272,12 @@ void main() {
   // spec: app-shell/conversation-screen
   testWidgets('sender name in a group, none in a DM', (tester) async {
     final core = aliceWithEverything();
-    core.receive(akhil, 'in the group', chatId: 100, emitEvent: false);
+    core.receive(akira, 'in the group', chatId: 100, emitEvent: false);
     core.receive(bob, 'in the dm', chatId: 1, emitEvent: false);
     await openHome(tester, core);
     await tap(tester, find.byKey(const ValueKey('chat-100')));
     expect(find.text('in the group'), findsOneWidget);
-    expect(find.text('akhil'), findsOneWidget);
+    expect(find.text('akira'), findsOneWidget);
     expect(find.byKey(const Key('conversation-avatar')), findsOneWidget);
     // conversation-title-shrink: the title stands alone, no subtitle.
     expect(find.byKey(const Key('conversation-subtitle')), findsNothing);
@@ -329,11 +329,11 @@ void main() {
   testWidgets('members carry the "you" marker, the admin the badge', (
     tester,
   ) async {
-    final core = g.adminWithGroups()..storedUser = akhil;
+    final core = g.adminWithGroups()..storedUser = akira;
     await openHome(tester, core);
     await tap(tester, contactsTab);
-    expect(find.byKey(const Key('you-akhil')), findsOneWidget);
-    expect(find.byKey(const Key('admin-badge-akhil')), findsOneWidget);
+    expect(find.byKey(const Key('you-akira')), findsOneWidget);
+    expect(find.byKey(const Key('admin-badge-akira')), findsOneWidget);
     expect(find.byKey(const Key('you-alice')), findsNothing);
     expect(find.byKey(const Key('admin-badge-alice')), findsNothing);
     expect(find.byKey(const Key('contact-bob')), findsOneWidget);
@@ -343,17 +343,17 @@ void main() {
   testWidgets('a non-admin member sees the admin badge on the admin row', (
     tester,
   ) async {
-    // Alice is not the admin; the group names akhil as its admin.
+    // Alice is not the admin; the group names akira as its admin.
     final core = aliceInGroup()
-      ..adminUserRef = akhil
+      ..adminUserRef = akira
       ..memberDevices = const [
-        MemberDevice(user: akhil, device: '01'),
+        MemberDevice(user: akira, device: '01'),
         MemberDevice(user: alice, device: '02'),
         MemberDevice(user: bob, device: '03'),
       ];
     await openHome(tester, core);
     await tap(tester, contactsTab);
-    expect(find.byKey(const Key('admin-badge-akhil')), findsOneWidget);
+    expect(find.byKey(const Key('admin-badge-akira')), findsOneWidget);
     expect(find.byKey(const Key('you-alice')), findsOneWidget);
     expect(find.byKey(const Key('admin-badge-alice')), findsNothing);
     expect(find.byKey(const Key('admin-badge-bob')), findsNothing);
@@ -436,7 +436,7 @@ void main() {
   testWidgets('admin entry points show for the admin and not for a member', (
     tester,
   ) async {
-    final admin = g.adminWithGroups()..storedUser = akhil;
+    final admin = g.adminWithGroups()..storedUser = akira;
     await openHome(tester, admin);
     await tap(tester, contactsTab);
     expect(find.byKey(const Key('contacts-invite')), findsOneWidget);

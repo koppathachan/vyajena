@@ -15,7 +15,7 @@ presentation; no core/bridge change. Styled as a muted status line, centred like
 the rest of the profile header.
 
 ### D2 (5b) Subtitle under the name — OWNER DECIDED: option (ii)
-The owner (Akhil, 2026-12-08) chose **option (ii)**: drop the inline-beside-name
+The owner (Akira, 2026-12-08) chose **option (ii)**: drop the inline-beside-name
 treatment and show the subtitle on its own line **under** the name, the
 conventional chat-list layout — name one line, subtitle up to two lines,
 ellipsised. This intentionally reverses the single-line/inline choice of the

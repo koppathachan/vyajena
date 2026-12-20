@@ -2,7 +2,7 @@
 //! hidden channels group everyone is in, the admin's directory, reading without
 //! joining, joining by posting, leaving, and archiving.
 //!
-//! Cast: the admin (`akhil`), Alice and Bob, all in the lobby.
+//! Cast: the admin (`akira`), Alice and Bob, all in the lobby.
 
 use crate::support::Check;
 use crate::support::device::{self, Device, member};

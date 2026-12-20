@@ -59,7 +59,7 @@ $(RELAYED_DIR)/server.toml:
 	mkdir -p $(RELAYED_DIR)/blobs
 	printf '%s\n' \
 	  'server_id = "chat"' \
-	  'admin_username = "akhil"' \
+	  'admin_username = "akira"' \
 	  'listen_address = "127.0.0.1:$(SERVER_PORT)"' \
 	  'public_address = "127.0.0.1:$(RELAY_PORT)"' \
 	  'database_path = "server.sqlite"' \

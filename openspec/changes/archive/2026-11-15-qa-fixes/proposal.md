@@ -22,8 +22,8 @@ The owner chose to fix them before `qa-verification` (2026-11-14).
 - **Removed devices are told:** the server answers a revoked device's valid
   `Authenticate` (and closes its stream) with `PERMISSION_DENIED`; the core stops
   reconnecting and the app says "This device was removed from the group."
-- **Chat notices:** "akhil renamed the group to “Home chat”", "bob joined",
-  "akhil removed bob", "bob added a device", "bob removed a device". Automatic
+- **Chat notices:** "akira renamed the group to “Home chat”", "bob joined",
+  "akira removed bob", "bob added a device", "bob removed a device". Automatic
   inactivity removals and re-adds of other devices stay quiet. (owner: all three)
 - **Reconnect when the network returns:** the app watches connectivity and tells
   the core to skip its backoff wait. New app dependency: `connectivity_plus`.

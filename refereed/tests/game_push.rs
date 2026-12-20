@@ -76,7 +76,7 @@ impl Referee {
     }
 }
 
-const AKHIL_TOKEN: &str = "aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01";
+const AKIRA_TOKEN: &str = "aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01aa01";
 const BOB_TOKEN: &str = "bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02bb02";
 
 fn apns(token: &str) -> PushToken {
@@ -137,25 +137,25 @@ async fn a_move_pushes_the_next_player_through_the_referee() {
     )
     .await;
 
-    let akhil = device::admin_with_group(&chat).await;
-    let bob = device::member_of_group(&akhil, "bob").await;
-    for d in [&akhil, &bob] {
+    let akira = device::admin_with_group(&chat).await;
+    let bob = device::member_of_group(&akira, "bob").await;
+    for d in [&akira, &bob] {
         d.wait_until("the chat server offers the referee", |c: &Client| {
             c.offered_referee().ok().flatten() == Some(support::referee::referee_user())
         })
         .await;
     }
-    akhil
+    akira
         .client
-        .set_push_token(Some(apns(AKHIL_TOKEN)))
+        .set_push_token(Some(apns(AKIRA_TOKEN)))
         .await
-        .check("akhil's token");
+        .check("akira's token");
     bob.client
         .set_push_token(Some(apns(BOB_TOKEN)))
         .await
         .check("bob's token");
-    let group = akhil.client.open_dm(&bob.user()).await.check("open dm");
-    let bob_group = bob.client.open_dm(&akhil.user()).await.check("bob's dm");
+    let group = akira.client.open_dm(&bob.user()).await.check("open dm");
+    let bob_group = bob.client.open_dm(&akira.user()).await.check("bob's dm");
 
     let notifier = Arc::new(Recorder::default());
     let store_dir = support::temp_dir();
@@ -172,7 +172,7 @@ async fn a_move_pushes_the_next_player_through_the_referee() {
         device: referee_device,
     };
 
-    let game_id = akhil
+    let game_id = akira
         .client
         .start_game(group, 2, 2, &[bob.user()], 0, 0)
         .check("start the game");
@@ -181,7 +181,7 @@ async fn a_move_pushes_the_next_player_through_the_referee() {
     })
     .await;
     bob.client.join_game(bob_group, game_id).check("bob joins");
-    akhil
+    akira
         .wait_until("the game is active", |c: &Client| {
             c.game_state(group, game_id)
                 .ok()
@@ -224,23 +224,23 @@ async fn a_move_pushes_the_next_player_through_the_referee() {
     referee.sweep().await;
     notifier.take();
 
-    let view = akhil
+    let view = akira
         .client
         .game_state(group, game_id)
         .check("state")
         .check("the game");
-    assert_eq!(view.player_on_turn, Some(akhil.user()), "akhil moves first");
+    assert_eq!(view.player_on_turn, Some(akira.user()), "akira moves first");
     let edge = *view.legal_moves.first().check("a legal move");
-    akhil
+    akira
         .client
         .play_move(group, game_id, edge)
-        .check("akhil moves");
+        .check("akira moves");
     wait_folded(&referee.device, referee_chat, game_id, view.drawn.len() + 1).await;
     referee.sweep().await;
 
     let sent = notifier.take();
     assert!(
-        sealed_to(&sent, AKHIL_TOKEN).is_empty(),
+        sealed_to(&sent, AKIRA_TOKEN).is_empty(),
         "the mover gets no push"
     );
     let to_bob = sealed_to(&sent, BOB_TOKEN);
@@ -249,12 +249,12 @@ async fn a_move_pushes_the_next_player_through_the_referee() {
     let opened = open_push(&bob, kid, ciphertext);
     assert_eq!(opened.kind, protocol::game_push::GamePushKind::YourTurn);
     assert!(
-        akhil.push_keys.get(kid).check("akhil's keys").is_none(),
+        akira.push_keys.get(kid).check("akira's keys").is_none(),
         "the push is sealed to bob's device key only"
     );
 
     let referee_user = referee.device.user();
-    let written = akhil
+    let written = akira
         .client
         .history_in(group, 500)
         .check("group messages")

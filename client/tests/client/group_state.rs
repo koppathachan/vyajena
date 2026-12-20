@@ -35,19 +35,19 @@ async fn link_tablet(phone: &Device) -> Device {
     tablet
 }
 
-/// The admin calls themself "Akhil"; Bob calls himself "Bobby". Everyone has
+/// The admin calls themself "Akira"; Bob calls himself "Bobby". Everyone has
 /// seen it.
 async fn named(admin: &mut Device, bob: &mut Device) {
     let id = admin
         .client
-        .set_profile(Some("Akhil"), None)
+        .set_profile(Some("Akira"), None)
         .check("profile");
     wait_accepted(admin, id).await;
     let id = bob.client.set_profile(Some("Bobby"), None).check("profile");
     wait_accepted(bob, id).await;
-    bob.wait_until("Akhil's profile", |c| {
+    bob.wait_until("Akira's profile", |c| {
         c.display_name(&user(ADMIN))
-            .is_ok_and(|n| n == "Akhil (akhil)")
+            .is_ok_and(|n| n == "Akira (akira)")
     })
     .await;
     admin
@@ -63,7 +63,7 @@ async fn learns_the_names(device: &Device) {
     device
         .wait_until("the profiles", |c| {
             c.display_name(&user(ADMIN))
-                .is_ok_and(|n| n == "Akhil (akhil)")
+                .is_ok_and(|n| n == "Akira (akira)")
                 && c.display_name(&user("bob"))
                     .is_ok_and(|n| n == "Bobby (bob)")
         })

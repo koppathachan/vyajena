@@ -4,7 +4,7 @@
 //! store's monotonic merge); the live push and the catch-up at the next connect
 //! as one flow each, against the real server.
 //!
-//! Cast: the admin (`akhil`) with a phone and a tablet, and Bob, in the lobby.
+//! Cast: the admin (`akira`) with a phone and a tablet, and Bob, in the lobby.
 
 use std::time::{Duration, Instant};
 
@@ -132,7 +132,7 @@ async fn settled_row_counts(server: &TestServer) -> Vec<(String, i64)> {
 async fn reading_on_the_phone_clears_the_tablet_and_the_server_keeps_nothing() {
     let server = TestServer::start().await;
     let (phone, mut tablet, bob) = cast(&server).await;
-    bob_says(&bob, &phone, &["@akhil look", "two", "three"]).await;
+    bob_says(&bob, &phone, &["@akira look", "two", "three"]).await;
     for device in [&phone, &tablet] {
         wait_lobby(device, 3, 1).await;
     }
@@ -161,7 +161,7 @@ async fn reading_on_the_phone_clears_the_tablet_and_the_server_keeps_nothing() {
 async fn a_tablet_that_was_off_catches_up_when_it_reconnects() {
     let server = TestServer::start().await;
     let (phone, mut tablet, bob) = cast(&server).await;
-    bob_says(&bob, &phone, &["@akhil one", "two"]).await;
+    bob_says(&bob, &phone, &["@akira one", "two"]).await;
     for device in [&phone, &tablet] {
         wait_lobby(device, 2, 1).await;
     }

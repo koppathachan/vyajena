@@ -25,8 +25,8 @@ fn caller(device: &TestDevice) -> Caller {
         device_id: device.device_id,
         username: device.username.clone(),
         user_id: format!("{}@chat", device.username),
-        is_admin: device.username == "akhil",
-        is_server_admin: device.username == "akhil",
+        is_admin: device.username == "akira",
+        is_server_admin: device.username == "akira",
         is_service: false,
     }
 }
@@ -105,7 +105,7 @@ async fn server_tree(server: &TestServer) -> Vec<u8> {
 /// The admin's device creates the group over gRPC.
 async fn create_group(conn: &Conn, admin: &mut TestDevice) {
     let server_sender = server_external_sender(conn).await;
-    let request = admin.create_group(GROUP_ID, &server_sender, "akhil@chat");
+    let request = admin.create_group(GROUP_ID, &server_sender, "akira@chat");
     conn.admin()
         .create_group(authed(admin.token(), request))
         .await
@@ -303,7 +303,7 @@ async fn second_group_is_already_exists() {
     let (_, mut admin) = bootstrap_admin(&server, &conn).await;
     create_group(&conn, &mut admin).await;
     let server_sender = server_external_sender(&conn).await;
-    let request = admin.create_group(b"another-group", &server_sender, "akhil@chat");
+    let request = admin.create_group(b"another-group", &server_sender, "akira@chat");
     let result = conn
         .admin()
         .create_group(authed(admin.token(), request))
@@ -344,7 +344,7 @@ async fn group_must_list_the_server_name_the_admin_and_match_its_id() {
         .to_bytes()
         .to_vec();
     invalid(
-        admin.create_group(b"g1", &stranger, "akhil@chat"),
+        admin.create_group(b"g1", &stranger, "akira@chat"),
         token.clone(),
     )
     .await;
@@ -357,12 +357,12 @@ async fn group_must_list_the_server_name_the_admin_and_match_its_id() {
     .await;
 
     // group_id that does not match the GroupInfo.
-    let mut request = admin.create_group(b"g3", &server_sender, "akhil@chat");
+    let mut request = admin.create_group(b"g3", &server_sender, "akira@chat");
     request.group_id = b"other".to_vec();
     invalid(request, token.clone()).await;
 
     // Garbage.
-    let mut request = admin.create_group(b"g4", &server_sender, "akhil@chat");
+    let mut request = admin.create_group(b"g4", &server_sender, "akira@chat");
     request.ratchet_tree.truncate(10);
     invalid(request, token.clone()).await;
     invalid(pb::CreateGroupRequest::default(), token.clone()).await;
@@ -382,7 +382,7 @@ async fn only_an_admin_device_creates_the_group_and_must_be_its_member() {
     let server_sender = server_external_sender(&conn).await;
     let (_, mut alice) = invite_user(&conn, &admin, "alice").await;
 
-    let request = alice.create_group(GROUP_ID, &server_sender, "akhil@chat");
+    let request = alice.create_group(GROUP_ID, &server_sender, "akira@chat");
     let result = conn
         .admin()
         .create_group(authed(alice.token(), request))
@@ -391,7 +391,7 @@ async fn only_an_admin_device_creates_the_group_and_must_be_its_member() {
 
     // The admin's tablet uploads a group whose member is the admin's phone.
     let tablet = link_device(&conn, &admin_user, &admin).await;
-    let request = admin.create_group(GROUP_ID, &server_sender, "akhil@chat");
+    let request = admin.create_group(GROUP_ID, &server_sender, "akira@chat");
     let result = conn
         .admin()
         .create_group(authed(tablet.token(), request))
@@ -892,7 +892,7 @@ async fn only_the_admin_removes_users_and_not_the_admin() {
                 .map(|s| s.code())
         }
     };
-    let admin_id = TestUser::new("akhil").pb_user_id();
+    let admin_id = TestUser::new("akira").pb_user_id();
     assert_eq!(
         remove(laptop.token().to_owned(), admin_id.clone()).await,
         Some(Code::PermissionDenied)

@@ -25,16 +25,16 @@ void main() {
   test('uncached users are fetched together, not one after another', () async {
     final core = GatedCore();
     final names = UserNames(core);
-    final load = names.load([alice, bob, akhil, alice]);
+    final load = names.load([alice, bob, akira, alice]);
     await Future<void>.delayed(Duration.zero);
 
     // Every distinct user's fetch is in flight before any of them returns.
-    expect(core.asked, ['alice', 'bob', 'akhil']);
+    expect(core.asked, ['alice', 'bob', 'akira']);
 
     core.gate.complete();
     await load;
     expect(names.of(bob), 'Name of bob');
-    expect(names.of(akhil), 'Name of akhil');
+    expect(names.of(akira), 'Name of akira');
   });
 
   test('cached users are not fetched again', () async {

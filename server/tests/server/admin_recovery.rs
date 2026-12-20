@@ -73,11 +73,11 @@ async fn operator_runs_the_reset_and_mints_no_invite() {
     )
     .await
     .check("admin reset");
-    assert_eq!(report.admin, "akhil");
+    assert_eq!(report.admin, "akira");
 
     // The admin is marked removed (non-null removed_at) and its one device revoked.
-    assert!(matches!(removed_at(&server, "akhil").await, Some(Some(_))));
-    assert_eq!(devices_state(&server, "akhil").await, (1, 1));
+    assert!(matches!(removed_at(&server, "akira").await, Some(Some(_))));
+    assert_eq!(devices_state(&server, "akira").await, (1, 1));
 
     // It minted no invite: the invite count did not grow.
     let invites_after: usize = server
@@ -104,7 +104,7 @@ async fn blast_radius_is_one_user() {
             conn.execute(
                 "INSERT INTO invites (code, username, created_at, expires_at, bootstrap)
                  VALUES (?1, ?2, ?3, ?4, 0)",
-                params!["akhiladmininvite000001", "akhil", 0_i64, i64::MAX],
+                params!["akiraadmininvite000001", "akira", 0_i64, i64::MAX],
             )?;
             Ok(())
         })
@@ -122,8 +122,8 @@ async fn blast_radius_is_one_user() {
     assert_eq!(report.invites_revoked, 1, "the admin's one unused invite");
 
     // The admin is reset.
-    assert!(matches!(removed_at(&server, "akhil").await, Some(Some(_))));
-    assert_eq!(devices_state(&server, "akhil").await, (1, 1));
+    assert!(matches!(removed_at(&server, "akira").await, Some(Some(_))));
+    assert_eq!(devices_state(&server, "akira").await, (1, 1));
 
     // Everyone else is untouched: active, with live devices.
     for other in ["alice", "bob"] {
@@ -145,7 +145,7 @@ async fn blast_radius_is_one_user() {
                 |row| row.get::<_, Option<i64>>(0),
             )?;
             let admin = conn.query_row(
-                "SELECT revoked_at FROM invites WHERE code = 'akhiladmininvite000001'",
+                "SELECT revoked_at FROM invites WHERE code = 'akiraadmininvite000001'",
                 [],
                 |row| row.get::<_, Option<i64>>(0),
             )?;
@@ -183,7 +183,7 @@ async fn recovered_admin_re_bootstraps_with_a_fresh_identity() {
 
     // The re-mint path: the admin registers a NEW device with a NEW identity key.
     let conn2 = server.connect().await;
-    let admin2 = TestUser::new("akhil");
+    let admin2 = TestUser::new("akira");
     let new_key = admin2.identity_public_key();
     assert_ne!(new_key, old_key, "the recovered admin re-keys");
     let mut new_device = admin2.new_device();
@@ -192,8 +192,8 @@ async fn recovered_admin_re_bootstraps_with_a_fresh_identity() {
         .check("re-register the admin");
 
     // The server installed the new key and cleared removed_at (re-key path).
-    assert_eq!(identity_key(&server, "akhil").await, new_key);
-    assert_eq!(removed_at(&server, "akhil").await, Some(None));
+    assert_eq!(identity_key(&server, "akira").await, new_key);
+    assert_eq!(removed_at(&server, "akira").await, Some(None));
 
     // The admin has authority again: authenticate and call an Admin RPC.
     new_device.authenticate(&conn2).await;
@@ -243,7 +243,7 @@ async fn wrong_or_absent_passphrase_changes_nothing() {
             .call(|conn| {
                 conn.execute(
                     "INSERT INTO users (username, identity_public_key, created_at)
-                     VALUES ('akhil', ?1, 0)",
+                     VALUES ('akira', ?1, 0)",
                     params![vec![7u8; 32]],
                 )?;
                 Ok(())
@@ -259,7 +259,7 @@ async fn wrong_or_absent_passphrase_changes_nothing() {
             let removed: Option<i64> = store
                 .call(|conn| {
                     Ok(conn.query_row(
-                        "SELECT removed_at FROM users WHERE username = 'akhil'",
+                        "SELECT removed_at FROM users WHERE username = 'akira'",
                         [],
                         |row| row.get(0),
                     )?)
@@ -293,7 +293,7 @@ async fn wrong_or_absent_passphrase_changes_nothing() {
     let right = admin_reset::run(&config, Some("swordfish"), crate::support::test_epoch())
         .await
         .check("correct passphrase resets");
-    assert_eq!(right.admin, "akhil");
+    assert_eq!(right.admin, "akira");
     assert!(still_active(&config).await.is_some(), "now removed");
 }
 
@@ -486,7 +486,7 @@ async fn create_group_flush_announces_waiting_but_not_already_added_members() {
                 conn.execute(
                     "INSERT INTO mls_groups (group_id, kind, epoch, pi_sender_index, created_at,
                                              admin_set)
-                     VALUES (?1, 'system', 0, 0, 0, CAST('akhil@chat' AS BLOB))",
+                     VALUES (?1, 'system', 0, 0, 0, CAST('akira@chat' AS BLOB))",
                     params![g],
                 )?;
                 conn.execute(

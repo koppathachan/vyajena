@@ -22,19 +22,19 @@ ChatSummary room(int id, String name) => ChatSummary(
   historyFloor: false,
 );
 
-FakeCoreService adminWithArena() => FakeCoreService(storedUser: akhil)
+FakeCoreService adminWithArena() => FakeCoreService(storedUser: akira)
   ..admin = true
   ..groupChats = [room(100, 'Arena'), room(101, 'Weekend')]
   ..gameGroupParents[200] = 100
   ..groupMemberDevices = {
     100: const [
-      MemberDevice(user: akhil, device: '01'),
+      MemberDevice(user: akira, device: '01'),
       MemberDevice(user: bob, device: '03'),
     ],
-    101: const [MemberDevice(user: akhil, device: '01')],
+    101: const [MemberDevice(user: akira, device: '01')],
   }
   ..memberDevices = const [
-    MemberDevice(user: akhil, device: '01'),
+    MemberDevice(user: akira, device: '01'),
     MemberDevice(user: bob, device: '03'),
   ];
 

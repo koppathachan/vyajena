@@ -30,7 +30,7 @@ Two owner asks about where a contact's `about`/status line is shown:
 
 - **5a (member profile `about`): no decision needed** — showing a value the core
   already provides on the screen meant to describe the contact.
-- **5b (list subtitle placement): OWNER DECIDED (Akhil, 2026-12-08) — option (ii),
+- **5b (list subtitle placement): OWNER DECIDED (Akira, 2026-12-08) — option (ii),
   two lines under the name.** The owner chose the conventional chat-list layout:
   the status/about on its own 1–2 line row under the name, ellipsised at two. This
   **intentionally supersedes** the inline-beside-name placement specced by the

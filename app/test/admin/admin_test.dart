@@ -8,7 +8,7 @@ import 'package:vyajena/core/core_service.dart';
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
 
-FakeCoreService adminCore() => FakeCoreService(storedUser: akhil)..admin = true;
+FakeCoreService adminCore() => FakeCoreService(storedUser: akira)..admin = true;
 
 const adminEntries = ['Invite a user', 'Invites', 'Remove a user'];
 
@@ -65,7 +65,7 @@ void main() {
       'same username', (tester) async {
     final core = adminCore()
       ..memberDevices = const [
-        MemberDevice(user: akhil, device: '01'),
+        MemberDevice(user: akira, device: '01'),
         MemberDevice(user: bob, device: '03'),
       ];
     await openHome(tester, core);
@@ -186,13 +186,13 @@ void main() {
   testWidgets('the admin removes a user', (tester) async {
     final core = adminCore()
       ..memberDevices = const [
-        MemberDevice(user: akhil, device: '01'),
+        MemberDevice(user: akira, device: '01'),
         MemberDevice(user: bob, device: '03'),
       ];
     await openHome(tester, core);
     await contactsAction(tester, 'contacts-remove-user');
     // Not the admin themself.
-    expect(find.text('akhil'), findsNothing);
+    expect(find.text('akira'), findsNothing);
     await tap(tester, find.widgetWithText(TextButton, 'Remove'));
     await tap(tester, find.widgetWithText(FilledButton, 'Remove'));
     expect(core.args['removeUser'], bob);
@@ -201,7 +201,7 @@ void main() {
 
   FakeCoreService adminWithBob() => adminCore()
     ..memberDevices = const [
-      MemberDevice(user: akhil, device: '01'),
+      MemberDevice(user: akira, device: '01'),
       MemberDevice(user: bob, device: '03'),
     ];
 
@@ -256,7 +256,7 @@ void main() {
   testWidgets('a non-admin sees no re-invite action', (tester) async {
     final core = FakeCoreService(storedUser: bob)
       ..memberDevices = const [
-        MemberDevice(user: akhil, device: '01'),
+        MemberDevice(user: akira, device: '01'),
         MemberDevice(user: bob, device: '03'),
       ];
     await openHome(tester, core);

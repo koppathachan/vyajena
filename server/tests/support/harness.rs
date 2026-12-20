@@ -76,7 +76,7 @@ pub struct TestServer {
 pub const REVIEW_CONFIG: &str = "[review]\nreusable_admin_invite = true\n";
 
 impl TestServer {
-    /// Starts a fresh server (admin `akhil@chat`) whose wake pings are
+    /// Starts a fresh server (admin `akira@chat`) whose wake pings are
     /// recorded in [`TestServer::pushes`].
     pub async fn start() -> Self {
         Self::start_inner(true, Blobs::Off, String::new()).await

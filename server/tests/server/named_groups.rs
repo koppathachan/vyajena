@@ -2,7 +2,7 @@
 //! and closing a named group, who may moderate it, old apps kept out, and what
 //! the server stores.
 //!
-//! Cast (crate::support::messaging::World): the admin (`akhil`), Alice's laptop and
+//! Cast (crate::support::messaging::World): the admin (`akira`), Alice's laptop and
 //! Bob's phone, all in the lobby (the system group). Only devices that
 //! upload `0xF0A3` KeyPackages can join a named group.
 
@@ -26,7 +26,7 @@ async fn create_named(w: &mut World) {
     let server = server_external_sender(&w.conn).await;
     let request = w
         .admin
-        .create_named_group(NAMED, &server, "akhil@chat", true);
+        .create_named_group(NAMED, &server, "akira@chat", true);
     w.conn
         .admin()
         .create_named_group(authed(w.admin.token(), request))
@@ -125,7 +125,7 @@ async fn only_the_admin_creates_one_and_it_needs_its_extension() {
 
     let request = w
         .phone
-        .create_named_group(NAMED, &server, "akhil@chat", true);
+        .create_named_group(NAMED, &server, "akira@chat", true);
     let status = w
         .conn
         .admin()
@@ -137,7 +137,7 @@ async fn only_the_admin_creates_one_and_it_needs_its_extension() {
 
     let request = w
         .admin
-        .create_named_group(b"no-extension-grp", &server, "akhil@chat", false);
+        .create_named_group(b"no-extension-grp", &server, "akira@chat", false);
     let status = w
         .conn
         .admin()

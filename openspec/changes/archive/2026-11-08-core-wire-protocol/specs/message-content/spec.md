@@ -45,5 +45,5 @@ fall back to the username when no display name is set.
 - **THEN** other members show "Ali (alice)" for her messages
 
 #### Scenario: Profile cannot impersonate
-- **WHEN** Bob sends a `Profile` with display name "akhil"
-- **THEN** clients still show Bob's username next to it, so it reads "akhil (bob)"
+- **WHEN** Bob sends a `Profile` with display name "akira"
+- **THEN** clients still show Bob's username next to it, so it reads "akira (bob)"

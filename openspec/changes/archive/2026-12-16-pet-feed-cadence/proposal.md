@@ -6,7 +6,7 @@ leaky bucket (`client/src/client.rs`, `queue_content_with` → `Bucket::fed`, +`
 pins at the overfeed cap (0.95) — the pet reads `Overfed` constantly and can even hit
 overfeed death. The feed signal fires far too often.
 
-Owner decision (Akhil, 2026-12-08): feed the pet on a **cadence of ~4 feeds a day**,
+Owner decision (Akira, 2026-12-08): feed the pet on a **cadence of ~4 feeds a day**,
 not once per message, and rebalance the fill so steady daily use keeps the pet healthy
 without pinning it. **Overfeed-death is retired as a normal-use outcome** — "we decided
 not to die from overfeeding"; the cadence holds fullness off the death threshold, and

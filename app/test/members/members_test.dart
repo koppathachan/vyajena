@@ -18,10 +18,10 @@ void main() {
     final core = FakeCoreService(storedUser: alice)
       ..displayNames = {
         'alice@chat': 'Ali (alice)',
-        'akhil@chat': 'Akhil (akhil)',
+        'akira@chat': 'Akira (akira)',
       }
       ..memberDevices = const [
-        MemberDevice(user: akhil, device: '01'),
+        MemberDevice(user: akira, device: '01'),
         MemberDevice(user: alice, device: '02'),
         MemberDevice(user: bob, device: '03'),
         MemberDevice(user: alice, device: '04'),
@@ -32,7 +32,7 @@ void main() {
     Finder row(String username) => find.byKey(ValueKey('contact-$username'));
     // contacts-inline-about-badges: the count lives on the member profile.
     expect(find.textContaining('device'), findsNothing);
-    for (final name in ['akhil', 'alice', 'bob']) {
+    for (final name in ['akira', 'alice', 'bob']) {
       expect(row(name), findsOneWidget);
     }
     expect(find.byKey(const ValueKey('you-alice')), findsOneWidget);

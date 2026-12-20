@@ -195,5 +195,5 @@ fn a_new_read_would_be_caught() {
     );
     assert_eq!(repo_path(".gitignore", &top).as_deref(), Some(".gitignore"));
     assert_eq!(repo_path("client", &top), None, "a bare word is no path");
-    assert_eq!(repo_path("akhil/x", &top), None);
+    assert_eq!(repo_path("akira/x", &top), None);
 }
