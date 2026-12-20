@@ -38,22 +38,22 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 
 ## 2. Proto
 
-- [ ] 2.1 `common.proto`: `enum AccountClass { ACCOUNT_CLASS_UNSPECIFIED = 0;
+- [x] 2.1 `common.proto`: `enum AccountClass { ACCOUNT_CLASS_UNSPECIFIED = 0;
   ACCOUNT_CLASS_USER = 1; ACCOUNT_CLASS_REFEREE = 2; }`.
-- [ ] 2.2 `keys.proto`: `UserIdentityKey.account_class = 3`,
+- [x] 2.2 `keys.proto`: `UserIdentityKey.account_class = 3`,
   `FetchKeyPackagesResponse.account_class = 3`.
-- [ ] 2.3 `devices.proto`: unauthenticated `RegisterService(RegisterServiceRequest)
+- [x] 2.3 `devices.proto`: unauthenticated `RegisterService(RegisterServiceRequest)
   returns (RegisterServiceResponse)` (`identity_public_key`, `certificate`;
   response `user_id`). Add it to the unauthenticated list in the file comment.
   Add `GetSelfResponse.referee = 6`.
-- [ ] 2.4 `federation.proto`: `IdentityResponse.account_class = 4`,
+- [x] 2.4 `federation.proto`: `IdentityResponse.account_class = 4`,
   `KeyPackageResponse.account_class = 5`.
-- [ ] 2.5 `cargo run -p pbgen`; `buf lint`; `buf breaking --against
+- [x] 2.5 `cargo run -p pbgen`; `buf lint`; `buf breaking --against
   '.git#branch=main'`.
 
 ## 3. Pure rules (protocol/, fast tests)
 
-- [ ] 3.1 `protocol::service_accounts`: `AccountClass`, `is_listed`, the reconcile
+- [x] 3.1 `protocol::service_accounts`: `AccountClass`, `is_listed`, the reconcile
   decision (config vs stored row: insert, unchanged, rotate, revoke, refuse a
   taken name or a second account), and the `RegisterService` check. Tests
   `protocol/tests/service_accounts.rs` tagged
@@ -62,37 +62,40 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
   `service-accounts/service-device-registers-without-an-invite`,
   `service-accounts/rotating-or-revoking-the-service-key`,
   `device-identity/usernames-are-unique-across-account-classes`.
-- [ ] 3.2 The refusal table: which RPCs and which group kinds refuse a service
+- [x] 3.2 The refusal table: which RPCs and which group kinds refuse a service
   account. Tests tagged
   `service-accounts/server-refuses-service-accounts-outside-game-play`,
   `direct-messages/no-dm-with-a-service-account`.
-- [ ] 3.3 The federation class-conflict rule. Test tagged
+- [x] 3.3 The federation class-conflict rule. Test tagged
   `service-accounts/account-class-travels-over-federation`.
 
 ## 4. Server
 
-- [ ] 4.1 Migration: `service_accounts` (limit of one by schema),
+- [x] 4.1 Migration: `service_accounts` (limit of one by schema),
   `service_account_audit` with an append-only trigger, and `devices` rebuilt
   without the `users` foreign key, plus the username trigger. Store tests tagged
   `service-accounts/service-account-changes-are-audited`.
-- [ ] 4.2 Config `[referee_account]` and `[game] referee`. Startup reconcile in
+- [x] 4.2 Config `[referee_account]` and `[game] referee`. Startup reconcile in
   one transaction with audit rows and log lines. Startup refuses a taken
   username, both sections together, and a `[game] referee` on its own
   `server_id`. Fast tests tagged
   `service-accounts/the-referee-lives-on-its-own-game-server`. Example config in `server/local.toml` comments, with placeholders
   only.
-- [ ] 4.3 `Devices.RegisterService`, with one device per account (replacing revokes
+- [x] 4.3 `Devices.RegisterService`, with one device per account (replacing revokes
   the previous device and writes `device_replaced`).
-- [ ] 4.4 `Keys.GetIdentityKeys` and `FetchKeyPackages` serve the service account
+- [x] 4.4 `Keys.GetIdentityKeys` and `FetchKeyPackages` serve the service account
   with its class.
-- [ ] 4.5 Refusals: `CreateInvite`, `RemoveUser`, `DeleteAccount`, `LinkDevice`,
+- [x] 4.5 Refusals: `CreateInvite`, `RemoveUser`, `DeleteAccount`, `LinkDevice`,
   `UpdatePushToken`, `Admin.*`, `CreateDm`. No `JoinNotice` for service devices.
   `membership::decision` rejects a service Add in the lobby, the channels group and
   DMs. Fast tests in `membership::decision` tagged
   `service-accounts/server-refuses-service-accounts-outside-game-play`.
-- [ ] 4.6 `GetSelfResponse.referee`: only the configured `@peer` referee.
-- [ ] 4.7 Federation: send the class, pin it in `federation_identities`, and treat a
+- [x] 4.6 `GetSelfResponse.referee`: only the configured `@peer` referee.
+- [x] 4.7 Federation: send the class, pin it in `federation_identities`, and treat a
   changed class as a conflict.
+- [ ] 4.8 Federation revocation: `PeerDeviceRevoked` link frame (durable until
+  acked); the home issues server Removes of that `@peer` device's leaves. Tests
+  tagged `server-federation/a-peers-device-revocation-reaches-the-groups-it-homes`.
 
 ## 5. Client core
 
@@ -149,16 +152,16 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 ## 10. Hidden game groups (owner O9)
 
 - [x] 10.1 Owner settles O9a–O9f (design.md, "Owner decisions"). Record the answers.
-- [ ] 10.2 Proto: `game_groups.proto` with `GameGroups.CreateGameGroup`
+- [x] 10.2 Proto: `game_groups.proto` with `GameGroups.CreateGameGroup`
   (`parent_group_id`, `group_id`, `group_info`, `ratchet_tree`; `ALREADY_EXISTS`
   carries the existing id), `GroupSettings.parent_group_id = 3`, and
   `GameGroupRequest` in `Content`. Run `cargo run -p pbgen`, `buf lint` and `buf breaking`.
-- [ ] 10.3 `protocol::hidden_game_groups`: create authority, the subset rule, the
+- [x] 10.3 `protocol::hidden_game_groups`: create authority, the subset rule, the
   parent's commit rule. Fast tests tagged
   `hidden-game-groups/each-chat-has-at-most-one-hidden-game-group`,
   `hidden-game-groups/a-hidden-game-group-mirrors-its-chat`,
   `hidden-game-groups/hidden-game-group-commit-authority-follows-its-parent`.
-- [ ] 10.4 Server: migration (parent link, `UNIQUE`), `CreateGameGroup`, and
+- [x] 10.4 Server: migration (parent link, `UNIQUE`), `CreateGameGroup`, and
   `membership::decision` using the parent's rule and the subset. Tests tagged
   `group-membership/commit-authority`,
   `game-referee/game-group-commit-authority-follows-the-named-group-rule`,
