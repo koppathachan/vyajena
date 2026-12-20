@@ -21,12 +21,14 @@
 //!                                        #   `update-nudge`). Each is optional and
 //!                                        #   defaults to unset, advertised then as
 //!                                        #   the empty string (no nudge). Applied
-//!                                        #   on restart; the server never acts on
-//!                                        #   them, it only advertises them.
+//!                                        #   on restart.
 //! latest_version = "1.6.0"               # below it the app shows a dismissible
 //!                                        #   "update available" banner.
-//! min_version = "1.4.0"                  # below it the app shows a blocking
-//!                                        #   "please update" screen before Connect.
+//! min_version = "1.4.0"                  # enforced: the server refuses every app
+//!                                        #   request below it (wire-transport:
+//!                                        #   Minimum app version is enforced), and
+//!                                        #   the app shows a blocking "please
+//!                                        #   update" screen.
 //!
 //! [recovery]                             # optional: break-glass admin reset
 //! passphrase = "..."                     # if set, `server admin-reset` also needs
@@ -222,15 +224,16 @@ pub struct ConfiguredLink {
 
 /// The optional app-version advisories (change `update-nudge`). Each is an
 /// operator-set dotted-numeric app version advertised on `ServerInfo`; the
-/// server never acts on them. Both default to unset, so an absent `[app]`
+/// server enforces `min_version`. Both default to unset, so an absent `[app]`
 /// table (or field) advertises the empty string and the client shows no nudge.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct App {
     /// The latest published app version; below it the app shows a dismissible
     /// "update available" banner.
     pub latest_version: Option<String>,
-    /// The minimum app version this server still speaks to; below it the app
-    /// shows a blocking "please update" screen before `Connect`.
+    /// The minimum app version this server still speaks to: the server refuses
+    /// an app below it, which shows a blocking "please update" screen
+    /// (wire-transport: Minimum app version is enforced).
     pub min_version: Option<String>,
 }
 
@@ -873,7 +876,8 @@ fn review(table: &toml::Table) -> Result<Review, ConfigError> {
 /// The `[app]` table, if there is one (change `update-nudge`). `latest_version`
 /// and `min_version` are each optional and, when present, must be a non-empty
 /// dotted-numeric app version (e.g. `"1.6.0"`); an absent table or field is
-/// unset and advertised as the empty string. The server never acts on these.
+/// unset and advertised as the empty string. The server enforces `min_version`
+/// (wire-transport: Minimum app version is enforced); `latest_version` is advisory.
 fn app(table: &toml::Table) -> Result<App, ConfigError> {
     let Some(value) = table.get(field::APP) else {
         return Ok(App::default());

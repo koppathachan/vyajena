@@ -47,15 +47,26 @@ impl std::fmt::Debug for Conn {
 
 impl Conn {
     /// Connects to `address` over TLS, accepting the key `trust` accepts, and
-    /// starts HTTP/2 on it.
-    pub async fn open(address: &str, trust: &tls::ServerTrust) -> Result<Self, NetError> {
+    /// starts HTTP/2 on it. Every request states `app_version`, if any, in its
+    /// `user-agent` (wire-transport: Minimum app version is enforced).
+    pub async fn open(
+        address: &str,
+        trust: &tls::ServerTrust,
+        app_version: Option<&str>,
+    ) -> Result<Self, NetError> {
         let tls::PinnedStream {
             stream,
             exporter,
             trust,
         } = tls::connect(address, trust).await?;
         let slot = Arc::new(Mutex::new(Some(stream)));
-        let channel = Endpoint::from_static("http://vyajena2-server")
+        let mut endpoint = Endpoint::from_static("http://vyajena2-server");
+        if let Some(version) = app_version {
+            endpoint = endpoint
+                .user_agent(protocol::wire_transport::app_version::user_agent(version))
+                .map_err(|_| NetError::Protocol("the app version is not a valid header".into()))?;
+        }
+        let channel = endpoint
             .connect_with_connector(tower::service_fn(move |_| {
                 let stream = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
                 async move {

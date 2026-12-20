@@ -121,6 +121,57 @@ impl Store {
             .is_some())
     }
 
+    /// Whether chat `chat` has own game events that failed to go out through
+    /// its hidden game group ("Couldn't set up the game").
+    pub fn has_failed_via_game_group(&self, chat: i64) -> Result<bool, StoreError> {
+        Ok(self
+            .db
+            .with(|conn| {
+                conn.query_row(
+                    "SELECT 1 FROM messages
+                     WHERE chat_id = ?1 AND via_game_group = 1 AND outgoing = 1
+                       AND status = 'failed'
+                     LIMIT 1",
+                    params![chat],
+                    |_| Ok(()),
+                )
+                .optional()
+            })?
+            .is_some())
+    }
+
+    /// Queues the own game events of `chat` that failed to go out through its
+    /// hidden game group again, as created at `now` (a fresh setup wait).
+    /// Returns how many.
+    pub fn retry_failed_via_game_group(
+        &self,
+        chat: i64,
+        now: std::time::SystemTime,
+    ) -> Result<usize, StoreError> {
+        Ok(self.db.with(|conn| {
+            conn.execute(
+                "UPDATE messages SET status = 'sending', failure = NULL, created_at = ?2
+                 WHERE chat_id = ?1 AND via_game_group = 1 AND outgoing = 1
+                   AND status = 'failed'",
+                params![chat, crate::clock::unix_millis(now)],
+            )
+        })?)
+    }
+
+    /// Deletes the own game events of `chat` that failed to go out through its
+    /// hidden game group. They were never accepted, so this is local only.
+    /// Returns how many.
+    pub fn drop_failed_via_game_group(&self, chat: i64) -> Result<usize, StoreError> {
+        Ok(self.db.with(|conn| {
+            conn.execute(
+                "DELETE FROM messages
+                 WHERE chat_id = ?1 AND via_game_group = 1 AND outgoing = 1
+                   AND status = 'failed'",
+                params![chat],
+            )
+        })?)
+    }
+
     /// Whether chat `chat` itself has own messages still sending (a hidden game
     /// group's settings go out before the games that wait for them).
     pub fn has_unsent_in(&self, chat: i64) -> Result<bool, StoreError> {

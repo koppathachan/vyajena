@@ -117,3 +117,41 @@ mod auth_signature {
         );
     }
 }
+
+// spec: wire-transport/minimum-app-version-is-enforced
+#[test]
+fn the_app_version_rides_in_the_user_agent() {
+    use protocol::wire_transport::app_version::{from_user_agent, user_agent};
+    let header = format!("{} tonic/0.14.2", user_agent("1.15.0+25"));
+    assert_eq!(from_user_agent(&header), Some("1.15.0+25"));
+    assert_eq!(from_user_agent("tonic/0.14.2"), None);
+    assert_eq!(from_user_agent("vyajena-app/ tonic/0.14.2"), None);
+    assert_eq!(from_user_agent("vyajena-appx/1.0.0"), None);
+}
+
+// spec: wire-transport/minimum-app-version-is-enforced
+#[test]
+fn versions_compare_as_major_minor_patch() {
+    use protocol::wire_transport::app_version::parse;
+    assert_eq!(parse("1.15.0+25"), Some([1, 15, 0]));
+    assert_eq!(parse("2"), Some([2, 0, 0]));
+    assert_eq!(parse("1.2.3.0"), Some([1, 2, 3]));
+    assert_eq!(parse("1.2.3.4"), None);
+    assert_eq!(parse("1.15.0-beta"), None);
+    assert_eq!(parse(""), None);
+    assert_eq!(parse("+25"), None);
+}
+
+// spec: wire-transport/minimum-app-version-is-enforced
+#[test]
+fn the_minimum_is_fail_closed_for_the_app() {
+    use protocol::wire_transport::app_version::meets_minimum;
+    assert!(meets_minimum(Some("1.15.0"), "1.15.0"));
+    assert!(meets_minimum(Some("1.15.0+25"), "1.15"));
+    assert!(meets_minimum(Some("1.16.0"), "1.15.0"));
+    assert!(meets_minimum(Some("2.0.0"), "1.15.0"));
+    assert!(!meets_minimum(Some("1.14.9"), "1.15.0"));
+    assert!(!meets_minimum(Some("1.9.0"), "1.15.0"));
+    assert!(!meets_minimum(None, "1.15.0"));
+    assert!(!meets_minimum(Some("newest"), "1.15.0"));
+}

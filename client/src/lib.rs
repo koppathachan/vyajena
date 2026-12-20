@@ -55,8 +55,8 @@ pub mod store;
 pub mod verified_identity;
 
 pub use client::{
-    Client, ClientConfig, ClientError, DATABASE_FILE, GamePushSetting, PaperInvite, ServerAdmins,
-    ServerAdvisory,
+    Client, ClientConfig, ClientError, DATABASE_FILE, GamePushSetting, GameSetup, PaperInvite,
+    ServerAdmins, ServerAdvisory,
 };
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use events::{

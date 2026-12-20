@@ -43,6 +43,10 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 # Sealing test game pushes.
 push-open = { path = "../push-open" }
 base64 = "0.22"
+# The server's update-required refusal (wire-transport: Minimum app version is
+# enforced).
+protocol = { path = "../protocol" }
+tonic = { version = "0.14", default-features = false }
 
 [lints.rust]
 # frb's macros check `cfg(frb_expand)`.

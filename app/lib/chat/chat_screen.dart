@@ -529,12 +529,6 @@ class _ChatScreenState extends State<ChatScreen> {
         choice.openSeats,
         choice.moveTimeoutMs,
       );
-    } on CoreError catch (error) {
-      // hidden-game-groups: Hidden game groups need every member's app.
-      final text = error.kind == CoreErrorKind.memberAppTooOld
-          ? gameUpdateNeededText
-          : errorText(error);
-      messenger.showSnackBar(SnackBar(content: Text(text)));
     } catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
     }

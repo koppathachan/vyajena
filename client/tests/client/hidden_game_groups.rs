@@ -1,21 +1,21 @@
 //! hidden-game-groups on the device (change `service-class-referee`): where a
-//! chat's games are played, who creates its hidden game group, the gate, the
-//! parent link, and the sync pass. Fast: the pure decisions and the store, no
+//! chat's games are played, who creates its hidden game group, the parent
+//! link, the sync pass and the setup wait (change `referee-always-on`). Fast: the pure decisions and the store, no
 //! server.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, SystemTime};
 
 use client::engine::step::hidden::{
-    HiddenContent, LinkFacts, ParentRule, REQUEST_RETRY, Route, START_WAIT, SYNC_RETRY, Setup,
-    SetupFacts, SyncFacts, answers_request, dm_removes_allowed, gate_open, keeps, link_valid,
-    parent_rule, route, setup, start_ready, sync,
+    GAME_SETUP_TIMEOUT, HiddenContent, LinkFacts, ParentRule, REQUEST_RETRY, Route, START_WAIT,
+    SYNC_RETRY, Setup, SetupFacts, SyncFacts, answers_request, dm_removes_allowed, keeps,
+    keeps_game_in, link_valid, parent_rule, route, setup, setup_timed_out, start_ready, sync,
 };
 use client::keystore::MemoryKeyStore;
 use client::messaging::{encode_game_group_request, is_silent_content};
 use client::store::{MAIN_CHAT, OutgoingMessage};
 use protocol::group_membership::GroupKind;
-use protocol::hidden_game_groups::{HIDDEN_GAME_GROUP_CAPABILITY, SyncAction, desired_members};
+use protocol::hidden_game_groups::{SyncAction, desired_members};
 
 const PARENT: [u8; 16] = [1; 16];
 const OTHER_PARENT: [u8; 16] = [2; 16];
@@ -35,7 +35,6 @@ fn facts(rule: ParentRule, parent_admin: bool) -> SetupFacts {
     SetupFacts {
         rule,
         parent_admin,
-        gate_open: true,
         linked: false,
         requested_since: None,
     }
@@ -72,15 +71,10 @@ fn a_dm_user_or_an_admin_creates_it_and_anyone_else_asks() {
         ..facts(ParentRule::Admin, false)
     };
     assert_eq!(setup(linked), Setup::Ready);
-    assert!(answers_request(Some(ParentRule::Admin), true, true, false));
-    assert!(!answers_request(
-        Some(ParentRule::Admin),
-        false,
-        true,
-        false
-    ));
-    assert!(!answers_request(Some(ParentRule::Admin), true, true, true));
-    assert!(!answers_request(Some(ParentRule::Dm), true, true, false));
+    assert!(answers_request(Some(ParentRule::Admin), true, false));
+    assert!(!answers_request(Some(ParentRule::Admin), false, false));
+    assert!(!answers_request(Some(ParentRule::Admin), true, true));
+    assert!(!answers_request(Some(ParentRule::Dm), true, false));
 }
 
 // spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
@@ -97,41 +91,37 @@ fn the_request_is_silent_and_only_game_content_stays_in_a_hidden_group() {
 // spec: la-pipopipette/starting-a-game
 // spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
 #[test]
-fn a_new_game_goes_to_the_hidden_group_and_an_old_one_stays_in_the_chat() {
+fn a_game_never_runs_in_the_chat_itself() {
     let chat = Some(ParentRule::Admin);
-    assert_eq!(route(chat, true, false, false), Route::HiddenGroup);
-    assert_eq!(route(chat, false, true, false), Route::HiddenGroup);
+    assert_eq!(route(chat, false), Route::HiddenGroup);
+    assert_eq!(route(Some(ParentRule::Dm), false), Route::HiddenGroup);
     assert_eq!(
-        route(chat, false, false, true),
-        Route::InChat,
-        "a game started in the chat before hidden game groups keeps folding there"
+        route(chat, true),
+        Route::Refused,
+        "a game started in the chat before hidden game groups is void"
     );
     assert_eq!(
-        route(None, true, false, false),
-        Route::InChat,
+        route(None, false),
+        Route::InGroup,
         "a game group's own games stay in it"
     );
+    for kind in [GroupKind::Dm, GroupKind::Named, GroupKind::System] {
+        assert!(
+            !keeps_game_in(kind),
+            "{kind:?}: a game event in the chat is dropped"
+        );
+    }
+    assert!(keeps_game_in(GroupKind::Game));
 }
 
-// spec: hidden-game-groups/hidden-game-groups-need-every-members-app
+// spec: hidden-game-groups/hidden-game-groups-need-every-member-s-app
 #[test]
-fn every_leaf_must_list_the_capability() {
-    let new: &[u16] = &[0xF0A8, HIDDEN_GAME_GROUP_CAPABILITY];
-    let old: &[u16] = &[0xF0A8];
-    assert!(gate_open([new, new]));
-    assert!(!gate_open([new, old]), "one old app closes it");
-    assert!(!gate_open(std::iter::empty::<&[u16]>()));
-    let closed = SetupFacts {
-        gate_open: false,
-        ..facts(ParentRule::Dm, false)
-    };
-    assert_eq!(setup(closed), Setup::AppTooOld);
-    assert!(!answers_request(
-        Some(ParentRule::Admin),
-        true,
-        false,
-        false
-    ));
+fn no_leaf_gates_the_hidden_game_group() {
+    // Nothing about the chat's leaves is read: a DM member or a parent admin
+    // creates the group, and an admin answers a request, whatever old leaves
+    // the chat holds (a long-inactive device cannot hold it back).
+    assert_eq!(setup(facts(ParentRule::Dm, false)), Setup::Create);
+    assert!(answers_request(Some(ParentRule::Admin), true, false));
 }
 
 // spec: hidden-game-groups/hidden-game-groups-never-appear-in-any-list
@@ -304,14 +294,43 @@ fn a_dm_device_removes_the_other_dm_user_but_not_the_referee() {
 // spec: hidden-game-groups/the-system-keeps-the-game-group-in-sync
 #[test]
 fn a_game_start_waits_for_the_hidden_group_to_hold_everyone() {
-    assert!(start_ready(0, Duration::ZERO));
+    assert!(start_ready(true, 0, Duration::ZERO));
     assert!(
-        !start_ready(1, Duration::from_secs(1)),
+        !start_ready(true, 1, Duration::from_secs(1)),
         "a member still being added would miss the start"
     );
     assert!(
-        start_ready(1, START_WAIT),
+        start_ready(true, 1, START_WAIT),
         "a member who cannot be added does not hold the game"
+    );
+}
+
+// spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
+#[test]
+fn a_game_start_never_goes_without_the_referee_and_times_out() {
+    assert!(
+        !start_ready(false, 0, START_WAIT * 10),
+        "the referee is never waived"
+    );
+    let connected = now();
+    assert!(!setup_timed_out(
+        connected,
+        connected,
+        connected + GAME_SETUP_TIMEOUT / 2
+    ));
+    assert!(setup_timed_out(
+        connected,
+        connected,
+        connected + GAME_SETUP_TIMEOUT
+    ));
+    let queued_offline = connected - Duration::from_secs(3600);
+    assert!(
+        !setup_timed_out(
+            queued_offline,
+            connected,
+            connected + Duration::from_secs(1)
+        ),
+        "a start queued offline gets the full wait once connected"
     );
 }
 

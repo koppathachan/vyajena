@@ -8,6 +8,12 @@
 //! unknown or expired token, or one whose device is revoked, with
 //! `UNAUTHENTICATED`. On success it puts the [`Caller`] into the request's
 //! extensions, where handlers read it with [`caller`].
+//!
+//! The same layer enforces the server's minimum app version
+//! (wire-transport: Minimum app version is enforced) on every RPC but those in
+//! [`APP_VERSION_EXEMPT_PATHS`] and those of a service device.
+//! `Devices.Authenticate` is checked in its handler, which knows the device:
+//! the layer leaves it a [`BelowMinimum`] marker.
 
 use std::sync::Arc;
 use std::task::{Context, Poll};
@@ -16,15 +22,19 @@ use std::time::SystemTime;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use protocol::device_identity::DeviceId;
+use protocol::wire_transport::app_version::{
+    MIN_APP_VERSION_METADATA_KEY, from_user_agent, meets_minimum,
+};
 use protocol::wire_transport::{
     AUTHORIZATION_BEARER_PREFIX, AUTHORIZATION_METADATA_KEY, SESSION_TOKEN_MAX_LIFETIME,
 };
 use rusqlite::{OptionalExtension, Transaction, params};
 use sha2::{Digest, Sha256};
-use tonic::Status;
 use tonic::body::Body;
 use tonic::codegen::http::{Request, Response};
 use tonic::codegen::{BoxFuture, Service};
+use tonic::metadata::MetadataMap;
+use tonic::{Code, Status};
 
 use crate::runtime::clock::unix_millis;
 use crate::runtime::{Clock, Config};
@@ -44,6 +54,59 @@ pub const UNAUTHENTICATED_PATHS: &[&str] = &[
     // the Federation service checks the peer's pinned certificate itself.
     "/vyajena.v1.Federation/Link",
 ];
+
+/// The RPCs the minimum app version never refuses (wire-transport: Minimum app
+/// version is enforced): reading the minimum itself, a bare challenge, the
+/// service device's registration and the server-to-server link.
+/// `Devices.Authenticate` is checked in its handler.
+pub const APP_VERSION_EXEMPT_PATHS: &[&str] = &[
+    "/vyajena.v1.Devices/GetServerInfo",
+    "/vyajena.v1.Devices/GetChallenge",
+    "/vyajena.v1.Devices/Authenticate",
+    "/vyajena.v1.Devices/RegisterService",
+    "/vyajena.v1.Federation/Link",
+];
+
+/// Marks a request whose app version is below the server's minimum, for a
+/// handler that decides itself whether the caller is exempt
+/// (`Devices.Authenticate`: a service device is).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BelowMinimum;
+
+/// wire-transport: Minimum app version is enforced. Whether a request whose
+/// `user-agent` header is `user_agent` is below the configured minimum; never
+/// with no minimum.
+pub fn below_minimum(config: &Config, user_agent: Option<&str>) -> bool {
+    config
+        .app
+        .min_version
+        .as_deref()
+        .is_some_and(|min| !meets_minimum(user_agent.and_then(from_user_agent), min))
+}
+
+/// The refusal of an app below the configured minimum: `FAILED_PRECONDITION`
+/// with the minimum in [`MIN_APP_VERSION_METADATA_KEY`].
+pub fn update_required(config: &Config) -> Status {
+    let min = config.app.min_version.as_deref().unwrap_or_default();
+    let mut metadata = MetadataMap::new();
+    if let Ok(value) = min.parse() {
+        metadata.insert(MIN_APP_VERSION_METADATA_KEY, value);
+    }
+    Status::with_metadata(
+        Code::FailedPrecondition,
+        format!("this app is older than the server's minimum {min}: update it"),
+        metadata,
+    )
+}
+
+/// The `user-agent` header of `request`, if it is text.
+fn user_agent<B>(request: &Request<B>) -> Option<&str> {
+    request
+        .headers()
+        .get(tonic::codegen::http::header::USER_AGENT)?
+        .to_str()
+        .ok()
+}
 
 /// Random bytes in a session token (256 bits).
 pub const SESSION_TOKEN_BYTES: usize = 32;
@@ -288,7 +351,16 @@ where
         let mut inner = std::mem::replace(&mut self.inner, clone);
         let state = self.state.clone();
         Box::pin(async move {
-            if UNAUTHENTICATED_PATHS.contains(&request.uri().path()) {
+            let path = request.uri().path();
+            let old_app = below_minimum(&state.config, user_agent(&request));
+            let exempt = APP_VERSION_EXEMPT_PATHS.contains(&path);
+            if UNAUTHENTICATED_PATHS.contains(&path) {
+                if old_app && !exempt {
+                    return Ok(update_required(&state.config).into_http());
+                }
+                if old_app {
+                    request.extensions_mut().insert(BelowMinimum);
+                }
                 return inner.call(request).await;
             }
             let Some(token) = bearer_token(&request).map(str::to_owned) else {
@@ -297,6 +369,9 @@ where
             let now = state.clock.now();
             match lookup(&state.store, &state.config, &token, now).await {
                 Ok(Some(caller)) => {
+                    if old_app && !exempt && !caller.is_service {
+                        return Ok(update_required(&state.config).into_http());
+                    }
                     request.extensions_mut().insert(caller);
                     inner.call(request).await
                 }

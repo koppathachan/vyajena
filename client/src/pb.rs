@@ -1810,9 +1810,11 @@ pub struct ServerInfo {
     pub latest_app_version: ::prost::alloc::string::String,
     /// The minimum app version this server still speaks to, as a human-readable
     /// dotted-numeric semver string. Empty when the operator has set none.
-    /// Advisory only: below it the app shows a blocking "please update" screen
-    /// before `Connect` (app-ui: Update nudge). The server fills this from config
-    /// and never acts on it; `Connect` protocol-version negotiation is unchanged.
+    /// Enforced: the server refuses every app request below it with
+    /// `FAILED_PRECONDITION` and the minimum in `x-vyajena-min-app-version`
+    /// (wire-transport: Minimum app version is enforced); the app states its
+    /// version in `user-agent` as `vyajena-app/<version>` and shows a blocking
+    /// "please update" screen below it (app-ui: Update nudge).
     #[prost(string, tag = "6")]
     pub min_app_version: ::prost::alloc::string::String,
     /// The operator's human-readable name for this server (e.g. "Family"), at

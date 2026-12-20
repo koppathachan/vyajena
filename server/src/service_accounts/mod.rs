@@ -112,6 +112,16 @@ pub fn active(conn: &Connection) -> Result<Option<StoredServiceAccount>, StoreEr
     .transpose()
 }
 
+/// Whether `username` is a service account's, revoked or not: the same test
+/// the auth layer applies to a session's caller.
+pub fn is_service_user(conn: &Connection, username: &str) -> Result<bool, StoreError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM service_accounts WHERE username = ?1)",
+        params![username],
+        |row| row.get(0),
+    )?)
+}
+
 /// The row the reconcile compares `configured` against: the row with the
 /// configured username, else the non-revoked row.
 fn compared(

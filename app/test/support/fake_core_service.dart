@@ -1631,9 +1631,28 @@ class FakeCoreService extends CoreService {
   /// Chats whose own games wait for their hidden game group.
   final Set<int> gamesSettingUp = {};
 
+  /// Chats whose own games failed to set up.
+  final Set<int> gameSetupsFailed = {};
+
   @override
-  Future<bool> gameSettingUp(int chatId) async =>
-      gamesSettingUp.contains(chatId);
+  Future<GameSetupView> gameSetup(int chatId) async =>
+      gamesSettingUp.contains(chatId)
+      ? GameSetupView.settingUp
+      : gameSetupsFailed.contains(chatId)
+      ? GameSetupView.failed
+      : GameSetupView.none;
+
+  @override
+  Future<void> retryGameSetup(int chatId) async {
+    if (gameSetupsFailed.remove(chatId)) gamesSettingUp.add(chatId);
+    _call('retryGameSetup', [chatId]);
+  }
+
+  @override
+  Future<void> dismissGameSetup(int chatId) async {
+    gameSetupsFailed.remove(chatId);
+    _call('dismissGameSetup', [chatId]);
+  }
 
   /// Every (chatId, user) passed to [addToGroup], in order.
   final List<(int, UserRef)> addedToGroup = [];

@@ -827,6 +827,13 @@ pub enum CoreEvent {
     },
     /// The server's TLS key does not match the pin; the core stopped connecting.
     ServerIdentityError,
+    /// The server refused this app as older than its minimum; the core stopped
+    /// connecting and the app shows its blocking update screen (app-ui: Update
+    /// nudge).
+    UpdateRequired {
+        /// The server's minimum app version.
+        min_app_version: String,
+    },
     /// This device was removed from the group (revoked); the core stopped
     /// connecting and history stays readable.
     Removed,
@@ -1150,4 +1157,18 @@ pub struct GamePushView {
     pub game_id: Vec<u8>,
     /// The notification text, e.g. "Your turn in Room".
     pub text: String,
+}
+
+/// hidden-game-groups: where a chat's own games stand with its hidden game
+/// group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameSetupView {
+    /// Nothing waits.
+    None,
+    /// Own games wait for the hidden game group or its referee: "Setting up
+    /// game…".
+    SettingUp,
+    /// Own games failed after the setup wait: "Couldn't set up the game", with
+    /// a retry.
+    Failed,
 }

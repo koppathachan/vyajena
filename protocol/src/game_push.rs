@@ -78,23 +78,6 @@ pub fn hello_resend_due(last: Option<SystemTime>, now: SystemTime) -> bool {
     })
 }
 
-/// game-push: Game push needs every member's capability. Whether every leaf of
-/// the group's current epoch lists [`GAME_PUSH_CAPABILITY`]; `leaves` yields each
-/// leaf's capability extension types. A group with no leaves is closed.
-pub fn gate_open<'a, I>(leaves: I) -> bool
-where
-    I: IntoIterator<Item = &'a [u16]>,
-{
-    let mut any = false;
-    for capabilities in leaves {
-        if !capabilities.contains(&GAME_PUSH_CAPABILITY) {
-            return false;
-        }
-        any = true;
-    }
-    any
-}
-
 /// A user's game push setting (Each user chooses every move or my turn).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GamePushSetting {

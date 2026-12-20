@@ -96,7 +96,10 @@ void main() {
     final service = read('lib/core/rust_core_service.dart');
     expect(service, contains("MethodChannel('vyajena/platform')"));
     expect(service, contains("invokeMethod<String>('dataDir')"));
-    expect(service, contains('rust.Core.open(dataDir: dataDir)'));
+    expect(
+      service,
+      contains('rust.Core.open(dataDir: dataDir, appVersion: appVersion)'),
+    );
     for (final native in [
       'ios/Runner/AppDelegate.swift',
       'android/app/src/main/kotlin/com/purplechaamba/vyajena/MainActivity.kt',

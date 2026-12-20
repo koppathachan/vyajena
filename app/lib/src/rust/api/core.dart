@@ -246,6 +246,10 @@ abstract class Core implements RustOpaqueInterface {
   /// This device's id (hex), once registered or linked.
   Future<String?> deviceId();
 
+  /// hidden-game-groups: drops the own games in `chat_id` that failed to set
+  /// up; they were never sent.
+  Future<void> dismissGameSetup({required PlatformInt64 chatId});
+
   /// How to show `user`: "Ali (alice)", or the username alone.
   Future<String> displayName({required UserRef user});
 
@@ -301,9 +305,10 @@ abstract class Core implements RustOpaqueInterface {
   /// with the referee mark.
   Future<UserRef?> gameReferee({required PlatformInt64 chatId});
 
-  /// hidden-game-groups: whether own games in `chat_id` wait for its hidden
-  /// game group; the app shows "Setting up…".
-  Future<bool> gameSettingUp({required PlatformInt64 chatId});
+  /// hidden-game-groups: Games in a chat are played in its hidden game group.
+  /// Where own games in `chat_id` stand with its hidden game group: the app
+  /// shows "Setting up game…" or "Couldn't set up the game".
+  Future<GameSetupView> gameSetup({required PlatformInt64 chatId});
 
   /// The current state of game `game_id` in `chat_id`, or `None` if unknown. A
   /// viewer who is not a player gets a read-only view.
@@ -328,11 +333,6 @@ abstract class Core implements RustOpaqueInterface {
   /// Whether any own message is still sending (client-runtime: Unsent messages
   /// query). The app asks it when it goes to the background.
   Future<bool> hasUnsent();
-
-  /// hidden-game-groups: Hidden game groups need every member's app. Whether a
-  /// game may start in `chat_id`; the app says "Everyone here needs the
-  /// latest app to play" when not.
-  Future<bool> hiddenGameGateOpen({required PlatformInt64 chatId});
 
   /// The newest `limit` messages, oldest first.
   Future<List<ChatMessage>> history({required int limit});
@@ -438,9 +438,15 @@ abstract class Core implements RustOpaqueInterface {
   /// storage) and the keys in the OS key store. The decrypted pictures
   /// are cached in `data_dir/media`: `data_dir` is the folder the platform
   /// keeps out of backups and encrypts at rest (app-ui: Data on the phone),
-  /// so the cache is too.
-  static Future<Core> open({required String dataDir}) =>
-      RustLib.instance.api.crateApiCoreCoreOpen(dataDir: dataDir);
+  /// so the cache is too. `app_version` is the app's store version, stated on
+  /// every request (wire-transport: Minimum app version is enforced).
+  static Future<Core> open({
+    required String dataDir,
+    required String appVersion,
+  }) => RustLib.instance.api.crateApiCoreCoreOpen(
+    dataDir: dataDir,
+    appVersion: appVersion,
+  );
 
   /// The open DM with `user`, opened first if there is none; its chat id.
   Future<PlatformInt64> openDm({required UserRef user});
@@ -583,6 +589,10 @@ abstract class Core implements RustOpaqueInterface {
     required PlatformInt64 chatId,
     required List<int> gameId,
   });
+
+  /// hidden-game-groups: queues the own games in `chat_id` that failed to set
+  /// up again, with a fresh wait.
+  Future<void> retryGameSetup({required PlatformInt64 chatId});
 
   /// Admin: revokes `user`'s verified badge.
   Future<void> revokeBadge({required UserRef user});

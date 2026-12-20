@@ -430,20 +430,25 @@ impl Engine {
         // has not named it yet, as the live path does (design B9).
         let chat = self.store().chat_of(&group_id)?;
         let channels_group = self.store().is_channels_group(&group_id)?;
+        // hidden-game-groups: Games in a chat are played in its hidden game
+        // group, so a game backfilled into such a chat is one of its hidden
+        // games, played on there.
+        let games_hidden = self.chat_facts(&group_id).is_some();
         let now = self.now();
         let mut merged = 0usize;
         let mut skipped = 0usize;
         for message in &payload.messages {
-            let chat = match dhs::history_target(&message.channel_id, channels_group) {
-                Some(HistoryTarget::Group) => chat,
-                Some(HistoryTarget::Channel(channel_id)) => {
-                    self.store().ensure_channel(&channel_id, now)?.chat
-                }
-                None => {
-                    skipped += 1;
-                    continue;
-                }
-            };
+            let (chat, chat_is_group) =
+                match dhs::history_target(&message.channel_id, channels_group) {
+                    Some(HistoryTarget::Group) => (chat, true),
+                    Some(HistoryTarget::Channel(channel_id)) => {
+                        (self.store().ensure_channel(&channel_id, now)?.chat, false)
+                    }
+                    None => {
+                        skipped += 1;
+                        continue;
+                    }
+                };
             let Some(sender) = message.sender.as_ref() else {
                 continue;
             };
@@ -493,6 +498,9 @@ impl Engine {
             if let Some(pb::content::Body::GameEvent(event)) = content.body.clone()
                 && let Some(event) = crate::games::content::decode_game_event(event)
             {
+                if games_hidden && chat_is_group {
+                    self.store().mark_hidden_game(chat, &event.game_id)?;
+                }
                 self.store().record_game_event(
                     chat,
                     message.server_seq,

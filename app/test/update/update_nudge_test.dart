@@ -19,9 +19,7 @@ final banner = find.byKey(const Key('update-banner'));
 
 void main() {
   // spec: app-ui/update-nudge
-  testWidgets('below the minimum shows the blocking screen and does not connect', (
-    tester,
-  ) async {
+  testWidgets('below the minimum shows the blocking screen and does not connect', (tester) async {
     final core = aliceInGroup()
       ..appVersion = '1.3.0'
       ..advisory = const UpdateAdvisory(
@@ -41,9 +39,24 @@ void main() {
   });
 
   // spec: app-ui/update-nudge
-  testWidgets('below the latest shows a dismissible banner and connects', (
-    tester,
-  ) async {
+  // spec: wire-transport/minimum-app-version-is-enforced
+  testWidgets('the server refusing the app mid-session shows the blocking '
+      'screen and stops the core', (tester) async {
+    final core = aliceInGroup()..appVersion = '1.5.0';
+    await openHome(tester, core);
+    expect(mustUpdate, findsNothing);
+    expect(core.running, isTrue);
+
+    core.emit(const CoreEvent.updateRequired(minAppVersion: '1.6.0'));
+    await tester.pumpAndSettle();
+
+    expect(mustUpdate, findsOneWidget);
+    expect(core.updateStatus.value, UpdateStatus.mustUpdate);
+    expect(core.running, isFalse);
+  });
+
+  // spec: app-ui/update-nudge
+  testWidgets('below the latest shows a dismissible banner and connects', (tester) async {
     final core = aliceInGroup()
       ..appVersion = '1.5.0'
       ..advisory = const UpdateAdvisory(
@@ -83,9 +96,7 @@ void main() {
   });
 
   // spec: app-ui/update-nudge
-  testWidgets('an unparseable advisory is ignored (fail-open) and connects', (
-    tester,
-  ) async {
+  testWidgets('an unparseable advisory is ignored (fail-open) and connects', (tester) async {
     final core = aliceInGroup()
       ..appVersion = '1.0.0'
       ..advisory = const UpdateAdvisory(
@@ -102,9 +113,7 @@ void main() {
   });
 
   // spec: app-ui/update-nudge
-  testWidgets('a GetServerInfo failure is treated as no advisory (fail-open)', (
-    tester,
-  ) async {
+  testWidgets('a GetServerInfo failure is treated as no advisory (fail-open)', (tester) async {
     final core = aliceInGroup()
       ..appVersion = '1.0.0'
       ..advisoryFails = Exception('offline');
@@ -118,9 +127,7 @@ void main() {
   });
 
   // spec: app-ui/update-nudge
-  testWidgets('the blocking screen Retry re-reads the advisory and connects', (
-    tester,
-  ) async {
+  testWidgets('the blocking screen Retry re-reads the advisory and connects', (tester) async {
     final core = aliceInGroup()
       ..appVersion = '1.3.0'
       ..advisory = const UpdateAdvisory(
@@ -172,14 +179,11 @@ void main() {
   });
 
   // spec: app-ui/update-link-is-a-client-constant
-  testWidgets('the blocking screen Update opens the client store constant', (
-    tester,
-  ) async {
+  testWidgets('the blocking screen Update opens the client store constant', (tester) async {
     final opened = <String>[];
-    final core = FakeCoreService(storedUser: const UserRef(
-      username: 'alice',
-      serverId: 'chat',
-    ));
+    final core = FakeCoreService(
+      storedUser: const UserRef(username: 'alice', serverId: 'chat'),
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: MustUpdateScreen(

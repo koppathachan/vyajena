@@ -470,9 +470,10 @@ fn jobs_wait_for_the_named_epoch_unless_the_group_is_wedged_or_not_followed() {
 }
 
 // spec: message-padding/the-own-leaf-lists-the-core-s-current-capabilities
+// spec: group-membership/own-leaf-rotation
 // spec: test-pyramid/engine-rules-are-tested-without-a-server
 #[test]
-fn a_fresh_leaf_without_the_padding_marker_is_due_for_rotation() {
+fn an_upgraded_leaf_re_announces_at_once_everywhere() {
     let now = Instant::now();
     let mut state = connected(now);
     let mut upgraded = upkeep();
@@ -496,13 +497,19 @@ fn a_fresh_leaf_without_the_padding_marker_is_due_for_rotation() {
         },
     ];
     let effects = state.step(Input::Timers(timers(now, Some(upgraded))));
-    // The lobby waits its jitter; a DM or named group rotates as when due.
-    assert_eq!(state.rotation_at, Some(wall() + Duration::from_secs(30)));
+    // No jitter after an upgrade: the lobby and the DM rotate on this connect,
+    // the current leaf does not.
+    assert_eq!(state.rotation_at, None);
     assert_eq!(
         queued(&effects),
-        vec![JobSpec::Rotate {
-            group_id: DM.to_vec()
-        }]
+        vec![
+            JobSpec::Rotate {
+                group_id: LOBBY.to_vec()
+            },
+            JobSpec::Rotate {
+                group_id: DM.to_vec()
+            }
+        ]
     );
 }
 

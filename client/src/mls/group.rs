@@ -90,16 +90,6 @@ pub fn leaf_pads(leaf: &openmls::prelude::LeafNode) -> bool {
         .contains(&ExtensionType::Unknown(PADDING_EXTENSION_TYPE))
 }
 
-/// Whether every leaf of `group` lists the padding marker, so a blob sent in
-/// it may be padded (message-padding: Blob padding waits for every member's
-/// app).
-pub fn every_leaf_pads(group: &MlsGroup) -> bool {
-    let public = group.public_group();
-    group
-        .members()
-        .all(|member| public.leaf(member.index).is_some_and(leaf_pads))
-}
-
 /// Whether this device's own leaf in `group` lists the padding marker
 /// (message-padding: The own leaf lists the core's current capabilities).
 pub fn own_leaf_pads(group: &MlsGroup) -> bool {
@@ -126,32 +116,6 @@ pub fn leaf_lists(leaf: &openmls::prelude::LeafNode, code: u16) -> bool {
         .contains(&ExtensionType::Unknown(code))
 }
 
-/// The private capability codes each leaf of `group` lists, one list per
-/// member.
-pub fn leaf_capabilities(group: &MlsGroup) -> Vec<Vec<u16>> {
-    group
-        .members()
-        .filter_map(|member| group.public_group().leaf(member.index))
-        .map(|leaf| {
-            leaf.capabilities()
-                .extensions()
-                .iter()
-                .filter_map(|ext| match ext {
-                    ExtensionType::Unknown(code) => Some(*code),
-                    _ => None,
-                })
-                .collect()
-        })
-        .collect()
-}
-
-/// hidden-game-groups: Hidden game groups need every member's app. Whether
-/// every leaf of `group` (a chat) lists `0xF0A9`.
-pub fn hidden_game_gate_open(group: &MlsGroup) -> bool {
-    let leaves = leaf_capabilities(group);
-    crate::engine::step::hidden::gate_open(leaves.iter().map(Vec::as_slice))
-}
-
 /// How this device joins the group from a Welcome: handshakes as
 /// `PublicMessage`, the tree in the Welcome, no past epochs, application
 /// messages padded to the smallest bucket.
@@ -170,13 +134,6 @@ pub fn join_config_padded(bucket: usize) -> MlsGroupJoinConfig {
         .max_past_epochs(MAX_PAST_EPOCHS)
         .padding_size(bucket)
         .build()
-}
-
-/// game-push: Game push needs every member's capability. Whether every leaf of
-/// `group`'s current epoch lists `0xF0A8`.
-pub fn game_push_gate_open(group: &MlsGroup) -> bool {
-    let leaves = leaf_capabilities(group);
-    protocol::game_push::gate_open(leaves.iter().map(Vec::as_slice))
 }
 
 /// The server's external sender entry from `ServerInfo.external_sender`.
