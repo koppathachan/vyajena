@@ -81,7 +81,7 @@ section adds no new authority.
   loop, but the owner asked for no admin step. It also means a "service" invite
   token exists that could be leaked or reused.
 
-**Owner decision O1** (the trust change): the server creates an account no admin
+**Owner decision O1 (accepted, 2026-12-20)** (the trust change): the server creates an account no admin
 created. Recommendation: accept. It is the host's authority, which can already
 read the database and impersonate the instance (server-instances: One box is one
 host trust domain).
@@ -151,7 +151,7 @@ identity lookup, KeyPackage fetch, authentication and the device row.
   listing query would have to filter, and one missed filter leaks the referee into
   a list again. That is the bug this change exists to fix.
 
-**Owner decision O2:** separate table (recommended, and literally what the owner
+**Owner decision O2 (accepted, 2026-12-20):** separate table (recommended, and literally what the owner
 asked) or a class column.
 
 ### D4 — The audit log is a table plus a log line
@@ -160,7 +160,7 @@ Each reconcile and registration writes one `service_account_audit` row and one
 `tracing` info event, with fingerprints only. The table survives log rotation, and
 the owner can read it with the read-only database tooling.
 
-**Owner decision O3:** table plus log (recommended) or log only.
+**Owner decision O3 (accepted, 2026-12-20):** table plus log (recommended) or log only.
 
 ### D5 — Rotation and revocation are config edits
 
@@ -176,7 +176,7 @@ the owner can read it with the read-only database tooling.
 - **Rollback of a rotation:** put the old key back. The server treats it as another
   rotation, so a revoked device never comes back.
 
-**Owner decision O4:** rotation means the admin re-adds the referee
+**Owner decision O4 (accepted, 2026-12-20):** rotation means the admin re-adds the referee
 (recommended: a handful of game rooms, no new server power), or the server could
 prompt each game group's admins with the existing re-add prompt (more code, same
 security).
@@ -228,7 +228,7 @@ A class change for a pinned user is treated as a key change: refuse and warn
   and it is changed to send no read receipts or `Profile` if the core sends any by
   default.
 
-**Owner decision O5:** the referee is visible in the game group's member list as
+**Owner decision O5 (accepted, 2026-12-20):** the referee is visible in the game group's member list as
 "Referee" (recommended: MLS cannot hide a member, and players should see who
 reads their moves), or hidden there too.
 
@@ -239,40 +239,49 @@ The receiving server stores the class in `federation_identities` next to the
 vouched key and serves it to its clients unchanged. A changed class for a pinned
 `@peer` identity is a `Conflict`, like a changed key.
 
-`GetSelfResponse.referee = 6` names the offered referee: the server's own service
-account, else the config's `[game] referee = "<username>@<peer server id>"`, else
-nothing. That supports both topologies with the same app:
+**The referee lives only on its own game server (owner, O7).** The service
+account is held by a dedicated game server instance, never by the chat server whose
+users play. Game groups stay homed on the chat server, and the referee reaches them
+as a `@peer` member over the federation link (transport 2b). A referee on the chat
+server would defeat the separation: the chat server would hold the referee's
+devices, sessions and KeyPackages next to its users, and one process compromise
+would reach both.
+
+It is enforced in two places, so no one can "let that" by config:
+- **Server:** `GetSelfResponse.referee = 6` names only a `@peer` referee, from the
+  config's `[game] referee = "<username>@<peer server id>"`. The server refuses to
+  start if that names its own `server_id`, or if it has both `[referee_account]`
+  and `[game] referee`. A server with `[referee_account]` offers no referee to its
+  own clients.
+- **Client:** a client applies `referee_user_id`, offers "Add referee" and shows
+  "Referee" only for a user whose `server_id` differs from its own server's. A
+  referee-class account on the client's own server is treated as "no referee".
 
 ```mermaid
 flowchart LR
-  subgraph one["Combined (local runs)"]
-    A1[Alice] --> S1[Server]
-    R1[refereed<br/>service account here] --> S1
-  end
-  subgraph two["2b (own game server)"]
-    A2[Alice] --> C[Chat server<br/>config: game.referee = referee@game]
-    C <-->|federation link<br/>key + class vouched| G[Game server<br/>service account here]
-    R2[refereed] --> G
-  end
+  A[Alice@chat] --> C[Chat server<br/>config: game.referee = referee@game]
+  C <-->|federation link<br/>key + class vouched| G[Game server<br/>service account here only]
+  R[refereed] --> G
 ```
 
-The app's "Add referee" (D10) works in both, because it no longer needs the
-referee to be in the lobby.
-
-**Owner decision O7:** where the referee lives in production. Recommendation: keep
-the design topology-neutral as above, and decide the production topology
-separately. Federation is parked (owner, 2026-12-17), and the combined layout is
-the one that works end to end today.
+**Consequence: federation is a dependency, not optional.** The parked
+`server-federation` change must finish what 2b uses: the hosting rule for a shared
+group (task 3.3: a game group stays homed on the creator's chat server), the
+two-server tests (6.1, 6.3) and its validation. Local development and the flow
+tests run two local instances, as `server-instances` already allows. The other
+parked federation work (other operators, `push-across-operators`) stays parked.
 
 ### D9 — Migration: remove the old referee user, add the service referee
 
 Order, generic (deploy tooling is the owner's):
 
-1. Release the server with this change. Nothing changes until the config gains
-   `[referee_account]`.
+1. Release the server with this change, on the chat server and the game server.
+   Nothing changes until a config gains `[referee_account]` or `[game] referee`.
 2. Stop `refereed`. Move its old data directory and key file aside.
-3. `refereed identity` with a fresh key file, then put the public key into the
-   server's config, restart the server, and start `refereed`
+3. `refereed identity` with a fresh key file. Put the public key into the **game
+   server's** `[referee_account]`, the federation link (if not already there) into
+   both servers' configs, and `[game] referee` into the chat server's config.
+   Restart both servers, then start `refereed` against the game server
    (`RegisterService`). `referee.sqlite` (results, stats, push registrations) is
    kept. Stats are keyed by player ids, not by the referee's id.
 4. The admin removes the old referee user with `RemoveUser`. Its leaves leave
@@ -297,7 +306,7 @@ Order, generic (deploy tooling is the owner's):
 - An old app still accepts a user named as referee. That only matters if an admin
   does it on purpose.
 
-**Owner decision O6:** this path (recommended) or in-place conversion.
+**Owner decision O6 (accepted, 2026-12-20):** this path (recommended) or in-place conversion.
 
 ### D10 — App: "Add referee" is one action
 
@@ -338,6 +347,8 @@ Fast tests (no server), one per rule variant:
   `…/service-device-registers-without-an-invite`,
   `…/rotating-or-revoking-the-service-key`,
   `…/server-refuses-service-accounts-outside-game-play`,
+  `…/the-referee-lives-on-its-own-game-server` (the config refusals and the
+  client's own-server check),
   `…/account-class-travels-over-federation`,
   `device-identity/usernames-are-unique-across-account-classes`,
   `direct-messages/no-dm-with-a-service-account`.
@@ -369,8 +380,15 @@ Slow tests (start a server), one per flow:
 2. `server/tests`: a rotation in config revokes the device, and the game group gets
    the server Remove (`service-accounts/rotating-or-revoking-the-service-key`,
    `…/a-compromised-referee-key-stays-inside-game-groups`).
-3. Federation, only if O7 keeps 2b: two local servers, and a `@peer` lookup returns
-   the class (`service-accounts/account-class-travels-over-federation`).
+3. Federation (required by O7): two local servers, the chat server refuses its own
+   `server_id` as referee, a `@peer` lookup returns the class, and the referee on
+   the game server folds a game homed on the chat server
+   (`service-accounts/account-class-travels-over-federation`,
+   `service-accounts/the-referee-lives-on-its-own-game-server`).
+
+Flow 1 runs on the game server alone (provisioning, `RegisterService`, no
+`JoinNotice`); the game-group part of it moves into flow 3, so each flow is tested
+once.
 
 ## Risks / Trade-offs
 
@@ -398,22 +416,21 @@ referee), and register a referee the old way with an invite. The `devices` rebui
 stays, since it is backward-compatible for users. The proto fields are additive.
 `buf breaking` must pass.
 
-## Owner decisions
+## Owner decisions (owner, 2026-12-20)
 
-| # | Decision | Recommendation |
+| # | Decision | Outcome |
 |---|---|---|
-| O1 | The server creates one account without an admin (trust change, D1) | Accept: host authority, config-only, audited |
-| O2 | Separate `service_accounts` table vs a class column on `users` (D3) | Separate table: denied by default |
-| O3 | Audit as a table plus a log, or log only (D4) | Table plus log |
-| O4 | After rotation: the admin re-adds the referee, or the server prompts admins (D5) | Admin re-adds; no new server power |
-| O5 | The referee is visible as "Referee" in the game group's member list (D7) | Visible: MLS cannot hide it, and players should see who reads moves |
-| O6 | Migration: remove the old user and add the service referee, or convert in place (D9) | Remove and re-add; no new kind of server Remove |
-| O7 | Production topology: combined server or 2b game server (D8) | Design supports both; keep combined until federation is unparked |
-| O8 | Invariant wording: "the admin chooses the username, except the one service account, which the host config names" | Accept this wording |
+| O1 | The server creates one account without an admin (trust change, D1) | Accepted: host authority, config-only, audited |
+| O2 | Separate `service_accounts` table vs a class column on `users` (D3) | Accepted: separate table |
+| O3 | Audit as a table plus a log, or log only (D4) | Accepted: table plus log |
+| O4 | After rotation: the admin re-adds the referee, or the server prompts admins (D5) | Accepted: admin re-adds |
+| O5 | The referee is visible as "Referee" in the game group's member list (D7) | Accepted: visible |
+| O6 | Migration: remove the old user and add the service referee, or convert in place (D9) | Accepted: remove and re-add |
+| O7 | Topology (D8) | **Changed from the recommendation:** the referee only on its own federated game server, never on the chat server. Enforced by server and client. Federation's 2b path becomes a dependency |
+| O8 | Invariant wording: "the admin chooses the username, except the one service account, which the host config names" | Accepted |
 
 ## Open Questions
 
-- O1–O8 above.
 - Whether `GetSelfResponse.referee` should be visible to every member or only to
   admins. Recommendation: every member, since it is only a user id and every game
-  member sees the referee anyway.
+  member sees the referee anyway. Not an owner decision unless the owner wants it.

@@ -31,8 +31,12 @@ list, and provisioned by the backend at deploy instead of by an invite.
   `ACCOUNT_CLASS_REFEREE`). Clients pin the class together with the identity key.
   The class also travels over federation (`IdentityResponse`,
   `KeyPackageResponse`). `GetSelfResponse.referee` names the referee this server
-  offers (its own, or a configured federated one), so "Add referee" becomes one
-  action instead of a picker.
+  offers, so "Add referee" becomes one action instead of a picker.
+- **Own game server only** (owner, O7): the service account lives only on a
+  dedicated game server, and reaches game groups on the chat server as a `@peer`
+  member over federation. The chat server refuses to start configured with a
+  referee on itself, and clients ignore a referee on their own server. The 2b
+  parts of the parked `server-federation` change become a dependency.
 - **Never listed, never social:** the server sends no `JoinNotice` for a service
   device and refuses a service device in the lobby, the channels group and DMs
   (`CreateDm`, commits), and refuses `CreateInvite`, `RemoveUser`, `DeleteAccount`,
@@ -71,10 +75,9 @@ list, and provisioned by the backend at deploy instead of by an invite.
 
 ## Open decisions this change resolves (owner)
 
-Listed with recommendations in design.md, "Owner decisions" (O1–O8): the trust
-change and where the credential comes from, the separate table, the audit store,
-rotation by re-add, the referee's visibility in game groups, the migration path,
-the federated topology, and the invariant wording.
+All decided by the owner on 2026-12-20 (design.md, "Owner decisions"): O1–O6
+and O8 as recommended. O7 differs: the referee runs only on its own federated game
+server, never on the chat server.
 
 ## Impact
 

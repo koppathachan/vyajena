@@ -1,13 +1,21 @@
 # Tasks: service-class-referee
 
-Spec only until the owner settles O1–O8 (design.md, "Owner decisions"). Archive
-`no-games-switch` and `referee-game-push` before this change. Proto first, then
+Owner decided O1–O8 on 2026-12-20 (design.md, "Owner decisions"). Archive
+`no-games-switch` and `referee-game-push` before this change. It depends on the
+2b parts of `server-federation` (section 0). Proto first, then
 the pure rules (fast tests), then the I/O shells, then one slow test per flow.
+
+## 0. Dependency: federation for 2b (owner O7)
+
+- [ ] 0.1 Finish `server-federation` task 3.3 (a shared game group stays homed on
+  its creator's chat server), 6.1 and 6.3 (two-server tests), and 6.4, or move
+  them into this change if that change stays parked. Other operators and
+  `push-across-operators` stay parked.
 
 ## 1. Owner sign-off and invariant
 
-- [ ] 1.1 Owner decides O1–O8. Record the answers in design.md, and change the
-  design and specs where an answer differs from the recommendation.
+- [x] 1.1 Owner decided O1–O8 (2026-12-20). Recorded in design.md. O7 changed:
+  the referee runs only on its own game server, and the specs enforce it.
 - [ ] 1.2 `openspec/config.yaml` context: the username invariant gets the O8
   wording, and the commit-authority paragraph notes that service devices are
   refused outside game groups.
@@ -55,7 +63,9 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
   `service-accounts/service-account-changes-are-audited`.
 - [ ] 4.2 Config `[referee_account]` and `[game] referee`. Startup reconcile in
   one transaction with audit rows and log lines. Startup refuses a taken
-  username. Example config in `server/local.toml` comments, with placeholders
+  username, both sections together, and a `[game] referee` on its own
+  `server_id`. Fast tests tagged
+  `service-accounts/the-referee-lives-on-its-own-game-server`. Example config in `server/local.toml` comments, with placeholders
   only.
 - [ ] 4.3 `Devices.RegisterService`, with one device per account (replacing revokes
   the previous device and writes `device_replaced`).
@@ -66,7 +76,7 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
   `membership::decision` rejects a service Add in the lobby, the channels group and
   DMs. Fast tests in `membership::decision` tagged
   `service-accounts/server-refuses-service-accounts-outside-game-play`.
-- [ ] 4.6 `GetSelfResponse.referee`.
+- [ ] 4.6 `GetSelfResponse.referee`: only the configured `@peer` referee.
 - [ ] 4.7 Federation: send the class, pin it in `federation_identities`, and treat a
   changed class as a conflict.
 
@@ -82,8 +92,10 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
   `service-accounts/clients-add-the-referee-only-to-game-groups`.
 - [ ] 5.4 Message filter: from a service device, only `RefereeHello`. Tests tagged
   `service-accounts/clients-accept-only-referee-messages-from-a-service-account`.
-- [ ] 5.5 Apply `referee_user_id` only for a `REFEREE`-class user. Tests tagged
-  `service-accounts/only-a-service-referee-can-be-named-referee`.
+- [ ] 5.5 Apply `referee_user_id` only for a `REFEREE`-class user on another
+  server. Tests tagged
+  `service-accounts/only-a-service-referee-can-be-named-referee`,
+  `service-accounts/the-referee-lives-on-its-own-game-server`.
 - [ ] 5.6 `Client::register_service(identity)` for `refereed`.
 
 ## 6. refereed
@@ -107,17 +119,18 @@ the pure rules (fast tests), then the I/O shells, then one slow test per flow.
 
 ## 8. Flow tests (one per flow)
 
-- [ ] 8.1 `refereed/tests`: provision, `RegisterService`, no `JoinNotice`, the
-  admin adds the referee to a game group, a player sees `REFEREE`, and a finished
-  game is recorded. Tagged `game-referee/referee-joins-a-game-group-as-a-member`,
-  `group-membership/automatic-add-of-new-users`,
-  `key-directory/identity-key-lookup`.
+- [ ] 8.1 `refereed/tests`, game server alone: provision, `RegisterService`, no
+  `JoinNotice`. Tagged `group-membership/automatic-add-of-new-users`.
 - [ ] 8.2 `server/tests`: a rotation in config revokes the device, and the game
   group gets the server Remove. Tagged
   `service-accounts/rotating-or-revoking-the-service-key`,
   `service-accounts/a-compromised-referee-key-stays-inside-game-groups`.
-- [ ] 8.3 Only if O7 keeps 2b: two local servers, and a `@peer` lookup returns the
-  class. Tagged `service-accounts/account-class-travels-over-federation`.
+- [ ] 8.3 Two local servers (chat and game): the chat server offers
+  `referee@game`, the admin adds it to a game group over the link, a player's
+  lookup returns `REFEREE`, and the referee records a finished game. Tagged
+  `service-accounts/account-class-travels-over-federation`,
+  `game-referee/referee-joins-a-game-group-as-a-member`,
+  `key-directory/identity-key-lookup`.
 
 ## 9. Checks and release
 

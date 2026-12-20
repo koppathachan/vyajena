@@ -20,7 +20,9 @@ has no non-revoked device.
 - **THEN** the server rejects the call with `NOT_FOUND`
 
 #### Scenario: Looking up the referee
-- **WHEN** Carol joins the game group "Room" from a Welcome and looks up `alice@chat`
-  and `referee@chat`, the server's service account
-- **THEN** the server returns Alice's key with `ACCOUNT_CLASS_USER` and the referee's
-  key with `ACCOUNT_CLASS_REFEREE`
+- **WHEN** `refereed` on the game server `game` looks up `referee@game`, that
+  server's service account, and Carol on the chat server looks up `alice@chat` and
+  `referee@game`
+- **THEN** the game server returns the referee's key with `ACCOUNT_CLASS_REFEREE`,
+  and the chat server returns Alice's key with `ACCOUNT_CLASS_USER` and the
+  referee's vouched key with `ACCOUNT_CLASS_REFEREE`

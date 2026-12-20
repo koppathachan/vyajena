@@ -4,7 +4,8 @@
 
 The referee MUST become an ordinary MLS member of a game group through the normal
 add-commit flow, holding the group keys as an endpoint, and it never plays. It is a
-service account (service-accounts), never a user: the host adds the referee the
+service account (service-accounts) on its own game server, never a user and never
+on the chat server: the host adds, over the federation link, the referee its chat
 server offers (`GetSelfResponse.referee`), and no picker of users offers it. The
 client enforces this through existing commit authority: the host (an admin device)
 commits the Add, and no server RPC is added.

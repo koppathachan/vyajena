@@ -8,8 +8,8 @@ changes or revokes a service account. The server SHALL store it in its own
 `service_accounts` table and never in `users`. The server enforces this.
 
 #### Scenario: Deploy provisions the referee
-- **WHEN** the server starts with `[referee_account] username = "referee"` and the
-  referee's identity public key, and no service account exists yet
+- **WHEN** the game server starts with `[referee_account] username = "referee"` and
+  the referee's identity public key, and no service account exists yet
 - **THEN** the server inserts `referee` into `service_accounts` with class
   `ACCOUNT_CLASS_REFEREE`, writes a `provisioned` audit row, and `users` gains no row
 
@@ -139,22 +139,44 @@ enforces this; the server enforces the lobby, channels and DM cases too.
   from a co-admin that adds the referee's device
 - **THEN** every member's client rejects the commit
 
+### Requirement: The referee lives on its own game server
+A server's service account SHALL serve game groups only on other servers, as a
+`@peer` member over a federation link; the server that holds it SHALL never offer it
+to its own clients. A server SHALL refuse to start when its config has both
+`[referee_account]` and `[game] referee`, or when `[game] referee` names its own
+`server_id`. A client SHALL treat a referee-class user whose `server_id` is its own
+server's as "no referee": it never offers, adds, names or marks it as referee. Both
+the server and the client enforce this.
+
+#### Scenario: Chat server configured with its own referee
+- **WHEN** the chat server `chat` starts with `[referee_account]` set
+  and `[game] referee = "referee@chat"`
+- **THEN** it refuses to start and logs why
+
+#### Scenario: Referee-class account on the player's own server
+- **WHEN** Alice's device on `chat` sees `GroupSettings{referee_user_id:
+  "referee@chat"}` and `referee@chat` is a referee-class account
+- **THEN** Alice's device treats "Room" as having no referee and shows no "Referee"
+  mark
+
 ### Requirement: The server offers one referee to its clients
-`Devices.GetSelf` SHALL return in `GetSelfResponse.referee` the referee this server
-offers: its own service account if it has one, else the federated referee named by
-its config `[game] referee`, else nothing. A client SHALL offer "Add referee" in a
-game group only for that user, and only if its pinned class is
-`ACCOUNT_CLASS_REFEREE`. The server enforces what it returns; the client enforces the
-class check.
+`Devices.GetSelf` SHALL return in `GetSelfResponse.referee` the federated referee
+named by the server's config `[game] referee`, and nothing when that is unset. A
+client SHALL offer "Add referee" in a game group only for that user, only if its
+pinned class is `ACCOUNT_CLASS_REFEREE` and its `server_id` is not the client's own
+server's. The server enforces what it returns; the client enforces the class and
+server checks.
 
 #### Scenario: One-tap referee
-- **WHEN** the host of the game group "Room" taps "Add referee"
-- **THEN** the host's device adds the offered referee's device and names it in
-  `GroupSettings.referee_user_id`, with no picker
+- **WHEN** the host of the game group "Room" on `chat` taps "Add referee" and the chat
+  server offers `referee@game`
+- **THEN** the host's device adds the referee's device over the federation link and
+  names it in `GroupSettings.referee_user_id`, with no picker
 
 ### Requirement: Only a service referee can be named referee
 A client SHALL apply `GroupSettings.referee_user_id` only when the named user's
-pinned class is `ACCOUNT_CLASS_REFEREE`, and SHALL treat any other value as "no
+pinned class is `ACCOUNT_CLASS_REFEREE` and its `server_id` is not the client's own
+server's, and SHALL treat any other value as "no
 referee". It SHALL therefore accept `RefereeHello` only from a service referee. The
 client enforces this.
 
