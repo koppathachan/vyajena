@@ -1,7 +1,7 @@
 ## Context
 
-The 2026-12-19 metadata review listed every leak the server, a backup or a
-federation peer sees. Two are about size:
+The 2026-12-19 metadata review listed every leak the server, a copy of its
+database or a federation peer sees. Two are about size:
 
 - **L1, High:** an `APPLICATION` envelope's ciphertext is the exact `Content`
   plus a fixed MLS overhead. No group sets OpenMLS `padding_size`

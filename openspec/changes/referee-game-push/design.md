@@ -355,8 +355,10 @@ chooses.
 - `refereed.toml`: `[notifier] socket = "/run/vyajena-notify/game.sock"`
   (`LocalSocketNotifier`, `notifier-service` D11) and
   `[game_push] app_ids`.
-- `refereed` joins group `vyajena-notify-game` (`notifier-service` 8.2).
-- `refereed.service` stays loopback-only, with no egress.
+- `refereed` is the only caller allowed on the notifier's game socket
+  (`notifier-service`).
+- `refereed` stays loopback-only, with no egress; the owner's private deploy
+  tooling installs it.
 - **No chat-server change or deploy for this change.** Order:
   1. `notifier-service` deployed;
   2. `refereed` redeployed;
@@ -421,22 +423,21 @@ else depends on them.
 
 Release steps (task 10.2):
 
-1. `notifier-service` deployed first: `vyajena-notify` with its
-   `vyajena-notify-game.socket`, and `refereed` in group `vyajena-notify-game`
-   (`harden.sh`).
-2. `refereed` only: `deploy/server/build.sh`, then `deploy.sh --no-build` with
-   `REFEREE=yes`. It installs `deploy/server/refereed.toml` (now with
-   `[notifier] socket` and `[game_push]`); the referee store migrates to
-   `0002_push_store` on start. The chat server is not redeployed: it gains no
-   field, flag or target.
+1. `notifier-service` deployed first, with `refereed` allowed on its game
+   socket.
+2. `refereed` only, built with `tools/build-server.sh` and installed by the
+   owner's private deploy tooling with `[notifier] socket` and `[game_push]` in
+   its config (see `refereed/refereed.example.toml`); the referee store
+   migrates to `0002_push_store` on start. The chat server is not redeployed:
+   it gains no field, flag or target.
 3. The app release (iOS with the extension linking `push-open` and the
    `keychain-access-groups` entitlements on both targets; Android with the
    "Games" channel). Until every member of a game group runs it, the gate stays
    closed and nothing is sent.
 4. A group admin names the referee in each game group ("Add referee").
 
-Rollback: `game_push.enabled = false` in `/etc/refereed/refereed.toml` and a
-restart of `refereed.service`.
+Rollback: `game_push.enabled = false` in the referee's config, then a restart
+of `refereed`.
 
 ## Open Questions
 

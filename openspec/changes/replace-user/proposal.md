@@ -8,7 +8,7 @@ told it was removed, the core never clears its own state, and the core has no
 reset/unregister API at all.
 
 - The removed person's device still showed its old group (`world`) and DM
-  (`vyajan`). Removal revokes the device's auth server-side but sends the device no
+  (`alice`). Removal revokes the device's auth server-side but sends the device no
   durable signal; a group clears only if the device was online to process its own
   MLS eviction commit, and the DM-closed notice is queued only for the peer
   (`server/src/dms/mod.rs:626`), never the removed user's own devices.

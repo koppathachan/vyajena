@@ -70,7 +70,7 @@ printf 'storeFile=upload.jks\nkeyAlias=upload\n' > ~/.vyajena-release/key.proper
 chmod 600 ~/.vyajena-release/*
 ```
 
-Backup: put `upload.jks` and both passwords in your password manager.
+Keep a copy of `upload.jks` and both passwords in your password manager.
 If the key is ever lost, Play support can reset the upload key; installed apps
 keep updating, because Google holds the app signing key.
 
@@ -204,7 +204,7 @@ Both store builds need the owner's push setup (`openspec/changes/push/design.md`
 
 With the store builds, once on mobile data and once on Wi-Fi:
 
-- iPhone: joining from an invite (it names `vyajarelay.purplechaamba.com:443`)
+- iPhone: joining from an invite (it names the relay host on port 443)
   asks for no permission and joins.
 - Android: kill and relaunch; the app still opens the group (keys survived R8).
 - Device logs (`adb logcat`, or Console.app for the iPhone) show no line from

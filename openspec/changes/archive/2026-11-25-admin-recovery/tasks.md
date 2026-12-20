@@ -29,7 +29,7 @@
 ## 3. Server — admin-reset subcommand
 
 - [x] 3.1 Add `Command::AdminReset { config }` to `command_from_args` and `USAGE`
-  (`server/src/main.rs`), matching the `backup` / `egress-proxy` pattern; `Config::load`
+  (`server/src/main.rs`), matching the `snapshot` / `egress-proxy` pattern; `Config::load`
   then open the configured database directly; refuse (error, no change) if the DB
   cannot be opened. Tests `admin-recovery/operator-break-glass-reset` (no-host-access)
 - [x] 3.2 Implement the reset transaction: set `users.removed_at = now` for

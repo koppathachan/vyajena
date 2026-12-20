@@ -114,7 +114,7 @@ distribution (notarized `.dmg`, no sandbox) stays as-is, which is the chosen pat
   promoted to `openspec/specs/`, so this change's `MODIFIED` delta applies
   directly against the promoted "Signed, notarized distribution" requirement.
 - **Later implementation change (owner-gated) would touch:** `app/macos/Runner/*.entitlements`
-  (MAS variant), the Runner signing config / a new `deploy/desktop/package-mas.sh`,
+  (MAS variant), the Runner signing config / a new `tools/desktop/package-mas.sh`,
   and possibly the `vyajena/platform` data-dir comment (the explicit `<bundle-id>`
   subfolder is redundant once the container redirects, harmless to keep). Keys
   (`OsKeychain`) and the core are unchanged.

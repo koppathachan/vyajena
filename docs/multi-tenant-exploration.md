@@ -25,8 +25,7 @@ disagrees with the changes listed next, the changes win.
 - Sources of truth: `docs/architecture-decisions.md`, invariants in
   `openspec/config.yaml`, `server/` (`runtime/config.rs`, `runtime/bootstrap.rs`,
   `main.rs`, `membership/group.rs`), `protocol/src/group_membership.rs`,
-  `protocol/src/wire_transport.rs`, `proto/vyajena/v1/`, `deploy/server/` +
-  `deploy/relay/`.
+  `protocol/src/wire_transport.rs`, `proto/vyajena/v1/`.
 - Prior thinking folded in: the review-server decision (reviewer *is* the review
   server's admin; "configs are identical and we are not creating vulnerabilities",
   2026-11-16) and the `self-hostable` finding (the published app is already
@@ -65,12 +64,12 @@ and this session worked out, and lists what's still open.
 ## 1. Baseline: "single-everything" today (unchanged facts)
 
 ```
-                 ONE relay VM (Mumbai)                 ONE server box (home)
+                 ONE relay VM                          ONE server box (home)
             ┌──────────────────────────┐        ┌────────────────────────────┐
  devices─443▶│ rathole (dumb TCP)       │        │ ONE server process (tonic)  │
  (TLS pinned)│  svc "vyajena" :443 ─────┼──tnl──▶│  loopback :SERVER_PORT      │
             │  svc "review"  :REVIEW ──┼──tnl──▶│  (2nd process, loopback)    │
-            │  tunnel bind :TUNNEL     │        │  /var/lib/vyajena/*.sqlite  │
+            │  tunnel bind :TUNNEL     │        │  data dir /*.sqlite         │
             └──────────────────────────┘        └────────────────────────────┘
               routing = PORT, TLS ends on the box
 ```
@@ -79,14 +78,14 @@ Verified in code (not just docs):
 
 - **`server_id` is fixed at first start**, baked into the DB, every device
   certificate, and the server's own MLS external-sender credential
-  (`runtime/config.rs`; `deploy/server/config.toml`: *"a domain the owner holds, so
-  it stays unique if servers ever federate"*). User ids are `<username>@<server_id>`.
+  (`runtime/config.rs`; a domain the owner holds, so
+  it stays unique if servers ever federate). User ids are `<username>@<server_id>`.
 - **One admin per process** (`admin_username`, bootstrap gates on "no active admin",
   `runtime/bootstrap.rs`).
 - **One admin per group**: group-context extension `0xF0A1` carries exactly one
   admin user id (`protocol/src/group_membership.rs:66`); `Committer.is_admin` is a
   single `bool`.
-- **Relay routes by PORT, not SNI** (`deploy/relay/server.toml`); TLS ends on the
+- **Relay routes by PORT, not SNI**; TLS ends on the
   box, client-pinned; no CA, no SNI, no hostnames.
 - **No `tenant_id` in the schema** — every table is implicitly one-server.
 - **Published app is operator-agnostic** (`self-hostable`): paste any invite, the
@@ -146,7 +145,7 @@ Rejected alternatives and why:
 
 OS-level isolation (separate process, separate system user + systemd sandbox per
 server, separate key dir) is what delivers both. Scaling = a templated systemd unit
-(`vyajena@<name>.service`) + a data dir + a relay per server. **No server code
+(one service instance each) + a data dir + a relay per server. **No server code
 change for the single-box multi-server case.**
 
 ### Trust boundary — one box, one host trust domain (scenario 1)
@@ -509,16 +508,14 @@ What it does:
   5. first start → bootstrap mints the owner-admin invite to an owner-only file
 ```
 
-- **The one concrete enabler:** today there are *two hand-written units*
-  (`vyajena.service` + `vyajena-review.service`) with fixed config paths. Provisioning
-  wants the **`vyajena@<name>.service` template** (`%i` → `/etc/vyajena/<name>/
-  config.toml`) already floated in §3. **No server-code change otherwise.**
-- **Where it lives:** a `deploy/server/` script (extend `deploy.sh` or a
-  `provision.sh <name>`), **not** a new server-binary subcommand — the binary's
+- **The one concrete enabler:** one service instance per named config, already
+  floated in §3. **No server-code change otherwise.**
+- **Where it lives:** the owner's private deploy tooling, **not** a new
+  server-binary subcommand — the binary's
   subcommands act on an existing DB/config; standing up the box/unit/relay is deploy
   orchestration, and bootstrap already auto-handles the admin invite.
 - **"Host-only" spans two hosts:** the server box *and* the relay box
-  (`deploy/relay/` tooling) — standing up the relay side is equally host-authoritative.
+  (private tooling) — standing up the relay side is equally host-authoritative.
 
 ---
 
@@ -572,8 +569,8 @@ A self-host / federation operator checklist (generic; "host" = the owner's box o
   (owner-only); a lost sole-admin device needs host break-glass (`admin-reset`); link a
   **2nd server-admin early** for in-band recovery; never set `[review]` on a real
   server (the private hardening check enforces).
-- **Egress + hardening (mostly done by `deploy/`):** loopback-only server; push leaves
-  via the egress proxy to FCM/Google/APNs only; nftables, own user, unattended
+- **Egress + hardening (mostly done by private tooling):** loopback-only server; push leaves
+  via the egress proxy to FCM/Google/APNs only; host firewall, own user, unattended
   updates, the private hardening check; watch the bill + outbound data.
 - **Federation-specific:** peers dial YOUR relay (same relay, no extra port); no
   discovery (hand-exchange FederationLink tokens per peer); each link is a trust
@@ -863,8 +860,8 @@ the protocol.**
               instances, server-federation, co-admins, push-across-operators,
               white-label-artifact); all validate --strict. No implementation.
   2026-12-06  spec-finalization answers (owner, "Accept all"):
-              · multi-server-instances: live real server STAYS on /etc/vyajena/config.toml
-                + vyajena.service; vyajena@real alias DEFERRED.
+              · multi-server-instances: live real server STAYS on its current config
+                and unit; per-instance alias DEFERRED.
               · co-admins: owner-admin seat is PERMANENT (no demote; recovery via
                 admin-recovery/replace-user). Co-admins are additive.
               · push: paid Tier 3 = later layer (ship T1+T2 first); co-located two-

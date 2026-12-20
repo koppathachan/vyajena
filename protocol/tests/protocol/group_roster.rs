@@ -14,7 +14,7 @@ fn auth_key(seed: u8) -> SigningKey {
 #[test]
 fn a_ref_is_deterministic_and_sixteen_bytes() {
     let secret = [7u8; 32];
-    let group = b"thalasserykalaapam";
+    let group = b"bob";
     assert_eq!(member_ref(&secret, group), member_ref(&secret, group));
     assert_eq!(member_ref(&secret, group).len(), MEMBER_REF_LEN);
 }

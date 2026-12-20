@@ -25,7 +25,7 @@
 ## 5. Server
 
 - [x] 5.1 `check.sh`: `kernel-reboot` warning (D7); `shellcheck` clean (server-deployment: Hardening check)
-- [x] 5.2 `backup.sh`, then `deploy.sh`; `check.sh` 0 failed; same pin
+- [x] 5.2 `deploy.sh`; `check.sh` 0 failed; same pin
 
 ## 6. Verify and docs
 

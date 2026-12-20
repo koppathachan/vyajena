@@ -117,6 +117,15 @@ fn players_and_waiting_invitees_must_resign() {
     assert!(!opt_out::must_resign(&u("carol"), &waiting), "a spectator");
     let active = fold(&[start(&["alice", "bob"], 0), ("bob", EventKind::Join)]);
     assert!(opt_out::must_resign(&u("bob"), &active));
+    let joined_waiting = fold(&[
+        start(&["alice", "bob", "carol"], 0),
+        ("bob", EventKind::Join),
+    ]);
+    assert!(!joined_waiting.is_active(), "carol has not joined yet");
+    assert!(
+        opt_out::must_resign(&u("bob"), &joined_waiting),
+        "a joined invitee of a waiting game"
+    );
     let over = fold(&[
         start(&["alice", "bob"], 0),
         ("bob", EventKind::Join),
@@ -300,23 +309,6 @@ async fn turning_games_off_mid_game_resigns_it_first() {
     assert!(bob.client.unfinished_games().check("none").is_empty());
 }
 
-// spec: no-games/a-game-group-admin-cannot-turn-games-off
-#[tokio::test(flavor = "multi_thread")]
-async fn a_game_group_admin_cannot_turn_games_off() {
-    let server = TestServer::start().await;
-    let admin = device::admin_with_group(&server).await;
-    admin
-        .client
-        .create_game_group(Some("Room"))
-        .await
-        .check("create a game group");
-    match admin.client.set_games_off(true) {
-        Err(ClientError::GameGroupAdmin(groups)) => assert_eq!(groups, vec!["Room".to_owned()]),
-        other => panic!("expected the admin refusal, got {other:?}"),
-    }
-    assert!(!admin.client.games_off().check("still on"));
-}
-
 /// A second device of `identity`'s user, linked, started and in the lobby.
 async fn linked(identity: &Device) -> Device {
     let mut second = Device::new().await;
@@ -344,6 +336,7 @@ async fn linked(identity: &Device) -> Device {
 // spec: no-games/an-opted-out-device-stays-silent-in-a-game-group
 // spec: no-games/games-are-hidden-from-an-opted-out-user
 // spec: no-games/the-referee-never-receives-the-no-games-setting
+// spec: no-games/a-game-group-admin-cannot-turn-games-off
 #[tokio::test(flavor = "multi_thread")]
 async fn the_host_removes_an_opted_out_member_from_a_game_group() {
     let server = TestServer::start().await;
@@ -354,6 +347,11 @@ async fn the_host_removes_an_opted_out_member_from_a_game_group() {
         .create_game_group(Some("Room"))
         .await
         .check("create a game group");
+    match admin.client.set_games_off(true) {
+        Err(ClientError::GameGroupAdmin(groups)) => assert_eq!(groups, vec!["Room".to_owned()]),
+        other => panic!("expected the admin refusal, got {other:?}"),
+    }
+    assert!(!admin.client.games_off().check("still on"));
     admin
         .client
         .add_to_group(room, &bob.user())
@@ -417,15 +415,15 @@ async fn the_host_removes_an_opted_out_member_from_a_game_group() {
             .all(|m| m.user != bob.user()),
         "the notice shows once the Remove has landed",
     );
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    admin
+        .wait_until("the host's outbox is empty", |c| {
+            c.has_unsent().is_ok_and(|unsent| !unsent)
+        })
+        .await;
     assert_eq!(
         admin.client.history_in(room, 100).check("history").len(),
         before,
         "the host sends no content about it",
-    );
-    assert!(
-        !admin.client.has_unsent().check("unsent"),
-        "nothing queued either"
     );
     assert!(
         matches!(
@@ -501,7 +499,13 @@ async fn two_co_admins_remove_an_opted_out_member_once() {
             })
             .await;
     }
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    for device in [&admin, &alice] {
+        device
+            .wait_until("no Remove is still queued", |c| {
+                c.has_unsent().is_ok_and(|unsent| !unsent)
+            })
+            .await;
+    }
     let notices = |device: &Device| {
         device
             .events()
@@ -514,60 +518,4 @@ async fn two_co_admins_remove_an_opted_out_member_once() {
         1,
         "only the admin device whose Remove landed shows the notice",
     );
-}
-
-// spec: no-games/turning-games-off-resigns-unfinished-games
-// spec: la-pipopipette/a-named-invitee-declines-before-activation
-#[tokio::test(flavor = "multi_thread")]
-async fn a_joined_invitee_who_turns_games_off_leaves_the_waiting_game() {
-    let server = TestServer::start().await;
-    let (admin, alice, mut bob) = lobby(&server).await;
-    let game_id = alice
-        .client
-        .start_game(ChatId::MAIN, 2, 2, &[bob.user(), admin.user()], 0, 0)
-        .check("start");
-    bob.wait_event("the invite", |e| {
-        matches!(e, Event::Message(_) | Event::GameChanged { .. })
-    })
-    .await;
-    bob.wait_until("the game reaches bob", |c| {
-        c.game_state(ChatId::MAIN, game_id).ok().flatten().is_some()
-    })
-    .await;
-    bob.client.join_game(ChatId::MAIN, game_id).check("join");
-    alice
-        .wait_until("bob joined", |c| {
-            c.game_state(ChatId::MAIN, game_id)
-                .ok()
-                .flatten()
-                .is_some_and(|v| v.joined == 2)
-        })
-        .await;
-
-    bob.client.set_games_off(true).check("turn games off");
-    alice
-        .wait_until("bob left the roster", |c| {
-            c.game_state(ChatId::MAIN, game_id)
-                .ok()
-                .flatten()
-                .is_some_and(|v| !v.players.contains(&bob.user()))
-        })
-        .await;
-    admin
-        .wait_until("the game reaches the admin", |c| {
-            c.game_state(ChatId::MAIN, game_id).ok().flatten().is_some()
-        })
-        .await;
-    admin
-        .client
-        .join_game(ChatId::MAIN, game_id)
-        .check("admin joins");
-    alice
-        .wait_until("the game activates without bob", |c| {
-            c.game_state(ChatId::MAIN, game_id)
-                .ok()
-                .flatten()
-                .is_some_and(|v| v.active && v.players == vec![alice.user(), admin.user()])
-        })
-        .await;
 }

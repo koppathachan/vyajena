@@ -7,7 +7,7 @@
   reviewer instructions (`app/store/listing.md`, "Reviewer access").
 - Owner's answers (2026-11-16): public port **<review-port>**; ids
   **`review@review.purplechaamba.com`**; the review admin is a **new throwaway
-  iOS simulator**; the check covers the review server, the backup does not.
+  iOS simulator**; the check covers the review server.
 
 ## Goals / Non-Goals
 
@@ -68,15 +68,14 @@ flowchart LR
 
 - `deploy/server/deploy.sh`: installs `review.toml`, `vyajena-review.service`, the
   user (`harden.sh base`), restarts both servers, then the tunnel. A first start
-  of the review server saves its bootstrap invite to
-  `~/vyajena-server-backups/review-bootstrap-invite-<UTC>.txt` (0600).
+  of the review server saves its bootstrap invite to an owner-only file
+  (0600).
 - `deploy/server/deploy.sh --reset-review`: type `review.purplechaamba.com`; wipes
-  `/var/lib/vyajena-review/*` only and restarts it. No backup (no real data).
+  `/var/lib/vyajena-review/*` only and restarts it. No pre-change step (no real data).
   Never touches `/var/lib/vyajena`.
 - `deploy/server/check.sh`: the review server's user, sandbox, exposure, writes,
   file modes, loopback <review-server-port>, tunnel route, `review-pin` (relay <review-port> == server <review-server-port>)
   and **`pins differ`** (the two servers never share a key).
-- `deploy/server/backup.sh`: unchanged (the real server only).
 - Relay: `relay.conf` `REVIEW_PORT=<review-port>`; `create.sh` adds
   `vyajena-relay-review` (tcp:<review-port>, 0.0.0.0/0, logging off); `check.sh`
   expects four rules and rathole on <review-port>; `server.toml` gains the service.

@@ -20,16 +20,15 @@
   and its wiring are removed. The ThumbHash-under-tombstone is a spec MAY not reachable
   without a DB-schema change, which this change excludes — left out.
 
-## 2. Server: a purged blob never comes back from a backup
+## 2. Server: a purged blob never comes back from an old database snapshot
 
-- [x] 2.1 Decide and implement the backup guarantee (design D1): **exclude** (not
-  reconcile). `deploy/server/backup.sh` already excludes image blobs (and the merged
-  `server-deployment: Backup to the Mac` spec mandates it), and `DownloadBlob` needs both
+- [x] 2.1 Decide and implement the restore guarantee (design D1): **exclude** (not
+  reconcile). A database snapshot never holds image blobs, and `DownloadBlob` needs both
   the `blobs` row and the bytes behind it, so a restored pre-delete database — with no blob
   files — can never resurrect a purged `blob_id`. No server code change; the drafted
-  reconcile presupposed blobs are in the backup, which they are not (design D1). **Owner
+  reconcile presupposed blobs are in the snapshot, which they are not (design D1). **Owner
   decision D2 — flagged for confirmation.**
-- [x] 2.2 `deploy/server/backup.sh` gains an explicit restore-guarantee comment; the change's
+- [x] 2.2 The change's
   `blob-store: Delete a blob` delta is corrected from reconcile to the exclude guarantee.
 
 ## 3. Tests
@@ -38,8 +37,8 @@
   the crate compiles its integration tests as one binary): a group delete erases the
   decrypted copy on every device with no reveal; a DM delete erases it too, final with no
   reveal. The text-delete and bridge/app reveal tests are updated to assert finality.
-- [x] 3.2 `server/tests/server/blob_backup.rs` (registered in `server/tests/server.rs`):
-  restoring a pre-delete backup (the database row returns, the blob file does not) still
+- [x] 3.2 `server/tests/server/blob_restore.rs` (registered in `server/tests/server.rs`):
+  restoring a pre-delete snapshot (the database row returns, the blob file does not) still
   answers `NOT_FOUND`.
 - [x] 3.3 `cargo test --workspace --locked` green; fmt + clippy clean; `cd app &&
   flutter analyze` and `flutter test` clean; `shellcheck deploy/server/*.sh`.
@@ -50,4 +49,4 @@
 - [x] 4.1 `docs/architecture-decisions.md`: records the deletion guarantee boundary
   (design D2) under Encryption — server copy purged + honest-client local wipe; delivered
   plaintext on a device is unreclaimable; MLS forward secrecy is not retroactive deletion;
-  plus the DM-reveal exception and the backup (exclude) guarantee.
+  plus the DM-reveal exception and the restore (exclude) guarantee.

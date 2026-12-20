@@ -3,7 +3,7 @@
 Owner-approved direction (2026-12-19). It **depends on `notifier-service`**: build
 and deploy that first. Proto first, and the spikes before the code that relies on
 them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
-`refereed/`, `bridge/`, `app/`, `deploy/server/` (`refereed` only) and
+`refereed/`, `bridge/`, `app/` and
 `openspec/config.yaml`. There is no chat-server change.
 
 ## 1. Owner sign-off and invariant
@@ -166,9 +166,9 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
     (locked iPhone, with the S2 build).
 
 ## 10. Deploy (`refereed` only)
-- [x] 10.1 `deploy/server/refereed.toml`: the notifier socket and `app_ids`
-  placeholders. `harden.sh` adds `refereed` to `vyajena-notify-game` (with
-  `notifier-service` 8.2). `refereed.service` stays loopback-only.
+- [x] 10.1 `refereed.example.toml`: the notifier socket and `app_ids`
+  placeholders. The deploy config itself (`refereed` on the notifier's game
+  socket, loopback only) lives in the owner's private deploy tooling.
 - [x] 10.2 Release order in the change notes: the `notifier-service` deploy, then
   `refereed`, then the app release. The chat server is not redeployed.
 

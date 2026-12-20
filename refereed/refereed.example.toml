@@ -12,7 +12,7 @@
 data_dir = "/var/lib/refereed/core"
 
 # The file-backed keystore. Stable across restarts, so the referee is the same
-# MLS member every run. Keep it 0600 and backed up: losing it loses the identity.
+# MLS member every run. Keep it 0600 and keep a copy: losing it loses the identity.
 key_file = "/var/lib/refereed/referee.keys"
 
 # The referee's own authoritative score store (SQLite).

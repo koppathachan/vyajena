@@ -122,7 +122,7 @@ this on the merged manifest and the built `Info.plist`.
 
 #### Scenario: First connect on an iPhone
 - **WHEN** Bob, on a real iPhone, joins from an invite naming
-  `vyajarelay.purplechaamba.com:443`
+  the relay host on port 443
 - **THEN** iOS asks for no permission and `Devices.Register` succeeds
 
 ### Requirement: Encryption export declaration

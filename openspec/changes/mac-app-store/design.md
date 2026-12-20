@@ -18,7 +18,7 @@ Grounded in the current code (worktree off `origin/main`):
 - `app/macos/Runner/Release.entitlements` has **no** `com.apple.security.app-sandbox`;
   it declares only `com.apple.security.network.client`. `DebugProfile.entitlements`
   adds `allow-jit` and `network.server` (Flutter's debug VM service).
-- `deploy/desktop/package-macos.sh` does Developer ID codesign (hardened runtime,
+- `tools/desktop/package-macos.sh` does Developer ID codesign (hardened runtime,
   no sandbox) → `.dmg` → `notarytool` → `stapler`. There is **no** MAS packaging.
 - `app/macos/Runner/MainFlutterWindow.swift` → `CoreDataDir.prepare()` resolves
   `FileManager`'s `.applicationSupportDirectory` and appends `<bundle-id>/core`;

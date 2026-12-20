@@ -17,7 +17,7 @@ layers:
 - the server's `readd::is_member` checks only `WHERE g.kind = 'system'`
   (`server/src/membership/readd.rs`).
 
-Observed in production: user `thalasserykalaapam` replaced a device; the new device is
+Observed in production: user `bob` replaced a device; the new device is
 a server-side member of its DM with the admin (leaf 3, epoch 4, peer present on the
 server) but is stuck "waiting" locally. (Diagnosis in the session note
 `dm-welcome-recovery` work / `dm-send-crash-investigation-2026-11-28.md`.)

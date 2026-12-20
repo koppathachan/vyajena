@@ -31,7 +31,7 @@ network-reachable or unauthenticated endpoint — plus the client trust handling
 re-key forces.
 
 - **New `server admin-reset` subcommand**, run locally on the box (same hand-rolled
-  CLI as `backup` / `egress-proxy`, `server/src/main.rs`). It opens the server's own
+  CLI as `snapshot` / `egress-proxy`, `server/src/main.rs`). It opens the server's own
   SQLite database directly, so the authority is filesystem access to the data
   directory (mode 0600, owned by the service user), optionally gated by an operator
   passphrase. It **marks the admin user removed** (sets `users.removed_at`) and

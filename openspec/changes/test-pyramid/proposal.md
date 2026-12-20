@@ -18,7 +18,7 @@ break a server test without CI noticing.
 - **CI picks tests per crate, by dependency.** A change runs the tests of every
   crate it touches and of every crate that depends on one (protocol → server,
   client, bridge; server → client, bridge, whose tests start it; client →
-  bridge). Repo files a crate's tests read (`deploy/`, `openspec/`, `proto/`)
+  bridge). Repo files a crate's tests read (`openspec/`, `proto/`)
   are declared inputs of that crate. No nightly run: everything a change can
   break runs on its PR.
 - **A fast test keeps the declared inputs honest.** It fails when a test reads a

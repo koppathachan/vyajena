@@ -40,12 +40,11 @@ only delivers. It never learns why a push is sent.
   `LocalSocketNotifier`; without it, it uses `LoggingNotifier`.
   Its wake policy (`ping_offline`, backlog, mutes, channels, sweep, `PingLimiter`)
   is unchanged.
-- **Deploy (`deploy/server/`)**: a new sandboxed `vyajena-notify.service`, its
-  system user and two socket groups; credentials move from
-  `/var/lib/vyajena/push/` to `/var/lib/vyajena-notify/push/`; `deploy.sh`
-  starts the notifier before the chat server and handles rollback;
-  `vyajena.service` loses `--push`; the egress proxy is reached only by the
-  notifier.
+- **Deploy (owner's private tooling)**: the notifier runs sandboxed as its own
+  system user with two socket groups; the push credentials move to its own
+  folder; the deploy starts the notifier before the chat server and handles
+  rollback; the chat server loses `--push`; the egress proxy is reached only by
+  the notifier.
 - **Proto**: new `proto/vyajena/v1/notify.proto` (`service Notifier`). It is a
   loopback-only, host-internal contract in the `vyajena.v1` package; no device or
   peer ever calls it.
@@ -83,7 +82,7 @@ later. No open decisions remain.
   (`LocalSocketNotifier` or `LoggingNotifier`).
 - **protocol/**: new `push_notifier.rs` (socket names, rate ceilings, the sealed
   payload size and fallback text).
-- **Deploy**: new unit, user, groups, sockets; `vyajena.service`, `push.toml`
-  (moves to `/etc/vyajena-notify/`), `deploy.sh`, `harden.sh`.
+- **Deploy**: the owner's private deploy tooling (the notifier's service, user,
+  groups and sockets; `push.toml` becomes the notifier's config).
   A **server deploy is needed**, with the owner's demo sign-off first.
 - **Device, relay, federation**: unchanged.

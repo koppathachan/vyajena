@@ -20,11 +20,11 @@ old leaf together with a fresh Add and Welcome, as for the lobby. The client req
 re-adds; the server scopes membership and the notice to the group.
 
 #### Scenario: Stuck DM device is re-added by the peer
-- **WHEN** `thalasserykalaapam`'s replacement phone is a member of its DM with `vyajan`
-  on the server but holds no local group for it (its Welcome was unusable), and `vyajan`'s
+- **WHEN** `bob`'s replacement phone is a member of its DM with `alice`
+  on the server but holds no local group for it (its Welcome was unusable), and `alice`'s
   device is online
 - **THEN** the core asks to be added again for that DM's `group_id`, the server proposes
-  the Remove of the stuck leaf and tells `vyajan`'s device, which re-adds the phone with a
+  the Remove of the stuck leaf and tells `alice`'s device, which re-adds the phone with a
   fresh Welcome, and a message the phone was holding in that DM goes to accepted
 
 #### Scenario: Waiting for the peer is not a self re-add

@@ -1,13 +1,13 @@
 ## Context
 
-Production evidence comes from read-only queries on server backups `20261204T055613Z`
+Production evidence comes from read-only queries on server database snapshots `20261204T055613Z`
 and `…T060300Z`.
 
-- User `vyajan` has two devices: an iPhone (APNS) and an Android Jelly Star (FCM),
+- User `alice` has two devices: an iPhone (APNS) and an Android phone (FCM),
   both on app 1.9.0.
 - The server accepted **0** envelopes from the Jelly in its 7-day dedup window.
 - Its cursor and presence are current.
-- In DMs where every member is active (for example `vyajan/wanderlust(real)`, server
+- In DMs where every member is active (for example `alice/carol(real)`, server
   epoch 6), it shows the iPhone's new messages as "could not be read".
 - Its own messages sit on ⏳ with no error.
 - A restart does not help, and the app uses ~3% CPU, so it is not stuck in a retry

@@ -30,4 +30,4 @@
 
 - [x] 6.1 `cargo test --workspace`, clippy, fmt, `flutter analyze`, `flutter test`, `openspec validate welcome-recovery --strict`
 - [ ] 6.2 Build 1.0.0 (4): `build-ipa.sh`, `build-aab.sh`, `release-check.sh` all PASS (2026-11-16, d59b499); owner uploads
-- [ ] 6.3 server deploy (owner yes; `backup.sh` first), before build 4 reaches testers
+- [ ] 6.3 server deploy (owner yes; the owner's pre-change step first), before build 4 reaches testers

@@ -2,7 +2,7 @@
 
 On iPhone the app crashes with `EXC_BAD_ACCESS / SIGBUS — "FS pagein error:
 Operation not permitted"` while sending. All four crash reports from the owner's
-device (app 1.9.0 build 14, iOS 27.2.1) have the same stack: the background tokio
+device (app 1.9.0 build 14, iOS 27) have the same stack: the background tokio
 worker in `sqlite3_step → … → walIndexTryHdr` under
 `client::engine::Engine::timed_checks → on_tick`, i.e. the core reading its SQLite
 database (WAL, memory-mapped `-shm`).

@@ -153,7 +153,7 @@ impl Device {
         copy
     }
 
-    /// This device restored from `snapshot` (a backup put back, or a lost
+    /// This device restored from `snapshot` (a restored copy, or a lost
     /// write): a fresh client on a copy of the snapshot with the same keys and
     /// clock, not started.
     pub async fn restored(&self, snapshot: &std::path::Path) -> Self {

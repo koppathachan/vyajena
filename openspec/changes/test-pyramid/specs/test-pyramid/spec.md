@@ -31,8 +31,8 @@ as an input of that crate in `.github/scripts/ci-changes.sh`. A fast test in
 their crate that is not declared for it. The test enforces it.
 
 #### Scenario: An undeclared read fails
-- **WHEN** a developer adds a client test that reads `deploy/relay/relay.conf`
-  and `client` declares no `deploy/` input
+- **WHEN** a developer adds a client test that reads `tools/build-server.sh`
+  and `client` declares no `tools/` input
 - **THEN** the declared-inputs test fails and names the file and the crate
 
 ### Requirement: A slow test proves only what the full path can

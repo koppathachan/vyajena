@@ -1,6 +1,6 @@
 # Local development shortcuts: a server, a stand-in relay, the iOS Simulator and an
 # Android emulator. `make help` lists them. Nothing here touches the real server or
-# the GCP relay (deploy/server and deploy/relay do that, on purpose and by hand).
+# the relay (the owner's private tooling does that, on purpose and by hand).
 #
 # Typical session, one terminal each:
 #   make server        (or: make server-relayed, and make relay)
@@ -73,7 +73,7 @@ server-relayed: $(RELAYED_DIR)/server.toml ## Local server whose invites name th
 	cargo run -p server -- --config $<
 
 relay: ## Stand-in relay: TCP passthrough 127.0.0.1:9443 -> the server (not rathole)
-	python3 deploy/local/relay.py $(RELAY_PORT) $(SERVER_PORT)
+	python3 tools/local/relay.py $(RELAY_PORT) $(SERVER_PORT)
 
 server-reset: ## Delete the local server's data (new keys, new bootstrap invite); stop it first
 	rm -rf server/.server-local/server.sqlite* server/.server-local/keys
@@ -134,10 +134,10 @@ reset-android: ## Uninstall the app from the Android emulator (same); stop `make
 SCENARIO ?= images
 
 test-ios: ## Scripted app test on a scratch iOS simulator "Vyajena Test"; SCENARIO=chat|images
-	app/integration_test/run.sh "$$(deploy/local/devices.sh ios)" $(SCENARIO)
+	app/integration_test/run.sh "$$(tools/local/devices.sh ios)" $(SCENARIO)
 
 test-android: ## Scripted app test on a scratch emulator (AVD vyajena_test); SCENARIO=chat|images
-	app/integration_test/run.sh "$$(deploy/local/devices.sh android)" $(SCENARIO)
+	app/integration_test/run.sh "$$(tools/local/devices.sh android)" $(SCENARIO)
 
 test-bridge: ## Rust end-to-end picture tests through the bridge, no device
 	cargo test -p bridge --test images

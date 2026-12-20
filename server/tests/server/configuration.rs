@@ -213,8 +213,7 @@ fn lan_address() -> Option<std::net::IpAddr> {
 // spec: server-runtime/configuration
 #[tokio::test]
 async fn behind_the_relay_listens_on_loopback_and_invites_name_the_relay() {
-    // The server's relay setup (deploy/server/config.toml): loopback only, the relay's
-    // static address in invites.
+    // Behind a relay: loopback only, the relay's static address in invites.
     let home = Home::new();
     let text = with("public_address", r#""203.0.113.10:443""#);
     std::fs::write(home.config(), text).check("write server.toml");

@@ -3,7 +3,7 @@
 The server, the core and the Flutter app all work on the owner's Mac against a
 local server. The owner wants the real host running vyajena2 now, so phones
 and simulators on the home Wi-Fi chat through it. The old vyajena (Go + Tor) was
-purged from the server on 2026-11-13 (backup kept on the owner's Mac).
+purged from the server on 2026-11-13.
 
 ## What Changes
 
@@ -21,7 +21,6 @@ purged from the server on 2026-11-13 (backup kept on the owner's Mac).
   change moves the server to loopback behind the tunnel.
 - The server shuts down cleanly on `SIGTERM` (systemd's stop signal), not only
   on Ctrl-C.
-- A backup command copies the server's database and keys to the Mac.
 - No `.proto` changes. No open decision resolved: #6 (relay VM) and real push stay
   for the relay change.
 
@@ -30,7 +29,7 @@ purged from the server on 2026-11-13 (backup kept on the owner's Mac).
 ### New Capabilities
 
 - `server-deployment`: how the server is built, installed, upgraded, sandboxed,
-  reached on the home network, checked and backed up.
+  reached on the home network and checked.
 
 ### Modified Capabilities
 
@@ -38,7 +37,7 @@ purged from the server on 2026-11-13 (backup kept on the owner's Mac).
 
 ## Impact
 
-- **New files:** `deploy/server/` (build, deploy, check and backup scripts; the
+- **New files:** `deploy/server/` (build, deploy and check scripts; the
   systemd unit; the nftables rules; an example config).
 - **Code:** `server/src/main.rs` stops on `SIGTERM`.
 - **Server (<server-address>, Linux host, Debian 13 arm64):** new `vyajena` system

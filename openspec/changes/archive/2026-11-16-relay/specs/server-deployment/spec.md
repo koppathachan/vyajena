@@ -110,7 +110,7 @@ tunnel SHALL dial the relay's static IPv4 directly, so the server needs no DNS.
 
 ### Requirement: Scripted reset
 The project SHALL provide one command that resets the server to a fresh server: it
-SHALL first take a backup with the backup command and stop if that fails, ask the
+SHALL first run the owner's pre-change step and stop if that fails, ask the
 owner to confirm by typing the server id, then delete the database and keys
 through the deploy script and start the server fresh. It SHALL save the new
 bootstrap invite to an owner-only file outside the repository and print only the
@@ -118,12 +118,12 @@ new TLS pin and that file's path.
 
 #### Scenario: Reset for the relay
 - **WHEN** the owner runs the reset and types `server` to confirm
-- **THEN** a backup lands in `~/vyajena-server-backups/`, the server starts with a new TLS
+- **THEN** the pre-change step runs, the server starts with a new TLS
   pin and an empty database, and the new bootstrap invite is in an owner-only
   file, not on screen
 
-#### Scenario: Backup fails
-- **WHEN** the backup step fails during the reset
+#### Scenario: Pre-change step fails
+- **WHEN** the pre-change step fails during the reset
 - **THEN** nothing on the server is deleted
 
 ## REMOVED Requirements

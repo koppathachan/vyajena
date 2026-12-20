@@ -70,6 +70,13 @@ pub async fn wake(
     result
 }
 
+/// Whether a wake's answer means the device's push token is dead and is
+/// cleared: only `TokenInvalid`. A dropped, refused or unsent wake keeps the
+/// token (push-notifier: Callers degrade when the notifier is down).
+pub fn clears_token(result: SendResult) -> bool {
+    matches!(result, SendResult::TokenInvalid)
+}
+
 /// What kind of wake ping is being rate-limited (message-delivery: Content-free
 /// wake pings). The class decides which interval applies, so a real message is
 /// never starved by an unrelated nudge.

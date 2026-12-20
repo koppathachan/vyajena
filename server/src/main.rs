@@ -144,7 +144,7 @@ fn admin_reset(config: PathBuf, passphrase: Option<String>) -> Result<()> {
 }
 
 /// server-deployment: Review admin invite hand-off. Prints only the payload,
-/// so `deploy.sh --review-invite` can write stdout straight to a file; logs no
+/// so an operator can write stdout straight to a file; logs no
 /// code.
 fn review_invite(config: PathBuf) -> Result<()> {
     let config = Config::load(&config)?;

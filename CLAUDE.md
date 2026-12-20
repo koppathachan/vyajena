@@ -53,24 +53,10 @@ app/                    the Flutter app, iOS + Android only: lib/<feature>/ scre
                         widget tests on a fake core (test/support/), integration_test/
                         the real app on a simulator (run.sh starts a temp server)
 pbgen/                  regenerates the committed pb.rs files from proto/
-deploy/server/              the real server: build.sh (arm64 container builds: server,
-                        notifier, refereed + rathole), deploy.sh (harden + install/upgrade/--rollback/
-                        --reset over SSH),
-                        harden.sh (run by deploy), rotation.sh (the TLS
-                        rotation authority on the Mac), vyajena.service,
-                        vyajena-notify.service and its two .socket units, push.toml
-                        (the notifier's),
-                        vyajena-tunnel.service, nftables.conf, config.toml and
-                        tunnel.toml (templates, filled by deploy/relay/render.sh),
-                        server.conf (BLOB_DIR, STATUS_DISPLAY), vyajena-status and
-                        vyajena-status.service (the optional status screen on a
-                        display attached to the host)
-deploy/network.conf.example  the real addresses/ports are NOT in the repo: copy it to
-                        ~/.vyajena-relay/network.conf; deploy/network.sh loads it
-deploy/relay/           the GCP relay (rathole): relay.conf (names, sizes,
-                        versions), secrets.sh, create.sh (gcloud, --dry-run),
-                        build.sh, deploy.sh, check.sh, ssh.sh (IAP), render.sh,
-                        lib.sh, server.toml, vyajena-relay.service
+tools/                  public build and local scripts: build-server.sh (arm64
+                        container builds: server, notifier, refereed + rathole),
+                        build-rathole.sh, desktop/ (macOS packaging), local/
+                        (stand-in relay, device lists for make)
 openspec/               config.yaml, specs/, changes/
 docs/                   architecture-decisions.md (with Mermaid diagrams)
 ```
@@ -90,28 +76,15 @@ cargo run -p notifier -- --config <push.toml>       # local notifier on the file
 cd app && flutter analyze
 cd app && flutter test                       # widget tests (what CI runs)
 app/integration_test/run.sh <device id>      # the app on a simulator/emulator
-shellcheck deploy/server/*.sh deploy/relay/*.sh deploy/server/vyajena-status
-deploy/server/build.sh && deploy/server/deploy.sh --no-build   # the real server (its address is in ~/.vyajena-relay/network.conf)
-~/.vyajena-relay/check.sh                        # the private hardening check (not in the repo); must pass
-deploy/relay/secrets.sh rotation-key show|verify|restore   # the owner's TLS rotation authority (owner only)
-deploy/server/deploy.sh --rotate-tls [--strand <user@server>,...]   # replace the real server's TLS key; devices follow
+shellcheck tools/*.sh tools/*/*.sh .github/scripts/*.sh
+tools/build-server.sh                        # arm64 release binaries into target/server/
 cargo run -p server -- rotate-tls status|prepare|commit|sign|public   # the rotation commands (host / Mac)
-deploy/relay/create.sh --dry-run             # the relay's gcloud commands, run nothing
-deploy/relay/deploy.sh                       # the relay VM (needs gcloud auth login)
-deploy/relay/check.sh                        # the relay's hardening; must pass
 ```
 
-The real server holds the owner's group: deploy to it only when a change says so,
-never run tests against it, and never touch its `/var/lib/vyajena` by hand.
-Its first start saved the owner's bootstrap invite to an owner-only file; a
-fresh database there (only ever through `deploy.sh --reset`, which runs the
-owner's pre-change step first) means a new pin and re-joining every device. Before any `gcloud`
-action that creates or changes something, show the owner the commands
-(`create.sh --dry-run`) and the cost and wait for a yes; the owner runs
-`gcloud auth login` themselves. No real IP or port of the deployment goes into the repo, docs or
-specs: they live in `~/.vyajena-relay/network.conf` (placeholders in the text).
-The relay's secrets live only in
-`~/.vyajena-relay/`: never in the repo, never printed.
+Deployment tooling is private to the owner and not in this repo. Deploy only
+when the owner says so, never run tests against the real server, and never put a
+real IP, port, host or secret of the deployment into the repo, docs or specs
+(placeholders in the text).
 
 Dart tests live in `app/test/` and `app/integration_test/`, never in `lib/`,
 tagged `// spec: <capability>/<title-slug>` like the Rust ones. `run.sh`

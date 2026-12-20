@@ -22,8 +22,7 @@ tonic = { version = "0.14", default-features = false, features = ["codegen", "ro
 tonic-prost = "0.14"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "0.1", features = ["net"] }
-# Takes the sockets systemd creates (vyajena-notify-chat.socket and
-# vyajena-notify-game.socket; design D2, spike S1) without unsafe code here.
+# Takes the sockets systemd creates (the chat and game sockets; design D2, spike S1) without unsafe code here.
 listenfd = "1"
 
 # The per-boot key of the log fingerprint (design D7).

@@ -116,7 +116,7 @@ fixes it.
   not found")`. No debug fallback. `flutter run --release` therefore needs the
   key too; local performance checks use `--profile`.
 - The owner makes a **new** upload key for the new Play app (R10, R11), in
-  `~/.vyajena-release/`, passwords in the macOS Keychain, one backup in the
+  `~/.vyajena-release/`, passwords in the macOS Keychain, one copy in the
   password manager (R4). The old app's `~/vyajena-upload.jks` is not used.
 - Play App Signing (required for new apps) keeps the app signing key at Google;
   the owner keeps only the **upload** key. If the upload key is lost, Play support
@@ -160,7 +160,7 @@ team. Archiving unsigned (`--no-codesign`, as in S1) and signing at
 `xcodebuild -exportArchive -allowProvisioningUpdates` works without a device,
 once the export options name the team (`teamID`; an unsigned archive carries
 none). Xcode made a **cloud-managed** Apple Distribution certificate: Apple
-holds its private key, so there is no `.p12` to back up. Wrapped in
+holds its private key, so there is no `.p12` to keep a copy of. Wrapped in
 `app/store/build-ipa.sh` (the fallback this section foresaw). Release check
 all PASS on 1.0.0 (2).
 
@@ -449,7 +449,7 @@ flowchart LR
 - [`flutter build ipa` broken on Xcode 27.2] → S1 first; `xcodebuild` fallback (D4).
 - [R8 strips the JNI class] → keep rules + S2 on a real release APK.
 - [Rust `.so` not 16 KB aligned → Play rejects the upload] → S3 + linker flag.
-- [Upload key lost] → Play App Signing allows an upload key reset; a password-manager backup (R4).
+- [Upload key lost] → Play App Signing allows an upload key reset; a password-manager copy (R4).
 - [iOS distribution certificate lost] → revoke and reissue; installed apps keep
   working, no user impact.
 - [Privacy answers drift from the code] → one answer sheet; a spec rule that any
