@@ -47,7 +47,8 @@ impl MlsError {
 /// v3 apps), the game extension `0xF0A4` (game-referee: a game group is a named
 /// group that also carries this marker), the channels extension `0xF0A5`
 /// (channels: Channels reach only version 5 apps), the admin-set marker
-/// `0xF0A6` (admin-roles: Admin sets reach only version 6 apps) and `LastResort` (which the last-resort
+/// `0xF0A6` (admin-roles: Admin sets reach only version 6 apps), the game push
+/// marker `0xF0A7` (game-push: Game push needs every member's capability) and `LastResort` (which the last-resort
 /// KeyPackage carries).
 pub fn capabilities() -> Capabilities {
     Capabilities::new(
@@ -60,6 +61,7 @@ pub fn capabilities() -> Capabilities {
             ExtensionType::Unknown(GAME_EXTENSION_TYPE),
             ExtensionType::Unknown(CHANNELS_EXTENSION_TYPE),
             ExtensionType::Unknown(ADMIN_SET_EXTENSION_TYPE),
+            ExtensionType::Unknown(protocol::game_push::GAME_PUSH_CAPABILITY),
             ExtensionType::LastResort,
         ]),
         None,
@@ -75,6 +77,26 @@ pub fn join_config() -> MlsGroupJoinConfig {
         .use_ratchet_tree_extension(true)
         .max_past_epochs(MAX_PAST_EPOCHS)
         .build()
+}
+
+/// game-push: Game push needs every member's capability. Whether every leaf of
+/// `group`'s current epoch lists `0xF0A7`.
+pub fn game_push_gate_open(group: &MlsGroup) -> bool {
+    let leaves: Vec<Vec<u16>> = group
+        .members()
+        .filter_map(|member| group.public_group().leaf(member.index))
+        .map(|leaf| {
+            leaf.capabilities()
+                .extensions()
+                .iter()
+                .filter_map(|ext| match ext {
+                    ExtensionType::Unknown(code) => Some(*code),
+                    _ => None,
+                })
+                .collect()
+        })
+        .collect();
+    protocol::game_push::gate_open(leaves.iter().map(Vec::as_slice))
 }
 
 /// The server's external sender entry from `ServerInfo.external_sender`.

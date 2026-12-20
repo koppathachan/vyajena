@@ -358,3 +358,58 @@ fn snapshot_after_gap(
         })
         .min_by_key(|(seq, _, number)| (*number, *seq))
 }
+
+/// game-push: one folded game event as the referee's push policy sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameTransition {
+    /// The event's `server_seq`.
+    pub server_seq: u64,
+    /// The sending user.
+    pub mover: UserId,
+    /// Whether it is a move.
+    pub is_move: bool,
+    /// The game before it.
+    pub before: protocol::game_push::GameMoment<UserId>,
+    /// The game after it.
+    pub after: protocol::game_push::GameMoment<UserId>,
+    /// The game's players after it.
+    pub players: Vec<UserId>,
+}
+
+impl Store {
+    /// game-push: The referee pushes only what each player chose. Each stored
+    /// event of `(chat, game_id)` after `after_seq`, with the game folded just
+    /// before and just after it (drop-outs left out: they are not messages).
+    pub fn game_transitions(
+        &self,
+        chat: i64,
+        game_id: &[u8],
+        after_seq: u64,
+    ) -> Result<Vec<GameTransition>, StoreError> {
+        let stored = self.stored_game_events(chat, game_id)?;
+        let moment = |game: Option<&Game>| protocol::game_push::GameMoment {
+            on_turn: game.and_then(Game::player_on_turn),
+            finished: game.is_some_and(Game::is_finished),
+        };
+        let mut out = Vec::new();
+        for (i, event) in stored.iter().enumerate() {
+            if event.server_seq <= after_seq {
+                continue;
+            }
+            let (Some(head), Some(upto)) = (stored.get(..i), stored.get(..=i)) else {
+                continue;
+            };
+            let before = fold_game(head, &[]);
+            let after = fold_game(upto, &[]);
+            out.push(GameTransition {
+                server_seq: event.server_seq,
+                mover: event.sender.clone(),
+                is_move: matches!(event.action, GameAction::Move { .. }),
+                before: moment(before.as_ref()),
+                after: moment(after.as_ref()),
+                players: after.as_ref().map(|g| g.view().players).unwrap_or_default(),
+            });
+        }
+        Ok(out)
+    }
+}

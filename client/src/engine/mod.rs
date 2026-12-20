@@ -163,6 +163,13 @@ pub(crate) struct Shared {
     /// The decrypted images this device keeps (client-runtime: Image download
     /// and cache).
     pub(crate) media: crate::media::MediaCache,
+    /// game-push: where this device keeps its game push keys.
+    pub(crate) game_push_keys: Arc<dyn push_open::GamePushKeys>,
+    /// game-push: the app id this device registers as.
+    pub(crate) push_app_id: String,
+    /// game-push: set when this device's registrations may be due; the engine
+    /// re-checks them after the frame or command (true at start).
+    pub(crate) game_push_dirty: std::sync::atomic::AtomicBool,
 }
 
 /// A reply to a job.
@@ -317,10 +324,10 @@ fn automatic_changes(
 }
 
 /// The [`Store::flag`] set once this core uploaded KeyPackages that list every
-/// extension it supports, the channels extension included (version 5; an older
-/// core's "named_key_packages" flag does not count, so it uploads a fresh set on
-/// its first version 5 run).
-pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "admin_set_key_packages";
+/// extension it supports, the game push marker `0xF0A7` included (an older
+/// core's "admin_set_key_packages" flag does not count, so it uploads a fresh
+/// set on its first run with game push, as it did for co-admins).
+pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "game_push_key_packages";
 
 /// admin-roles: Server-admins. Set while `Devices.GetSelf` last said this user
 /// is a server-admin (the owner always is).
@@ -645,6 +652,43 @@ impl Engine {
         self.jobs.push_back(job);
     }
 
+    /// game-push: asks for this device's registrations to be re-checked.
+    pub(crate) fn mark_game_push_dirty(&self) {
+        self.shared
+            .game_push_dirty
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// game-push: Devices register sealed to the referee. Queues the
+    /// registrations that are due, when something may have changed.
+    fn sync_game_push(&mut self) {
+        if !self
+            .shared
+            .game_push_dirty
+            .swap(false, std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
+        let groups = &self.groups;
+        let facts = |group_id: &[u8]| {
+            groups
+                .get(group_id)
+                .map(|group| crate::game_push::sync::GroupFacts {
+                    is_game: mls_group::is_game(group.extensions()),
+                    gate_open: mls_group::game_push_gate_open(group),
+                })
+        };
+        if let Err(error) = crate::game_push::sync::sync_registrations(
+            &self.shared,
+            &self.account,
+            &facts,
+            false,
+            self.now(),
+        ) {
+            tracing::warn!(%error, "checking game push registrations failed");
+        }
+    }
+
     /// Runs until stopped.
     pub(crate) async fn run(mut self) {
         let mut tick = tokio::time::interval(TICK);
@@ -670,6 +714,7 @@ impl Engine {
                         if let Err(error) = self.on_frame(frame).await {
                             self.on_error(error);
                         }
+                        self.sync_game_push();
                         if let Err(error) = self.flush_outbox().await {
                             self.on_error(error);
                         }
@@ -686,6 +731,7 @@ impl Engine {
                 command = self.commands.recv() => match command {
                     Some(Command::Job(job)) => self.push_job(job),
                     Some(Command::Outbox) => {
+                        self.sync_game_push();
                         if let Err(error) = self.flush_outbox().await {
                             self.on_error(error);
                         }
@@ -1299,6 +1345,8 @@ impl Engine {
                     .store()
                     .set_mute_snapshot(&prefs.muted_group_ids, prefs.muted_all)?
                 {
+                    // game-push: a mute change re-registers the game groups.
+                    self.mark_game_push_dirty();
                     self.emit(Event::MutePrefsChanged);
                 }
                 // channels: Join and leave a channel. The subscription set
@@ -1584,6 +1632,11 @@ impl Engine {
         let group_id = envelope.group_id.clone();
         let server_seq = envelope.server_seq;
         let welcome = Sequenced::kind(&envelope) == EnvelopeKind::Welcome;
+        // game-push: a commit or Welcome may open the gate (every leaf lists
+        // 0xF0A7), so registrations are re-checked after it.
+        if welcome || Sequenced::kind(&envelope) == EnvelopeKind::Commit {
+            self.mark_game_push_dirty();
+        }
         let outcome = match self.on_envelope_inner(envelope).await {
             Ok(()) => Ok(()),
             Err(EngineError::LinkLost) => return Err(EngineError::LinkLost),

@@ -161,11 +161,23 @@ pub enum Decoded {
     Video(VideoContent),
     /// A delete of another message (message-deletion).
     Delete(DeleteContent),
-    /// `GroupSettings`: the group's name.
+    /// `GroupSettings`: the group's name and its referee.
     GroupSettings {
         /// The name, if set.
         name: Option<String>,
+        /// game-push: A group admin names the referee. `Some("")` clears it,
+        /// `None` leaves it unchanged.
+        referee: Option<String>,
     },
+    /// game-push: The referee announces its push key. Never shown.
+    RefereeHello {
+        /// The referee's X25519 public key.
+        public_key: Vec<u8>,
+        /// Its key id.
+        key_id: Vec<u8>,
+    },
+    /// game-push: Devices register sealed to the referee. Never shown.
+    SealedToReferee(crate::game_push::SealedRegistration),
     /// `Profile`: the sender's own profile.
     Profile(ProfileRow),
     /// A La Pipopipette game action (change `la-pipopipette`): start, join,
@@ -205,7 +217,19 @@ pub fn decode(content: &[u8]) -> DecodedContent {
         Some(Body::Text(text)) => Decoded::Text(decode_text(text)),
         Some(Body::GroupSettings(settings)) => Decoded::GroupSettings {
             name: settings.name,
+            referee: settings.referee_user_id,
         },
+        Some(Body::RefereeHello(hello)) => Decoded::RefereeHello {
+            public_key: hello.public_key,
+            key_id: hello.key_id,
+        },
+        Some(Body::SealedToReferee(sealed)) => {
+            Decoded::SealedToReferee(crate::game_push::SealedRegistration {
+                key_id: sealed.key_id,
+                enc: sealed.enc,
+                ciphertext: sealed.ciphertext,
+            })
+        }
         Some(Body::Profile(profile)) => Decoded::Profile(ProfileRow {
             pet: decode_pet(&profile),
             pet_coarse: profile
@@ -740,6 +764,49 @@ pub fn encode_group_settings(
     encode(
         Body::GroupSettings(pb::GroupSettings {
             name: name.map(str::to_owned),
+            referee_user_id: None,
+        }),
+        sent_at,
+    )
+}
+
+/// game-push: A group admin names the referee. A `GroupSettings` body that sets
+/// (or, with an empty id, clears) a game group's referee.
+pub fn encode_group_referee(referee: &str, sent_at: SystemTime) -> Result<Vec<u8>, ContentError> {
+    encode(
+        Body::GroupSettings(pb::GroupSettings {
+            name: None,
+            referee_user_id: Some(referee.to_owned()),
+        }),
+        sent_at,
+    )
+}
+
+/// game-push: The referee announces its push key. A `RefereeHello` body.
+pub fn encode_referee_hello(
+    public_key: &[u8],
+    key_id: &[u8],
+    sent_at: SystemTime,
+) -> Result<Vec<u8>, ContentError> {
+    encode(
+        Body::RefereeHello(pb::RefereeHello {
+            public_key: public_key.to_vec(),
+            key_id: key_id.to_vec(),
+        }),
+        sent_at,
+    )
+}
+
+/// game-push: Devices register sealed to the referee. A `SealedToReferee` body.
+pub fn encode_sealed_to_referee(
+    sealed: &crate::game_push::SealedRegistration,
+    sent_at: SystemTime,
+) -> Result<Vec<u8>, ContentError> {
+    encode(
+        Body::SealedToReferee(pb::SealedToReferee {
+            key_id: sealed.key_id.clone(),
+            enc: sealed.enc.clone(),
+            ciphertext: sealed.ciphertext.clone(),
         }),
         sent_at,
     )
@@ -776,12 +843,14 @@ pub(crate) fn delete_target(content: &[u8]) -> Option<pb::DeleteTarget> {
 /// leaves that one non-silent and the server wakes the other players for it. A
 /// resign carries no snapshot and so cannot be recognised as terminal here; a
 /// resign-ending game relies on a connected device's `GameChanged` instead.
-pub(crate) fn is_silent_content(content: &[u8]) -> bool {
+pub fn is_silent_content(content: &[u8]) -> bool {
     match decode(content).body {
         Decoded::Profile(_)
         | Decoded::GroupSettings { .. }
         | Decoded::Delete(_)
-        | Decoded::ChannelDirectory(_) => true,
+        | Decoded::ChannelDirectory(_)
+        | Decoded::RefereeHello { .. }
+        | Decoded::SealedToReferee(_) => true,
         Decoded::GameEvent(event) => !game_event_finishes(&event),
         _ => false,
     }
@@ -916,7 +985,11 @@ fn chat_parts(
             ))
         }
         Decoded::Unsupported => Some((MessageBody::Unsupported, Vec::new(), None)),
-        Decoded::Profile(_) | Decoded::GroupSettings { .. } | Decoded::ChannelDirectory(_) => None,
+        Decoded::Profile(_)
+        | Decoded::GroupSettings { .. }
+        | Decoded::ChannelDirectory(_)
+        | Decoded::RefereeHello { .. }
+        | Decoded::SealedToReferee(_) => None,
     }
 }
 
@@ -1074,6 +1147,10 @@ pub(crate) enum Received {
         /// (la-pipopipette: A finished game re-posts its result card).
         result: Option<Box<Message>>,
     },
+    /// game-push: a game group's referee, its accepted push key or (on the
+    /// referee's core) the inbox of sealed registrations changed; the engine
+    /// re-checks this device's registrations.
+    GamePushChanged,
     /// Stored but nothing for the UI: a redelivery, `GroupSettings` from a
     /// non-admin device (which clients ignore), or a profile or group name
     /// equal to the stored one (a re-send after an add, qa-fixes D2).
@@ -1335,7 +1412,7 @@ pub(crate) fn receive_application(
                 Received::Nothing
             }
         }
-        Decoded::GroupSettings { name } => {
+        Decoded::GroupSettings { name, referee } => {
             // message-content: Group settings travel encrypted. Only admin
             // devices change them.
             if !admins.is_some_and(|admins| admins.contains(&sender_text)) {
@@ -1349,13 +1426,76 @@ pub(crate) fn receive_application(
                 // a `GroupSettings` name for it is ignored.
                 Received::Nothing
             } else {
+                // game-push: A group admin names the referee, in a game group.
+                let referee_changed = match referee.as_deref() {
+                    Some(referee) if crate::mls::group::is_game(group.extensions()) => {
+                        store.set_group_referee(&envelope.group_id, referee)?
+                    }
+                    _ => false,
+                };
                 // A named group's name, from its admin.
                 match name.as_deref() {
                     Some(name) if store.set_named_name(&envelope.group_id, name)? => {
                         Received::ChatRenamed
                     }
+                    _ if referee_changed => Received::GamePushChanged,
                     _ => Received::Nothing,
                 }
+            }
+        }
+        Decoded::RefereeHello { public_key, key_id } => {
+            // game-push: The referee announces its push key. Never shown;
+            // accepted only from the group's referee while the gate holds.
+            store.hide_message(id)?;
+            let referee = store
+                .game_push_group(&envelope.group_id)?
+                .map(|row| row.referee);
+            let context = crate::game_push::HelloContext {
+                is_game_group: crate::mls::group::is_game(group.extensions()),
+                referee: referee.as_deref(),
+                sender: &sender_text,
+                gate_open: crate::mls::group::game_push_gate_open(group),
+            };
+            match crate::game_push::accept_hello(&context, &public_key, &key_id) {
+                Ok(key) => {
+                    if store.set_group_referee_key(
+                        &envelope.group_id,
+                        &key.public_key,
+                        &key.key_id,
+                    )? {
+                        Received::GamePushChanged
+                    } else {
+                        Received::Nothing
+                    }
+                }
+                Err(why) => {
+                    tracing::info!(server_seq = seq, %why, "dropped a referee hello");
+                    Received::Nothing
+                }
+            }
+        }
+        Decoded::SealedToReferee(sealed) => {
+            // game-push: Devices register sealed to the referee. Never shown;
+            // only the group's referee keeps it, for its daemon to open.
+            store.hide_message(id)?;
+            let referee = store
+                .game_push_group(&envelope.group_id)?
+                .map(|row| row.referee);
+            if referee.as_deref() == Some(own_user.to_string().as_str())
+                && crate::mls::group::is_game(group.extensions())
+            {
+                store.push_referee_inbox(&crate::store::RefereeInboxItem {
+                    id: 0,
+                    group_id: envelope.group_id.clone(),
+                    sender_user: sender_text,
+                    sender_device: sender_device.to_vec(),
+                    key_id: sealed.key_id,
+                    enc: sealed.enc,
+                    ciphertext: sealed.ciphertext,
+                })?;
+                Received::GamePushChanged
+            } else {
+                Received::Nothing
             }
         }
     })
