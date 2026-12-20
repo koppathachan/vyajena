@@ -454,3 +454,15 @@ async fn a_second_device_behind_a_dm_recovers_and_its_other_chats_go_on() {
     };
     w.all_talk("healed").await;
 }
+
+// spec: client-runtime/one-running-core-per-database
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_restart_right_after_the_old_core_is_dropped_never_finds_it_busy() {
+    let server = TestServer::start().await;
+    let mut admin = device::admin_with_group(&server).await;
+    // The old engine's guard is dropped on another worker while the new start
+    // looks for it: the start must wait for it, never fail with CoreBusy.
+    for _ in 0..200 {
+        admin.restart().await;
+    }
+}

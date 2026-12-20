@@ -466,6 +466,7 @@ async fn hello_accepts_versions_1_through_6_and_refuses_7() {
 }
 
 // spec: multi-group/named-groups-reach-only-v3-apps
+// spec: key-directory/keypackage-upload
 #[tokio::test]
 async fn the_server_records_which_key_packages_list_0xf0a3() {
     let w = v3_world().await;
@@ -481,9 +482,10 @@ async fn the_server_records_which_key_packages_list_0xf0a3() {
         })
     };
     let (capable, total) = flags("bob").await;
-    // Ten old one-time KeyPackages stay incapable; the new ten and the new
-    // last-resort one list 0xF0A3.
-    assert_eq!((capable, total), (11, 20));
+    // key-directory: KeyPackage upload. The upgraded upload deleted the ten
+    // old one-time KeyPackages; the new ten and the new last-resort one list
+    // 0xF0A3.
+    assert_eq!((capable, total), (11, 11));
     let (capable, total) = flags("alice").await;
     assert_eq!(capable, 0, "Alice's older laptop lists it nowhere");
     assert!(total > 0);

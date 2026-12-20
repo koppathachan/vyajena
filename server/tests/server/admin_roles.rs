@@ -285,8 +285,8 @@ async fn a_server_admin_is_no_lobby_admin_but_removes_users() {
 #[tokio::test]
 async fn a_co_server_admin_creates_a_group_the_owner_does_not_admin() {
     let mut w = world().await;
-    w.admin.upload_named_key_packages(&w.conn, 2).await;
-    w.phone.upload_named_key_packages(&w.conn, 2).await;
+    w.admin.upload_named_key_packages(&w.conn, 10).await;
+    w.phone.upload_named_key_packages(&w.conn, 10).await;
     promote(&w, &w.admin, "bob").await.check("promote Bob");
     let server = server_external_sender(&w.conn).await;
 
@@ -367,7 +367,7 @@ async fn a_co_server_admin_creates_a_group_the_owner_does_not_admin() {
 #[tokio::test]
 async fn a_second_admin_needs_every_leaf_on_version_6() {
     let mut w = world().await;
-    w.phone.upload_named_key_packages(&w.conn, 2).await;
+    w.phone.upload_named_key_packages(&w.conn, 10).await;
     weekend_with_bob(&mut w).await;
 
     let rejected = set_admins(&mut w, &["akhil@chat", "bob@chat"], None)
@@ -375,8 +375,8 @@ async fn a_second_admin_needs_every_leaf_on_version_6() {
         .check("Bob's v5 phone blocks it");
     assert_eq!(rejected.reason, pb::RejectionReason::PolicyViolation as i32);
 
-    w.admin.upload_admin_set_key_packages(&w.conn, 2).await;
-    w.phone.upload_admin_set_key_packages(&w.conn, 2).await;
+    w.admin.upload_admin_set_key_packages(&w.conn, 10).await;
+    w.phone.upload_admin_set_key_packages(&w.conn, 10).await;
     for bad in [Vec::new(), b"bob@chat\nakhil@chat".to_vec()] {
         let rejected = set_admins(&mut w, &[], Some(bad))
             .await
@@ -392,7 +392,7 @@ async fn a_second_admin_needs_every_leaf_on_version_6() {
     receive(&mut w.phone_stream, &mut w.phone).await;
 
     // An old app is not added to a group with two admins.
-    w.laptop.upload_named_key_packages(&w.conn, 2).await;
+    w.laptop.upload_named_key_packages(&w.conn, 10).await;
     let key_packages = fetch_named(&w, &w.phone, "alice").await;
     let epoch = w.phone.epoch();
     let (commit, welcome) = w.phone.add(&key_packages);
@@ -409,7 +409,7 @@ async fn a_second_admin_needs_every_leaf_on_version_6() {
     w.phone.abort();
 
     // Bob, now a co-admin, adds Alice's version 6 laptop.
-    w.laptop.upload_admin_set_key_packages(&w.conn, 2).await;
+    w.laptop.upload_admin_set_key_packages(&w.conn, 10).await;
     let key_packages = fetch_named(&w, &w.phone, "alice").await;
     let epoch = w.phone.epoch();
     let (commit, welcome) = w.phone.add(&key_packages[..1]);

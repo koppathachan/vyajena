@@ -26,8 +26,8 @@ const MUSIC: [u8; 16] = [7; 16];
 /// A world whose laptop and phone run a version 5 core.
 async fn v5_world() -> World {
     let w = world().await;
-    w.laptop.upload_channels_key_packages(&w.conn, 5).await;
-    w.phone.upload_channels_key_packages(&w.conn, 5).await;
+    w.laptop.upload_channels_key_packages(&w.conn, 10).await;
+    w.phone.upload_channels_key_packages(&w.conn, 10).await;
     w
 }
 
@@ -285,8 +285,8 @@ async fn the_admin_is_told_to_add_every_lobby_member() {
 #[tokio::test]
 async fn an_old_app_is_never_announced_or_added() {
     let mut w = world().await;
-    w.phone.upload_channels_key_packages(&w.conn, 5).await;
-    w.laptop.upload_named_key_packages(&w.conn, 5).await;
+    w.phone.upload_channels_key_packages(&w.conn, 10).await;
+    w.laptop.upload_named_key_packages(&w.conn, 10).await;
     create_hub(&mut w).await;
     let notice = w.admin_stream.join_notice().await;
     assert_eq!(
