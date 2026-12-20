@@ -851,6 +851,32 @@ abstract class CoreService {
   /// Admin: adds all devices of [user] to the named group [chatId].
   Future<void> addToGroup(int chatId, UserRef user);
 
+  // --- Game pushes (change `referee-game-push`) ---
+
+  /// The user's game push choice as this device holds it (game-push: Each user
+  /// chooses every move or my turn); [GamePushSetting.myTurn] until picked.
+  Future<GamePushSetting> gamePushSetting();
+
+  /// Sets the game push choice; the core re-registers with every referee.
+  /// Never sent to the chat server.
+  Future<void> setGamePushSetting(GamePushSetting setting);
+
+  /// Admin: names [referee] as the referee of the game group [chatId] (game-push:
+  /// A group admin names the referee); `null` clears it. Add the referee to the
+  /// group first with [addToGroup].
+  Future<void> setGroupReferee(int chatId, UserRef? referee);
+
+  /// The referee the game group [chatId]'s admin named, if any.
+  Future<UserRef?> groupReferee(int chatId);
+
+  /// Whether every member's app in the game group [chatId] can take game pushes
+  /// (game-push: Game push needs every member's capability).
+  Future<bool> gamePushGateOpen(int chatId);
+
+  /// The chat of a wire group id (a game push's), or `null` for an unknown
+  /// group (game-push: A game push opens its game group).
+  Future<int?> chatForGroupId(Uint8List groupId);
+
   /// Admin: removes [user] from the named group [chatId] (not from the lobby).
   Future<void> removeFromGroup(int chatId, UserRef user);
 

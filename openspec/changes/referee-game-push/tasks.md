@@ -136,11 +136,11 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
 - [x] 8.2 Bridge test for `open_game_push` with no client running.
 
 ## 9. App
-- [ ] 9.1 Settings: "Game notifications: My turn / Every move".
-- [ ] 9.2 Game group menu, for admins: "Add referee", which adds the user and sets
+- [x] 9.1 Settings: "Game notifications: My turn / Every move".
+- [x] 9.2 Game group menu, for admins: "Add referee", which adds the user and sets
   `referee_user_id`. Group info shows "Game notifications need everyone on the
   latest app" when the gate is closed.
-- [ ] 9.3 iOS:
+- [x] 9.3 iOS:
   - the NSE target links `push-open`;
   - `keychain-access-groups` on Runner and the NSE;
   - `NotificationService.swift` branches on `k`/`e`, renders the three texts, sets
@@ -148,13 +148,13 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
   - the `queued` path is unchanged;
   - fix the stale comment in `notification_service.dart` that says the NSE reads
     the App Group snapshot.
-- [ ] 9.4 Android:
+- [x] 9.4 Android:
   - `VyajenaMessagingService` routes `g`/`k` to `WakeRunner.onGamePush`;
   - a headless `gamePush` Dart entry calls `open_game_push`, with no catch-up and
     no connect;
   - a "Games" channel in `LocalNotifications`, with the "Game update" fallback.
-- [ ] 9.5 A notification tap opens the group from the group id.
-- [ ] 9.6 Widget tests (`app/test/`):
+- [x] 9.5 A notification tap opens the group from the group id.
+- [x] 9.6 Widget tests (`app/test/`):
   - `// spec: game-push/a-game-push-opens-its-game-group`;
   - the setting UI on the fake core.
 - [ ] 9.7 Integration (`app/integration_test/`, simulator plus `app_peer.rs`):
@@ -166,10 +166,10 @@ them. Touches `proto/`, `protocol/`, `client/`, a new `push-open/` crate,
     (locked iPhone, with the S2 build).
 
 ## 10. Deploy (`refereed` only)
-- [ ] 10.1 `deploy/server/refereed.toml`: the notifier socket and `app_ids`
+- [x] 10.1 `deploy/server/refereed.toml`: the notifier socket and `app_ids`
   placeholders. `harden.sh` adds `refereed` to `vyajena-notify-game` (with
   `notifier-service` 8.2). `refereed.service` stays loopback-only.
-- [ ] 10.2 Release order in the change notes: the `notifier-service` deploy, then
+- [x] 10.2 Release order in the change notes: the `notifier-service` deploy, then
   `refereed`, then the app release. The chat server is not redeployed.
 
 ## 11. Validate

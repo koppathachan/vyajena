@@ -35,6 +35,12 @@ object LocalNotifications {
      * sound, used when sounds are off or on the Calm theme) per notification.
      */
     const val CHANNEL_ARCADE = "messages_arcade"
+
+    /** game-push: the referee's game pushes ("Your turn in Room"). */
+    const val CHANNEL_GAMES = "games"
+
+    /** The text of a game push that could not be opened on this device. */
+    const val GAME_UPDATE_TEXT = "Game update"
     private const val GROUP = "vyajena-messages"
     private const val PENDING_ID = 0
     private const val SUMMARY_ID = 1
@@ -49,6 +55,9 @@ object LocalNotifications {
     private var largeIcon: Bitmap? = null
     const val EXTRA_TAPPED = "vyajena.notificationTapped"
     const val EXTRA_CHAT = "vyajena.notificationChat"
+
+    /** A game push's group id (hex): the tap opens that game group. */
+    const val EXTRA_GROUP = "vyajena.notificationGroup"
 
     /** One line to show; [chatId] is the conversation a tap opens, if any. */
     class Line(val key: String, val text: String, val chatId: Int?)
@@ -76,6 +85,9 @@ object LocalNotifications {
                         .build(),
                 )
             },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_GAMES, "Games", NotificationManager.IMPORTANCE_HIGH),
         )
     }
 
@@ -105,11 +117,17 @@ object LocalNotifications {
     /** The id of the notification for [key]: stable, so a repeat replaces it. */
     private fun idOf(key: String): Int = 2 + (key.hashCode() and 0x3fffffff)
 
-    private fun opening(context: Context, chatId: Int?, requestCode: Int): PendingIntent {
+    private fun opening(
+        context: Context,
+        chatId: Int?,
+        requestCode: Int,
+        groupId: String? = null,
+    ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             action = "com.purplechaamba.vyajena.OPEN"
             putExtra(EXTRA_TAPPED, true)
             if (chatId != null) putExtra(EXTRA_CHAT, chatId)
+            if (groupId != null) putExtra(EXTRA_GROUP, groupId)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -190,6 +208,23 @@ object LocalNotifications {
         if (!manager.areNotificationsEnabled()) return
         ensureChannel(context)
         manager.notify(PET_ID, styled(context, text, opening(context, null, PET_ID)).build())
+    }
+
+    /**
+     * game-push: shows one game push ([text], from the opened push, or
+     * [GAME_UPDATE_TEXT]) on the "Games" channel, one per game group; a tap opens
+     * the group [groupId] (hex), or the chat list when it is unknown. Does
+     * nothing without notification permission.
+     */
+    fun showGame(context: Context, text: String, groupId: String?) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (!manager.areNotificationsEnabled()) return
+        ensureChannel(context)
+        val id = idOf("game-${groupId ?: ""}")
+        manager.notify(
+            id,
+            styled(context, text, opening(context, null, id, groupId), CHANNEL_GAMES).build(),
+        )
     }
 
     /** Removes the [PENDING_TEXT] notification: the wake had nothing to say. */

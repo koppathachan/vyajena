@@ -77,7 +77,9 @@ void main() {
     // push design D12: the one capability beyond the default keychain is
     // Push Notifications (aps-environment), in Runner.entitlements only; with
     // `smarter-notifications` also the App Group the app shares with its
-    // notification extension (the one line the extension may show).
+    // notification extension (the one line the extension may show); with
+    // `referee-game-push` (design D10) the keychain groups: the app's own first,
+    // then the one the extension reads game push keys from.
     final entitlements = Directory('ios/Runner')
         .listSync()
         .map((e) => e.path)
@@ -90,7 +92,18 @@ void main() {
     expect(keys, [
       'aps-environment',
       'com.apple.security.application-groups',
+      'keychain-access-groups',
     ]);
+    final groups = RegExp(
+      r'<string>([^<]+)</string>',
+    ).allMatches(read(entitlements.single)).map((m) => m.group(1)).toList();
+    expect(
+      groups.where((g) => g!.startsWith(r'$(AppIdentifierPrefix)')).toList(),
+      [
+        r'$(AppIdentifierPrefix)com.purplechaamba.vyajena',
+        r'$(AppIdentifierPrefix)com.purplechaamba.vyajena.gamepush',
+      ],
+    );
   });
 
   // spec: app-release/encryption-export-declaration

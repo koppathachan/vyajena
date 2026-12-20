@@ -65,6 +65,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// Guards the mute switch while a toggle is in flight.
   bool _muteBusy = false;
+  GamePushSetting _gamePush = GamePushSetting.myTurn;
+  bool _gamePushBusy = false;
 
   /// Guards the presence switch while a toggle is in flight.
   bool _presenceBusy = false;
@@ -97,6 +99,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
     _load();
     _loadMuted();
+    _loadGamePush();
     _loadHoldsIdentity();
     _loadChallenge();
     if (isDesktop) _loadLaunchAtLogin();
@@ -185,6 +188,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     } finally {
       if (mounted) setState(() => _muteBusy = false);
+    }
+  }
+
+  Future<void> _loadGamePush() async {
+    try {
+      final setting = await widget.core.gamePushSetting();
+      if (mounted) setState(() => _gamePush = setting);
+    } on Object {
+      // Leave the default; the choice is not critical.
+    }
+  }
+
+  /// game-push: Each user chooses every move or my turn.
+  Future<void> _setGamePush(GamePushSetting setting) async {
+    setState(() => _gamePushBusy = true);
+    try {
+      await widget.core.setGamePushSetting(setting);
+      if (mounted) setState(() => _gamePush = setting);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(errorText(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _gamePushBusy = false);
     }
   }
 
@@ -460,6 +489,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
       subtitle: const Text(
         'Shows how many are new and where, such as “3 new in Work”. '
         'Never who sent them or what they say.',
+      ),
+    ),
+    // game-push: Each user chooses every move or my turn. Sent only to the
+    // referees of the user's game groups, never to the chat server.
+    ListTile(
+      key: const Key('game-notifications'),
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.sports_esports_outlined),
+      title: const Text('Game notifications'),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: SegmentedButton<GamePushSetting>(
+          segments: const [
+            ButtonSegment(
+              value: GamePushSetting.myTurn,
+              label: Text('My turn'),
+            ),
+            ButtonSegment(
+              value: GamePushSetting.everyMove,
+              label: Text('Every move'),
+            ),
+          ],
+          selected: {_gamePush},
+          onSelectionChanged: _gamePushBusy
+              ? null
+              : (selected) => _setGamePush(selected.first),
+        ),
       ),
     ),
     const SizedBox(height: 8),

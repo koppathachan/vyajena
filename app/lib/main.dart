@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'app/app.dart';
 import 'app/background_task.dart';
 import 'core/rust_core_service.dart';
+import 'push/game_push.dart' as game_push;
 import 'push/push_platform.dart';
 import 'push/wake_entry.dart' as wake;
 import 'src/rust/frb_generated.dart';
@@ -36,3 +37,10 @@ Future<void> main() async {
 /// `android-wake-fallback`).
 @pragma('vm:entry-point')
 Future<void> notificationWake() => wake.notificationWake();
+
+/// The headless engine's entry point for the referee's game push on Android
+/// while the app is not running (`WakeRunner.onGamePush`; game-push: Android
+/// opens a game push without catching up). In the main library for the same
+/// AOT reason as [notificationWake].
+@pragma('vm:entry-point')
+Future<void> gamePush() => game_push.gamePushEntry();

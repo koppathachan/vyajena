@@ -409,6 +409,25 @@ Additive and gated by `0xF0A7`. Order: `notifier-service` deploy, then the
 config flag `game_push.enabled = false`). Devices keep their keys, and nothing
 else depends on them.
 
+Release steps (task 10.2):
+
+1. `notifier-service` deployed first: `vyajena-notify` with its
+   `vyajena-notify-game.socket`, and `refereed` in group `vyajena-notify-game`
+   (`harden.sh`).
+2. `refereed` only: `deploy/server/build.sh`, then `deploy.sh --no-build` with
+   `REFEREE=yes`. It installs `deploy/server/refereed.toml` (now with
+   `[notifier] socket` and `[game_push]`); the referee store migrates to
+   `0002_push_store` on start. The chat server is not redeployed: it gains no
+   field, flag or target.
+3. The app release (iOS with the extension linking `push-open` and the
+   `keychain-access-groups` entitlements on both targets; Android with the
+   "Games" channel). Until every member of a game group runs it, the gate stays
+   closed and nothing is sent.
+4. A group admin names the referee in each game group ("Add referee").
+
+Rollback: `game_push.enabled = false` in `/etc/refereed/refereed.toml` and a
+restart of `refereed.service`.
+
 ## Open Questions
 
 No owner decisions remain open: D1, D7 and D9 accepted (owner 2026-12-19).

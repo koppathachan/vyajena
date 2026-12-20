@@ -7,22 +7,29 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../core/core_service.dart';
+import 'game_push.dart';
 import 'notification_text.dart';
 
 /// The user tapped a notification (app-ui: A notification opens its
 /// conversation).
 class NotificationTap {
-  const NotificationTap({this.chatId});
+  const NotificationTap({this.chatId, this.groupId});
 
   /// The conversation the notification was for; null opens the chat list.
   final int? chatId;
 
-  @override
-  bool operator ==(Object other) =>
-      other is NotificationTap && other.chatId == chatId;
+  /// A game push's wire group id, as hex (game-push: A game push opens its
+  /// game group); the app finds its chat.
+  final String? groupId;
 
   @override
-  int get hashCode => chatId.hashCode;
+  bool operator ==(Object other) =>
+      other is NotificationTap &&
+      other.chatId == chatId &&
+      other.groupId == groupId;
+
+  @override
+  int get hashCode => Object.hash(chatId, groupId);
 }
 
 /// How a data wake ended (Android, change `android-wake-fallback`): whether the
@@ -141,13 +148,24 @@ abstract class PushPlatformApi {
 
 /// The real one, over `vyajena/push`.
 class MethodChannelPush implements PushPlatformApi {
-  MethodChannelPush() {
+  MethodChannelPush({GamePushOpener openGamePush = openGamePushForPhone}) {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'tokenChanged' && call.arguments is String) {
         _changes.add(call.arguments as String);
       } else if (call.method == 'notificationTapped') {
         final id = call.arguments;
-        _taps.add(NotificationTap(chatId: id is int ? id : null));
+        _taps.add(_tap(id));
+      } else if (call.method == 'gamePush') {
+        // game-push: the referee's sealed push, opened in Rust with no
+        // catch-up; the phone posts what this returns.
+        final args = call.arguments;
+        if (args is! Map) return {'text': kGameUpdateText};
+        final kid = args['k'];
+        final sealed = args['g'];
+        if (kid is! String || sealed is! String) {
+          return {'text': kGameUpdateText};
+        }
+        return openGamePush(kid, sealed);
       } else if (call.method == 'wake') {
         final ms = call.arguments;
         final handler = _wake;
@@ -161,6 +179,21 @@ class MethodChannelPush implements PushPlatformApi {
       }
       return null;
     });
+  }
+
+  /// A tap the phone reported: a conversation id, or a map with a game
+  /// push's `groupId` (and, at launch, a `chatId`).
+  static NotificationTap _tap(Object? value) {
+    if (value is int) return NotificationTap(chatId: value);
+    if (value is Map) {
+      final chat = value['chatId'];
+      final group = value['groupId'];
+      return NotificationTap(
+        chatId: chat is int ? chat : null,
+        groupId: group is String ? group : null,
+      );
+    }
+    return const NotificationTap();
   }
 
   WakeHandler? _wake;
@@ -252,8 +285,7 @@ class MethodChannelPush implements PushPlatformApi {
       'takeLaunchTap',
     );
     if (tap == null) return null;
-    final id = tap['chatId'];
-    return NotificationTap(chatId: id is int ? id : null);
+    return _tap(tap);
   }
 
   @override

@@ -267,6 +267,11 @@ void main() {
           // The second entry point: the headless engine an Android data wake
           // starts when the app is closed (smarter-notifications).
           'lib/push/wake_entry.dart' => uri == '../src/rust/frb_generated.dart',
+          // The third: the headless engine a game push starts on Android, and
+          // its one core-free call, `open_game_push` (referee-game-push D12).
+          'lib/push/game_push.dart' =>
+            uri == '../src/rust/frb_generated.dart' ||
+                uri == '../src/rust/api/core.dart',
           'lib/core/rust_core_service.dart' => true,
           // The plain types and errors, re-exported to the screens.
           'lib/core/core_service.dart' =>

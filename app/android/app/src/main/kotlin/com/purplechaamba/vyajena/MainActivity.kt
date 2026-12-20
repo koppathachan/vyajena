@@ -51,8 +51,11 @@ class MainActivity : FlutterActivity() {
         } else {
             null
         }
+        val group = intent.getStringExtra(LocalNotifications.EXTRA_GROUP)
         if (launching) {
-            launchTap = Tap(chat)
+            launchTap = Tap(chat, group)
+        } else if (group != null) {
+            PushChannel.channel?.invokeMethod("notificationTapped", mapOf("groupId" to group))
         } else {
             PushChannel.channel?.invokeMethod("notificationTapped", chat)
         }
@@ -144,7 +147,7 @@ class MainActivity : FlutterActivity() {
                 "takeLaunchTap" -> {
                     val tap = launchTap
                     launchTap = null
-                    result.success(tap?.let { mapOf("chatId" to it.chatId) })
+                    result.success(tap?.let { mapOf("chatId" to it.chatId, "groupId" to it.groupId) })
                 }
                 "wakeDone" -> result.success(null)
                 else -> result.notImplemented()
@@ -285,8 +288,11 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** A tapped notification: the conversation it opens, or the chat list. */
-    class Tap(val chatId: Int?)
+    /**
+     * A tapped notification: the conversation it opens, or a game push's group
+     * id (hex), or neither for the chat list.
+     */
+    class Tap(val chatId: Int?, val groupId: String? = null)
 
     private companion object {
         const val NOTIFICATIONS_REQUEST = 7301
