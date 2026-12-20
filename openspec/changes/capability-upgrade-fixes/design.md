@@ -53,6 +53,22 @@ one-reload gap.
   at the next upkeep, the lobby after its jitter, as `message-padding` already
   planned; the cost is one commit per group per device, once.
 
+## CI flakes fixed on the way (both also on main)
+
+- **`CoreBusy` on a restart** (`own_devices_restarting_mid_rotation_stay_in_sync`,
+  also failed on main on 2026-12-19): `EngineGuard::drop` removed the registry
+  entry before its fields released the OS file lock. A start on another worker
+  that found no entry tried the file lock in that gap and failed with
+  `CoreBusy`, against `client-runtime: One running core per database`. The
+  guard now releases the file lock first. Reproduced by widening the gap with a
+  sleep in `drop`; the new test `a_restart_right_after_the_old_core_is_dropped_never_finds_it_busy`
+  (200 restarts) failed at once with the gap and passes with the fix.
+- **`send frame failed`** (`wake_pings::a_silent_only_backlog_is_not_swept`):
+  the test moves the server clock two minutes, past the 90 s stream idle
+  timeout, so the server's once-a-second idle check may close the admin's
+  stream before its next send. The test now reconnects the admin first.
+  Reproduced with a 1.5 s pause at that point.
+
 ## Found in passing (not fixed here)
 
 The test server's public state for one DM and for the lobby holds

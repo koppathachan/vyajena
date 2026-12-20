@@ -5,3 +5,8 @@
 ## 2. App
 
 - [x] 2.1 The chat list reloads on `Connection(connected)`; widget test (spec: app-ui/create-affordance)
+
+## 3. CI flakes
+
+- [x] 3.1 `EngineGuard` releases the OS lock before leaving the registry; restart loop test (spec: client-runtime/one-running-core-per-database)
+- [x] 3.2 `a_silent_only_backlog_is_not_swept` reconnects the admin after moving the clock past the idle timeout
