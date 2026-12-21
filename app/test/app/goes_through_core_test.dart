@@ -182,8 +182,13 @@ void main() {
             file.path.replaceAll(r'\', '/') == 'lib/chat/sticker_preview.dart',
           _ when voiceOnly.contains(uri) =>
             file.path.replaceAll(r'\', '/') == 'lib/chat/voice_plugins.dart',
-          _ when audioSessionOnly.contains(uri) =>
-            file.path.replaceAll(r'\', '/') == 'lib/chat/video_audio.dart',
+          // audio_session configures the OS audio session (no network): the
+          // video viewer, and the sounds that mix with other audio.
+          _ when audioSessionOnly.contains(uri) => const {
+            'lib/chat/video_audio.dart',
+            'lib/chat/audio_focus.dart',
+            'lib/chat/send_sound.dart',
+          }.contains(file.path.replaceAll(r'\', '/')),
           _ => false,
         };
         if (!ok) bad.add('${file.path}: $uri');

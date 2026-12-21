@@ -1338,6 +1338,14 @@ impl Core {
         forward(self.client.remove_closed_dm(ChatId(chat_id)).await)
     }
 
+    /// Removes the closed named group `chat_id` (the admin closed it): tells the
+    /// server, then deletes the group and its messages here; the user's other
+    /// devices follow on their next connect. `NoSuchChat` unless it is a closed
+    /// named group; nothing is deleted if the server call fails.
+    pub async fn remove_closed_group(&self, chat_id: i64) -> Result<(), CoreError> {
+        forward(self.client.remove_closed_group(ChatId(chat_id)).await)
+    }
+
     /// Mutes or unmutes the conversation `chat_id` (notification-prefs: Mute a
     /// conversation): tells the server, then records it here and on the user's
     /// other devices. A muted conversation raises no wake push and no in-app

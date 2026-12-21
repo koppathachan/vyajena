@@ -247,8 +247,19 @@ async fn profiles_apply_to_their_sender_and_always_show_the_username() {
         .client
         .set_profile(Some("Ali"), Some("climbing, tea"))
         .check("profile");
+    // Alice's own device shows it at once, before the server accepts it.
+    alice
+        .wait_event("Alice's own profile", |e| {
+            matches!(e, Event::ProfileChanged { user: u, display_name, .. }
+                if *u == user("alice") && display_name.as_deref() == Some("Ali"))
+        })
+        .await;
     wait_accepted(&mut alice, id).await;
-    for device in [&mut bob, &mut admin, &mut alice] {
+    assert_eq!(
+        alice.client.display_name(&user("alice")).check("name"),
+        "Ali (alice)"
+    );
+    for device in [&mut bob, &mut admin] {
         device
             .wait_event("Alice's profile", |e| {
                 matches!(e, Event::ProfileChanged { user: u, display_name, about }
@@ -752,4 +763,43 @@ async fn an_own_message_reaches_the_senders_other_device() {
         .collect();
     assert_eq!(own.len(), 1);
     assert!(own[0].outgoing);
+}
+
+// spec: message-content/own-profile-changes-build-on-each-other
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pet_picked_right_after_a_name_keeps_the_name() {
+    use client::pet::PetSpecies;
+
+    let server = TestServer::start().await;
+    let (_admin, alice, bob) = chat(&server).await;
+    alice.client.set_profile(Some("Ali"), None).check("name");
+    alice
+        .client
+        .pick_pet(PetSpecies::Canary, "Tweety")
+        .check("pick");
+    assert_eq!(
+        alice
+            .client
+            .profile(&user("alice"))
+            .check("own profile")
+            .display_name
+            .as_deref(),
+        Some("Ali"),
+        "the own row holds the name before the server accepts it"
+    );
+    bob.wait_until("Alice's name and canary", |c| {
+        c.profile(&user("alice")).is_ok_and(|p| {
+            p.display_name.as_deref() == Some("Ali")
+                && p.pet
+                    .as_ref()
+                    .is_some_and(|pet| pet.species == PetSpecies::Canary)
+        })
+    })
+    .await;
+    // The last profile Alice sent carries both: nothing newer undoes the name.
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(
+        bob.client.display_name(&user("alice")).check("name"),
+        "Ali (alice)"
+    );
 }

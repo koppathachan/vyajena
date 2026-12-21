@@ -16,6 +16,8 @@
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 
+import 'audio_focus.dart';
+
 /// Applies the iOS playback session (swappable in tests so the gating can be
 /// checked without touching the platform session).
 @visibleForTesting
@@ -54,6 +56,7 @@ Future<void> defaultReleasePlaybackSession() async {
 /// video still plays.
 Future<void> configureVideoPlaybackSession() async {
   if (defaultTargetPlatform != TargetPlatform.iOS) return;
+  holdMediaSession();
   try {
     await applyPlaybackSession();
   } on Object {
@@ -68,6 +71,7 @@ Future<void> configureVideoPlaybackSession() async {
 /// throws out of the viewer's disposal.
 Future<void> releaseVideoPlaybackSession() async {
   if (defaultTargetPlatform != TargetPlatform.iOS) return;
+  releaseMediaSession();
   try {
     await releasePlaybackSession();
   } on Object {

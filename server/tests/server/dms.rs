@@ -597,6 +597,44 @@ async fn only_a_closed_dm_of_the_caller_can_be_removed() {
     assert_eq!(rows, 0);
 }
 
+// spec: message-deletion/removed-conversation-sync
+// spec: message-deletion/remove-a-closed-group
+#[tokio::test]
+async fn a_closed_named_group_can_be_removed_and_reaches_the_other_devices() {
+    let mut w = v2_world().await;
+    const CLOSED: &[u8] = b"closed-named-grp";
+    const OPEN: &[u8] = b"open-named-group";
+    const GAME: &[u8] = b"closed-game-grp_";
+    w.server
+        .query(|db| {
+            for (id, closed, parent) in [
+                (CLOSED, Some(1_i64), None),
+                (OPEN, None, None),
+                (GAME, Some(1), Some(CLOSED)),
+            ] {
+                db.execute(
+                    "INSERT INTO mls_groups (group_id, kind, epoch, pi_sender_index,
+                                             created_at, closed_at, parent_group_id)
+                     VALUES (?1, 'named', 1, 0, 0, ?2, ?3)",
+                    rusqlite::params![id, closed, parent],
+                )?;
+            }
+            Ok(())
+        })
+        .await;
+
+    for refused in [OPEN, GAME] {
+        let status = remove_closed_dm(&w, &w.laptop, refused).await.unwrap_err();
+        assert_eq!(status.code(), Code::PermissionDenied);
+    }
+    remove_closed_dm(&w, &w.laptop, CLOSED)
+        .await
+        .check("RemoveClosedDm for a closed group");
+
+    w.laptop_stream = reconnect(&w.conn, &mut w.laptop).await;
+    assert_eq!(next_removed(&mut w.laptop_stream).await.group_id, CLOSED);
+}
+
 /// The next `DmClosed` frame; other frames before it are skipped.
 async fn next_dm_closed(stream: &mut Stream) -> pb::DmClosed {
     loop {

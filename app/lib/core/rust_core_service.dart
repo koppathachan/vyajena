@@ -608,6 +608,10 @@ class RustCoreService extends CoreService {
   Future<void> removeClosedDm(int chatId) => _c.removeClosedDm(chatId: chatId);
 
   @override
+  Future<void> removeClosedGroup(int chatId) =>
+      _c.removeClosedGroup(chatId: chatId);
+
+  @override
   Future<bool> channelsAvailable() => _c.channelsAvailable();
 
   @override

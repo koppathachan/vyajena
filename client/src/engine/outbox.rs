@@ -564,15 +564,16 @@ impl Engine {
         let now = self.now();
         match crate::messaging::decode(&stored.content).body {
             Decoded::Delete(del) => self.apply_own_delete(&stored, del)?,
+            // Every own profile setter stores its row before sending, so a
+            // stored row is at least as new as the one accepted here: applying
+            // an older accepted one would undo a change made since.
             Decoded::Profile(profile) => {
                 let user = self.user();
-                let stored = self.store().profile(&user.to_string())?.unwrap_or_default();
-                self.store().set_profile(&user.to_string(), &profile, now)?;
-                let changed = self.store().profile(&user.to_string())?.unwrap_or_default();
-                if changed.games_off != stored.games_off {
-                    self.games_off_pass()?;
-                }
-                if changed != stored {
+                if self.store().profile(&user.to_string())?.is_none() {
+                    self.store().set_profile(&user.to_string(), &profile, now)?;
+                    if profile.games_off.is_some() {
+                        self.games_off_pass()?;
+                    }
                     self.emit(Event::ProfileChanged {
                         user,
                         display_name: profile.display_name,

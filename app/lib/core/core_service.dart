@@ -946,6 +946,12 @@ abstract class CoreService {
   /// reached; nothing is deleted then.
   Future<void> removeClosedDm(int chatId);
 
+  /// Removes the closed named group [chatId] from this user's devices, as
+  /// [removeClosedDm] (message-deletion: Remove a closed group). Throws if it is
+  /// not a closed named group or the server cannot be reached; nothing is
+  /// deleted then.
+  Future<void> removeClosedGroup(int chatId);
+
   // --- Moderation (block + report; change `report-and-block`) ---
 
   /// Blocks [user] on this device (moderation: Block a user): the core hides
