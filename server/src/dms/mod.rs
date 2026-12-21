@@ -224,7 +224,7 @@ impl Dms for DmsService {
             .store
             .call(move |conn| {
                 let tx = conn.transaction()?;
-                if !is_closed_dm_of(&tx, &group_id, &caller.username)? {
+                if !is_removable_by(&tx, &group_id, &caller.username)? {
                     return Ok(false);
                 }
                 tx.execute(
@@ -237,19 +237,29 @@ impl Dms for DmsService {
             })
             .await?;
         if !allowed {
-            return Err(Status::permission_denied("not a closed DM of yours"));
+            return Err(Status::permission_denied(
+                "not a closed DM of yours or a closed group",
+            ));
         }
-        tracing::info!("a closed DM was removed by one of its users");
+        tracing::info!("a closed conversation was removed by a user");
         Ok(Response::new(pb::RemoveClosedDmResponse {}))
     }
 }
 
-/// Whether `group_id` is a closed DM that `username` belonged to.
-fn is_closed_dm_of(conn: &Connection, group_id: &[u8], username: &str) -> Result<bool, StoreError> {
-    Ok(group::row(conn, group_id)?.is_some_and(|row| {
-        matches!(&row.kind, group::GroupKind::Dm { users, closed_at: Some(_) }
-            if users.0 == username || users.1 == username)
-    }))
+/// Whether `username` may put `group_id` in their removed set: a closed DM they
+/// belonged to, or any closed named group (its members are dropped on close, and
+/// the id only enters the caller's own set).
+fn is_removable_by(conn: &Connection, group_id: &[u8], username: &str) -> Result<bool, StoreError> {
+    Ok(
+        group::row(conn, group_id)?.is_some_and(|row| match &row.kind {
+            group::GroupKind::Dm {
+                users,
+                closed_at: Some(_),
+            } => users.0 == username || users.1 == username,
+            group::GroupKind::Named { closed_at: Some(_) } => true,
+            _ => false,
+        }),
+    )
 }
 
 /// message-deletion: Removed-conversation sync. The `ConversationRemoved`

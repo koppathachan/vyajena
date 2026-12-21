@@ -4,13 +4,20 @@
 // never gates, delays or alters the send, and a device where playback fails is
 // simply silent.
 //
-// The player does not reconfigure the shared audio session, so it leaves the
-// iOS default category in place (which obeys the hardware silent switch — a
-// muted phone plays no blip) and never stomps the video/voice sessions.
+// app-ui: In-app sounds mix with other audio. The players never activate the
+// shared audio session: on Android they request no audio focus, and on iOS a
+// blip plays in the ambient, mixable category (audio_focus.dart), which still
+// obeys the silent switch — a muted phone plays no blip — and is left alone
+// while a video or a recording holds the session.
 import 'dart:async';
 
+import 'package:audio_session/audio_session.dart'
+    show AndroidAudioAttributes, AndroidAudioContentType, AndroidAudioUsage;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:just_audio/just_audio.dart';
+
+import 'audio_focus.dart';
 
 /// Plays the send sound. Swappable so widget tests can assert it fires without
 /// touching the platform audio stack.
@@ -33,11 +40,23 @@ abstract class SoundVoice {
 
 /// A [SoundVoice] over one `just_audio` player.
 class JustAudioVoice implements SoundVoice {
-  final AudioPlayer _player = AudioPlayer();
+  final AudioPlayer _player = AudioPlayer(
+    handleInterruptions: false,
+    androidApplyAudioAttributes: false,
+    handleAudioSessionActivation: false,
+  );
 
   @override
   Future<void> load(String asset) async {
     await _freshAssets;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await _player.setAndroidAudioAttributes(
+        const AndroidAudioAttributes(
+          contentType: AndroidAudioContentType.sonification,
+          usage: AndroidAudioUsage.assistanceSonification,
+        ),
+      );
+    }
     await _player.setAsset(asset);
   }
 
@@ -48,6 +67,7 @@ class JustAudioVoice implements SoundVoice {
   Future<void> replay() async {
     await _player.pause();
     await _player.seek(Duration.zero);
+    await prepareEffectSession();
     unawaited(_player.play());
   }
 

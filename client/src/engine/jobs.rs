@@ -138,8 +138,8 @@ pub(crate) enum Job {
         group_id: Vec<u8>,
         reply: Option<Reply>,
     },
-    /// message-deletion: Remove a closed DM. `Dms.RemoveClosedDm`, then the
-    /// local delete.
+    /// message-deletion: Remove a closed DM; Remove a closed group.
+    /// `Dms.RemoveClosedDm`, then the local delete.
     RemoveClosedDm {
         group_id: Vec<u8>,
         reply: Option<Reply>,
@@ -1816,8 +1816,9 @@ impl Engine {
         Ok(())
     }
 
-    /// message-deletion: Remove a closed DM. The server first, so the removal
-    /// reaches this user's other devices; only then the local delete.
+    /// message-deletion: Remove a closed DM; Remove a closed group. The server
+    /// first, so the removal reaches this user's other devices; only then the
+    /// local delete.
     async fn remove_closed_dm(&mut self, group_id: &[u8]) -> Result<(), ClientError> {
         let session = self.session().map_err(ClientError::from)?;
         session
@@ -1829,17 +1830,17 @@ impl Engine {
             .await
             .map_err(NetError::from)?;
         self.apply_removed(group_id)?;
-        tracing::info!("removed a closed DM");
+        tracing::info!("removed a closed conversation");
         Ok(())
     }
 
-    /// Deletes the closed DM `group_id` locally (idempotent; a chat that is
-    /// open, a group or unknown is left alone).
+    /// Deletes the closed DM or closed named group `group_id` locally
+    /// (idempotent; a chat that is open, a game group or unknown is left alone).
     pub(crate) fn apply_removed(
         &mut self,
         group_id: &[u8],
     ) -> Result<(), crate::store::StoreError> {
-        if self.store().remove_closed_dm(group_id)? {
+        if self.store().remove_closed_conversation(group_id)? {
             if !self.is_main(group_id) {
                 self.groups.remove(group_id);
             }

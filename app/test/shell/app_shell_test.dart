@@ -228,9 +228,9 @@ void main() {
     await openHome(tester, core);
     await swipeClosedDm(tester);
     // Never a bare swipe: nothing is removed before the user confirms.
-    expect(find.byKey(const Key('remove-closed-dm-dialog')), findsOneWidget);
+    expect(find.byKey(const Key('remove-closed-dialog')), findsOneWidget);
     expect(core.calls, isNot(contains('removeClosedDm')));
-    await tap(tester, find.byKey(const Key('remove-closed-dm-cancel')));
+    await tap(tester, find.byKey(const Key('remove-closed-cancel')));
     expect(find.byKey(const ValueKey('chat-1')), findsOneWidget);
     expect(core.calls, isNot(contains('removeClosedDm')));
   });
@@ -240,7 +240,7 @@ void main() {
     final core = closedDmCore();
     await openHome(tester, core);
     await swipeClosedDm(tester);
-    await tap(tester, find.byKey(const Key('remove-closed-dm-confirm')));
+    await tap(tester, find.byKey(const Key('remove-closed-confirm')));
     expect(core.args['removeClosedDm'], 1);
     expect(find.byKey(const ValueKey('chat-1')), findsNothing);
     // The group row is untouched.
@@ -253,9 +253,52 @@ void main() {
     final core = closedDmCore()..removeClosedDmError = StateError('boom');
     await openHome(tester, core);
     await swipeClosedDm(tester);
-    await tap(tester, find.byKey(const Key('remove-closed-dm-confirm')));
+    await tap(tester, find.byKey(const Key('remove-closed-confirm')));
     expect(find.byKey(const ValueKey('chat-1')), findsOneWidget);
     expect(find.textContaining('boom'), findsOneWidget);
+  });
+
+  // spec: message-deletion/remove-a-closed-group
+  testWidgets('a closed group is removed by swipe after confirming', (
+    tester,
+  ) async {
+    final core = aliceInGroup()
+      ..groupChats = [g.group(100, 'Weekend', closed: true)];
+    await openHome(tester, core);
+    await tester.drag(
+      find.byKey(const ValueKey('dismiss-100')),
+      const Offset(-600, 0),
+    );
+    await settle(tester);
+    expect(find.text('Remove this group?'), findsOneWidget);
+    expect(core.calls, isNot(contains('removeClosedGroup')));
+    await tap(tester, find.byKey(const Key('remove-closed-confirm')));
+    expect(core.args['removeClosedGroup'], 100);
+    expect(find.byKey(const ValueKey('chat-100')), findsNothing);
+  });
+
+  // spec: message-deletion/remove-a-closed-group
+  testWidgets("a closed group's long-press menu offers Remove chat", (
+    tester,
+  ) async {
+    final core = aliceInGroup()
+      ..groupChats = [g.group(100, 'Weekend', closed: true)];
+    await openHome(tester, core);
+    await tester.longPress(find.byKey(const ValueKey('chat-100')));
+    await settle(tester);
+    await tap(tester, find.byKey(const ValueKey('chat-remove-100')));
+    await tap(tester, find.byKey(const Key('remove-closed-confirm')));
+    expect(core.args['removeClosedGroup'], 100);
+  });
+
+  // spec: message-deletion/remove-a-closed-group
+  testWidgets('an open group offers no Remove', (tester) async {
+    final core = aliceInGroup()..groupChats = [g.group(100, 'Weekend')];
+    await openHome(tester, core);
+    expect(find.byKey(const ValueKey('dismiss-100')), findsNothing);
+    await tester.longPress(find.byKey(const ValueKey('chat-100')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('chat-remove-100')), findsNothing);
   });
 
   // spec: app-ui/remove-a-closed-dm-from-the-list

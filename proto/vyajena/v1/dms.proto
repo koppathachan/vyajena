@@ -64,10 +64,10 @@ message CreateDmResponse {
 // caller's user's private removed set (conversation ids only, never content),
 // which the server sends to each of that user's devices on every connect as
 // `ServerFrame.conversation_removed`. Idempotent. The server rejects the call
-// with `PERMISSION_DENIED` unless `group_id` is a DM that is closed and that the
-// caller's user belonged to (an open DM, the lobby, a named group, an unknown
-// id and another user's DM all get it). Nothing reaches the removed peer or any
-// other user.
+// with `PERMISSION_DENIED` unless `group_id` is a closed DM that the caller's
+// user belonged to or a closed named group (an open DM or group, the lobby, the
+// channels group, a game group, an unknown id and another user's DM all get
+// it). Nothing reaches the removed peer or any other user.
 message RemoveClosedDmRequest {
   bytes group_id = 1;
 }
