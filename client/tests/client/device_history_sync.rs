@@ -420,3 +420,44 @@ async fn a_linked_device_backfills_channel_posts_under_their_channels() {
         "a channel post landed in the lobby"
     );
 }
+
+// spec: device-history-sync/profiles-reach-a-new-device-from-its-own
+#[tokio::test(flavor = "multi_thread")]
+async fn a_linked_device_learns_names_and_pets_from_its_own_device() {
+    use client::MemberPet;
+    use client::pet::{PetBand, PetSpecies};
+
+    let server = TestServer::start().await;
+    let phone = device::admin_with_group(&server).await;
+    let alice = device::member_of_group(&phone, "alice").await;
+    alice.client.set_profile(Some("Ali"), None).check("name");
+    alice
+        .client
+        .pick_pet(PetSpecies::Canary, "Tweety")
+        .check("pick");
+    alice.client.set_pet_sharing(true).check("share");
+    let shared = |c: &client::Client| {
+        c.profile(&device::user("alice")).is_ok_and(|p| {
+            p.display_name.as_deref() == Some("Ali")
+                && matches!(
+                    p.pet,
+                    Some(MemberPet {
+                        species: PetSpecies::Canary,
+                        band: Some(PetBand::Healthy),
+                        ..
+                    })
+                )
+        })
+    };
+    phone
+        .wait_until("Alice's name and canary on the phone", shared)
+        .await;
+
+    // Alice is offline, so her devices cannot re-send her profile to the new
+    // device: it learns it from the phone's lobby backfill.
+    alice.client.stop();
+    let laptop = linked(&phone).await;
+    laptop
+        .wait_until("Alice's name and canary on the laptop", shared)
+        .await;
+}

@@ -89,7 +89,13 @@ fn sweep_in(
         if connected.contains(&device_id) {
             continue;
         }
-        if records::push_token(conn, &device_id)?.is_none() {
+        let Some(token) = records::push_token(conn, &device_id)? else {
+            continue;
+        };
+        // message-delivery: An alerted backlog is not re-alerted. Skipped before
+        // the attempt is spent, so a later dropped wake still has its retries.
+        let backlog = log::notifiable_backlog(conn, &device_id)?;
+        if !crate::push::alert_again(&token, backlog.newest, log::alerted(conn, &device_id)?) {
             continue;
         }
         if log::catchup_attempts(conn, &device_id)? >= ctx.limits.catch_up_max {

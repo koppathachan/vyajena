@@ -5580,6 +5580,25 @@ pub struct HistoryPayload {
     /// for any other group and from an older source.
     #[prost(message, repeated, tag = "4")]
     pub channel_reads: ::prost::alloc::vec::Vec<ChannelReadMark>,
+    /// device-history-sync: Profiles reach a new device from its own (change
+    /// `desktop-nav-enter`). Only in the first chunk of a lobby backfill: every
+    /// profile the source holds, so a new device shows names and pets at once
+    /// instead of waiting for each member's device to re-send. Empty for any other
+    /// group, any later chunk and from an older source. The joiner stores one only
+    /// for a user it has no profile for yet; a profile it already holds was sent
+    /// by that user and wins.
+    #[prost(message, repeated, tag = "5")]
+    pub profiles: ::prost::alloc::vec::Vec<KnownProfile>,
+}
+/// device-history-sync: one member's profile as the source device holds it
+/// (change `desktop-nav-enter`).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct KnownProfile {
+    /// Whose profile it is.
+    #[prost(message, optional, tag = "1")]
+    pub user_id: ::core::option::Option<UserId>,
+    #[prost(message, optional, tag = "2")]
+    pub profile: ::core::option::Option<Profile>,
 }
 /// device-history-sync: one channel's read mark in a channels-group backfill
 /// (design B9). The joiner advances that channel's read mark, never backwards,

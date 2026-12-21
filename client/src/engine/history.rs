@@ -295,14 +295,14 @@ impl Engine {
                 });
             }
         }
-        let chunks = self.seal_history(
-            &group_id,
-            &sources,
-            &channel_reads,
-            req.recent_limit,
-            &req.recipient_hpke_key,
-            &req.request_id,
-        )?;
+        // Profiles reach a new device from its own: every profile this device
+        // holds, once, with the lobby's history.
+        let profiles = if sources.first().map(|s| s.chat) == Some(crate::store::MAIN_CHAT) {
+            self.known_profiles()?
+        } else {
+            Vec::new()
+        };
+        let chunks = self.seal_history(&req, &sources, &channel_reads, profiles)?;
 
         let chunk_count = chunks.len() as u32;
         tracing::info!(
@@ -526,6 +526,8 @@ impl Engine {
             }
         }
 
+        self.merge_known_profiles(&payload.profiles)?;
+
         // A valid bundle arrived, so earlier history is no longer missing: clear
         // the floor (Notice clears once history is backfilled). An empty bundle
         // ("no earlier history exists") clears it too, so the notice does not
@@ -546,6 +548,48 @@ impl Engine {
             "merged backfilled history"
         );
         self.emit(Event::ChatsChanged);
+        Ok(())
+    }
+
+    /// Every profile this device holds, as a lobby backfill carries them
+    /// (device-history-sync: Profiles reach a new device from its own).
+    fn known_profiles(&self) -> Result<Vec<pb::KnownProfile>, EngineError> {
+        Ok(self
+            .store()
+            .profiles()?
+            .into_iter()
+            .filter_map(|(user, profile)| {
+                let user = UserId::parse(&user)?;
+                Some(pb::KnownProfile {
+                    user_id: Some(user.to_pb()),
+                    profile: Some(crate::messaging::encode_profile_body(&profile)),
+                })
+            })
+            .collect())
+    }
+
+    /// Stores each backfilled profile of a user this device has none for yet:
+    /// one it holds came from that user's own device and wins.
+    fn merge_known_profiles(&self, profiles: &[pb::KnownProfile]) -> Result<(), EngineError> {
+        let now = self.now();
+        for known in profiles {
+            let (Some(user), Some(profile)) = (known.user_id.as_ref(), known.profile.as_ref())
+            else {
+                continue;
+            };
+            let user = UserId::from_pb(user);
+            let key = user.to_string();
+            if self.store().profile(&key)?.is_some() {
+                continue;
+            }
+            let row = crate::messaging::decode_profile_body(profile.clone());
+            self.store().set_profile(&key, &row, now)?;
+            self.emit(Event::ProfileChanged {
+                user,
+                display_name: row.display_name,
+                about: row.about,
+            });
+        }
         Ok(())
     }
 
@@ -577,13 +621,12 @@ impl Engine {
     /// so the joiner stops waiting).
     fn seal_history(
         &self,
-        group_id: &[u8],
+        req: &pb::HistoryRequest,
         sources: &[HistorySource],
         channel_reads: &[pb::ChannelReadMark],
-        recent_limit: u32,
-        recipient_key: &[u8],
-        request_id: &[u8],
+        profiles: Vec<pb::KnownProfile>,
     ) -> Result<Vec<Vec<u8>>, EngineError> {
+        let recent_limit = req.recent_limit;
         // Keep sealed bundles well under the cap: HPKE adds a KEM output and an
         // AEAD tag, the signature adds ~64 bytes, and protobuf framing a little
         // more. One chat message is far smaller than this margin, so a single
@@ -600,14 +643,21 @@ impl Engine {
                 .map(|mark| mark.encoded_len() + 4)
                 .sum::<usize>(),
         );
-        let seal = |batch: Vec<pb::HistoryMessage>| {
+        // The profiles ride in the first chunk only; its budget leaves room.
+        let mut first_budget =
+            budget.saturating_sub(profiles.iter().map(|p| p.encoded_len() + 4).sum::<usize>());
+        let mut profiles = Some(profiles);
+        let mut seal = |messages: Vec<pb::HistoryMessage>| {
             self.seal_chunk(
-                group_id,
-                batch,
-                read_up_to_seq,
-                channel_reads,
-                recipient_key,
-                request_id,
+                pb::HistoryPayload {
+                    group_id: req.group_id.clone(),
+                    messages,
+                    read_up_to_seq,
+                    channel_reads: channel_reads.to_vec(),
+                    profiles: profiles.take().unwrap_or_default(),
+                },
+                &req.recipient_hpke_key,
+                &req.request_id,
             )
         };
 
@@ -630,9 +680,10 @@ impl Engine {
                 }
                 for message in build_history_messages(&page, source.channel_id.as_ref()) {
                     let len = message.encoded_len();
-                    if !batch.is_empty() && batch_bytes + len > budget {
+                    if !batch.is_empty() && batch_bytes + len > first_budget {
                         chunks.push(seal(std::mem::take(&mut batch))?);
                         batch_bytes = 0;
+                        first_budget = budget;
                     }
                     batch_bytes += len;
                     batch.push(message);
@@ -647,25 +698,17 @@ impl Engine {
         Ok(chunks)
     }
 
-    /// Seals and signs one chunk's worth of messages, returning the encoded
+    /// Seals and signs one chunk's [`pb::HistoryPayload`], returning the encoded
     /// [`pb::SealedBundle`] bytes for a `HistoryBundle.sealed`.
     fn seal_chunk(
         &self,
-        group_id: &[u8],
-        messages: Vec<pb::HistoryMessage>,
-        read_up_to_seq: u64,
-        channel_reads: &[pb::ChannelReadMark],
+        payload: pb::HistoryPayload,
         recipient_key: &[u8],
         request_id: &[u8],
     ) -> Result<Vec<u8>, EngineError> {
         use openmls_traits::signatures::Signer as _;
 
-        let payload = pb::HistoryPayload {
-            group_id: group_id.to_vec(),
-            messages,
-            read_up_to_seq,
-            channel_reads: channel_reads.to_vec(),
-        };
+        let group_id = payload.group_id.as_slice();
         let plaintext = payload.encode_to_vec();
         let ciphertext = self
             .store()

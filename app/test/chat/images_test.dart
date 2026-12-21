@@ -1,8 +1,8 @@
 // app-ui: Send an image; Image bubble and viewer (change `media-blobs`).
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/chat/image_bubble.dart';
 import 'package:vyajena/chat/message_tile.dart';
@@ -252,6 +252,21 @@ void main() {
     expect(find.byKey(const Key('image-viewer')), findsOneWidget);
     expect(find.byType(InteractiveViewer), findsOneWidget);
     await tester.pageBack();
+    await settle(tester);
+    expect(find.byKey(const Key('image-viewer')), findsNothing);
+  });
+
+  // spec: desktop-macos-shell/escape-closes-a-picture
+  testWidgets('Escape closes the picture viewer', (tester) async {
+    final core = groupAsBob();
+    await openAppWithPictures(tester, core, FakePicker());
+    core.receiveImage(alice, caption: 'look!');
+    await settle(tester);
+    await tap(tester, bubble);
+    await tap(tester, bubble);
+    expect(find.byKey(const Key('image-viewer')), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(tester);
     expect(find.byKey(const Key('image-viewer')), findsNothing);
   });

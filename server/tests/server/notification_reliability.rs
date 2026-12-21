@@ -7,9 +7,12 @@ use std::time::Duration;
 
 use crate::support::clients::TestDevice;
 use crate::support::harness::{Conn, TestServer, authed};
-use crate::support::messaging::{offline, reconnect, say, wait_offline, world};
+use crate::support::messaging::{
+    Stream, add_over_stream, offline, reconnect, say, wait_offline, world,
+};
 use crate::support::{Check, pb};
 use protocol::message_delivery::CATCH_UP_MAX;
+use server::push::alert_again;
 
 const MINUTE: Duration = Duration::from_secs(61);
 
@@ -180,4 +183,153 @@ async fn the_attempt_bound_survives_a_restart() {
     w.server.clock.advance(MINUTE);
     w.server.sweep().await;
     pings_settle(&w.server, &w.phone, expected).await;
+}
+
+/// A hex APNs token, as an iPhone registers it.
+const APNS_TOKEN: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
+
+async fn set_apns_token(conn: &Conn, device: &TestDevice) {
+    conn.devices()
+        .update_push_token(authed(
+            device.token(),
+            pb::UpdatePushTokenRequest {
+                push_token: Some(pb::PushToken {
+                    platform: pb::PushPlatform::Apns as i32,
+                    token: APNS_TOKEN.to_owned(),
+                }),
+            },
+        ))
+        .await
+        .check("UpdatePushToken");
+}
+
+fn token(platform: pb::PushPlatform) -> server::pb::PushToken {
+    server::pb::PushToken {
+        platform: platform as i32,
+        token: APNS_TOKEN.to_owned(),
+    }
+}
+
+// spec: message-delivery/an-alerted-backlog-is-not-re-alerted
+#[test]
+fn an_apns_alert_is_repeated_only_for_newer_entries() {
+    let apns = token(pb::PushPlatform::Apns);
+    assert!(alert_again(&apns, Some(7), None), "never alerted");
+    assert!(!alert_again(&apns, Some(7), Some(7)), "already announced");
+    assert!(!alert_again(&apns, Some(5), Some(7)), "older than the mark");
+    assert!(alert_again(&apns, Some(8), Some(7)), "a newer message");
+    assert!(alert_again(&apns, None, Some(7)), "no notifiable backlog");
+}
+
+// spec: message-delivery/an-alerted-backlog-is-not-re-alerted
+#[test]
+fn an_fcm_wake_is_never_held_back() {
+    let fcm = token(pb::PushPlatform::Fcm);
+    assert!(alert_again(&fcm, Some(7), Some(7)));
+    assert!(alert_again(&fcm, Some(5), Some(7)));
+}
+
+// spec: message-delivery/an-alerted-backlog-is-not-re-alerted
+#[tokio::test]
+async fn one_message_gives_an_iphone_one_alert() {
+    let mut w = world().await;
+    set_apns_token(&w.conn, &w.phone).await;
+    w.phone_stream = offline(&w.conn, &w.phone).await;
+    wait_offline(&w.server, &w.phone).await;
+    say(&mut w.admin, &mut w.admin_stream, b"m1").await;
+    pings_settle(&w.server, &w.phone, 1).await;
+
+    // The platform accepted it: no sweep alerts the same backlog again.
+    for _ in 0..=CATCH_UP_MAX {
+        w.server.clock.advance(MINUTE);
+        w.server.sweep().await;
+    }
+    pings_settle(&w.server, &w.phone, 1).await;
+
+    // A new message is announced once more, with both queued. The minutes
+    // advanced may have idled the admin's stream out: it reconnects first.
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
+    say(&mut w.admin, &mut w.admin_stream, b"m2").await;
+    pings_settle(&w.server, &w.phone, 2).await;
+    assert_eq!(w.server.pushes.queued(&w.phone.device_id), vec![1, 2]);
+    w.server.clock.advance(MINUTE);
+    w.server.sweep().await;
+    pings_settle(&w.server, &w.phone, 2).await;
+}
+
+// spec: message-delivery/sweep-catch-up-wake-ping
+#[tokio::test]
+async fn a_dropped_iphone_alert_is_retried_by_the_sweep() {
+    let mut w = world().await;
+    set_apns_token(&w.conn, &w.phone).await;
+    w.phone_stream = offline(&w.conn, &w.phone).await;
+    wait_offline(&w.server, &w.phone).await;
+    w.server.pushes.answer_not_sent(APNS_TOKEN, true);
+    say(&mut w.admin, &mut w.admin_stream, b"m1").await;
+    pings_settle(&w.server, &w.phone, 1).await;
+
+    // Not sent: the next sweep retries, and once accepted it stops.
+    w.server.pushes.answer_not_sent(APNS_TOKEN, false);
+    w.server.clock.advance(MINUTE);
+    w.server.sweep().await;
+    pings_settle(&w.server, &w.phone, 2).await;
+    w.server.clock.advance(MINUTE);
+    w.server.sweep().await;
+    pings_settle(&w.server, &w.phone, 2).await;
+}
+
+// spec: message-delivery/own-messages-do-not-alert
+#[tokio::test]
+async fn a_message_sent_from_the_desktop_does_not_alert_the_own_phone() {
+    let mut w = world().await;
+    // Alice's second device, her phone, joins the group and goes offline.
+    let mut own_phone = crate::support::link_device(&w.conn, &w.alice, &w.laptop).await;
+    own_phone.upload_key_packages(&w.conn, 10).await;
+    let mut own_phone_stream = Stream::open(&w.conn, &own_phone).await;
+    let key_packages = w
+        .conn
+        .keys()
+        .fetch_key_packages(authed(
+            w.laptop.token(),
+            pb::FetchKeyPackagesRequest {
+                user_id: Some(w.alice.pb_user_id()),
+                device_ids: vec![own_phone.device_id.to_vec()],
+                group_id: Vec::new(),
+            },
+        ))
+        .await
+        .check("FetchKeyPackages")
+        .into_inner()
+        .devices
+        .into_iter()
+        .map(|d| d.key_package)
+        .collect::<Vec<_>>();
+    add_over_stream(
+        &mut w.laptop,
+        &mut w.laptop_stream,
+        &key_packages,
+        &mut [
+            (&mut w.admin, &mut w.admin_stream),
+            (&mut w.phone, &mut w.phone_stream),
+        ],
+        &mut [(&mut own_phone, &mut own_phone_stream)],
+    )
+    .await;
+    own_phone_stream.sync().await;
+    set_apns_token(&w.conn, &own_phone).await;
+    drop(own_phone_stream);
+    wait_offline(&w.server, &own_phone).await;
+
+    // Alice writes from her laptop: her own phone is not alerted, now or by a sweep.
+    say(&mut w.laptop, &mut w.laptop_stream, b"from my desktop").await;
+    w.server.clock.advance(MINUTE);
+    w.server.sweep().await;
+    pings_settle(&w.server, &own_phone, 0).await;
+
+    // The admin writes: her phone is alerted once, for that message only.
+    w.server.clock.advance(MINUTE);
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
+    say(&mut w.admin, &mut w.admin_stream, b"from the admin").await;
+    pings_settle(&w.server, &own_phone, 1).await;
+    assert_eq!(w.server.pushes.queued(&own_phone.device_id), vec![1]);
 }

@@ -566,6 +566,22 @@ message HistoryPayload {
   // for (design B9), in the same `server_seq` form as `read_up_to_seq`. Empty
   // for any other group and from an older source.
   repeated ChannelReadMark channel_reads = 4;
+  // device-history-sync: Profiles reach a new device from its own (change
+  // `desktop-nav-enter`). Only in the first chunk of a lobby backfill: every
+  // profile the source holds, so a new device shows names and pets at once
+  // instead of waiting for each member's device to re-send. Empty for any other
+  // group, any later chunk and from an older source. The joiner stores one only
+  // for a user it has no profile for yet; a profile it already holds was sent
+  // by that user and wins.
+  repeated KnownProfile profiles = 5;
+}
+
+// device-history-sync: one member's profile as the source device holds it
+// (change `desktop-nav-enter`).
+message KnownProfile {
+  // Whose profile it is.
+  UserId user_id = 1;
+  Profile profile = 2;
 }
 
 // device-history-sync: one channel's read mark in a channels-group backfill

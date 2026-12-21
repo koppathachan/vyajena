@@ -77,6 +77,22 @@ pub fn clears_token(result: SendResult) -> bool {
     matches!(result, SendResult::TokenInvalid)
 }
 
+/// Whether a device with push token `token` may be woken again for a backlog
+/// whose newest notifiable entry is `newest`, when a platform-accepted wake push
+/// already announced its entries up to `alerted` (message-delivery: An alerted
+/// backlog is not re-alerted). Only an APNs wake is a visible alert the phone
+/// shows without the app, so only it is held back; an FCM wake is a data
+/// message that makes the app catch up and is always allowed.
+pub fn alert_again(token: &pb::PushToken, newest: Option<u64>, alerted: Option<u64>) -> bool {
+    if token.platform != pb::PushPlatform::Apns as i32 {
+        return true;
+    }
+    match (newest, alerted) {
+        (Some(newest), Some(alerted)) => newest > alerted,
+        _ => true,
+    }
+}
+
 /// What kind of wake ping is being rate-limited (message-delivery: Content-free
 /// wake pings). The class decides which interval applies, so a real message is
 /// never starved by an unrelated nudge.

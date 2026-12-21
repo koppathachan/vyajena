@@ -166,8 +166,16 @@ pub(crate) fn has_backlog(conn: &Connection, device_id: &DeviceId) -> Result<boo
     )?)
 }
 
-/// How many undelivered **notifiable** entries `device_id` has, across all
-/// groups (the APNs wake's queued count; 0: no wake push) (push-kind-aware: Only an application backlog alerts an offline device;
+/// A device's undelivered **notifiable** entries: how many (the APNs wake's
+/// queued count; 0: no wake push) and the newest one's `server_seq`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Backlog {
+    pub queued: u32,
+    pub newest: Option<u64>,
+}
+
+/// The undelivered **notifiable** entries of `device_id`, across all groups
+/// (push-kind-aware: Only an application backlog alerts an offline device;
 /// push-silent-app-envelopes: Only a user-visible message alerts an offline
 /// device). A notifiable entry is an `APPLICATION` envelope that is not `silent`.
 /// A device whose only backlog is control envelopes (`COMMIT`/`WELCOME`/
@@ -178,24 +186,61 @@ pub(crate) fn has_backlog(conn: &Connection, device_id: &DeviceId) -> Result<boo
 /// push): a device whose only backlog is muted would otherwise be pinged by the
 /// next unrelated control envelope, with nothing it may show. A channel post
 /// counts only for a user who subscribes to its channel (channels: Only
-/// subscribers are woken).
-pub(crate) fn application_backlog(
+/// subscribers are woken). A message the device's own user sent from another
+/// device does not count (message-delivery: Own messages do not alert).
+pub(crate) fn notifiable_backlog(
     conn: &Connection,
     device_id: &DeviceId,
-) -> Result<u32, StoreError> {
-    let count: i64 = conn.query_row(
-        "SELECT count(*) FROM deliveries d JOIN envelopes e ON e.server_seq = d.server_seq
+) -> Result<Backlog, StoreError> {
+    let (count, newest): (i64, Option<i64>) = conn.query_row(
+        "SELECT count(*), max(d.server_seq) FROM deliveries d
+         JOIN envelopes e ON e.server_seq = d.server_seq
          JOIN devices dv ON dv.device_id = d.device_id
          WHERE d.device_id = ?1 AND e.kind = ?2 AND e.silent = 0
            AND NOT EXISTS (SELECT 1 FROM muted_conversations m
                            WHERE m.username = dv.username AND m.group_id = e.group_id)
+           AND NOT EXISTS (SELECT 1 FROM devices own
+                           LEFT JOIN federation_envelope_senders fs ON fs.server_seq = e.server_seq
+                           WHERE own.username = dv.username
+                             AND own.device_id = coalesce(e.sender_device_id, fs.device_id))
            AND (e.channel_id IS NULL
                 OR EXISTS (SELECT 1 FROM channel_subscriptions c
                            WHERE c.username = dv.username AND c.channel_id = e.channel_id))",
         params![device_id.as_slice(), Kind::Application as i32],
-        |row| row.get(0),
+        |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    Ok(u32::try_from(count).unwrap_or(u32::MAX))
+    Ok(Backlog {
+        queued: u32::try_from(count).unwrap_or(u32::MAX),
+        newest: newest.map(u64_of),
+    })
+}
+
+/// The newest notifiable entry a platform-accepted wake push already announced
+/// to `device_id` (message-delivery: An alerted backlog is not re-alerted).
+pub(crate) fn alerted(conn: &Connection, device_id: &DeviceId) -> Result<Option<u64>, StoreError> {
+    let seq: Option<i64> = conn
+        .query_row(
+            "SELECT server_seq FROM push_alerted WHERE device_id = ?1",
+            params![device_id.as_slice()],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(seq.map(u64_of))
+}
+
+/// Records that a platform-accepted wake push announced `device_id`'s entries up
+/// to `server_seq`; the mark never moves back.
+pub(crate) fn record_alerted(
+    conn: &Connection,
+    device_id: &DeviceId,
+    server_seq: u64,
+) -> Result<(), StoreError> {
+    conn.execute(
+        "INSERT INTO push_alerted (device_id, server_seq) VALUES (?1, ?2)
+         ON CONFLICT (device_id) DO UPDATE SET server_seq = max(server_seq, excluded.server_seq)",
+        params![device_id.as_slice(), i64_of(server_seq)],
+    )?;
+    Ok(())
 }
 
 /// Every device that still has an undelivered **notifiable** entry
@@ -206,7 +251,8 @@ pub(crate) fn application_backlog(
 /// excluded, and so is an entry in a conversation its user muted and every
 /// entry of a user who muted the whole app (notification-prefs: A muted
 /// conversation gets no wake push), and a channel post for a user who does not
-/// subscribe to its channel (channels: Only subscribers are woken), so the sweep
+/// subscribe to its channel (channels: Only subscribers are woken), and a message
+/// its own user sent (message-delivery: Own messages do not alert), so the sweep
 /// never fires a wake ping — nor spends the catch-up budget — for a device with
 /// no new message to show.
 pub(crate) fn backlogged_devices(conn: &Connection) -> Result<Vec<DeviceId>, StoreError> {
@@ -218,6 +264,10 @@ pub(crate) fn backlogged_devices(conn: &Connection) -> Result<Vec<DeviceId>, Sto
            AND NOT EXISTS (SELECT 1 FROM muted_all a WHERE a.username = dv.username)
            AND NOT EXISTS (SELECT 1 FROM muted_conversations m
                            WHERE m.username = dv.username AND m.group_id = e.group_id)
+           AND NOT EXISTS (SELECT 1 FROM devices own
+                           LEFT JOIN federation_envelope_senders fs ON fs.server_seq = e.server_seq
+                           WHERE own.username = dv.username
+                             AND own.device_id = coalesce(e.sender_device_id, fs.device_id))
            AND (e.channel_id IS NULL
                 OR EXISTS (SELECT 1 FROM channel_subscriptions c
                            WHERE c.username = dv.username AND c.channel_id = e.channel_id))",
@@ -264,6 +314,11 @@ pub(crate) fn bump_catchup(conn: &Connection, device_id: &DeviceId) -> Result<()
 pub(crate) fn prune_catchup(conn: &Connection, connected: &[DeviceId]) -> Result<(), StoreError> {
     conn.execute(
         "DELETE FROM catchup
+         WHERE device_id NOT IN (SELECT device_id FROM deliveries)",
+        [],
+    )?;
+    conn.execute(
+        "DELETE FROM push_alerted
          WHERE device_id NOT IN (SELECT device_id FROM deliveries)",
         [],
     )?;
