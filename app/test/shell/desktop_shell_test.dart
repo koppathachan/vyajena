@@ -7,9 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:vyajena/chat/dm_screen.dart';
+import 'package:vyajena/members/member_profile_screen.dart';
 import 'package:vyajena/profile/profile_screen.dart';
 
 import '../support/app.dart';
+import '../support/fake_core_service.dart';
 import 'app_shell_test.dart' show aliceWithEverything;
 
 /// A widget test that runs with the platform forced to macOS. The override must
@@ -29,10 +32,7 @@ void desktopTest(String name, Future<void> Function(WidgetTester) body) {
 void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel('vyajena/desktop'),
-          null,
-        );
+        .setMockMethodCallHandler(const MethodChannel('vyajena/desktop'), null);
   });
 
   // spec: desktop-macos-shell/two-pane-desktop-layout
@@ -129,5 +129,66 @@ void main() {
     expect(toggle, findsOneWidget);
     // It is enabled (the native side reported support).
     expect(tester.widget<SwitchListTile>(toggle).onChanged, isNotNull);
+  });
+
+  // spec: desktop-macos-shell/contacts-open-in-the-detail-pane
+  desktopTest('a contact opens in the detail pane, and Message opens the DM '
+      'there too', (tester) async {
+    await openHome(tester, aliceWithEverything());
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byKey(const Key('desktop-rail')),
+        matching: find.text('Contacts'),
+      ),
+    );
+    await tap(tester, find.byKey(const ValueKey('contact-bob')));
+
+    // The profile is in the detail pane, not a full-window route: the rail and
+    // the contacts list stay, and the profile keeps a readable width.
+    expect(find.byType(MemberProfileScreen), findsOneWidget);
+    expect(find.byKey(const Key('desktop-rail')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contact-bob')), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(MemberProfileScreen)).width,
+      lessThanOrEqualTo(560),
+    );
+
+    await tap(tester, find.byKey(const ValueKey('message-bob')));
+    expect(find.byType(DmScreen), findsOneWidget);
+    expect(find.byType(MemberProfileScreen), findsNothing);
+    expect(find.byKey(const Key('desktop-rail')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contact-bob')), findsOneWidget);
+  });
+
+  // spec: desktop-macos-shell/enter-sends-on-desktop
+  desktopTest('Enter sends; Shift+Enter does not', (tester) async {
+    final core = aliceWithEverything();
+    await openHome(tester, core);
+    await tap(tester, find.byKey(const ValueKey('chat-main')));
+    final composer = find.byKey(const Key('composer'));
+
+    await tester.enterText(composer, 'two');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await settle(tester);
+    expect(core.sent, isEmpty);
+
+    await tester.enterText(composer, 'hi');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(core.sent, ['hi']);
+    expect(tester.widget<TextField>(composer).controller?.text, isEmpty);
+  });
+
+  // spec: desktop-macos-shell/enter-sends-on-desktop
+  testWidgets('on a phone Enter does not send', (tester) async {
+    final core = FakeCoreService(storedUser: alice);
+    await openApp(tester, core);
+    await tester.enterText(find.byKey(const Key('composer')), 'hi');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(core.sent, isEmpty);
   });
 }

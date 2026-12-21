@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
 import '../core/core_service.dart';
+import '../shell/desktop_pane.dart';
 import 'chat_model.dart';
 import 'chat_screen.dart';
 
@@ -64,8 +65,14 @@ Future<void> messageUser(
 ) async {
   final messenger = ScaffoldMessenger.of(context);
   final navigator = Navigator.of(context);
+  // desktop-macos-shell: Two-pane desktop layout — in the detail pane.
+  final pane = DesktopPane.maybeOf(context);
   try {
     final chatId = await core.openDm(user);
+    if (pane != null) {
+      pane.openDm(chatId, user);
+      return;
+    }
     await navigator.push(
       MaterialPageRoute<void>(
         builder: (_) => DmScreen(core: core, chatId: chatId, peer: user),

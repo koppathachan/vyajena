@@ -31,6 +31,7 @@ import '../app/arcade/arcade_border.dart';
 import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
+import '../app/platform.dart';
 import '../core/core_service.dart';
 import 'audio_bubble.dart';
 import 'mentions.dart';
@@ -149,6 +150,7 @@ class Composer extends StatefulWidget {
     this.gameDisabledReason,
     this.onRecordingStarted,
     this.playSend,
+    this.enterSends,
   });
 
   final CoreService core;
@@ -229,6 +231,11 @@ class Composer extends StatefulWidget {
   /// and the Arcade theme). Fired once per successful send; unset = silent.
   final VoidCallback? playSend;
 
+  /// Whether Enter sends and Shift+Enter starts a new line (desktop-macos-shell:
+  /// Enter sends on desktop). Unset: on macOS only; on a phone the keyboard's
+  /// return key starts a new line.
+  final bool? enterSends;
+
   /// What the mention picker offers; no picker when unset.
   final List<MentionChoice> Function()? choices;
 
@@ -244,7 +251,25 @@ class Composer extends StatefulWidget {
 
 class _ComposerState extends State<Composer> {
   final _text = TextEditingController();
-  final _focus = FocusNode();
+  late final _focus = FocusNode(onKeyEvent: _key);
+
+  /// Enter (not Shift+Enter, not while an input method is composing, not while
+  /// the mention list is open) sends, where [Composer.enterSends] holds.
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (!(widget.enterSends ?? isDesktop)) return KeyEventResult.ignored;
+    final enter =
+        event.logicalKey == LogicalKeyboardKey.enter ||
+        event.logicalKey == LogicalKeyboardKey.numpadEnter;
+    if (!enter || event is KeyUpEvent) return KeyEventResult.ignored;
+    if (HardwareKeyboard.instance.isShiftPressed ||
+        _text.value.composing.isValid ||
+        _query != null) {
+      return KeyEventResult.ignored;
+    }
+    if (!_sending && !_addingVideos && !widget.core.removed.value) _send();
+    return KeyEventResult.handled;
+  }
+
   final _mentions = ComposerMentions();
   String? _error;
   bool _sending = false;
