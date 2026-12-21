@@ -72,7 +72,10 @@ void main() {
     // user records (image_picker ImageSource.camera). audio-messages: the
     // microphone, for voice messages and a recorded video's sound. Both are
     // asked on first use; nothing else.
-    expect(usages, {'NSCameraUsageDescription', 'NSMicrophoneUsageDescription'});
+    expect(usages, {
+      'NSCameraUsageDescription',
+      'NSMicrophoneUsageDescription',
+    });
     expect(plist, isNot(contains('UIBackgroundModes')));
     // push design D12: the one capability beyond the default keychain is
     // Push Notifications (aps-environment), in Runner.entitlements only; with
@@ -140,7 +143,7 @@ void main() {
     final manifestTypes = RegExp(
       r'<key>NSPrivacyCollectedDataType</key>\s*<string>NSPrivacyCollectedDataType(\w+)</string>',
     ).allMatches(read(privacyManifest)).map((m) => m.group(1)).toSet();
-    expect(manifestTypes, {'UserID', 'DeviceID'});
+    expect(manifestTypes, {'UserID', 'DeviceID', 'GameplayContent'});
     for (final type in manifestTypes) {
       expect(sheet, contains('NSPrivacyCollectedDataType$type'));
     }
@@ -150,6 +153,12 @@ void main() {
       expect(text, contains('IP address'));
       expect(text, contains('7 days'));
       expect(text, contains('New message'), reason: 'push wake-ups (push D12)');
+      expect(
+        text,
+        contains('referee'),
+        reason: 'game moves and push registrations',
+      );
+      expect(text, contains('Game update'), reason: 'sealed game pushes');
     }
     expect(policy, contains('no tracking'));
     expect(
