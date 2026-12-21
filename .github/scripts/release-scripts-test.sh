@@ -191,9 +191,11 @@ expect_pass "version server" bash -c "cd '$r' && test \"\$('$guard' version serv
 # --- release-automation/server-release-files ----------------------------------
 # spec: release-automation/server-release-files
 wf="$repo/.github/workflows/release-server.yml"
-if grep -q 'tools/build-server.sh' "$wf" && [ "$(grep -c '= "SHA256SUMS rathole vyajena-server "' "$wf")" = 2 ] &&
-  grep -q 'actions/attest-build-provenance@' "$wf"; then
-  ok "server release: build.sh, three files checked twice, provenance"
+if grep -q 'tools/build-server.sh' "$wf" &&
+  [ "$(grep -c '= "SHA256SUMS rathole refereed vyajena-notify vyajena-server "' "$wf")" = 2 ] &&
+  grep -q 'actions/attest-build-provenance@' "$wf" &&
+  [ "$(grep -cE '^ +dist/(vyajena-server|vyajena-notify|refereed|rathole)$' "$wf")" = 4 ]; then
+  ok "server release: build.sh, five files checked twice, provenance for all four binaries"
 else
   bad "server release: build.sh, file list or provenance missing"
 fi
