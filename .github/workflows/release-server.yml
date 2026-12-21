@@ -1,5 +1,6 @@
 # Server release (ci-release design D4, D6, D10). Tag server-v<version> builds
-# the arm64 server and rathole with tools/build-server.sh; after the owner
+# the arm64 server, push notifier, game referee and rathole with
+# tools/build-server.sh; after the owner
 # approves (environment `release`), publishes them as a GitHub Release with
 # SHA256SUMS and build provenance. workflow_dispatch is a dry run: build only.
 # The files hold no config, pin, invite or key; server deploys stay manual.
@@ -18,7 +19,7 @@ concurrency:
 
 jobs:
   build:
-    name: build arm64 server and rathole
+    name: build arm64 server, notifier, referee and rathole
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -50,11 +51,13 @@ jobs:
       - name: Package
         run: |
           mkdir dist
-          install -m 0755 target/server/vyajena-server target/server/rathole dist/
-          (cd dist && sha256sum vyajena-server rathole > SHA256SUMS && cat SHA256SUMS)
-          # Exactly these three files: nothing else from the build goes out.
-          [ "$(find dist -mindepth 1 -printf "%P\n" | sort | tr "\n" " ")" = "SHA256SUMS rathole vyajena-server " ]
-          file dist/vyajena-server dist/rathole | tee /dev/stderr | grep -c 'ARM aarch64' | grep -qx 2
+          install -m 0755 target/server/vyajena-server target/server/vyajena-notify \
+            target/server/refereed target/server/rathole dist/
+          (cd dist && sha256sum vyajena-server vyajena-notify refereed rathole > SHA256SUMS && cat SHA256SUMS)
+          # Exactly these five files: nothing else from the build goes out.
+          [ "$(find dist -mindepth 1 -printf "%P\n" | sort | tr "\n" " ")" = "SHA256SUMS rathole refereed vyajena-notify vyajena-server " ]
+          file dist/vyajena-server dist/vyajena-notify dist/refereed dist/rathole | tee /dev/stderr |
+            grep -c 'ARM aarch64' | grep -qx 4
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -89,13 +92,15 @@ jobs:
       - name: Check sums and file list
         working-directory: dist
         run: |
-          [ "$(find . -mindepth 1 -printf "%P\n" | sort | tr "\n" " ")" = "SHA256SUMS rathole vyajena-server " ]
+          [ "$(find . -mindepth 1 -printf "%P\n" | sort | tr "\n" " ")" = "SHA256SUMS rathole refereed vyajena-notify vyajena-server " ]
           sha256sum -c SHA256SUMS
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             dist/vyajena-server
+            dist/vyajena-notify
+            dist/refereed
             dist/rathole
 
       - name: Create the release
@@ -106,14 +111,18 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           cat > notes.md <<NOTES
-          server and rathole for linux/arm64, built by \`tools/build-server.sh\`
+          server, push notifier (vyajena-notify), game referee (refereed) and
+          rathole for linux/arm64, built by \`tools/build-server.sh\`
           from commit $SHA. No config, pin, invite or key inside.
 
           Verify before deploying:
 
               sha256sum -c SHA256SUMS
               gh attestation verify vyajena-server --repo $REPO
+              gh attestation verify vyajena-notify --repo $REPO
+              gh attestation verify refereed --repo $REPO
               gh attestation verify rathole --repo $REPO
           NOTES
-          gh release create "$TAG" dist/vyajena-server dist/rathole dist/SHA256SUMS \
+          gh release create "$TAG" dist/vyajena-server dist/vyajena-notify dist/refereed \
+            dist/rathole dist/SHA256SUMS \
             --repo "$REPO" --verify-tag --title "$TAG" --notes-file notes.md
