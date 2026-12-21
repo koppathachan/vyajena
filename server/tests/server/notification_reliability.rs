@@ -246,7 +246,9 @@ async fn one_message_gives_an_iphone_one_alert() {
     }
     pings_settle(&w.server, &w.phone, 1).await;
 
-    // A new message is announced once more, with both queued.
+    // A new message is announced once more, with both queued. The minutes
+    // advanced may have idled the admin's stream out: it reconnects first.
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
     say(&mut w.admin, &mut w.admin_stream, b"m2").await;
     pings_settle(&w.server, &w.phone, 2).await;
     assert_eq!(w.server.pushes.queued(&w.phone.device_id), vec![1, 2]);
@@ -326,6 +328,7 @@ async fn a_message_sent_from_the_desktop_does_not_alert_the_own_phone() {
 
     // The admin writes: her phone is alerted once, for that message only.
     w.server.clock.advance(MINUTE);
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
     say(&mut w.admin, &mut w.admin_stream, b"from the admin").await;
     pings_settle(&w.server, &own_phone, 1).await;
     assert_eq!(w.server.pushes.queued(&own_phone.device_id), vec![1]);

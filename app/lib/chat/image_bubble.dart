@@ -6,7 +6,6 @@
 // long-press menu); a failed download can be tried again.
 //
 // The caption and its mentions are drawn by the message tile under this.
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
