@@ -15,16 +15,34 @@ Owner feedback on the macOS app (2026-12-21):
   "Message" inside the shell), show in the detail pane. The profile is at most
   560 points wide. The phone still pushes them.
 
-No open decision is resolved. No `.proto` file changes.
+- **App (macOS):** local notifications. The app already words and posts them
+  when its window is not in front, but macOS had no handler for the
+  `vyajena/push` channel, so nothing showed. `MainFlutterWindow.swift` now serves
+  it (post, clear, badge, permission, click opens the chat in the detail pane).
+- **App:** Escape closes the full-screen picture viewer.
+- **Core:** a new device gets every profile (names, pets) from its own device in
+  the lobby backfill. Before, it waited for each member's device to come online
+  and re-send, so a new Mac showed no pets for days.
+
+No open decision is resolved. Proto: `content.proto` gains
+`HistoryPayload.profiles` and `KnownProfile`, which older clients ignore.
 
 ## Capabilities
 
 ### Modified Capabilities
-- `desktop-macos-shell`: new requirements "Enter sends on desktop" and
-  "Contacts open in the detail pane".
+- `desktop-macos-shell`: new requirements "Enter sends on desktop", "Contacts
+  open in the detail pane", "Desktop notifications" and "Escape closes a picture".
+- `device-history-sync`: new requirement "Profiles reach a new device from its
+  own".
 
 ## Impact
 
 App only: `lib/chat/composer.dart`, `lib/shell/desktop_shell.dart`, new
 `lib/shell/desktop_pane.dart`, `lib/members/contacts_tab.dart`,
-`lib/chat/dm_screen.dart`. Needs an app release (macOS).
+`lib/chat/dm_screen.dart`, `lib/chat/image_bubble.dart`,
+`lib/push/open_conversation.dart`, `macos/Runner/MainFlutterWindow.swift`;
+`proto/vyajena/v1/content.proto`, `client/src/engine/history.rs`,
+`client/src/messaging/mod.rs`, `client/src/store/content_state.rs`. Needs an app
+release (all platforms for the profile backfill: the source device must run it).
+A Mac that is already linked fills in only as members re-send, unless it is
+linked again.

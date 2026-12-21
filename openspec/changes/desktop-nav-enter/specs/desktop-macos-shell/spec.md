@@ -28,3 +28,24 @@ the DM in the detail pane, not as a full-window page. The app enforces this.
 - **WHEN** Alice clicks Bob in Contacts on macOS and then clicks Message
 - **THEN** Bob's profile, and then the DM with Bob, show in the detail pane while
   the rail and the contacts list stay visible
+
+### Requirement: Desktop notifications
+On macOS, a message that arrives while the app's window is not in front MUST post
+a local notification with the same wording as the phone's (a type and a count, no
+sender, no text), after asking the user's permission once. Clicking it MUST bring
+the window forward and open that chat in the detail pane. The Mac registers no
+push token. The app enforces this.
+
+#### Scenario: A message while Alice is in another app
+- **WHEN** Bob writes to the lobby while Alice's Vyajena window is behind another
+  app on her Mac
+- **THEN** macOS shows "New message in the lobby" (at her detail level), and
+  clicking it opens the lobby in the detail pane
+
+### Requirement: Escape closes a picture
+Pressing Escape in the full-screen picture viewer MUST close it and return to the
+conversation. The app enforces this.
+
+#### Scenario: Escape
+- **WHEN** Alice opens a picture full screen and presses Escape
+- **THEN** the viewer closes

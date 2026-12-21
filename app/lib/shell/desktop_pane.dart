@@ -7,6 +7,11 @@ import 'package:flutter/widgets.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
 
+/// Shows a chat in the desktop shell's detail pane while the shell is on
+/// screen; null otherwise. A tapped notification uses it (open_conversation.dart),
+/// as it is opened from above the shell, where [DesktopPane] cannot be seen.
+ValueChanged<ChatSummary>? desktopOpenChat;
+
 /// The desktop shell's detail pane, as the list panes reach it.
 class DesktopPane extends InheritedWidget {
   const DesktopPane({

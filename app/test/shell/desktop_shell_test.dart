@@ -7,12 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:vyajena/app/app.dart';
 import 'package:vyajena/chat/dm_screen.dart';
+import 'package:vyajena/core/core_service.dart';
 import 'package:vyajena/members/member_profile_screen.dart';
 import 'package:vyajena/profile/profile_screen.dart';
 
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
+import '../support/fake_push.dart';
 import 'app_shell_test.dart' show aliceWithEverything;
 
 /// A widget test that runs with the platform forced to macOS. The override must
@@ -190,5 +193,35 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await settle(tester);
     expect(core.sent, isEmpty);
+  });
+
+  // spec: desktop-macos-shell/desktop-notifications
+  desktopTest('a clicked notification opens its chat in the detail pane', (
+    tester,
+  ) async {
+    final core = FakeCoreService(storedUser: bob)
+      ..groupChats = [
+        const ChatSummary(
+          chatId: 100,
+          kind: ChatKindInfo.group(name: 'Work', closed: false),
+          unread: 3,
+          countsInTotal: true,
+          unseenMentions: 0,
+          muted: false,
+          historyFloor: false,
+        ),
+      ]
+      ..groupMemberDevices = {100: []};
+    final push = FakePush();
+    await tester.pumpWidget(VyajenaApp(core: core, push: push));
+    await core.open();
+    await settle(tester);
+    expect(find.byKey(const Key('desktop-detail-empty')), findsOneWidget);
+
+    push.tap(100);
+    await settle(tester);
+    expect(find.byKey(const Key('composer')), findsOneWidget);
+    expect(find.byKey(const Key('desktop-rail')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-100')), findsOneWidget);
   });
 }

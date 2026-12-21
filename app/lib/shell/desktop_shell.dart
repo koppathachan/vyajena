@@ -83,6 +83,25 @@ class _DesktopShellState extends State<DesktopShell> {
 
   void _select(ChatSummary chat) => setState(() => _open = _Chat(chat));
 
+  @override
+  void initState() {
+    super.initState();
+    desktopOpenChat = (chat) {
+      if (mounted) {
+        setState(() {
+          _rail = _Rail.chats;
+          _open = _Chat(chat);
+        });
+      }
+    };
+  }
+
+  @override
+  void dispose() {
+    desktopOpenChat = null;
+    super.dispose();
+  }
+
   Widget _list() {
     switch (_rail) {
       case _Rail.chats:
