@@ -20,6 +20,9 @@ Evidence on the real server (counts only): 3 APNs devices at the catch-up cap of
   stream-loss re-ping. A new message raises the mark's bar and alerts as before. A
   wake that was rate-limited, dropped or not sent sets no mark, so the sweep still
   retries it.
+- **Server:** a message the user sent from another of their own devices (the
+  desktop app) no longer counts toward their phone's wake push. Before, typing
+  on the desktop alerted the owner's own phone.
 - FCM (Android data wakes) is unchanged: a catch-up there wakes the app, which
   catches up.
 - Migration `0032_push_alerted.sql`: table `push_alerted`.
@@ -32,7 +35,8 @@ No open decision is resolved. No `.proto` file changes.
 None.
 
 ### Modified Capabilities
-- `message-delivery`: new requirement "An alerted backlog is not re-alerted";
+- `message-delivery`: new requirements "An alerted backlog is not re-alerted" and
+  "Own messages do not alert";
   "Sweep catch-up wake ping" and "No undelivered message is left unpinged" now
   stop at a platform-accepted visible alert.
 

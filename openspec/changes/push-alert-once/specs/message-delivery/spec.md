@@ -36,6 +36,22 @@ affected. The server enforces this.
 - **THEN** the sweep keeps requesting catch-up wakes for it as before, up to the
   bound
 
+### Requirement: Own messages do not alert
+The server SHALL NOT count, toward a device's wake push or its `queued` count, an
+entry whose sender is a device of that device's own user (the local sender
+device, or the recorded sender of a federated envelope). The entry is still queued
+and delivered on the next connect; only the push is skipped. The server enforces
+this.
+
+#### Scenario: Writing from the desktop
+- **WHEN** Alice sends a lobby message from her laptop while her iPhone is offline
+- **THEN** the server requests no wake push for her iPhone, now or from a later
+  sweep, and the message reaches the iPhone when it next connects
+
+#### Scenario: Someone else's message still alerts
+- **WHEN** the admin then sends a message to the lobby
+- **THEN** Alice's iPhone gets one wake push with `queued` 1
+
 ## MODIFIED Requirements
 
 ### Requirement: Sweep catch-up wake ping

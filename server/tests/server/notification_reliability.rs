@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use crate::support::clients::TestDevice;
 use crate::support::harness::{Conn, TestServer, authed};
-use crate::support::messaging::{offline, reconnect, say, wait_offline, world};
+use crate::support::messaging::{
+    Stream, add_over_stream, offline, reconnect, say, wait_offline, world,
+};
 use crate::support::{Check, pb};
 use protocol::message_delivery::CATCH_UP_MAX;
 use server::push::alert_again;
@@ -272,4 +274,59 @@ async fn a_dropped_iphone_alert_is_retried_by_the_sweep() {
     w.server.clock.advance(MINUTE);
     w.server.sweep().await;
     pings_settle(&w.server, &w.phone, 2).await;
+}
+
+// spec: message-delivery/own-messages-do-not-alert
+#[tokio::test]
+async fn a_message_sent_from_the_desktop_does_not_alert_the_own_phone() {
+    let mut w = world().await;
+    // Alice's second device, her phone, joins the group and goes offline.
+    let mut own_phone = crate::support::link_device(&w.conn, &w.alice, &w.laptop).await;
+    own_phone.upload_key_packages(&w.conn, 10).await;
+    let mut own_phone_stream = Stream::open(&w.conn, &own_phone).await;
+    let key_packages = w
+        .conn
+        .keys()
+        .fetch_key_packages(authed(
+            w.laptop.token(),
+            pb::FetchKeyPackagesRequest {
+                user_id: Some(w.alice.pb_user_id()),
+                device_ids: vec![own_phone.device_id.to_vec()],
+                group_id: Vec::new(),
+            },
+        ))
+        .await
+        .check("FetchKeyPackages")
+        .into_inner()
+        .devices
+        .into_iter()
+        .map(|d| d.key_package)
+        .collect::<Vec<_>>();
+    add_over_stream(
+        &mut w.laptop,
+        &mut w.laptop_stream,
+        &key_packages,
+        &mut [
+            (&mut w.admin, &mut w.admin_stream),
+            (&mut w.phone, &mut w.phone_stream),
+        ],
+        &mut [(&mut own_phone, &mut own_phone_stream)],
+    )
+    .await;
+    own_phone_stream.sync().await;
+    set_apns_token(&w.conn, &own_phone).await;
+    drop(own_phone_stream);
+    wait_offline(&w.server, &own_phone).await;
+
+    // Alice writes from her laptop: her own phone is not alerted, now or by a sweep.
+    say(&mut w.laptop, &mut w.laptop_stream, b"from my desktop").await;
+    w.server.clock.advance(MINUTE);
+    w.server.sweep().await;
+    pings_settle(&w.server, &own_phone, 0).await;
+
+    // The admin writes: her phone is alerted once, for that message only.
+    w.server.clock.advance(MINUTE);
+    say(&mut w.admin, &mut w.admin_stream, b"from the admin").await;
+    pings_settle(&w.server, &own_phone, 1).await;
+    assert_eq!(w.server.pushes.queued(&own_phone.device_id), vec![1]);
 }

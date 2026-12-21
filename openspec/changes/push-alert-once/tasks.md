@@ -17,3 +17,8 @@ message, in every chat.
 - [x] 1.6 Tests:
   - `// spec: message-delivery/an-alerted-backlog-is-not-re-alerted`
   - `// spec: message-delivery/sweep-catch-up-wake-ping` (a dropped APNs wake is retried)
+
+## 2. Own messages (owner, 2026-12-21: pushes while typing on the desktop)
+- [x] 2.1 `messaging/log.rs`: an entry sent by the device's own user is not
+  notifiable (both the backlog count and the sweep list).
+- [x] 2.2 Test `// spec: message-delivery/own-messages-do-not-alert`.

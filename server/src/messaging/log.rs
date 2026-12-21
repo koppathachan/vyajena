@@ -186,7 +186,8 @@ pub(crate) struct Backlog {
 /// push): a device whose only backlog is muted would otherwise be pinged by the
 /// next unrelated control envelope, with nothing it may show. A channel post
 /// counts only for a user who subscribes to its channel (channels: Only
-/// subscribers are woken).
+/// subscribers are woken). A message the device's own user sent from another
+/// device does not count (message-delivery: Own messages do not alert).
 pub(crate) fn notifiable_backlog(
     conn: &Connection,
     device_id: &DeviceId,
@@ -198,6 +199,10 @@ pub(crate) fn notifiable_backlog(
          WHERE d.device_id = ?1 AND e.kind = ?2 AND e.silent = 0
            AND NOT EXISTS (SELECT 1 FROM muted_conversations m
                            WHERE m.username = dv.username AND m.group_id = e.group_id)
+           AND NOT EXISTS (SELECT 1 FROM devices own
+                           LEFT JOIN federation_envelope_senders fs ON fs.server_seq = e.server_seq
+                           WHERE own.username = dv.username
+                             AND own.device_id = coalesce(e.sender_device_id, fs.device_id))
            AND (e.channel_id IS NULL
                 OR EXISTS (SELECT 1 FROM channel_subscriptions c
                            WHERE c.username = dv.username AND c.channel_id = e.channel_id))",
@@ -246,7 +251,8 @@ pub(crate) fn record_alerted(
 /// excluded, and so is an entry in a conversation its user muted and every
 /// entry of a user who muted the whole app (notification-prefs: A muted
 /// conversation gets no wake push), and a channel post for a user who does not
-/// subscribe to its channel (channels: Only subscribers are woken), so the sweep
+/// subscribe to its channel (channels: Only subscribers are woken), and a message
+/// its own user sent (message-delivery: Own messages do not alert), so the sweep
 /// never fires a wake ping — nor spends the catch-up budget — for a device with
 /// no new message to show.
 pub(crate) fn backlogged_devices(conn: &Connection) -> Result<Vec<DeviceId>, StoreError> {
@@ -258,6 +264,10 @@ pub(crate) fn backlogged_devices(conn: &Connection) -> Result<Vec<DeviceId>, Sto
            AND NOT EXISTS (SELECT 1 FROM muted_all a WHERE a.username = dv.username)
            AND NOT EXISTS (SELECT 1 FROM muted_conversations m
                            WHERE m.username = dv.username AND m.group_id = e.group_id)
+           AND NOT EXISTS (SELECT 1 FROM devices own
+                           LEFT JOIN federation_envelope_senders fs ON fs.server_seq = e.server_seq
+                           WHERE own.username = dv.username
+                             AND own.device_id = coalesce(e.sender_device_id, fs.device_id))
            AND (e.channel_id IS NULL
                 OR EXISTS (SELECT 1 FROM channel_subscriptions c
                            WHERE c.username = dv.username AND c.channel_id = e.channel_id))",
