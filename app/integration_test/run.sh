@@ -127,7 +127,7 @@ status=0
 
 if [[ $scenario == closeddm ]]; then
   # The server saw the removal call (its log line carries no ids).
-  if [[ $status -eq 0 ]] && ! grep -q 'a closed DM was removed' "$work/server.log"; then
+  if [[ $status -eq 0 ]] && ! grep -q 'a closed conversation was removed' "$work/server.log"; then
     echo "the server never logged Dms.RemoveClosedDm" >&2
     status=1
   fi
