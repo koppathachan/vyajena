@@ -152,10 +152,10 @@ fn ping_offline(state: &State, offline: Vec<DeviceId>, why: Why, class: PingClas
                     // (commit/welcome/proposal) has no new message to show, so it
                     // gets no wake push and syncs on its next reconnect. An
                     // own-access admin-event is the enumerated exception.
-                    let queued = log::application_backlog(conn, &device_id)?;
+                    let backlog = log::notifiable_backlog(conn, &device_id)?;
                     let muted_group = match &why {
                         Why::Backlog(group_id) => {
-                            if queued == 0 {
+                            if backlog.queued == 0 {
                                 tracing::debug!(
                                     device = %crate::runtime::redact(&device_id),
                                     reason = "no_notifiable_backlog",
@@ -175,9 +175,26 @@ fn ping_offline(state: &State, offline: Vec<DeviceId>, why: Why, class: PingClas
                         );
                         continue;
                     }
-                    if let Some(token) = records::push_token(conn, &device_id)? {
-                        tokens.push((device_id, token, queued));
+                    let Some(token) = records::push_token(conn, &device_id)? else {
+                        continue;
+                    };
+                    // message-delivery: An alerted backlog is not re-alerted. An
+                    // own-access wake has no backlog to compare.
+                    if matches!(why, Why::Backlog(_))
+                        && !crate::push::alert_again(
+                            &token,
+                            backlog.newest,
+                            log::alerted(conn, &device_id)?,
+                        )
+                    {
+                        tracing::debug!(
+                            device = %crate::runtime::redact(&device_id),
+                            reason = "alerted",
+                            "wake ping skipped"
+                        );
+                        continue;
                     }
+                    tokens.push((device_id, token, backlog));
                 }
                 Ok(tokens)
             })
@@ -189,7 +206,7 @@ fn ping_offline(state: &State, offline: Vec<DeviceId>, why: Why, class: PingClas
                 return;
             }
         };
-        for (device_id, token, queued) in tokens {
+        for (device_id, token, backlog) in tokens {
             // A device that connected meanwhile gets the entries on its stream.
             if state.hub.is_connected(&device_id) {
                 tracing::debug!(
@@ -207,9 +224,13 @@ fn ping_offline(state: &State, offline: Vec<DeviceId>, why: Why, class: PingClas
                 state.config.limits.wake_ping_min_interval,
             ) {
                 let result =
-                    crate::push::wake(state.push.as_ref(), device_id, &token, queued).await;
+                    crate::push::wake(state.push.as_ref(), device_id, &token, backlog.queued).await;
                 if crate::push::clears_token(result) {
                     clear_invalid_token(&state, device_id, token.token).await;
+                } else if result == crate::push::SendResult::Sent
+                    && let Some(newest) = backlog.newest
+                {
+                    record_alerted(&state, device_id, newest).await;
                 }
             } else {
                 tracing::debug!(
@@ -221,6 +242,18 @@ fn ping_offline(state: &State, offline: Vec<DeviceId>, why: Why, class: PingClas
             }
         }
     });
+}
+
+/// A platform-accepted wake announced `device_id`'s entries up to `newest`
+/// (message-delivery: An alerted backlog is not re-alerted).
+async fn record_alerted(state: &State, device_id: DeviceId, newest: u64) {
+    let recorded = state
+        .store
+        .call(move |conn| log::record_alerted(conn, &device_id, newest))
+        .await;
+    if let Err(error) = recorded {
+        tracing::error!(%error, "recording an announced backlog failed");
+    }
 }
 
 /// The platform called `token` invalid (server-runtime: Push errors): clear it,
