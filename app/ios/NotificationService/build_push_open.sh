@@ -12,6 +12,10 @@ case "$PLATFORM_NAME" in
   *) target=aarch64-apple-ios ;;
 esac
 
+# cargokit adds the bridge's target only in its own phase, which may run after
+# this one; a fresh toolchain (CI) has the host target alone.
+rustup target list --installed | grep -qx "$target" || rustup target add "$target"
+
 cd "$root"
 cargo build -p push-open --lib --release --target "$target"
 target_dir=$(cargo metadata --format-version 1 --no-deps |
