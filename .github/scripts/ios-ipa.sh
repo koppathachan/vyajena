@@ -33,6 +33,7 @@ set -euo pipefail
 readonly BUNDLE_ID="com.purplechaamba.vyajena"
 readonly NSE_BUNDLE_ID="com.purplechaamba.vyajena.NotificationService"
 readonly APP_GROUP="group.com.purplechaamba.vyajena"
+readonly KEYCHAIN_GROUP_SUFFIX="com.purplechaamba.vyajena.gamepush"
 
 mode="${1:-}"
 case "$mode" in dry-run | release | upload) ;; *) echo "usage: ios-ipa.sh dry-run|release|upload <ipa>" >&2; exit 2 ;; esac
@@ -42,6 +43,26 @@ app="$repo/app"
 archive="$app/build/ios/archive/Runner.xcarchive"
 out="$app/build/ios/ipa"
 pb=/usr/libexec/PlistBuddy
+
+# The unsigned archive. Flutter shows only Xcode's `error:` lines, so a rustc
+# error (`error[E0463]: ...`) from a cargo build phase is hidden behind "could
+# not compile <crate>"; on failure, print it from this build's Xcode log.
+build_archive() {
+  local marker derived
+  marker="$(mktemp)"
+  if flutter build ipa --release --no-codesign; then
+    rm -f "$marker"
+    return 0
+  fi
+  derived="$(defaults read com.apple.dt.Xcode IDECustomDerivedDataLocation 2>/dev/null ||
+    echo "$HOME/Library/Developer/Xcode/DerivedData")"
+  echo "--- rustc/cargo errors from the Xcode build log ---" >&2
+  find "$derived" -path '*/Logs/Build/*.xcactivitylog' -newer "$marker" 2>/dev/null |
+    while read -r log; do gunzip -c "$log" | strings | grep -E '^(error(\[E[0-9]+\])?: |  = (note|help): |  --> )'; done |
+    head -n 120 >&2 || true
+  rm -f "$marker"
+  return 1
+}
 
 if [ "$mode" = upload ]; then
   ipa="${2:-}"
@@ -69,7 +90,7 @@ fi
 if [ "$mode" = dry-run ]; then
   cd "$app"
   rm -rf "$archive" "$out"
-  flutter build ipa --release --no-codesign
+  build_archive
   "$app/store/release-check.sh" --ios-only --xcarchive "$archive"
   echo "archive (unsigned, dry run): $archive"
   exit 0
@@ -152,18 +173,23 @@ nse_uuid="$OUT_UUID"
 # --- Build: unsigned archive, signed once, App Store export --------------------
 cd "$app"
 rm -rf "$archive" "$out"
-flutter build ipa --release --no-codesign
+build_archive
 # As in build-ipa.sh: the archived app carries its entitlements so the export
 # keeps aps-environment (set to production from the profile) and the App Group.
 # Sign inside out — the embedded extension first, then the app that seals it —
 # so the extension keeps its App Group across the export.
 appex="$archive/Products/Applications/Runner.app/PlugIns/NotificationService.appex"
 [ -d "$appex" ] || { echo "ios-ipa.sh: no NotificationService.appex in the archive" >&2; exit 1; }
+# The keychain groups (referee-game-push D10) name $(AppIdentifierPrefix), which
+# only Xcode's signing expands; codesign gets copies with the team id filled in.
+for name in Runner NotificationService; do
+  sed "s/\$(AppIdentifierPrefix)/$team./g" "ios/$name/$name.entitlements" >"$work/$name.entitlements"
+done
 codesign --force --sign "$identity" --keychain "$keychain" \
-  --entitlements ios/NotificationService/NotificationService.entitlements \
+  --entitlements "$work/NotificationService.entitlements" \
   "$appex"
 codesign --force --sign "$identity" --keychain "$keychain" \
-  --entitlements ios/Runner/Runner.entitlements \
+  --entitlements "$work/Runner.entitlements" \
   "$archive/Products/Applications/Runner.app"
 
 # ExportOptions.plist stays automatic for the owner's local build-ipa.sh; the CI
@@ -200,6 +226,16 @@ for bundle in "$work"/ipa/Payload/*.app "$appex_out"; do
   fi
 done
 echo "app group: $APP_GROUP on the app and the notification extension"
+# Both keep the shared keychain group, or the extension cannot read the game
+# push keys the app stores (referee-game-push D10).
+for bundle in "$work"/ipa/Payload/*.app "$appex_out"; do
+  ent="$(codesign -d --entitlements :- "$bundle" 2>/dev/null)"
+  if [[ "$ent" != *"$team.$KEYCHAIN_GROUP_SUFFIX"* ]]; then
+    echo "ios-ipa.sh: ${bundle##*/} is missing the keychain group $team.$KEYCHAIN_GROUP_SUFFIX after export" >&2
+    exit 1
+  fi
+done
+echo "keychain group: $team.$KEYCHAIN_GROUP_SUFFIX on the app and the notification extension"
 
 # --- Release check -------------------------------------------------------------
 git -C "$repo" tag -d "$RELEASE_TAG" >/dev/null
