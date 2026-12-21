@@ -1,6 +1,7 @@
 import Cocoa
 import FlutterMacOS
 import ServiceManagement
+import UserNotifications
 
 class MainFlutterWindow: NSWindow {
   private var desktopChannel: FlutterMethodChannel?
@@ -21,6 +22,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
     setUpPlatformChannel(flutterViewController)
     setUpDesktopChannel(flutterViewController)
+    DesktopNotifications.shared.attach(flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }
@@ -133,5 +135,169 @@ enum CoreDataDir {
     values.isExcludedFromBackup = true
     try dir.setResourceValues(values)
     return dir
+  }
+}
+
+// local-notifications on macOS (desktop-macos-shell: Desktop notifications): the
+// `vyajena/push` channel the phones serve, for the desktop. The Mac gets no
+// server push; the app, still connected, posts its own local notification (a
+// type and a count, no sender, no text) once its window is not in front
+// (change `notify-after-background`). A click opens that conversation.
+final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
+  static let shared = DesktopNotifications()
+  static let localIdentifier = "vyajena.local"
+  static let petNowIdentifier = "pet-nudge"
+  static let petScheduledIdentifier = "pet-nudge-scheduled"
+
+  private var channel: FlutterMethodChannel?
+  /// A click that came before Dart asked for it (`takeLaunchTap`).
+  private var pendingTap: [String: Any]?
+  private var dartListening = false
+
+  func attach(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "vyajena/push", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      self?.handle(call, result)
+    }
+    self.channel = channel
+    UNUserNotificationCenter.current().delegate = self
+  }
+
+  private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    let center = UNUserNotificationCenter.current()
+    switch call.method {
+    case "ensurePermission":
+      ensurePermission(result)
+    // No push token on the Mac: it is woken by its open connection only.
+    case "token", "deleteToken", "saveNotificationSound", "wakeDone", "wakeLimit":
+      result(nil)
+    case "clearNotifications":
+      center.removeAllDeliveredNotifications()
+      result(nil)
+    case "clearConversation":
+      clearConversation(call.arguments as? Int)
+      result(nil)
+    case "saveSnapshot":
+      let badge = (call.arguments as? [String: Any])?["badge"] as? Int ?? 0
+      DispatchQueue.main.async {
+        NSApp.dockTile.badgeLabel = badge > 0 ? String(badge) : nil
+      }
+      result(nil)
+    case "takeLaunchTap":
+      dartListening = true
+      let tap = pendingTap
+      pendingTap = nil
+      result(tap)
+    case "showNotifications":
+      showLocal(call.arguments as? [String: Any])
+      result(nil)
+    case "showPetNudge":
+      petNudge(call.arguments as? String, at: nil)
+      result(nil)
+    case "schedulePetNudge":
+      let arguments = call.arguments as? [String: Any]
+      petNudge(
+        arguments?["text"] as? String,
+        at: (arguments?["atMs"] as? NSNumber)?.doubleValue)
+      result(nil)
+    case "cancelPetNudge":
+      center.removePendingNotificationRequests(withIdentifiers: [Self.petScheduledIdentifier])
+      result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  /// macOS asks once; later calls report the setting.
+  private func ensurePermission(_ result: @escaping FlutterResult) {
+    let center = UNUserNotificationCenter.current()
+    center.getNotificationSettings { settings in
+      switch settings.authorizationStatus {
+      case .notDetermined:
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+          DispatchQueue.main.async { result(granted) }
+        }
+      case .authorized, .provisional:
+        DispatchQueue.main.async { result(true) }
+      default:
+        DispatchQueue.main.async { result(false) }
+      }
+    }
+  }
+
+  /// One local notification with the combined line, replacing the last one.
+  private func showLocal(_ arguments: [String: Any]?) {
+    let combined = arguments?["combined"] as? String ?? ""
+    guard !combined.isEmpty else { return }
+    let content = UNMutableNotificationContent()
+    content.body = combined
+    content.sound = .default
+    if let badge = arguments?["badge"] as? Int { content.badge = NSNumber(value: badge) }
+    if let chat = arguments?["singleChatId"] as? Int {
+      content.userInfo["chatId"] = chat
+      content.threadIdentifier = "chat-\(chat)"
+    }
+    UNUserNotificationCenter.current().add(
+      UNNotificationRequest(identifier: Self.localIdentifier, content: content, trigger: nil))
+  }
+
+  private func clearConversation(_ chat: Int?) {
+    guard let chat else { return }
+    let center = UNUserNotificationCenter.current()
+    center.getDeliveredNotifications { delivered in
+      let ids = delivered
+        .filter { $0.request.content.threadIdentifier == "chat-\(chat)" }
+        .map { $0.request.identifier }
+      center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
+  }
+
+  private func petNudge(_ text: String?, at atMs: Double?) {
+    guard let text, !text.isEmpty else { return }
+    let content = UNMutableNotificationContent()
+    content.body = text
+    content.sound = .default
+    var trigger: UNNotificationTrigger?
+    var identifier = Self.petNowIdentifier
+    if let atMs {
+      let seconds = atMs / 1000 - Date().timeIntervalSince1970
+      guard seconds > 1 else { return }
+      trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+      identifier = Self.petScheduledIdentifier
+    }
+    UNUserNotificationCenter.current().add(
+      UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+  }
+
+  // The app posts only once its window is not in front, but macOS may still
+  // count it as active, so its own notifications are always shown.
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    completionHandler([.banner, .list, .sound, .badge])
+  }
+
+  // A click brings the window forward and opens the conversation.
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let chat = (response.notification.request.content.userInfo["chatId"] as? NSNumber)?.intValue
+    DispatchQueue.main.async {
+      NSApp.activate(ignoringOtherApps: true)
+      for window in NSApp.windows where window is MainFlutterWindow {
+        window.makeKeyAndOrderFront(nil)
+        break
+      }
+      if self.dartListening {
+        self.channel?.invokeMethod("notificationTapped", arguments: chat)
+      } else {
+        self.pendingTap = ["chatId": chat as Any? ?? NSNull(), "groupId": NSNull()]
+      }
+    }
+    completionHandler()
   }
 }

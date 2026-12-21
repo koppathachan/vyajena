@@ -17,6 +17,7 @@ pub struct RecordingPush {
     sent: Arc<Mutex<Vec<(DeviceId, spb::PushToken)>>>,
     queued: Arc<Mutex<Vec<(DeviceId, u32)>>>,
     invalid: Arc<Mutex<HashSet<String>>>,
+    not_sent: Arc<Mutex<HashSet<String>>>,
     forward: Arc<Mutex<Option<Arc<dyn Notifier>>>>,
     store: Arc<OnceLock<Store>>,
 }
@@ -65,6 +66,16 @@ impl RecordingPush {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(token.to_owned());
+    }
+
+    /// Pings to `token` answer [`SendResult::NotSent`] while `not_sent` is true.
+    pub fn answer_not_sent(&self, token: &str, not_sent: bool) {
+        let mut set = self.not_sent.lock().unwrap_or_else(PoisonError::into_inner);
+        if not_sent {
+            set.insert(token.to_owned());
+        } else {
+            set.remove(token);
+        }
     }
 
     /// From now on, every ping also goes to `notifier`, whose answer counts.
@@ -129,8 +140,15 @@ impl Notifier for RecordingPush {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .contains(&token.token);
+        let not_sent = self
+            .not_sent
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(&token.token);
         LoggingNotifier.send(target, payload).await;
-        if invalid {
+        if not_sent {
+            SendResult::NotSent
+        } else if invalid {
             SendResult::TokenInvalid
         } else {
             SendResult::Sent

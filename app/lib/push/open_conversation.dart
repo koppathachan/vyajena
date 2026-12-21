@@ -11,6 +11,7 @@ import '../chat/chat_screen.dart';
 import '../chat/dm_screen.dart';
 import '../chat/group_screen.dart';
 import '../core/core_service.dart';
+import '../shell/desktop_pane.dart';
 import 'game_push.dart';
 import 'push_platform.dart';
 
@@ -34,6 +35,11 @@ Future<void> openTappedConversation({
   final chats = await core.chats();
   final target = chats.where((c) => c.chatId == id).firstOrNull;
   if (target == null || !navigator.mounted) return;
+  // desktop-macos-shell: Desktop notifications — in the detail pane.
+  if (desktopOpenChat case final open?) {
+    open(target);
+    return;
+  }
   final admin = await core.isAdmin();
   if (!navigator.mounted) return;
   final context = navigator.context;

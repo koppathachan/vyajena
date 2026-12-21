@@ -6,9 +6,9 @@
 // long-press menu); a failed download can be tried again.
 //
 // The caption and its mentions are drawn by the message tile under this.
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app/errors.dart';
 import '../core/core_service.dart';
@@ -301,8 +301,17 @@ class _ImageViewerState extends State<ImageViewer>
     _animation.forward(from: 0);
   }
 
+  /// Escape closes the viewer (desktop-macos-shell: Escape closes a picture).
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.escape): () =>
+          Navigator.of(context).maybePop(),
+    },
+    child: Focus(autofocus: true, child: _viewer(context)),
+  );
+
+  Widget _viewer(BuildContext context) => Scaffold(
     key: const Key('image-viewer'),
     backgroundColor: Colors.black,
     extendBodyBehindAppBar: true,

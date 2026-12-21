@@ -252,17 +252,7 @@ pub fn decode(content: &[u8]) -> DecodedContent {
                 ciphertext: sealed.ciphertext,
             })
         }
-        Some(Body::Profile(profile)) => Decoded::Profile(ProfileRow {
-            pet: decode_pet(&profile),
-            pet_coarse: profile
-                .pet_coarse_state
-                .and_then(crate::pet::PetBand::from_wire),
-            pet_share: profile.pet_share,
-            games_off: profile.games_off,
-            games_off_at: None,
-            display_name: profile.display_name,
-            about: profile.about,
-        }),
+        Some(Body::Profile(profile)) => Decoded::Profile(decode_profile_body(profile)),
         // An image reference that is not well formed is shown as a message this
         // version cannot read, never dropped.
         Some(Body::Image(image)) => {
@@ -763,7 +753,23 @@ fn decode_pet(profile: &pb::Profile) -> Option<crate::pet::PetIdentity> {
     })
 }
 
-fn encode_profile_body(profile: &ProfileRow) -> pb::Profile {
+/// A `Profile` as a stored row (message-content: User-owned profiles).
+pub(crate) fn decode_profile_body(profile: pb::Profile) -> ProfileRow {
+    ProfileRow {
+        pet: decode_pet(&profile),
+        pet_coarse: profile
+            .pet_coarse_state
+            .and_then(crate::pet::PetBand::from_wire),
+        pet_share: profile.pet_share,
+        games_off: profile.games_off,
+        games_off_at: None,
+        display_name: profile.display_name,
+        about: profile.about,
+    }
+}
+
+/// A stored profile row as a `Profile` body.
+pub(crate) fn encode_profile_body(profile: &ProfileRow) -> pb::Profile {
     let ts = |ms: i64| timestamp(crate::clock::from_unix_millis(ms));
     let pet = profile.pet.as_ref();
     pb::Profile {

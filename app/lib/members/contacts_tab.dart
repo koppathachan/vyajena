@@ -26,6 +26,7 @@ import '../app/shell_app_bar.dart';
 import '../app/theme.dart';
 import '../chat/group_screen.dart';
 import '../core/core_service.dart';
+import '../shell/desktop_pane.dart';
 import '../pet/member_pet_indicator.dart';
 import '../shell/avatars.dart';
 import '../shell/inline_title.dart';
@@ -103,6 +104,12 @@ class _ContactsTabState extends State<ContactsTab> {
       } else {
         _tell('This is you.');
       }
+      return;
+    }
+    // desktop-macos-shell: Two-pane desktop layout — in the detail pane.
+    final pane = DesktopPane.maybeOf(context);
+    if (pane != null) {
+      pane.openMember(m);
       return;
     }
     await Navigator.of(context).push(

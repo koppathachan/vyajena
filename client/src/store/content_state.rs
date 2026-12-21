@@ -165,6 +165,23 @@ impl Store {
         Ok(deleted > 0)
     }
 
+    /// Every stored profile, by `<username>@<server_id>` (device-history-sync:
+    /// Profiles reach a new device from its own).
+    pub fn profiles(&self) -> Result<Vec<(String, ProfileRow)>, StoreError> {
+        let users: Vec<String> = self.db.with(|conn| {
+            let mut stmt = conn.prepare("SELECT user_id FROM profiles ORDER BY user_id")?;
+            let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+            rows.collect::<Result<Vec<_>, _>>()
+        })?;
+        let mut out = Vec::with_capacity(users.len());
+        for user in users {
+            if let Some(profile) = self.profile(&user)? {
+                out.push((user, profile));
+            }
+        }
+        Ok(out)
+    }
+
     /// The profile of `user_id`, if their devices ever sent one.
     pub fn profile(&self, user_id: &str) -> Result<Option<ProfileRow>, StoreError> {
         Ok(self.db.with(|conn| {
