@@ -537,6 +537,12 @@ abstract class Core implements RustOpaqueInterface {
   /// is a closed DM; nothing is deleted if the server call fails.
   Future<void> removeClosedDm({required PlatformInt64 chatId});
 
+  /// Removes the closed named group `chat_id` (the admin closed it): tells the
+  /// server, then deletes the group and its messages here; the user's other
+  /// devices follow on their next connect. `NoSuchChat` unless it is a closed
+  /// named group; nothing is deleted if the server call fails.
+  Future<void> removeClosedGroup({required PlatformInt64 chatId});
+
   /// Admin: removes `user` from the named group `chat_id` (not from the lobby).
   Future<void> removeFromGroup({
     required PlatformInt64 chatId,

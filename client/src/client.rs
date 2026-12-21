@@ -2346,6 +2346,24 @@ impl Client {
         .await
     }
 
+    /// message-deletion: Remove a closed group. As [`Client::remove_closed_dm`],
+    /// for a named group the admin closed: the server's removed set first (so it
+    /// leaves the user's other devices too), then the local delete. Nothing is
+    /// deleted if the server call fails. [`ClientError::NoSuchChat`] unless
+    /// `chat` is a closed named group; an open group, a game group, the lobby
+    /// and a channel cannot be removed.
+    pub async fn remove_closed_group(&self, chat: ChatId) -> Result<(), ClientError> {
+        let row = self.named_group(chat)?;
+        if row.closed_at.is_none() || row.game {
+            return Err(ClientError::NoSuchChat);
+        }
+        self.job(move |reply| Job::RemoveClosedDm {
+            group_id: row.group_id,
+            reply,
+        })
+        .await
+    }
+
     // --- Notification prefs (notification-prefs; change `mute-notifications`) ---
 
     /// Mutes or unmutes `target` (notification-prefs: Mute a conversation; Mute
@@ -3972,8 +3990,14 @@ impl Client {
             games_off: stored.games_off,
             games_off_at: stored.games_off_at,
         };
-        let content = crate::messaging::encode_profile(&profile, self.now()).map_err(too_long)?;
-        self.send_content(&content)
+        let now = self.now();
+        let content = crate::messaging::encode_profile(&profile, now).map_err(too_long)?;
+        let id = self.send_content(&content)?;
+        // Stored now, like every other profile setter, so a pet or sharing
+        // change made before the server accepts this one keeps the name.
+        self.shared.store.set_profile(&own, &profile, now)?;
+        self.emit_own_profile_changed(&own);
+        Ok(id)
     }
 
     /// The user's pet as the UI shows it, derived from activity (activity-pet:

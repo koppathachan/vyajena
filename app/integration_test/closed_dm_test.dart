@@ -59,10 +59,10 @@ void main() {
     await waitFor(tester, row);
     await tester.drag(row, const Offset(-600, 0));
     await tester.pump(const Duration(milliseconds: 500));
-    await waitFor(tester, find.byKey(const Key('remove-closed-dm-dialog')));
+    await waitFor(tester, find.byKey(const Key('remove-closed-dialog')));
 
     // Cancel keeps the chat and its messages.
-    await tap(tester, find.byKey(const Key('remove-closed-dm-cancel')));
+    await tap(tester, find.byKey(const Key('remove-closed-cancel')));
     await tester.pump(const Duration(milliseconds: 500));
     expect(row, findsOneWidget);
     expect((await core.historyIn(dm, 10)), isNotEmpty);
@@ -70,7 +70,7 @@ void main() {
     // Confirm removes it.
     await tester.drag(row, const Offset(-600, 0));
     await tester.pump(const Duration(milliseconds: 500));
-    await tap(tester, find.byKey(const Key('remove-closed-dm-confirm')));
+    await tap(tester, find.byKey(const Key('remove-closed-confirm')));
     await waitForCount(tester, find.byKey(ValueKey('chat-$dm')), 0);
     final chats = await core.chats();
     expect(chats.where((c) => c.kind is ChatKindInfo_Dm), isEmpty);

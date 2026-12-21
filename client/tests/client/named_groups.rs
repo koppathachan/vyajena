@@ -336,3 +336,83 @@ async fn a_linked_tablet_joins_the_group_and_learns_its_name() {
         .await;
     wait_group(&tablet, "Weekend").await;
 }
+
+/// Waits until `device` no longer lists the group `name`.
+async fn wait_group_gone(device: &Device, name: &str) {
+    device
+        .wait_until("the group gone from the chat list", |c| {
+            c.chats().is_ok_and(|chats| {
+                !chats.iter().any(
+                    |chat| matches!(&chat.kind, ChatKind::Group { name: Some(n), .. } if n == name),
+                )
+            })
+        })
+        .await;
+}
+
+// spec: message-deletion/remove-a-closed-group
+// spec: message-deletion/removed-conversation-sync
+#[tokio::test(flavor = "multi_thread")]
+async fn alice_removes_a_closed_group_on_both_her_devices() {
+    let server = TestServer::start().await;
+    let (mut admin, mut alice, _bob, _carol) = lobby(&server).await;
+
+    let mut tablet = Device::new().await;
+    let request = tablet.client.link_request().await.check("link request");
+    let approval = alice.client.approve_link(&request).await.check("approve");
+    tablet
+        .client
+        .complete_link(&approval)
+        .await
+        .check("complete");
+    tablet.client.start().await.check("start tablet");
+    tablet
+        .wait_event("the tablet joined", |e| matches!(e, Event::JoinedGroup))
+        .await;
+
+    let chat = admin
+        .client
+        .create_named_group(Some("Weekend"), &[user("alice")])
+        .await
+        .check("create the group");
+    let alice_chat = wait_group(&alice, "Weekend").await;
+    wait_group(&tablet, "Weekend").await;
+    let id = alice
+        .client
+        .send_message_in(alice_chat, "see you", &[], None)
+        .check("send");
+    wait_accepted(&mut alice, id).await;
+    wait_text(&mut admin, "see you").await;
+
+    // Open: not removable; the lobby never is.
+    for refused in [alice_chat, ChatId::MAIN] {
+        assert!(matches!(
+            alice.client.remove_closed_group(refused).await,
+            Err(ClientError::NoSuchChat)
+        ));
+    }
+
+    admin.client.close_group(chat).await.check("close");
+    let closed = |c: &client::Client| {
+        c.chats().is_ok_and(|chats| {
+            chats.iter().any(|chat| {
+                matches!(&chat.kind, ChatKind::Group { name: Some(n), closed: true } if n == "Weekend")
+            })
+        })
+    };
+    alice.wait_until("the group closed", closed).await;
+    tablet
+        .wait_until("the group closed on the tablet", closed)
+        .await;
+
+    alice
+        .client
+        .remove_closed_group(alice_chat)
+        .await
+        .check("remove");
+    wait_group_gone(&alice, "Weekend").await;
+    assert!(alice.client.message(id).map_or(true, |m| m.is_none()));
+
+    tablet.restart().await;
+    wait_group_gone(&tablet, "Weekend").await;
+}

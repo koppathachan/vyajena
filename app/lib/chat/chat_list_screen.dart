@@ -437,7 +437,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
     if (trailing == null) return indicator;
     return Row(
       mainAxisSize: MainAxisSize.min,
-      children: [indicator, const SizedBox(width: 8), trailing],
+      // app-shell: A Chats row ends with the pet.
+      children: [trailing, const SizedBox(width: 8), indicator],
     );
   }
 
@@ -659,9 +660,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
           ? _leaveSheet(chat)
           : _muteSheet(chat),
     );
-    if (!(closed && chat.kind is ChatKindInfo_Dm)) return tile;
-    // message-deletion: Remove a closed DM. The swipe never deletes by itself:
-    // it asks first (a delete is never a bare swipe).
+    if (!_removable(chat)) return tile;
+    // message-deletion: Remove a closed DM; Remove a closed group. The swipe
+    // never deletes by itself: it asks first (a delete is never a bare swipe).
     return Dismissible(
       key: ValueKey('dismiss-${chat.chatId}'),
       direction: DismissDirection.endToStart,
@@ -677,7 +678,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       // Always false: the row leaves through the reload that follows the core's
       // `ChatsChanged`, not through the Dismissible.
       confirmDismiss: (_) async {
-        await _removeClosedDm(chat);
+        await _removeClosed(chat);
         return false;
       },
       child: tile,
@@ -712,7 +713,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   Future<void> _muteSheet(ChatSummary chat) async {
     final muted = chat.muted;
-    final action = await showModalBottomSheet<bool>(
+    final action = await showModalBottomSheet<_RowAction>(
       context: context,
       builder: (sheet) => SafeArea(
         child: ListView(
@@ -728,15 +729,28 @@ class _ChatListScreenState extends State<ChatListScreen> {
               title: Text(
                 muted ? 'Unmute notifications' : 'Mute notifications',
               ),
-              onTap: () => Navigator.of(sheet).pop(!muted),
+              onTap: () => Navigator.of(
+                sheet,
+              ).pop(muted ? _RowAction.unmute : _RowAction.mute),
             ),
+            if (_removable(chat))
+              ListTile(
+                key: ValueKey('chat-remove-${chat.chatId}'),
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Remove chat'),
+                onTap: () => Navigator.of(sheet).pop(_RowAction.remove),
+              ),
           ],
         ),
       ),
     );
     if (action == null) return;
+    if (action == _RowAction.remove) return _removeClosed(chat);
     try {
-      await widget.core.setConversationMuted(chat.chatId, action);
+      await widget.core.setConversationMuted(
+        chat.chatId,
+        action == _RowAction.mute,
+      );
       if (mounted) await _load();
     } catch (error) {
       if (!mounted) return;
@@ -746,29 +760,39 @@ class _ChatListScreenState extends State<ChatListScreen> {
     }
   }
 
-  Future<void> _removeClosedDm(ChatSummary chat) async {
-    final peer = switch (chat.kind) {
-      ChatKindInfo_Dm(:final peer) => _names.short(peer),
-      _ => 'this chat',
+  /// A closed DM or a closed named group can be removed (message-deletion).
+  static bool _removable(ChatSummary chat) => switch (chat.kind) {
+    ChatKindInfo_Dm(:final closed) => closed,
+    ChatKindInfo_Group(:final closed) => closed,
+    _ => false,
+  };
+
+  Future<void> _removeClosed(ChatSummary chat) async {
+    final group = chat.kind is ChatKindInfo_Group;
+    final what = switch (chat.kind) {
+      ChatKindInfo_Dm(:final peer) => 'The chat with ${_names.short(peer)}',
+      ChatKindInfo_Group(:final name) =>
+        'The group ${name ?? unnamedGroupName}',
+      _ => 'This chat',
     };
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         scrollable: true,
-        key: const Key('remove-closed-dm-dialog'),
-        title: const Text('Remove this chat?'),
+        key: const Key('remove-closed-dialog'),
+        title: Text(group ? 'Remove this group?' : 'Remove this chat?'),
         content: Text(
-          'The chat with $peer and its messages are deleted from this device '
-          'and your other devices. This cannot be undone.',
+          '$what and its messages are deleted from this device and your '
+          'other devices. This cannot be undone.',
         ),
         actions: [
           TextButton(
-            key: const Key('remove-closed-dm-cancel'),
+            key: const Key('remove-closed-cancel'),
             onPressed: () => Navigator.of(dialog).pop(false),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            key: const Key('remove-closed-dm-confirm'),
+            key: const Key('remove-closed-confirm'),
             onPressed: () => Navigator.of(dialog).pop(true),
             child: const Text('Remove'),
           ),
@@ -777,7 +801,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
     );
     if (confirmed != true) return;
     try {
-      await widget.core.removeClosedDm(chat.chatId);
+      if (group) {
+        await widget.core.removeClosedGroup(chat.chatId);
+      } else {
+        await widget.core.removeClosedDm(chat.chatId);
+      }
       if (mounted) await _load();
     } catch (error) {
       if (!mounted) return;
@@ -887,3 +915,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
     ),
   );
 }
+
+/// What a Chats row's long-press menu picked.
+enum _RowAction { mute, unmute, remove }

@@ -95,6 +95,21 @@ void main() {
     expect(find.byKey(const ValueKey('chat-pet-2')), findsNothing);
   });
 
+  // spec: app-shell/a-chats-row-ends-with-the-pet
+  testWidgets('a DM row shows its time, then the pet at the end', (
+    tester,
+  ) async {
+    final at = DateTime.now().millisecondsSinceEpoch;
+    final core = group()..dmChats = [dm(1, bob, at: at, unread: 2)];
+    await openHome(tester, core);
+
+    final pet = tester.getRect(find.byKey(const ValueKey('chat-pet-1')));
+    final time = tester.getRect(find.byKey(const ValueKey('chat-time-1')));
+    final unread = tester.getRect(find.byKey(const ValueKey('chat-unread-1')));
+    expect(pet.left, greaterThanOrEqualTo(time.right));
+    expect(pet.left, greaterThanOrEqualTo(unread.right));
+  });
+
   // spec: app-ui/other-members-pets-show-in-lists
   testWidgets("the member profile shows the pet larger with its state", (
     tester,

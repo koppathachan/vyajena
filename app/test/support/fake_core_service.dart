@@ -1758,6 +1758,16 @@ class FakeCoreService extends CoreService {
     return _nextId++;
   }
 
+  @override
+  Future<void> removeClosedGroup(int chatId) async {
+    _call('removeClosedGroup', chatId);
+    groupChats = [
+      for (final c in groupChats)
+        if (c.chatId != chatId) c,
+    ];
+    emit(const CoreEvent.chatsChanged());
+  }
+
   /// What `removeClosedDm` throws, to test a failed removal.
   Object? removeClosedDmError;
 

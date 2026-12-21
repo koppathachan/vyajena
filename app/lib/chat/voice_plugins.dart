@@ -16,6 +16,8 @@ import 'package:flutter/widgets.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:record/record.dart';
 
+import 'audio_focus.dart';
+
 /// A finished recording: a WAV file and how long it is. Widget tests replace
 /// it with one held in memory.
 class VoiceClip {
@@ -104,6 +106,15 @@ class _DeviceRecorder implements VoiceRecorder {
   final AudioRecorder _recorder = AudioRecorder();
   String? _path;
   DateTime? _started;
+  bool _holding = false;
+
+  /// app-ui: In-app sounds mix with other audio. A sound never changes the
+  /// session while the recorder owns it.
+  void _hold(bool on) {
+    if (on == _holding) return;
+    _holding = on;
+    on ? holdMediaSession() : releaseMediaSession();
+  }
 
   @override
   Future<bool> hasPermission() => _recorder.hasPermission();
@@ -117,6 +128,7 @@ class _DeviceRecorder implements VoiceRecorder {
         '${Directory.systemTemp.path}/voice-${DateTime.now().microsecondsSinceEpoch}.wav';
     _path = path;
     _started = DateTime.now();
+    _hold(true);
     await _recorder.start(
       const RecordConfig(
         encoder: AudioEncoder.wav,
@@ -131,6 +143,7 @@ class _DeviceRecorder implements VoiceRecorder {
   Future<VoiceClip?> stop() async {
     final started = _started;
     final stopped = await _recorder.stop() ?? _path;
+    _hold(false);
     _path = null;
     _started = null;
     if (stopped == null || started == null) return null;
@@ -140,13 +153,17 @@ class _DeviceRecorder implements VoiceRecorder {
   @override
   Future<void> cancel() async {
     final path = await _recorder.stop() ?? _path;
+    _hold(false);
     _path = null;
     _started = null;
     if (path != null) await _delete(path);
   }
 
   @override
-  Future<void> dispose() => _recorder.dispose();
+  Future<void> dispose() {
+    _hold(false);
+    return _recorder.dispose();
+  }
 }
 
 class _DevicePlayer implements VoicePlayer {
@@ -172,6 +189,7 @@ class _DevicePlayer implements VoicePlayer {
     if (_player.processingState == ProcessingState.completed) {
       await _player.seek(Duration.zero);
     }
+    await prepareVoicePlayback();
     // `just_audio`'s play() returns at the end of the clip: not awaited.
     unawaited(_player.play());
   }
