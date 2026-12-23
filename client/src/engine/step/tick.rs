@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant, SystemTime};
 
-use protocol::wire_transport::{HEARTBEAT_INTERVAL, STREAM_IDLE_TIMEOUT};
+use protocol::wire_transport::{HEARTBEAT_INTERVAL, LINK_PROBE_TIMEOUT, STREAM_IDLE_TIMEOUT};
 
 use super::{Effect, JobSpec, PENDING_LINK_POLL, Sequenced, State, WEDGE_GRACE};
 use crate::events::{ChatId, Event, MessageId, SendStatus};
@@ -101,7 +101,17 @@ impl<J, E: Sequenced> State<J, E> {
         out
     }
 
-    /// Heartbeat, the idle timeout, token renewal, then history retries, the
+    /// A heartbeat the server must answer within [`LINK_PROBE_TIMEOUT`]; a probe
+    /// already waiting keeps its deadline.
+    pub(super) fn probe(&mut self, now: Instant) -> Vec<Effect<J, E>> {
+        let Some(link) = self.link.as_mut() else {
+            return Vec::new();
+        };
+        link.probed_at.get_or_insert(now);
+        vec![Effect::Heartbeat]
+    }
+
+    /// Heartbeat, the probe and idle timeouts, token renewal, then history retries, the
     /// timed checks and the outbox.
     pub(super) fn link_tick(&mut self, now: Instant, wall: SystemTime) -> Vec<Effect<J, E>> {
         let Some(link) = self.link else {
@@ -110,6 +120,12 @@ impl<J, E: Sequenced> State<J, E> {
         let mut out = Vec::new();
         if now.saturating_duration_since(link.last_sent) >= HEARTBEAT_INTERVAL {
             out.push(Effect::Heartbeat);
+        }
+        if link
+            .probed_at
+            .is_some_and(|at| now.saturating_duration_since(at) >= LINK_PROBE_TIMEOUT)
+        {
+            return vec![Effect::DropLink("no answer after a network change")];
         }
         if now.saturating_duration_since(link.last_received) > STREAM_IDLE_TIMEOUT {
             out.push(Effect::DropLink("the server went quiet"));

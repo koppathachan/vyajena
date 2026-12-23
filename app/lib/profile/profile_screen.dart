@@ -9,7 +9,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/connection_indicator.dart';
-import '../app/arcade/app_theme.dart';
 import '../app/arcade/motion.dart';
 import '../app/desktop_settings.dart';
 import '../app/errors.dart';
@@ -20,6 +19,7 @@ import '../app/shell_app_bar.dart';
 import '../core/core_service.dart';
 import '../pet/pet_card.dart';
 import '../shell/avatars.dart';
+import 'appearance_screen.dart';
 import 'safety_screen.dart';
 
 /// The server as the Profile tab shows it: "Family (chat.example.org)", or the
@@ -485,49 +485,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
     const SizedBox(height: 8),
   ];
 
-  /// app-ui: Arcade look. The Auto/Light/Dark choice; Auto follows the phone.
+  /// app-ui: Appearance choice, Theme choice. One row showing the current theme
+  /// and mode; both are changed on their own screen.
   List<Widget> _appearance(BuildContext context) {
-    final theme = ThemeModeScope.maybeOf(context);
-    if (theme == null) return const [];
+    final controller = ThemeModeScope.maybeOf(context);
+    if (controller == null) return const [];
     return [
-      Text('Appearance', style: Theme.of(context).textTheme.titleSmall),
-      const SizedBox(height: 8),
-      ValueListenableBuilder<ThemeMode>(
-        valueListenable: theme,
-        builder: (context, mode, _) => SegmentedButton<ThemeMode>(
-          key: const Key('theme-mode'),
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: ThemeMode.system, label: Text('Auto')),
-            ButtonSegment(value: ThemeMode.light, label: Text('Light')),
-            ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
-          ],
-          selected: {mode},
-          onSelectionChanged: (chosen) => unawaited(theme.choose(chosen.first)),
+      ListenableBuilder(
+        listenable: Listenable.merge([controller, controller.theme]),
+        builder: (context, _) => ListTile(
+          key: const Key('settings-appearance'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.palette_outlined),
+          title: const Text('Appearance'),
+          subtitle: Text(
+            '${controller.theme.value.label} · '
+            '${themeModeLabel(controller.value)}',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const AppearanceScreen()),
+          ),
         ),
       ),
-      const SizedBox(height: 16),
-      // app-ui: Theme choice. A theme is the look and its colours together.
-      Text('Theme', style: Theme.of(context).textTheme.titleSmall),
       const SizedBox(height: 8),
-      ValueListenableBuilder<AppTheme>(
-        valueListenable: theme.theme,
-        builder: (context, chosen, _) => SegmentedButton<AppTheme>(
-          key: const Key('app-theme'),
-          showSelectedIcon: false,
-          segments: [
-            for (final t in AppTheme.values)
-              ButtonSegment(
-                value: t,
-                label: Text(t.label, key: Key('app-theme-${t.name}')),
-              ),
-          ],
-          selected: {chosen},
-          onSelectionChanged: (picked) =>
-              unawaited(theme.chooseTheme(picked.first)),
-        ),
-      ),
-      const SizedBox(height: 16),
     ];
   }
 

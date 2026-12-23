@@ -1183,8 +1183,9 @@ impl Client {
     }
 
     /// The network is back (the app saw a connectivity change): if the engine
-    /// is waiting out a backoff delay, it connects at once. Does nothing while
-    /// connected, before [`Client::start`] or after [`Event::Removed`] /
+    /// is waiting out a backoff delay, it connects at once; if it is connected,
+    /// it checks that the connection still works and replaces a dead one. Does
+    /// nothing before [`Client::start`] or after [`Event::Removed`] /
     /// [`Event::ServerIdentityError`] (client-runtime: Connection lifecycle).
     pub fn reconnect_now(&self) {
         if let Some(running) = self.running.lock().as_ref() {
@@ -4026,8 +4027,8 @@ impl Client {
         }
         bucket = bucket.settled(now_ms);
         store.set_pet_bucket(&bucket)?;
-        let idle_age = store
-            .pet_last_connect()?
+        let idle_age = self
+            .pet_active_at()?
             .map(|at| Duration::from_millis(u64::try_from(now_ms - at).unwrap_or(0)))
             .unwrap_or_default();
         let animation = derive_animation(Signals {
@@ -4045,6 +4046,15 @@ impl Client {
             animation,
             fullness: bucket.fullness,
         })
+    }
+
+    /// When this device last saw the user active, for the pet's danger clock: now
+    /// while connected, however long ago the stream opened.
+    fn pet_active_at(&self) -> Result<Option<i64>, ClientError> {
+        if self.is_connected() {
+            return Ok(Some(ms(self.now())));
+        }
+        Ok(self.shared.store.pet_last_connect()?)
     }
 
     /// Sends the user's `Profile` with the pet's coarse band when the band
@@ -4312,11 +4322,7 @@ impl Client {
     /// after now while connected, since the app is then still connecting).
     /// `None` before the first connect.
     pub fn pet_hungry_at(&self) -> Result<Option<SystemTime>, ClientError> {
-        let last = if self.is_connected() {
-            Some(ms(self.now()))
-        } else {
-            self.shared.store.pet_last_connect()?
-        };
+        let last = self.pet_active_at()?;
         Ok(last.map(|at| {
             crate::clock::from_unix_millis(at) + protocol::activity_pet::IDLE_HUNGRY_AFTER
         }))

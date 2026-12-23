@@ -6,7 +6,7 @@
 use std::time::{Duration, SystemTime};
 
 use protocol::activity_pet::{
-    DRAIN_PERIOD, FEED_COOLDOWN, FILL_STEP, HAPPY_WINDOW, HUNGRY_BELOW, IDLE_CRITICAL_AFTER,
+    DRAIN_HALF_LIFE, FEED_COOLDOWN, FILL_STEP, HAPPY_WINDOW, HUNGRY_BELOW, IDLE_CRITICAL_AFTER,
     IDLE_HUNGRY_AFTER, IDLE_WEAK_AFTER, INITIAL_FULLNESS, MAX_PET_NAME_CHARS, OVERFED_AT,
     OVERFEED_CAP, OVERFEED_LIMIT,
 };
@@ -95,6 +95,12 @@ pub fn clean_name(name: &str) -> Option<String> {
         .then(|| name.to_owned())
 }
 
+/// The share of a level left `elapsed_ms` later.
+fn left_after(elapsed_ms: i64) -> f32 {
+    let half_lives = elapsed_ms.max(0) as f64 / DRAIN_HALF_LIFE.as_millis() as f64;
+    (-half_lives).exp2() as f32
+}
+
 /// The leaky bucket: fullness 0..=1 and when it was last settled.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bucket {
@@ -126,14 +132,12 @@ impl Bucket {
 
     /// Fullness at `now_ms`: the stored value drained for the time since.
     pub fn fullness_at(&self, now_ms: i64) -> f32 {
-        let elapsed = (now_ms - self.updated_at_ms).max(0) as f64;
-        let drained = (elapsed / (DRAIN_PERIOD.as_millis() as f64)) as f32;
-        (self.fullness - drained).clamp(0.0, 1.0)
+        (self.fullness * left_after(now_ms - self.updated_at_ms)).clamp(0.0, 1.0)
     }
 
     /// The bucket settled at `now_ms` with nothing added.
     pub fn settled(&self, now_ms: i64) -> Self {
-        self.step(now_ms, 0.0, false)
+        self.step(now_ms, 0.0)
     }
 
     /// The bucket after the user sent a message at `now_ms`. The send always
@@ -141,17 +145,31 @@ impl Bucket {
     /// [`FILL_STEP`] only when at least [`FEED_COOLDOWN`] has passed since the
     /// last feed — so a burst of messages feeds the bucket once, not once each.
     pub fn fed(&self, now_ms: i64) -> Self {
+        self.fed_late(now_ms, now_ms)
+    }
+
+    /// The bucket at `now_ms` after hearing that the user sent a message at
+    /// `sent_ms`, from another device: as [`Bucket::fed`] at `sent_ms`, drained
+    /// since. A `sent_ms` in the future counts as now.
+    pub fn fed_late(&self, sent_ms: i64, now_ms: i64) -> Self {
         let now_ms = now_ms.max(self.updated_at_ms);
+        let sent_ms = sent_ms.min(now_ms);
         let cooldown = i64::try_from(FEED_COOLDOWN.as_millis()).unwrap_or(i64::MAX);
-        let due = self.last_fed_ms.is_none_or(|at| now_ms - at >= cooldown);
-        let mut next = self.step(now_ms, if due { FILL_STEP } else { 0.0 }, true);
+        let due = self.last_fed_ms.is_none_or(|at| sent_ms - at >= cooldown);
+        let fill = if due {
+            FILL_STEP * left_after(now_ms - sent_ms)
+        } else {
+            0.0
+        };
+        let mut next = self.step(now_ms, fill);
+        next.last_sent_ms = self.last_sent_ms.max(Some(sent_ms));
         if due {
-            next.last_fed_ms = Some(now_ms);
+            next.last_fed_ms = Some(sent_ms);
         }
         next
     }
 
-    fn step(&self, now_ms: i64, fill: f32, sent: bool) -> Self {
+    fn step(&self, now_ms: i64, fill: f32) -> Self {
         let now_ms = now_ms.max(self.updated_at_ms);
         let drained = self.fullness_at(now_ms);
         let held = drained >= OVERFEED_CAP;
@@ -169,11 +187,7 @@ impl Bucket {
             fullness,
             updated_at_ms: now_ms,
             overfed_since_ms,
-            last_sent_ms: if sent {
-                Some(now_ms)
-            } else {
-                self.last_sent_ms
-            },
+            last_sent_ms: self.last_sent_ms,
             last_fed_ms: self.last_fed_ms,
         }
     }

@@ -803,7 +803,11 @@ impl Engine {
                             self.on_error(error);
                         }
                     }
-                    Some(Command::ReconnectNow) => self.reconnect_now(),
+                    Some(Command::ReconnectNow) => {
+                        if let Err(error) = self.reconnect_now().await {
+                            self.on_error(error);
+                        }
+                    }
                     Some(Command::Resync) => {
                         if let Err(error) = self.resync().await {
                             self.on_error(error);
@@ -898,7 +902,6 @@ impl Engine {
                 self.touch_connect();
                 self.emit(Event::Connection(ConnectionState::Connected));
                 self.save_resume().await;
-                self.refresh_roles().await;
                 if let Err(error) = self.run_effects(resend).await {
                     self.on_error(error);
                 }
@@ -910,6 +913,7 @@ impl Engine {
                 if let Err(error) = self.flush_outbox().await {
                     self.on_error(error);
                 }
+                self.refresh_roles().await;
                 // manual-presence: send a presence change the user made while
                 // offline, now that the stream is up.
                 if let Err(error) = self.send_pending_presence().await {
@@ -1026,13 +1030,19 @@ impl Engine {
         });
     }
 
-    /// Skips the current backoff wait if disconnected; nothing if connected,
-    /// connecting or halted.
-    fn reconnect_now(&mut self) {
-        if self.link.is_none() && !self.halted {
+    /// Skips the current backoff wait if disconnected; probes the link if
+    /// connected; nothing if halted.
+    async fn reconnect_now(&mut self) -> Result<(), EngineError> {
+        if self.link.is_some() {
+            let effects = self.step.step(Input::Probe {
+                now: Instant::now(),
+            });
+            self.run_effects(effects).await?;
+        } else if !self.halted {
             tracing::debug!("reconnecting now");
             self.next_attempt = Instant::now();
         }
+        Ok(())
     }
 
     /// Pinned TLS, then the `Connect` stream. On reconnect this reuses a

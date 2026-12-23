@@ -8,10 +8,10 @@ use protocol::group_membership::INACTIVITY_TIMEOUT;
 // spec: activity-pet/activity-drives-the-pet-s-state
 #[test]
 fn locked_defaults_are_the_owner_approved_numbers() {
-    assert_eq!(FILL_STEP, 0.30);
+    assert_eq!(FILL_STEP, 0.16);
     assert_eq!(FEED_COOLDOWN, Duration::from_secs(6 * 3600));
-    assert_eq!(DRAIN_PERIOD, Duration::from_secs(24 * 3600));
-    assert_eq!(HUNGRY_BELOW, 0.15);
+    assert_eq!(DRAIN_HALF_LIFE, Duration::from_secs(24 * 3600));
+    assert_eq!(HUNGRY_BELOW, 0.10);
     assert_eq!(OVERFED_AT, 0.85);
     assert_eq!(OVERFEED_CAP, 0.95);
     assert_eq!(OVERFEED_LIMIT, Duration::from_secs(48 * 3600));

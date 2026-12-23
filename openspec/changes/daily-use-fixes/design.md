@@ -1,0 +1,71 @@
+# Design: daily-use-fixes
+
+## D1 The pet drains by half-life, not by a fixed amount
+
+**Cause.** A feed adds 0.30 at most every 6 hours, so a waking day of 14 hours gives 3
+feeds (+0.90), and the drain took 1.00 a day. Every pattern of use shorter than about 18
+hours a day therefore ended at zero. Replayed over two weeks, 8:00 to 22:00 chatting is
+hungry 39% of the time, 9:00 to 18:00 64%, once a day 84%.
+
+No fixed drain fixes this: whatever is fed above it climbs to the cap, whatever is below
+it falls to zero. With a 48-hour drain the all-day user is overfed 80% of the time and
+the once-a-day user still hungry 70%. A half-life settles at a level instead.
+
+| Number | Before | Now |
+|---|---|---|
+| Feed step | 0.30 | 0.16 |
+| Feed cooldown | 6 h | 6 h |
+| Drain | 1.00 a day | half every 24 h |
+| Hungry below | 0.15 | 0.10 |
+
+Result: all-day use stays between about 0.5 and 0.82, one sitting a day between 0.16 and
+0.32, both healthy at every hour. Silence turns hungry after about 1.5 to 3 days,
+depending on how full the pet was. Feeding every 6 hours around the clock still reads
+overfed after each feed, and never stays at the cap, so overfeeding still never kills.
+
+A feed that arrives late adds what is left of it: `step * 2^-(age / 24 h)`. Order does
+not matter for this drain, so a device that was off all day reaches the same level as
+the one that sent (up to the clamp at 1). The time is the server's `accepted_at`.
+
+Migration 0038 raises a bucket below 0.5 to 0.5, since the old drain emptied it.
+
+**Second cause.** The danger clock counted from when the stream opened, so a device that
+stayed connected for two days read hungry, and weak after four. A connected device now
+counts as active.
+
+Ruled out: profile sync (#216, #217) carries only the pet's identity and coarse band,
+never the bucket, so no device overwrites another's level.
+
+## D2 A dead connection is found in seconds
+
+**Baseline** on a temp server behind a test relay with added delay, from starting the
+core to its waiting message being accepted:
+
+| Round trip | Saved session | New session |
+|---|---|---|
+| 33 ms | 0.21 s | 0.30 s |
+| 100 ms | 0.53 s | 0.86 s |
+| 260 ms | 1.37 s | 2.13 s |
+
+With the connection frozen (open, carrying nothing) and the app reporting the network
+change, the message took **50 s**: `reconnect_now` did nothing while "connected", and the
+core only gave up after the 90-second idle timeout or when the server closed first.
+
+```mermaid
+flowchart LR
+  N[Network change] --> C{Connected?}
+  C -- no --> R[Connect now]
+  C -- yes --> H[Heartbeat]
+  H -- frame within 5 s --> K[Keep]
+  H -- nothing --> D[Drop] --> R
+```
+
+The keepalive covers a change nobody reports, and calls the engine waits on inline, which
+had no timeout of their own. Its 20-second reply timeout equals the server's, which
+already allows for a slow uplink.
+
+## D3 Fewer round trips before the first send
+
+`GetSelf` ran before the outbox on each connect. It now runs after it, saving one round
+trip. The client's socket had Nagle's algorithm on, which can hold a small write for a
+round trip; loopback tests cannot show that cost.

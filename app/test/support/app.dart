@@ -33,6 +33,27 @@ Future<void> settle(WidgetTester tester) async {
   }
 }
 
+/// Opens the Appearance screen from the Profile tab, which must be showing
+/// (app-ui: Appearance choice, Theme choice).
+Future<void> openAppearance(WidgetTester tester) async {
+  final row = find.byKey(const Key('settings-appearance'));
+  await tester.scrollUntilVisible(
+    row,
+    200,
+    scrollable: find
+        .descendant(
+          of: find.byKey(const Key('profile-list')),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  // Visible in the list is not tappable above the bar: bring it fully in.
+  await tester.ensureVisible(row);
+  await settle(tester);
+  await tester.tap(row);
+  await settle(tester);
+}
+
 /// Opens the app over [core], lets it settle, and lands in the main chat.
 ///
 /// The app now always opens on the chat list (app-ui: Chat list); this helper

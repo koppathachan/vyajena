@@ -45,24 +45,88 @@ fn a_burst_feeds_once_and_feeds_across_cooldowns_fill_the_bucket() {
         (bucket.fullness - (INITIAL_FULLNESS + FILL_STEP)).abs() < 1e-6,
         "a burst is one feed, not many"
     );
-    // Feeds a cooldown apart each add a step (net of the drain between them),
-    // climbing to the top over a couple of days of steady use.
+    // Feeds a cooldown apart, day and night, climb to the top.
     let mut t = COOLDOWN_MS;
-    for _ in 0..8 {
+    for _ in 0..16 {
         bucket = bucket.fed(t);
         t += COOLDOWN_MS;
     }
-    assert!(bucket.fullness >= OVERFEED_CAP, "steady feeding fills it");
-    // A quiet stretch drains it: the one-day drain empties even a full bucket.
+    assert!(bucket.fullness >= OVERFED_AT, "round-the-clock feeding");
+    // Reading applies the drain: half is left after each half-life.
     let full = bucket.fullness;
     let quiet_at = bucket.updated_at_ms;
-    assert_eq!(
-        bucket.fullness_at(quiet_at + 2 * DAY_MS),
-        0.0,
-        "a quiet stretch empties it"
-    );
-    // Reading applies the drain: half a day leaves half a bucket less.
-    assert!((bucket.fullness_at(quiet_at + 12 * HOUR_MS) - (full - 0.5)).abs() < 1e-3);
+    assert!((bucket.fullness_at(quiet_at + DAY_MS) - full / 2.0).abs() < 1e-3);
+    assert!((bucket.fullness_at(quiet_at + 2 * DAY_MS) - full / 4.0).abs() < 1e-3);
+}
+
+// spec: activity-pet/activity-drives-the-pet-s-state
+#[test]
+fn a_phone_that_was_off_all_day_catches_up_to_the_laptop() {
+    let sends = [8, 11, 14, 17, 20].map(|h| h * HOUR_MS);
+    let now = 22 * HOUR_MS;
+    let laptop = sends.iter().fold(Bucket::new(0), |b, at| b.fed(*at));
+    // The phone reads the pet on opening, before the day's messages come in.
+    let phone = sends
+        .iter()
+        .fold(Bucket::new(0).settled(now), |b, at| b.fed_late(*at, now));
+    assert!((phone.fullness - laptop.fullness_at(now)).abs() < 1e-3);
+    assert_eq!(phone.last_sent_ms, laptop.last_sent_ms);
+    assert_eq!(phone.last_fed_ms, laptop.last_fed_ms);
+    // An older message, or one from a fast clock, moves neither time wrongly.
+    let again = phone.fed_late(9 * HOUR_MS, now);
+    assert_eq!(again, phone);
+    assert_eq!(phone.fed_late(now + DAY_MS, now).last_sent_ms, Some(now));
+}
+
+/// The animation of `bucket` at `now` with the app open and connected.
+fn shown(bucket: &Bucket, now: i64) -> PetAnimation {
+    derive_animation(Signals {
+        idle_age: Duration::ZERO,
+        fullness: bucket.fullness_at(now),
+        app_active: true,
+        since_last_sent: bucket
+            .last_sent_ms
+            .map(|at| Duration::from_millis(u64::try_from(now - at).unwrap())),
+    })
+}
+
+/// Two weeks in which a message goes out every 15 minutes of the `awake` hours
+/// (hour of the day), checking the pet every 15 minutes, day and night.
+fn two_weeks(awake: std::ops::Range<i64>) -> Bucket {
+    const QUARTER: i64 = HOUR_MS / 4;
+    let mut bucket = Bucket::new(0);
+    for t in (0..14 * DAY_MS).step_by(usize::try_from(QUARTER).unwrap()) {
+        if awake.contains(&(t % DAY_MS / HOUR_MS)) {
+            bucket = bucket.fed(t);
+        }
+        let mood = shown(&bucket, t);
+        assert!(
+            !matches!(mood, PetAnimation::Hungry | PetAnimation::Overfed),
+            "{mood:?} on day {} at {}:00, awake {awake:?}",
+            t / DAY_MS,
+            t % DAY_MS / HOUR_MS
+        );
+    }
+    bucket
+}
+
+// spec: activity-pet/activity-drives-the-pet-s-state
+#[test]
+fn a_day_of_chatting_then_a_few_quiet_hours_is_never_hungry() {
+    // The owner's day: chatting from 8:00 to 22:00, silent for the night.
+    two_weeks(8..22);
+    // Office hours, and one short sitting a day.
+    two_weeks(9..18);
+    two_weeks(20..21);
+}
+
+// spec: activity-pet/activity-drives-the-pet-s-state
+#[test]
+fn saying_nothing_for_days_still_turns_hungry() {
+    let last = 13 * DAY_MS + 22 * HOUR_MS;
+    let bucket = two_weeks(8..22);
+    assert_ne!(shown(&bucket, last + DAY_MS), PetAnimation::Hungry);
+    assert_eq!(shown(&bucket, last + 4 * DAY_MS), PetAnimation::Hungry);
 }
 
 // spec: activity-pet/the-pet-can-die-and-be-chosen-again
@@ -70,7 +134,7 @@ fn a_burst_feeds_once_and_feeds_across_cooldowns_fill_the_bucket() {
 fn the_feed_cadence_never_overfeeds_to_death_though_the_mechanic_stays_dormant() {
     // pet-feed-cadence (owner, 2026-12-08): overfeed-death is retired as a
     // normal-use outcome. Feeding is capped at ~4/day, so the bucket sawtooths
-    // (peaks after a feed, drains ~0.25 before the next) and never stays at the
+    // (peaks after a feed, drains ~0.16 before the next) and never stays at the
     // 0.95 cap for the 2-day limit — the user cannot overfeed the pet to death.
     const COOLDOWN_MS: i64 = 6 * HOUR_MS;
     let mut bucket = Bucket::new(0);
@@ -133,7 +197,7 @@ fn going_quiet_gets_hungry_then_weak_then_critical_danger_over_volume() {
     assert_eq!(derive_animation(signals(5.9, 0.5, true, None)), Weak);
     assert_eq!(derive_animation(signals(6.0, 0.9, true, Some(1))), Critical);
     // Too little volume reads hungry on its own.
-    assert_eq!(derive_animation(signals(0.0, 0.14, true, None)), Hungry);
+    assert_eq!(derive_animation(signals(0.0, 0.09, true, None)), Hungry);
 }
 
 // spec: activity-pet/activity-drives-the-pet-s-state
@@ -382,6 +446,16 @@ async fn sending_feeds_the_pet_and_it_is_happy_while_the_app_is_active() {
         }
         other => panic!("{other:?}"),
     }
+    // Connected without a break for two days, as a Mac left open: not idle.
+    admin.clock.advance(IDLE_HUNGRY_AFTER);
+    admin.client.send_text("still here").check("send");
+    assert!(matches!(
+        state(&admin),
+        PetState::Alive {
+            animation: PetAnimation::Happy,
+            ..
+        }
+    ));
     // The app in the background: the pet sleeps.
     assert!(matches!(
         admin.client.pet_state(false).check("state"),

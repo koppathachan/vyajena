@@ -1,4 +1,4 @@
-// app-ui: Arcade look: the Auto/Light/Dark choice on the Profile tab.
+// app-ui: Arcade look: the Auto/Light/Dark choice, on the Appearance screen.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/app/app.dart';
@@ -27,20 +27,7 @@ void main() {
     await openProfile(tester, store);
     expect(appMode(tester), ThemeMode.system);
 
-    final segment = find.byKey(const Key('theme-mode'));
-    await tester.scrollUntilVisible(
-      segment,
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const Key('profile-list')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    // Visible in the list is not tappable above the bar: bring it fully in.
-    await tester.ensureVisible(segment);
-    await tester.pump();
+    await openAppearance(tester);
     await tester.tap(find.text('Dark'));
     await settle(tester);
     expect(appMode(tester), ThemeMode.dark);

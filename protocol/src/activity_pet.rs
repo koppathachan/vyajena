@@ -12,25 +12,25 @@ use crate::group_membership::INACTIVITY_TIMEOUT;
 
 /// How much one feed fills the leaky bucket (fullness is 0..=1). Feeding is
 /// throttled to one feed per [`FEED_COOLDOWN`] (a burst of messages counts
-/// once), so at most ~4 feeds a day. At 0.30 a day of full use adds ~1.2
-/// against the 1-day drain of 1.0, so steady daily use keeps the pet healthy
-/// and only relentless use over several days slowly overfeeds it.
-pub const FILL_STEP: f32 = 0.30;
+/// once), so at most ~4 feeds a day. Against [`DRAIN_HALF_LIFE`] one feed a day
+/// settles between 0.16 and 0.32 and a waking day of use below [`OVERFED_AT`];
+/// only feeding around the clock overfeeds (change `daily-use-fixes`, D1).
+pub const FILL_STEP: f32 = 0.16;
 
 /// The least time between two feeds: a message feeds the bucket only when this
 /// long has passed since the last feed, so an active user cannot pin the bucket
 /// at its cap with a burst. ~4 feeds a day.
 pub const FEED_COOLDOWN: Duration = Duration::from_secs(6 * 60 * 60);
 
-/// How long a full bucket takes to drain to empty with nothing sent.
-pub const DRAIN_PERIOD: Duration = Duration::from_secs(DAY);
+/// How long the bucket takes to drain to half with nothing sent.
+pub const DRAIN_HALF_LIFE: Duration = Duration::from_secs(DAY);
 
 /// The fullness a new bucket starts at: the middle of the healthy band, so a
 /// new pet is not born hungry.
 pub const INITIAL_FULLNESS: f32 = 0.5;
 
 /// Below this fullness the volume axis reads `Hungry`.
-pub const HUNGRY_BELOW: f32 = 0.15;
+pub const HUNGRY_BELOW: f32 = 0.10;
 
 /// At or above this fullness the pet is `Overfed`.
 pub const OVERFED_AT: f32 = 0.85;

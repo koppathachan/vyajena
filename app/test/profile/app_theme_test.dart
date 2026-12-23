@@ -34,19 +34,7 @@ void main() {
     await openProfile(tester, store);
     expect(app(tester).theme, themeFor(AppTheme.arcade, Brightness.light));
 
-    final segment = find.byKey(const Key('app-theme'));
-    await tester.scrollUntilVisible(
-      segment,
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const Key('profile-list')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.ensureVisible(segment);
-    await settle(tester);
+    await openAppearance(tester);
     await tester.tap(find.byKey(const Key('app-theme-calm')));
     await settle(tester);
     expect(
@@ -63,6 +51,32 @@ void main() {
     await settle(tester);
     expect(app(tester).theme!.extension<ArcadeTokens>(), ArcadeTokens.light);
     expect(store.theme, AppTheme.arcade);
+  });
+
+  // spec: app-ui/theme-choice
+  // spec: app-ui/appearance-choice
+  testWidgets('the Profile tab shows one row naming the theme and mode, and '
+      'both are chosen on its screen', (tester) async {
+    await openProfile(
+      tester,
+      MemoryThemeModeStore(ThemeMode.dark, AppTheme.calm),
+    );
+    expect(find.byKey(const Key('app-theme')), findsNothing);
+    expect(find.byKey(const Key('theme-mode')), findsNothing);
+
+    await openAppearance(tester);
+    expect(find.byKey(const Key('appearance-screen')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('app-theme-arcade')));
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('settings-appearance')),
+        matching: find.text('Arcade · Dark'),
+      ),
+      findsOneWidget,
+    );
   });
 
   // spec: app-ui/theme-choice
