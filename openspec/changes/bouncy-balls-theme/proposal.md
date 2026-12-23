@@ -23,6 +23,7 @@ Arcade stays the default. Arcade and Calm do not change.
 
 ## Impact
 - Specs: `app-ui` (Theme choice changed; Bouncy Balls look and Bouncy Balls motion added);
+  `app-shell` (Contacts tab: readable labels beside the name);
   `arcade-sounds` (sounds follow the theme, one Android channel for each sound).
 - App only: no server, protocol, core or bridge change, and no new package.
 - Two bundled font files (SIL OFL) and two sounds (self-made, CC0).

@@ -310,42 +310,13 @@ class _ContactsTabState extends State<ContactsTab> {
         child: Askew(
           seed: sketchSeed(m.user.username),
           degrees: 3,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              PresenceAvatar(
-                core: widget.core,
-                user: m.user,
-                name: name,
-                seed: m.user.username,
-                radius: context.arcade.bouncy
-                    ? ballRowRadius
-                    : compactAvatarRadius,
-                dotOnTop: true,
-              ),
-              if (me)
-                Positioned(
-                  left: -4,
-                  top: -4,
-                  child: _Tag(
-                    'YOU',
-                    key: ValueKey('you-${m.user.username}'),
-                    fill: scheme.primary,
-                    color: scheme.onPrimary,
-                  ),
-                ),
-              if (admin)
-                Positioned(
-                  right: -6,
-                  bottom: -4,
-                  child: _Tag(
-                    'ADMIN',
-                    key: ValueKey('admin-badge-${m.user.username}'),
-                    fill: adminTagColor,
-                    color: Colors.white,
-                  ),
-                ),
-            ],
+          child: PresenceAvatar(
+            core: widget.core,
+            user: m.user,
+            name: name,
+            seed: m.user.username,
+            radius: context.arcade.bouncy ? ballRowRadius : compactAvatarRadius,
+            dotOnTop: true,
           ),
         ),
       ),
@@ -353,6 +324,22 @@ class _ContactsTabState extends State<ContactsTab> {
       title: InlineTitle(
         name: name,
         subtitle: about == null ? null : InlineAbout(about),
+        trailing: [
+          if (me)
+            _Tag(
+              'YOU',
+              key: ValueKey('you-${m.user.username}'),
+              fill: scheme.primary,
+              color: scheme.onPrimary,
+            ),
+          if (admin)
+            _Tag(
+              'ADMIN',
+              key: ValueKey('admin-badge-${m.user.username}'),
+              fill: adminTagColor,
+              color: Colors.white,
+            ),
+        ],
       ),
       trailing: pet == null
           ? null
@@ -391,7 +378,7 @@ class _ContactsTabState extends State<ContactsTab> {
 
 /// The admin tag's green. A non-token accent on purpose (verified with the
 /// owner): it must read as "admin", apart from the YOU tag's accent colour.
-const adminTagColor = Color(0xFF2E9E5B);
+const adminTagColor = Color(0xFF1F7A43);
 
 /// The most admin action tiles to a row.
 const adminTilesPerRow = 4;
@@ -409,11 +396,10 @@ const adminSquareSize =
     (adminTilesPerRow - 1) * adminTileGap +
     32;
 
-/// The avatar tags' type size: small enough to sit on a corner without
-/// covering the avatar.
-const avatarTagFontSize = 5.0;
+/// The type size of the tags beside a name.
+const nameTagFontSize = 11.0;
 
-/// A small all-caps pixel tag on an avatar corner ("YOU", "ADMIN").
+/// A small all-caps tag beside a contact's name ("YOU", "ADMIN").
 class _Tag extends StatelessWidget {
   const _Tag(this.label, {super.key, required this.fill, required this.color});
 
@@ -423,7 +409,8 @@ class _Tag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1.5),
+    margin: const EdgeInsets.only(left: 8),
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
     decoration: sketchBox(
       rough: context.arcade.rough,
       radius: context.arcade.radius,
@@ -435,12 +422,13 @@ class _Tag extends StatelessWidget {
     child: Text(
       label,
       style: TextStyle(
-        fontFamily: labelFont(context.arcade),
+        fontFamily: plainFont(context.arcade),
         fontFamilyFallback: bodyFontFallback,
         shadows: const <Shadow>[],
-        fontSize: avatarTagFontSize,
+        fontSize: nameTagFontSize,
+        fontWeight: FontWeight.w500,
         height: 1,
-        letterSpacing: 0.2,
+        letterSpacing: 0.4,
         color: color,
       ),
     ),

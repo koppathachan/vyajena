@@ -56,3 +56,8 @@ of that name, which is archived first.
 Soap-bubble panels round the cards, fields and settings rows were tried on the owner's phones.
 Stacked see-through panels looked like the phone's notification shade and unlike the other tabs,
 so they are gone: only messages, fields, cards in a chat, buttons and the tab bar have a surface.
+
+## D10. YOU and ADMIN beside the name
+They sat on the avatar's corners in 5-point type, which the owner could not read on a phone. At a
+readable size they would hide the avatar, so in every theme they stand after the name, in 11-point
+type. The admin green is darker, so its white text has a contrast above 4.5:1.

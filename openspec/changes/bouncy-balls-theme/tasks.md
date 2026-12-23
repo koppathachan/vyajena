@@ -17,6 +17,7 @@
 - [x] 3.4 Owner's phone review: whole rows bounce, the tab bar's blob stretches and the bar bounces
   at rest, hops at rest, new sounds.
 - [x] 3.5 Second phone review: Profile and Appearance as plain as the other tabs, a quicker tab bar.
+- [x] 3.6 Readable YOU and ADMIN labels in Contacts, in every theme.
 
 ## 4. Sounds and choice
 - [x] 4.1 Send and receive sounds; sound sets named through Dart, iOS and Android.

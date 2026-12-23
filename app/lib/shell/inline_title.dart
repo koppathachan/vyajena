@@ -31,6 +31,7 @@ class InlineTitle extends StatelessWidget {
     this.nameStyle,
     this.subtitle,
     this.leading = const [],
+    this.trailing = const [],
   });
 
   /// The name shown (also what a test reads back).
@@ -40,6 +41,10 @@ class InlineTitle extends StatelessWidget {
   /// The subtitle shown under the name, or null for a name alone.
   final Widget? subtitle;
   final List<Widget> leading;
+
+  /// Marks right after the name (a contact's YOU and ADMIN); a long name gives
+  /// way to them.
+  final List<Widget> trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +63,7 @@ class InlineTitle extends StatelessWidget {
                 : nameStyle,
           ),
         ),
+        ...trailing,
       ],
     );
     if (sub == null) return nameRow;
