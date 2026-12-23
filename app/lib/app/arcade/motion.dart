@@ -47,27 +47,31 @@ class _ArcadeEntranceState extends State<ArcadeEntrance>
   AnimationController? _controller;
   late final Animation<double> _t;
 
-  /// Bouncy Balls motion: the row stays and the balls in it drop.
-  bool _balls = false;
+  /// Bouncy Balls motion: whether [BallRow] bounces it in when first built.
+  bool? _ballEnters;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_controller != null || reducedMotion(context)) return;
+    if (context.arcade.bouncy) {
+      _ballEnters ??= widget.id == null || _entered.add(widget.id!);
+      return;
+    }
+    if (_ballEnters != null) return;
     if (widget.id != null && !_entered.add(widget.id!)) return;
     final cap = widget.maxIndex;
-    _balls = context.arcade.bouncy;
     final delay =
-        (_balls ? ballDropStagger : entranceStagger) *
+        entranceStagger *
         (cap == null ? widget.index : widget.index.clamp(0, cap));
-    final total = (_balls ? ballDropDuration : entranceDuration) + delay;
+    final total = entranceDuration + delay;
     final controller = AnimationController(vsync: this, duration: total);
     _t = CurvedAnimation(
       parent: controller,
       curve: Interval(
         delay.inMilliseconds / total.inMilliseconds,
         1,
-        curve: _balls ? Curves.linear : entranceCurve,
+        curve: entranceCurve,
       ),
     );
     _controller = controller..forward();
@@ -81,9 +85,15 @@ class _ArcadeEntranceState extends State<ArcadeEntrance>
 
   @override
   Widget build(BuildContext context) {
+    if (context.arcade.bouncy) {
+      return BallRow(
+        index: widget.index,
+        enter: _ballEnters ?? true,
+        child: widget.child,
+      );
+    }
     final controller = _controller;
     if (controller == null) return widget.child;
-    if (_balls) return BallEntrance(drop: _t, child: widget.child);
     return AnimatedBuilder(
       animation: _t,
       child: widget.child,

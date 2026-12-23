@@ -131,6 +131,9 @@ class BallDrift extends ChangeNotifier {
   AppLifecycleListener? _lifecycle;
   bool _foreground = true;
 
+  /// How long the balls have moved in this run.
+  Duration elapsed = Duration.zero;
+
   bool get moving => _timer != null;
 
   BallField fieldFor(Size area) {
@@ -168,6 +171,7 @@ class BallDrift extends ChangeNotifier {
   void _update() {
     if (hasListeners && _foreground) {
       _timer ??= Timer.periodic(ballStep, (_) {
+        elapsed += ballStep;
         _field?.advance(
           ballStep.inMicroseconds / Duration.microsecondsPerSecond,
         );
@@ -182,6 +186,40 @@ class BallDrift extends ChangeNotifier {
 
 final BallDrift ballDrift = BallDrift();
 
+/// Calls [onBeat] about once in [every] while [on], at a moment of its own
+/// from [phase] (0..1). It counts the time the background balls move, so it
+/// rests when they do.
+class IdleBeat {
+  IdleBeat(this.onBeat, {this.every = ballIdleEvery, this.phase = 0});
+
+  final VoidCallback onBeat;
+  final Duration every;
+  final double phase;
+  Duration _next = Duration.zero;
+  bool _on = false;
+
+  set on(bool value) {
+    if (value == _on) return;
+    _on = value;
+    if (value) {
+      _next = ballDrift.elapsed + every * (0.35 + 0.65 * phase);
+      ballDrift.addListener(_tick);
+    } else {
+      ballDrift.removeListener(_tick);
+    }
+  }
+
+  void _tick() {
+    if (ballDrift.elapsed < _next) return;
+    _next = ballDrift.elapsed + every;
+    onBeat();
+  }
+}
+
+/// Whether [context] may move on its own: shown, and no reduce motion.
+bool ballsMayMove(BuildContext context) =>
+    !reducedMotion(context) && TickerMode.valuesOf(context).enabled;
+
 /// The page colour with the balls on it, behind [child]. Only [child] under a
 /// theme without balls.
 class BallBackdrop extends StatelessWidget {
@@ -193,8 +231,7 @@ class BallBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.arcade;
     if (!t.bouncy) return child;
-    final moves =
-        !reducedMotion(context) && TickerMode.valuesOf(context).enabled;
+    final moves = ballsMayMove(context);
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -320,13 +357,13 @@ typedef _Pose = ({double at, double up, double wide, double tall, Curve to});
 class BallMotion {
   const BallMotion._(this._poses);
 
-  /// Falls into place, squashes and rebounds once.
-  static const drop = BallMotion._([
-    (at: 0, up: 46, wide: 1, tall: 1, to: Cubic(0.5, 0, 0.9, 0.6)),
-    (at: 0.38, up: 0, wide: 1, tall: 1, to: Curves.ease),
-    (at: 0.46, up: 0, wide: 1.18, tall: 0.8, to: Cubic(0.2, 0.6, 0.4, 1)),
-    (at: 0.64, up: 13, wide: 0.97, tall: 1.04, to: Cubic(0.6, 0, 0.8, 0.4)),
-    (at: 0.82, up: 0, wide: 1.08, tall: 0.92, to: Curves.ease),
+  /// A row springs up from below, over its place, and bounces to rest.
+  static const row = BallMotion._([
+    (at: 0, up: -40, wide: 0.96, tall: 0.96, to: Curves.easeOut),
+    (at: 0.32, up: 13, wide: 0.99, tall: 1.04, to: Cubic(0.6, 0, 0.8, 0.4)),
+    (at: 0.52, up: 0, wide: 1.02, tall: 0.86, to: Cubic(0.2, 0.6, 0.4, 1)),
+    (at: 0.7, up: 6, wide: 1, tall: 1.02, to: Cubic(0.6, 0, 0.8, 0.4)),
+    (at: 0.86, up: 0, wide: 1.01, tall: 0.95, to: Curves.ease),
     (at: 1, up: 0, wide: 1, tall: 1, to: Curves.linear),
   ]);
 
@@ -340,8 +377,18 @@ class BallMotion {
     (at: 1, up: 0, wide: 1, tall: 1, to: Curves.linear),
   ]);
 
-  /// The hop of a tab just chosen.
-  static const tab = BallMotion._([
+  /// The tab bar at rest: a soft bounce and a smaller one after it.
+  static const bar = BallMotion._([
+    (at: 0, up: 0, wide: 1, tall: 1, to: Curves.ease),
+    (at: 0.12, up: 0, wide: 1.03, tall: 0.88, to: Cubic(0.2, 0.6, 0.4, 1)),
+    (at: 0.36, up: 11, wide: 0.985, tall: 1.05, to: Cubic(0.6, 0, 0.8, 0.4)),
+    (at: 0.58, up: 0, wide: 1.025, tall: 0.92, to: Cubic(0.2, 0.6, 0.4, 1)),
+    (at: 0.76, up: 4, wide: 1, tall: 1.01, to: Cubic(0.6, 0, 0.8, 0.4)),
+    (at: 1, up: 0, wide: 1, tall: 1, to: Curves.linear),
+  ]);
+
+  /// The hop of something that just changed.
+  static const pop = BallMotion._([
     (at: 0, up: 0, wide: 1, tall: 1, to: Curves.easeOut),
     (at: 0.35, up: 10, wide: 0.96, tall: 1.05, to: Curves.easeIn),
     (at: 0.7, up: 0, wide: 1.05, tall: 0.93, to: Curves.ease),
@@ -377,22 +424,39 @@ class BallMotion {
     );
   }
 
-  Matrix4 matrixAt(double t) {
+  /// [give] is how much of the squash to take: less for something tall, whose
+  /// edges would travel far.
+  Matrix4 matrixAt(double t, {double give = 1}) {
     final p = _at(t);
     return Matrix4.translationValues(0, -p.up, 0)
-      ..scaleByDouble(p.wide, p.tall, 1, 1);
+      ..scaleByDouble(1 + (p.wide - 1) * give, 1 + (p.tall - 1) * give, 1, 1);
   }
 }
 
-const Duration ballDropDuration = Duration(milliseconds: 900);
-const Duration ballDropStagger = Duration(milliseconds: 70);
+const Duration ballRowDuration = Duration(milliseconds: 950);
+const Duration ballRowStagger = Duration(milliseconds: 55);
+const Duration ballIdleEvery = Duration(seconds: 9);
+const Duration ballBarDuration = Duration(milliseconds: 1200);
 const Duration ballHopDuration = Duration(milliseconds: 1500);
 const Duration ballBounceDuration = Duration(milliseconds: 750);
 const Duration ballBubbleDuration = Duration(milliseconds: 600);
-const Duration ballTabDuration = Duration(milliseconds: 500);
+const Duration ballPopDuration = Duration(milliseconds: 550);
 
-/// Tells the balls inside a row when to drop in: [ArcadeEntrance] puts one
-/// around each row under this theme.
+/// How often its page has been opened: 0 while it has not been shown yet.
+/// Each opening bounces the page's rows in.
+class BallPage extends InheritedWidget {
+  const BallPage({super.key, required this.visit, required super.child});
+
+  final int visit;
+
+  static int of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<BallPage>()?.visit ?? 1;
+
+  @override
+  bool updateShouldNotify(BallPage old) => old.visit != visit;
+}
+
+/// Tells the balls inside a row that it is still bouncing in.
 class BallEntrance extends InheritedWidget {
   const BallEntrance({super.key, required this.drop, required super.child});
 
@@ -405,8 +469,110 @@ class BallEntrance extends InheritedWidget {
   bool updateShouldNotify(BallEntrance old) => old.drop != drop;
 }
 
-/// [child] as a ball: it drops in with its row, keeps hopping while [hopping],
-/// and bounces when touched. Only [child] under reduce motion.
+/// [child], a whole row, bouncing in once each time its page is opened, a
+/// moment after the row above it. Only [child] under the other themes and
+/// under reduce motion.
+class BallRow extends StatefulWidget {
+  const BallRow({
+    super.key,
+    this.index = 0,
+    this.enter = true,
+    required this.child,
+  });
+
+  /// Its place among the rows shown first.
+  final int index;
+
+  /// Whether it bounces in when it is first built.
+  final bool enter;
+  final Widget child;
+
+  @override
+  State<BallRow> createState() => _BallRowState();
+}
+
+class _BallRowState extends State<BallRow> with SingleTickerProviderStateMixin {
+  late final AnimationController _drop;
+  int? _visit;
+  double _give = 1;
+
+  static const _lastPlace = 14;
+
+  @override
+  void initState() {
+    super.initState();
+    _drop = AnimationController(
+      vsync: this,
+      duration: ballRowDuration,
+      value: 1,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visit = BallPage.of(context);
+    if (visit == _visit) return;
+    final first = _visit == null;
+    _visit = visit;
+    if (visit == 0 ||
+        !context.arcade.bouncy ||
+        reducedMotion(context) ||
+        (first && !widget.enter)) {
+      return;
+    }
+    final place = first ? widget.index : _placeOnScreen();
+    final delay = ballRowStagger * place.clamp(0, _lastPlace);
+    _drop
+      ..duration = ballRowDuration + delay
+      ..forward(from: 0);
+  }
+
+  int _placeOnScreen() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return widget.index;
+    _give = math.min(1, ballRowHeight / math.max(1, box.size.height));
+    return box.localToGlobal(Offset.zero).dy ~/ ballRowHeight;
+  }
+
+  @override
+  void dispose() {
+    _drop.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!context.arcade.bouncy || reducedMotion(context)) return widget.child;
+    return BallEntrance(
+      drop: _drop,
+      child: AnimatedBuilder(
+        animation: _drop,
+        child: widget.child,
+        builder: (context, child) {
+          final total = _drop.duration!.inMicroseconds;
+          final own = ballRowDuration.inMicroseconds;
+          final t = ((_drop.value * total - (total - own)) / own).clamp(
+            0.0,
+            1.0,
+          );
+          return Opacity(
+            opacity: (t / 0.2).clamp(0.0, 1.0),
+            child: Transform(
+              transform: BallMotion.row.matrixAt(t, give: _give),
+              alignment: Alignment.bottomCenter,
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// [child] as a ball: it keeps hopping while [hopping], hops now and then
+/// otherwise, and bounces when touched. It rests while its row bounces in, or
+/// the two would look like separate bounces. Only [child] under reduce motion.
 class BouncingBall extends StatefulWidget {
   const BouncingBall({
     super.key,
@@ -417,7 +583,7 @@ class BouncingBall extends StatefulWidget {
 
   final bool hopping;
 
-  /// Where in its rest it starts (0..1), so rows do not hop in step.
+  /// When it hops (0..1), so rows do not hop in step.
   final double phase;
   final Widget child;
 
@@ -427,21 +593,19 @@ class BouncingBall extends StatefulWidget {
 
 class _BouncingBallState extends State<BouncingBall>
     with TickerProviderStateMixin {
-  late final AnimationController _hop = AnimationController(
-    vsync: this,
-    duration: ballHopDuration,
-  );
-  late final AnimationController _bounce = AnimationController(
-    vsync: this,
-    duration: ballBounceDuration,
+  late final AnimationController _hop;
+  late final AnimationController _bounce;
+
+  late final IdleBeat _idle = IdleBeat(
+    () => _bounce.forward(from: 0),
+    phase: widget.phase,
   );
 
   Animation<double>? _drop;
 
-  /// The ball lands once and rests before it starts to hop, so a row coming in
-  /// does not look like two bounces.
   void _update() {
     final landed = _drop?.isCompleted ?? true;
+    _idle.on = !widget.hopping && landed && ballsMayMove(context);
     if (widget.hopping && landed && !reducedMotion(context)) {
       if (!_hop.isAnimating) _hop.repeat();
     } else {
@@ -452,6 +616,13 @@ class _BouncingBallState extends State<BouncingBall>
   }
 
   void _onDrop(AnimationStatus status) => _update();
+
+  @override
+  void initState() {
+    super.initState();
+    _hop = AnimationController(vsync: this, duration: ballHopDuration);
+    _bounce = AnimationController(vsync: this, duration: ballBounceDuration);
+  }
 
   @override
   void didChangeDependencies() {
@@ -473,6 +644,7 @@ class _BouncingBallState extends State<BouncingBall>
   @override
   void dispose() {
     _drop?.removeStatusListener(_onDrop);
+    _idle.on = false;
     _hop.dispose();
     _bounce.dispose();
     super.dispose();
@@ -481,79 +653,220 @@ class _BouncingBallState extends State<BouncingBall>
   @override
   Widget build(BuildContext context) {
     if (reducedMotion(context)) return widget.child;
-    final drop = _drop;
     return Listener(
       onPointerDown: (_) => _bounce.forward(from: 0),
       child: AnimatedBuilder(
-        animation: Listenable.merge([_hop, _bounce, ?drop]),
+        animation: Listenable.merge([_hop, _bounce]),
         child: RepaintBoundary(child: widget.child),
-        builder: (context, child) {
-          final dropping = drop != null && drop.value < 1;
-          final matrix = dropping
-              ? BallMotion.drop.matrixAt(drop.value)
-              : _bounce.isAnimating
+        builder: (context, child) => Transform(
+          transform: _bounce.isAnimating
               ? BallMotion.hop.matrixAt(_bounce.value)
               : _hop.isAnimating
               ? BallMotion.hop.matrixAt(
                   (_hop.value + 0.58 + 0.42 * widget.phase) % 1,
                 )
-              : Matrix4.identity();
-          return Opacity(
-            opacity: dropping ? (drop.value / 0.38).clamp(0.0, 1.0) : 1,
-            child: Transform(
-              transform: matrix,
-              alignment: Alignment.bottomCenter,
-              child: child,
-            ),
-          );
-        },
+              : Matrix4.identity(),
+          alignment: Alignment.bottomCenter,
+          child: child,
+        ),
       ),
     );
   }
 }
 
-/// [child] hopping once each time [chosen] turns true.
-class TabHop extends StatefulWidget {
-  const TabHop({super.key, required this.chosen, required this.child});
+/// [child] hopping once each time [of] changes: an unread count, the choice in
+/// a list, the microphone giving way to the send button. Only [child] under
+/// the other themes and under reduce motion.
+class BallPop extends StatefulWidget {
+  const BallPop({super.key, required this.of, required this.child});
 
-  final bool chosen;
+  final Object? of;
   final Widget child;
 
   @override
-  State<TabHop> createState() => _TabHopState();
+  State<BallPop> createState() => _BallPopState();
 }
 
-class _TabHopState extends State<TabHop> with SingleTickerProviderStateMixin {
-  late final AnimationController _hop = AnimationController(
-    vsync: this,
-    duration: ballTabDuration,
-    value: 1,
-  );
+class _BallPopState extends State<BallPop> with SingleTickerProviderStateMixin {
+  late final AnimationController _pop;
 
   @override
-  void didUpdateWidget(TabHop old) {
+  void initState() {
+    super.initState();
+    _pop = AnimationController(
+      vsync: this,
+      duration: ballPopDuration,
+      value: 1,
+    );
+  }
+
+  @override
+  void didUpdateWidget(BallPop old) {
     super.didUpdateWidget(old);
-    if (widget.chosen && !old.chosen && !reducedMotion(context)) {
-      _hop.forward(from: 0);
+    if (widget.of != old.of &&
+        context.arcade.bouncy &&
+        !reducedMotion(context)) {
+      _pop.forward(from: 0);
     }
   }
 
   @override
   void dispose() {
-    _hop.dispose();
+    _pop.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _hop,
-    child: widget.child,
-    builder: (context, child) => Transform(
-      transform: BallMotion.tab.matrixAt(_hop.value),
-      alignment: Alignment.bottomCenter,
-      child: child,
-    ),
+  Widget build(BuildContext context) {
+    if (!context.arcade.bouncy || reducedMotion(context)) return widget.child;
+    return AnimatedBuilder(
+      animation: _pop,
+      child: widget.child,
+      builder: (context, child) => Transform(
+        transform: BallMotion.pop.matrixAt(_pop.value),
+        alignment: Alignment.bottomCenter,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// A button's label giving way under the finger and springing back.
+class BallPress extends StatelessWidget {
+  const BallPress({super.key, required this.pressed, required this.child});
+
+  final bool pressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => reducedMotion(context)
+      ? child
+      : AnimatedScale(
+          scale: pressed ? 0.84 : 1,
+          duration: Duration(milliseconds: pressed ? 90 : 600),
+          curve: pressed ? Curves.easeOut : Curves.elasticOut,
+          child: child,
+        );
+}
+
+/// Paints [rect] with corners of [radius] as a soap bubble: a soft shadow
+/// under it, colours running round the rim and a glint of light. Its fill is
+/// left to the caller. Plain strokes, as a blur would cost every frame the
+/// background balls move.
+void paintSoapBubble(
+  Canvas canvas,
+  Rect rect,
+  double radius,
+  Brightness brightness,
+) {
+  final dark = brightness == Brightness.dark;
+  final r = math.min(radius, rect.shortestSide / 2);
+  final shape = RRect.fromRectAndRadius(rect, Radius.circular(r));
+  canvas
+    ..save()
+    ..clipPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(rect.inflate(40))
+        ..addRRect(shape),
+    );
+  for (var i = 0; i < 5; i++) {
+    canvas.drawRRect(
+      shape.shift(const Offset(0, 4)).inflate(i * 1.8 - 1),
+      Paint()..color = Color.fromRGBO(60, 20, 60, dark ? 0.09 : 0.035),
+    );
+  }
+  canvas
+    ..restore()
+    ..save()
+    ..clipRRect(shape);
+  Paint rim(double width, double alpha) => Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..shader = SweepGradient(
+      colors: [
+        for (final c in [...ballColors, ballColors.first])
+          c.withValues(alpha: alpha),
+      ],
+    ).createShader(rect);
+  for (final width in const [22.0, 16.0, 11.0, 7.0]) {
+    canvas.drawRRect(shape, rim(width, dark ? 0.11 : 0.12));
+  }
+  canvas
+    ..drawRRect(shape, rim(3, dark ? 0.75 : 0.8))
+    ..restore();
+  final glint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 3.5
+    ..color = Colors.white.withValues(alpha: dark ? 0.65 : 0.95);
+  final corner = Rect.fromCircle(
+    center: rect.topLeft + Offset(r, r),
+    radius: math.max(r - 6, 1),
   );
+  canvas
+    ..drawArc(corner, math.pi * 1.1, math.pi * 0.26, false, glint)
+    ..drawArc(corner, math.pi * 1.45, 0.01, false, glint);
+}
+
+/// [child] floating in a round soap bubble. Only [child] under the other
+/// themes.
+class SoapBubble extends StatelessWidget {
+  const SoapBubble({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.arcade;
+    if (!t.bouncy) return child;
+    return CustomPaint(
+      foregroundPainter: _SoapBubblePainter(t.brightness),
+      child: Padding(padding: const EdgeInsets.all(18), child: child),
+    );
+  }
+}
+
+class _SoapBubblePainter extends CustomPainter {
+  const _SoapBubblePainter(this.brightness);
+
+  final Brightness brightness;
+
+  @override
+  void paint(Canvas canvas, Size size) => paintSoapBubble(
+    canvas,
+    Offset.zero & size,
+    size.shortestSide / 2,
+    brightness,
+  );
+
+  @override
+  bool shouldRepaint(_SoapBubblePainter old) => old.brightness != brightness;
+}
+
+/// A settings row in a soap bubble of its own. Only [child] under the other
+/// themes.
+class BubbleTile extends StatelessWidget {
+  const BubbleTile({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final card = Theme.of(context).cardTheme;
+    if (!context.arcade.bouncy) return child;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Material(
+        color: card.color,
+        shape: card.shape,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+          child: child,
+        ),
+      ),
+    );
+  }
 }
 
 /// [child], a message's tile, bouncing in once if it is [fresh] when first

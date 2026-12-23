@@ -28,6 +28,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/arcade/arcade_border.dart';
+import '../app/arcade/balls.dart';
 import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
@@ -1298,10 +1299,11 @@ class _ComposerState extends State<Composer> {
           const SizedBox(width: 6),
           // Hand-drawn look: the button is smaller than the field, sits a
           // little high and a little turned, so the row never looks ruled.
-          if ((_micShown && !removed) || _recording)
-            _micButton(context, removed)
-          else
-            Padding(
+          BallPop(
+            of: (_micShown && !removed) || _recording,
+            child: (_micShown && !removed) || _recording
+            ? _micButton(context, removed)
+            : Padding(
               padding: EdgeInsets.only(bottom: context.arcade.lively ? 5 : 0),
               child: Askew(
                 seed: 3,
@@ -1320,6 +1322,7 @@ class _ComposerState extends State<Composer> {
                 ),
               ),
             ),
+          ),
         ],
       ),
     );

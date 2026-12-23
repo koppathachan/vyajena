@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/arcade/arcade_border.dart';
+import '../app/arcade/balls.dart';
 import '../app/arcade/tokens.dart';
 
 import '../chat/channels_screen.dart';
@@ -50,6 +51,9 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   ShellTab _tab = ShellTab.chats;
+
+  /// How often each tab was opened (Bouncy Balls motion).
+  final Map<ShellTab, int> _visits = {ShellTab.chats: 1};
   String _ownName = '';
   late final ChannelsTabModel _channels = ChannelsTabModel(widget.core);
   StreamSubscription<CoreEvent>? _subscription;
@@ -82,6 +86,14 @@ class _HomeShellState extends State<HomeShell> {
             : display,
       );
     }
+  }
+
+  void _choose(ShellTab tab) {
+    if (tab == _tab) return;
+    setState(() {
+      _tab = tab;
+      _visits[tab] = (_visits[tab] ?? 0) + 1;
+    });
   }
 
   @override
@@ -183,7 +195,7 @@ class _HomeShellState extends State<HomeShell> {
           ContactsTab(
             core: widget.core,
             admin: widget.admin,
-            onOpenProfile: () => setState(() => _tab = ShellTab.profile),
+            onOpenProfile: () => _choose(ShellTab.profile),
           ),
           ProfileScreen(core: widget.core, embedded: true, admin: widget.admin),
     ];
@@ -205,7 +217,7 @@ class _HomeShellState extends State<HomeShell> {
         child: NavigationBar(
           key: const Key('bottom-nav'),
           selectedIndex: tabs.indexOf(tab),
-          onDestinationSelected: (i) => setState(() => _tab = tabs[i]),
+          onDestinationSelected: (i) => _choose(tabs[i]),
           destinations: [
             const NavigationDestination(
               key: Key('tab-chats'),
@@ -251,14 +263,20 @@ class _HomeShellState extends State<HomeShell> {
         index: tab.index,
         children: [
           for (final (i, page) in pages.indexed)
-            TickerMode(enabled: i == tab.index, child: page),
+            TickerMode(
+              enabled: i == tab.index,
+              child: BallPage(
+                visit: _visits[ShellTab.values[i]] ?? 0,
+                child: page,
+              ),
+            ),
         ],
       ),
     ),
     bottomNavigationBar: BallTabBar(
       key: const Key('bottom-nav'),
       chosen: tabs.indexOf(tab),
-      onChosen: (i) => setState(() => _tab = tabs[i]),
+      onChosen: (i) => _choose(tabs[i]),
       tabs: [
         for (final t in tabs)
           switch (t) {

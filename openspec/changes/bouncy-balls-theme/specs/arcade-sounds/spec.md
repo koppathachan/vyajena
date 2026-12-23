@@ -3,9 +3,10 @@
 ### Requirement: Sounds follow the Arcade theme
 
 Sounds MUST follow the active theme, with no separate sound setting: Arcade plays the arcade
-send, receive and game sounds, Bouncy Balls plays its own soft bouncing-ball ones in the same
-places, and Calm plays none. Bouncy Balls' send sound MUST meet the same loudness and pitch
-limits as the arcade one. The app MUST save the name of the theme's sounds where code that runs
+send, receive and game sounds, Bouncy Balls plays its own in the same places (two
+bubble bloops for sending, a ball bouncing to rest for receiving), and Calm plays none. Bouncy
+Balls' send sound MUST be about as loud to the ear as the arcade one: peak at or below -26 dBFS
+and pitch at or below 1200 Hz. The app MUST save the name of the theme's sounds where code that runs
 without the app can read it (the iOS App Group key `notificationSound`, Android's `theme-sound`
 preference) on start and on every theme change.
 

@@ -10,7 +10,7 @@ moving balls, and very readable text. The owner approved the mockup and chose th
 - No borders or lines; bubbles, fields and buttons are round and see-through, and four large
   soft balls drift slowly behind every screen.
 - A 40-point top bar, 50-point chat rows, and a floating round tab bar the lists run under.
-- Avatars are glossy balls. They drop in, hop while a chat is unread, and bounce when touched.
+- Avatars are glossy balls. They hop while a chat is unread, now and then otherwise, and when touched; whole rows bounce in.
 - All text is shown in capitals in Baloo Chettan 2, except on polaroid cards.
 - A message's bubble bounces when it is sent or arrives.
 - Its own soft bouncing-ball sounds: sending, receiving, game moves, and message notifications

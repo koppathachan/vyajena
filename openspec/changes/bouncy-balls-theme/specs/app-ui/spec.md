@@ -37,7 +37,9 @@ cap on the text scale.
 ### Requirement: Bouncy Balls look
 Under Bouncy Balls the app SHALL draw no borders, dividers or hard shadows. Bubbles, fields and
 buttons SHALL be round and see-through over the page; menus, sheets, dialogs and snack bars
-SHALL be round and opaque. Avatars SHALL be glossy balls. Text SHALL be shown in capitals in the
+SHALL be round and opaque. Avatars SHALL be glossy balls. Cards, fields, and each settings row on
+the Profile and Appearance screens SHALL look like soap bubbles: colours round the rim, a glint
+of light and a soft shadow; the pet on the Profile screen SHALL float in a round one. Text SHALL be shown in capitals in the
 bundled Baloo Chettan 2 without changing the text itself; the text on a polaroid card SHALL
 keep its own look. To save space the top bar SHALL be 40 points high, a chat row with one line
 under its name SHALL be 50 points high at the normal text size, and on a phone the tabs SHALL
@@ -59,16 +61,28 @@ a contrast of at least 7:1, and all other text 4.5:1, over the plain page and ov
 
 ### Requirement: Bouncy Balls motion
 Under Bouncy Balls four large balls SHALL drift slowly behind every screen, bouncing off the
-screen's edges and off each other without overlapping. When a list first shows, its rows SHALL stand still and only
-their avatars SHALL drop in, one after another, each landing once. An unread chat's avatar SHALL
-then rest and keep hopping until the chat is read, and an avatar SHALL bounce when touched. The
-chosen tab SHALL hop once. A message's bubble SHALL bounce once when it is sent or arrives in the
+screen's edges and off each other without overlapping. Each time a tab is opened, and
+when the Appearance screen opens, each whole row SHALL bounce in, one after another, its avatar
+moving only with the row. An unread chat's avatar SHALL then keep hopping until the chat is read;
+any other avatar, the pet and the `+` button SHALL hop now and then, each at its own moment, and
+an avatar SHALL bounce when touched. When another tab is chosen, the blob behind the old one SHALL
+stretch over to it, let go and settle, taking about a second; at rest the whole bar SHALL bounce
+now and then. An unread count, a newly chosen theme, and the send button taking the microphone's
+place SHALL hop once, and a button's label SHALL give way under the finger. A message's bubble SHALL bounce once when it is sent or arrives in the
 open chat; messages already there SHALL NOT move. With the phone's reduce-motion setting on, none of these SHALL move, and the balls SHALL
 stop while the app is not in the foreground.
 
 #### Scenario: The list opens
 - **WHEN** Alice opens the app on her Chats tab
-- **THEN** the names and previews are in place at once, and each row's ball drops in and lands once
+- **THEN** each row bounces in whole, one after another, and no ball bounces apart from its row
+
+#### Scenario: Choosing a tab
+- **WHEN** Alice taps Contacts while Chats is chosen
+- **THEN** the blob stretches from Chats to Contacts, settles there, and the contacts bounce in
+
+#### Scenario: The bar at rest
+- **WHEN** Alice leaves the Chats tab untouched for half a minute
+- **THEN** the bar has bounced a few times and stood still in between
 
 #### Scenario: Sending a message
 - **WHEN** Alice sends a message
@@ -80,7 +94,7 @@ stop while the app is not in the foreground.
 
 #### Scenario: Reduce motion
 - **WHEN** Alice's phone has reduce motion on
-- **THEN** the background balls are shown but stand still, and no avatar, tab or bubble moves
+- **THEN** the background balls are shown but stand still, and no row, avatar, tab or bubble moves
 
 #### Scenario: App in the background
 - **WHEN** Alice leaves the app

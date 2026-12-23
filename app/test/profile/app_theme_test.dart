@@ -99,7 +99,9 @@ void main() {
       expect(tester.takeException(), isNull);
     }
     final dark = find.byKey(const Key('theme-mode-dark'));
+    await tester.pump(const Duration(seconds: 1));
     await tester.ensureVisible(dark);
+    await tester.pump();
     await tester.tap(dark);
     await settle(tester);
     expect(store.mode, ThemeMode.dark);

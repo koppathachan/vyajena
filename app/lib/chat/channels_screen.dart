@@ -8,9 +8,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../app/arcade/balls.dart';
+import '../app/arcade/motion.dart';
+import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
 import '../app/shell_app_bar.dart';
 import '../core/core_service.dart';
+import '../shell/avatars.dart';
 import 'channel_screen.dart';
 import 'chat_model.dart';
 import 'chat_screen.dart';
@@ -188,11 +192,19 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     await _load();
   }
 
+  /// Bouncy Balls look: the `#` on a ball of the channel's own colour.
+  Widget _tag(BuildContext context, String seed) => !context.arcade.bouncy
+      ? const Icon(Icons.tag)
+      : BouncingBall(
+          phase: floatPhase(seed),
+          child: NameAvatar(name: '#', seed: seed, icon: Icons.tag, radius: ballRowRadius),
+        );
+
   Widget _row(ChannelInfo channel) {
     final disabled = Theme.of(context).disabledColor;
     return ListTile(
       key: ValueKey('channel-${channel.chatId}'),
-      leading: const Icon(Icons.tag),
+      leading: _tag(context, 'channel-${channel.chatId}'),
       title: Text(
         channel.name,
         style: channel.archived ? TextStyle(color: disabled) : null,
@@ -230,17 +242,23 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
         : null,
     body: ListView(
       children: [
-        ListTile(
+        BallRow(
+          child: ListTile(
           key: const Key('channel-lobby'),
-          leading: const Icon(Icons.tag),
+          leading: _tag(context, 'channel-lobby'),
           title: const Text(
             lobbyName,
             style: TextStyle(fontStyle: FontStyle.italic),
           ),
           subtitle: const Text('Everyone, always'),
           onTap: _openLobby,
-        ),
-        for (final channel in _channels) _row(channel),
+        )),
+        for (final (i, channel) in _channels.indexed)
+          BallRow(
+            key: ValueKey('channel-row-${channel.chatId}'),
+            index: i + 1,
+            child: _row(channel),
+          ),
       ],
     ),
   );

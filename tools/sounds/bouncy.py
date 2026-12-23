@@ -1,7 +1,8 @@
 """Makes the Bouncy Balls theme's two sounds: original work, no samples.
 
-A ball bouncing: each bounce is a soft tone whose pitch springs up and settles,
-and each is shorter, quieter and sooner than the one before.
+A bubble's "bloop" is a short tone that slides up while it dies away. Sending
+is two bloops; receiving is a ball bouncing to rest, each bounce a bloop that
+comes sooner, higher and quieter than the one before.
 
 usage: bouncy.py OUTPUT_DIR
 """
@@ -15,16 +16,16 @@ from pathlib import Path
 RATE = 22050
 
 
-def bounce(out, start, length, low, high, level):
+def bloop(out, start, low, high, level, decay=0.045):
     phase = 0.0
-    for i in range(int(length * RATE)):
+    begin = int(start * RATE)
+    for i in range(min(int(decay * 6 * RATE), len(out) - begin)):
         t = i / RATE
-        spring = math.exp(-t * 26) * math.cos(t * 2 * math.pi * 17)
-        hz = low + (high - low) * (1 - math.exp(-t * 30)) + 45 * spring
+        hz = low + (high - low) * (1 - math.exp(-t / 0.035))
         phase += 2 * math.pi * hz / RATE
-        tone = math.sin(phase) + 0.22 * math.sin(2 * phase)
-        envelope = min(1, t / 0.004) * math.exp(-t * 4.6 / length)
-        out[int(start * RATE) + i] += level * envelope * tone
+        attack = min(1, t / 0.003)
+        thump = 0.5 * math.sin(2 * math.pi * 170 * t) * math.exp(-t / 0.02)
+        out[begin + i] += level * attack * (math.sin(phase) * math.exp(-t / decay) + thump)
 
 
 def save(path, samples, peak_db):
@@ -41,14 +42,16 @@ def save(path, samples, peak_db):
 
 
 def main(output):
-    send = [0.0] * int(0.24 * RATE)
-    bounce(send, 0, 0.24, 170, 300, 1)
-    save(Path(output) / "bouncy_send.wav", send, -33)
+    send = [0.0] * int(0.3 * RATE)
+    bloop(send, 0, 380, 820, 1)
+    bloop(send, 0.11, 560, 1150, 0.6, decay=0.035)
+    save(Path(output) / "bouncy_send.wav", send, -26)
 
-    receive = [0.0] * int(0.78 * RATE)
-    bounce(receive, 0, 0.34, 240, 430, 1)
-    bounce(receive, 0.27, 0.28, 280, 500, 0.7)
-    bounce(receive, 0.48, 0.24, 320, 570, 0.45)
+    receive = [0.0] * int(0.95 * RATE)
+    at, gap, pitch, level = 0.0, 0.25, 1.0, 1.0
+    for _ in range(6):
+        bloop(receive, at, 360 * pitch, 800 * pitch, level)
+        at, gap, pitch, level = at + gap, gap * 0.68, pitch * 1.09, level * 0.72
     save(Path(output) / "bouncy_recv.wav", receive, -4.8)
 
 

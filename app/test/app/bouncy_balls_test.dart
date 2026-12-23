@@ -142,10 +142,10 @@ void main() {
     for (final brightness in Brightness.values) {
       final theme = themeFor(AppTheme.bouncy, brightness);
       expect(theme.dividerTheme.color, Colors.transparent);
-      expect((theme.cardTheme.shape! as ArcadeBorder).radius, ballRadius);
+      expect((theme.cardTheme.shape! as ArcadeBorder).radius, soapRadius);
       expect(
         (theme.inputDecorationTheme.border! as SketchInputBorder).radius,
-        ballRadius,
+        soapRadius,
       );
       for (final fill in [
         theme.popupMenuTheme.color!,
@@ -226,6 +226,10 @@ void main() {
     expect(find.byType(BallTabBar), findsOneWidget);
     expect(inBar('Chats'), findsOneWidget);
     expect(inBar('Contacts'), findsNothing);
+    expect(
+      tester.getRect(find.byKey(const Key('tab-blob'))),
+      tester.getRect(find.byKey(const Key('tab-chats'))),
+    );
     expect(
       tester.getSemantics(find.byKey(const Key('tab-contacts'))),
       isSemantics(label: 'Contacts', isButton: true, isSelected: false),
@@ -352,9 +356,8 @@ void main() {
   });
 
   // spec: app-ui/bouncy-balls-motion
-  testWidgets('an unread chat hops, a read one rests until it is touched', (
-    tester,
-  ) async {
+  testWidgets('an unread chat keeps hopping, a read one when touched and now '
+      'and then', (tester) async {
     final core = aliceWithEverything();
     final read = core.dmChats.single.chatId;
     core.dmChats = [dmWithBob()];
@@ -371,8 +374,6 @@ void main() {
     }
 
     expect(await highest(_row(100)), greaterThan(8));
-    expect(await highest(_row(read)), 0);
-
     final touch = await tester.startGesture(
       tester.getCenter(
         find.descendant(of: _row(read), matching: find.byType(BouncingBall)),
@@ -380,45 +381,108 @@ void main() {
     );
     await touch.cancel();
     expect(await highest(_row(read)), greaterThan(8));
+
+    var resting = 0;
+    var hopping = 0;
+    for (var i = 0; i < 200; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      _height(tester, _row(read)) == 0 ? resting++ : hopping++;
+    }
+    expect(hopping, inInclusiveRange(4, 40));
+    expect(resting, greaterThan(hopping * 3));
     await tester.pumpWidget(const SizedBox());
   });
 
   // spec: app-ui/bouncy-balls-motion
-  testWidgets('balls drop in one after another when the list first shows', (
+  testWidgets('whole rows bounce in one after another, their balls with them, '
+      'each time a tab is opened', (tester) async {
+    await _open(tester, still: false);
+    await tester.pump(const Duration(seconds: 3));
+    final rows = [
+      find.byKey(const Key('settings-link-device')),
+      find.byKey(const Key('displayName')),
+      find.byKey(const Key('username')),
+    ];
+    double lift(Finder row) {
+      final transform = tester.widget<Transform>(
+        find
+            .descendant(
+              of: find.ancestor(of: row, matching: find.byType(BallRow)).first,
+              matching: find.byType(Transform),
+            )
+            .first,
+      );
+      return -transform.transform.getTranslation().y;
+    }
+
+    Future<double> openProfile() async {
+      await tester.tap(find.byKey(const Key('tab-profile')));
+      await tester.pump();
+      var top = 0.0;
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        top = math.max(top, lift(rows[2]).abs());
+      }
+      expect(lift(rows[1]), 0);
+      return top;
+    }
+
+    expect(await openProfile(), greaterThan(20));
+    await tester.tap(find.byKey(const Key('tab-chats')));
+    await tester.pump(const Duration(milliseconds: 50));
+    final ball = find.descendant(
+      of: _row(100),
+      matching: find.byType(BouncingBall),
+    );
+    expect(lift(_row(100)), lessThan(-20));
+    expect(
+      -tester
+          .widget<Transform>(
+            find.descendant(of: ball, matching: find.byType(Transform)).first,
+          )
+          .transform
+          .getTranslation()
+          .y,
+      0,
+      reason: 'the ball only moves with its row',
+    );
+    await tester.pump(const Duration(seconds: 3));
+    expect(lift(_row(100)), 0);
+    expect(await openProfile(), greaterThan(20));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // spec: app-ui/bouncy-balls-motion
+  testWidgets('the blob stretches over to the chosen tab and settles', (
     tester,
   ) async {
-    resetArcadeEntrances();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: themeFor(AppTheme.bouncy, Brightness.light),
-        home: Material(
-          child: Column(
-            children: [
-              for (var i = 0; i < 3; i++)
-                ArcadeEntrance(
-                  index: i,
-                  maxIndex: null,
-                  child: ListTile(
-                    key: ValueKey('chat-$i'),
-                    leading: const BouncingBall(
-                      child: SizedBox.square(dimension: 20),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(tester.getTopLeft(_row(0)), Offset.zero, reason: 'the row is still');
-    final heights = [for (var i = 0; i < 3; i++) _height(tester, _row(i))];
-    expect(heights[0], lessThan(heights[1]));
-    expect(heights[1], lessThan(heights[2]));
+    await _open(tester, still: false);
     await tester.pump(const Duration(seconds: 2));
-    for (var i = 0; i < 3; i++) {
-      expect(_height(tester, _row(i)), 0);
+    Rect blob() => tester.getRect(find.byKey(const Key('tab-blob')));
+    final before = blob();
+    await tester.tap(find.byKey(const Key('tab-profile')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final stretched = blob();
+    expect(stretched.width, greaterThan(before.width * 1.4));
+    expect(stretched.height, lessThan(before.height * 0.85));
+    await tester.pump(const Duration(milliseconds: 750));
+    expect(blob(), tester.getRect(find.byKey(const Key('tab-profile'))));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // spec: app-ui/bouncy-balls-motion
+  testWidgets('at rest the bar bounces now and then', (tester) async {
+    await _open(tester, still: false);
+    final y = <double>[];
+    for (var i = 0; i < 300; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      y.add(tester.getRect(find.byKey(const Key('tab-blob'))).bottom);
     }
+    final rest = y.reduce(math.max);
+    expect(rest - y.reduce(math.min), greaterThan(6));
+    final moving = y.where((v) => (v - rest).abs() > 1.5).length;
+    expect(moving, inInclusiveRange(6, 60));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -445,7 +509,7 @@ void main() {
   ) async {
     await _open(tester, still: false);
     await tester.pumpWidget(const SizedBox());
-    final drop = AnimationController(vsync: tester, duration: ballDropDuration);
+    final drop = AnimationController(vsync: tester, duration: ballRowDuration);
     addTearDown(drop.dispose);
     await tester.pumpWidget(
       MaterialApp(
@@ -465,7 +529,7 @@ void main() {
     );
     drop.forward();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 910));
+    await tester.pump(const Duration(milliseconds: 960));
     expect(_height(tester, _row(1)), 0);
     await tester.pump(const Duration(milliseconds: 300));
     expect(_height(tester, _row(1)), 0);
@@ -479,6 +543,7 @@ void main() {
     tester,
   ) async {
     await _open(tester, still: false);
+    await tester.pump(const Duration(seconds: 2));
     await tester.tap(_row(100));
     await settle(tester);
     Finder moving() => find.descendant(
@@ -513,6 +578,7 @@ void main() {
     tester,
   ) async {
     final core = await _open(tester, still: false);
+    await tester.pump(const Duration(seconds: 2));
     await tester.tap(_row(100));
     await settle(tester);
     core.receive(bob, 'psst', chatId: 100);

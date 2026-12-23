@@ -451,9 +451,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
           child: const Icon(Icons.alternate_email),
         ),
       if (chat.unread > 0)
-        Badge(
-          key: ValueKey('chat-unread-${chat.chatId}'),
-          label: Text('${chat.unread}'),
+        BallPop(
+          of: chat.unread,
+          child: Badge(
+            key: ValueKey('chat-unread-${chat.chatId}'),
+            label: Text('${chat.unread}'),
+          ),
         ),
     ];
     if (marks.isEmpty && at == null) return null;

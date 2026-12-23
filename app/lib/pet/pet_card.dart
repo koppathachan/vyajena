@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/core_service.dart';
+import '../app/arcade/balls.dart';
 import '../app/arcade/motion.dart';
 import 'pet_model.dart';
 import 'pet_picture.dart';
@@ -54,11 +55,13 @@ class _PetCardState extends State<PetCard> {
       Center(
         child: ArcadeFloat(
           distance: 4,
-          child: PetPicture(
-            core: widget.core,
-            spriteKey: const Key('pet-sprite'),
-            size: 160,
-            fallback: widget.avatar,
+          child: SoapBubble(
+            child: PetPicture(
+              core: widget.core,
+              spriteKey: const Key('pet-sprite'),
+              size: 160,
+              fallback: widget.avatar,
+            ),
           ),
         ),
       ),

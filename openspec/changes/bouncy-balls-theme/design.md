@@ -32,9 +32,11 @@ smoothness still have to be measured on a real phone (task 5.3).
 A message that mentions the reader has a coloured border in the other themes. With no lines, the
 bubble is tinted with the mention colour instead.
 
-## D7. One landing for each ball
-The row holds still and hands its entrance to the ball in it. An unread ball starts to hop only
-after it has landed and rested, or the row would seem to bounce twice. The kept theme is read before the
+## D7. One bounce for each row
+The owner first asked for still rows with bouncing balls, tried it on a phone and found the list
+static, so the whole row bounces. The ball in it moves only with the row and starts its own hops
+after it has landed, or the row would seem to bounce twice. Hops at rest are counted in the time
+the background balls move, so one switch (reduce motion, background, hidden tab) stops both. The kept theme is read before the
 first frame: it used to be applied just after, so the app opened in Arcade, whose whole rows
 slide in, and then changed.
 
@@ -43,6 +45,13 @@ The phone kept a yes or no for the arcade sound. It now keeps the name of the th
 (`none`, `arcade`, `bouncy`), which the iOS notification extension and the Android wake turn into
 a file or a channel. An Android channel's sound cannot change once made, so the new sound has a
 channel of its own. After an update, Android reads the old yes or no until the app next starts.
-The server and the push are unchanged. The sounds are made by `tools/sounds/bouncy.py`; the send
-sound keeps the limits of the arcade one. This change's `arcade-sounds` part builds on the change
+The server and the push are unchanged. The sounds are made by `tools/sounds/bouncy.py`; the first
+send sound kept the arcade one's limits (-30 dBFS, 450 Hz), and on a phone speaker a plain low
+tone at that level could not be told from the arcade one. The arcade sound is a square wave, whose
+overtones carry; a round tone needs a higher pitch and 4 dB more to sound as loud (A-weighted
+-41 dB for both). This change's `arcade-sounds` part builds on the change
 of that name, which is archived first.
+
+## D9. Bubbles without blur
+The rim colours, glint and shadow of a soap bubble are plain strokes laid over each other. A blur
+filter would be computed again for every frame the background balls move.

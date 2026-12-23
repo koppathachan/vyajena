@@ -14,6 +14,8 @@
 - [x] 3.1 Drifting background balls: bounce off edges and each other; stop in the background.
 - [x] 3.2 Drop in once, hop while unread, bounce when touched; still under reduce motion.
 - [x] 3.3 A new message's bubble bounces once.
+- [x] 3.4 Owner's phone review: whole rows bounce, the tab bar's blob stretches and the bar bounces
+  at rest, soap bubbles on Profile and Appearance, hops at rest, new sounds.
 
 ## 4. Sounds and choice
 - [x] 4.1 Send and receive sounds; sound sets named through Dart, iOS and Android.

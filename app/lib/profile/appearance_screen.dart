@@ -102,13 +102,13 @@ class _Choices<T extends Enum> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      for (final value in values)
-        Semantics(
+      for (final (i, value) in values.indexed)
+        BallRow(index: i, child: BubbleTile(child: Semantics(
           inMutuallyExclusiveGroup: true,
           checked: value == chosen,
           child: ListTile(
             key: Key('${(key! as ValueKey<String>).value}-${value.name}'),
-            leading: picture(value),
+            leading: BallPop(of: value == chosen, child: picture(value)),
             title: Text(label(value)),
             subtitle: switch (detail) {
               final of? => Text(of(value)),
@@ -122,7 +122,7 @@ class _Choices<T extends Enum> extends StatelessWidget {
                 : null,
             onTap: () => onChosen(value),
           ),
-        ),
+        ))),
     ],
   );
 }
