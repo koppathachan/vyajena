@@ -29,7 +29,6 @@ import '../pet/member_pet_indicator.dart';
 import '../app/arcade/motion.dart';
 import '../app/arcade/sketch.dart';
 import 'channel_screen.dart';
-import 'channels_screen.dart';
 import 'chat_model.dart';
 import 'chat_preview.dart';
 import 'chat_screen.dart';
@@ -100,7 +99,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   /// Whether the server offers channels: the Channels list is offered only
   /// then (change `channels`).
-  bool _channels = false;
 
   /// Whether whole-app mute is on (notification-prefs: Mute the whole app):
   /// shown as a banner, and it overrides the per-row mute markers.
@@ -199,7 +197,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
       widget.core.dmsAvailable(),
       widget.core.namedGroupsAvailable(),
       widget.core.appMuted(),
-      widget.core.channelsAvailable(),
     ).wait;
     final peerNames = _names.load([
       for (final c in chats)
@@ -218,7 +215,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final fetchedPreviews = Future.wait([
       for (final c in toFetch) widget.core.historyIn(c.chatId, 1),
     ]);
-    final ((dms, groups, appMuted, channels), _, fetched) = await (
+    final ((dms, groups, appMuted), _, fetched) = await (
       flags,
       peerNames,
       fetchedPreviews,
@@ -256,7 +253,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
         _previewAt = previewAt;
         _dms = dms;
         _groups = groups;
-        _channels = channels;
         _appMuted = appMuted;
       });
     }
@@ -819,27 +815,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.chat,
     builder: (context, _) => Scaffold(
-      appBar: shellAppBar(
-        widget.core,
-        title: 'Chats',
-        actions: [
-          if (_channels)
-            IconButton(
-              key: const Key('open-channels'),
-              tooltip: 'Channels',
-              icon: const Icon(Icons.tag),
-              onPressed: () async {
-                await showChannels(
-                  context,
-                  widget.core,
-                  widget.chat,
-                  admin: widget.admin,
-                );
-                await _load();
-              },
-            ),
-        ],
-      ),
+      appBar: shellAppBar(widget.core, title: 'Chats'),
       floatingActionButton: (_dms || (widget.admin && _groups))
           ? ArcadeFloat(
               distance: 4,

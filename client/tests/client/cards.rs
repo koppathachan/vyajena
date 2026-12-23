@@ -188,18 +188,23 @@ async fn a_card_that_breaks_the_rules_is_refused() {
 }
 
 // spec: app-shell/a-new-channel-shows-a-dot
+// spec: app-shell/bottom-navigation
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_channel_shows_a_dot_until_the_list_was_in_view() {
     let server = TestServer::start().await;
     let (admin, alice) = lobby(&server).await;
     let dot = |device: &Device| device.client.has_unseen_channel().check("the dot");
+    let shown = |device: &Device| device.client.shows_channels().check("the tab");
     assert!(!dot(&alice));
+    assert!(shown(&admin), "the admin can create the first channel");
+    assert!(!shown(&alice));
     admin
         .client
         .create_channel("films")
         .await
         .check("create the channel");
     wait_channel(&alice, "films").await;
+    assert!(shown(&alice));
     assert!(dot(&alice));
     assert!(!dot(&admin), "the creator joined it");
     let unread: u32 = alice

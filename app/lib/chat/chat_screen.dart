@@ -35,6 +35,8 @@ import 'group_menu.dart';
 import 'mentions.dart';
 import 'game_card.dart';
 import 'message_tile.dart';
+import 'new_card_screen.dart';
+import 'polaroid.dart';
 import 'new_game_dialog.dart';
 import 'notice_tile.dart';
 import 'open_chats.dart';
@@ -381,7 +383,8 @@ class _ChatScreenState extends State<ChatScreen> {
         name: message.ownUser ? 'yourself' : _model.names.of(message.sender),
         quote: switch (body) {
           ChatBody_Text(:final text) => text,
-          ChatBody_Image(:final image) => image.caption ?? pictureQuote,
+          ChatBody_Image(:final image) =>
+            image.caption ?? (image.card == null ? pictureQuote : cardQuote),
           ChatBody_Audio() => voiceQuote,
           ChatBody_Video(:final video) => video.caption ?? videoQuote,
           _ => unsupportedText,
@@ -470,6 +473,13 @@ class _ChatScreenState extends State<ChatScreen> {
     await _model.send(text, mentions: mentions, replyTo: _reply?.id);
     if (mounted) setState(() => _reply = null);
   }
+
+  Future<void> _newCard() => showNewCard(
+    context,
+    widget.core,
+    title: _model.title,
+    send: _model.sendCard,
+  );
 
   Future<void> _sendImage(
     Uint8List picked,
@@ -1188,6 +1198,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 sendAudio: _sendAudio,
                 pickVideos: isDesktop ? null : _pickVideos,
                 sendVideo: _sendStagedVideo,
+                onNewCard: _model.isMain || _model.isChannel ? _newCard : null,
                 // channels: no games in a channel.
                 onStartGame: _model.isChannel || _gamesOff ? null : _startGame,
                 gameDisabledReason: _peerGamesOff

@@ -23,6 +23,7 @@ String errorText(Object error) {
       'Only the phone you joined with can link devices.',
     CoreErrorKind.noGroup => 'This phone is not in the group yet.',
     CoreErrorKind.tooLong => 'The text is too long to send.',
+    CoreErrorKind.invalidCardLink => 'The link must start with https://.',
     CoreErrorKind.imageUnsupported =>
       'That file is not a picture the app can send.',
     CoreErrorKind.imageTooLarge => 'That picture is too large to send.',

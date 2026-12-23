@@ -1319,10 +1319,10 @@ impl Core {
         Ok(forward(self.client.rename_group(ChatId(chat_id), &name))?.0)
     }
 
-    /// Whether the server knows channels: the app shows the Channels list only
-    /// then.
-    pub fn channels_available(&self) -> bool {
-        self.client.channels_available()
+    /// app-shell: Bottom navigation. Whether the app shows Channels: this device
+    /// has the channels group, or is an admin's that can create the first one.
+    pub fn shows_channels(&self) -> Result<bool, CoreError> {
+        forward(self.client.shows_channels())
     }
 
     /// The Channels list: every live channel by name, joined or not, plus

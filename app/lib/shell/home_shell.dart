@@ -1,6 +1,6 @@
-// app-shell: Bottom navigation. Three destinations over one IndexedStack, so
-// each tab keeps its state and scroll while another is shown: Chats, Contacts
-// and Profile, whose icon is the user's pet (their round avatar until they
+// app-shell: Bottom navigation. Four destinations over one IndexedStack, so
+// each tab keeps its state and scroll while another is shown: Chats, Channels
+// (only while the core shows channels), Contacts and Profile, whose icon is the user's pet (their round avatar until they
 // have one; never a gear). A
 // conversation opens on top of the shell (the bar hides, like Telegram's), so
 // switching tabs never discards a half-typed message.
@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/tokens.dart';
 
+import '../chat/channels_screen.dart';
 import '../chat/chat_list_screen.dart';
 import '../chat/chat_model.dart';
 import '../core/core_service.dart';
@@ -20,9 +21,10 @@ import '../members/remove_prompt.dart';
 import '../pet/pet_picture.dart';
 import '../profile/profile_screen.dart';
 import 'avatars.dart';
+import 'channels_tab.dart';
 
 /// The tabs, in bar order.
-enum ShellTab { chats, contacts, profile }
+enum ShellTab { chats, channels, contacts, profile }
 
 /// The app's home once this device is in the group.
 class HomeShell extends StatefulWidget {
@@ -48,6 +50,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   ShellTab _tab = ShellTab.chats;
   String _ownName = '';
+  late final ChannelsTabModel _channels = ChannelsTabModel(widget.core);
   StreamSubscription<CoreEvent>? _subscription;
 
   @override
@@ -62,6 +65,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _subscription?.cancel();
+    _channels.dispose();
     super.dispose();
   }
 
@@ -144,66 +148,92 @@ class _HomeShellState extends State<HomeShell> {
       core: widget.core,
       child: ReaddPromptHost(
         core: widget.core,
-        child: Scaffold(
-          body: IndexedStack(
-            index: _tab.index,
-            children: [
-              ChatListScreen(
-                core: widget.core,
-                chat: widget.chat,
-                admin: widget.admin,
-              ),
-              ContactsTab(
-                core: widget.core,
-                admin: widget.admin,
-                onOpenProfile: () => setState(() => _tab = ShellTab.profile),
-              ),
-              ProfileScreen(
-                core: widget.core,
-                embedded: true,
-                admin: widget.admin,
-              ),
-            ],
+        child: ListenableBuilder(
+          listenable: _channels,
+          builder: (context, _) => _scaffold(context, avatar),
+        ),
+      ),
+    );
+  }
+
+  Widget _scaffold(
+    BuildContext context,
+    Widget Function({required bool selected}) avatar,
+  ) {
+    final tabs = [
+      for (final tab in ShellTab.values)
+        if (tab != ShellTab.channels || _channels.shown) tab,
+    ];
+    final tab = tabs.contains(_tab) ? _tab : ShellTab.chats;
+    return Scaffold(
+      body: IndexedStack(
+        index: tab.index,
+        children: [
+          ChatListScreen(
+            core: widget.core,
+            chat: widget.chat,
+            admin: widget.admin,
           ),
-          bottomNavigationBar: DecoratedBox(
-            // Hand-drawn lines: the bar's top edge is drawn, not ruled (in front,
-            // or the bar's own fill would hide it).
-            position: DecorationPosition.foreground,
-            decoration: ShapeDecoration(
-              shape: SketchEdgeBorder(
-                color: Theme.of(context).colorScheme.outline,
-                top: true,
-                seed: 9,
-                rough: context.arcade.rough,
-              ),
-            ),
-            child: NavigationBar(
-              key: const Key('bottom-nav'),
-              selectedIndex: _tab.index,
-              onDestinationSelected: (i) =>
-                  setState(() => _tab = ShellTab.values[i]),
-              destinations: [
-                const NavigationDestination(
-                  key: Key('tab-chats'),
-                  icon: Icon(Icons.chat_bubble_outline),
-                  selectedIcon: Icon(Icons.chat_bubble),
-                  label: 'Chats',
-                ),
-                const NavigationDestination(
-                  key: Key('tab-contacts'),
-                  icon: Icon(Icons.people_outline),
-                  selectedIcon: Icon(Icons.people),
-                  label: 'Contacts',
-                ),
-                NavigationDestination(
-                  key: const Key('tab-profile'),
-                  icon: avatar(selected: false),
-                  selectedIcon: avatar(selected: true),
-                  label: 'Profile',
-                ),
-              ],
-            ),
+          if (_channels.shown)
+            ChannelsScreen(
+              core: widget.core,
+              chat: widget.chat,
+              admin: widget.admin,
+              inView: tab == ShellTab.channels,
+              onSeen: _channels.refresh,
+            )
+          else
+            const SizedBox.shrink(),
+          ContactsTab(
+            core: widget.core,
+            admin: widget.admin,
+            onOpenProfile: () => setState(() => _tab = ShellTab.profile),
           ),
+          ProfileScreen(core: widget.core, embedded: true, admin: widget.admin),
+        ],
+      ),
+      bottomNavigationBar: DecoratedBox(
+        // Hand-drawn lines: the bar's top edge is drawn, not ruled (in front,
+        // or the bar's own fill would hide it).
+        position: DecorationPosition.foreground,
+        decoration: ShapeDecoration(
+          shape: SketchEdgeBorder(
+            color: Theme.of(context).colorScheme.outline,
+            top: true,
+            seed: 9,
+            rough: context.arcade.rough,
+          ),
+        ),
+        child: NavigationBar(
+          key: const Key('bottom-nav'),
+          selectedIndex: tabs.indexOf(tab),
+          onDestinationSelected: (i) => setState(() => _tab = tabs[i]),
+          destinations: [
+            const NavigationDestination(
+              key: Key('tab-chats'),
+              icon: Icon(Icons.chat_bubble_outline),
+              selectedIcon: Icon(Icons.chat_bubble),
+              label: 'Chats',
+            ),
+            if (_channels.shown)
+              NavigationDestination(
+                key: const Key('tab-channels'),
+                icon: ChannelsTabIcon(dot: _channels.dot),
+                label: 'Channels',
+              ),
+            const NavigationDestination(
+              key: Key('tab-contacts'),
+              icon: Icon(Icons.people_outline),
+              selectedIcon: Icon(Icons.people),
+              label: 'Contacts',
+            ),
+            NavigationDestination(
+              key: const Key('tab-profile'),
+              icon: avatar(selected: false),
+              selectedIcon: avatar(selected: true),
+              label: 'Profile',
+            ),
+          ],
         ),
       ),
     );

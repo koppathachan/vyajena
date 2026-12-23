@@ -68,6 +68,36 @@ void main() {
     expect(find.byKey(const Key('desktop-detail-empty')), findsNothing);
   });
 
+  // spec: app-shell/channels-tab
+  desktopTest('the rail has Channels; a channel opens in the detail pane', (
+    tester,
+  ) async {
+    final core = aliceWithEverything()
+      ..channelList = const [
+        ChannelInfo(
+          chatId: -1,
+          name: 'music',
+          joined: false,
+          archived: false,
+          unread: 0,
+        ),
+      ];
+    await openHome(tester, core);
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byKey(const Key('desktop-rail')),
+        matching: find.text('Channels'),
+      ),
+    );
+    final row = find.byKey(const ValueKey('channel--1'));
+    await tap(tester, row);
+
+    expect(find.byKey(const Key('channel-not-joined')), findsOneWidget);
+    expect(row, findsOneWidget);
+    expect(core.seenChannels, {-1});
+  });
+
   // spec: desktop-macos-shell/video-send-affordance-withheld-on-desktop
   desktopTest('the desktop composer offers photo but no video or sticker', (
     tester,

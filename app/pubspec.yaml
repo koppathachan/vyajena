@@ -90,6 +90,10 @@ flutter:
     - family: PressStart2P
       fonts:
         - asset: assets/fonts/PressStart2P-Regular.ttf
+    # The handwriting on a polaroid card (SIL OFL, assets/fonts/Caveat-OFL.txt).
+    - family: Caveat
+      fonts:
+        - asset: assets/fonts/Caveat.ttf
 
   # arcade-sounds: short CC0/self-generated 8-bit feedback sounds — a send blip
   # and a receive "ping ping". Licence + provenance in assets/sounds/LICENSE.

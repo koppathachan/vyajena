@@ -140,10 +140,6 @@ abstract class Core implements RustOpaqueInterface {
   /// archived ones still joined.
   Future<List<ChannelInfo>> channels();
 
-  /// Whether the server knows channels: the app shows the Channels list only
-  /// then.
-  Future<bool> channelsAvailable();
-
   /// The chat of a wire group id (a game push's), or `None` for an unknown
   /// group: a game push tap opens it.
   Future<PlatformInt64?> chatForGroupId({required List<int> groupId});
@@ -861,6 +857,10 @@ abstract class Core implements RustOpaqueInterface {
     required PushPlatform platform,
     required String token,
   });
+
+  /// app-shell: Bottom navigation. Whether the app shows Channels: this device
+  /// has the channels group, or is an admin's that can create the first one.
+  Future<bool> showsChannels();
 
   /// Starts (or restarts) the engine: connect, catch up, stay connected.
   Future<void> start();

@@ -18,16 +18,16 @@
 - [x] 2.7 Bridge API and generated bindings.
 
 ## 3. App
-- [ ] 3.1 Channels tab, Join button, dot; remove the Chats button.
-- [ ] 3.2 Polaroid: flip, link button, tilt, reduced motion, screen reader, both themes;
+- [x] 3.1 Channels tab, Join button, dot; remove the Chats button.
+- [x] 3.2 Polaroid: flip, link button, tilt, reduced motion, screen reader, both themes;
   bundle Caveat with its license.
-- [ ] 3.3 New card screen with defaults, changes and the notice about the site.
-- [ ] 3.4 Channels in the share picker; a shared link opens New card.
-- [ ] 3.5 Reply quote, chat preview and search text for a card.
+- [x] 3.3 New card screen with defaults, changes and the notice about the site.
+- [x] 3.4 Channels in the share picker; a shared link opens New card.
+- [x] 3.5 Reply quote and chat preview for a card (the app has no message search).
 
 ## 4. Docs
-- [ ] 4.1 `openspec/config.yaml` and `docs/architecture-decisions.md`: the fetch exception.
-- [ ] 4.2 The privacy policy in this repo's two files; tell the tracker the published page
+- [x] 4.1 `openspec/config.yaml` and `docs/architecture-decisions.md`: the fetch exception.
+- [x] 4.2 The privacy policy in this repo's two files; tell the tracker the published page
   must change with the release.
 
 ## 5. Done

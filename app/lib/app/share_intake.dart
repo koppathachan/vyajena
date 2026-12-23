@@ -1,7 +1,8 @@
 // app-ui: Vyajena is a share target (change `message-actions-share`). When
 // another app shares text or an image to Vyajena, the native side hands the raw
 // content here; this opens the one-chat picker and composes the content in the
-// chosen chat through the normal send path. All encryption and sending happen in
+// chosen chat through the normal send path, or, for a link sent to a channel, on
+// the New card screen. All encryption and sending happen in
 // the core — nothing here holds a key or ciphertext.
 //
 // It lives at the app root (app.dart), not a chat screen, because a share can
@@ -12,6 +13,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../chat/forward_picker.dart';
+import '../chat/new_card_screen.dart';
 import '../core/core_service.dart';
 import 'platform.dart';
 
@@ -85,9 +87,36 @@ class ShareIntake with WidgetsBindingObserver {
         context,
         core,
         title: shareToTitle,
+        allChannels: true,
       );
       if (target == null) return;
+      final link = switch (content) {
+        SharedText(:final text) when target.channel => sharedCardLink(text),
+        _ => null,
+      };
       try {
+        if (link != null && context.mounted) {
+          final result = await showNewCard(
+            context,
+            core,
+            title: target.title,
+            link: link,
+            send: ({picture, caption, link, note}) => core.sendCard(
+              chatId: target.chatId,
+              picture: picture,
+              caption: caption,
+              link: link,
+              note: note,
+            ),
+          );
+          if (result == null) return;
+          if (result == NewCardResult.posted) {
+            messenger?.showSnackBar(
+              SnackBar(content: Text('Posted in ${target.title}')),
+            );
+            return;
+          }
+        }
         await _send(content, target.chatId);
         messenger?.showSnackBar(
           SnackBar(content: Text('Sent to ${target.title}')),

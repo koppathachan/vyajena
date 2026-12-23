@@ -6,6 +6,10 @@ Owner, 2026-12-23: the `#` tab sits between Chats and Contacts, with a single li
 channels also stay in Chats, and `#lobby` stays first in the list, as change `channels`
 decided. The icon in the Chats bar goes away.
 
+An admin sees the tab before there is a channels group: creating the first channel is what
+makes the group. The Mac app reached Channels through the Chats button too, so its rail gets
+the same destination.
+
 A new channel sends no message and no push. A dot on the tab is its only sign, so the dot
 also appears once after the update for channels the user never opened the list to see. What
 was seen is kept per device and never sent.
@@ -61,6 +65,10 @@ metadata.
 | YouTube | yes | tags about 830 KB into the page, so the limit is 2 MiB |
 | SoundCloud | no | page loads, no tags |
 | Gaana (home page) | no | refuses with 403 |
+
+**Built and tried on 2026-12-23** from a desktop, all with TLS 1.3 and in 0.7 to 2.2 s: Spotify,
+YouTube, YouTube Music, Apple Music, Vimeo, SoundCloud and JioSaavn gave a title and a
+picture. The binary size and a real phone are still to be checked (task 2.1).
 
 The core stops reading as soon as it has both tags. No per-site code: where a site gives
 nothing, the user writes the caption and picks a picture.

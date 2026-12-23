@@ -29,6 +29,7 @@ import 'game_card.dart';
 import 'image_bubble.dart';
 import 'links.dart';
 import 'mentions.dart';
+import 'polaroid.dart';
 import 'time_text.dart';
 import 'video_bubble.dart';
 import 'voice_playback.dart';
@@ -606,6 +607,8 @@ class MessageTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A card has no bubble, so nothing is recoloured for one.
+    if (_card != null) return Builder(builder: _bubble);
     // Inside a bubble the scheme's text colours follow the bubble's fill, so
     // quotes, labels and media controls read on yellow, purple or card.
     final theme = Theme.of(context);
@@ -631,6 +634,102 @@ class MessageTile extends StatelessWidget {
         ),
       ),
       child: Builder(builder: _bubble),
+    );
+  }
+
+  // The time and the delivery tick sit on one right-aligned line below the
+  // body. A MainAxisSize.max Row forwards its intrinsic width, so the bubble
+  // widens to keep both on the line; the status is Flexible so a long failure
+  // reason wraps rather than overflowing the bubble.
+  Widget _meta(BuildContext context, int? sentMs, SendState? status) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (sentMs != null && lastInRun)
+          Text(
+            clockText(context, sentMs),
+            key: ValueKey('time-${message.id}'),
+            style: text.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+            ),
+          ),
+        if (sentMs != null && lastInRun && status != null)
+          const SizedBox(width: 6),
+        if (status != null && (lastInRun || status is! SendState_Accepted))
+          Flexible(
+            child: Text(
+              statusText(status),
+              style: text.labelSmall?.copyWith(
+                // A failure stays in the bubble's own text
+                // colour (the error red is unreadable on the
+                // yellow and purple fills) and goes bold.
+                color: status is SendState_Failed
+                    ? scheme.onSurface
+                    : scheme.onSurfaceVariant.withValues(alpha: 0.6),
+                fontWeight: status is SendState_Failed ? FontWeight.w700 : null,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// The card this message is, if it is one.
+  (ImageView, CardView)? get _card => switch (message.body) {
+    ChatBody_Image(:final image) => switch (image.card) {
+      final CardView card => (image, card),
+      null => null,
+    },
+    _ => null,
+  };
+
+  /// A polaroid card: no bubble around it, so its tilt and paper show
+  /// (polaroid-cards: A card flips and opens its link).
+  Widget _polaroid(BuildContext context, ImageView image, CardView card) {
+    final core = this.core;
+    if (core == null) return const Text(cardQuote);
+    final own = message.ownUser;
+    final sentMs = messageTimeMs(message);
+    final status = message.outgoing ? message.status : null;
+    final theme = Theme.of(context);
+    return Align(
+      alignment: own ? Alignment.centerRight : Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: SizedBox(
+          width: polaroidWidth + 28,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!own && showSender && firstInRun)
+                Text(
+                  sender,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              CardBubble(
+                key: ValueKey('card-${message.id}'),
+                core: core,
+                messageId: message.id,
+                image: image,
+                card: card,
+                sender: sender,
+                date: sentMs == null
+                    ? null
+                    : MaterialLocalizations.of(context).formatShortDate(
+                        DateTime.fromMillisecondsSinceEpoch(sentMs),
+                      ),
+              ),
+              _meta(context, sentMs, status),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -719,98 +818,61 @@ class MessageTile extends StatelessWidget {
     final shadow = lastInRun ? bubbleShadow * arcade.shadowScale : 0.0;
     final bottom = lastInRun ? 2.0 + shadow : 1.0;
     const turn = 0.0;
-    final bubble = Align(
-      alignment: bubbleOwn ? Alignment.centerRight : Alignment.centerLeft,
-      child: _turned(
-        turn,
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Card(
-            color: sticker
-                ? Colors.transparent
-                : bubbleOwn
-                ? arcade.bubbleMine
-                : arcade.bubbleTheirs,
-            elevation: 0,
-            // Arcade look: a 4px border and a 6px hard shadow; a mention takes
-            // the mention colour as its border. A sticker has neither.
-            shape: sticker
-                ? const RoundedRectangleBorder()
-                : ArcadeBorder(
-                    color: message.mentionsMe ? arcade.mention : arcade.border,
-                    shadow: shadow,
-                    shadowColor: arcade.shadow,
-                    seed: sketchSeed('bubble-${message.id}'),
-                    rough: arcade.rough,
-                  ),
-            margin: EdgeInsets.fromLTRB(
-              bubbleOwn ? 12 : side,
-              top,
-              bubbleOwn ? side : 12,
-              bottom,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 5),
-              child: IntrinsicWidth(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    content,
-                    if (showMeta) ...[
-                      const SizedBox(height: 2),
-                      // The time and the delivery tick sit on one right-aligned
-                      // line below the body. A MainAxisSize.max Row forwards its
-                      // intrinsic width, so the bubble widens to keep both on the
-                      // line; the status is Flexible so a long failure reason
-                      // wraps rather than overflowing the bubble.
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          if (sentMs != null && lastInRun)
-                            Text(
-                              clockText(context, sentMs),
-                              key: ValueKey('time-${message.id}'),
-                              style: text.labelSmall?.copyWith(
-                                color: scheme.onSurfaceVariant.withValues(
-                                  alpha: 0.6,
-                                ),
-                              ),
-                            ),
-                          if (sentMs != null && lastInRun && status != null)
-                            const SizedBox(width: 6),
-                          if (status != null &&
-                              (lastInRun || status is! SendState_Accepted))
-                            Flexible(
-                              child: Text(
-                                statusText(status),
-                                style: text.labelSmall?.copyWith(
-                                  // A failure stays in the bubble's own text
-                                  // colour (the error red is unreadable on the
-                                  // yellow and purple fills) and goes bold.
-                                  color: status is SendState_Failed
-                                      ? scheme.onSurface
-                                      : scheme.onSurfaceVariant.withValues(
-                                          alpha: 0.6,
-                                        ),
-                                  fontWeight: status is SendState_Failed
-                                      ? FontWeight.w700
-                                      : null,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+    final bubble = switch (_card) {
+      (final image, final card) => _polaroid(context, image, card),
+      null => Align(
+        alignment: bubbleOwn ? Alignment.centerRight : Alignment.centerLeft,
+        child: _turned(
+          turn,
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Card(
+              color: sticker
+                  ? Colors.transparent
+                  : bubbleOwn
+                  ? arcade.bubbleMine
+                  : arcade.bubbleTheirs,
+              elevation: 0,
+              // Arcade look: a 4px border and a 6px hard shadow; a mention takes
+              // the mention colour as its border. A sticker has neither.
+              shape: sticker
+                  ? const RoundedRectangleBorder()
+                  : ArcadeBorder(
+                      color: message.mentionsMe
+                          ? arcade.mention
+                          : arcade.border,
+                      shadow: shadow,
+                      shadowColor: arcade.shadow,
+                      seed: sketchSeed('bubble-${message.id}'),
+                      rough: arcade.rough,
+                    ),
+              margin: EdgeInsets.fromLTRB(
+                bubbleOwn ? 12 : side,
+                top,
+                bubbleOwn ? side : 12,
+                bottom,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 5),
+                child: IntrinsicWidth(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      content,
+                      if (showMeta) ...[
+                        const SizedBox(height: 2),
+                        _meta(context, sentMs, status),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
-    );
+    };
     final startReply = onReply;
     // Tapping a failed send opens the same sheet: Delete is one tap away.
     final failed = message.outgoing && message.status is SendState_Failed;

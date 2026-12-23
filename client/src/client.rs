@@ -2176,6 +2176,14 @@ impl Client {
             .load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    /// app-shell: Bottom navigation. Whether the app shows Channels: this device
+    /// has the channels group, or is an admin's that can create the first
+    /// channel, and with it the group.
+    pub fn shows_channels(&self) -> Result<bool, ClientError> {
+        Ok(self.shared.store.channels_group()?.is_some()
+            || (self.channels_available() && self.is_admin()?))
+    }
+
     /// channels: Browse and read without joining. Every live channel this
     /// device knows, by name; archived ones only if joined (an archived channel
     /// leaves the Channels list). Unread counts only joined ones.
