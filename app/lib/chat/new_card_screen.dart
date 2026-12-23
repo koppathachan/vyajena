@@ -325,6 +325,8 @@ class _NewCardScreenState extends State<NewCardScreen> {
                 key: const Key('card-link'),
                 controller: _link,
                 focusNode: _linkFocus,
+                // Keeps the notice below the field above the keyboard.
+                scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
                 keyboardType: TextInputType.url,
                 autocorrect: false,
                 textInputAction: TextInputAction.next,

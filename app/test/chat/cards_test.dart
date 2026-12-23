@@ -274,6 +274,24 @@ void main() {
   });
 
   // spec: polaroid-cards/the-link-fills-in-the-card
+  testWidgets('the notice about the site stays above the keyboard', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await openApp(tester, aliceInGroup());
+    await openNewCard(tester);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 336);
+    await tap(tester, linkField);
+    await settle(tester);
+    expect(
+      tester.getBottomLeft(find.text(cardSiteNotice)).dy,
+      lessThanOrEqualTo(844 - 336),
+    );
+  });
+
+  // spec: polaroid-cards/the-link-fills-in-the-card
   testWidgets('text typed while the page loads stays, and so does a picture '
       'the user removed', (tester) async {
     final gate = Completer<void>();
