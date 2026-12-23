@@ -12,7 +12,8 @@ use crate::support::messaging::{
 };
 use crate::support::{Check, pb};
 use protocol::message_delivery::CATCH_UP_MAX;
-use server::push::alert_again;
+use server::messaging::send_trailing_pings;
+use server::push::{PingClass, PingLimiter, Skip, SkipLog, Take, alert_again};
 
 const MINUTE: Duration = Duration::from_secs(61);
 
@@ -332,4 +333,176 @@ async fn a_message_sent_from_the_desktop_does_not_alert_the_own_phone() {
     say(&mut w.admin, &mut w.admin_stream, b"from the admin").await;
     pings_settle(&w.server, &own_phone, 1).await;
     assert_eq!(w.server.pushes.queued(&own_phone.device_id), vec![1]);
+}
+
+/// Longer than the message interval.
+const INTERVAL_OVER: Duration = Duration::from_secs(11);
+
+// spec: message-delivery/an-alerted-backlog-is-not-re-alerted
+// spec: message-delivery/re-ping-on-stream-loss-with-a-backlog
+#[tokio::test]
+async fn an_iphone_opened_without_delivery_is_alerted_once_more() {
+    let mut w = world().await;
+    set_apns_token(&w.conn, &w.phone).await;
+    w.phone_stream = offline(&w.conn, &w.phone).await;
+    wait_offline(&w.server, &w.phone).await;
+    say(&mut w.admin, &mut w.admin_stream, b"m1").await;
+    pings_settle(&w.server, &w.phone, 1).await;
+
+    // Opened and closed again without an ack: one more alert per such open.
+    for expected in 2..=3 {
+        w.server.clock.advance(INTERVAL_OVER);
+        drop(reconnect(&w.conn, &mut w.phone).await);
+        wait_offline(&w.server, &w.phone).await;
+        pings_settle(&w.server, &w.phone, expected).await;
+    }
+
+    // It stays closed: no sweep alerts it again.
+    for _ in 0..=CATCH_UP_MAX {
+        w.server.clock.advance(MINUTE);
+        w.server.sweep().await;
+        send_trailing_pings(&w.server.state);
+    }
+    pings_settle(&w.server, &w.phone, 3).await;
+
+    // Opened and delivered: nothing more.
+    let mut stream = reconnect(&w.conn, &mut w.phone).await;
+    let got = stream.envelope().await;
+    stream.ack(got.server_seq).await;
+    stream.sync().await;
+    drop(stream);
+    wait_offline(&w.server, &w.phone).await;
+    w.server.clock.advance(MINUTE);
+    w.server.sweep().await;
+    pings_settle(&w.server, &w.phone, 3).await;
+}
+
+// spec: message-delivery/a-rate-limited-message-gets-one-trailing-ping
+#[tokio::test]
+async fn a_burst_gives_an_iphone_one_alert_and_one_trailing_alert() {
+    let mut w = world().await;
+    set_apns_token(&w.conn, &w.phone).await;
+    w.phone_stream = offline(&w.conn, &w.phone).await;
+    wait_offline(&w.server, &w.phone).await;
+    say(&mut w.admin, &mut w.admin_stream, b"m1").await;
+    pings_settle(&w.server, &w.phone, 1).await;
+    for text in [b"m2", b"m3", b"m4", b"m5"] {
+        w.server.clock.advance(Duration::from_secs(1));
+        say(&mut w.admin, &mut w.admin_stream, text).await;
+    }
+    pings_settle(&w.server, &w.phone, 1).await;
+
+    // The interval ends: the server's own task sends the trailing alert.
+    w.server.clock.advance(INTERVAL_OVER);
+    pings_settle(&w.server, &w.phone, 2).await;
+    assert_eq!(w.server.pushes.queued(&w.phone.device_id), [1, 5]);
+    w.server.clock.advance(MINUTE);
+    w.server.sweep().await;
+    send_trailing_pings(&w.server.state);
+    pings_settle(&w.server, &w.phone, 2).await;
+}
+
+// spec: message-delivery/a-rate-limited-message-gets-one-trailing-ping
+#[tokio::test]
+async fn a_message_delivered_inside_the_interval_gets_no_trailing_alert() {
+    let mut w = world().await;
+    set_apns_token(&w.conn, &w.phone).await;
+    w.phone_stream = offline(&w.conn, &w.phone).await;
+    wait_offline(&w.server, &w.phone).await;
+    say(&mut w.admin, &mut w.admin_stream, b"m1").await;
+    pings_settle(&w.server, &w.phone, 1).await;
+    let newest = say(&mut w.admin, &mut w.admin_stream, b"m2").await;
+    pings_settle(&w.server, &w.phone, 1).await;
+
+    let mut stream = reconnect(&w.conn, &mut w.phone).await;
+    stream.envelope().await;
+    stream.envelope().await;
+    stream.ack(newest).await;
+    stream.sync().await;
+    drop(stream);
+    wait_offline(&w.server, &w.phone).await;
+    w.server.clock.advance(INTERVAL_OVER);
+    send_trailing_pings(&w.server.state);
+    pings_settle(&w.server, &w.phone, 1).await;
+}
+
+// spec: message-delivery/sweep-catch-up-wake-ping
+#[tokio::test]
+async fn a_rate_limited_sweep_spends_no_attempt() {
+    let mut w = world().await;
+    set_token(&w.conn, &w.phone, "phone-fcm-token").await;
+    w.phone_stream = offline(&w.conn, &w.phone).await;
+    wait_offline(&w.server, &w.phone).await;
+    say(&mut w.admin, &mut w.admin_stream, b"m1").await;
+    pings_settle(&w.server, &w.phone, 1).await;
+
+    // Every one of these sweeps is inside the nudge interval.
+    for _ in 0..=CATCH_UP_MAX {
+        w.server.sweep().await;
+    }
+    pings_settle(&w.server, &w.phone, 1).await;
+
+    // The whole budget is still there.
+    let mut expected = 1usize;
+    for _ in 0..CATCH_UP_MAX {
+        w.server.clock.advance(MINUTE);
+        w.server.sweep().await;
+        expected += 1;
+        pings_settle(&w.server, &w.phone, expected).await;
+    }
+    w.server.clock.advance(MINUTE);
+    w.server.sweep().await;
+    pings_settle(&w.server, &w.phone, expected).await;
+}
+
+// spec: message-delivery/a-rate-limited-message-gets-one-trailing-ping
+#[test]
+fn the_limiter_owes_one_trailing_ping_per_interval() {
+    let limiter = PingLimiter::default();
+    let device = [7; 16];
+    let start = std::time::SystemTime::UNIX_EPOCH + MINUTE;
+    let at = |secs| start + Duration::from_secs(secs);
+    let take = |secs, class, newest| {
+        limiter.take(
+            &device,
+            at(secs),
+            class,
+            Some(newest),
+            Duration::from_secs(10),
+            Duration::from_secs(60),
+        )
+    };
+    assert_eq!(take(0, PingClass::Message, 1), Take::Allowed);
+    assert_eq!(take(3, PingClass::Message, 2), Take::Deferred);
+    assert_eq!(take(4, PingClass::Message, 3), Take::AlreadyDeferred);
+    assert_eq!(take(5, PingClass::Nudge, 3), Take::Dropped);
+    assert!(limiter.due(at(9)).is_empty(), "still inside the interval");
+    assert_eq!(limiter.due(at(10)), [device]);
+    assert!(limiter.due(at(10)).is_empty(), "owed once");
+
+    // The trailing ping starts the next interval.
+    assert_eq!(take(10, PingClass::Message, 3), Take::Allowed);
+    assert_eq!(take(12, PingClass::Message, 4), Take::Deferred);
+    // A ping that covers the owed entry settles it.
+    assert_eq!(take(20, PingClass::Message, 5), Take::Allowed);
+    assert!(limiter.due(at(40)).is_empty());
+
+    // One that does not cover it leaves it owed.
+    assert_eq!(take(21, PingClass::Message, 7), Take::Deferred);
+    assert_eq!(take(80, PingClass::Nudge, 6), Take::Allowed);
+    assert_eq!(limiter.due(at(80)), [device]);
+}
+
+// spec: message-delivery/a-skipped-alert-is-traceable
+#[test]
+fn a_repeated_skip_is_logged_once() {
+    let skips = SkipLog::default();
+    let (one, other) = ([1; 16], [2; 16]);
+    assert!(skips.is_news(&one, Skip::Alerted, Some(5)));
+    assert!(!skips.is_news(&one, Skip::Alerted, Some(5)), "same again");
+    assert!(skips.is_news(&other, Skip::Alerted, Some(5)));
+    assert!(skips.is_news(&one, Skip::Alerted, Some(6)), "a new message");
+    assert!(skips.is_news(&one, Skip::Deferred, Some(6)), "a new reason");
+    skips.clear(&one);
+    assert!(skips.is_news(&one, Skip::Deferred, Some(6)), "pinged since");
 }

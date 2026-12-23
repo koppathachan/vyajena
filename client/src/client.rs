@@ -370,7 +370,7 @@ pub enum ClientError {
     #[error("the channel name is not valid")]
     InvalidChannelName,
 
-    /// A channel with that name exists already.
+    /// A channel with that name exists already and is not archived.
     #[error("a channel with that name exists")]
     ChannelExists,
 

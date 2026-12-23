@@ -1710,7 +1710,10 @@ impl Engine {
             return Err(ClientError::InvalidChannelName);
         }
         let known = self.store().channels()?;
-        if known.iter().any(|c| c.name.as_deref() == Some(name)) {
+        if known
+            .iter()
+            .any(|c| c.archived_at.is_none() && c.name.as_deref() == Some(name))
+        {
             return Err(ClientError::ChannelExists);
         }
         if known.len() >= protocol::channels::MAX_CHANNELS {
