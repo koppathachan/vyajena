@@ -72,6 +72,20 @@ impl Store {
         Ok(())
     }
 
+    /// Records that the user was active on another device at `at_ms`, unless a
+    /// later time is recorded already.
+    pub fn touch_pet_activity(&self, at_ms: i64) -> Result<(), StoreError> {
+        self.ensure_pet_state(at_ms)?;
+        self.db.with(|conn| {
+            conn.execute(
+                "UPDATE pet_state SET last_connect_at = ?1
+                 WHERE id = 1 AND (last_connect_at IS NULL OR last_connect_at < ?1)",
+                params![at_ms],
+            )
+        })?;
+        Ok(())
+    }
+
     /// When this device last connected, if it ever has.
     pub fn pet_last_connect(&self) -> Result<Option<i64>, StoreError> {
         Ok(self

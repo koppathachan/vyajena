@@ -12,6 +12,7 @@ Three problems the owner hit in daily use of 1.15.1 (2026-12-23):
 
 - The pet's bucket halves every 24 hours instead of losing a fixed amount, with new
   numbers. Messages from the user's other devices feed it as of when they were sent.
+- The pet weakens after 3 days away, is critical after 4 and dies after 5 (was 4, 6 and 7).
 - The core checks its connection when the phone's network changes and sends its own
   HTTP/2 keepalives, so a dead connection is replaced in seconds, not up to 90.
 - Waiting messages go out before the roles request on every connect, and the client's

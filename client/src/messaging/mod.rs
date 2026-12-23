@@ -1428,7 +1428,7 @@ pub(crate) fn receive_application(
         let bucket = store.pet_bucket(now_ms)?;
         let sent_ms = accepted_at.map_or(now_ms, crate::clock::unix_millis);
         store.set_pet_bucket(&bucket.fed_late(sent_ms, now_ms))?;
-        store.touch_pet_connect(now_ms)?;
+        store.touch_pet_activity(sent_ms.min(now_ms))?;
     }
     Ok(match decoded.body {
         body @ (Decoded::Text(_)

@@ -41,7 +41,7 @@ use crate::notification::{ConversationKind, NotificationSummary};
 use crate::pb;
 use crate::pet::{
     Bucket, DeathCause, PetBand, PetIdentity, PetSpecies, PetState, Signals, clean_name,
-    derive_animation, ms,
+    derive_animation, idle_death_due, ms,
 };
 use crate::store::{AccountRow, OutgoingMessage, ProfileRow, Store, StoreError};
 use crate::verified_identity::{ChallengeOutcome, VerifiedState};
@@ -4049,12 +4049,17 @@ impl Client {
     }
 
     /// When this device last saw the user active, for the pet's danger clock: now
-    /// while connected, however long ago the stream opened.
+    /// while connected, however long ago the stream opened. An absence long
+    /// enough to kill the pet counts until the engine has settled it.
     fn pet_active_at(&self) -> Result<Option<i64>, ClientError> {
-        if self.is_connected() {
-            return Ok(Some(ms(self.now())));
-        }
-        Ok(self.shared.store.pet_last_connect()?)
+        let now_ms = ms(self.now());
+        let last = self.shared.store.pet_last_connect()?;
+        let absent = last.is_some_and(|at| idle_death_due(at, now_ms));
+        Ok(if self.is_connected() && !absent {
+            Some(now_ms)
+        } else {
+            last
+        })
     }
 
     /// Sends the user's `Profile` with the pet's coarse band when the band
@@ -4108,6 +4113,8 @@ impl Client {
         });
         self.account()?;
         store.set_pet_bucket(&Bucket::new(now_ms))?;
+        // The absence that killed the last pet is over.
+        store.touch_pet_connect(now_ms)?;
         self.save_pet(
             &own,
             PetIdentity::born(species, name, born),

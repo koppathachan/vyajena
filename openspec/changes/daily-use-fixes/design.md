@@ -69,3 +69,23 @@ already allows for a slow uplink.
 `GetSelf` ran before the outbox on each connect. It now runs after it, saving one round
 trip. The client's socket had Nagle's algorithm on, which can hold a small write for a
 round trip; loopback tests cannot show that cost.
+
+## D4 The pet dies after five days away
+
+Owner decision (2026-12-23). Weak moves from 4 to 3 days, critical from 6 to 4, and death
+from the server's 7-day removal to 5 days. Hungry (2 days), the server's timeout and the
+message cutoff stay.
+
+The server's notice comes only after 7 days, so the client now measures the absence
+itself, from the last connect it stored. It must not decide at once: a phone left off for
+6 days knows nothing of the laptop its user chatted from, and a death spreads to every
+device. The server answers a heartbeat only after the stored messages, so a device back
+from a long absence sends one and decides on the answer. By then each message from an own
+device has moved the last activity to when the server accepted it.
+
+Until that answer the stored time is left alone, so closing the app in between loses
+nothing. Each later heartbeat answer refreshes it, so a device that stayed connected for
+days and then crashed does not look absent.
+
+Limit: only messages show activity on another device. Someone who only reads on one device
+for 5 days, and then opens another that was off, loses the pet.

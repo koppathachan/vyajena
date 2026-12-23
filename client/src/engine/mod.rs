@@ -913,6 +913,11 @@ impl Engine {
                 if let Err(error) = self.flush_outbox().await {
                     self.on_error(error);
                 }
+                if self.pet_absence().is_some()
+                    && let Err(error) = self.send(Out::Heartbeat(pb::Heartbeat {})).await
+                {
+                    self.on_error(error);
+                }
                 self.refresh_roles().await;
                 // manual-presence: send a presence change the user made while
                 // offline, now that the stream is up.
@@ -1167,13 +1172,43 @@ impl Engine {
         Ok(Link { session, tx, rx })
     }
 
-    /// activity-pet: the device's idle age counts from its last connect, the
-    /// same clock as the server's inactivity removal; bumped on connect and
-    /// when a link ends.
+    /// activity-pet: the user's idle age counts from this device's last connect;
+    /// bumped on connect, while connected and when a link ends. An absence long
+    /// enough to kill the pet stays recorded until [`Self::settle_absence`].
     fn touch_connect(&self) {
+        if self.pet_absence().is_some() {
+            return;
+        }
         if let Err(error) = self.store().touch_pet_connect(crate::pet::ms(self.now())) {
             tracing::debug!(%error, "could not record the connect time");
         }
+    }
+
+    /// When the user was last active, if that is long enough ago to kill the pet.
+    fn pet_absence(&self) -> Option<i64> {
+        let now_ms = crate::pet::ms(self.now());
+        let last = self.store().pet_last_connect().ok().flatten()?;
+        crate::pet::idle_death_due(last, now_ms).then_some(last)
+    }
+
+    /// activity-pet: The pet can die and be chosen again. The server answers a
+    /// heartbeat only after it sent everything it held for this device, so by
+    /// now the messages of the user's other devices moved the last activity: an
+    /// absence that is still long enough was one from every device.
+    fn settle_absence(&self) -> Result<(), EngineError> {
+        if !self.step.idle() {
+            return Ok(());
+        }
+        let now_ms = crate::pet::ms(self.now());
+        if let Some(since) = self.pet_absence() {
+            crate::pet::record_inactivity_death(
+                self.store(),
+                &self.user().to_string(),
+                since,
+                now_ms,
+            )?;
+        }
+        Ok(self.store().touch_pet_connect(now_ms)?)
     }
 
     fn drop_link(&mut self, why: &str) {
@@ -1600,7 +1635,8 @@ impl Engine {
                 }
                 Ok(())
             }
-            Some(In::Heartbeat(_)) | None => Ok(()),
+            Some(In::Heartbeat(_)) => self.settle_absence(),
+            None => Ok(()),
         }
     }
 

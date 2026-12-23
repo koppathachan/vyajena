@@ -16,8 +16,9 @@ fn locked_defaults_are_the_owner_approved_numbers() {
     assert_eq!(OVERFEED_CAP, 0.95);
     assert_eq!(OVERFEED_LIMIT, Duration::from_secs(48 * 3600));
     assert_eq!(IDLE_HUNGRY_AFTER, Duration::from_secs(2 * 86_400));
-    assert_eq!(IDLE_WEAK_AFTER, Duration::from_secs(4 * 86_400));
-    assert_eq!(IDLE_CRITICAL_AFTER, Duration::from_secs(6 * 86_400));
+    assert_eq!(IDLE_WEAK_AFTER, Duration::from_secs(3 * 86_400));
+    assert_eq!(IDLE_CRITICAL_AFTER, Duration::from_secs(4 * 86_400));
+    assert_eq!(IDLE_DEATH_AFTER, Duration::from_secs(5 * 86_400));
     assert_eq!(INACTIVITY_TIMEOUT, Duration::from_secs(7 * 86_400));
     assert_eq!(INITIAL_FULLNESS, 0.5);
     assert_eq!(HAPPY_WINDOW, Duration::from_secs(3600));

@@ -7,8 +7,8 @@ use std::time::{Duration, SystemTime};
 
 use protocol::activity_pet::{
     DRAIN_HALF_LIFE, FEED_COOLDOWN, FILL_STEP, HAPPY_WINDOW, HUNGRY_BELOW, IDLE_CRITICAL_AFTER,
-    IDLE_HUNGRY_AFTER, IDLE_WEAK_AFTER, INITIAL_FULLNESS, MAX_PET_NAME_CHARS, OVERFED_AT,
-    OVERFEED_CAP, OVERFEED_LIMIT,
+    IDLE_DEATH_AFTER, IDLE_HUNGRY_AFTER, IDLE_WEAK_AFTER, INITIAL_FULLNESS, MAX_PET_NAME_CHARS,
+    OVERFED_AT, OVERFEED_CAP, OVERFEED_LIMIT,
 };
 
 use super::{PetAnimation, PetSpecies};
@@ -16,7 +16,7 @@ use super::{PetAnimation, PetSpecies};
 /// How a pet died.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DeathCause {
-    /// Removed for inactivity (the server's 7-day removal).
+    /// The user was away from every device past [`IDLE_DEATH_AFTER`].
     Hunger,
     /// The bucket stayed at its cap past the overfeed limit.
     Overfeeding,
@@ -200,6 +200,13 @@ impl Bucket {
             now_ms - since >= i64::try_from(OVERFEED_LIMIT.as_millis()).unwrap_or(i64::MAX)
         })
     }
+}
+
+/// Whether a user last active at `active_ms` has been away long enough at
+/// `now_ms` for the pet to die of hunger.
+pub fn idle_death_due(active_ms: i64, now_ms: i64) -> bool {
+    now_ms.saturating_sub(active_ms)
+        >= i64::try_from(IDLE_DEATH_AFTER.as_millis()).unwrap_or(i64::MAX)
 }
 
 /// What the activity mapping reads.

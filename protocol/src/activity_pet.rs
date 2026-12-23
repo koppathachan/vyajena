@@ -3,7 +3,8 @@
 //!
 //! Only the device core reads them (the pet is derived on the device and never
 //! sent), but they live here, once, with the other timings; the idle-age cutoffs
-//! are fractions of [`INACTIVITY_TIMEOUT`] the server removes at.
+//! all fall before [`INACTIVITY_TIMEOUT`], when the server stops queueing for the
+//! device, so a returning device still hears what the user's others did.
 
 use std::time::Duration;
 
@@ -45,10 +46,14 @@ pub const OVERFEED_LIMIT: Duration = Duration::from_secs(2 * DAY);
 pub const IDLE_HUNGRY_AFTER: Duration = Duration::from_secs(2 * DAY);
 
 /// A device idle this long reads `Weak`.
-pub const IDLE_WEAK_AFTER: Duration = Duration::from_secs(4 * DAY);
+pub const IDLE_WEAK_AFTER: Duration = Duration::from_secs(3 * DAY);
 
-/// A device idle this long reads `Critical`: the removal is imminent.
-pub const IDLE_CRITICAL_AFTER: Duration = Duration::from_secs(6 * DAY);
+/// A device idle this long reads `Critical`: death is imminent.
+pub const IDLE_CRITICAL_AFTER: Duration = Duration::from_secs(4 * DAY);
+
+/// The pet of a user idle this long on every device dies of hunger (change
+/// `daily-use-fixes`, D4).
+pub const IDLE_DEATH_AFTER: Duration = Duration::from_secs(5 * DAY);
 
 /// With the app active, a message sent within this window reads `Happy`.
 pub const HAPPY_WINDOW: Duration = Duration::from_secs(60 * 60);
@@ -66,7 +71,7 @@ pub enum PetBand {
     Healthy,
     /// Hungry from inactivity or an empty bucket.
     Hungry,
-    /// Weak or critical: the inactivity removal is near.
+    /// Weak or critical: death from inactivity is near.
     Weak,
     /// Overfed.
     Overfed,
@@ -105,9 +110,10 @@ impl PetBand {
 /// The longest pet name, in characters.
 pub const MAX_PET_NAME_CHARS: usize = 20;
 
-/// The idle cutoffs are ordered and all before the real removal.
+/// The idle cutoffs are ordered and all before the server's inactivity timeout.
 pub const fn idle_cutoffs_are_ordered() -> bool {
     IDLE_HUNGRY_AFTER.as_secs() < IDLE_WEAK_AFTER.as_secs()
         && IDLE_WEAK_AFTER.as_secs() < IDLE_CRITICAL_AFTER.as_secs()
-        && IDLE_CRITICAL_AFTER.as_secs() < INACTIVITY_TIMEOUT.as_secs()
+        && IDLE_CRITICAL_AFTER.as_secs() < IDLE_DEATH_AFTER.as_secs()
+        && IDLE_DEATH_AFTER.as_secs() < INACTIVITY_TIMEOUT.as_secs()
 }

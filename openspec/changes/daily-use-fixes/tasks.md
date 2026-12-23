@@ -6,6 +6,8 @@
 - [x] 1.3 Migration 0038 and its upgrade test.
 - [x] 1.4 Tests `// spec: activity-pet/activity-drives-the-pet-s-state`: the owner's day,
   office hours, one sitting a day, days of silence, late feeds.
+- [x] 1.5 Stages at 2, 3 and 4 days and death at 5, decided once caught up; tests
+  `// spec: activity-pet/the-pet-can-die-and-be-chosen-again`.
 
 ## 2. Connection
 - [x] 2.1 `reconnect_now` while connected probes the link (step rule and fast tests).

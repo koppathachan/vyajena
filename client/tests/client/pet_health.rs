@@ -10,7 +10,7 @@ use client::keystore::MemoryKeyStore;
 use client::messaging::{self, Decoded};
 use client::pet::{
     Bucket, DeathCause, PetAnimation, PetIdentity, PetSpecies, PetState, Signals, clean_name,
-    derive_animation,
+    derive_animation, idle_death_due,
 };
 use client::store::ProfileRow;
 use client::{Event, MessageId, SendStatus};
@@ -192,10 +192,10 @@ fn going_quiet_gets_hungry_then_weak_then_critical_danger_over_volume() {
     // Overfed volume does not hide danger.
     assert_eq!(derive_animation(signals(1.9, 0.9, true, None)), Overfed);
     assert_eq!(derive_animation(signals(2.0, 0.9, true, None)), Hungry);
-    assert_eq!(derive_animation(signals(3.9, 0.5, true, None)), Hungry);
-    assert_eq!(derive_animation(signals(4.0, 0.9, true, None)), Weak);
-    assert_eq!(derive_animation(signals(5.9, 0.5, true, None)), Weak);
-    assert_eq!(derive_animation(signals(6.0, 0.9, true, Some(1))), Critical);
+    assert_eq!(derive_animation(signals(2.9, 0.5, true, None)), Hungry);
+    assert_eq!(derive_animation(signals(3.0, 0.9, true, None)), Weak);
+    assert_eq!(derive_animation(signals(3.9, 0.5, true, None)), Weak);
+    assert_eq!(derive_animation(signals(4.0, 0.9, true, Some(1))), Critical);
     // Too little volume reads hungry on its own.
     assert_eq!(derive_animation(signals(0.0, 0.09, true, None)), Hungry);
 }
@@ -538,7 +538,131 @@ async fn removed_for_inactivity_the_pet_starves_and_she_picks_again_after_the_re
             ..
         }
     ));
-    let _ = wait_accepted;
+    // Nor does the absence, once the server has sent everything it held.
+    let id = bob.client.send_text("back").check("send");
+    wait_accepted(&mut bob, id).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(matches!(state(&bob), PetState::Alive { ref name, .. } if name == "Pip"));
+}
+
+// spec: activity-pet/the-pet-can-die-and-be-chosen-again
+#[test]
+fn five_days_away_is_death_and_a_moment_less_is_not() {
+    assert!(!idle_death_due(0, 5 * DAY_MS - 1));
+    assert!(idle_death_due(0, 5 * DAY_MS));
+    assert!(!idle_death_due(DAY_MS, 0), "a clock set back kills nothing");
+}
+
+/// Alice's phone, off for `away`, with a message waiting for it; the server's and
+/// the phone's clocks moved, everyone else back online.
+async fn phone_back_after(
+    server: &TestServer,
+    admin: &mut Device,
+    phone: &mut Device,
+    away: Duration,
+) {
+    server.clock.advance(away);
+    server.relay.cut();
+    server.relay.restore();
+    admin
+        .wait_event("the stream to be closed", |e| {
+            matches!(e, Event::Connection(client::ConnectionState::Connecting))
+        })
+        .await;
+    admin.wait_connected().await;
+    let id = admin.client.send_text("you were missed").check("send");
+    wait_accepted(admin, id).await;
+    phone.clock.advance(away);
+}
+
+// spec: activity-pet/the-pet-can-die-and-be-chosen-again
+#[tokio::test(flavor = "multi_thread")]
+async fn away_almost_five_days_the_pet_lives_and_after_five_it_starves() {
+    let almost = IDLE_DEATH_AFTER - Duration::from_secs(3600);
+    for (away, dies) in [(almost, false), (IDLE_DEATH_AFTER, true)] {
+        let server = TestServer::start().await;
+        let mut admin = device::admin_with_group(&server).await;
+        let mut phone = device::member_of_group(&admin, "alice").await;
+        phone
+            .client
+            .pick_pet(PetSpecies::Axolotl, "Noodle")
+            .check("pick");
+        phone.client.stop();
+        server.wait_offline_recorded(&phone.device_id()).await;
+        phone_back_after(&server, &mut admin, &mut phone, away).await;
+        assert!(
+            matches!(
+                state(&phone),
+                PetState::Alive {
+                    animation: PetAnimation::Critical,
+                    ..
+                }
+            ),
+            "critical until the phone has caught up"
+        );
+
+        phone.client.start().await.check("start");
+        phone
+            .wait_event("the message that waited", |e| {
+                matches!(e, Event::Message(m) if m.body == client::MessageBody::Text("you were missed".to_owned()))
+            })
+            .await;
+        phone
+            .wait_until("the absence settled", |c| match c.pet_state(true) {
+                Ok(PetState::Dead { cause, .. }) => dies && cause == DeathCause::Hunger,
+                Ok(PetState::Alive { animation, .. }) => {
+                    !dies && animation != PetAnimation::Critical
+                }
+                _ => false,
+            })
+            .await;
+    }
+}
+
+// spec: activity-pet/the-pet-can-die-and-be-chosen-again
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_off_for_six_days_keeps_the_pet_fed_from_the_tablet() {
+    let server = TestServer::start().await;
+    let mut admin = device::admin_with_group(&server).await;
+    let mut phone = device::member_of_group(&admin, "alice").await;
+    phone
+        .client
+        .pick_pet(PetSpecies::Axolotl, "Noodle")
+        .check("pick");
+    let mut tablet = Device::new().await;
+    let request = tablet.client.link_request().await.check("link request");
+    let approval = phone.client.approve_link(&request).await.check("approve");
+    tablet
+        .client
+        .complete_link(&approval)
+        .await
+        .check("complete");
+    tablet.client.start().await.check("start tablet");
+    tablet
+        .wait_until("Noodle on the tablet", |c| {
+            matches!(c.pet_state(true), Ok(PetState::Alive { .. }))
+        })
+        .await;
+    phone.client.stop();
+    server.wait_offline_recorded(&phone.device_id()).await;
+
+    let away = Duration::from_secs(6 * 86_400);
+    tablet.clock.advance(away);
+    phone_back_after(&server, &mut admin, &mut phone, away).await;
+    tablet.wait_connected().await;
+    let id = tablet.client.send_text("from the tablet").check("send");
+    wait_accepted(&mut tablet, id).await;
+
+    phone.client.start().await.check("start phone");
+    phone
+        .wait_until("a healthy pet on the phone", |c| {
+            matches!(
+                c.pet_state(true),
+                Ok(PetState::Alive { animation, .. }) if animation != PetAnimation::Critical
+            )
+        })
+        .await;
+    assert!(matches!(state(&phone), PetState::Alive { .. }));
 }
 
 // spec: app-ui/pet-nudges-are-opt-in
