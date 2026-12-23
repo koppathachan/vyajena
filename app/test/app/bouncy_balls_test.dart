@@ -462,11 +462,11 @@ void main() {
     final before = blob();
     await tester.tap(find.byKey(const Key('tab-profile')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 180));
     final stretched = blob();
     expect(stretched.width, greaterThan(before.width * 1.4));
     expect(stretched.height, lessThan(before.height * 0.85));
-    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(blob(), tester.getRect(find.byKey(const Key('tab-profile'))));
     await tester.pumpWidget(const SizedBox());
   });

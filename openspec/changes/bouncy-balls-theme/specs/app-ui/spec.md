@@ -70,7 +70,7 @@ when the Appearance screen opens, each whole row SHALL bounce in, one after anot
 moving only with the row. An unread chat's avatar SHALL then keep hopping until the chat is read;
 any other avatar, the pet and the `+` button SHALL hop now and then, each at its own moment, and
 an avatar SHALL bounce when touched. When another tab is chosen, the blob behind the old one SHALL
-stretch over to it, let go and settle, taking about three quarters of a second; at rest the whole bar SHALL bounce
+stretch over to it, let go and settle, taking about half a second; at rest the whole bar SHALL bounce
 now and then. An unread count, a newly chosen theme, and the send button taking the microphone's
 place SHALL hop once, and a button's label SHALL give way under the finger. A message's bubble SHALL bounce once when it is sent or arrives in the
 open chat; messages already there SHALL NOT move. With the phone's reduce-motion setting on, none of these SHALL move, and the balls SHALL

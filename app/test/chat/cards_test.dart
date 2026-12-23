@@ -135,6 +135,40 @@ void main() {
   });
 
   // spec: polaroid-cards/a-card-flips-and-opens-its-link
+  for (final (what, caption, link, expected) in [
+    (
+      'a song',
+      'Pavizha Mazha',
+      song,
+      'Pavizha Mazha\nListen on open.spotify.com',
+    ),
+    ('another site', null, 'https://example.com/a', 'See it on example.com'),
+    ('a photo with a caption', 'Goa', null, 'Goa'),
+    ('a bare photo', null, null, cardNoNoteText),
+  ]) {
+    testWidgets('without a note the back of $what still says something, apart '
+        'from written words', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final core = await openApp(tester, aliceInGroup());
+      core.receiveImage(
+        bob,
+        caption: caption,
+        card: card(link: link),
+      );
+      await settle(tester);
+      await flip(tester);
+      final text = tester.widget<Text>(note);
+      expect(text.data, expected);
+      expect(text.style!.color, isNot(const Color(0xFF1A1A1A)));
+      expect(
+        find.bySemanticsLabel(RegExp(RegExp.escape(expected))),
+        findsWidgets,
+      );
+      semantics.dispose();
+    });
+  }
+
+  // spec: polaroid-cards/a-card-flips-and-opens-its-link
   testWidgets('with reduced motion the sides swap at once', (tester) async {
     reduceMotion(tester);
     final core = await openApp(tester, aliceInGroup());

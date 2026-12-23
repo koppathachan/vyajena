@@ -70,7 +70,9 @@ client enforces this.
 
 ### Requirement: A card flips and opens its link
 The app SHALL draw a card as a polaroid: picture, caption and the link's host on the front;
-note, date and sender on the back. Tapping the card SHALL flip it. A button on the picture
+note, date and sender on the back. When a card has no note, the back SHALL show the caption and
+where the link leads instead, or that there is no note when it has neither, in a colour that sets
+it apart from a written note; this text SHALL NOT be sent. Tapping the card SHALL flip it. A button on the picture
 SHALL open the link outside the app, in the app that handles it or the browser, and SHALL be
 present only on the front of a card that has a link. It SHALL show a play symbol for known
 music and video sites and an open symbol otherwise. A long press SHALL open the message menu
@@ -84,6 +86,10 @@ actions SHALL be available to a screen reader. The app enforces this.
 #### Scenario: Read the back
 - **WHEN** Bob taps the card outside the button
 - **THEN** it turns over and shows Alice's note, and the button is gone until it turns back
+
+#### Scenario: Nothing written on the back
+- **WHEN** Alice posts a song card without a note and Bob turns it over
+- **THEN** the back shows the song's title and the site it plays on, with the date and her name
 
 ### Requirement: Every card has its own tilt
 The app SHALL draw each posted card slightly tilted, by an angle taken from its message id:

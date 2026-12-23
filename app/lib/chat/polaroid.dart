@@ -23,6 +23,20 @@ const maxCardNoteChars = 200;
 /// What a card without a caption is called in quotes and previews.
 const cardQuote = 'Card';
 
+/// What the back says when neither a note, a caption nor a link was given.
+const cardNoNoteText = 'No note this time';
+
+/// What the back shows in place of a note nobody wrote: the caption and where
+/// the link leads.
+String cardBackDefault({String? caption, CardLinkView? link}) {
+  final title = caption?.trim() ?? '';
+  final lines = [
+    if (title.isNotEmpty) title,
+    if (link != null) '${link.plays ? 'Listen on' : 'See it on'} ${link.host}',
+  ];
+  return lines.isEmpty ? cardNoNoteText : lines.join('\n');
+}
+
 /// A card's width, and its least height.
 const polaroidWidth = 240.0;
 const _minHeight = 308.0;
@@ -138,17 +152,30 @@ class PolaroidFront extends StatelessWidget {
 }
 
 /// The back of a card: the note on ruled paper, its date and who sent it.
+/// Without a note, [fallback] stands there in the card's printed colour, so it
+/// does not pass for the sender's words.
 class _Back extends StatelessWidget {
-  const _Back({required this.note, required this.date, required this.sender});
+  const _Back({
+    required this.note,
+    required this.fallback,
+    required this.date,
+    required this.sender,
+  });
 
   final String? note;
+  final String fallback;
   final String? date;
   final String sender;
 
   @override
   Widget build(BuildContext context) {
     final line = MediaQuery.textScalerOf(context).scale(_ruledLine);
-    final style = _handwriting(21, _ruledLine, 500);
+    final note = this.note;
+    final style = _handwriting(
+      21,
+      _ruledLine,
+      500,
+    ).copyWith(color: note == null ? _printed : null);
     const heading = TextStyle(fontSize: 13, color: _heading);
     return _Paper(
       child: Column(
@@ -190,7 +217,7 @@ class _Back extends StatelessWidget {
                       minWidth: space.maxWidth,
                     ),
                     child: Text(
-                      note ?? '',
+                      note ?? fallback,
                       key: const Key('card-note-text'),
                       style: style,
                       strutStyle: StrutStyle.fromTextStyle(
@@ -301,6 +328,14 @@ class _PolaroidCardState extends State<PolaroidCard>
     }
   }
 
+  String? get _note {
+    final note = widget.card.note;
+    return note == null || note.trim().isEmpty ? null : note;
+  }
+
+  String get _fallback =>
+      cardBackDefault(caption: widget.caption, link: widget.card.link);
+
   String get _label {
     String said(Iterable<String?> parts) => parts
         .whereType<String>()
@@ -309,7 +344,7 @@ class _PolaroidCardState extends State<PolaroidCard>
     return _turned
         ? said([
             'Back of the card',
-            widget.card.note,
+            _note ?? _fallback,
             widget.date,
             widget.sender,
           ])
@@ -367,7 +402,8 @@ class _PolaroidCardState extends State<PolaroidCard>
                             child: Transform.flip(
                               flipX: true,
                               child: _Back(
-                                note: widget.card.note,
+                                note: _note,
+                                fallback: _fallback,
                                 date: widget.date,
                                 sender: widget.sender,
                               ),

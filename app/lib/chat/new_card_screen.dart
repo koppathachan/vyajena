@@ -22,6 +22,10 @@ const cardSiteNotice =
 const cardNothingFoundText =
     'This link gave no title or picture. Add your own.';
 
+/// What it says under the note.
+const cardBackNotice =
+    'Left empty, the back shows the caption and where the link leads.';
+
 /// The one `https://` link [text] is, or ends with after a title, as music apps
 /// share a song (app-ui: Vyajena is a share target); null for any other text.
 String? sharedCardLink(String text) {
@@ -364,6 +368,8 @@ class _NewCardScreenState extends State<NewCardScreen> {
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
                   labelText: 'Write on the back',
+                  helperText: cardBackNotice,
+                  helperMaxLines: 3,
                   alignLabelWithHint: true,
                 ),
               ),

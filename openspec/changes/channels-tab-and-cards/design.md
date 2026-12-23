@@ -91,3 +91,8 @@ looks random, stays the same after scrolling and restarts, and is the same for e
 Caveat (SIL Open Font License), bundled with the app. It lacks many scripts, Malayalam and
 Devanagari among them, which fall back to the system font. The note scrolls if larger text
 does not fit.
+
+## D7 The back is never blank
+Owner, after trying it on a phone: the back needs defaults as the front has. Each reader's app
+makes them from the caption and link it already has, so nothing is sent in Alice's name that she
+did not write, and cards posted earlier get them too.
