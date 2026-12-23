@@ -6,9 +6,11 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant, SystemTime};
 
-use protocol::wire_transport::{HEARTBEAT_INTERVAL, STREAM_IDLE_TIMEOUT};
+use protocol::wire_transport::{
+    HEARTBEAT_INTERVAL, LINK_PROBE_TIMEOUT, SEND_ANSWER_WAIT, STREAM_IDLE_TIMEOUT,
+};
 
-use super::{Effect, JobSpec, PENDING_LINK_POLL, Sequenced, State, WEDGE_GRACE};
+use super::{Effect, JobSpec, LinkClock, PENDING_LINK_POLL, Sequenced, State, Upload, WEDGE_GRACE};
 use crate::events::{ChatId, Event, MessageId, SendStatus};
 
 /// What the shell read for the timed checks.
@@ -101,15 +103,46 @@ impl<J, E: Sequenced> State<J, E> {
         out
     }
 
-    /// Heartbeat, the idle timeout, token renewal, then history retries, the
+    /// A heartbeat the server must answer within [`LINK_PROBE_TIMEOUT`]; a probe
+    /// already waiting keeps its deadline.
+    pub(super) fn probe(&mut self, now: Instant) -> Vec<Effect<J, E>> {
+        let Some(link) = self.link.as_mut() else {
+            return Vec::new();
+        };
+        link.probed_at.get_or_insert(now);
+        vec![Effect::Heartbeat]
+    }
+
+    /// Whether an envelope has waited [`SEND_ANSWER_WAIT`] with nothing back and
+    /// no probe out. An upload on the same connection can delay the answer.
+    fn send_unanswered(&self, link: &LinkClock, now: Instant) -> bool {
+        link.probed_at.is_none()
+            && link
+                .unanswered_since
+                .is_some_and(|at| now.saturating_duration_since(at) >= SEND_ANSWER_WAIT)
+            && !self
+                .uploads
+                .values()
+                .any(|upload| matches!(upload, Upload::Running { .. }))
+    }
+
+    /// Heartbeat, the probe and idle timeouts, token renewal, then history retries, the
     /// timed checks and the outbox.
     pub(super) fn link_tick(&mut self, now: Instant, wall: SystemTime) -> Vec<Effect<J, E>> {
         let Some(link) = self.link else {
             return Vec::new();
         };
         let mut out = Vec::new();
-        if now.saturating_duration_since(link.last_sent) >= HEARTBEAT_INTERVAL {
+        if self.send_unanswered(&link, now) {
+            out.extend(self.probe(now));
+        } else if now.saturating_duration_since(link.last_sent) >= HEARTBEAT_INTERVAL {
             out.push(Effect::Heartbeat);
+        }
+        if link
+            .probed_at
+            .is_some_and(|at| now.saturating_duration_since(at) >= LINK_PROBE_TIMEOUT)
+        {
+            return vec![Effect::DropLink("no answer to a heartbeat")];
         }
         if now.saturating_duration_since(link.last_received) > STREAM_IDLE_TIMEOUT {
             out.push(Effect::DropLink("the server went quiet"));

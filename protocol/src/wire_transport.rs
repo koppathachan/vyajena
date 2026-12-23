@@ -136,6 +136,21 @@ pub const HTTP2_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(30);
 /// stall.
 pub const HTTP2_KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 
+/// The client sends an HTTP/2 keepalive PING after this long without data from
+/// the server, and closes the connection when it is unanswered for
+/// [`HTTP2_KEEPALIVE_TIMEOUT`] (Heartbeats).
+pub const CLIENT_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
+
+/// With an envelope out and nothing back from the server for this long, the client
+/// checks the connection as after a network change (client-runtime: Connection
+/// lifecycle).
+pub const SEND_ANSWER_WAIT: Duration = Duration::from_secs(3);
+
+/// After a network change the client checks an open connection with a heartbeat
+/// and drops it when nothing arrives within this long (client-runtime:
+/// Connection lifecycle).
+pub const LINK_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// The exact bytes a device auth key signs to answer a challenge:
 /// [`AUTH_CONTEXT`] `|| nonce || tls_exporter` (Session authentication).
 pub fn auth_signing_input(nonce: &[u8], tls_exporter: &[u8]) -> Vec<u8> {

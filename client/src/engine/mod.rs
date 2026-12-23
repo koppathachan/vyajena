@@ -803,7 +803,11 @@ impl Engine {
                             self.on_error(error);
                         }
                     }
-                    Some(Command::ReconnectNow) => self.reconnect_now(),
+                    Some(Command::ReconnectNow) => {
+                        if let Err(error) = self.reconnect_now().await {
+                            self.on_error(error);
+                        }
+                    }
                     Some(Command::Resync) => {
                         if let Err(error) = self.resync().await {
                             self.on_error(error);
@@ -898,7 +902,6 @@ impl Engine {
                 self.touch_connect();
                 self.emit(Event::Connection(ConnectionState::Connected));
                 self.save_resume().await;
-                self.refresh_roles().await;
                 if let Err(error) = self.run_effects(resend).await {
                     self.on_error(error);
                 }
@@ -910,6 +913,12 @@ impl Engine {
                 if let Err(error) = self.flush_outbox().await {
                     self.on_error(error);
                 }
+                if self.pet_absence().is_some()
+                    && let Err(error) = self.send(Out::Heartbeat(pb::Heartbeat {})).await
+                {
+                    self.on_error(error);
+                }
+                self.refresh_roles().await;
                 // manual-presence: send a presence change the user made while
                 // offline, now that the stream is up.
                 if let Err(error) = self.send_pending_presence().await {
@@ -941,11 +950,11 @@ impl Engine {
                 self.update_required(error.update_required().unwrap_or_default().to_owned());
             }
             Ok(Err(error)) => {
-                tracing::debug!(%error, "connect failed");
+                tracing::info!(%error, "connect failed");
                 self.next_attempt = Instant::now() + self.backoff.next_delay();
             }
             Err(_) => {
-                tracing::debug!("connect timed out");
+                tracing::info!("connect timed out");
                 self.next_attempt = Instant::now() + self.backoff.next_delay();
             }
         }
@@ -1026,13 +1035,19 @@ impl Engine {
         });
     }
 
-    /// Skips the current backoff wait if disconnected; nothing if connected,
-    /// connecting or halted.
-    fn reconnect_now(&mut self) {
-        if self.link.is_none() && !self.halted {
+    /// Skips the current backoff wait if disconnected; probes the link if
+    /// connected; nothing if halted.
+    async fn reconnect_now(&mut self) -> Result<(), EngineError> {
+        if self.link.is_some() {
+            let effects = self.step.step(Input::Probe {
+                now: Instant::now(),
+            });
+            self.run_effects(effects).await?;
+        } else if !self.halted {
             tracing::debug!("reconnecting now");
             self.next_attempt = Instant::now();
         }
+        Ok(())
     }
 
     /// Pinned TLS, then the `Connect` stream. On reconnect this reuses a
@@ -1157,13 +1172,43 @@ impl Engine {
         Ok(Link { session, tx, rx })
     }
 
-    /// activity-pet: the device's idle age counts from its last connect, the
-    /// same clock as the server's inactivity removal; bumped on connect and
-    /// when a link ends.
+    /// activity-pet: the user's idle age counts from this device's last connect;
+    /// bumped on connect, while connected and when a link ends. An absence long
+    /// enough to kill the pet stays recorded until [`Self::settle_absence`].
     fn touch_connect(&self) {
+        if self.pet_absence().is_some() {
+            return;
+        }
         if let Err(error) = self.store().touch_pet_connect(crate::pet::ms(self.now())) {
             tracing::debug!(%error, "could not record the connect time");
         }
+    }
+
+    /// When the user was last active, if that is long enough ago to kill the pet.
+    fn pet_absence(&self) -> Option<i64> {
+        let now_ms = crate::pet::ms(self.now());
+        let last = self.store().pet_last_connect().ok().flatten()?;
+        crate::pet::idle_death_due(last, now_ms).then_some(last)
+    }
+
+    /// activity-pet: The pet can die and be chosen again. The server answers a
+    /// heartbeat only after it sent everything it held for this device, so by
+    /// now the messages of the user's other devices moved the last activity: an
+    /// absence that is still long enough was one from every device.
+    fn settle_absence(&self) -> Result<(), EngineError> {
+        if !self.step.idle() {
+            return Ok(());
+        }
+        let now_ms = crate::pet::ms(self.now());
+        if let Some(since) = self.pet_absence() {
+            crate::pet::record_inactivity_death(
+                self.store(),
+                &self.user().to_string(),
+                since,
+                now_ms,
+            )?;
+        }
+        Ok(self.store().touch_pet_connect(now_ms)?)
     }
 
     fn drop_link(&mut self, why: &str) {
@@ -1181,11 +1226,16 @@ impl Engine {
 
     async fn send(&mut self, frame: Out) -> Result<(), EngineError> {
         let link = self.link.as_mut().ok_or(EngineError::LinkLost)?;
+        let envelope = matches!(frame, Out::Envelope(_));
         link.tx
             .send(pb::ClientFrame { frame: Some(frame) })
             .await
             .map_err(|_| EngineError::LinkLost)?;
-        self.step.sent(Instant::now());
+        if envelope {
+            self.step.sent_envelope(Instant::now());
+        } else {
+            self.step.sent(Instant::now());
+        }
         Ok(())
     }
 
@@ -1590,7 +1640,8 @@ impl Engine {
                 }
                 Ok(())
             }
-            Some(In::Heartbeat(_)) | None => Ok(()),
+            Some(In::Heartbeat(_)) => self.settle_absence(),
+            None => Ok(()),
         }
     }
 

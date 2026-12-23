@@ -303,6 +303,7 @@ pub async fn connect(address: &str, trust: &ServerTrust) -> Result<PinnedStream,
     let tcp = TcpStream::connect(address)
         .await
         .map_err(|e| NetError::Connect(format!("{address}: {e}")))?;
+    let _ = tcp.set_nodelay(true);
     let name =
         ServerName::try_from(TLS_SERVER_NAME).map_err(|e| NetError::Connect(e.to_string()))?;
     let stream = match TlsConnector::from(Arc::new(config))
