@@ -9,7 +9,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/connection_indicator.dart';
-import '../app/arcade/balls.dart';
 import '../app/arcade/motion.dart';
 import '../app/desktop_settings.dart';
 import '../app/errors.dart';
@@ -457,9 +456,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 error,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-            if (widget.embedded)
-              for (final row in _serverAndSettings(context, user))
-                row is Text || row is SizedBox ? row : BubbleTile(child: row),
+            if (widget.embedded) ...[..._serverAndSettings(context, user)],
           ]),
         ),
       ),

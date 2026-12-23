@@ -37,9 +37,9 @@ cap on the text scale.
 ### Requirement: Bouncy Balls look
 Under Bouncy Balls the app SHALL draw no borders, dividers or hard shadows. Bubbles, fields and
 buttons SHALL be round and see-through over the page; menus, sheets, dialogs and snack bars
-SHALL be round and opaque. Avatars SHALL be glossy balls. Cards, fields, and each settings row on
-the Profile and Appearance screens SHALL look like soap bubbles: colours round the rim, a glint
-of light and a soft shadow; the pet on the Profile screen SHALL float in a round one. Text SHALL be shown in capitals in the
+SHALL be round and opaque. Avatars SHALL be glossy balls. The rows, the pet
+and its settings on the Profile and Appearance screens SHALL sit straight on the page like the rows of
+the other tabs, with no panel behind them. Text SHALL be shown in capitals in the
 bundled Baloo Chettan 2 without changing the text itself; the text on a polaroid card SHALL
 keep its own look. To save space the top bar SHALL be 40 points high, a chat row with one line
 under its name SHALL be 50 points high at the normal text size, and on a phone the tabs SHALL
@@ -55,6 +55,10 @@ a contrast of at least 7:1, and all other text 4.5:1, over the plain page and ov
 - **WHEN** Alice scrolls to the end of a long Contacts list
 - **THEN** the last contact rests above the floating bar
 
+#### Scenario: Profile looks like the other tabs
+- **WHEN** Alice goes from Chats to Profile
+- **THEN** its rows lie on the page as her chats do, with no box or rim round any of them
+
 #### Scenario: Readable over a ball
 - **WHEN** a ball drifts behind a message
 - **THEN** the message still has a contrast of at least 7:1
@@ -66,7 +70,7 @@ when the Appearance screen opens, each whole row SHALL bounce in, one after anot
 moving only with the row. An unread chat's avatar SHALL then keep hopping until the chat is read;
 any other avatar, the pet and the `+` button SHALL hop now and then, each at its own moment, and
 an avatar SHALL bounce when touched. When another tab is chosen, the blob behind the old one SHALL
-stretch over to it, let go and settle, taking about a second; at rest the whole bar SHALL bounce
+stretch over to it, let go and settle, taking about three quarters of a second; at rest the whole bar SHALL bounce
 now and then. An unread count, a newly chosen theme, and the send button taking the microphone's
 place SHALL hop once, and a button's label SHALL give way under the finger. A message's bubble SHALL bounce once when it is sent or arrives in the
 open chat; messages already there SHALL NOT move. With the phone's reduce-motion setting on, none of these SHALL move, and the balls SHALL

@@ -40,7 +40,7 @@ const double _labelEnd = 6;
 const double _iconSize = 22;
 
 /// How long the chosen tab's blob takes to stretch over to the next one.
-const Duration ballTabStretch = Duration(milliseconds: 1000);
+const Duration ballTabStretch = Duration(milliseconds: 750);
 
 /// The floating bar of [tabs]. The blob behind the chosen one stretches over
 /// to the next, lets go of the old one and wobbles into place; at rest the

@@ -52,6 +52,7 @@ overtones carry; a round tone needs a higher pitch and 4 dB more to sound as lou
 -41 dB for both). This change's `arcade-sounds` part builds on the change
 of that name, which is archived first.
 
-## D9. Bubbles without blur
-The rim colours, glint and shadow of a soap bubble are plain strokes laid over each other. A blur
-filter would be computed again for every frame the background balls move.
+## D9. No panels round settings
+Soap-bubble panels round the cards, fields and settings rows were tried on the owner's phones.
+Stacked see-through panels looked like the phone's notification shade and unlike the other tabs,
+so they are gone: only messages, fields, cards in a chat, buttons and the tab bar have a surface.

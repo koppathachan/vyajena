@@ -8,7 +8,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import 'balls.dart';
 import 'sketch.dart';
 import 'tokens.dart';
 
@@ -31,7 +30,6 @@ class ArcadeBorder extends OutlinedBorder {
     this.seed = 0,
     this.rough = sketchCorner,
     this.radius,
-    this.soap,
   }) : super(side: BorderSide.none);
 
   final Color color;
@@ -49,9 +47,6 @@ class ArcadeBorder extends OutlinedBorder {
 
   /// Set by a round theme: these corners, and neither a line nor a shadow.
   final double? radius;
-
-  /// Draws a round box as a soap bubble, for a light or a dark page.
-  final Brightness? soap;
 
   @override
   EdgeInsetsGeometry get dimensions =>
@@ -73,10 +68,7 @@ class ArcadeBorder extends OutlinedBorder {
 
   @override
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
-    if (radius case final double r) {
-      if (soap case final Brightness b) paintSoapBubble(canvas, rect, r, b);
-      return;
-    }
+    if (radius != null) return;
     if (shadow > 0) {
       // Only the part of the shifted box outside the box itself.
       final box = sketchOutline(rect, seed, corner: rough);
@@ -106,7 +98,6 @@ class ArcadeBorder extends OutlinedBorder {
     seed: seed,
     rough: rough,
     radius: radius,
-    soap: soap,
   );
 
   @override
@@ -118,7 +109,6 @@ class ArcadeBorder extends OutlinedBorder {
     seed: seed,
     rough: rough,
     radius: radius == null ? null : radius! * t,
-    soap: soap,
   );
 
   @override
@@ -130,12 +120,11 @@ class ArcadeBorder extends OutlinedBorder {
       other.shadowColor == shadowColor &&
       other.seed == seed &&
       other.rough == rough &&
-      other.radius == radius &&
-      other.soap == soap;
+      other.radius == radius;
 
   @override
   int get hashCode =>
-      Object.hash(color, width, shadow, shadowColor, seed, rough, radius, soap);
+      Object.hash(color, width, shadow, shadowColor, seed, rough, radius);
 }
 
 /// A text field's outline, hand-drawn like [ArcadeBorder]; the floating
@@ -146,7 +135,6 @@ class SketchInputBorder extends InputBorder {
     this.seed = 0,
     this.rough = sketchCorner,
     this.radius,
-    this.soap,
   });
 
   final int seed;
@@ -157,22 +145,17 @@ class SketchInputBorder extends InputBorder {
   /// Set by a round theme: these corners and no line.
   final double? radius;
 
-  /// Draws a round field as a soap bubble, for a light or a dark page.
-  final Brightness? soap;
-
-  /// A bubble's label sits inside it, clear of the rim.
+  /// A round field's label sits inside it.
   @override
   bool get isOutline => radius == null;
 
   @override
-  SketchInputBorder copyWith({BorderSide? borderSide}) =>
-      SketchInputBorder(
-        borderSide: borderSide ?? this.borderSide,
-        seed: seed,
-        rough: rough,
-        radius: radius,
-        soap: soap,
-      );
+  SketchInputBorder copyWith({BorderSide? borderSide}) => SketchInputBorder(
+    borderSide: borderSide ?? this.borderSide,
+    seed: seed,
+    rough: rough,
+    radius: radius,
+  );
 
   @override
   EdgeInsetsGeometry get dimensions => EdgeInsets.all(borderSide.width);
@@ -204,10 +187,7 @@ class SketchInputBorder extends InputBorder {
     double gapPercentage = 0.0,
     TextDirection? textDirection,
   }) {
-    if (radius case final double r) {
-      if (soap case final Brightness b) paintSoapBubble(canvas, rect, r, b);
-      return;
-    }
+    if (radius != null) return;
     if (borderSide.style == BorderStyle.none || borderSide.width == 0) return;
     final box = rect.deflate(borderSide.width / 2);
     final c = sketchCorners(box, seed, corner: rough);
@@ -253,14 +233,12 @@ class SketchInputBorder extends InputBorder {
   }
 
   @override
-  SketchInputBorder scale(double t) =>
-      SketchInputBorder(
-        borderSide: borderSide.scale(t),
-        seed: seed,
-        rough: rough,
-        radius: radius == null ? null : radius! * t,
-        soap: soap,
-      );
+  SketchInputBorder scale(double t) => SketchInputBorder(
+    borderSide: borderSide.scale(t),
+    seed: seed,
+    rough: rough,
+    radius: radius == null ? null : radius! * t,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -268,11 +246,10 @@ class SketchInputBorder extends InputBorder {
       other.borderSide == borderSide &&
       other.seed == seed &&
       other.rough == rough &&
-      other.radius == radius &&
-      other.soap == soap;
+      other.radius == radius;
 
   @override
-  int get hashCode => Object.hash(borderSide, seed, rough, radius, soap);
+  int get hashCode => Object.hash(borderSide, seed, rough, radius);
 }
 
 /// A plain rectangle with hand-drawn lines on some of its edges only: an app
@@ -374,8 +351,7 @@ class SketchEdgeBorder extends ShapeBorder {
       other.rough == rough;
 
   @override
-  int get hashCode =>
-      Object.hash(color, width, top, bottom, left, seed, rough);
+  int get hashCode => Object.hash(color, width, top, bottom, left, seed, rough);
 }
 
 /// A box decoration with the hand-drawn [ArcadeBorder]: [fill] inside, a

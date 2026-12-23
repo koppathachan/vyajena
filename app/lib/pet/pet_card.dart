@@ -7,8 +7,8 @@
 import 'package:flutter/material.dart';
 
 import '../core/core_service.dart';
-import '../app/arcade/balls.dart';
 import '../app/arcade/motion.dart';
+import '../app/arcade/tokens.dart';
 import 'pet_model.dart';
 import 'pet_picture.dart';
 import 'pick_pet_screen.dart';
@@ -55,13 +55,11 @@ class _PetCardState extends State<PetCard> {
       Center(
         child: ArcadeFloat(
           distance: 4,
-          child: SoapBubble(
-            child: PetPicture(
-              core: widget.core,
-              spriteKey: const Key('pet-sprite'),
-              size: 160,
-              fallback: widget.avatar,
-            ),
+          child: PetPicture(
+            core: widget.core,
+            spriteKey: const Key('pet-sprite'),
+            size: 160,
+            fallback: widget.avatar,
           ),
         ),
       ),
@@ -144,15 +142,16 @@ class _PetCardState extends State<PetCard> {
         onChanged: (on) => model.setSharing(on),
       ),
     ]);
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    const key = Key('pet-card');
+    // Bouncy Balls look: plain on the page, like the rows of the other tabs.
+    if (context.arcade.bouncy) return KeyedSubtree(key: key, child: column);
     return Card(
-      key: const Key('pet-card'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
-      ),
+      key: key,
+      child: Padding(padding: const EdgeInsets.all(16), child: column),
     );
   }
 }

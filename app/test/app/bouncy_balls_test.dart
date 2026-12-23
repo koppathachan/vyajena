@@ -142,10 +142,10 @@ void main() {
     for (final brightness in Brightness.values) {
       final theme = themeFor(AppTheme.bouncy, brightness);
       expect(theme.dividerTheme.color, Colors.transparent);
-      expect((theme.cardTheme.shape! as ArcadeBorder).radius, soapRadius);
+      expect((theme.cardTheme.shape! as ArcadeBorder).radius, ballRadius);
       expect(
         (theme.inputDecorationTheme.border! as SketchInputBorder).radius,
-        soapRadius,
+        ballRadius,
       );
       for (final fill in [
         theme.popupMenuTheme.color!,
@@ -571,6 +571,43 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(moving(), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  // spec: app-ui/bouncy-balls-look
+  testWidgets('Profile and Appearance rows are as plain as chat rows', (
+    tester,
+  ) async {
+    await _open(tester);
+    final page = find.byType(Scaffold).last;
+    Iterable<Color?> panels(Finder row) => tester
+        .widgetList<Material>(
+          find.ancestor(
+            of: row,
+            matching: find.descendant(
+              of: page,
+              matching: find.byType(Material),
+            ),
+          ),
+        )
+        .map((m) => m.color)
+        .where((c) => c != null && c.a > 0);
+    expect(panels(_row(100)), isEmpty);
+    await tap(tester, find.byKey(const Key('tab-profile')));
+    expect(panels(find.byKey(const Key('pet-nudges'))), isEmpty);
+    final presence = find.byKey(const Key('presence-toggle'));
+    await tester.scrollUntilVisible(
+      presence,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('profile-list')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(panels(presence), isEmpty);
+    await openAppearance(tester);
+    expect(panels(find.byKey(const Key('theme-calm'))), isEmpty);
   });
 
   // spec: app-ui/bouncy-balls-motion

@@ -132,7 +132,6 @@ ArcadeBorder _box(
   Color? color,
   int seed = 0,
   double? radius,
-  bool soap = false,
 }) => ArcadeBorder(
   color: color ?? t.border,
   shadow: shadow * t.shadowScale,
@@ -140,19 +139,14 @@ ArcadeBorder _box(
   seed: seed,
   rough: t.rough,
   radius: radius ?? t.radius,
-  soap: soap && t.bouncy ? t.brightness : null,
 );
 
 SketchInputBorder _field(ArcadeTokens t, Color color) => SketchInputBorder(
   borderSide: BorderSide(color: color, width: arcadeBorderWidth),
   seed: 11,
   rough: t.rough,
-  radius: t.bouncy ? soapRadius : null,
-  soap: t.bouncy ? t.brightness : null,
+  radius: t.radius,
 );
-
-/// The corners of a soap bubble: a card, a field, a settings row.
-const double soapRadius = 28;
 
 /// A radius that makes any button fully round at its ends.
 const double _pill = 100;
@@ -297,13 +291,7 @@ ThemeData arcadeTheme(ArcadeTokens t) {
       elevation: 0,
       shadowColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
-      shape: _box(
-        t,
-        shadow: cardShadow,
-        seed: 1,
-        radius: t.bouncy ? soapRadius : null,
-        soap: true,
-      ),
+      shape: _box(t, shadow: cardShadow, seed: 1),
       margin: EdgeInsets.fromLTRB(
         2,
         2,
