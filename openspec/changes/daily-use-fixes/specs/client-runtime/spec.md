@@ -13,8 +13,10 @@ the stream with `UNAUTHENTICATED`. When told the network is back
 (`reconnect_now`), the core SHALL skip its current backoff wait; while connected it
 SHALL instead check the connection by sending a heartbeat at once, and SHALL drop it
 and reconnect when nothing arrives within `LINK_PROBE_TIMEOUT` (5 seconds), because a
-connection from before a network change can stay open and carry nothing. After
-connecting, the core SHALL send waiting messages before it asks for the user's roles.
+connection from before a network change can stay open and carry nothing. The core SHALL
+make the same check on its own when an envelope went out and nothing arrived for
+`SEND_ANSWER_WAIT` (3 seconds), except while it uploads a picture or voice message on
+that connection, which can delay the answer. After connecting, the core SHALL send waiting messages before it asks for the user's roles.
 When the server
 answers `Authenticate` or the stream with `PERMISSION_DENIED`, the core SHALL emit
 `Removed` once and stop connecting.
@@ -48,6 +50,12 @@ answers `Authenticate` or the stream with `PERMISSION_DENIED`, the core SHALL em
 #### Scenario: Network change on a live connection
 - **WHEN** the app calls `reconnect_now` and the server answers the heartbeat
 - **THEN** the core keeps the connection
+
+#### Scenario: A message sent on a dead connection
+- **WHEN** Alice's connection carries nothing any more, nothing reports a network change,
+  and she sends a message
+- **THEN** within `SEND_ANSWER_WAIT + LINK_PROBE_TIMEOUT` the core drops the connection,
+  reconnects and the message is accepted
 
 #### Scenario: Reused token on reconnect
 - **WHEN** Bob's stream drops while his session token is still valid and not yet

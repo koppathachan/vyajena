@@ -141,6 +141,11 @@ pub const HTTP2_KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 /// [`HTTP2_KEEPALIVE_TIMEOUT`] (Heartbeats).
 pub const CLIENT_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 
+/// With an envelope out and nothing back from the server for this long, the client
+/// checks the connection as after a network change (client-runtime: Connection
+/// lifecycle).
+pub const SEND_ANSWER_WAIT: Duration = Duration::from_secs(3);
+
 /// After a network change the client checks an open connection with a heartbeat
 /// and drops it when nothing arrives within this long (client-runtime:
 /// Connection lifecycle).

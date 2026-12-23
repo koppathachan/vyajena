@@ -99,6 +99,8 @@ pub struct LinkClock {
     pub last_received: Instant,
     /// When a probe went out that nothing has answered yet.
     pub probed_at: Option<Instant>,
+    /// When the first envelope went out since a frame last came in.
+    pub unanswered_since: Option<Instant>,
     /// When the session token is due for renewal (client clock).
     pub renew_at: SystemTime,
 }
@@ -462,8 +464,17 @@ impl<J, E: Sequenced> State<J, E> {
         if let Some(link) = self.link.as_mut() {
             link.last_received = now;
             link.probed_at = None;
+            link.unanswered_since = None;
         }
         self.quiet_since = now;
+    }
+
+    /// An envelope, which the server answers, went out at `now`.
+    pub fn sent_envelope(&mut self, now: Instant) {
+        if let Some(link) = self.link.as_mut() {
+            link.unanswered_since.get_or_insert(now);
+        }
+        self.sent(now);
     }
 
     /// A frame went out at `now`.
@@ -551,6 +562,7 @@ impl<J, E: Sequenced> State<J, E> {
             last_sent: now,
             last_received: now,
             probed_at: None,
+            unanswered_since: None,
             renew_at,
         });
         self.quiet_since = now;

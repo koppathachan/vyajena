@@ -14,6 +14,8 @@
 - [x] 2.2 Client HTTP/2 keepalive and `TCP_NODELAY`.
 - [x] 2.3 The outbox goes before `GetSelf` on connect.
 - [x] 2.4 End-to-end test with a frozen relay.
+- [x] 2.5 An unanswered envelope checks the connection (step rule, fast and end-to-end
+  tests); failed connection attempts are logged.
 
 ## 3. Appearance screen
 - [x] 3.1 Appearance row and screen; tests `// spec: app-ui/appearance-choice`,

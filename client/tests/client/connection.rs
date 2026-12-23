@@ -10,7 +10,7 @@ use crate::support::server::TestServer;
 use client::identity::Invite;
 use client::net::NetError;
 use client::{ClientError, ConnectionState, Event, SendStatus};
-use protocol::wire_transport::LINK_PROBE_TIMEOUT;
+use protocol::wire_transport::{LINK_PROBE_TIMEOUT, SEND_ANSWER_WAIT};
 
 /// One minute past a session token's renewal point: the server's token lifetime
 /// less the core's 5 minute renewal margin.
@@ -616,4 +616,28 @@ async fn a_network_change_on_a_dead_connection_reconnects_within_seconds() {
     admin
         .wait_event("Alice's message", |e| matches!(e, Event::Message(_)))
         .await;
+}
+
+// spec: client-runtime/connection-lifecycle
+// The connection dies under an open app and nothing reports a network change.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_on_a_dead_connection_goes_out_within_seconds() {
+    let server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let mut alice = device::member_of_group(&admin, "alice").await;
+
+    server.relay.freeze();
+    let id = alice.client.send_text("anyone there?").check("send");
+    let sent = std::time::Instant::now();
+    alice
+        .wait_event(
+            "the message accepted",
+            |e| matches!(e, Event::SendStatus { id: i, status: SendStatus::Accepted } if *i == id),
+        )
+        .await;
+    assert!(
+        sent.elapsed() < SEND_ANSWER_WAIT + LINK_PROBE_TIMEOUT + Duration::from_secs(5),
+        "accepted after {:?}",
+        sent.elapsed()
+    );
 }

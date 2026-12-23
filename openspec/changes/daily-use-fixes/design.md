@@ -64,6 +64,21 @@ The keepalive covers a change nobody reports, and calls the engine waits on inli
 had no timeout of their own. Its 20-second reply timeout equals the server's, which
 already allows for a slow uplink.
 
+**Logs from a phone (2026-12-23, app 1.15.1).** Over 2 hours 11 minutes before a planned
+relay move, the core dropped its connection three times as "the server went quiet", so
+each time it heard nothing for 90 seconds. The app was open on strong Wi-Fi each time, no
+network change ended the wait, and the new connection was up within 0.7 seconds. After
+the first one three unread messages arrived at once. The keepalive alone cuts such a wait
+to 30 seconds. That is still long for someone who just pressed send, so an unanswered
+envelope starts the same check: 3 seconds, then a heartbeat with 5 seconds to be
+answered, 8 in all. The check is a heartbeat and not the envelope itself because the
+server may rightly not answer an envelope (one forwarded to another server). It also
+finds a stream that is stuck while HTTP/2 still answers PINGs.
+
+What killed those connections is not known. A longer stall the same day began in the
+minute of the relay move and is explained by it. Failed connection attempts are now
+logged at info level, since that log could not show them.
+
 ## D3 Fewer round trips before the first send
 
 `GetSelf` ran before the outbox on each connect. It now runs after it, saving one round

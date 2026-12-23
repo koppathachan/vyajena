@@ -950,11 +950,11 @@ impl Engine {
                 self.update_required(error.update_required().unwrap_or_default().to_owned());
             }
             Ok(Err(error)) => {
-                tracing::debug!(%error, "connect failed");
+                tracing::info!(%error, "connect failed");
                 self.next_attempt = Instant::now() + self.backoff.next_delay();
             }
             Err(_) => {
-                tracing::debug!("connect timed out");
+                tracing::info!("connect timed out");
                 self.next_attempt = Instant::now() + self.backoff.next_delay();
             }
         }
@@ -1226,11 +1226,16 @@ impl Engine {
 
     async fn send(&mut self, frame: Out) -> Result<(), EngineError> {
         let link = self.link.as_mut().ok_or(EngineError::LinkLost)?;
+        let envelope = matches!(frame, Out::Envelope(_));
         link.tx
             .send(pb::ClientFrame { frame: Some(frame) })
             .await
             .map_err(|_| EngineError::LinkLost)?;
-        self.step.sent(Instant::now());
+        if envelope {
+            self.step.sent_envelope(Instant::now());
+        } else {
+            self.step.sent(Instant::now());
+        }
         Ok(())
     }
 
