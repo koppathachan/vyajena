@@ -31,6 +31,6 @@
   must change with the release.
 
 ## 5. Done
-- [ ] 5.1 Workspace tests, clippy, fmt, `buf lint`, `flutter analyze`, `flutter test` and
+- [x] 5.1 Workspace tests, clippy, fmt, `buf lint`, `flutter analyze`, `flutter test` and
   `openspec validate channels-tab-and-cards --strict` pass.
 - [ ] 5.2 Checked on an iPhone and an Android phone: a song card made, flipped and opened.

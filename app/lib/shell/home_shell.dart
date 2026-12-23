@@ -1,7 +1,7 @@
 // app-shell: Bottom navigation. Four destinations over one IndexedStack, so
 // each tab keeps its state and scroll while another is shown: Chats, Channels
-// (only while the core shows channels), Contacts and Profile, whose icon is the user's pet (their round avatar until they
-// have one; never a gear). A
+// (only while the core shows channels), Contacts and Profile, whose icon is the
+// user's pet (their round avatar until they have one; never a gear). A
 // conversation opens on top of the shell (the bar hides, like Telegram's), so
 // switching tabs never discards a half-typed message.
 import 'dart:async';
