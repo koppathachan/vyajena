@@ -15,7 +15,7 @@
   end-to-end test that the reader contacts no other host.
 - [x] 2.5 Plain picture when there is none.
 - [x] 2.6 Seen channels (migration) and the new-channel dot.
-- [ ] 2.7 Bridge API and generated bindings.
+- [x] 2.7 Bridge API and generated bindings.
 
 ## 3. App
 - [ ] 3.1 Channels tab, Join button, dot; remove the Chats button.
