@@ -503,15 +503,20 @@ class MessageTile extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 4),
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-        decoration: ShapeDecoration(
-          shape: SketchEdgeBorder(
-            color: scheme.primary,
-            width: 3,
-            left: true,
-            rough: context.arcade.rough,
-          ),
-          color: scheme.surfaceContainerHighest,
-        ),
+        decoration: context.arcade.bouncy
+            ? BoxDecoration(
+                color: scheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+              )
+            : ShapeDecoration(
+                shape: SketchEdgeBorder(
+                  color: scheme.primary,
+                  width: 3,
+                  left: true,
+                  rough: context.arcade.rough,
+                ),
+                color: scheme.surfaceContainerHighest,
+              ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -637,6 +642,13 @@ class MessageTile extends StatelessWidget {
     );
   }
 
+  /// The time and tick, faded; not under Bouncy Balls, where a ball may be
+  /// behind them.
+  static Color _metaColor(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return context.arcade.bouncy ? color : color.withValues(alpha: 0.6);
+  }
+
   // The time and the delivery tick sit on one right-aligned line below the
   // body. A MainAxisSize.max Row forwards its intrinsic width, so the bubble
   // widens to keep both on the line; the status is Flexible so a long failure
@@ -653,7 +665,7 @@ class MessageTile extends StatelessWidget {
             clockText(context, sentMs),
             key: ValueKey('time-${message.id}'),
             style: text.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+              color: _metaColor(context),
             ),
           ),
         if (sentMs != null && lastInRun && status != null)
@@ -668,7 +680,7 @@ class MessageTile extends StatelessWidget {
                 // yellow and purple fills) and goes bold.
                 color: status is SendState_Failed
                     ? scheme.onSurface
-                    : scheme.onSurfaceVariant.withValues(alpha: 0.6),
+                    : _metaColor(context),
                 fontWeight: status is SendState_Failed ? FontWeight.w700 : null,
               ),
             ),
@@ -829,6 +841,9 @@ class MessageTile extends StatelessWidget {
             child: Card(
               color: sticker
                   ? Colors.transparent
+                  : arcade.bouncy && message.mentionsMe
+                  // No lines, so a mention tints the bubble (design D6).
+                  ? arcade.mention.withValues(alpha: 0.18)
                   : bubbleOwn
                   ? arcade.bubbleMine
                   : arcade.bubbleTheirs,
@@ -845,6 +860,7 @@ class MessageTile extends StatelessWidget {
                       shadowColor: arcade.shadow,
                       seed: sketchSeed('bubble-${message.id}'),
                       rough: arcade.rough,
+                      radius: arcade.radius,
                     ),
               margin: EdgeInsets.fromLTRB(
                 bubbleOwn ? 12 : side,
@@ -853,7 +869,9 @@ class MessageTile extends StatelessWidget {
                 bottom,
               ),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 6, 10, 5),
+                padding: arcade.bouncy && !sticker
+                    ? const EdgeInsets.fromLTRB(13, 7, 13, 6)
+                    : const EdgeInsets.fromLTRB(10, 6, 10, 5),
                 child: IntrinsicWidth(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,

@@ -255,6 +255,10 @@ class ChatModel extends ChangeNotifier {
 
   List<ChatMessage> _messages = const [];
 
+  /// Whether the history was read at least once.
+  bool get historyLoaded => _historyLoaded;
+  bool _historyLoaded = false;
+
   /// The group's member devices as this model last knew them, by user:
   /// what a membership change is told apart by (first device, last
   /// device).
@@ -544,6 +548,7 @@ class ChatModel extends ChangeNotifier {
           }.values,
         );
         _messages = messages;
+        _historyLoaded = true;
         _unseen = isMain
             ? await core.unseenMentions()
             : await core.unseenMentionsIn(chatId);

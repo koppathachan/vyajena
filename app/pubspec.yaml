@@ -94,12 +94,23 @@ flutter:
     - family: Caveat
       fonts:
         - asset: assets/fonts/Caveat.ttf
+    # The Bouncy Balls theme: Baloo Chettan 2 with small letters drawn as
+    # capitals (SIL OFL, assets/fonts/BallCaps-OFL.txt), built by
+    # tools/fonts/ball-caps.py.
+    - family: BallCaps
+      fonts:
+        - asset: assets/fonts/BallCaps-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/BallCaps-Medium.ttf
+          weight: 500
 
   # arcade-sounds: short CC0/self-generated 8-bit feedback sounds — a send blip
   # and a receive "ping ping". Licence + provenance in assets/sounds/LICENSE.
   assets:
     - assets/sounds/send.wav
     - assets/sounds/recv.wav
+    - assets/sounds/bouncy_send.wav
+    - assets/sounds/bouncy_recv.wav
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

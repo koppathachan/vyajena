@@ -5,6 +5,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/arcade/app_theme.dart';
+import '../app/arcade/arcade_border.dart';
+import '../app/arcade/balls.dart';
+import '../app/arcade/tokens.dart';
 import '../app/theme_mode.dart';
 
 /// What the app calls [mode].
@@ -36,19 +39,15 @@ class AppearanceScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 ValueListenableBuilder<AppTheme>(
                   valueListenable: controller.theme,
-                  builder: (context, chosen, _) => SegmentedButton<AppTheme>(
+                  builder: (context, chosen, _) => _Choices<AppTheme>(
                     key: const Key('app-theme'),
-                    showSelectedIcon: false,
-                    segments: [
-                      for (final t in AppTheme.values)
-                        ButtonSegment(
-                          value: t,
-                          label: Text(t.label, key: Key('app-theme-${t.name}')),
-                        ),
-                    ],
-                    selected: {chosen},
-                    onSelectionChanged: (picked) =>
-                        unawaited(controller.chooseTheme(picked.first)),
+                    values: AppTheme.values,
+                    chosen: chosen,
+                    label: (t) => t.label,
+                    detail: _themeDetail,
+                    picture: (t) =>
+                        _ThemeSwatch(t.tokens(Theme.of(context).brightness)),
+                    onChosen: (t) => unawaited(controller.chooseTheme(t)),
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -56,20 +55,105 @@ class AppearanceScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 ValueListenableBuilder<ThemeMode>(
                   valueListenable: controller,
-                  builder: (context, mode, _) => SegmentedButton<ThemeMode>(
+                  builder: (context, mode, _) => _Choices<ThemeMode>(
                     key: const Key('theme-mode'),
-                    showSelectedIcon: false,
-                    segments: [
-                      for (final m in ThemeMode.values)
-                        ButtonSegment(value: m, label: Text(themeModeLabel(m))),
-                    ],
-                    selected: {mode},
-                    onSelectionChanged: (chosen) =>
-                        unawaited(controller.choose(chosen.first)),
+                    values: ThemeMode.values,
+                    chosen: mode,
+                    label: themeModeLabel,
+                    picture: (m) => Icon(switch (m) {
+                      ThemeMode.system => Icons.brightness_auto_outlined,
+                      ThemeMode.light => Icons.light_mode_outlined,
+                      ThemeMode.dark => Icons.dark_mode_outlined,
+                    }),
+                    onChosen: (m) => unawaited(controller.choose(m)),
                   ),
                 ),
               ],
             ),
     );
   }
+}
+
+String _themeDetail(AppTheme theme) => switch (theme) {
+  AppTheme.arcade => 'Pixel headings, hand-drawn boxes, sounds',
+  AppTheme.calm => 'Straight lines, no motion, silent',
+  AppTheme.bouncy => 'Round and see-through, moving balls, sounds',
+};
+
+/// One choice of [values], a row each, the [chosen] one ticked.
+class _Choices<T extends Enum> extends StatelessWidget {
+  const _Choices({
+    super.key,
+    required this.values,
+    required this.chosen,
+    required this.label,
+    required this.picture,
+    required this.onChosen,
+    this.detail,
+  });
+
+  final List<T> values;
+  final T chosen;
+  final String Function(T) label;
+  final String Function(T)? detail;
+  final Widget Function(T) picture;
+  final ValueChanged<T> onChosen;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final value in values)
+        Semantics(
+          inMutuallyExclusiveGroup: true,
+          checked: value == chosen,
+          child: ListTile(
+            key: Key('${(key! as ValueKey<String>).value}-${value.name}'),
+            leading: picture(value),
+            title: Text(label(value)),
+            subtitle: switch (detail) {
+              final of? => Text(of(value)),
+              null => null,
+            },
+            trailing: value == chosen
+                ? Icon(
+                    Icons.check,
+                    color: Theme.of(context).colorScheme.primary,
+                  )
+                : null,
+            onTap: () => onChosen(value),
+          ),
+        ),
+    ],
+  );
+}
+
+/// A theme's page, bubble and accent colours, in its own box shape.
+class _ThemeSwatch extends StatelessWidget {
+  const _ThemeSwatch(this.tokens);
+
+  final ArcadeTokens tokens;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 44,
+    height: 44,
+    padding: const EdgeInsets.all(9),
+    decoration: sketchBox(
+      fill: tokens.bg,
+      border: tokens.border,
+      rough: tokens.rough,
+      radius: tokens.bouncy ? 22 : null,
+      seed: 31,
+    ),
+    child: DecoratedBox(
+      decoration: tokens.bouncy
+          ? ballDecoration(ballColors.first)
+          : sketchBox(
+              fill: tokens.button,
+              border: tokens.border,
+              rough: tokens.rough,
+              seed: 32,
+            ),
+    ),
+  );
 }

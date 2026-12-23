@@ -19,6 +19,7 @@ import '../app/shell_app_bar.dart';
 import '../core/core_service.dart';
 import '../pet/pet_card.dart';
 import '../shell/avatars.dart';
+import '../shell/ball_tab_bar.dart';
 import 'appearance_screen.dart';
 import 'safety_screen.dart';
 
@@ -393,7 +394,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         onTap: () => FocusScope.of(context).unfocus(),
         child: ListView(
           key: const Key('profile-list'),
-          padding: const EdgeInsets.all(16),
+          padding: clearOfBar(context, const EdgeInsets.all(16)),
           children: arcadeEntrances([
             if (widget.embedded && user != null) ...[
               // The Pet card is the top of the screen, where the avatar was

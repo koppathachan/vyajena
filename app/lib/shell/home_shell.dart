@@ -21,6 +21,7 @@ import '../members/remove_prompt.dart';
 import '../pet/pet_picture.dart';
 import '../profile/profile_screen.dart';
 import 'avatars.dart';
+import 'ball_tab_bar.dart';
 import 'channels_tab.dart';
 
 /// The tabs, in bar order.
@@ -93,6 +94,7 @@ class _HomeShellState extends State<HomeShell> {
         DecoratedBox(
           decoration: sketchBox(
             rough: context.arcade.rough,
+            radius: context.arcade.radius,
             border: selected
                 ? Theme.of(context).colorScheme.primary
                 : Colors.transparent,
@@ -125,17 +127,14 @@ class _HomeShellState extends State<HomeShell> {
           child: ValueListenableBuilder<PresenceStatus>(
             valueListenable: widget.core.myPresence,
             builder: (context, status, _) {
-              final scheme = Theme.of(context).colorScheme;
               final online = status == PresenceStatus.online;
               return Container(
                 key: const Key('profile-presence-dot'),
                 width: 11,
                 height: 11,
-                decoration: sketchBox(
-                  rough: context.arcade.rough,
-                  fill: online ? presenceOnlineColor : scheme.error,
-                  border: scheme.outline,
-                  width: 1.5,
+                decoration: presenceDotDecoration(
+                  context,
+                  online: online,
                   seed: 23,
                 ),
               );
@@ -165,10 +164,7 @@ class _HomeShellState extends State<HomeShell> {
         if (tab != ShellTab.channels || _channels.shown) tab,
     ];
     final tab = tabs.contains(_tab) ? _tab : ShellTab.chats;
-    return Scaffold(
-      body: IndexedStack(
-        index: tab.index,
-        children: [
+    final pages = [
           ChatListScreen(
             core: widget.core,
             chat: widget.chat,
@@ -190,8 +186,10 @@ class _HomeShellState extends State<HomeShell> {
             onOpenProfile: () => setState(() => _tab = ShellTab.profile),
           ),
           ProfileScreen(core: widget.core, embedded: true, admin: widget.admin),
-        ],
-      ),
+    ];
+    if (context.arcade.bouncy) return _ballShell(tabs, tab, pages, avatar);
+    return Scaffold(
+      body: IndexedStack(index: tab.index, children: pages),
       bottomNavigationBar: DecoratedBox(
         // Hand-drawn lines: the bar's top edge is drawn, not ruled (in front,
         // or the bar's own fill would hide it).
@@ -238,4 +236,58 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
   }
+
+  /// Bouncy Balls look: the pages run under a floating round bar. A page that
+  /// is not shown moves nothing.
+  Widget _ballShell(
+    List<ShellTab> tabs,
+    ShellTab tab,
+    List<Widget> pages,
+    Widget Function({required bool selected}) avatar,
+  ) => Scaffold(
+    extendBody: true,
+    body: UnderBallTabBar(
+      child: IndexedStack(
+        index: tab.index,
+        children: [
+          for (final (i, page) in pages.indexed)
+            TickerMode(enabled: i == tab.index, child: page),
+        ],
+      ),
+    ),
+    bottomNavigationBar: BallTabBar(
+      key: const Key('bottom-nav'),
+      chosen: tabs.indexOf(tab),
+      onChosen: (i) => setState(() => _tab = tabs[i]),
+      tabs: [
+        for (final t in tabs)
+          switch (t) {
+            ShellTab.chats => const BallTab(
+              key: Key('tab-chats'),
+              label: 'Chats',
+              icon: Icon(Icons.chat_bubble_outline),
+              chosenIcon: Icon(Icons.chat_bubble),
+            ),
+            ShellTab.channels => BallTab(
+              key: const Key('tab-channels'),
+              label: 'Channels',
+              icon: ChannelsTabIcon(dot: _channels.dot),
+              note: _channels.dot ? 'New channel' : null,
+            ),
+            ShellTab.contacts => const BallTab(
+              key: Key('tab-contacts'),
+              label: 'Contacts',
+              icon: Icon(Icons.people_outline),
+              chosenIcon: Icon(Icons.people),
+            ),
+            ShellTab.profile => BallTab(
+              key: const Key('tab-profile'),
+              label: 'Profile',
+              icon: avatar(selected: false),
+              chosenIcon: avatar(selected: true),
+            ),
+          },
+      ],
+    ),
+  );
 }

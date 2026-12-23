@@ -7,6 +7,8 @@
 // `contacts-inline-about-badges`).
 import 'package:flutter/material.dart';
 
+import '../app/arcade/tokens.dart';
+
 /// The compact row density shared by the Chats list and the Contacts tab (a
 /// tuning token: the demo explored a very tight list).
 const compactRowDensity = VisualDensity(vertical: -2);
@@ -50,7 +52,10 @@ class InlineTitle extends StatelessWidget {
             name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: nameStyle,
+            // A dense row would shrink the name to 13.
+            style: context.arcade.bouncy
+                ? Theme.of(context).textTheme.titleSmall?.merge(nameStyle)
+                : nameStyle,
           ),
         ),
       ],

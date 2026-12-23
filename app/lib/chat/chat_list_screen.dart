@@ -26,7 +26,9 @@ import '../shell/inline_title.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
 import '../pet/member_pet_indicator.dart';
+import '../app/arcade/balls.dart';
 import '../app/arcade/motion.dart';
+import '../app/arcade/tokens.dart';
 import '../app/arcade/sketch.dart';
 import 'channel_screen.dart';
 import 'chat_model.dart';
@@ -552,6 +554,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   /// One row. Closed chats are greyed; a closed DM can be swiped away.
   Widget _row(ChatSummary chat) {
+    final bouncy = context.arcade.bouncy;
+    final rowRadius = bouncy ? ballRowRadius : compactAvatarRadius;
     final disabled = Theme.of(context).disabledColor;
     final (
       Key key,
@@ -565,7 +569,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         lobbyName,
         null,
         false,
-        const LobbyHashTile(radius: compactAvatarRadius),
+        LobbyHashTile(radius: rowRadius),
       ),
       ChatKindInfo_Group(:final name, :final closed) => (
         ValueKey('chat-${chat.chatId}'),
@@ -576,7 +580,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         GroupAvatar(
           name: name ?? unnamedGroupName,
           seed: 'group-${chat.chatId}',
-          radius: compactAvatarRadius,
+          radius: rowRadius,
           muted: closed,
         ),
       ),
@@ -588,7 +592,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         GroupAvatar(
           name: '#${name ?? ''}',
           seed: 'channel-${chat.chatId}',
-          radius: compactAvatarRadius,
+          radius: rowRadius,
           muted: archived,
         ),
       ),
@@ -604,7 +608,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
           user: closed ? null : peer,
           name: _names.short(peer),
           seed: peer.username,
-          radius: compactAvatarRadius,
+          radius: rowRadius,
           muted: closed,
         ),
       ),
@@ -621,6 +625,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final leading = ArcadeFloat(
       distance: 3,
       phase: floatPhase('chat-${chat.chatId}'),
+      // Bouncy Balls motion: an unread chat's ball keeps hopping.
+      hopping: chat.unread > 0,
       child: Askew(seed: chat.chatId + 1, degrees: 3, child: avatar),
     );
     final tile = ListTile(
@@ -630,6 +636,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       dense: true,
       visualDensity: compactRowDensity,
       minVerticalPadding: compactRowPadding,
+      minTileHeight: bouncy ? ballRowHeight : null,
       title: InlineTitle(
         name: title,
         nameStyle: closed

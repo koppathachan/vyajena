@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/core/core_service.dart';
 import 'package:vyajena/push/cue_banner.dart';
 import 'package:vyajena/push/notification_service.dart';
@@ -53,7 +54,7 @@ Future<Harness> start({bool sound = true, bool caughtUp = true}) async {
     backgroundDelay: delay,
     catchUpQuiet: delay,
     badgeDelay: delay,
-    soundEnabled: () async => sound,
+    sounds: () async => sound ? ThemeSounds.arcade : ThemeSounds.none,
     senderName: (u) async => 'Alice',
     isChatOpen: (id) => h.open.contains(id),
     onCue: (cue, {required sound}) => h.cues.add((cue, sound)),

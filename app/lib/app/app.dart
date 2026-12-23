@@ -47,6 +47,7 @@ class VyajenaApp extends StatefulWidget {
     this.segmenter = const DeviceSegmenter(),
     this.video = const DeviceVideoSource(),
     this.themeStore = const DeviceThemeModeStore(),
+    this.keptLook,
     this.sendSound,
     this.cueSound,
   });
@@ -56,6 +57,9 @@ class VyajenaApp extends StatefulWidget {
   /// Where the Auto/Light/Dark choice is kept (app-ui: Arcade look); the
   /// phone's store, or a memory one in widget tests.
   final ThemeModeStore themeStore;
+
+  /// What [themeStore] holds, when it was read before the first frame.
+  final KeptLook? keptLook;
 
   /// Where a picture to send comes from (app-ui: Send an image); the
   /// gallery, or a fake in widget tests.
@@ -101,35 +105,48 @@ class _VyajenaAppState extends State<VyajenaApp> {
   late final StickerLibrary _stickerLibrary = CoreStickerLibrary(widget.core);
   late final ThemeModeController _theme = ThemeModeController(
     widget.themeStore,
+    widget.keptLook,
   );
-  late final SendSound _sendSound = widget.sendSound ?? DeviceSendSound();
-  late final SendSound _cueSound =
-      widget.cueSound ?? DeviceSendSound(asset: 'assets/sounds/recv.wav');
+
+  /// Each theme's sounds, loaded when that theme first plays one.
+  final Map<String, SendSound> _players = {};
   final CueBanners _cues = CueBanners();
 
-  /// arcade-sounds: play the send sound on the Arcade theme; otherwise a no-op.
-  void _playSend() {
-    if (_theme.soundsEffective) _sendSound.playSend();
+  SendSound? _player(String? asset, SendSound? injected) => asset == null
+      ? null
+      : injected ??
+            _players.putIfAbsent(asset, () => DeviceSendSound(asset: asset));
+
+  SendSound? get _sendSound => _player(_theme.sounds.send, widget.sendSound);
+
+  SendSound? get _receiveSound =>
+      _player(_theme.sounds.receive, widget.cueSound);
+
+  /// Loads the theme's sounds, so the first one is not late.
+  void _loadSounds() {
+    _sendSound;
+    _receiveSound;
   }
 
-  /// arcade-sounds: play the receive sound on the Arcade theme.
-  void _playReceive() {
-    if (_theme.soundsEffective) _cueSound.playSend();
-  }
+  /// arcade-sounds: play the theme's send sound, if it has one.
+  void _playSend() => _sendSound?.playSend();
+
+  /// arcade-sounds: play the theme's receive sound, if it has one.
+  void _playReceive() => _receiveSound?.playSend();
 
   late final GameSounds _gameSounds = GameSounds(
     core: widget.core,
     playReceive: _playReceive,
   );
 
-  /// arcade-sounds: Sounds follow the Arcade theme. Saves the theme's
+  /// arcade-sounds: Sounds follow the theme. Saves the theme's
   /// notification sound for the iOS extension and the Android wake.
   void _saveNotificationSound() {
     final api = widget.push;
     if (api == null) return;
     unawaited(
       api
-          .saveNotificationSound(arcade: soundsFor(_theme.theme.value))
+          .saveNotificationSound(_theme.sounds)
           .catchError((Object _) {}),
     );
   }
@@ -151,8 +168,13 @@ class _VyajenaAppState extends State<VyajenaApp> {
   @override
   void initState() {
     super.initState();
-    unawaited(_theme.restore().then((_) => _saveNotificationSound()));
-    _theme.theme.addListener(_saveNotificationSound);
+    unawaited(_theme.restore().then((_) {
+        _loadSounds();
+        _saveNotificationSound();
+      }));
+    _theme.theme
+      ..addListener(_saveNotificationSound)
+      ..addListener(_loadSounds);
     _gameSounds.start();
     final api = widget.push;
     if (api != null) {
@@ -164,14 +186,14 @@ class _VyajenaAppState extends State<VyajenaApp> {
         storeReadable: widget.background?.protectedDataAvailable,
         // arcade-sounds: the live theme in the foreground; the headless wake
         // uses the default that reads the phone's store.
-        soundEnabled: () async => _theme.soundsEffective,
+        sounds: () async => _theme.sounds,
         senderName: (user) async {
           await _chat.names.load([user]);
           return _chat.names.of(user);
         },
         onCue: (cue, {required sound}) {
           _cues.show(cue);
-          if (sound) _cueSound.playSend();
+          if (sound) _playReceive();
         },
       )..start();
     }
@@ -206,14 +228,21 @@ class _VyajenaAppState extends State<VyajenaApp> {
   @override
   void dispose() {
     _notifications?.dispose();
-    _theme.theme.removeListener(_saveNotificationSound);
+    _theme.theme
+      ..removeListener(_saveNotificationSound)
+      ..removeListener(_loadSounds);
     unawaited(_gameSounds.dispose());
     _shareIntake.stop();
     _push?.dispose();
     _chat.dispose();
     _theme.dispose();
-    unawaited(_sendSound.dispose());
-    unawaited(_cueSound.dispose());
+    for (final player in [
+      ..._players.values,
+      ?widget.sendSound,
+      ?widget.cueSound,
+    ]) {
+      unawaited(player.dispose());
+    }
     _cues.dispose();
     super.dispose();
   }

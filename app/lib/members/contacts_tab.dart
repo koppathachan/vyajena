@@ -17,6 +17,7 @@ import '../admin/create_named_group_screen.dart';
 import '../admin/server_admins_screen.dart';
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/tokens.dart';
+import '../app/arcade/balls.dart';
 import '../app/arcade/motion.dart';
 import '../app/arcade/sketch.dart';
 import '../app/errors.dart';
@@ -167,6 +168,7 @@ class _ContactsTabState extends State<ContactsTab> {
     final scheme = Theme.of(context).colorScheme;
     final box = sketchBox(
       rough: context.arcade.rough,
+      radius: context.arcade.radius,
       fill: scheme.primary,
       border: scheme.outline,
       shadow: 3,
@@ -299,6 +301,7 @@ class _ContactsTabState extends State<ContactsTab> {
       dense: true,
       visualDensity: compactRowDensity,
       minVerticalPadding: compactRowPadding,
+      minTileHeight: context.arcade.bouncy ? ballRowHeight : null,
       // manual-presence: Presence indicator on avatars.
       // Arcade motion: each contact's icon bobs on its own beat, askew.
       leading: ArcadeFloat(
@@ -315,7 +318,9 @@ class _ContactsTabState extends State<ContactsTab> {
                 user: m.user,
                 name: name,
                 seed: m.user.username,
-                radius: compactAvatarRadius,
+                radius: context.arcade.bouncy
+                    ? ballRowRadius
+                    : compactAvatarRadius,
                 dotOnTop: true,
               ),
               if (me)
@@ -421,6 +426,7 @@ class _Tag extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1.5),
     decoration: sketchBox(
       rough: context.arcade.rough,
+      radius: context.arcade.radius,
       fill: fill,
       border: Theme.of(context).colorScheme.outline,
       width: 0.75,
@@ -429,7 +435,7 @@ class _Tag extends StatelessWidget {
     child: Text(
       label,
       style: TextStyle(
-        fontFamily: context.arcade.pixelHeadings ? pixelFont : bodyFont,
+        fontFamily: labelFont(context.arcade),
         fontFamilyFallback: bodyFontFallback,
         shadows: const <Shadow>[],
         fontSize: avatarTagFontSize,

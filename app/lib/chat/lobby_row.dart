@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/arcade/arcade_border.dart';
+import '../app/arcade/balls.dart';
 import '../app/arcade/tokens.dart';
 import '../app/theme.dart';
 
@@ -34,22 +35,24 @@ class LobbyHashTile extends StatelessWidget {
       width: radius * 2,
       height: radius * 2,
       alignment: Alignment.center,
-      decoration: sketchBox(
-        rough: context.arcade.rough,
-        fill: lobbyTileColor,
-        border: scheme.outline,
-        shadow: 2,
-        seed: 41,
-      ),
+      decoration: context.arcade.bouncy
+          ? ballDecoration(lobbyTileColor)
+          : sketchBox(
+              rough: context.arcade.rough,
+              fill: lobbyTileColor,
+              border: scheme.outline,
+              shadow: 2,
+              seed: 41,
+            ),
       child: Text(
         '#',
         style: TextStyle(
-          fontFamily: context.arcade.pixelHeadings ? pixelFont : bodyFont,
+          fontFamily: labelFont(context.arcade),
           fontFamilyFallback: bodyFontFallback,
           shadows: const <Shadow>[],
           fontSize: radius * 1.3,
           height: 1,
-          color: Colors.white,
+          color: context.arcade.bouncy ? ballInk : Colors.white,
         ),
       ),
     );
