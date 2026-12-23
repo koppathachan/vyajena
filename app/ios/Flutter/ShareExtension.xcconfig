@@ -1,0 +1,3 @@
+// The share extension carries the app's version, as NotificationService does. No
+// Pods, no Flutter and no Rust: it only hands over what was shared.
+#include "Generated.xcconfig"

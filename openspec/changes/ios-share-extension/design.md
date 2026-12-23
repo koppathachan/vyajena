@@ -20,12 +20,13 @@ and the message store in a second process, next to an app that may have them ope
 
 ## D2 The target is written into the project file
 It is added with the `xcodeproj` library, copying `NotificationService`'s settings: automatic
-signing, the same team and the same iOS version. The owner has no Xcode steps to follow. The one
-difference is `APPLICATION_EXTENSION_API_ONLY`, which must be off for D3.
+signing, the same team and the same iOS version. The owner has no Xcode steps to follow.
 
 ## D3 Opening the app
-iOS has no supported call for a share extension to open its app. Walking up to `UIApplication` and
-calling `open` is what other apps do; Apple may stop it, or object in review. So the feature must
+iOS does not promise a share extension that it can open its app. The extension asks the extension
+context, then its scene, then the application object, all calls that Xcode allows in an extension
+(`APPLICATION_EXTENSION_API_ONLY` stays on; Xcode 27 refuses an extension without it). Apple may
+stop them, or object in review. So the feature must
 not depend on it: when the open fails, the sheet says "Open Vyajena to finish", and the app takes
 the item the next time it comes to the front, as it does already.
 
@@ -33,12 +34,15 @@ the item the next time it comes to the front, as it does already.
 Apps offer the same thing in several forms, spread over several attachments. The order is: a web
 link, with the text beside it as its title; then text; then a picture. This gives the "title,
 then link" text that Android receives, which the New card screen already understands. A picture is
-copied as a file, not loaded, because an extension has little memory.
+copied as a file, not loaded, because an extension has little memory. The core reads JPEG, PNG, GIF
+and WebP, so any other format, such as an iPhone's HEIC photos, is written as a JPEG first.
 
 ## D5 The waiting item
 It is what the user chose to share, not a message, but it is still private. It is written with
-complete file protection to the App Group's caches, which backups leave out. It is deleted when
-taken, when older than an hour, when a newer share replaces it, and when the user's data is wiped.
+complete file protection to the App Group's caches, which backups leave out. The app takes and
+deletes it whenever it comes to the front, whatever its state, so none is left when a user's data
+is wiped there; one older than an hour is deleted without being offered, and a newer share replaces
+it. Nothing runs to delete it if the app is never opened.
 
 ## D6 Release
 The app export needs one App Store profile for each bundle. `ios-ipa.sh` gets

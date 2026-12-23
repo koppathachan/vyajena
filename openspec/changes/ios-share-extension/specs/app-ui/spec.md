@@ -18,7 +18,9 @@ extension SHALL be built and signed with the app. It SHALL take a web link, with
 beside it as its title, else text, else one picture, and SHALL hold no key. When iOS does not
 bring the app to the front, the extension SHALL say to open Vyajena, and the item SHALL wait there.
 A waiting item SHALL be unreadable while the phone is locked, SHALL be left out of backups, and
-SHALL be deleted once taken, replaced or an hour old. The app enforces this.
+SHALL be deleted once taken or replaced; one more than an hour old SHALL be deleted when the app
+opens, without being offered. A share that launches the app SHALL wait until the app has opened its
+data. The app enforces this.
 
 #### Scenario: Share text from another app
 - **WHEN** another app shares the text "look at this" to Vyajena and the user picks
@@ -46,6 +48,10 @@ SHALL be deleted once taken, replaced or an hour old. The app enforces this.
 #### Scenario: Share a song on an iPhone
 - **WHEN** Alice shares a song from a music app on her iPhone and picks Vyajena
 - **THEN** Vyajena opens on the chat picker, and for a channel the New card screen has the link
+
+#### Scenario: Share while Vyajena is closed
+- **WHEN** Alice shares a link and Vyajena was not running
+- **THEN** the chat picker opens once the app has started
 
 #### Scenario: iOS does not switch apps
 - **WHEN** the extension cannot open Vyajena

@@ -13,7 +13,9 @@ a song straight from a music app is the main way in.
 - It opens Vyajena on the chat picker. If iOS does not switch apps, it says to open Vyajena, and
   the shared item waits there.
 - A waiting item is readable only while the phone is unlocked, is left out of backups, and is
-  deleted once taken or after an hour.
+  deleted once taken. After an hour it is no longer offered.
+- A share that launches the app waits until the app has opened its data, on Android too. Until
+  now it was dropped with "Finish setting up Vyajena to share here".
 - The release script signs and checks a third bundle.
 
 Not in this change: sending from inside the share sheet, several pictures at once, videos and
@@ -25,7 +27,7 @@ files, and the Mac app.
 
 ## Impact
 - iOS project, `ios/ShareExtension/`, `SharedInbox` in `AppDelegate.swift`, release scripts and
-  `docs/release.md`. No Dart, core, proto, server or Android change.
+  `docs/ci-release.md`; `share_intake.dart`. No core, proto, server or Android native change.
 - Apple account: one new app id, `com.purplechaamba.vyajena.ShareExtension`, with the existing App
   Group.
 - **Releases:** the next iOS release needs a third App Store profile in the `release`

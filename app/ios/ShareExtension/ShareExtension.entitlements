@@ -3,9 +3,7 @@
 <plist version="1.0">
 <dict>
 	<!-- The App Group the extension and the Runner share, to pass the shared
-	     item across (change `message-actions-share`). Must match the Runner's
-	     entitlement and be registered on both targets in the Apple Developer
-	     portal; see README.md. -->
+	     item across. Nothing else: the extension holds no key. -->
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>group.com.purplechaamba.vyajena</string>

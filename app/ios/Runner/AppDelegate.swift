@@ -562,45 +562,29 @@ enum Push {
   }
 }
 
-/// Inbound share from the Share Extension (change `message-actions-share`). The
-/// extension writes the raw shared item (text, or an image file) into the App
-/// Group container as `share.json`; the app drains it when it becomes active and
-/// hands the payload to Dart, which opens the chat picker and sends it through
-/// the core. Nothing here touches keys or ciphertext.
-///
-/// The App Group id must match the extension's and be registered on both targets
-/// in the Apple Developer portal (ios/ShareExtension/README.md).
+/// What the share extension left in the App Group (app-ui: Vyajena is a share
+/// target). Dart takes it at startup and on each resume, opens the chat picker
+/// and sends it through the core.
 enum SharedInbox {
-  static let appGroup = "group.com.purplechaamba.vyajena"
-
-  private static func container() -> URL? {
-    FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
-  }
-
-  /// Reads and removes a pending shared item, returning the Dart payload map
-  /// (`{type: "text", text: ...}` or `{type: "image", bytes: <Data>}`), or nil
-  /// if there is none. For an image, the extension wrote the raw bytes to
-  /// `share.img` in the App Group; this reads them and hands them to Dart, which
-  /// passes them straight to the core — the app opens no file of its own.
+  /// Takes the waiting item, returning the Dart payload map (`{type: "text",
+  /// text: ...}` or `{type: "image", bytes: <Data>}`), or nil if there is none or
+  /// it waited too long. While the phone is locked it cannot be read and stays.
   static func drain() -> [String: Any]? {
-    let files = FileManager.default
-    guard let dir = container() else { return nil }
-    let manifest = dir.appendingPathComponent("share.json")
-    guard let data = try? Data(contentsOf: manifest),
-      let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let type = payload["type"] as? String
-    else {
-      return nil
-    }
-    try? files.removeItem(at: manifest)
-    switch type {
+    guard let folder = SharedFolder.url,
+      let data = try? Data(contentsOf: SharedFolder.manifest(in: folder))
+    else { return nil }
+    defer { SharedFolder.remove() }
+    guard let item = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let at = item["at"] as? TimeInterval,
+      abs(Date().timeIntervalSince1970 - at) <= SharedFolder.maxAge
+    else { return nil }
+    switch item["type"] as? String {
     case "text":
-      return payload
+      return (item["text"] as? String).map { ["type": "text", "text": $0] }
     case "image":
-      let image = dir.appendingPathComponent("share.img")
-      guard let bytes = try? Data(contentsOf: image) else { return nil }
-      try? files.removeItem(at: image)
-      return ["type": "image", "bytes": FlutterStandardTypedData(bytes: bytes)]
+      return (try? Data(contentsOf: SharedFolder.picture(in: folder))).map {
+        ["type": "image", "bytes": FlutterStandardTypedData(bytes: $0)]
+      }
     default:
       return nil
     }
