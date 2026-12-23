@@ -3,8 +3,8 @@
 
 use protocol::cards::{
     MAX_CARD_CAPTION_CHARS, MAX_CARD_LINK_BYTES, MAX_CARD_NOTE_CHARS, MAX_CARD_TILT_DEGREES,
-    MIN_CARD_TILT_DEGREES, card_link_host, card_tilt_degrees, is_player_site, refused_card_address,
-    valid_card_caption, valid_card_note,
+    MIN_CARD_TILT_DEGREES, card_link_host, card_tilt_millidegrees, is_player_site,
+    refused_card_address, valid_card_caption, valid_card_note,
 };
 
 // spec: polaroid-cards/post-a-card-in-a-channel
@@ -130,16 +130,24 @@ fn the_tilt_comes_from_the_message_id() {
         let mut id = [0u8; 16];
         id[0] = n;
         id[1] = n.wrapping_mul(37);
-        let tilt = card_tilt_degrees(&id);
-        assert_eq!(tilt, card_tilt_degrees(&id));
-        assert!((MIN_CARD_TILT_DEGREES..=MAX_CARD_TILT_DEGREES).contains(&tilt.abs()));
-        left += usize::from(tilt < 0.0);
+        let tilt = card_tilt_millidegrees(&id);
+        assert_eq!(tilt, card_tilt_millidegrees(&id));
+        assert!(
+            (MIN_CARD_TILT_DEGREES * 1000..=MAX_CARD_TILT_DEGREES * 1000).contains(&tilt.abs())
+        );
+        left += usize::from(tilt < 0);
         tilts.push(tilt);
     }
     assert_eq!(left, 128);
-    tilts.sort_by(f64::total_cmp);
+    tilts.sort_unstable();
     tilts.dedup();
     assert!(tilts.len() > 200);
-    assert_eq!(card_tilt_degrees(&[0; 16]), MIN_CARD_TILT_DEGREES);
-    assert_eq!(card_tilt_degrees(&[255; 16]), -MAX_CARD_TILT_DEGREES);
+    assert_eq!(
+        card_tilt_millidegrees(&[0; 16]),
+        MIN_CARD_TILT_DEGREES * 1000
+    );
+    assert_eq!(
+        card_tilt_millidegrees(&[255; 16]),
+        -MAX_CARD_TILT_DEGREES * 1000
+    );
 }

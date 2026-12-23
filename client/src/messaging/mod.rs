@@ -98,6 +98,18 @@ pub struct ImageContent {
     pub caption: Option<String>,
     /// The valid caption mentions, sorted by `start`; empty without a caption.
     pub mentions: Vec<Mention>,
+    /// Set when the picture is a polaroid card (message-content: Image cards).
+    pub card: Option<CardContent>,
+}
+
+/// An `Image.card`, checked: a part that breaks the limits is dropped
+/// (message-content: Image cards).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CardContent {
+    /// The link, which [`protocol::cards::card_link_host`] accepts.
+    pub link: Option<String>,
+    /// The note, which is not empty.
+    pub note: Option<String>,
 }
 
 /// An `Audio` body, decoded and checked (message-content: Audio messages). It
@@ -408,7 +420,18 @@ fn decode_image(image: pb::Image) -> Option<ImageContent> {
         media_size: image.media_size,
         caption: image.caption,
         mentions,
+        card: image.card.map(decode_card),
     })
+}
+
+fn decode_card(card: pb::Card) -> CardContent {
+    use protocol::cards::{card_link_host, valid_card_note};
+    CardContent {
+        link: card.link.filter(|link| card_link_host(link).is_some()),
+        note: card
+            .note
+            .filter(|note| !note.trim().is_empty() && valid_card_note(note)),
+    }
 }
 
 /// An `Audio` body, if it is well formed: a 16-byte id, a 32-byte key, a blob size
@@ -680,6 +703,10 @@ pub fn encode_image(image: &ImageContent, sent_at: SystemTime) -> Result<Vec<u8>
             media_size: image.media_size,
             caption: image.caption.clone(),
             caption_mentions: mentions_to_pb(&image.mentions)?,
+            card: image.card.as_ref().map(|card| pb::Card {
+                link: card.link.clone(),
+                note: card.note.clone(),
+            }),
         }),
         sent_at,
     )
@@ -1003,6 +1030,7 @@ fn event_reply(store: &Store, reply: ReplyTo) -> Reply {
 fn chat_parts(
     store: &Store,
     body: Decoded,
+    msg_id: &[u8; 16],
     at: Option<(i64, Option<u64>)>,
 ) -> Option<(MessageBody, Vec<Mention>, Option<Reply>)> {
     match body {
@@ -1011,7 +1039,7 @@ fn chat_parts(
             Some((MessageBody::Text(content.text), content.mentions, reply))
         }
         Decoded::Image(image) => {
-            let body = image_body(store, &image);
+            let body = image_body(store, &image, msg_id);
             Some((MessageBody::Image(Box::new(body)), image.mentions, None))
         }
         Decoded::Audio(audio) => {
@@ -1061,8 +1089,26 @@ fn chat_parts(
     }
 }
 
+/// A card as the UI sees it; its tilt comes from the message's `msg_id`
+/// (polaroid-cards: Every card has its own tilt).
+fn card_body(card: &CardContent, msg_id: &[u8; 16]) -> crate::events::CardBody {
+    use protocol::cards::{card_link_host, card_tilt_millidegrees, is_player_site};
+    crate::events::CardBody {
+        link: card.link.as_deref().and_then(|link| {
+            let host = card_link_host(link)?;
+            Some(crate::events::CardLink {
+                url: link.to_owned(),
+                host: host.to_owned(),
+                plays: is_player_site(host),
+            })
+        }),
+        note: card.note.clone(),
+        tilt_millidegrees: card_tilt_millidegrees(msg_id),
+    }
+}
+
 /// An image message as the UI sees it: where its picture is on this device.
-pub(crate) fn image_body(store: &Store, image: &ImageContent) -> crate::events::ImageBody {
+fn image_body(store: &Store, image: &ImageContent, msg_id: &[u8; 16]) -> crate::events::ImageBody {
     let state = if store.media_entry(&image.blob_id).ok().flatten().is_some() {
         MediaState::Available
     } else if store.is_media_expired(&image.blob_id).unwrap_or(false) {
@@ -1078,6 +1124,7 @@ pub(crate) fn image_body(store: &Store, image: &ImageContent) -> crate::events::
         size: image.blob_size,
         caption: image.caption.clone(),
         state,
+        card: image.card.as_ref().map(|card| card_body(card, msg_id)),
     }
 }
 
@@ -1169,7 +1216,12 @@ pub(crate) fn to_message(
             None,
         )
     } else {
-        chat_parts(store, decoded.body, Some((stored.chat, stored.server_seq)))?
+        chat_parts(
+            store,
+            decoded.body,
+            &stored.msg_id,
+            Some((stored.chat, stored.server_seq)),
+        )?
     };
     Some(Message {
         id: stored.id,
@@ -1435,7 +1487,7 @@ pub(crate) fn receive_application(
         | Decoded::Audio(_)
         | Decoded::Video(_)
         | Decoded::Unsupported) => {
-            let Some((body, mentions, reply)) = chat_parts(store, body, None) else {
+            let Some((body, mentions, reply)) = chat_parts(store, body, &msg_id, None) else {
                 return Ok(Received::Nothing);
             };
             Received::Message(Message {

@@ -29,10 +29,10 @@ pub const MAX_CARD_PICTURE_BYTES: usize = 8 * 1024 * 1024;
 
 /// The least a card is tilted, in degrees to either side (polaroid-cards: Every
 /// card has its own tilt).
-pub const MIN_CARD_TILT_DEGREES: f64 = 1.0;
+pub const MIN_CARD_TILT_DEGREES: i32 = 1;
 
 /// The most a card is tilted, in degrees to either side.
-pub const MAX_CARD_TILT_DEGREES: f64 = 4.0;
+pub const MAX_CARD_TILT_DEGREES: i32 = 4;
 
 /// Music and video sites whose links show a play symbol, subdomains included.
 const PLAYER_SITES: [&str; 14] = [
@@ -147,12 +147,14 @@ fn refused_v6(address: Ipv6Addr) -> bool {
     }
 }
 
-/// The tilt of the card whose message id is `msg_id`, in degrees, positive
-/// clockwise: between [`MIN_CARD_TILT_DEGREES`] and [`MAX_CARD_TILT_DEGREES`]
-/// to either side. The same id always gives the same tilt.
-pub fn card_tilt_degrees(msg_id: &[u8; 16]) -> f64 {
+/// The tilt of the card whose message id is `msg_id`, in thousandths of a
+/// degree, positive clockwise: between [`MIN_CARD_TILT_DEGREES`] and
+/// [`MAX_CARD_TILT_DEGREES`] to either side. The same id always gives the same
+/// tilt.
+pub fn card_tilt_millidegrees(msg_id: &[u8; 16]) -> i32 {
     let [side, high, low, ..] = *msg_id;
-    let share = f64::from(u16::from_be_bytes([high, low])) / f64::from(u16::MAX);
-    let size = MIN_CARD_TILT_DEGREES + share * (MAX_CARD_TILT_DEGREES - MIN_CARD_TILT_DEGREES);
+    let range = (MAX_CARD_TILT_DEGREES - MIN_CARD_TILT_DEGREES) * 1000;
+    let share = i32::from(u16::from_be_bytes([high, low]));
+    let size = MIN_CARD_TILT_DEGREES * 1000 + share * range / i32::from(u16::MAX);
     if side & 1 == 0 { size } else { -size }
 }
