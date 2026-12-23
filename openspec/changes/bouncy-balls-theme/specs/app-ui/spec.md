@@ -37,7 +37,10 @@ cap on the text scale.
 ### Requirement: Bouncy Balls look
 Under Bouncy Balls the app SHALL draw no borders, dividers or hard shadows. Bubbles, fields and
 buttons SHALL be round and see-through over the page; menus, sheets, dialogs and snack bars
-SHALL be round and opaque. Avatars SHALL be glossy balls. The rows, the pet
+SHALL be round and opaque. Avatars SHALL be glossy balls.
+The admin's actions on the Contacts tab SHALL be one line of balls, each over a short name, and
+the rows of the admin's screens SHALL start with a ball; all of these SHALL be violet, which no
+avatar is. The rows, the pet
 and its settings on the Profile and Appearance screens SHALL sit straight on the page like the rows of
 the other tabs, with no panel behind them. Text SHALL be shown in capitals in the
 bundled Baloo Chettan 2 without changing the text itself; the text on a polaroid card SHALL
@@ -59,6 +62,10 @@ a contrast of at least 7:1, and all other text 4.5:1, over the plain page and ov
 - **WHEN** Alice goes from Chats to Profile
 - **THEN** its rows lie on the page as her chats do, with no box or rim round any of them
 
+#### Scenario: Admin actions stand apart
+- **WHEN** the owner opens Contacts on a 375 pt wide phone
+- **THEN** five violet balls stand in one line above the contacts and bounce in one after another
+
 #### Scenario: Readable over a ball
 - **WHEN** a ball drifts behind a message
 - **THEN** the message still has a contrast of at least 7:1
@@ -66,9 +73,9 @@ a contrast of at least 7:1, and all other text 4.5:1, over the plain page and ov
 ### Requirement: Bouncy Balls motion
 Under Bouncy Balls four large balls SHALL drift slowly behind every screen, bouncing off the
 screen's edges and off each other without overlapping. Each time a tab is opened, and
-when the Appearance screen opens, each whole row SHALL bounce in, one after another, its avatar
+when the Appearance screen or an admin's screen opens, each whole row SHALL bounce in, one after another, its avatar
 moving only with the row. An unread chat's avatar SHALL then keep hopping until the chat is read;
-any other avatar, the pet and the `+` button SHALL hop now and then, each at its own moment, and
+any other avatar, an admin's ball, the pet and the `+` button SHALL hop now and then, each at its own moment, and
 an avatar SHALL bounce when touched. When another tab is chosen, the blob behind the old one SHALL
 stretch over to it, let go and settle, taking about half a second; at rest the whole bar SHALL bounce
 now and then. An unread count, a newly chosen theme, and the send button taking the microphone's

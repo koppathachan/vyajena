@@ -476,12 +476,16 @@ class BallRow extends StatefulWidget {
   const BallRow({
     super.key,
     this.index = 0,
+    this.column = 0,
     this.enter = true,
     required this.child,
   });
 
   /// Its place among the rows shown first.
   final int index;
+
+  /// Its place beside others on the same line.
+  final int column;
 
   /// Whether it bounces in when it is first built.
   final bool enter;
@@ -521,7 +525,7 @@ class _BallRowState extends State<BallRow> with SingleTickerProviderStateMixin {
         (first && !widget.enter)) {
       return;
     }
-    final place = first ? widget.index : _placeOnScreen();
+    final place = (first ? widget.index : _placeOnScreen()) + widget.column;
     final delay = ballRowStagger * place.clamp(0, _lastPlace);
     _drop
       ..duration = ballRowDuration + delay

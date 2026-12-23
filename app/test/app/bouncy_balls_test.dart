@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vyajena/admin/admin_ball.dart';
 import 'package:vyajena/app/app.dart';
 import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/app/arcade/arcade_border.dart';
@@ -18,6 +19,7 @@ import 'package:vyajena/chat/lobby_row.dart';
 import 'package:vyajena/shell/ball_tab_bar.dart';
 
 import '../chat/dms_test.dart' show dmWithBob;
+import '../chat/groups_test.dart' show adminWithGroups;
 import '../shell/app_shell_test.dart' show aliceWithEverything;
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
@@ -132,7 +134,7 @@ void main() {
         ),
       );
     }
-    for (final color in [...ballColors, lobbyTileColor]) {
+    for (final color in [...ballColors, lobbyTileColor, adminBallColor]) {
       expect(_contrast(ballInk, color), greaterThanOrEqualTo(4.5));
     }
   });
@@ -608,6 +610,89 @@ void main() {
     expect(panels(presence), isEmpty);
     await openAppearance(tester);
     expect(panels(find.byKey(const Key('theme-calm'))), isEmpty);
+  });
+
+  // spec: app-ui/bouncy-balls-look
+  // spec: app-shell/contacts-tab
+  testWidgets('the admin\'s actions are one line of violet balls above the '
+      'contacts', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _open(tester, core: adminWithGroups());
+    tester.view.physicalSize = const Size(375, 812);
+    await tap(tester, find.byKey(const Key('tab-contacts')));
+    expect([...ballColors, lobbyTileColor], isNot(contains(adminBallColor)));
+
+    final balls = find.descendant(
+      of: find.byKey(const Key('contacts-admin-square')),
+      matching: find.byType(AdminBall),
+    );
+    expect(balls, findsNWidgets(5));
+    final places = [for (var i = 0; i < 5; i++) tester.getRect(balls.at(i))];
+    for (var i = 1; i < 5; i++) {
+      expect(places[i].top, places[0].top);
+      expect(places[i].left, greaterThan(places[i - 1].right));
+    }
+    expect(
+      places[0].bottom,
+      lessThan(tester.getRect(find.byKey(const ValueKey('contact-akira'))).top),
+    );
+    for (final name in [
+      'Invite a user',
+      'Invites',
+      'New group',
+      'Remove a user',
+      'Server admins',
+    ]) {
+      expect(find.semantics.byLabel(name), findsOne);
+    }
+    expect(tester.takeException(), isNull);
+    await tap(tester, find.byKey(const Key('contacts-remove-user')));
+    expect(find.byType(AdminBall), findsWidgets);
+    semantics.dispose();
+  });
+
+  // spec: app-ui/bouncy-balls-motion
+  testWidgets('admin balls bounce in one after another, and so do the rows '
+      'of an admin screen', (tester) async {
+    await _open(tester, core: adminWithGroups(), still: false);
+    await tester.pump(const Duration(seconds: 2));
+    double lift(Finder row) => tester
+        .widget<Transform>(
+          find
+              .descendant(
+                of: find.ancestor(of: row, matching: find.byType(BallRow)),
+                matching: find.byType(Transform),
+              )
+              .first,
+        )
+        .transform
+        .getTranslation()
+        .y
+        .abs();
+    Future<double> landing(Finder row) async {
+      for (var i = 0; i < 200; i++) {
+        if (lift(row) == 0) return i * 20;
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      fail('never lands');
+    }
+
+    await tester.tap(find.byKey(const Key('tab-contacts')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    final first = await landing(find.byKey(const Key('contacts-invite')));
+    expect(first, greaterThan(300));
+    expect(lift(find.byKey(const Key('contacts-server-admins'))), isNot(0));
+    await tester.pump(const Duration(seconds: 2));
+
+    await tester.tap(find.byKey(const Key('contacts-remove-user')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(
+      await landing(find.byKey(const ValueKey('remove-bob'))),
+      greaterThan(300),
+    );
+    await tester.pumpWidget(const SizedBox());
   });
 
   // spec: app-ui/bouncy-balls-motion

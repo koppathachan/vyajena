@@ -61,3 +61,8 @@ so they are gone: only messages, fields, cards in a chat, buttons and the tab ba
 They sat on the avatar's corners in 5-point type, which the owner could not read on a phone. At a
 readable size they would hide the avatar, so in every theme they stand after the name, in 11-point
 type. The admin green is darker, so its white text has a contrast above 4.5:1.
+
+## D11 Admin actions are balls of one colour
+Dark square tiles were the only blocks in this theme and came in as one group. Of a line of balls
+and a menu behind one `+` ball, the owner chose the line, in one colour apart from the contacts'.
+Violet is not among the four avatar colours or `#lobby`'s red, in the light and the dark palette.

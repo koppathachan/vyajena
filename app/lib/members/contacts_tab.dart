@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 
 import '../admin/create_named_group_screen.dart';
 import '../admin/server_admins_screen.dart';
+import '../admin/admin_ball.dart';
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/tokens.dart';
 import '../app/arcade/balls.dart';
@@ -163,8 +164,45 @@ class _ContactsTabState extends State<ContactsTab> {
     }
   }
 
-  /// One admin action: a square tile, its icon over its label.
-  Widget _action(String key, IconData icon, String label, VoidCallback onTap) {
+  /// One admin action: a square tile, its icon over its label; under Bouncy
+  /// Balls a ball over [short].
+  Widget _action(
+    String key,
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    required String short,
+  }) {
+    if (context.arcade.bouncy) {
+      return Semantics(
+        container: true,
+        button: true,
+        label: label,
+        onTap: onTap,
+        excludeSemantics: true,
+        child: InkWell(
+          key: Key(key),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(ballRadius),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              children: [
+                AdminBall(icon, id: key, radius: adminBallRadius),
+                const SizedBox(height: 5),
+                Text(
+                  short,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final scheme = Theme.of(context).colorScheme;
     final box = sketchBox(
       rough: context.arcade.rough,
@@ -224,20 +262,29 @@ class _ContactsTabState extends State<ContactsTab> {
         Icons.person_add_alt_1,
         'Invite a user',
         () => Navigator.of(context).pushNamed(Routes.invite),
+        short: 'Invite',
       ),
       _action(
         'contacts-invites',
         Icons.mail_outline,
         'Invites',
         () => Navigator.of(context).pushNamed(Routes.invites),
+        short: 'Invites',
       ),
       if (_groups)
-        _action('contacts-new-group', Icons.group_add, 'New group', _newGroup),
+        _action(
+          'contacts-new-group',
+          Icons.group_add,
+          'New group',
+          _newGroup,
+          short: 'New group',
+        ),
       _action(
         'contacts-remove-user',
         Icons.person_remove_outlined,
         'Remove a user',
         () => Navigator.of(context).pushNamed(Routes.removeUser),
+        short: 'Remove',
       ),
       // admin-roles: Server-admins. Only the owner promotes and demotes.
       if (widget.admin)
@@ -250,8 +297,29 @@ class _ContactsTabState extends State<ContactsTab> {
               builder: (_) => ServerAdminsScreen(core: widget.core),
             ),
           ),
+          short: 'Admins',
         ),
     ];
+    if (context.arcade.bouncy) {
+      return Center(
+        key: const Key('contacts-admin-square'),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: adminSquareSize),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (i, tile) in tiles.indexed)
+                  Expanded(
+                    child: BallRow(column: i, child: tile),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     Widget slot(int i) =>
         Expanded(child: i < tiles.length ? tiles[i] : const SizedBox.shrink());
     Widget row(int start) => Row(
@@ -361,15 +429,19 @@ class _ContactsTabState extends State<ContactsTab> {
         (_, final String error) => Center(child: Text(error)),
         (null, _) => const SizedBox.shrink(),
         (final List<MemberUser> members, _) => ListView(
-          children: arcadeEntrances([
+          children: [
             // TODO(replace-user): the admin's "Replace user" entry goes here
             // once that change ships; it is not offered before then.
-            if (widget.admin || _serverAdmin) ...[
+            if (context.arcade.bouncy && (widget.admin || _serverAdmin))
               _adminSquare(),
-              const SketchDivider(seed: 5),
-            ],
-            for (final m in members) _member(m),
-          ]),
+            ...arcadeEntrances([
+              if (!context.arcade.bouncy && (widget.admin || _serverAdmin)) ...[
+                _adminSquare(),
+                const SketchDivider(seed: 5),
+              ],
+              for (final m in members) _member(m),
+            ]),
+          ],
         ),
       },
     );
@@ -379,6 +451,9 @@ class _ContactsTabState extends State<ContactsTab> {
 /// The admin tag's green. A non-token accent on purpose (verified with the
 /// owner): it must read as "admin", apart from the YOU tag's accent colour.
 const adminTagColor = Color(0xFF1F7A43);
+
+/// The radius of an admin action's ball.
+const adminBallRadius = 23.0;
 
 /// The most admin action tiles to a row.
 const adminTilesPerRow = 4;

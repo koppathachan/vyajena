@@ -4,10 +4,12 @@
 // admin-set change (design D12).
 import 'package:flutter/material.dart';
 
+import '../app/arcade/balls.dart';
 import '../app/errors.dart';
 import '../app/names.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
+import 'admin_ball.dart';
 
 String _id(UserRef u) => '${u.username}@${u.serverId}';
 
@@ -128,23 +130,31 @@ class _ServerAdminsScreenState extends State<ServerAdminsScreen> {
               ),
             ),
           if (admins != null) ...[
-            ListTile(
-              key: const Key('server-admins-owner'),
-              leading: const Icon(Icons.verified_user_outlined),
-              title: Text(_names.of(admins.owner)),
-              subtitle: const Text('Owner'),
+            BallRow(
+              child: ListTile(
+                key: const Key('server-admins-owner'),
+                leading: AdminBall(
+                  Icons.verified_user_outlined,
+                  id: admins.owner.username,
+                ),
+                title: Text(_names.of(admins.owner)),
+                subtitle: const Text('Owner'),
+              ),
             ),
-            for (final user in admins.serverAdmins)
-              ListTile(
-                key: ValueKey('server-admin-${user.username}'),
-                leading: const Icon(Icons.shield_outlined),
-                title: Text(_names.of(user)),
-                trailing: TextButton(
-                  key: ValueKey('server-admin-demote-${user.username}'),
-                  onPressed: _busy
-                      ? null
-                      : () => _run(() => widget.core.demoteServerAdmin(user)),
-                  child: const Text('Demote'),
+            for (final (i, user) in admins.serverAdmins.indexed)
+              BallRow(
+                index: i + 1,
+                child: ListTile(
+                  key: ValueKey('server-admin-${user.username}'),
+                  leading: AdminBall(Icons.shield_outlined, id: user.username),
+                  title: Text(_names.of(user)),
+                  trailing: TextButton(
+                    key: ValueKey('server-admin-demote-${user.username}'),
+                    onPressed: _busy
+                        ? null
+                        : () => _run(() => widget.core.demoteServerAdmin(user)),
+                    child: const Text('Demote'),
+                  ),
                 ),
               ),
           ],
