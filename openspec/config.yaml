@@ -14,6 +14,12 @@ context: |
   the architecture doc and belong to the owner.
 
   Invariants (changed only by an owner-approved change):
+  - The core connects only to the user's own server, with one exception (change
+    `channels-tab-and-cards`, owner 2026-12-23): when a user puts a link in a new
+    card, that user's device fetches the link's page and picture once, from the
+    Rust core over HTTPS, to fill in the card. The picture then travels encrypted
+    like any other; a reader's device, the server and the relay never contact the
+    linked site. Dart still opens no connection.
   - Keys never leave the Rust core. Decrypted text and pictures reach Dart only to be
     shown; Dart never stores, logs or sends them. Nothing logs content. The relay
     and the server see ciphertext only.
