@@ -9,7 +9,8 @@ use crate::support::device::{self, Device, member, user};
 use crate::support::server::TestServer;
 use client::identity::Invite;
 use client::net::NetError;
-use client::{ClientError, ConnectionState, Event};
+use client::{ClientError, ConnectionState, Event, SendStatus};
+use protocol::wire_transport::{LINK_PROBE_TIMEOUT, SEND_ANSWER_WAIT};
 
 /// One minute past a session token's renewal point: the server's token lifetime
 /// less the core's 5 minute renewal margin.
@@ -455,7 +456,7 @@ async fn reconnect_now_skips_the_backoff_wait() {
     let admin = device::admin_with_group(&server).await;
     let mut alice = device::member_of_group(&admin, "alice").await;
 
-    // While connected it does nothing.
+    // While connected the server answers the check and the link stays.
     alice.client.reconnect_now();
     assert!(
         !alice
@@ -584,4 +585,59 @@ async fn no_referee_means_no_games() {
     let admin = device::admin_with_group(&without).await;
     admin.wait_until("connected", |c| c.is_connected()).await;
     assert!(!admin.client.games_offered().check("games offered"));
+}
+
+// spec: client-runtime/connection-lifecycle
+// The phone changes network: the old connection stays open and carries nothing,
+// and neither side hears of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_network_change_on_a_dead_connection_reconnects_within_seconds() {
+    let server = TestServer::start().await;
+    let mut admin = device::admin_with_group(&server).await;
+    let mut alice = device::member_of_group(&admin, "alice").await;
+
+    server.relay.freeze();
+    let id = alice.client.send_text("from the train").check("send");
+    let asked = std::time::Instant::now();
+    alice.client.reconnect_now();
+    alice
+        .wait_event(
+            "the message accepted",
+            |e| matches!(e, Event::SendStatus { id: i, status: SendStatus::Accepted } if *i == id),
+        )
+        .await;
+    assert!(
+        asked.elapsed() < LINK_PROBE_TIMEOUT + Duration::from_secs(5),
+        "accepted after {:?}",
+        asked.elapsed()
+    );
+    // The admin's connection froze as well and is found the same way.
+    admin.client.reconnect_now();
+    admin
+        .wait_event("Alice's message", |e| matches!(e, Event::Message(_)))
+        .await;
+}
+
+// spec: client-runtime/connection-lifecycle
+// The connection dies under an open app and nothing reports a network change.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_on_a_dead_connection_goes_out_within_seconds() {
+    let server = TestServer::start().await;
+    let admin = device::admin_with_group(&server).await;
+    let mut alice = device::member_of_group(&admin, "alice").await;
+
+    server.relay.freeze();
+    let id = alice.client.send_text("anyone there?").check("send");
+    let sent = std::time::Instant::now();
+    alice
+        .wait_event(
+            "the message accepted",
+            |e| matches!(e, Event::SendStatus { id: i, status: SendStatus::Accepted } if *i == id),
+        )
+        .await;
+    assert!(
+        sent.elapsed() < SEND_ANSWER_WAIT + LINK_PROBE_TIMEOUT + Duration::from_secs(5),
+        "accepted after {:?}",
+        sent.elapsed()
+    );
 }

@@ -359,6 +359,39 @@ fn the_feed_cadence_upgrade_clears_a_stale_overfeed() {
     );
 }
 
+// spec: activity-pet/the-pet-is-not-left-hungry-by-the-old-drain
+#[test]
+fn the_half_life_upgrade_refills_an_emptied_bucket_and_leaves_a_fuller_one() {
+    const HALF_LIFE_MIGRATION: i64 = 38;
+    for (before, after) in [(0.0, 0.5), (0.7, 0.7)] {
+        let dir = crate::support::temp_dir();
+        let keys = MemoryKeyStore::new();
+        let path = dir.path().join("local.sqlite");
+        drop(crate::support::open_store(dir.path(), &keys));
+        {
+            let conn = rusqlite::Connection::open(&path).check("raw open");
+            conn.execute(
+                "INSERT INTO pet_state (id, fullness, updated_at) VALUES (1, ?1, 1000)",
+                [before],
+            )
+            .check("seed pet_state");
+            conn.pragma_update(None, "user_version", HALF_LIFE_MIGRATION - 1)
+                .check("roll back to before the half-life migration");
+        }
+        drop(crate::support::open_store(dir.path(), &keys));
+        let conn = rusqlite::Connection::open(&path).check("raw reopen");
+        let fullness: f64 = conn
+            .query_row("SELECT fullness FROM pet_state WHERE id = 1", [], |row| {
+                row.get(0)
+            })
+            .check("read pet_state");
+        assert!(
+            (fullness - after).abs() < 1e-6,
+            "{before} became {fullness}"
+        );
+    }
+}
+
 // spec: client-runtime/key-storage
 #[test]
 fn copied_database_shows_messages_but_not_group_state() {

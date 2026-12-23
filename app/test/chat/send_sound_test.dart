@@ -91,23 +91,14 @@ void main() {
       await core.open();
       await settle(tester);
       await tap(tester, find.byKey(const Key('tab-profile')));
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('app-theme')),
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byKey(const Key('profile-list')),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await settle(tester);
-      expect(find.byKey(const Key('app-theme')), findsOneWidget);
       expect(
         find.byKey(const Key('arcade-sounds'), skipOffstage: false),
         findsNothing,
       );
       expect(find.text('Arcade sounds', skipOffstage: false), findsNothing);
+      await openAppearance(tester);
+      expect(find.byKey(const Key('app-theme')), findsOneWidget);
+      expect(find.text('Arcade sounds'), findsNothing);
     });
 
     testWidgets(

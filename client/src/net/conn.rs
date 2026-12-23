@@ -7,7 +7,8 @@ use std::time::{Duration, SystemTime};
 use hyper_util::rt::TokioIo;
 use protocol::wire_transport::{
     AUTH_TLS_EXPORTER_LEN, AUTHORIZATION_BEARER_PREFIX, AUTHORIZATION_METADATA_KEY,
-    SESSION_TOKEN_MAX_LIFETIME, sign_auth_challenge,
+    CLIENT_KEEPALIVE_INTERVAL, HTTP2_KEEPALIVE_TIMEOUT, SESSION_TOKEN_MAX_LIFETIME,
+    sign_auth_challenge,
 };
 use sha2::{Digest, Sha256};
 use tonic::transport::{Channel, Endpoint};
@@ -66,6 +67,12 @@ impl Conn {
                 .user_agent(protocol::wire_transport::app_version::user_agent(version))
                 .map_err(|_| NetError::Protocol("the app version is not a valid header".into()))?;
         }
+        // wire-transport: Heartbeats. A dead connection fails the stream and every
+        // call waiting on it.
+        endpoint = endpoint
+            .http2_keep_alive_interval(CLIENT_KEEPALIVE_INTERVAL)
+            .keep_alive_timeout(HTTP2_KEEPALIVE_TIMEOUT)
+            .keep_alive_while_idle(true);
         let channel = endpoint
             .connect_with_connector(tower::service_fn(move |_| {
                 let stream = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
