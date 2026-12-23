@@ -41,7 +41,7 @@ use crate::notification::{ConversationKind, NotificationSummary};
 use crate::pb;
 use crate::pet::{
     Bucket, DeathCause, PetBand, PetIdentity, PetSpecies, PetState, Signals, clean_name,
-    derive_animation, ms,
+    derive_animation, idle_death_due, ms,
 };
 use crate::store::{AccountRow, OutgoingMessage, ProfileRow, Store, StoreError};
 use crate::verified_identity::{ChallengeOutcome, VerifiedState};
@@ -1201,8 +1201,9 @@ impl Client {
     }
 
     /// The network is back (the app saw a connectivity change): if the engine
-    /// is waiting out a backoff delay, it connects at once. Does nothing while
-    /// connected, before [`Client::start`] or after [`Event::Removed`] /
+    /// is waiting out a backoff delay, it connects at once; if it is connected,
+    /// it checks that the connection still works and replaces a dead one. Does
+    /// nothing before [`Client::start`] or after [`Event::Removed`] /
     /// [`Event::ServerIdentityError`] (client-runtime: Connection lifecycle).
     pub fn reconnect_now(&self) {
         if let Some(running) = self.running.lock().as_ref() {
@@ -4146,8 +4147,8 @@ impl Client {
         }
         bucket = bucket.settled(now_ms);
         store.set_pet_bucket(&bucket)?;
-        let idle_age = store
-            .pet_last_connect()?
+        let idle_age = self
+            .pet_active_at()?
             .map(|at| Duration::from_millis(u64::try_from(now_ms - at).unwrap_or(0)))
             .unwrap_or_default();
         let animation = derive_animation(Signals {
@@ -4164,6 +4165,20 @@ impl Client {
             name: identity.name,
             animation,
             fullness: bucket.fullness,
+        })
+    }
+
+    /// When this device last saw the user active, for the pet's danger clock: now
+    /// while connected, however long ago the stream opened. An absence long
+    /// enough to kill the pet counts until the engine has settled it.
+    fn pet_active_at(&self) -> Result<Option<i64>, ClientError> {
+        let now_ms = ms(self.now());
+        let last = self.shared.store.pet_last_connect()?;
+        let absent = last.is_some_and(|at| idle_death_due(at, now_ms));
+        Ok(if self.is_connected() && !absent {
+            Some(now_ms)
+        } else {
+            last
         })
     }
 
@@ -4218,6 +4233,8 @@ impl Client {
         });
         self.account()?;
         store.set_pet_bucket(&Bucket::new(now_ms))?;
+        // The absence that killed the last pet is over.
+        store.touch_pet_connect(now_ms)?;
         self.save_pet(
             &own,
             PetIdentity::born(species, name, born),
@@ -4432,11 +4449,7 @@ impl Client {
     /// after now while connected, since the app is then still connecting).
     /// `None` before the first connect.
     pub fn pet_hungry_at(&self) -> Result<Option<SystemTime>, ClientError> {
-        let last = if self.is_connected() {
-            Some(ms(self.now()))
-        } else {
-            self.shared.store.pet_last_connect()?
-        };
+        let last = self.pet_active_at()?;
         Ok(last.map(|at| {
             crate::clock::from_unix_millis(at) + protocol::activity_pet::IDLE_HUNGRY_AFTER
         }))

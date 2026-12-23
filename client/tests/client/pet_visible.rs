@@ -173,9 +173,9 @@ async fn alices_band_reaches_bob_when_it_changes() {
         })
         .await;
 
-    // Nine quiet hours drain the bucket: Hungry, sent (an hour has passed).
+    // Three quiet days drain the bucket: Hungry, sent (an hour has passed).
     // When a band is held or sent is `coarse_band_due`, tested above.
-    alice.clock.advance(9 * HOUR);
+    alice.clock.advance(3 * 24 * HOUR);
     alice.client.pet_state(true).check("state");
     admin
         .wait_until("Hungry on Bob's device", |c| {

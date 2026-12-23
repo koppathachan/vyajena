@@ -359,6 +359,39 @@ fn the_feed_cadence_upgrade_clears_a_stale_overfeed() {
     );
 }
 
+// spec: activity-pet/the-pet-is-not-left-hungry-by-the-old-drain
+#[test]
+fn the_half_life_upgrade_refills_an_emptied_bucket_and_leaves_a_fuller_one() {
+    const HALF_LIFE_MIGRATION: i64 = 38;
+    for (before, after) in [(0.0, 0.5), (0.7, 0.7)] {
+        let dir = crate::support::temp_dir();
+        let keys = MemoryKeyStore::new();
+        let path = dir.path().join("local.sqlite");
+        drop(crate::support::open_store(dir.path(), &keys));
+        {
+            let conn = rusqlite::Connection::open(&path).check("raw open");
+            conn.execute(
+                "INSERT INTO pet_state (id, fullness, updated_at) VALUES (1, ?1, 1000)",
+                [before],
+            )
+            .check("seed pet_state");
+            conn.pragma_update(None, "user_version", HALF_LIFE_MIGRATION - 1)
+                .check("roll back to before the half-life migration");
+        }
+        drop(crate::support::open_store(dir.path(), &keys));
+        let conn = rusqlite::Connection::open(&path).check("raw reopen");
+        let fullness: f64 = conn
+            .query_row("SELECT fullness FROM pet_state WHERE id = 1", [], |row| {
+                row.get(0)
+            })
+            .check("read pet_state");
+        assert!(
+            (fullness - after).abs() < 1e-6,
+            "{before} became {fullness}"
+        );
+    }
+}
+
 // spec: client-runtime/key-storage
 #[test]
 fn copied_database_shows_messages_but_not_group_state() {
@@ -549,5 +582,44 @@ fn the_chat_list_reads_are_indexed() {
     assert!(
         unread.contains("COVERING INDEX messages_chat_unread"),
         "{unread}"
+    );
+}
+
+// spec: app-shell/a-new-channel-shows-a-dot
+#[test]
+fn a_store_that_ran_the_half_life_upgrade_gains_the_seen_channels_and_keeps_its_pet() {
+    const HALF_LIFE_MIGRATION: i64 = 38;
+    let dir = crate::support::temp_dir();
+    let keys = MemoryKeyStore::new();
+    let path = dir.path().join("local.sqlite");
+    drop(crate::support::open_store(dir.path(), &keys));
+    {
+        let conn = rusqlite::Connection::open(&path).check("raw open");
+        conn.execute_batch(
+            "DROP TABLE channels_seen;
+             INSERT INTO pet_state (id, fullness, updated_at) VALUES (1, 0.2, 1000);",
+        )
+        .check("the store as the half-life upgrade left it, its pet hungry since");
+        conn.pragma_update(None, "user_version", HALF_LIFE_MIGRATION)
+            .check("at the half-life migration");
+    }
+    drop(crate::support::open_store(dir.path(), &keys));
+    let conn = rusqlite::Connection::open(&path).check("raw reopen");
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .check("read the version");
+    assert_eq!(version, SCHEMA_VERSION);
+    let seen: i64 = conn
+        .query_row("SELECT count(*) FROM channels_seen", [], |row| row.get(0))
+        .check("the seen channels table is there");
+    assert_eq!(seen, 0);
+    let fullness: f64 = conn
+        .query_row("SELECT fullness FROM pet_state WHERE id = 1", [], |row| {
+            row.get(0)
+        })
+        .check("read pet_state");
+    assert!(
+        (fullness - 0.2).abs() < 1e-9,
+        "the refill does not run a second time: {fullness}"
     );
 }

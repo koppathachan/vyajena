@@ -13,7 +13,9 @@ use client::engine::step::{
 };
 use client::{ChatId, Event, MessageId, SendStatus};
 use protocol::group_membership::ROTATION_CHECK_INTERVAL;
-use protocol::wire_transport::{HEARTBEAT_INTERVAL, STREAM_IDLE_TIMEOUT};
+use protocol::wire_transport::{
+    HEARTBEAT_INTERVAL, LINK_PROBE_TIMEOUT, SEND_ANSWER_WAIT, STREAM_IDLE_TIMEOUT,
+};
 
 type Effects = Vec<Effect<&'static str, Env>>;
 
@@ -94,6 +96,63 @@ fn a_server_quiet_past_the_idle_timeout_drops_the_link_and_ends_the_tick() {
         link_tick(&mut state, now),
         vec![Effect::RetryHistory, Effect::Timers, Effect::FlushOutbox]
     );
+}
+
+// spec: client-runtime/connection-lifecycle
+// spec: test-pyramid/engine-rules-are-tested-without-a-server
+#[test]
+fn a_probe_drops_a_link_that_does_not_answer_and_keeps_one_that_does() {
+    let start = Instant::now();
+    let mut state = connected(start);
+    assert_eq!(
+        state.step(Input::Probe { now: start }),
+        vec![Effect::Heartbeat]
+    );
+    let late = start + LINK_PROBE_TIMEOUT;
+    // A second change meanwhile does not push the deadline back.
+    state.step(Input::Probe {
+        now: start + LINK_PROBE_TIMEOUT / 2,
+    });
+    let dropped = Effect::DropLink("no answer to a heartbeat");
+    assert!(!link_tick(&mut state, late - Duration::from_millis(1)).contains(&dropped));
+    assert_eq!(link_tick(&mut state, late), vec![dropped.clone()]);
+    // Any frame answers it.
+    state.received(late);
+    assert!(!link_tick(&mut state, late).contains(&dropped));
+    // With no link there is nothing to probe.
+    state.step(Input::LinkLost);
+    assert!(state.step(Input::Probe { now: late }).is_empty());
+}
+
+// spec: client-runtime/connection-lifecycle
+// spec: test-pyramid/engine-rules-are-tested-without-a-server
+#[test]
+fn an_unanswered_envelope_probes_the_link_once() {
+    let start = Instant::now();
+    let mut state = connected(start);
+    state.sent_envelope(start);
+    // A second envelope does not push the check back.
+    state.sent_envelope(start + SEND_ANSWER_WAIT / 2);
+    let early = start + SEND_ANSWER_WAIT - Duration::from_millis(1);
+    let due = start + SEND_ANSWER_WAIT;
+    assert!(!link_tick(&mut state, early).contains(&Effect::Heartbeat));
+    // An upload can delay the answer.
+    let id = MessageId(7);
+    state.uploads.insert(id, Upload::Running { unavailable: 0 });
+    assert!(!link_tick(&mut state, due).contains(&Effect::Heartbeat));
+    state.uploads.remove(&id);
+
+    assert!(link_tick(&mut state, due).contains(&Effect::Heartbeat));
+    assert!(!link_tick(&mut state, due).contains(&Effect::Heartbeat));
+    assert_eq!(
+        link_tick(&mut state, due + LINK_PROBE_TIMEOUT),
+        vec![Effect::DropLink("no answer to a heartbeat")]
+    );
+
+    // Any frame settles it until the next envelope.
+    state.received(due);
+    let quiet = due + LINK_PROBE_TIMEOUT;
+    assert!(!link_tick(&mut state, quiet).contains(&Effect::Heartbeat));
 }
 
 // spec: client-runtime/connection-lifecycle

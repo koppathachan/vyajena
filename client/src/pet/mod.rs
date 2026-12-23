@@ -13,7 +13,8 @@ mod health;
 pub use protocol::activity_pet::PetBand;
 
 pub use health::{
-    Bucket, DeathCause, PetIdentity, PetState, Signals, clean_name, derive_animation, ms,
+    Bucket, DeathCause, PetIdentity, PetState, Signals, clean_name, derive_animation,
+    idle_death_due, ms,
 };
 
 /// Whether this device sends the user's coarse pet band now (message-content:
@@ -247,8 +248,8 @@ impl Sheet {
 }
 
 /// Records the inactivity death of `user`'s pet (activity-pet: The pet can die
-/// and be chosen again): marks it dead of hunger unless it was born after the
-/// period `missed_since_ms` the removal covers, so a repeated notice cannot
+/// and be chosen again): marks it dead of hunger unless it was born after
+/// `missed_since_ms`, when the user went away, so a repeated notice cannot
 /// kill a pet picked since. The death is sent in a `Profile` once this device
 /// is back in the group.
 pub(crate) fn record_inactivity_death(

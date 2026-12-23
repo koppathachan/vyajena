@@ -97,6 +97,10 @@ pub struct LinkClock {
     pub last_sent: Instant,
     /// When a frame last came in.
     pub last_received: Instant,
+    /// When a probe went out that nothing has answered yet.
+    pub probed_at: Option<Instant>,
+    /// When the first envelope went out since a frame last came in.
+    pub unanswered_since: Option<Instant>,
     /// When the session token is due for renewal (client clock).
     pub renew_at: SystemTime,
 }
@@ -213,6 +217,8 @@ pub enum Input<E> {
     Surface(Surface),
     /// A `Connect` stream opened.
     LinkUp { now: Instant, renew_at: SystemTime },
+    /// The network changed: check that the open link still carries frames.
+    Probe { now: Instant },
     /// The session token was renewed on the open link.
     Renewed { renew_at: SystemTime },
     /// The link dropped: the server delivers the unacked envelopes again.
@@ -394,6 +400,7 @@ impl<J, E: Sequenced> State<J, E> {
             Input::Timers(timers) => self.timers(timers),
             Input::Surface(surface) => self.surface(surface),
             Input::LinkUp { now, renew_at } => self.link_up(now, renew_at),
+            Input::Probe { now } => self.probe(now),
             Input::Renewed { renew_at } => {
                 if let Some(link) = self.link.as_mut() {
                     link.renew_at = renew_at;
@@ -456,8 +463,18 @@ impl<J, E: Sequenced> State<J, E> {
     pub fn received(&mut self, now: Instant) {
         if let Some(link) = self.link.as_mut() {
             link.last_received = now;
+            link.probed_at = None;
+            link.unanswered_since = None;
         }
         self.quiet_since = now;
+    }
+
+    /// An envelope, which the server answers, went out at `now`.
+    pub fn sent_envelope(&mut self, now: Instant) {
+        if let Some(link) = self.link.as_mut() {
+            link.unanswered_since.get_or_insert(now);
+        }
+        self.sent(now);
     }
 
     /// A frame went out at `now`.
@@ -544,6 +561,8 @@ impl<J, E: Sequenced> State<J, E> {
         self.link = Some(LinkClock {
             last_sent: now,
             last_received: now,
+            probed_at: None,
+            unanswered_since: None,
             renew_at,
         });
         self.quiet_since = now;
