@@ -130,6 +130,10 @@ abstract class Core implements RustOpaqueInterface {
   /// invite carried one.
   Future<String?> challengeQuestion();
 
+  /// channels: Games in a channel. Whether the server offers games and takes
+  /// them in channels too; the app offers no game in a channel while not.
+  Future<bool> channelGamesOffered();
+
   /// The Channels list: every live channel by name, joined or not, plus
   /// archived ones still joined.
   Future<List<ChannelInfo>> channels();

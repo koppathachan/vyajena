@@ -690,6 +690,10 @@ abstract class CoreService {
   /// offers games; with none, the app shows no game surface.
   Future<bool> gamesOffered();
 
+  /// channels: Games in a channel. Whether the server offers games and takes
+  /// them in channels too; with false, a channel offers no "Game" item.
+  Future<bool> channelGamesOffered();
+
   /// no-games: whether [user] has games off, so pickers leave them out and a
   /// DM with them offers no game.
   Future<bool> userGamesOff(UserRef user);

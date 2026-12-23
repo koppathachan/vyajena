@@ -1181,6 +1181,12 @@ impl Core {
         forward(self.client.games_offered())
     }
 
+    /// channels: Games in a channel. Whether the server offers games and takes
+    /// them in channels too; the app offers no game in a channel while not.
+    pub fn channel_games_offered(&self) -> Result<bool, CoreError> {
+        forward(self.client.channel_games_offered())
+    }
+
     /// hidden-game-groups: the chat a hidden game group belongs to, or `None`
     /// for a chat that is not one or has no valid parent link.
     pub fn game_group_parent(&self, chat_id: i64) -> Result<Option<i64>, CoreError> {

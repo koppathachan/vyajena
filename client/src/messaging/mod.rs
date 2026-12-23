@@ -1203,6 +1203,12 @@ pub(crate) enum Received {
     },
     /// The admin renamed a named group; the chat list shows the new name.
     ChatRenamed,
+    /// channels: an admin's directory changed the channels this device knows.
+    ChannelsChanged {
+        /// The chats of the channels it newly archived, whose unfinished games
+        /// are void now.
+        archived: Vec<i64>,
+    },
     /// A La Pipopipette game's board moved (a join, move or resign was applied):
     /// the chat view re-reads the board for `game_id` (change `la-pipopipette`).
     /// A `GameStart` instead surfaces as a [`Received::Message`] card anchor.
@@ -1254,6 +1260,9 @@ pub(crate) struct HiddenContext {
     pub own_server: String,
     /// The chat this group is linked to as its hidden game group, by chat id.
     pub linked_chat: Option<i64>,
+    /// Whether that chat is the channels group, whose games each belong to the
+    /// channel their encrypted id names (channels: Games in a channel).
+    pub linked_to_channels: bool,
     /// The chats this device holds that can have a hidden game group, by
     /// group id, filled only when the envelope's group is a game group.
     pub parents: std::collections::BTreeMap<Vec<u8>, crate::engine::ParentFacts>,
@@ -1388,8 +1397,16 @@ pub(crate) fn receive_application(
     // A game event of a linked hidden game group shows and folds in its chat.
     let chat = match (&decoded.body, hidden.linked_chat) {
         (Decoded::GameEvent(ev), Some(parent_chat)) if in_game_group => {
-            store.mark_hidden_game(parent_chat, &ev.game_id)?;
-            parent_chat
+            let game_chat = if hidden.linked_to_channels {
+                match channel_game_chat(store, &decoded, ev, &sender_user, seq, now)? {
+                    Some(chat) => chat,
+                    None => return Ok(Received::Nothing),
+                }
+            } else {
+                parent_chat
+            };
+            store.mark_hidden_game(game_chat, &ev.game_id)?;
+            game_chat
         }
         _ => chat,
     };
@@ -1568,10 +1585,14 @@ pub(crate) fn receive_application(
             {
                 tracing::info!(server_seq = seq, "ignored a channel directory");
                 Received::Nothing
-            } else if store.merge_channel_directory(&entries, now)? {
-                Received::ChatRenamed
             } else {
-                Received::Nothing
+                let changed = store.merge_channel_directory(&entries, now)?;
+                let archived = store.mark_channels_archived(&entries, seq)?;
+                if changed || !archived.is_empty() {
+                    Received::ChannelsChanged { archived }
+                } else {
+                    Received::Nothing
+                }
             }
         }
         Decoded::GameGroupRequest => Received::Nothing,
@@ -1705,6 +1726,47 @@ pub(crate) fn receive_application(
             }
         }
     })
+}
+
+/// channels: Games in a channel; Channel games have open seats only. The chat of
+/// the channel the game event `event` of `decoded`, accepted at `seq`, belongs
+/// to. `None` drops it unseen: its encrypted channel id is missing or malformed,
+/// it starts a game that names somebody else, or its channel was archived
+/// before it.
+fn channel_game_chat(
+    store: &Store,
+    decoded: &DecodedContent,
+    event: &crate::games::content::DecodedGameEvent,
+    sender: &UserId,
+    seq: u64,
+    now: SystemTime,
+) -> Result<Option<i64>, EngineError> {
+    use crate::engine::step::hidden as rule;
+    let channel = decoded
+        .channel_id
+        .map(|channel_id| store.ensure_channel(&channel_id, now))
+        .transpose()?;
+    let archived_seq = match &channel {
+        Some(channel) => store.channel_archive_seq(channel.chat)?,
+        None => None,
+    };
+    let start_allowed = match &event.action {
+        crate::games::content::GameAction::Start { players, .. } => {
+            rule::channel_start_allowed(players, sender)
+        }
+        _ => true,
+    };
+    let keep = rule::keeps_channel_event(rule::ChannelEventFacts {
+        names_channel: channel.is_some(),
+        start_allowed,
+        archived_seq,
+        server_seq: seq,
+    });
+    if !keep {
+        tracing::info!(server_seq = seq, "dropped a game event of the channels");
+        return Ok(None);
+    }
+    Ok(channel.map(|channel| channel.chat))
 }
 
 /// hidden-game-groups: Hidden game groups never appear in any list. Checks a

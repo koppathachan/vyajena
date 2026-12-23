@@ -32,7 +32,7 @@ pub(crate) struct ParentFacts {
     pub rule: ParentRule,
     /// A DM's two users.
     pub dm_users: Option<(String, String)>,
-    /// A named group's or the lobby's current admin set.
+    /// A named group's, the lobby's or the channels group's current admin set.
     pub admins: Vec<String>,
     /// The users with a leaf in it.
     pub members: BTreeSet<String>,
@@ -151,7 +151,13 @@ impl Engine {
         if !is_game {
             return context;
         }
-        context.linked_chat = self.parent_facts(group_id).map(|facts| facts.chat);
+        if let Some(facts) = self.parent_facts(group_id) {
+            context.linked_chat = Some(facts.chat);
+            context.linked_to_channels = self
+                .store()
+                .is_channels_group(&facts.group_id)
+                .unwrap_or(false);
+        }
         context.parents = self
             .groups
             .keys()
@@ -569,12 +575,28 @@ impl Engine {
         }
         if any {
             tracing::info!(chat, server_seq, "a user left a game group");
-            for game_id in self.store().games_in_chat(chat)? {
-                self.emit(Event::GameChanged {
-                    chat: crate::events::ChatId(chat),
-                    game_id,
-                });
+            let is_channels = self
+                .store()
+                .channels_group()?
+                .is_some_and(|row| row.chat == chat);
+            if is_channels {
+                for channel in self.store().channels()? {
+                    self.emit_games_changed(channel.chat)?;
+                }
+            } else {
+                self.emit_games_changed(chat)?;
             }
+        }
+        Ok(())
+    }
+
+    /// Tells the app that every game of `chat` may have changed.
+    pub(super) fn emit_games_changed(&self, chat: i64) -> Result<(), EngineError> {
+        for game_id in self.store().games_in_chat(chat)? {
+            self.emit(Event::GameChanged {
+                chat: crate::events::ChatId(chat),
+                game_id,
+            });
         }
         Ok(())
     }

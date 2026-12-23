@@ -42,11 +42,11 @@ fn facts(rule: ParentRule, parent_admin: bool) -> SetupFacts {
 
 // spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
 #[test]
-fn every_chat_but_channels_and_game_groups_has_a_hidden_game_group() {
+fn every_chat_but_game_groups_has_a_hidden_game_group() {
     assert_eq!(parent_rule(GroupKind::Dm), Some(ParentRule::Dm));
     assert_eq!(parent_rule(GroupKind::Named), Some(ParentRule::Admin));
     assert_eq!(parent_rule(GroupKind::System), Some(ParentRule::Admin));
-    assert_eq!(parent_rule(GroupKind::Channels), None);
+    assert_eq!(parent_rule(GroupKind::Channels), Some(ParentRule::Admin));
     assert_eq!(parent_rule(GroupKind::Game), None);
 }
 
@@ -105,7 +105,12 @@ fn a_game_never_runs_in_the_chat_itself() {
         Route::InGroup,
         "a game group's own games stay in it"
     );
-    for kind in [GroupKind::Dm, GroupKind::Named, GroupKind::System] {
+    for kind in [
+        GroupKind::Dm,
+        GroupKind::Named,
+        GroupKind::System,
+        GroupKind::Channels,
+    ] {
         assert!(
             !keeps_game_in(kind),
             "{kind:?}: a game event in the chat is dropped"

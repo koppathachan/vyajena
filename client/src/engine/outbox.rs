@@ -67,6 +67,7 @@ impl Engine {
                 about: profile.about,
             }),
             Received::ChatRenamed => self.emit(Event::ChatsChanged),
+            Received::ChannelsChanged { archived } => self.emit_archived(&archived),
             Received::GamePushChanged => {
                 self.mark_game_push_dirty();
                 self.emit(Event::ChatsChanged);
@@ -97,6 +98,17 @@ impl Engine {
             self.emit(Event::ChatRead { chat });
             self.emit(Event::ChatsChanged);
         }
+    }
+
+    /// channels: Archiving a channel voids its unfinished games. Tells the app
+    /// that the channels changed, and the games of those in `archived`.
+    fn emit_archived(&self, archived: &[i64]) {
+        for chat in archived {
+            if let Err(error) = self.emit_games_changed(*chat) {
+                tracing::warn!(%error, "cannot list an archived channel's games");
+            }
+        }
+        self.emit(Event::ChatsChanged);
     }
 
     /// multi-group: queues the named group `group_id`'s current name as a
@@ -230,6 +242,19 @@ impl Engine {
             .collect();
         let mut held = std::collections::BTreeSet::new();
         for message in waiting {
+            // channels: Archiving a channel voids its unfinished games. A game
+            // event still queued for it is never sent.
+            if message.via_game_group
+                && message.sent_epoch.is_none()
+                && self
+                    .store()
+                    .channel_by_chat(message.chat)?
+                    .is_some_and(|channel| channel.archived_at.is_some())
+            {
+                self.fail(message.id, "the channel was archived")?;
+                self.store().drop_failed_via_game_group(message.chat)?;
+                continue;
+            }
             // hidden-game-groups: a chat's games wait for its hidden game group
             // apart from the chat's own messages.
             let lane = (message.chat, message.via_game_group);
@@ -258,7 +283,8 @@ impl Engine {
             };
             let epoch = group.epoch().as_u64();
             // channels: Channel posts carry the channel id, inside the
-            // encrypted content and in clear on the envelope.
+            // encrypted content and in clear on the envelope; a channel's game
+            // event carries it only inside (Games in a channel).
             let channel = self
                 .store()
                 .channel_by_chat(message.chat)?
@@ -310,7 +336,10 @@ impl Engine {
                 // device whose only backlog is content the receiver applies
                 // silently.
                 silent: crate::messaging::is_silent_content(&message.content),
-                channel_id: channel.map(|id| id.to_vec()).unwrap_or_default(),
+                channel_id: channel
+                    .filter(|_| !message.via_game_group)
+                    .map(|id| id.to_vec())
+                    .unwrap_or_default(),
                 ..Default::default()
             };
             self.send(Out::Envelope(envelope)).await?;
@@ -593,6 +622,14 @@ impl Engine {
                     && self.store().set_named_name(&group_id, &name)?
                 {
                     self.emit(Event::ChatsChanged);
+                }
+            }
+            Decoded::ChannelDirectory(entries) => {
+                if let Some(seq) = stored.server_seq {
+                    let archived = self.store().mark_channels_archived(&entries, seq)?;
+                    if !archived.is_empty() {
+                        self.emit_archived(&archived);
+                    }
                 }
             }
             Decoded::GameEvent(ev) => {

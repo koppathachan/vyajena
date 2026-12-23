@@ -1767,6 +1767,8 @@ impl Engine {
             self.resend_channel_directory(&group.group_id)?;
         }
         tracing::info!("archived a channel");
+        self.emit_games_changed(channel.chat)
+            .map_err(ClientError::from)?;
         self.emit(crate::events::Event::ChatsChanged);
         Ok(())
     }

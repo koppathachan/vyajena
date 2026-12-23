@@ -38,14 +38,31 @@ directory and the game events share the server's one sequence, so every device p
 archive at the same point of the game's log. A per-channel mark records it, as
 `game_removals` does for a removed user.
 
-**D6. Removals are filed per channel.** A user removed from the game group voids their
-unfinished games in every channel, so the removal is applied to each channel that has
-games.
+**D6. A removal counts in every channel.** A user removed from the game group voids
+their unfinished games in every channel. The removal is filed once, under the channels
+group's own chat, and the fold of every channel's games reads it there. (First planned
+as one entry per channel; changed while building, since a channel whose games arrive
+later by history sync would have missed it.)
 
 **D7. `channel_games` gates the button.** An older server refuses the channels group as a
 parent with `FAILED_PRECONDITION`, which would show as "Couldn't set up the game".
 
+**D8. A game push opens the channel of the newest game.** The body names the game group,
+which all channels share, and the phones pass on only that group id when the push is
+tapped. The core opens the channel holding the user's game with the latest event, which
+is the pushed one once the app has caught up. (Added while building: the approved spec
+did not cover the tap.) Passing the game id through the iOS extension and the Android
+receiver would make it exact; it is left out to keep native code unchanged.
+
+**D9. Migration number.** The client migration file is `0040`, since `0039` belongs to
+`channels-tab-and-cards`. That change must merge first, so that `0040` is also the
+40th migration.
+
 ## Risks
+
+- D8: with games in two channels at once and an event not received yet, a tap can open
+  the other channel. Its pinned bar shows that channel's game; the right one is in the
+  chat list.
 
 - The channels game group holds everyone with games on, like the lobby's, so its commit
   cost is the same as the lobby's.

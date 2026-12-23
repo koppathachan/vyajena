@@ -266,6 +266,10 @@ message GetSelfResponse {
   // when there is none. Never the server's own service account
   // (service-accounts: The referee lives on its own game server).
   UserId referee = 6;
+  // channels: Games in a channel. True when `GameGroups.CreateGameGroup` takes
+  // the channels group as a parent; false on an older server, where the app
+  // offers no game in a channel.
+  bool channel_games = 7;
 }
 
 // device-identity: Device revocation. Any authenticated device of a user may

@@ -7,8 +7,10 @@
 use crate::support::Check;
 use crate::support::device::{self, Device, member};
 use crate::support::server::TestServer;
+use client::games::{GameOutcome, GameView};
 use client::{
-    Channel, ChatId, ChatKind, ClientError, Event, MessageBody, MessageId, MuteTarget, SendStatus,
+    Channel, ChatId, ChatKind, ClientError, Event, GameSetup, MessageBody, MessageId, MuteTarget,
+    SendStatus,
 };
 
 async fn lobby(server: &TestServer) -> (Device, Device, Device) {
@@ -318,4 +320,198 @@ async fn the_admin_archives_a_channel() {
         c.channels().is_ok_and(|l| l.is_empty())
     })
     .await;
+}
+
+fn game(device: &Device, chat: ChatId, game_id: [u8; 16]) -> Option<GameView> {
+    device
+        .client
+        .game_state(chat, game_id)
+        .check("the game's state")
+}
+
+async fn wait_game(
+    device: &Device,
+    what: &str,
+    chat: ChatId,
+    game_id: [u8; 16],
+    ready: impl Fn(&GameView) -> bool,
+) {
+    device
+        .wait_until(what, |c| {
+            c.game_state(chat, game_id)
+                .ok()
+                .flatten()
+                .is_some_and(|view| ready(&view))
+        })
+        .await;
+}
+
+// spec: channels/games-in-a-channel
+// spec: channels/channel-games-have-open-seats-only
+// spec: channels/playing-joins-the-channel
+// spec: channels/leaving-a-channel-resigns-its-games
+// spec: channels/archiving-a-channel-voids-its-unfinished-games
+// spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
+// spec: game-push/a-game-push-opens-its-game-group
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_in_a_channel_from_its_open_seat_to_the_archive() {
+    let server = TestServer::start().await;
+    let (admin, alice, bob) = lobby(&server).await;
+    let admin_music = admin.client.create_channel("music").await.check("create");
+    admin.client.create_channel("films").await.check("create");
+    let alice_music = wait_channel(&alice, "music").await.id;
+    let alice_films = wait_channel(&alice, "films").await.id;
+    let bob_music = wait_channel(&bob, "music").await.id;
+
+    let named = alice
+        .client
+        .start_game(alice_music, 2, 2, &[bob.user()], 0, 0);
+    assert!(
+        matches!(named, Err(ClientError::InvalidGame(_))),
+        "nobody is invited by name in a channel: {named:?}"
+    );
+
+    // Alice is no admin: her device asks, the admin's creates the game group.
+    let first = alice
+        .client
+        .start_game(alice_music, 2, 2, &[], 1, 0)
+        .check("start in #music");
+    assert!(
+        in_chat_list(&alice, alice_music),
+        "starting a game joins her"
+    );
+    wait_game(&bob, "the game in #music", bob_music, first, |v| {
+        v.you_can_join
+    })
+    .await;
+    assert!(
+        !in_chat_list(&bob, bob_music),
+        "watching a game joins nobody"
+    );
+    assert!(
+        bob.client
+            .chats()
+            .check("chats")
+            .iter()
+            .all(|c| c.unread == 0),
+        "a game in an unjoined channel counts nowhere"
+    );
+    assert!(
+        game(&alice, alice_films, first).is_none() && game(&alice, ChatId::MAIN, first).is_none(),
+        "the game is in #music only"
+    );
+
+    bob.client
+        .join_game(bob_music, first)
+        .check("bob takes the seat");
+    assert!(in_chat_list(&bob, bob_music), "taking a seat joins him");
+    wait_game(&alice, "the game is on", alice_music, first, |v| v.active).await;
+    wait_game(&bob, "the game is on", bob_music, first, |v| v.active).await;
+
+    let game_group = bob
+        .client
+        .game_group_chats()
+        .check("game groups")
+        .into_iter()
+        .next()
+        .check("the channels' game group");
+    assert_eq!(
+        bob.client.game_group_chats().check("game groups").len(),
+        1,
+        "the channels share one"
+    );
+    let wire = bob.client.chat_group_id(game_group).check("its group id");
+    assert_eq!(
+        bob.client.chat_for_group_id(&wire).check("the push's chat"),
+        Some(bob_music),
+        "a game push opens the channel"
+    );
+
+    bob.client.leave_channel(bob_music).await.check("leave");
+    assert!(!in_chat_list(&bob, bob_music));
+    let alice_wins = Some(GameOutcome::Winner(alice.user()));
+    wait_game(&alice, "bob resigned", alice_music, first, |v| v.finished).await;
+    assert_eq!(
+        game(&alice, alice_music, first).and_then(|v| v.outcome),
+        alice_wins
+    );
+    assert!(!in_chat_list(&bob, bob_music), "resigning joins nobody");
+
+    let second = alice
+        .client
+        .start_game(alice_music, 2, 2, &[], 1, 0)
+        .check("start again");
+    wait_game(&admin, "the second game", admin_music, second, |v| {
+        v.you_can_join
+    })
+    .await;
+    admin
+        .client
+        .join_game(admin_music, second)
+        .check("the admin takes the seat");
+    wait_game(&alice, "the second game is on", alice_music, second, |v| {
+        v.active
+    })
+    .await;
+    admin
+        .client
+        .archive_channel(admin_music)
+        .await
+        .check("archive");
+    for (device, chat) in [(&alice, alice_music), (&admin, admin_music)] {
+        wait_game(device, "the archive cancels it", chat, second, |v| {
+            v.outcome == Some(GameOutcome::Void)
+        })
+        .await;
+        assert_eq!(
+            game(device, chat, first).and_then(|v| v.outcome),
+            alice_wins.clone(),
+            "a finished game keeps its result"
+        );
+        let refused = device.client.resign_game(chat, second);
+        assert!(
+            matches!(refused, Err(ClientError::ChatClosed)),
+            "{refused:?}"
+        );
+    }
+}
+
+// spec: channels/archiving-a-channel-voids-its-unfinished-games
+// spec: channels/leaving-a-channel-resigns-its-games
+#[tokio::test(flavor = "multi_thread")]
+async fn a_queued_channel_game_ends_with_the_channel() {
+    // The offered referee is never reachable, so a start stays queued.
+    let server = TestServer::start_with("[game]\nreferee = \"referee@game\"\n").await;
+    let (admin, alice, _bob) = lobby(&server).await;
+    let admin_music = admin.client.create_channel("music").await.check("create");
+    admin.client.create_channel("films").await.check("create");
+    let music = wait_channel(&alice, "music").await.id;
+    let films = wait_channel(&alice, "films").await.id;
+    let setup = |chat| alice.client.game_setup(chat).check("setup");
+
+    alice
+        .client
+        .start_game(films, 2, 2, &[], 1, 0)
+        .check("start in #films");
+    alice.client.leave_channel(films).await.check("leave");
+    assert!(
+        !in_chat_list(&alice, films),
+        "the queued start does not join her again"
+    );
+
+    alice
+        .client
+        .start_game(music, 2, 2, &[], 1, 0)
+        .check("start in #music");
+    assert_eq!(setup(music), GameSetup::SettingUp);
+    admin
+        .client
+        .archive_channel(admin_music)
+        .await
+        .check("archive");
+    alice
+        .wait_until("the queued game is dropped", |c| {
+            c.game_setup(music).is_ok_and(|s| s == GameSetup::None)
+        })
+        .await;
 }
