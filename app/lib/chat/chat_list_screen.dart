@@ -659,8 +659,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
           ],
         ],
         subtitle: _subtitle(chat, closedText),
+        end: _withPet(chat, _trailing(chat)),
       ),
-      trailing: _withPet(chat, _trailing(chat)),
       onTap: () => _open(chat),
       onLongPress: () => chat.kind is ChatKindInfo_Channel
           ? _leaveSheet(chat)
