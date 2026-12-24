@@ -1,8 +1,11 @@
 // polaroid-cards: Post a card in a channel; The link fills in the card (change
-// `channels-tab-and-cards`). The screen that makes a card: a link, a picture, a
-// caption and a note, all optional. The core fetches the link once, on this
-// device; what the user typed or picked is never replaced by what it found.
+// `channels-tab-and-cards`); The new card is edited on the card. The screen that
+// makes a card: a link first, then the card itself, large, with its caption on
+// the front and its note on the back, all optional. The core fetches the link
+// once, on this device; what the user typed or picked is never replaced by what
+// it found.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,9 +25,10 @@ const cardSiteNotice =
 const cardNothingFoundText =
     'This link gave no title or picture. Add your own.';
 
-/// What it says under the note.
+/// What it says while the back shows.
 const cardBackNotice =
-    'Left empty, the back shows the caption and where the link leads.';
+    'Tap the lines to write a note. Left empty, the back shows the caption and '
+    'where the link leads.';
 
 /// The one `https://` link [text] is, or ends with after a title, as music apps
 /// share a song (app-ui: Vyajena is a share target); null for any other text.
@@ -95,7 +99,11 @@ class _NewCardScreenState extends State<NewCardScreen> {
   /// until the field is left, so no half-typed address is contacted.
   static const _pasteLength = 8;
 
-  static const _previewWidth = 190.0;
+  /// The widest the card is drawn.
+  static const _maxCardWidth = 360.0;
+
+  /// Room around the card for its tape, shadow and the turn button.
+  static const _cardMargin = 24.0;
 
   late final _link = TextEditingController(text: widget.link);
   final _caption = TextEditingController();
@@ -106,6 +114,13 @@ class _NewCardScreenState extends State<NewCardScreen> {
   String _linkCaption = '';
   Uint8List? _picture;
   bool _ownPicture = false;
+
+  /// The link as the posted card will show it.
+  CardLinkView? _cardLink;
+
+  /// This user, as the back names them.
+  String _sender = '';
+  bool _turned = false;
 
   /// The link last fetched or being fetched.
   String _fetched = '';
@@ -125,6 +140,18 @@ class _NewCardScreenState extends State<NewCardScreen> {
       if (!_linkFocus.hasFocus) _fetch();
     });
     if (widget.link != null) _fetch();
+    unawaited(_loadSender());
+  }
+
+  Future<void> _loadSender() async {
+    final user = widget.core.user.value;
+    if (user == null) return;
+    try {
+      final name = await widget.core.displayName(user);
+      if (mounted) setState(() => _sender = name);
+    } catch (_) {
+      if (mounted) setState(() => _sender = user.username);
+    }
   }
 
   @override
@@ -139,8 +166,29 @@ class _NewCardScreenState extends State<NewCardScreen> {
   void _linkChanged(String text) {
     final pasted = text.length - _linkLength >= _pasteLength;
     _linkLength = text.length;
-    if (_linkError != null) setState(() => _linkError = null);
+    setState(() => _linkError = null);
+    // Closes the keyboard, so the whole card shows as it fills in.
+    if (pasted) _linkFocus.unfocus();
     if (pasted || text.trim().isEmpty) _fetch();
+  }
+
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (text.isEmpty || !mounted) return;
+    _setLink(sharedCardLink(text) ?? text);
+  }
+
+  void _setLink(String link) {
+    _link.text = link;
+    _linkLength = link.length;
+    _linkFocus.unfocus();
+    _fetch();
+  }
+
+  void _flip() {
+    FocusScope.of(context).unfocus();
+    setState(() => _turned = !_turned);
   }
 
   /// Fetches the link in the field, unless that is what was last fetched.
@@ -156,6 +204,8 @@ class _NewCardScreenState extends State<NewCardScreen> {
       _linkError = null;
       _nothingFound = false;
       _loading = link.isNotEmpty;
+      // A picture removed from the last link says nothing about this one's.
+      if (_picture == null) _ownPicture = false;
     });
     var found = const CardDefaultsView();
     String? refused;
@@ -171,6 +221,7 @@ class _NewCardScreenState extends State<NewCardScreen> {
     setState(() {
       _loading = false;
       _linkError = refused;
+      _cardLink = found.link;
       _nothingFound =
           link.isNotEmpty &&
           refused == null &&
@@ -199,6 +250,11 @@ class _NewCardScreenState extends State<NewCardScreen> {
     _ownPicture = true;
   });
 
+  /// Whether the card has nothing on it yet, so there is nothing to post.
+  bool get _empty =>
+      _picture == null &&
+      [_link, _caption, _note].every((field) => field.text.trim().isEmpty);
+
   Future<void> _post() async {
     if (_posting) return;
     setState(() {
@@ -209,6 +265,8 @@ class _NewCardScreenState extends State<NewCardScreen> {
     if (!mounted) return;
     if (_linkError != null) {
       setState(() => _posting = false);
+      // Brings the reason into view.
+      _linkFocus.requestFocus();
       return;
     }
     String? text(TextEditingController field) {
@@ -233,152 +291,294 @@ class _NewCardScreenState extends State<NewCardScreen> {
     }
   }
 
-  Widget _preview(BuildContext context) {
+  /// A field written straight onto the card's paper, which looks the same in
+  /// every theme.
+  InputDecoration _onPaper(String hint, TextStyle style) => InputDecoration(
+    border: InputBorder.none,
+    enabledBorder: InputBorder.none,
+    focusedBorder: InputBorder.none,
+    filled: false,
+    isDense: true,
+    contentPadding: EdgeInsets.zero,
+    hintText: hint,
+    hintMaxLines: 8,
+    hintStyle: style.copyWith(color: polaroidPrinted),
+  );
+
+  /// How much of [max] is used, once little is left.
+  Widget? _counter(TextEditingController field, int max, bool focused) {
+    final used = field.text.runes.length;
+    if (!focused || max - used > 10) return null;
+    return Text(
+      '$used/$max',
+      style: const TextStyle(fontSize: 11, color: polaroidPrinted),
+    );
+  }
+
+  Widget _captionField() => Semantics(
+    label: 'Caption',
+    child: TextField(
+      key: const Key('card-caption'),
+      controller: _caption,
+      maxLines: null,
+      keyboardType: TextInputType.text,
+      textInputAction: TextInputAction.done,
+      textAlign: TextAlign.center,
+      style: polaroidCaptionStyle,
+      cursorColor: polaroidCursor,
+      maxLength: maxCardCaptionChars,
+      maxLengthEnforcement: MaxLengthEnforcement.none,
+      buildCounter:
+          (_, {required currentLength, required isFocused, maxLength}) =>
+              _counter(_caption, maxCardCaptionChars, isFocused),
+      inputFormatters: [
+        FilteringTextInputFormatter.singleLineFormatter,
+        const _CodePointLimit(maxCardCaptionChars),
+      ],
+      textCapitalization: TextCapitalization.sentences,
+      decoration: _onPaper('Write a caption', polaroidCaptionStyle),
+    ),
+  );
+
+  Widget _noteField() => Semantics(
+    label: 'Note',
+    child: ListenableBuilder(
+      listenable: _caption,
+      builder: (context, _) => TextField(
+        key: const Key('card-note'),
+        controller: _note,
+        expands: true,
+        maxLines: null,
+        textAlignVertical: TextAlignVertical.top,
+        style: polaroidNoteStyle,
+        strutStyle: StrutStyle.fromTextStyle(
+          polaroidNoteStyle,
+          forceStrutHeight: true,
+        ),
+        cursorColor: polaroidCursor,
+        maxLength: maxCardNoteChars,
+        maxLengthEnforcement: MaxLengthEnforcement.none,
+        buildCounter:
+            (_, {required currentLength, required isFocused, maxLength}) =>
+                _counter(_note, maxCardNoteChars, isFocused),
+        inputFormatters: const [_CodePointLimit(maxCardNoteChars)],
+        textCapitalization: TextCapitalization.sentences,
+        decoration: _onPaper(
+          cardBackDefault(caption: _caption.text, link: _cardLink),
+          polaroidNoteStyle,
+        ),
+      ),
+    ),
+  );
+
+  Widget _face() {
     final picture = _picture;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        child: ListenableBuilder(
-          listenable: _caption,
-          builder: (context, _) => SizedBox(
-            width: _previewWidth,
-            child: FittedBox(
-              clipBehavior: Clip.none,
-              child: PolaroidFront(
-                caption: _caption.text,
-                picture: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (picture == null)
-                      const ColoredBox(
-                        color: Color(0xFFD9D3BF),
-                        child: Icon(
-                          Icons.image_outlined,
-                          size: 48,
-                          color: Color(0xFF5B5480),
-                        ),
-                      )
-                    else
-                      Image.memory(
-                        picture,
-                        key: const Key('new-card-picture'),
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
-                        errorBuilder: (_, _, _) =>
-                            const ColoredBox(color: Color(0xFFD9D3BF)),
-                      ),
-                    if (_loading)
-                      const Center(
-                        key: Key('new-card-loading'),
-                        child: CircularProgressIndicator(),
-                      ),
-                  ],
-                ),
-              ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (picture == null)
+          ColoredBox(
+            color: const Color(0xFFD9D3BF),
+            // The link button stands in the same place.
+            child: _cardLink == null
+                ? const Icon(
+                    Icons.image_outlined,
+                    size: 48,
+                    color: polaroidPrinted,
+                  )
+                : null,
+          )
+        else
+          Image.memory(
+            picture,
+            key: const Key('new-card-picture'),
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.medium,
+            gaplessPlayback: true,
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) =>
+                const ColoredBox(color: Color(0xFFD9D3BF)),
+          ),
+        if (_loading)
+          const Center(
+            key: Key('new-card-loading'),
+            child: CircularProgressIndicator(
+              semanticsLabel: 'Filling in the card',
             ),
           ),
+      ],
+    );
+  }
+
+  /// The card as it will be posted, as wide as the screen allows.
+  Widget _card(BuildContext context) => LayoutBuilder(
+    builder: (context, space) {
+      final link = _cardLink;
+      return Center(
+        child: SizedBox(
+          width: math.min(space.maxWidth, _maxCardWidth + 2 * _cardMargin),
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(_cardMargin),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FittedBox(
+                    clipBehavior: Clip.none,
+                    child: GestureDetector(
+                      key: const Key('new-card'),
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      onTap: _flip,
+                      child: PolaroidTurn(
+                        turned: _turned,
+                        front: PolaroidFront(
+                          picture: _face(),
+                          captionField: _captionField(),
+                          host: link?.host,
+                        ),
+                        back: PolaroidBack(
+                          noteField: _noteField(),
+                          date: MaterialLocalizations.of(
+                            context,
+                          ).formatShortDate(DateTime.now()),
+                          sender: _sender,
+                        ),
+                        button: link == null || _loading
+                            ? null
+                            : CardLinkButton(link: link),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 0,
+                right: 0,
+                child: IconButton(
+                  key: const Key('card-turn'),
+                  tooltip: _turned ? 'Show the front' : 'Show the back',
+                  onPressed: _flip,
+                  style: IconButton.styleFrom(
+                    backgroundColor: const Color(0xFF26215C),
+                    foregroundColor: Colors.white,
+                    shape: const CircleBorder(
+                      side: BorderSide(color: Colors.white, width: 2),
+                    ),
+                  ),
+                  icon: const Icon(Icons.cached),
+                ),
+              ),
+            ],
+          ),
         ),
+      );
+    },
+  );
+
+  Widget _linkField() {
+    // Once the site was contacted for this link, the notice has served.
+    final told = _cardLink != null && _link.text.trim() == _fetched;
+    return TextField(
+      key: const Key('card-link'),
+      controller: _link,
+      focusNode: _linkFocus,
+      // Keeps the notice below the field above the keyboard.
+      scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
+      keyboardType: TextInputType.url,
+      autocorrect: false,
+      textInputAction: TextInputAction.done,
+      onChanged: _linkChanged,
+      onSubmitted: (_) => _fetch(),
+      decoration: InputDecoration(
+        labelText: _link.text.isEmpty ? 'Paste a link' : 'Link',
+        hintText: 'https://',
+        errorText: _linkError,
+        helperText: _nothingFound
+            ? cardNothingFoundText
+            : told
+            ? null
+            : cardSiteNotice,
+        helperMaxLines: 5,
+        errorMaxLines: 3,
+        suffixIcon: _link.text.isEmpty
+            ? IconButton(
+                key: const Key('card-paste'),
+                tooltip: 'Paste',
+                onPressed: _paste,
+                icon: const Icon(Icons.content_paste),
+              )
+            : IconButton(
+                key: const Key('card-link-clear'),
+                tooltip: 'Clear the link',
+                onPressed: () => _setLink(''),
+                icon: const Icon(Icons.close),
+              ),
       ),
     );
   }
 
+  /// What can be done to the side shown, below the card.
+  Widget _belowCard() => _turned
+      ? const Text(cardBackNotice, textAlign: TextAlign.center)
+      : Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          children: [
+            TextButton(
+              key: const Key('card-pick'),
+              onPressed: _pick,
+              child: Text(
+                _picture == null ? 'Choose a picture' : 'Change picture',
+              ),
+            ),
+            if (_picture != null)
+              TextButton(
+                key: const Key('card-remove-picture'),
+                onPressed: _removePicture,
+                child: const Text('Remove picture'),
+              ),
+          ],
+        );
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    const gap = SizedBox(height: 16);
+    const side = EdgeInsets.symmetric(horizontal: 16);
     return Scaffold(
       appBar: AppBar(
         title: const Text('New card'),
         actions: [
-          TextButton(
-            key: const Key('card-post'),
-            onPressed: _posting ? null : _post,
-            child: const Text('Post'),
+          ListenableBuilder(
+            listenable: Listenable.merge([_link, _caption, _note]),
+            builder: (context, _) => TextButton(
+              key: const Key('card-post'),
+              onPressed: _posting || _empty ? null : _post,
+              child: const Text('Post'),
+            ),
           ),
         ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(vertical: 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('For ${widget.title}', textAlign: TextAlign.center),
-              _preview(context),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                children: [
-                  TextButton(
-                    key: const Key('card-pick'),
-                    onPressed: _pick,
-                    child: Text(
-                      _picture == null ? 'Choose a picture' : 'Change picture',
-                    ),
-                  ),
-                  if (_picture != null)
-                    TextButton(
-                      key: const Key('card-remove-picture'),
-                      onPressed: _removePicture,
-                      child: const Text('Remove picture'),
-                    ),
-                ],
-              ),
-              gap,
-              TextField(
-                key: const Key('card-link'),
-                controller: _link,
-                focusNode: _linkFocus,
-                // Keeps the notice below the field above the keyboard.
-                scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
-                keyboardType: TextInputType.url,
-                autocorrect: false,
-                textInputAction: TextInputAction.next,
-                onChanged: _linkChanged,
-                onSubmitted: (_) => _fetch(),
-                decoration: InputDecoration(
-                  labelText: 'Link (optional)',
-                  hintText: 'https://',
-                  errorText: _linkError,
-                  helperText: _nothingFound
-                      ? cardNothingFoundText
-                      : cardSiteNotice,
-                  helperMaxLines: 5,
-                  errorMaxLines: 3,
-                ),
-              ),
-              gap,
-              TextField(
-                key: const Key('card-caption'),
-                controller: _caption,
-                maxLength: maxCardCaptionChars,
-                maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                inputFormatters: const [_CodePointLimit(maxCardCaptionChars)],
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(labelText: 'Caption'),
-              ),
-              gap,
-              TextField(
-                key: const Key('card-note'),
-                controller: _note,
-                maxLength: maxCardNoteChars,
-                inputFormatters: const [_CodePointLimit(maxCardNoteChars)],
-                minLines: 3,
-                maxLines: 6,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'Write on the back',
-                  helperText: cardBackNotice,
-                  helperMaxLines: 3,
-                  alignLabelWithHint: true,
-                ),
-              ),
+              const SizedBox(height: 12),
+              Padding(padding: side, child: _linkField()),
               if (_error case final error?)
-                Text(
-                  error,
-                  key: const Key('card-error'),
-                  style: TextStyle(color: scheme.error),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Text(
+                    error,
+                    key: const Key('card-error'),
+                    style: TextStyle(color: scheme.error),
+                  ),
                 ),
+              _card(context),
+              Padding(padding: side, child: _belowCard()),
               if (widget.link != null)
                 Align(
                   child: TextButton(

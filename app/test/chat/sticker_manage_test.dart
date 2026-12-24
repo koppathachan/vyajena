@@ -132,6 +132,25 @@ void main() {
     expect(lib.stickers, hasLength(1));
   });
 
+  // spec: app-ui/import-a-sticker
+  testWidgets('without a cutout, import goes straight to the picker', (
+    tester,
+  ) async {
+    final lib = FakeStickerLibrary();
+    final picker = FakePicker(Uint8List.fromList(const [5, 5, 5, 5]));
+    await pumpManage(
+      tester,
+      lib,
+      picker: picker,
+      segmenter: FakeSegmenter(supported: false),
+    );
+
+    await tap(tester, find.byKey(const Key('import-sticker')));
+    expect(find.byKey(const Key('import-choice-sheet')), findsNothing);
+    expect(picker.opened, 1);
+    expect(lib.stickers, hasLength(1));
+  });
+
   // spec: app-ui/manage-your-stickers
   testWidgets('dragging a sticker to the front reorders the library', (
     tester,

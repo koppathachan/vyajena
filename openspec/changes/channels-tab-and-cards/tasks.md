@@ -25,6 +25,8 @@
 - [x] 3.4 Channels in the share picker; a shared link opens New card.
 - [x] 3.5 Reply quote and chat preview for a card (the app has no message search).
 - [x] 3.6 A default text on the back of a card without a note.
+- [x] 3.7 New card starts with the link and is edited on a large card that turns over (D8);
+  the card's link from the core with the defaults.
 
 ## 4. Docs
 - [x] 4.1 `openspec/config.yaml` and `docs/architecture-decisions.md`: the fetch exception.

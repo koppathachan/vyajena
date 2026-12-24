@@ -3,6 +3,7 @@
 // transparency read. This only displays the pixels the native plugin produced;
 // it does not transform them for the wire (the core encodes). A received
 // sticker is drawn by the image bubble, not here.
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -65,20 +66,71 @@ class _StickerPreviewState extends State<StickerPreview> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final image = _image;
-    return ClipRRect(
-      borderRadius: BorderRadius.zero,
-      child: SizedBox(
-        width: widget.size,
-        height: widget.size,
-        child: CustomPaint(
-          painter: _CheckerPainter(Theme.of(context).brightness),
-          foregroundPainter: image == null ? null : _StickerPainter(image),
-        ),
-      ),
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: widget.size,
+    child: _onChecker(context, _image),
+  );
+}
+
+Widget _onChecker(BuildContext context, ui.Image? image) => ClipRect(
+  child: CustomPaint(
+    painter: _CheckerPainter(Theme.of(context).brightness),
+    foregroundPainter: image == null ? null : _StickerPainter(image),
+    child: const SizedBox.expand(),
+  ),
+);
+
+/// A small picture of a cutout, so a screen of many keeps no full-size pixels
+/// (app-ui: Make several stickers at once). It notifies when it can be drawn.
+class StickerThumb extends ChangeNotifier {
+  StickerThumb(Cutout cutout) {
+    final scale = math.min(
+      1.0,
+      _edge / math.max(cutout.width, cutout.height),
+    );
+    int scaled(int side) => math.max(1, (side * scale).round());
+    ui.decodeImageFromPixels(
+      cutout.pixels,
+      cutout.width,
+      cutout.height,
+      ui.PixelFormat.rgba8888,
+      (image) {
+        if (_disposed) {
+          image.dispose();
+          return;
+        }
+        _image = image;
+        notifyListeners();
+      },
+      targetWidth: scaled(cutout.width),
+      targetHeight: scaled(cutout.height),
     );
   }
+
+  static const _edge = 320;
+
+  ui.Image? _image;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _image?.dispose();
+    super.dispose();
+  }
+}
+
+/// Draws [thumb] over a checkerboard, filling its place.
+class StickerThumbView extends StatelessWidget {
+  const StickerThumbView({super.key, required this.thumb});
+
+  final StickerThumb thumb;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: thumb,
+    builder: (context, _) => _onChecker(context, thumb._image),
+  );
 }
 
 /// A grey checkerboard, the universal "this is transparent" backdrop.

@@ -117,6 +117,8 @@ pub struct CardDefaultsView {
     pub caption: Option<String>,
     /// The page's picture as a WebP.
     pub picture: Option<Vec<u8>>,
+    /// The link as the posted card shows it, also when the page gave nothing.
+    pub link: Option<CardLinkView>,
 }
 
 /// Which on-device engine produced a subject cutout (photo-sticker:

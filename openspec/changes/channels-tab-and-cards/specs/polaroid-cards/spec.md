@@ -6,7 +6,8 @@ included, from the composer's attach menu. A card SHALL have a picture and MAY h
 caption, a link and a note. The core SHALL refuse a caption over `MAX_CARD_CAPTION_CHARS`
 (60), a note over `MAX_CARD_NOTE_CHARS` (200), and a link that is not an `https://` URL of at
 most `MAX_CARD_LINK_BYTES` (2048). When the user picks no picture and the link gives none,
-the core SHALL draw a plain one. The client enforces this.
+the core SHALL draw a plain one. Post SHALL be disabled while the card has no picture,
+caption, link or note. The client enforces this.
 
 #### Scenario: A song in #music
 - **WHEN** Alice makes a card with a song link in `#music`, writes a note and taps Post
@@ -17,28 +18,69 @@ the core SHALL draw a plain one. The client enforces this.
 - **WHEN** Alice posts a card with her own photo and a note, and no link
 - **THEN** the card shows the photo and note, and has no link button
 
+#### Scenario: Nothing on the card
+- **WHEN** Alice opens New card and taps Post, or clears everything she had put on it
+- **THEN** nothing is posted, and Post works again once any one part is there
+
 #### Scenario: Not a web link
 - **WHEN** Alice enters `http://example.com` or `javascript:alert(1)` as the link
 - **THEN** the core refuses it and the app says the link must start with `https://`
 
 ### Requirement: The link fills in the card
-When the user gives a link on the New card screen, their own core SHALL fetch that page and
-use its title as the caption and its picture as the card's picture. The user SHALL be able
-to change or clear both, and text the user already typed SHALL NOT be replaced. The screen
-SHALL say that the site can see the user's device. When the fetch fails or the page offers
-nothing, the screen SHALL stay usable with empty fields. The client enforces this.
+The New card screen SHALL start with the link: a field for it above a large, empty card, with a
+button that pastes. When the user gives a link, their own core SHALL fetch that page and the
+card SHALL fill in from it: the page's title as the caption, its picture as the card's
+picture, and the link's host. The fetch SHALL happen once for a given link, when it is pasted
+or shared, or for a typed link when the user leaves the field or posts; that one result SHALL
+serve the preview and the posted card. The user SHALL be able to change or clear the caption
+and the picture, and text the user already typed SHALL NOT be replaced. The screen SHALL say
+that the site can see the user's device before a link is given. When the fetch fails or the
+page offers nothing, the screen SHALL say so and stay usable. The client enforces this.
+
+#### Scenario: It starts with the link
+- **WHEN** Alice opens New card in `#music`
+- **THEN** she sees "For #music", the link field and, below it, a large empty card, and no
+  site has been contacted
 
 #### Scenario: Defaults from a song link
 - **WHEN** Alice pastes a link to a song whose page names a title and a picture
-- **THEN** the card shows both, and she can change either before posting
+- **THEN** the keyboard closes and the card shows both and the site's name, and she can
+  change either before posting
+
+#### Scenario: A link typed by hand
+- **WHEN** Alice has typed half of a link
+- **THEN** nothing is fetched until she leaves the field or posts
 
 #### Scenario: The site gives nothing
-- **WHEN** the page has no title or picture, or refuses the request
-- **THEN** Alice can still write a caption, pick a picture and post
+- **WHEN** the page has no title or picture, refuses the request or cannot be reached
+- **THEN** the screen says so, and Alice can still write a caption, pick a picture and post
 
 #### Scenario: Typed first
 - **WHEN** Alice types a caption while the page is still loading
 - **THEN** her caption stays
+
+#### Scenario: Shared from a music app
+- **WHEN** Alice shares a song to `#music` from another app
+- **THEN** New card opens with the link in place and the card filled in from it
+
+### Requirement: The new card is edited on the card
+The New card screen SHALL show the card as it will be posted, larger than in the chat and
+without the tilt: the front with its picture, caption, host and link button, and the back with
+the note, date and the user's name. The caption SHALL be written on the front and the note on
+the back. A button on the card SHALL turn it over, and so SHALL a tap on it outside the text
+and the buttons, with the same turn and the same reduced-motion behaviour as a posted card. An
+empty back SHALL show what readers will see there without a note; this text SHALL NOT be sent.
+Turning the card SHALL lose nothing and SHALL fetch nothing. A screen reader SHALL reach the
+fields and buttons of the side shown and none of the other side. The app enforces this.
+
+#### Scenario: Try the flip
+- **WHEN** Alice has pasted a song link and turns the card over
+- **THEN** the back shows the song's title, "Listen on" and the site, with today's date and her
+  name, and nothing has been posted
+
+#### Scenario: Write on the back
+- **WHEN** Alice writes a note on the back, turns the card to the front, and posts it
+- **THEN** the card is posted with that note and the caption from the front
 
 ### Requirement: Only the author's device fetches a link
 The core SHALL fetch a card's link only on the author's device and only while the card is

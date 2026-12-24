@@ -34,8 +34,12 @@ import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
 import '../app/platform.dart';
 import '../core/core_service.dart';
+import 'attach_grid.dart';
 import 'audio_bubble.dart';
 import 'mentions.dart';
+import 'picture_picker.dart';
+import 'sticker_batch.dart';
+import 'sticker_batch_screen.dart';
 import 'sticker_library.dart';
 import 'sticker_plugins.dart';
 import 'sticker_preview.dart';
@@ -192,8 +196,7 @@ class Composer extends StatefulWidget {
   final Future<void> Function(Uint8List wav, {int? replyTo})? sendAudio;
 
   /// The platform's on-device subject segmentation (app-ui: Create a sticker).
-  /// No Sticker entry in the attachment sheet when unset or when [pickImage]
-  /// is unset.
+  /// No "New" in the sticker tray when unset.
   final Segmenter? segmenter;
 
   /// Sends a subject cutout as a sticker; the core encodes and uploads it.
@@ -294,8 +297,8 @@ class _ComposerState extends State<Composer> {
   /// The subject cutout waiting in the sticker preview, if any.
   Cutout? _sticker;
 
-  /// Whether the native cutout is running (the gallery closed, the engine
-  /// working), so the sheet shows progress and a second tap is ignored.
+  /// Whether photos for stickers are being picked or cut out, so the composer
+  /// shows progress and a second tap is ignored.
   bool _segmenting = false;
 
   /// Whether a save-cutout-to-library call is in flight, so a second tap on
@@ -664,89 +667,89 @@ class _ComposerState extends State<Composer> {
   /// videos land in the compose tray (app-ui: Compose tray); the sticker cutout
   /// keeps its own single-send flow.
   Future<void> _openAttachments() async {
-    if (_sending || _attaching || _addingVideos) return;
+    if (_sending || _attaching || _addingVideos || _segmenting) return;
     final hasLibrary = StickerLibraryScope.maybeOf(context) != null;
     final choice = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            key: const Key('attachment-sheet'),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.pickImage != null)
-                ListTile(
-                  key: const Key('attach-photo'),
-                  leading: const Icon(Icons.image_outlined),
-                  title: const Text('Photo'),
-                  onTap: () => Navigator.of(sheet).pop('photo'),
-                ),
-              if (widget.segmenter != null)
-                ListTile(
-                  key: const Key('attach-sticker'),
-                  leading: const Icon(Icons.auto_awesome_outlined),
-                  title: const Text('Sticker'),
-                  subtitle: const Text('Cut the subject out of a photo'),
-                  onTap: () => Navigator.of(sheet).pop('sticker'),
-                ),
-              if (hasLibrary)
-                ListTile(
-                  key: const Key('attach-saved-sticker'),
-                  leading: const Icon(Icons.collections_outlined),
-                  title: const Text('Stickers'),
-                  subtitle: const Text('Reuse a saved sticker'),
-                  onTap: () => Navigator.of(sheet).pop('saved-sticker'),
-                ),
-              if (widget.pickVideos != null)
-                ListTile(
-                  key: const Key('attach-video'),
-                  leading: const Icon(Icons.videocam_outlined),
-                  title: const Text('Video'),
-                  onTap: () => Navigator.of(sheet).pop('video'),
-                ),
-              if (widget.onNewCard != null)
-                ListTile(
-                  key: const Key('attach-card'),
-                  leading: const Icon(Icons.filter_frames_outlined),
-                  title: const Text('Card'),
-                  subtitle: const Text('A polaroid with a song or a note'),
-                  onTap: () => Navigator.of(sheet).pop('card'),
-                ),
-              if (widget.onStartGame != null)
-                ListTile(
-                  key: const Key('attach-game'),
-                  leading: const Icon(Icons.grid_4x4_outlined),
-                  title: const Text('Game'),
-                  enabled: widget.gameDisabledReason == null,
-                  subtitle: Text(
-                    widget.gameDisabledReason ??
-                        'Start a game of La Pipopipette',
-                  ),
-                  onTap: () => Navigator.of(sheet).pop('game'),
-                ),
-            ],
-          ),
-        ),
+      builder: (_) => AttachGrid(
+        key: const Key('attachment-sheet'),
+        tiles: [
+          if (widget.pickImage != null)
+            const AttachTile(
+              key: Key('attach-photo'),
+              choice: 'photo',
+              icon: Icons.image_outlined,
+              label: 'Photo',
+            ),
+          if (widget.pickVideos != null)
+            const AttachTile(
+              key: Key('attach-video'),
+              choice: 'video',
+              icon: Icons.videocam_outlined,
+              label: 'Video',
+            ),
+          if (hasLibrary)
+            const AttachTile(
+              key: Key('attach-saved-sticker'),
+              choice: 'stickers',
+              icon: Icons.auto_awesome_outlined,
+              label: 'Stickers',
+            ),
+          if (widget.onNewCard != null)
+            const AttachTile(
+              key: Key('attach-card'),
+              choice: 'card',
+              icon: Icons.filter_frames_outlined,
+              label: 'Card',
+            ),
+          if (widget.onStartGame != null)
+            AttachTile(
+              key: const Key('attach-game'),
+              choice: 'game',
+              icon: Icons.grid_4x4_outlined,
+              label: 'Game',
+              disabledReason: widget.gameDisabledReason,
+            ),
+        ],
       ),
     );
     if (choice == 'photo') await _attachPhoto();
-    if (choice == 'sticker') await _makeSticker();
-    if (choice == 'saved-sticker') await _sendSavedSticker();
     if (choice == 'video') await _addVideos();
+    if (choice == 'stickers') await _openStickers();
     if (choice == 'card') widget.onNewCard?.call();
     if (choice == 'game') widget.onStartGame?.call();
   }
 
-  /// Opens the saved-sticker tray and sends the one the user taps into this
-  /// conversation through the library (the core's `send_saved_sticker`), as an
-  /// ordinary image with no re-encode (app-ui: Send a saved sticker).
-  Future<void> _sendSavedSticker() async {
-    if (_sending) return;
+  /// Opens the sticker tray (app-ui: Send a saved sticker): sends the sticker
+  /// the user taps, or makes new ones on "New", which is offered only where the
+  /// device can cut a subject out (app-ui: Create a sticker). The tray shows
+  /// [note], what was just saved.
+  Future<void> _openStickers({String? note}) async {
+    final segmenter = widget.segmenter;
+    final canMake = segmenter != null && await segmenter.available();
+    if (!mounted) return;
+    final choice = await showStickerTray(
+      context,
+      canMake: canMake,
+      note: note,
+    );
+    switch (choice) {
+      case SendSticker(:final id):
+        await _sendSavedSticker(id);
+      case MakeStickers():
+        await _makeStickers();
+      case null:
+    }
+  }
+
+  /// Sends saved sticker [id] into this conversation through the library (the
+  /// core's `send_saved_sticker`), as an ordinary image with no re-encode
+  /// (app-ui: Send a saved sticker).
+  Future<void> _sendSavedSticker(int id) async {
+    if (_sending || !mounted) return;
     final library = StickerLibraryScope.maybeOf(context);
     if (library == null) return;
-    final id = await showStickerTray(context);
-    if (id == null || !mounted) return;
     setState(() {
       _error = null;
       _sending = true;
@@ -825,22 +828,28 @@ class _ComposerState extends State<Composer> {
     }
   }
 
-  /// Picks a photo and cuts its subject out on the device; on success the
-  /// cutout waits in the preview (app-ui: Create a sticker). No subject or an
-  /// unsupported OS is told to the user and nothing is sent.
-  Future<void> _makeSticker() async {
-    final pick = widget.pickImage;
+  /// "New" in the sticker tray. One picked photo is cut out and waits in the
+  /// preview (app-ui: Create a sticker); several go to the review screen
+  /// (app-ui: Make several stickers at once), and the tray opens again on what
+  /// was saved there.
+  Future<void> _makeStickers() async {
     final segmenter = widget.segmenter;
-    if (pick == null || segmenter == null || _sending || _segmenting) return;
+    if (segmenter == null || !mounted || _sending || _segmenting) return;
+    final picker = PicturePickerScope.of(context);
     setState(() {
       _error = null;
       _segmenting = true;
     });
+    String? saved;
     try {
-      final photo = await pick();
-      if (photo == null) return;
-      final cutout = await segmenter.cutout(photo);
-      if (mounted) setState(() => _sticker = cutout);
+      final photos = await picker.pickPhotos(limit: maxStickerPhotos);
+      if (photos.isEmpty || !mounted) return;
+      if (photos.length == 1) {
+        final cutout = await segmenter.cutout(await photos.single());
+        if (mounted) setState(() => _sticker = cutout);
+      } else {
+        saved = await reviewStickers(context, photos, segmenter);
+      }
     } on SegmentException catch (error) {
       if (mounted) {
         setState(
@@ -854,6 +863,7 @@ class _ComposerState extends State<Composer> {
     } finally {
       if (mounted) setState(() => _segmenting = false);
     }
+    if (saved != null && mounted) await _openStickers(note: saved);
   }
 
   /// Hands the previewed cutout to the core, which encodes and sends it.
@@ -1227,6 +1237,22 @@ class _ComposerState extends State<Composer> {
           _replyBar(context, reply),
         if ((_tray.isNotEmpty || _attaching || _addingVideos) && !removed)
           _trayBar(context),
+        if (_segmenting && !removed)
+          const Padding(
+            key: Key('making-stickers'),
+            padding: EdgeInsets.fromLTRB(12, 4, 12, 4),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: 10),
+                Expanded(child: Text('Getting your photos ready…')),
+              ],
+            ),
+          ),
         if (_sticker case final Cutout sticker when !removed)
           _stickerBar(context, sticker),
         if (_sticker == null) _field(context, removed),
@@ -1263,7 +1289,12 @@ class _ComposerState extends State<Composer> {
               IconButton(
                 key: const Key('attach-image'),
                 tooltip: 'Attach',
-                onPressed: _sending || _attaching || _addingVideos || removed
+                onPressed:
+                    _sending ||
+                        _attaching ||
+                        _addingVideos ||
+                        _segmenting ||
+                        removed
                     ? null
                     : _openAttachments,
                 icon: const Icon(Icons.attach_file),

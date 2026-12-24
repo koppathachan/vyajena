@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vyajena/chat/attach_grid.dart';
 import 'package:vyajena/core/core_service.dart';
 import 'package:vyajena/profile/profile_screen.dart' show gamesRefereedText;
 
@@ -211,9 +212,11 @@ void main() {
     await openApp(tester, core);
     await tap(tester, find.byKey(const ValueKey('chat-1')));
     await tap(tester, find.byKey(const Key('attach-image')));
-    final entry = tester.widget<ListTile>(find.byKey(const Key('attach-game')));
-    expect(entry.enabled, isFalse);
+    final entry = find.byKey(const Key('attach-game'));
+    expect(tester.widget<AttachTile>(entry).enabled, isFalse);
     expect(find.textContaining('has games off'), findsOneWidget);
+    await tap(tester, entry);
+    expect(find.byKey(const Key('attachment-sheet')), findsOneWidget);
   });
 
   // spec: hidden-game-groups/the-games-switch-is-the-only-consent
