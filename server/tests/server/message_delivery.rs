@@ -585,6 +585,9 @@ async fn commits_are_kept_for_a_member_offline_for_five_days() {
         .accepted(commit_envelope(epoch, update, None))
         .await;
     w.admin.confirm();
+    // Before the clock jump: the server closes streams that are silent past it.
+    receive(&mut w.laptop_stream, &mut w.laptop).await;
+    w.laptop_stream.sync().await;
     w.server.clock.advance(Duration::from_secs(5 * 24 * 3600));
     w.server.sweep().await;
     w.phone.authenticate(&w.conn).await;
@@ -595,8 +598,6 @@ async fn commits_are_kept_for_a_member_offline_for_five_days() {
     assert_eq!(w.phone.epoch(), w.admin.epoch());
 
     // Acknowledged by every device that must receive it, it is deleted.
-    receive(&mut w.laptop_stream, &mut w.laptop).await;
-    w.laptop_stream.sync().await;
     stream.sync().await;
     let kept: i64 = w
         .server

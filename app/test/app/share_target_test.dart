@@ -96,6 +96,38 @@ void main() {
     expect(core.calls, isNot(contains('sendText')));
   });
 
+  // spec: app-ui/vyajena-is-a-share-target
+  testWidgets('a share that launches the app waits until the core is open', (
+    tester,
+  ) async {
+    reduceMotion(tester);
+    final core = group()..dmChats = [];
+    final navigatorKey = GlobalKey<NavigatorState>();
+    final messengerKey = GlobalKey<ScaffoldMessengerState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigatorKey,
+        scaffoldMessengerKey: messengerKey,
+        home: const Scaffold(body: SizedBox.shrink()),
+      ),
+    );
+    final intake = ShareIntake(
+      core: core,
+      navigatorKey: navigatorKey,
+      messengerKey: messengerKey,
+    );
+    expect(core.state.value, CoreState.opening);
+    unawaited(intake.deliver(const SharedText('early')));
+    await settle(tester);
+    expect(find.text(shareBeforeOnboardingText), findsNothing);
+
+    await core.open();
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('forward-to-0')));
+    await settle(tester);
+    expect(core.sent, contains('early'));
+  });
+
   const song = 'https://open.spotify.com/track/1';
 
   // spec: app-ui/vyajena-is-a-share-target

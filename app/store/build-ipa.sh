@@ -49,6 +49,9 @@ cd "$app"
 rm -rf "$archive" "$out"
 flutter build ipa --release --no-codesign "$@"
 codesign --force --sign "Apple Development" \
+  --entitlements ios/ShareExtension/ShareExtension.entitlements \
+  "$archive/Products/Applications/Runner.app/PlugIns/ShareExtension.appex"
+codesign --force --sign "Apple Development" \
   --entitlements ios/Runner/Runner.entitlements \
   "$archive/Products/Applications/Runner.app"
 # The export talks to Apple (certificate, profile); retry a dropped connection.
