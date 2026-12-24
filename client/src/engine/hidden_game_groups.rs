@@ -166,6 +166,39 @@ impl Engine {
         context
     }
 
+    /// hidden-game-groups: A late link loses no game. Links each open game group
+    /// that has no chat yet from the settings it already received, if they
+    /// check out now.
+    pub(super) fn retry_game_group_links(&self) -> Result<(), EngineError> {
+        let store = self.store();
+        for row in store.dms()? {
+            if !row.game
+                || !row.joined
+                || row.closed_at.is_some()
+                || store.game_group_parent(&row.group_id)?.is_some()
+                || store.settings_in(row.chat)?.is_empty()
+            {
+                continue;
+            }
+            let Some(group) = self.side_group(&row.group_id) else {
+                continue;
+            };
+            let link = crate::messaging::Link {
+                group,
+                group_id: &row.group_id,
+                hidden: &self.hidden_context(&row.group_id),
+            };
+            let admins = mls_group::admin_set(group.extensions()).unwrap_or_default();
+            let games = store.transaction(|| {
+                crate::messaging::retry_link(store, &link, &admins, &self.user(), self.now())
+            })?;
+            if let Some(games) = games {
+                self.emit_received(crate::messaging::Received::GameGroupLinked { games });
+            }
+        }
+        Ok(())
+    }
+
     /// Whether this user may manage the hidden game group `group_id`, by its
     /// chat's rule; `None` when it is not a linked hidden game group.
     pub(super) fn manages_hidden(&self, group_id: &[u8]) -> Option<bool> {

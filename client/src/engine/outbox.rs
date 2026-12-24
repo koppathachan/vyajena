@@ -92,7 +92,12 @@ impl Engine {
                 chat,
             }),
             Received::GameGroupRequest { .. } | Received::Nothing => {}
-            Received::GameGroupLinked => self.emit(Event::ChatsChanged),
+            Received::GameGroupLinked { games } => {
+                for game in games {
+                    self.emit_received(game);
+                }
+                self.emit(Event::ChatsChanged);
+            }
         }
         if let Some(chat) = read_elsewhere {
             self.emit(Event::ChatRead { chat });

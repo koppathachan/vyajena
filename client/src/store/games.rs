@@ -101,6 +101,28 @@ impl Store {
         Ok(())
     }
 
+    /// Files the removals recorded under `from` under `to` instead
+    /// (hidden-game-groups: A late link loses no game).
+    pub fn move_game_removals(&self, from: i64, to: i64) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT INTO game_removals (chat, user, server_seq)
+                 SELECT ?2, user, server_seq FROM game_removals WHERE chat = ?1
+                 ON CONFLICT (chat, user, server_seq) DO NOTHING",
+                params![from, to],
+            )?;
+            conn.execute("DELETE FROM game_removals WHERE chat = ?1", params![from])
+        })?;
+        Ok(())
+    }
+
+    /// Drops the game log of `chat`, whose events were recorded elsewhere.
+    pub fn clear_game_events(&self, chat: i64) -> Result<(), StoreError> {
+        self.db
+            .with(|conn| conn.execute("DELETE FROM game_events WHERE chat = ?1", params![chat]))?;
+        Ok(())
+    }
+
     /// Every distinct `game_id` in `chat`, oldest first (by the game's first
     /// `server_seq`), for the chat view to list its game cards.
     pub fn games_in_chat(&self, chat: i64) -> Result<Vec<[u8; content::GAME_ID_LEN]>, StoreError> {

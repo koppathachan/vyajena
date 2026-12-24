@@ -476,6 +476,62 @@ async fn a_game_in_a_channel_from_its_open_seat_to_the_archive() {
     }
 }
 
+/// Puts a stopped device's database where an app that did not know the
+/// channels' game group left it: the link ignored, the games filed under the
+/// game group itself.
+fn forget_channel_game_link(device: &Device) {
+    let conn =
+        rusqlite::Connection::open(device.data_dir().join(client::DATABASE_FILE)).check("open");
+    conn.execute_batch(
+        "CREATE TEMP TABLE linked AS
+             SELECT d.chat_id AS chat FROM game_group_parent p
+             JOIN dm_groups d ON d.group_id = p.group_id;
+         UPDATE messages SET chat_id = (SELECT chat FROM linked)
+             WHERE server_seq IN (SELECT server_seq FROM game_events);
+         UPDATE game_events SET chat = (SELECT chat FROM linked);
+         DELETE FROM hidden_games;
+         DELETE FROM game_group_parent;",
+    )
+    .check("rewind");
+}
+
+// spec: hidden-game-groups/a-late-link-loses-no-game
+#[tokio::test(flavor = "multi_thread")]
+async fn an_updated_app_finds_the_channel_games_it_could_not_link() {
+    let server = TestServer::start().await;
+    let (admin, alice, mut bob) = lobby(&server).await;
+    admin.client.create_channel("music").await.check("create");
+    let alice_music = wait_channel(&alice, "music").await.id;
+    let bob_music = wait_channel(&bob, "music").await.id;
+    let first = alice
+        .client
+        .start_game(alice_music, 2, 2, &[], 1, 0)
+        .check("start in #music");
+    wait_game(&bob, "the game", bob_music, first, |v| v.you_can_join).await;
+
+    bob.client.stop();
+    forget_channel_game_link(&bob);
+    assert!(game(&bob, bob_music, first).is_none(), "out of sight");
+    bob.restart().await;
+
+    wait_game(&bob, "the game after the update", bob_music, first, |v| {
+        v.you_can_join
+    })
+    .await;
+    bob.client
+        .join_game(bob_music, first)
+        .check("bob takes the seat");
+    wait_game(&alice, "the game is on", alice_music, first, |v| v.active).await;
+    let second = bob
+        .client
+        .start_game(bob_music, 2, 2, &[], 1, 0)
+        .check("bob starts one");
+    wait_game(&alice, "bob's game", alice_music, second, |v| {
+        v.you_can_join
+    })
+    .await;
+}
+
 // spec: channels/archiving-a-channel-voids-its-unfinished-games
 // spec: channels/leaving-a-channel-resigns-its-games
 #[tokio::test(flavor = "multi_thread")]
