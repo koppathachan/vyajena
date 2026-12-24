@@ -13,6 +13,7 @@ use super::log;
 use super::write::{self, Context};
 use crate::membership::{GroupState, group, inactivity};
 use crate::pb;
+use crate::push::Skip;
 use crate::runtime::State;
 use crate::runtime::clock::to_timestamp;
 use crate::store::{StoreError, records};
@@ -22,6 +23,11 @@ pub const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
 
 struct Swept {
     notify: Vec<DeviceId>,
+    /// Offline devices whose backlog is due a catch-up ping.
+    catch_up: Vec<DeviceId>,
+    /// Backlogged offline devices that get none, why, and their newest
+    /// notifiable entry.
+    skipped: Vec<(DeviceId, Skip, Option<u64>)>,
     gaps: Vec<(DeviceId, SystemTime, Vec<u8>)>,
     /// Advisory re-add prompts to admin/peer devices for members marked
     /// undeliverable this sweep (group-membership: Admin is told when a member
@@ -81,33 +87,38 @@ fn sweep_in(
     // attempt counter (D5). First reset the counter for devices that have
     // drained or expired their backlog, or are connected now (receiving on the
     // stream); then nudge each offline device that still has a backlog and a
-    // push token, up to CATCH_UP_MAX pings, bumping its durable counter each
-    // time. A device that drains or reconnects starts a fresh budget. The push
-    // itself is rate-limited (one per device per 60 s) by `super::notify`.
+    // push token, up to CATCH_UP_MAX pings. A device that drains or reconnects
+    // starts a fresh budget. `super::catch_up` rate-limits the push (one per
+    // device per 60 s) and spends the attempt only when it sends one.
     log::prune_catchup(conn, connected)?;
+    let mut catch_up = Vec::new();
+    let mut skipped = Vec::new();
     for device_id in log::backlogged_devices(conn)? {
         if connected.contains(&device_id) {
             continue;
         }
+        let newest = log::notifiable_backlog(conn, &device_id)?.newest;
         let Some(token) = records::push_token(conn, &device_id)? else {
+            skipped.push((device_id, Skip::NoPushToken, newest));
             continue;
         };
-        // message-delivery: An alerted backlog is not re-alerted. Skipped before
-        // the attempt is spent, so a later dropped wake still has its retries.
-        let backlog = log::notifiable_backlog(conn, &device_id)?;
-        if !crate::push::alert_again(&token, backlog.newest, log::alerted(conn, &device_id)?) {
+        if !crate::push::alert_again(&token, newest, log::alerted(conn, &device_id)?) {
+            skipped.push((device_id, Skip::Alerted, newest));
             continue;
         }
         if log::catchup_attempts(conn, &device_id)? >= ctx.limits.catch_up_max {
+            skipped.push((device_id, Skip::AttemptsExhausted, newest));
             continue;
         }
-        log::bump_catchup(conn, &device_id)?;
-        notify.push(device_id);
+        catch_up.push(device_id);
     }
+    notify.retain(|device_id| !catch_up.contains(device_id));
     notify.sort_unstable();
     notify.dedup();
     Ok(Swept {
         notify,
+        catch_up,
+        skipped,
         gaps,
         rejoin,
     })
@@ -164,6 +175,10 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
     for (device, notice) in swept.rejoin {
         state.hub.send_frame(&device, notice);
     }
+    for (device_id, skip, newest) in swept.skipped {
+        state.hub.skips().log(&device_id, skip, newest);
+    }
     super::notify(state, swept.notify, crate::push::PingClass::Nudge);
+    super::catch_up(state, swept.catch_up);
     Ok(())
 }
