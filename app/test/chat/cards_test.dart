@@ -583,8 +583,60 @@ void main() {
     await openNewCard(tester);
     await turn(tester);
     expect(hintIn(tester, noteField), cardNoNoteText);
+    await turn(tester);
+    await tester.enterText(captionField, 'Goa');
+    await tester.pump();
     await tap(tester, post);
+    expect(posted(core).caption, 'Goa');
     expect(posted(core).note, isNull);
+  });
+
+  // spec: polaroid-cards/post-a-card-in-a-channel
+  testWidgets('Post waits until the card has something on it, and any one part '
+      'is enough', (tester) async {
+    final core = aliceInGroup();
+    await openAppWithPictures(
+      tester,
+      core,
+      FakePicker(FakeCoreService.blurPng),
+    );
+    await openNewCard(tester);
+    await settle(tester);
+    bool canPost() => tester.widget<TextButton>(post).onPressed != null;
+    expect(canPost(), isFalse);
+    await tap(tester, post);
+    expect(core.calls, isNot(contains('sendCard')));
+    expect(find.byType(NewCardScreen), findsOneWidget);
+
+    await tester.enterText(captionField, '   ');
+    await tester.pump();
+    expect(canPost(), isFalse);
+    await tester.enterText(captionField, 'Goa');
+    await tester.pump();
+    expect(canPost(), isTrue);
+    await tester.enterText(captionField, '');
+    await tester.enterText(linkField, song);
+    await settle(tester);
+    expect(canPost(), isTrue);
+    await tap(tester, find.byKey(const Key('card-link-clear')));
+    await settle(tester);
+    expect(canPost(), isFalse);
+
+    await turn(tester);
+    await tester.enterText(noteField, 'hello');
+    await tester.pump();
+    expect(canPost(), isTrue);
+    await tester.enterText(noteField, '');
+    await tester.pump();
+    expect(canPost(), isFalse);
+
+    await turn(tester);
+    await tap(tester, find.byKey(const Key('card-pick')));
+    await settle(tester);
+    expect(find.byKey(const Key('new-card-picture')), findsOneWidget);
+    expect(canPost(), isTrue);
+    await tap(tester, find.byKey(const Key('card-remove-picture')));
+    expect(canPost(), isFalse);
   });
 
   // spec: polaroid-cards/the-new-card-is-edited-on-the-card

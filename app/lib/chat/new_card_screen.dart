@@ -250,6 +250,11 @@ class _NewCardScreenState extends State<NewCardScreen> {
     _ownPicture = true;
   });
 
+  /// Whether the card has nothing on it yet, so there is nothing to post.
+  bool get _empty =>
+      _picture == null &&
+      [_link, _caption, _note].every((field) => field.text.trim().isEmpty);
+
   Future<void> _post() async {
     if (_posting) return;
     setState(() {
@@ -544,10 +549,13 @@ class _NewCardScreenState extends State<NewCardScreen> {
       appBar: AppBar(
         title: const Text('New card'),
         actions: [
-          TextButton(
-            key: const Key('card-post'),
-            onPressed: _posting ? null : _post,
-            child: const Text('Post'),
+          ListenableBuilder(
+            listenable: Listenable.merge([_link, _caption, _note]),
+            builder: (context, _) => TextButton(
+              key: const Key('card-post'),
+              onPressed: _posting || _empty ? null : _post,
+              child: const Text('Post'),
+            ),
           ),
         ],
       ),

@@ -3,10 +3,12 @@
 // by the fake core, so no test touches the real core or the OS: save a cutout
 // from the preview, save a received image, and send a saved sticker from the
 // composer tray.
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vyajena/chat/sticker_library.dart';
 import 'package:vyajena/chat/sticker_screens.dart';
 import 'package:vyajena/core/core_service.dart';
 
@@ -36,6 +38,13 @@ void seedLibrary(FakeCoreService core, int count) {
     ));
   }
 }
+
+/// A transparent 24x24 WebP, the kind the core keeps.
+final webp = base64Decode(
+  'UklGRo4AAABXRUJQVlA4TIEAAAAvF8AFEEcwVgM+eooBoIGTHQABxNJ/C+CGMQSPA1E4sW'
+  '1bbW5gAOwjI5OyrKysrGSYAElu77wfFEYQ0X8FbtsoPmZ4Bv4WOpt9P9TGJDlRkqdgKaZU'
+  'ZuKhMQYqGjXQWCM14gzMrT1wsehmZ7/bX+a/y3+v+w/+/3z+N6BzkP/8IQAA',
+);
 
 void main() {
   // spec: app-ui/save-a-sticker
@@ -120,6 +129,26 @@ void main() {
       core.messages.any((m) => m.body is ChatBody_Image && m.outgoing),
       isTrue,
     );
+  });
+
+  // spec: app-ui/send-a-saved-sticker
+  testWidgets('the tray draws a saved sticker from its WebP bytes', (
+    tester,
+  ) async {
+    final core = group()
+      ..savedLibrary.add((id: 1, width: 24, height: 24, webp: webp));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SavedStickerImage(library: CoreStickerLibrary(core), id: 1),
+      ),
+    );
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pumpAndSettle();
+    final drawn = tester.widget<RawImage>(find.byType(RawImage)).image;
+    expect((drawn?.width, drawn?.height), (24, 24));
   });
 
   // spec: app-ui/send-a-saved-sticker
