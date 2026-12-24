@@ -591,6 +591,7 @@ fn connect_info(
 ) -> Result<ConnectInfo, StoreError> {
     let device_id = caller.device_id;
     inactivity::touch(conn, &device_id, now)?;
+    log::clear_alerted(conn, &device_id)?;
     let cursor = log::cursor(conn, &device_id)?;
     let mut frames = Vec::new();
     let mut gaps_sent = Vec::new();
@@ -845,7 +846,8 @@ pub(crate) async fn run(
     // the backlog is not left unpinged. This delivers a pending message, so it is
     // a `Message`-class ping (the inner gate still requires a notifiable backlog);
     // `notify` skips a device that reconnected meanwhile and applies the
-    // per-device message interval.
+    // per-device message interval. Opening the stream cleared the alerted mark,
+    // so an iPhone is alerted once more for what this stream did not deliver.
     let had_backlog = session
         .state
         .store

@@ -14,6 +14,8 @@ mod stream;
 pub mod sweep;
 pub(crate) mod write;
 
+use std::time::Duration;
+
 use protocol::device_identity::DeviceId;
 use tokio::sync::{broadcast, mpsc};
 use tokio::task::JoinHandle;
@@ -32,9 +34,9 @@ pub(crate) use write::{
 use crate::auth::caller;
 use crate::pb;
 use crate::pb::messaging_server::{Messaging, MessagingServer};
-use crate::push::PingClass;
+use crate::push::{PingClass, Skip, Take};
 use crate::runtime::State;
-use crate::store::records;
+use crate::store::{StoreError, records};
 
 /// Frames buffered towards one client before the stream waits for it.
 const OUTGOING_BUFFER: usize = 64;
@@ -68,8 +70,8 @@ impl Messaging for MessagingService {
 }
 
 /// New entries were stored for `devices`: wakes their open streams and sends
-/// a wake ping to the others that have a push token, at most once per device
-/// per minute (message-delivery: Content-free wake pings). The wake ping is
+/// a wake ping to the others that have a push token, rate-limited by `class`
+/// (message-delivery: Content-free wake pings). The wake ping is
 /// kind-aware (push-kind-aware: Only an application backlog alerts an offline
 /// device): an offline device is pinged only when it has a pending
 /// `APPLICATION` entry; control envelopes (commit/welcome/proposal) still wake
@@ -121,135 +123,183 @@ pub(crate) fn notify_own_access(state: &State, devices: Vec<DeviceId>) {
     ping_offline(state, offline, Why::OwnAccess, PingClass::Nudge);
 }
 
+/// notification-reliability: Sweep catch-up wake ping. Nudges `devices`, whose
+/// backlog the sweep found unannounced; each ping sent spends one of the
+/// device's catch-up attempts.
+pub(crate) fn catch_up(state: &State, devices: Vec<DeviceId>) {
+    if !devices.is_empty() {
+        ping_offline(state, devices, Why::CatchUp, PingClass::Nudge);
+    }
+}
+
+/// How often the server looks for trailing pings that are due.
+const TRAILING_PING_CHECK: Duration = Duration::from_secs(1);
+
+/// message-delivery: A rate-limited message gets one trailing ping. Pings the
+/// devices whose message interval has ended with a trailing ping owed, if they
+/// are still offline with an unannounced backlog. Runs every second, and when
+/// tests move the clock.
+pub fn send_trailing_pings(state: &State) {
+    let due = state.hub.pings().due(state.clock.now());
+    if !due.is_empty() {
+        ping_offline(state, due, Why::Backlog(None), PingClass::Message);
+    }
+}
+
 /// Why an offline device may be pinged.
 enum Why {
     /// New entries for a conversation (or a general nudge, `None`): needs an
     /// `APPLICATION` backlog and honors that conversation's mute.
     Backlog(Option<Vec<u8>>),
+    /// The sweep's catch-up: like a general `Backlog`, and spends an attempt.
+    CatchUp,
     /// An own-access admin-event: no backlog needed, whole-app mute only.
     OwnAccess,
 }
 
 /// Sends the content-free wake push to each of `offline` that qualifies under
-/// `why` and has a push token, at most once per device per minute.
+/// `why` and has a push token, as the [`crate::push::PingLimiter`] allows, and
+/// logs why any other gets none.
 fn ping_offline(state: &State, offline: Vec<DeviceId>, why: Why, class: PingClass) {
     let state = state.clone();
     tokio::spawn(async move {
-        let wanted = offline.clone();
-        let tokens = state
+        let spends_attempt = matches!(why, Why::CatchUp);
+        let checked = state
             .store
             .call(move |conn| {
-                let mut tokens = Vec::new();
-                for device_id in wanted {
-                    // notification-prefs: A muted conversation gets no wake push.
-                    // The entry stays queued; only the ping is skipped.
-                    let Some(device) = records::device(conn, device_id.as_slice())? else {
-                        continue;
-                    };
-                    // push-kind-aware: Only an application backlog alerts an
-                    // offline device. The open streams were already woken above;
-                    // a device whose only backlog is control envelopes
-                    // (commit/welcome/proposal) has no new message to show, so it
-                    // gets no wake push and syncs on its next reconnect. An
-                    // own-access admin-event is the enumerated exception.
+                let mut wanted = Vec::new();
+                let mut skipped = Vec::new();
+                for device_id in offline {
                     let backlog = log::notifiable_backlog(conn, &device_id)?;
-                    let muted_group = match &why {
-                        Why::Backlog(group_id) => {
-                            if backlog.queued == 0 {
-                                tracing::debug!(
-                                    device = %crate::runtime::redact(&device_id),
-                                    reason = "no_notifiable_backlog",
-                                    "wake ping skipped"
-                                );
-                                continue;
-                            }
-                            group_id.as_deref()
-                        }
-                        Why::OwnAccess => None,
-                    };
-                    if crate::prefs::push_muted(conn, &device.username, muted_group)? {
-                        tracing::debug!(
-                            device = %crate::runtime::redact(&device_id),
-                            reason = "muted",
-                            "wake ping skipped"
-                        );
-                        continue;
+                    match token_to_ping(conn, &device_id, &why, &backlog)? {
+                        Ok(token) => wanted.push((device_id, token, backlog)),
+                        Err(skip) => skipped.push((device_id, skip, backlog.newest)),
                     }
-                    let Some(token) = records::push_token(conn, &device_id)? else {
-                        continue;
-                    };
-                    // message-delivery: An alerted backlog is not re-alerted. An
-                    // own-access wake has no backlog to compare.
-                    if matches!(why, Why::Backlog(_))
-                        && !crate::push::alert_again(
-                            &token,
-                            backlog.newest,
-                            log::alerted(conn, &device_id)?,
-                        )
-                    {
-                        tracing::debug!(
-                            device = %crate::runtime::redact(&device_id),
-                            reason = "alerted",
-                            "wake ping skipped"
-                        );
-                        continue;
-                    }
-                    tokens.push((device_id, token, backlog));
                 }
-                Ok(tokens)
+                Ok((wanted, skipped))
             })
             .await;
-        let tokens = match tokens {
-            Ok(tokens) => tokens,
+        let (wanted, skipped) = match checked {
+            Ok(checked) => checked,
             Err(error) => {
                 tracing::error!(%error, "reading push tokens failed");
                 return;
             }
         };
-        for (device_id, token, backlog) in tokens {
+        for (device_id, skip, newest) in skipped {
+            state.hub.skips().log(&device_id, skip, newest);
+        }
+        for (device_id, token, backlog) in wanted {
+            let opens = state.hub.opens(&device_id);
             // A device that connected meanwhile gets the entries on its stream.
             if state.hub.is_connected(&device_id) {
-                tracing::debug!(
-                    device = %crate::runtime::redact(&device_id),
-                    reason = "connected",
-                    "wake ping skipped"
-                );
+                state
+                    .hub
+                    .skips()
+                    .log(&device_id, Skip::Connected, backlog.newest);
                 continue;
             }
-            if state.hub.pings().take(
+            let skip = match state.hub.pings().take(
                 &device_id,
                 state.clock.now(),
                 class,
+                backlog.newest,
                 state.config.limits.new_message_ping_min_interval,
                 state.config.limits.wake_ping_min_interval,
             ) {
-                let result =
-                    crate::push::wake(state.push.as_ref(), device_id, &token, backlog.queued).await;
-                if crate::push::clears_token(result) {
-                    clear_invalid_token(&state, device_id, token.token).await;
-                } else if result == crate::push::SendResult::Sent
-                    && let Some(newest) = backlog.newest
-                {
-                    record_alerted(&state, device_id, newest).await;
-                }
-            } else {
-                tracing::debug!(
-                    device = %crate::runtime::redact(&device_id),
-                    reason = "rate_limited",
-                    class = ?class,
-                    "wake ping skipped"
-                );
+                Take::Allowed => None,
+                Take::Deferred => Some(Skip::Deferred),
+                Take::AlreadyDeferred => continue,
+                Take::Dropped => Some(Skip::RateLimited),
+            };
+            if let Some(skip) = skip {
+                state.hub.skips().log(&device_id, skip, backlog.newest);
+                continue;
+            }
+            state.hub.skips().clear(&device_id);
+            if spends_attempt && !spend_attempt(&state, device_id).await {
+                continue;
+            }
+            let result =
+                crate::push::wake(state.push.as_ref(), device_id, &token, backlog.queued).await;
+            if crate::push::clears_token(result) {
+                clear_invalid_token(&state, device_id, token.token).await;
+            } else if result == crate::push::SendResult::Sent
+                && let Some(newest) = backlog.newest
+            {
+                record_alerted(&state, device_id, newest, opens).await;
             }
         }
     });
 }
 
+/// The push token to ping `device_id` through for `why`, or why it gets no ping.
+fn token_to_ping(
+    conn: &rusqlite::Connection,
+    device_id: &DeviceId,
+    why: &Why,
+    backlog: &log::Backlog,
+) -> Result<Result<pb::PushToken, Skip>, StoreError> {
+    // push-kind-aware: Only an application backlog alerts an offline device. A
+    // device whose only backlog is control envelopes (commit/welcome/proposal)
+    // has no new message to show and syncs on its next reconnect. An own-access
+    // admin-event is the enumerated exception.
+    let needs_backlog = !matches!(why, Why::OwnAccess);
+    if needs_backlog && backlog.queued == 0 {
+        return Ok(Err(Skip::NoNotifiableBacklog));
+    }
+    let Some(device) = records::device(conn, device_id.as_slice())? else {
+        return Ok(Err(Skip::NoPushToken));
+    };
+    // notification-prefs: A muted conversation gets no wake push. The entry
+    // stays queued; only the ping is skipped.
+    let muted_group = match why {
+        Why::Backlog(group_id) => group_id.as_deref(),
+        Why::CatchUp | Why::OwnAccess => None,
+    };
+    if crate::prefs::push_muted(conn, &device.username, muted_group)? {
+        return Ok(Err(Skip::Muted));
+    }
+    let Some(token) = records::push_token(conn, device_id)? else {
+        return Ok(Err(Skip::NoPushToken));
+    };
+    // message-delivery: An alerted backlog is not re-alerted. An own-access wake
+    // has no backlog to compare.
+    if needs_backlog
+        && !crate::push::alert_again(&token, backlog.newest, log::alerted(conn, device_id)?)
+    {
+        return Ok(Err(Skip::Alerted));
+    }
+    Ok(Ok(token))
+}
+
+/// Records one more catch-up attempt for `device_id`; false if that failed, so
+/// the bound can never be passed unrecorded.
+async fn spend_attempt(state: &State, device_id: DeviceId) -> bool {
+    let spent = state
+        .store
+        .call(move |conn| log::bump_catchup(conn, &device_id))
+        .await;
+    if let Err(error) = &spent {
+        tracing::error!(%error, "recording a catch-up attempt failed");
+    }
+    spent.is_ok()
+}
+
 /// A platform-accepted wake announced `device_id`'s entries up to `newest`
-/// (message-delivery: An alerted backlog is not re-alerted).
-async fn record_alerted(state: &State, device_id: DeviceId, newest: u64) {
+/// (message-delivery: An alerted backlog is not re-alerted), unless its stream
+/// opened since it had opened `opens` times: that stream cleared the mark, and
+/// the app may have cleared the alert.
+async fn record_alerted(state: &State, device_id: DeviceId, newest: u64, opens: u64) {
+    let hub = state.hub.clone();
     let recorded = state
         .store
-        .call(move |conn| log::record_alerted(conn, &device_id, newest))
+        .call(move |conn| {
+            if hub.opens(&device_id) == opens {
+                log::record_alerted(conn, &device_id, newest)?;
+            }
+            Ok(())
+        })
         .await;
     if let Err(error) = recorded {
         tracing::error!(%error, "recording an announced backlog failed");
@@ -275,8 +325,8 @@ async fn clear_invalid_token(state: &State, device_id: DeviceId, token: String) 
 
 /// Starts the messaging background tasks: closing revoked devices' streams
 /// (device-identity: Device revocation), forwarding low-KeyPackage notices
-/// (key-directory: Replenishment signal), and the periodic [`sweep`]. Abort
-/// the handles when the server stops.
+/// (key-directory: Replenishment signal), the trailing wake pings
+/// ([`send_trailing_pings`]) and the periodic [`sweep`]. Abort the handles when the server stops.
 pub fn background(state: &State) -> Vec<JoinHandle<()>> {
     let mut tasks = Vec::new();
 
@@ -335,6 +385,16 @@ pub fn background(state: &State) -> Vec<JoinHandle<()>> {
                 Err(broadcast::error::RecvError::Lagged(_)) => {}
                 Err(broadcast::error::RecvError::Closed) => return,
             }
+        }
+    }));
+
+    let trailing = state.clone();
+    tasks.push(tokio::spawn(async move {
+        let mut every = tokio::time::interval(TRAILING_PING_CHECK);
+        every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            every.tick().await;
+            send_trailing_pings(&trailing);
         }
     }));
 
