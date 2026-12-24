@@ -15,7 +15,7 @@ import '../support/fake_core_service.dart';
 import '../support/fake_sticker.dart';
 
 final attach = find.byKey(const Key('attach-image'));
-final stickerItem = find.byKey(const Key('attach-sticker'));
+final newSticker = find.byKey(const Key('new-sticker'));
 final savedStickerItem = find.byKey(const Key('attach-saved-sticker'));
 final saveCutout = find.byKey(const Key('save-cutout-sticker'));
 
@@ -47,7 +47,8 @@ void main() {
     await openAppWithStickers(tester, core, picker, FakeSegmenter());
 
     await tap(tester, attach);
-    await tap(tester, stickerItem);
+    await tap(tester, savedStickerItem);
+    await tap(tester, newSticker);
     expect(find.byKey(const Key('sticker-preview-bar')), findsOneWidget);
 
     await tap(tester, saveCutout);
@@ -74,7 +75,8 @@ void main() {
     await openAppWithStickers(tester, core, picker, FakeSegmenter());
 
     await tap(tester, attach);
-    await tap(tester, stickerItem);
+    await tap(tester, savedStickerItem);
+    await tap(tester, newSticker);
     await tap(tester, saveCutout);
 
     expect(find.text(fullLibraryText), findsOneWidget);
@@ -121,7 +123,7 @@ void main() {
   });
 
   // spec: app-ui/send-a-saved-sticker
-  testWidgets('an empty tray points the user to make or save one', (
+  testWidgets('there is one sticker entry, and an empty tray leads to New', (
     tester,
   ) async {
     final core = group();
@@ -129,9 +131,12 @@ void main() {
     await openAppWithStickers(tester, core, picker, FakeSegmenter());
 
     await tap(tester, attach);
+    expect(find.textContaining('Sticker'), findsOneWidget);
     await tap(tester, savedStickerItem);
 
     expect(find.byKey(const Key('sticker-tray-empty')), findsOneWidget);
+    expect(find.text(emptyTrayText), findsOneWidget);
+    expect(newSticker, findsOneWidget);
     expect(core.calls, isNot(contains('sendSavedSticker')));
   });
 }

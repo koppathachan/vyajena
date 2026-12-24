@@ -15,7 +15,11 @@ import 'sticker_plugins.dart'
     show SegmentError, SegmentException, SegmenterScope;
 
 const emptyTrayText =
-    'No saved stickers yet.\nMake or save one to reuse it here.';
+    'No stickers yet.\nTap New and pick photos, one or many. '
+    'What is in them is cut out on your phone.';
+const emptyTrayNoCutoutText =
+    'No stickers yet.\nThis device cannot cut out photos now. '
+    'Save a sticker from a chat, or add a picture under Manage.';
 const emptyLibraryText =
     'No saved stickers yet.\nAdd one from a photo or a chat.';
 const fullLibraryText = 'Your sticker library is full. Delete one to add more.';
@@ -61,18 +65,39 @@ class _StickerPlaceholder extends StatelessWidget {
   );
 }
 
-/// Opens the saved-sticker tray (a bottom sheet of the saved stickers,
-/// most-recent first) and returns the id the user tapped to send, or null if
-/// they sent nothing. Reads the library from [StickerLibraryScope.of], so a
-/// widget test runs on a fake (app-ui: Send a saved sticker).
-Future<int?> showStickerTray(BuildContext context) {
+/// What the user chose in the sticker tray.
+sealed class StickerTrayChoice {
+  const StickerTrayChoice();
+}
+
+/// Send saved sticker [id].
+class SendSticker extends StickerTrayChoice {
+  const SendSticker(this.id);
+  final int id;
+}
+
+/// Make new stickers from photos.
+class MakeStickers extends StickerTrayChoice {
+  const MakeStickers();
+}
+
+/// Opens the sticker tray, a bottom sheet of the saved stickers, most-recent
+/// first, under "New" where the device [canMake] stickers. Returns what the
+/// user chose, or null for nothing. Reads the library from
+/// [StickerLibraryScope.of], so a widget test runs on a fake (app-ui: Send a
+/// saved sticker).
+Future<StickerTrayChoice?> showStickerTray(
+  BuildContext context, {
+  required bool canMake,
+}) {
   final library = StickerLibraryScope.of(context);
   final navigator = Navigator.of(context);
-  return showModalBottomSheet<int>(
+  return showModalBottomSheet<StickerTrayChoice>(
     context: context,
     isScrollControlled: true,
     builder: (sheet) => _StickerTray(
       library: library,
+      canMake: canMake,
       onManage: () {
         Navigator.of(sheet).pop();
         navigator.push(
@@ -83,17 +108,29 @@ Future<int?> showStickerTray(BuildContext context) {
   );
 }
 
-class _StickerTray extends StatelessWidget {
-  const _StickerTray({required this.library, required this.onManage});
+class _StickerTray extends StatefulWidget {
+  const _StickerTray({
+    required this.library,
+    required this.canMake,
+    required this.onManage,
+  });
 
   final StickerLibrary library;
+  final bool canMake;
   final VoidCallback onManage;
+
+  @override
+  State<_StickerTray> createState() => _StickerTrayState();
+}
+
+class _StickerTrayState extends State<_StickerTray> {
+  late final Future<List<SavedSticker>> _stickers = widget.library.list();
 
   @override
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
       key: const Key('sticker-tray'),
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -108,51 +145,76 @@ class _StickerTray extends StatelessWidget {
               ),
               TextButton.icon(
                 key: const Key('manage-stickers'),
-                onPressed: onManage,
+                onPressed: widget.onManage,
                 icon: const Icon(Icons.tune),
                 label: const Text('Manage'),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          FutureBuilder<List<SavedSticker>>(
-            future: library.list(),
-            builder: (context, snap) {
-              final stickers = snap.data;
-              if (stickers == null) {
-                return const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              if (stickers.isEmpty) {
-                return const Padding(
-                  key: Key('sticker-tray-empty'),
-                  padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Text(emptyTrayText, textAlign: TextAlign.center),
-                );
-              }
-              return ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 280),
-                child: GridView.count(
-                  crossAxisCount: 4,
-                  shrinkWrap: true,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  children: [
-                    for (final sticker in stickers)
-                      InkWell(
-                        key: Key('tray-sticker-${sticker.id}'),
-                        onTap: () => Navigator.of(context).pop(sticker.id),
-                        child: SavedStickerImage(
-                          library: library,
-                          id: sticker.id,
+          if (widget.canMake)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: FilledButton.icon(
+                key: const Key('new-sticker'),
+                onPressed: () =>
+                    Navigator.of(context).pop(const MakeStickers()),
+                icon: const Icon(Icons.add_photo_alternate_outlined),
+                label: const Text('New'),
+              ),
+            ),
+          const SizedBox(height: 12),
+          Flexible(
+            child: FutureBuilder<List<SavedSticker>>(
+              future: _stickers,
+              builder: (context, snap) {
+                final stickers = snap.data;
+                if (stickers == null) {
+                  return const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Center(
+                      heightFactor: 1,
+                      child: CircularProgressIndicator(),
+                    ),
+                  );
+                }
+                if (stickers.isEmpty) {
+                  return SingleChildScrollView(
+                    key: const Key('sticker-tray-empty'),
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Text(
+                      widget.canMake ? emptyTrayText : emptyTrayNoCutoutText,
+                      textAlign: TextAlign.center,
+                    ),
+                  );
+                }
+                return ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 280),
+                  child: GridView.count(
+                    crossAxisCount: 4,
+                    shrinkWrap: true,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    children: [
+                      for (final (index, sticker) in stickers.indexed)
+                        Semantics(
+                          button: true,
+                          label: 'Send sticker ${index + 1}',
+                          child: InkWell(
+                            key: Key('tray-sticker-${sticker.id}'),
+                            onTap: () => Navigator.of(
+                              context,
+                            ).pop(SendSticker(sticker.id)),
+                            child: SavedStickerImage(
+                              library: widget.library,
+                              id: sticker.id,
+                            ),
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              );
-            },
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
         ],
       ),
@@ -212,7 +274,8 @@ class _StickerManageScreenState extends State<StickerManageScreen> {
     await _library.reorder([for (final s in order) s.id]);
   }
 
-  /// Import a photo as a sticker: pick one, optionally run the on-device cutout,
+  /// Import a photo as a sticker: pick one, run the on-device cutout if the
+  /// device has one and the user wants it,
   /// then ask the core to save it. A full library or an unusable image is
   /// reported and nothing is saved (app-ui: Import a sticker).
   Future<void> _import() async {
@@ -220,7 +283,11 @@ class _StickerManageScreenState extends State<StickerManageScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final picker = PicturePickerScope.of(context);
     final segmenter = SegmenterScope.of(context);
-    final cutOut = await showModalBottomSheet<bool>(
+    final canCutOut = await segmenter.available();
+    if (!mounted) return;
+    final cutOut = !canCutOut
+        ? false
+        : await showModalBottomSheet<bool>(
       context: context,
       builder: (sheet) => SafeArea(
         child: Column(

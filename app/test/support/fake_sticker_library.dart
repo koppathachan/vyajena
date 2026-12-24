@@ -40,9 +40,25 @@ class FakeStickerLibrary extends StickerLibrary {
     return Uint8List.fromList(const [1, 2, 3, 4]);
   }
 
+  /// How many cutouts were handed over to save.
+  int savesAsked = 0;
+
+  /// Ids the next cutout saves return without adding anything, as for stickers
+  /// the library already has.
+  final List<int> duplicates = [];
+
+  /// Thrown by the next cutout save.
+  Object? nextError;
+
   @override
-  Future<int> saveCutout(Cutout cutout) =>
-      _add(width: cutout.width, height: cutout.height);
+  Future<int> saveCutout(Cutout cutout) async {
+    savesAsked++;
+    final error = nextError;
+    nextError = null;
+    if (error != null) throw error;
+    if (duplicates.isNotEmpty) return duplicates.removeAt(0);
+    return _add(width: cutout.width, height: cutout.height);
+  }
 
   @override
   Future<int> saveReceived(int messageId) {

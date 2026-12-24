@@ -1,7 +1,10 @@
 package com.purplechaamba.vyajena
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
@@ -18,7 +21,9 @@ import kotlin.math.max
 // encodes, encrypts, uploads or touches keys; the Rust core does all of that.
 //
 // The method channel ("vyajena/sticker"):
-// - "available" -> Bool: whether subject segmentation can run here.
+// - "available" -> Bool: whether subject segmentation can run now: Google Play
+//   services is there and has the module. If only the module is missing, asking
+//   starts its download, so a later answer is true.
 // - "cutout({photo: bytes})" -> {rgba, width, height}, or a MethodChannel error
 //   with code "unsupported" or "noSubject".
 object Sticker {
@@ -33,12 +38,35 @@ object Sticker {
     // decide whether any subject was found at all.
     private const val SUBJECT_ALPHA = 128
 
-    fun handle(call: MethodCall, result: MethodChannel.Result) {
+    fun handle(context: Context, call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
-            "available" -> result.success(true)
+            "available" -> available(context, result)
             "cutout" -> cutout(call, result)
             else -> result.notImplemented()
         }
+    }
+
+    private fun newSegmenter() = SubjectSegmentation.getClient(
+        SubjectSegmenterOptions.Builder()
+            .enableForegroundBitmap()
+            .build(),
+    )
+
+    private fun available(context: Context, result: MethodChannel.Result) {
+        val segmenter = newSegmenter()
+        val modules = ModuleInstall.getClient(context)
+        modules.areModulesAvailable(segmenter)
+            .addOnSuccessListener { answer ->
+                val here = answer.areModulesAvailable()
+                if (!here) {
+                    modules.installModules(
+                        ModuleInstallRequest.newBuilder().addApi(segmenter).build(),
+                    )
+                }
+                result.success(here)
+            }
+            .addOnFailureListener { result.success(false) }
+            .addOnCompleteListener { segmenter.close() }
     }
 
     private fun cutout(call: MethodCall, result: MethodChannel.Result) {
@@ -56,10 +84,7 @@ object Sticker {
         }
         val bitmap = downscale(decoded)
 
-        val options = SubjectSegmenterOptions.Builder()
-            .enableForegroundBitmap()
-            .build()
-        val segmenter = SubjectSegmentation.getClient(options)
+        val segmenter = newSegmenter()
         val input = InputImage.fromBitmap(bitmap, 0)
         segmenter.process(input)
             .addOnSuccessListener { segmentation ->

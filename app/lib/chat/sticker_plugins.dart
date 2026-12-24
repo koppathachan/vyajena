@@ -60,8 +60,9 @@ class SegmentException implements Exception {
 abstract class Segmenter {
   const Segmenter();
 
-  /// Whether this platform can cut a subject out at all (the OS has the API);
-  /// the sticker entry point is hidden when it cannot.
+  /// Whether this device can cut a subject out now (the OS has the API and, on
+  /// Android, Google Play services has its module); making stickers is not
+  /// offered when it cannot (app-ui: Create a sticker).
   Future<bool> available();
 
   /// Cuts the subject out of [photo] (the picked file's bytes) on the device.
@@ -83,6 +84,9 @@ class DeviceSegmenter extends Segmenter {
     try {
       return await _channel.invokeMethod<bool>('available') ?? false;
     } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      // The Mac app has no cutout.
       return false;
     }
   }
