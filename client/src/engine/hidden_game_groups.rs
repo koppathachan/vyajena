@@ -521,7 +521,7 @@ impl Engine {
             .now()
             .duration_since(message.created_at)
             .unwrap_or_default();
-        rule::start_ready(referee_in, missing, waited)
+        rule::start_ready(facts.rule, referee_in, missing, waited)
     }
 
     /// hidden-game-groups: Games in a chat are played in its hidden game group.

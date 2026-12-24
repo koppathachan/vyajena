@@ -20,9 +20,12 @@ use crate::support::device::{self, Device};
 use crate::support::referee::{self as service, referee_user};
 use crate::support::server::TestServer;
 use crate::support::{Check, manual_clock};
+use client::engine::step::hidden::{GAME_SETUP_TIMEOUT, START_WAIT};
 use client::games::{GameOutcome, GameView};
 use client::keystore::{FileKeyStore, KeyFileOptIn};
-use client::{AccountClass, ChatId, Client, ClientConfig, Event, ManualClock, MessageBody};
+use client::{
+    AccountClass, ChatId, Client, ClientConfig, Event, GameSetup, ManualClock, MessageBody,
+};
 use games_engine::GameResult;
 use referee::{FinishedGame, Store};
 
@@ -409,15 +412,15 @@ async fn a_dm_game_is_refereed_by_the_game_servers_referee_over_the_link() {
     );
 }
 
-// spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
-// spec: la-pipopipette/starting-a-game
-//
-// Akira opens a DM and starts a game before Bob's phone could be added to
-// either group. The referee is in the game group long before Bob, and the start
-// still waits for him: one sent earlier is in an epoch he can never read.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_game_started_before_the_peer_is_in_the_new_dm_reaches_them() {
-    let (chat, _game, akira, mut bob, referee) = players().await;
+/// Akira opens a DM with Bob, whose phone cannot be added to any group until it
+/// connects again, and starts a game in it. Returns once the referee is in the
+/// DM's game group, so only Bob is missing.
+async fn start_without_bob(
+    chat: &TestServer,
+    akira: &Device,
+    bob: &Device,
+    referee: &Referee,
+) -> (ChatId, [u8; 16]) {
     let bob_id = bob.device_id();
     chat.query(move |conn| {
         conn.execute(
@@ -426,24 +429,84 @@ async fn a_game_started_before_the_peer_is_in_the_new_dm_reaches_them() {
         )
     })
     .await;
-    let akira_dm = akira.client.open_dm(&bob.user()).await.check("open dm");
+    let dm = akira.client.open_dm(&bob.user()).await.check("open dm");
     let game_id = akira
         .client
-        .start_game(akira_dm, 2, 2, &[bob.user()], 0, 0)
+        .start_game(dm, 2, 2, &[bob.user()], 0, 0)
         .check("start game");
     referee.game_group().await;
+    (dm, game_id)
+}
 
-    // Bob's phone connects again and uploads KeyPackages.
+/// Lets `akira`'s engine act on her moved clock (it checks waiting games once a
+/// second), then expects the game in `dm` to be still setting up.
+async fn still_setting_up(akira: &Device, dm: ChatId) {
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(
+        akira.client.game_setup(dm).check("setup"),
+        GameSetup::SettingUp,
+        "nothing goes out without Bob"
+    );
+}
+
+/// Bob's phone connects again, uploads KeyPackages and is added to the DM.
+async fn bob_arrives(akira: &Device, bob: &mut Device) -> ChatId {
     bob.restart().await;
     bob.wait_connected().await;
-    let bob_dm = bob.client.open_dm(&akira.user()).await.check("bob's dm");
+    bob.client.open_dm(&akira.user()).await.check("bob's dm")
+}
+
+async fn play_begins(
+    (akira, dm): (&Device, ChatId),
+    (bob, bob_dm): (&Device, ChatId),
+    game_id: [u8; 16],
+) {
     bob.wait_until("Bob sees the game", |c| {
         c.game_state(bob_dm, game_id).ok().flatten().is_some()
     })
     .await;
     bob.client.join_game(bob_dm, game_id).check("bob joins");
-    wait_active(&akira, akira_dm, game_id).await;
-    wait_active(&bob, bob_dm, game_id).await;
+    wait_active(akira, dm, game_id).await;
+    wait_active(bob, bob_dm, game_id).await;
+}
+
+// spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
+// spec: la-pipopipette/starting-a-game
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_in_a_new_dm_waits_for_a_peer_who_joins_late() {
+    let (chat, _game, akira, mut bob, referee) = players().await;
+    let (dm, game_id) = start_without_bob(&chat, &akira, &bob, &referee).await;
+    akira.clock.advance(START_WAIT * 2);
+    still_setting_up(&akira, dm).await;
+
+    let bob_dm = bob_arrives(&akira, &mut bob).await;
+    play_begins((&akira, dm), (&bob, bob_dm), game_id).await;
+}
+
+// spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_in_a_dm_the_peer_never_joins_fails_and_a_retry_works() {
+    let (chat, _game, akira, mut bob, referee) = players().await;
+    let (dm, game_id) = start_without_bob(&chat, &akira, &bob, &referee).await;
+    akira.clock.advance(GAME_SETUP_TIMEOUT);
+    akira
+        .wait_until("the setup failed", |c| {
+            c.game_setup(dm).is_ok_and(|s| s == GameSetup::Failed)
+        })
+        .await;
+
+    akira.client.retry_game_setup(dm).check("retry too early");
+    still_setting_up(&akira, dm).await;
+    akira.clock.advance(GAME_SETUP_TIMEOUT);
+    akira
+        .wait_until("the setup failed again", |c| {
+            c.game_setup(dm).is_ok_and(|s| s == GameSetup::Failed)
+        })
+        .await;
+
+    let bob_dm = bob_arrives(&akira, &mut bob).await;
+    akira.client.retry_game_setup(dm).check("retry");
+    play_begins((&akira, dm), (&bob, bob_dm), game_id).await;
 }
 
 // spec: game-referee/referee-identity-persists-across-restart
