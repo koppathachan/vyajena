@@ -106,11 +106,16 @@ const COLUMNS: &str = "local_id, sender_user, sender_device, msg_id, outgoing, c
                        ciphertext, chat_id, deleted, deleted_by_admin, via_game_group";
 
 /// The `kind` column for an encoded `Content`: `profile` and `settings`
-/// bodies change state; Text, unknown bodies and anything that does not
+/// bodies and reactions change state; Text, unknown bodies and anything that does not
 /// decode are `chat`, shown in the history.
 fn kind_of(content: &[u8]) -> &'static str {
     use crate::pb::content::Body;
-    match crate::pb::Content::decode(content).map(|c| c.body) {
+    let decoded = crate::pb::Content::decode(content);
+    // pet-reactions: a reaction is no message of its own, whatever its body.
+    if decoded.as_ref().is_ok_and(|c| c.reaction.is_some()) {
+        return "settings";
+    }
+    match decoded.map(|c| c.body) {
         Ok(Some(Body::Profile(_))) => "profile",
         Ok(Some(
             Body::GroupSettings(_) | Body::ChannelDirectory(_) | Body::GameGroupRequest(_),
@@ -274,7 +279,9 @@ impl Store {
                     chat,
                 ],
             )?;
-            Ok::<_, StoreError>(conn.last_insert_rowid())
+            let id = conn.last_insert_rowid();
+            super::reactions::record(conn, id, chat, message.sender_user, message.content)?;
+            Ok::<_, StoreError>(id)
         })?;
         tracing::debug!(id, size = message.content.len(), "stored own message");
         Ok(MessageId(id))
@@ -472,7 +479,9 @@ impl Store {
                         quiet_of(message.content),
                     ],
                 )?;
-                Ok::<_, StoreError>(conn.last_insert_rowid())
+                let id = conn.last_insert_rowid();
+                super::reactions::record(conn, id, chat, message.sender_user, message.content)?;
+                Ok::<_, StoreError>(id)
             })?;
             tracing::debug!(
                 id,
@@ -619,6 +628,11 @@ impl Store {
             if changed == 0 {
                 return Ok(None);
             }
+            // pet-reactions: Order and deletion.
+            conn.execute(
+                "DELETE FROM reactions WHERE target_device = ?1 AND target_msg_id = ?2",
+                params![sender_device, msg_id],
+            )?;
             let id: i64 = conn.query_row(
                 "SELECT local_id FROM messages WHERE sender_device = ?1 AND msg_id = ?2",
                 params![sender_device, msg_id],

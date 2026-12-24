@@ -691,6 +691,18 @@ impl Engine {
                     break;
                 }
             }
+            // pet-reactions: Reactions reach a new device.
+            let reactions = self.store().accepted_reactions_in(source.chat)?;
+            for message in build_history_messages(&reactions, source.channel_id.as_ref()) {
+                let len = message.encoded_len();
+                if !batch.is_empty() && batch_bytes + len > first_budget {
+                    chunks.push(seal(std::mem::take(&mut batch))?);
+                    batch_bytes = 0;
+                    first_budget = budget;
+                }
+                batch_bytes += len;
+                batch.push(message);
+            }
         }
         // Flush the remainder (possibly empty) as the last chunk.
         chunks.push(seal(batch)?);

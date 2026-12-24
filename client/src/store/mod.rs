@@ -48,6 +48,7 @@ mod notifications;
 mod pet;
 mod prefs;
 mod presence;
+mod reactions;
 mod sticker_library;
 mod verified_identity;
 
@@ -62,6 +63,7 @@ pub use identity_keys::{PinOutcome, PinnedIdentityKey};
 pub use media::MediaEntry;
 pub use messages::{IncomingMessage, InsertOutcome, OutgoingMessage, StoredMessage};
 pub use migrations::SCHEMA_VERSION;
+pub use reactions::{ReactionRow, ReactionTarget, counting};
 pub use sticker_library::{SavedSticker, SavedStickerBytes, StickerSaveOutcome};
 pub use verified_identity::CachedAttestation;
 

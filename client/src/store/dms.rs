@@ -324,7 +324,7 @@ impl Store {
                 let Some(chat) = chat else {
                     return Ok(false);
                 };
-                for table in ["messages", "chat_reads", "dm_groups"] {
+                for table in ["messages", "reactions", "chat_reads", "dm_groups"] {
                     conn.execute(
                         &format!("DELETE FROM {table} WHERE chat_id = ?1"),
                         params![chat],

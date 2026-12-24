@@ -11,6 +11,7 @@
 //! message first and sends it whenever the engine can, so it works offline;
 //! its status arrives as [`Event::SendStatus`].
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -24,8 +25,8 @@ use crate::clock::{Clock, SystemClock};
 use crate::engine::{Command, Engine, Job, Shared};
 use crate::events::{
     self, Channel, Chat, ChatId, ChatKind, DeviceId, Event, EventStream, InviteInfo, Member,
-    MemberPet, Message, MessageId, MutePrefs, MuteTarget, Presence, Profile, PushPlatform,
-    PushToken, ReplyOriginalKind, ReportTarget, SendStatus, UserId,
+    MemberPet, Message, MessageBody, MessageId, MutePrefs, MuteTarget, Presence, Profile,
+    PushPlatform, PushToken, Reaction, ReplyOriginalKind, ReportTarget, SendStatus, UserId,
 };
 use crate::identity::certificate::{self, from_timestamp};
 use crate::identity::keys::{create_identity_key, identity_key};
@@ -1929,6 +1930,7 @@ impl Client {
                 Decoded::ChannelDirectory(_)
                 | Decoded::RefereeHello { .. }
                 | Decoded::SealedToReferee(_)
+                | Decoded::Reaction(_)
                 | Decoded::GameGroupRequest => return Err(ClientError::NoSuchMessage),
                 // A game card (its `GameStart` anchor or its result card) is a
                 // chat message like any other: the quote names the game, as text
@@ -2972,6 +2974,62 @@ impl Client {
         self.queue_content(chat.0, &content)
     }
 
+    // --- Reactions (pet-reactions) ---
+
+    /// Reacts to message `id` of `chat` with `pose` (pet-reactions: React with a
+    /// pet pose; One reaction per person): it replaces the user's reaction
+    /// there, and the pose the user already has removes it. Queued silently,
+    /// connected or not. Fails with [`ClientError::NoSuchMessage`] for a game
+    /// card, a deleted message or one the server has not accepted, and with
+    /// [`ClientError::ChatClosed`] in a closed chat or an archived channel.
+    pub fn react(
+        &self,
+        chat: ChatId,
+        id: MessageId,
+        pose: crate::pet::ReactionPose,
+    ) -> Result<(), ClientError> {
+        let store = &self.shared.store;
+        if !chat.is_main() {
+            let dm = store.dm_by_chat(chat.0)?.ok_or(ClientError::NoSuchChat)?;
+            let archived = store
+                .channel_by_chat(chat.0)?
+                .is_some_and(|channel| channel.archived_at.is_some());
+            if dm.closed_at.is_some() || archived {
+                return Err(ClientError::ChatClosed);
+            }
+        }
+        let own = self.own_user()?;
+        let stored = store
+            .message(id)?
+            .filter(|m| m.chat == chat.0 && m.server_seq.is_some())
+            .ok_or(ClientError::NoSuchMessage)?;
+        if !crate::messaging::to_message(store, &stored, &own)
+            .is_some_and(|message| can_be_reacted_to(&message.body))
+        {
+            return Err(ClientError::NoSuchMessage);
+        }
+        let own_name = own.to_string();
+        let same = store
+            .reactions_in(chat.0)?
+            .get(&(stored.sender_device, stored.msg_id))
+            .is_some_and(|rows| {
+                rows.iter()
+                    .any(|r| r.user == own_name && r.pose == pose.to_wire())
+            });
+        let content = crate::messaging::encode_reaction(
+            &crate::messaging::ReactionContent {
+                target_user: UserId::parse(&stored.sender_user)
+                    .ok_or(ClientError::NoSuchMessage)?,
+                target_device: stored.sender_device,
+                target_msg_id: stored.msg_id,
+                pose: if same { 0 } else { pose.to_wire() },
+            },
+            self.now(),
+        );
+        self.queue_content(chat.0, &content)?;
+        Ok(())
+    }
+
     // --- Deleting (message-deletion) ---
 
     /// Deletes the stored chat message `id` in chat `chat` for everyone
@@ -3004,6 +3062,7 @@ impl Client {
             Decoded::Profile(_)
                 | Decoded::GroupSettings { .. }
                 | Decoded::Delete(_)
+                | Decoded::Reaction(_)
                 | Decoded::GameGroupRequest
         ) {
             return Err(ClientError::NoSuchMessage);
@@ -4115,14 +4174,66 @@ impl Client {
     fn history_in_now(&self, chat: ChatId, limit: usize) -> Result<Vec<Message>, ClientError> {
         let own = self.own_user()?;
         let blocked = self.blocked_set()?;
-        Ok(self
-            .shared
-            .store
-            .history_in(chat.0, limit)?
-            .iter()
-            .filter_map(|stored| crate::messaging::to_message(&self.shared.store, stored, &own))
-            .filter(|message| !is_blocked_in(&blocked, message))
-            .collect())
+        let store = &self.shared.store;
+        let reactions = store.reactions_in(chat.0)?;
+        let mut species = HashMap::new();
+        let mut out = Vec::new();
+        for stored in store.history_in(chat.0, limit)? {
+            let Some(mut message) = crate::messaging::to_message(store, &stored, &own) else {
+                continue;
+            };
+            if is_blocked_in(&blocked, &message) {
+                continue;
+            }
+            if let Some(rows) = reactions.get(&(stored.sender_device, stored.msg_id))
+                && can_be_reacted_to(&message.body)
+            {
+                message.reactions = self.shown_reactions(rows, &own, &blocked, &mut species)?;
+            }
+            out.push(message);
+        }
+        Ok(out)
+    }
+
+    /// The reactions `rows` as the UI shows them (pet-reactions: The reactor's
+    /// own pet; Blocked users' reactions are hidden). A pose this version does
+    /// not know is left out. `species` remembers each reactor's.
+    fn shown_reactions(
+        &self,
+        rows: &[crate::store::ReactionRow],
+        own: &UserId,
+        blocked: &std::collections::HashSet<String>,
+        species: &mut HashMap<String, Option<crate::pet::PetSpecies>>,
+    ) -> Result<Vec<Reaction>, ClientError> {
+        let mut out = Vec::new();
+        for row in rows {
+            let (Some(user), Some(pose)) = (
+                UserId::parse(&row.user),
+                crate::pet::ReactionPose::from_wire(row.pose),
+            ) else {
+                continue;
+            };
+            let is_own = user == *own;
+            if !is_own && blocked.contains(&row.user) {
+                continue;
+            }
+            let species = match species.get(&row.user) {
+                Some(known) => *known,
+                None => {
+                    let profile = self.shared.store.profile(&row.user)?;
+                    let found = profile.and_then(|p| p.pet).map(|pet| pet.species);
+                    species.insert(row.user.clone(), found);
+                    found
+                }
+            };
+            out.push(Reaction {
+                user,
+                own: is_own,
+                pose,
+                species,
+            });
+        }
+        Ok(out)
     }
 
     /// This device's block list as a set of `UserId` strings, for filtering a
@@ -5229,27 +5340,27 @@ impl Client {
     /// The newest `limit` chat messages, sent and received, oldest first:
     /// by `server_seq`, then own messages still sending or failed.
     pub fn history(&self, limit: usize) -> Result<Vec<Message>, ClientError> {
-        let own = self.own_user()?;
-        let blocked = self.blocked_set()?;
-        Ok(self
-            .shared
-            .store
-            .history(limit)?
-            .iter()
-            .filter_map(|stored| crate::messaging::to_message(&self.shared.store, stored, &own))
-            .filter(|message| !is_blocked_in(&blocked, message))
-            .collect())
+        self.history_in(ChatId::MAIN, limit)
     }
 
     /// One chat message by id.
     pub fn message(&self, id: MessageId) -> Result<Option<Message>, ClientError> {
         let own = self.own_user()?;
-        Ok(self
-            .shared
-            .store
-            .message(id)?
-            .as_ref()
-            .and_then(|stored| crate::messaging::to_message(&self.shared.store, stored, &own)))
+        let store = &self.shared.store;
+        let Some(stored) = store.message(id)? else {
+            return Ok(None);
+        };
+        let Some(mut message) = crate::messaging::to_message(store, &stored, &own) else {
+            return Ok(None);
+        };
+        let reactions = store.reactions_in(stored.chat)?;
+        if let Some(rows) = reactions.get(&(stored.sender_device, stored.msg_id))
+            && can_be_reacted_to(&message.body)
+        {
+            message.reactions =
+                self.shown_reactions(rows, &own, &self.blocked_set()?, &mut HashMap::new())?;
+        }
+        Ok(Some(message))
     }
 
     /// This device's user, or one that matches no sender before it is
@@ -5460,6 +5571,18 @@ impl Client {
         })?;
         Ok(group.map(|g| g.epoch().as_u64()))
     }
+}
+
+/// Whether a message with this body takes reactions (pet-reactions: React with a
+/// pet pose).
+fn can_be_reacted_to(body: &MessageBody) -> bool {
+    matches!(
+        body,
+        MessageBody::Text(_)
+            | MessageBody::Image(_)
+            | MessageBody::Audio(_)
+            | MessageBody::Video(_)
+    )
 }
 
 /// Whether `message` should be hidden because its sender is blocked

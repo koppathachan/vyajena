@@ -73,6 +73,8 @@ rows once and they appear after the update.
 
 ## D8. In the app
 The long-press sheet opens with the seven poses in the user's own pet. Under a message up to
-five pets show, oldest reaction first, then "+N"; the user's own has a marked outline. Pose
+five pets show, oldest reaction first, then "+N"; the user's own has a marked outline. The user's
+own takes the last place when it came sixth or later: on a simulator, picking a pose on a
+busy message otherwise only turned "+0" into "+1", with nothing to show it worked. Pose
 names are the app's own text; people's names stay as typed in Bouncy Balls. If a reactor's
 species is not known yet, a paw icon stands in.

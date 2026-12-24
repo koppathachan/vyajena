@@ -2,6 +2,8 @@
 //! since the Unix epoch, device ids lowercase hex, message ids the core's
 //! local ids.
 
+use flutter_rust_bridge::frb;
+
 /// A user id `<username>@<server_id>`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UserRef {
@@ -476,6 +478,7 @@ pub enum SendState {
 }
 
 /// A chat message, received or sent by this device.
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatMessage {
     /// The core's local id.
@@ -507,6 +510,42 @@ pub struct ChatMessage {
     pub accepted_at_ms: Option<i64>,
     /// For own messages, where it stands; unset for received ones.
     pub status: Option<SendState>,
+    /// The reactions to it, oldest reactor first (change `pet-reactions`).
+    #[frb(default = "const []")]
+    pub reactions: Vec<ReactionView>,
+}
+
+/// One user's reaction to a message (pet-reactions: The reactor's own pet).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReactionView {
+    /// Who reacted.
+    pub user: UserRef,
+    /// Whether that is this device's user.
+    pub own: bool,
+    /// The pose they picked.
+    pub pose: ReactionPose,
+    /// The species of their own pet; unset while it is not known.
+    pub species: Option<PetSpecies>,
+}
+
+/// A pose a user reacts with, in the picker's order (pet-reactions: React with
+/// a pet pose).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReactionPose {
+    /// The happy pet with a heart.
+    Love,
+    /// Cheerful.
+    Yay,
+    /// Laughing until the belly hurts.
+    Haha,
+    /// Sad for you.
+    Aww,
+    /// Not convinced.
+    Hmm,
+    /// Eyes squeezed shut.
+    Argh,
+    /// Asleep.
+    Zzz,
 }
 
 /// What a chat is (app-ui: Chat list, changes `dms`, `lobby-multi-group`).
@@ -793,6 +832,12 @@ pub enum CoreEvent {
         /// `accepted_at` of the newest expired message.
         newest_expired_at_ms: i64,
         /// The chat they were for.
+        chat_id: i64,
+    },
+    /// The reactions in a chat changed (change `pet-reactions`): the app re-reads
+    /// its history.
+    ReactionsChanged {
+        /// The chat.
         chat_id: i64,
     },
     /// The chat list changed: a DM was opened, joined, got its peer's first

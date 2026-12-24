@@ -147,9 +147,9 @@ again after an unblock. The client enforces this.
 The app SHALL show the seven poses, drawn with the user's own pet, at the top of a message's
 long-press sheet when the message can be reacted to, with the user's current pose marked.
 Under a message it SHALL show the reactors' pets at rest, oldest first, at most five and then
-"+N", with the user's own marked. Tapping them SHALL list each person's name, pet and pose.
-Each pet SHALL have a screen-reader label naming the person and the pose. The app enforces
-this.
+"+N", with the user's own marked and always among the five. Tapping them SHALL list each
+person's name, pet and pose. Each pet SHALL have a screen-reader label naming the person and
+the pose. The app enforces this.
 
 #### Scenario: Alice picks Love
 - **WHEN** Alice long-presses Bob's message and taps Love
@@ -158,6 +158,10 @@ this.
 #### Scenario: Many reactions
 - **WHEN** eight people reacted to a message
 - **THEN** five pets and "+3" show, and tapping them lists all eight
+
+#### Scenario: Her own came sixth
+- **WHEN** five people reacted before Alice did
+- **THEN** the first four, her own and "+1" show
 
 #### Scenario: Names stay as typed
 - **WHEN** the theme is Bouncy Balls and Bob's display name is "Bobby"
