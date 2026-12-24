@@ -76,14 +76,16 @@ async fn message_pings_are_floored_at_10_seconds() {
 
     say(&mut w.admin, &mut w.admin_stream, b"one").await;
     pings_settle(&w.server, &w.phone, 1).await;
-    // A second message within 10 seconds collapses: no new ping.
+    // A second message within 10 seconds is held back until they are over.
     w.server.clock.advance(Duration::from_secs(9));
     say(&mut w.admin, &mut w.admin_stream, b"two").await;
     pings_settle(&w.server, &w.phone, 1).await;
-    // Past the 10-second message floor, it pings again.
     w.server.clock.advance(Duration::from_secs(2));
-    say(&mut w.admin, &mut w.admin_stream, b"three").await;
     pings_settle(&w.server, &w.phone, 2).await;
+    // Past the next 10 seconds, a message pings at once.
+    w.server.clock.advance(Duration::from_secs(11));
+    say(&mut w.admin, &mut w.admin_stream, b"three").await;
+    pings_settle(&w.server, &w.phone, 3).await;
 }
 
 // spec: message-delivery/content-free-wake-pings

@@ -243,6 +243,17 @@ pub(crate) fn record_alerted(
     Ok(())
 }
 
+/// `device_id` opened a stream, which on an iPhone goes with the app clearing
+/// its shown alerts: what is still queued when the stream closes is announced
+/// once more (message-delivery: An alerted backlog is not re-alerted).
+pub(crate) fn clear_alerted(conn: &Connection, device_id: &DeviceId) -> Result<(), StoreError> {
+    conn.execute(
+        "DELETE FROM push_alerted WHERE device_id = ?1",
+        params![device_id.as_slice()],
+    )?;
+    Ok(())
+}
+
 /// Every device that still has an undelivered **notifiable** entry
 /// (notification-reliability: Sweep catch-up wake ping; push-kind-aware: Only an
 /// application backlog alerts an offline device; push-silent-app-envelopes: Only
