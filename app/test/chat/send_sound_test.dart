@@ -54,9 +54,12 @@ Future<void> _sendText(WidgetTester tester, String text) async {
 
 void main() {
   group('sounds follow the theme', () {
-    test('on with the Arcade theme, off with Calm', () {
-      expect(soundsFor(AppTheme.arcade), isTrue);
-      expect(soundsFor(AppTheme.calm), isFalse);
+    test('Arcade and Bouncy Balls have their own sounds, Calm none', () {
+      expect(AppTheme.arcade.sounds, ThemeSounds.arcade);
+      expect(AppTheme.bouncy.sounds, ThemeSounds.bouncy);
+      expect(AppTheme.calm.sounds, ThemeSounds.none);
+      expect(ThemeSounds.none.send, isNull);
+      expect(ThemeSounds.none.receive, isNull);
     });
 
     test('the controller follows the kept theme', () async {
@@ -64,20 +67,23 @@ void main() {
         MemoryThemeModeStore(ThemeMode.system, AppTheme.calm),
       );
       await controller.restore();
-      expect(controller.soundsEffective, isFalse);
+      expect(controller.sounds, ThemeSounds.none);
       await controller.chooseTheme(AppTheme.arcade);
-      expect(controller.soundsEffective, isTrue);
+      expect(controller.sounds, ThemeSounds.arcade);
       controller.dispose();
     });
 
     test('the headless wake reads the theme from the store', () async {
       expect(
-        await notificationSoundOn(
+        await notificationSounds(
           MemoryThemeModeStore(ThemeMode.system, AppTheme.calm),
         ),
-        isFalse,
+        ThemeSounds.none,
       );
-      expect(await notificationSoundOn(MemoryThemeModeStore()), isTrue);
+      expect(
+        await notificationSounds(MemoryThemeModeStore()),
+        ThemeSounds.arcade,
+      );
     });
 
     testWidgets('the profile has a theme choice and no sound switch', (
@@ -101,6 +107,30 @@ void main() {
       expect(find.text('Arcade sounds'), findsNothing);
     });
 
+    testWidgets('Bouncy Balls plays on send and names its own sound', (
+      tester,
+    ) async {
+      reduceMotion(tester);
+      final sound = FakeSendSound();
+      final push = FakePush();
+      final core = FakeCoreService(storedUser: alice);
+      await tester.pumpWidget(
+        VyajenaApp(
+          core: core,
+          push: push,
+          sendSound: sound,
+          themeStore: MemoryThemeModeStore(ThemeMode.system, AppTheme.bouncy),
+        ),
+      );
+      await core.open();
+      await settle(tester);
+      expect(push.savedSounds.last, ThemeSounds.bouncy);
+      await tap(tester, find.byKey(const ValueKey('chat-main')));
+      await _sendText(tester, 'hi');
+      expect(sound.plays, 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets(
       'the notification sound is saved on start and on a theme change',
       (tester) async {
@@ -113,11 +143,11 @@ void main() {
         );
         await core.open();
         await settle(tester);
-        expect(push.savedSounds, [true]);
+        expect(push.savedSounds, [ThemeSounds.arcade]);
         final context = tester.element(find.byType(MaterialApp));
         await ThemeModeScope.maybeOf(context)!.chooseTheme(AppTheme.calm);
         await settle(tester);
-        expect(push.savedSounds, [true, false]);
+        expect(push.savedSounds, [ThemeSounds.arcade, ThemeSounds.none]);
       },
     );
   });

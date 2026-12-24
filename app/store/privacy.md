@@ -24,6 +24,7 @@ keys and hands pushes to Apple and Google). Nothing goes to anyone else.
 | Game moves (when games are on) | End-to-end encrypted (MLS) to the game's members, which include the referee; the chat server cannot read them | The referee, which reads them to keep score | The referee keeps the game group's history like any member device; finished-game results (username, score, win/loss/tie) and per-username tallies with no set limit, not removed by account deletion today |
 | Game push registration: the same push token, the app id, a per-device game push key and its id, the "every move" / "my turn" setting and the mute bit for that game's chat | HPKE-sealed to the referee's key inside the end-to-end encrypted game group; only the referee can open it, not the chat server or other members | The referee, which pushes through the notifier | Until the device leaves the game group (games off, removed, account deleted), logs out, its token is reported invalid, or the referee stops being that group's referee; the group's mute bit stays until the referee forgets the group, and the setting (one value per username) with no set limit |
 | Game push (your turn, a move, game over) | Sealed per device (ChaCha20-Poly1305 under that device's game push key), fixed size; Apple and Google see only the timing, an opaque key id and, on iPhone, the fixed text "Game update" | Sent by the referee, through the notifier, to Google (FCM) or Apple (APNs); only the device can open it | Not kept by the referee or the notifier; the notifier stores no token and logs only a short per-start fingerprint |
+| A link the user puts in a new card | The author's device requests that page and its picture once, over HTTPS, with no cookie, account or identifier; the site sees the device's IP address | The website the user chose, never the developer | Nothing kept by the developer; the card itself is an end-to-end encrypted message. Readers' devices contact the site only if they tap to open the link |
 
 The sealed game push holds only what happened, the game group and game ids, an
 optional room name and the send time: never who moved, the board or the score.
@@ -36,7 +37,8 @@ Cloud Messaging on Android (no Analytics), which receives the wake-ups and game
 pushes; Google and Apple act as service providers delivering them, and the
 referee and the notifier are the developer's own services, so the token is not
 "shared" in the stores' sense. All traffic
-is TLS 1.3 to a server whose key the invite pins.
+is TLS 1.3 to a server whose key the invite pins, except the one request for a
+card's link, which the user starts by adding that link.
 
 ## Google Play: Data safety
 

@@ -2,6 +2,7 @@
 // and lets a test deliver a token change, a tap or a wake.
 import 'dart:async';
 
+import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/core/core_service.dart';
 import 'package:vyajena/push/notification_text.dart';
 import 'package:vyajena/push/push_platform.dart';
@@ -22,11 +23,11 @@ class FakePush implements PushPlatformApi {
   final List<RenderedNotifications> shown = [];
 
   /// The `sound` flag of each posted notification, newest last.
-  final List<bool> shownSound = [];
+  final List<ThemeSounds> shownSound = [];
 
   /// Each notification sound the app saved for the theme (true: arcade),
   /// newest last.
-  final List<bool> savedSounds = [];
+  final List<ThemeSounds> savedSounds = [];
 
   /// The pet nudges shown now, the one scheduled (time, text) and how often
   /// the schedule was cancelled.
@@ -111,7 +112,7 @@ class FakePush implements PushPlatformApi {
   @override
   Future<void> showNotifications(
     RenderedNotifications notifications, {
-    bool sound = false,
+    ThemeSounds sound = ThemeSounds.none,
   }) async {
     shown.add(notifications);
     shownSound.add(sound);
@@ -122,8 +123,8 @@ class FakePush implements PushPlatformApi {
       snapshots.add(notifications);
 
   @override
-  Future<void> saveNotificationSound({required bool arcade}) async =>
-      savedSounds.add(arcade);
+  Future<void> saveNotificationSound(ThemeSounds sound) async =>
+      savedSounds.add(sound);
 
   @override
   Stream<NotificationTap> get taps => _taps.stream;

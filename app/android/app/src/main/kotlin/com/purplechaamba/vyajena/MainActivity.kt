@@ -141,7 +141,7 @@ class MainActivity : FlutterActivity() {
                 "saveSnapshot" -> result.success(null)
                 // The theme's sound, for the next wake's first notification.
                 "saveNotificationSound" -> {
-                    LocalNotifications.saveSound(this, call.arguments as? Boolean ?: false)
+                    LocalNotifications.saveSound(this, call.arguments as? String ?: "none")
                     result.success(null)
                 }
                 "takeLaunchTap" -> {

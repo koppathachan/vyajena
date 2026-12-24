@@ -15,14 +15,14 @@ use client::{
 
 use crate::api::error::{CoreError, CoreErrorKind};
 use crate::api::types::{
-    AccountClassView, AdminEventNotification, AdminEventType, AudioView, ChallengeResult,
-    ChannelInfo, ChatBody, ChatKindInfo, ChatMessage, ChatSummary, ConnectionStatus,
-    ConversationNotification, CoreEvent, GameBoxView, GameEdgeView, GameLastMoveView,
-    GameNotification, GameOrientation, GameOutcomeView, GameOverOutcomeView, GameScoreView,
-    GameView, ImageView, InviteInfo, MediaStatus, MemberDevice, MentionSpan, MentionTarget,
-    NotificationConversationKind, NotificationSummaryView, PaperInvite, PresenceStatus,
-    ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo, ReportView, SendState, UserRef,
-    VerifiedStatus, VideoView,
+    AccountClassView, AdminEventNotification, AdminEventType, AudioView, CardLinkView, CardView,
+    ChallengeResult, ChannelInfo, ChatBody, ChatKindInfo, ChatMessage, ChatSummary,
+    ConnectionStatus, ConversationNotification, CoreEvent, GameBoxView, GameEdgeView,
+    GameLastMoveView, GameNotification, GameOrientation, GameOutcomeView, GameOverOutcomeView,
+    GameScoreView, GameView, ImageView, InviteInfo, MediaStatus, MemberDevice, MentionSpan,
+    MentionTarget, NotificationConversationKind, NotificationSummaryView, PaperInvite,
+    PresenceStatus, ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo, ReportView, SendState,
+    UserRef, VerifiedStatus, VideoView,
 };
 
 /// A core user id as the app's user reference.
@@ -282,6 +282,7 @@ pub fn message(message: Message) -> ChatMessage {
                             client::MediaState::Expired => MediaStatus::Expired,
                             _ => MediaStatus::NotDownloaded,
                         },
+                        card: image.card.map(card),
                     }),
                 }
             }
@@ -328,6 +329,18 @@ pub fn message(message: Message) -> ChatMessage {
         sent_at_ms: message.sent_at.map(millis),
         accepted_at_ms: message.accepted_at.map(millis),
         status: message.status.map(status),
+    }
+}
+
+fn card(card: client::CardBody) -> CardView {
+    CardView {
+        link: card.link.map(|link| CardLinkView {
+            url: link.url,
+            host: link.host,
+            plays: link.plays,
+        }),
+        note: card.note,
+        tilt_millidegrees: card.tilt_millidegrees,
     }
 }
 
@@ -643,6 +656,7 @@ pub fn error(error: ClientError) -> CoreError {
         ClientError::DmsUnavailable => K::DmsUnavailable,
         ClientError::GroupsUnavailable => K::GroupsUnavailable,
         ClientError::ChannelsUnavailable => K::ChannelsUnavailable,
+        ClientError::InvalidCardLink => K::InvalidCardLink,
         ClientError::InvalidChannelName => K::InvalidChannelName,
         ClientError::ChannelExists => K::ChannelExists,
         ClientError::TooManyChannels => K::TooManyChannels,

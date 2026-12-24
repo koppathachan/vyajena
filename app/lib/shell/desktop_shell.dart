@@ -1,6 +1,6 @@
 // desktop-macos (two-pane desktop layout): the macOS home. Instead of the
 // phone's 3-tab bottom navigation (see home_shell.dart), the desktop shows a
-// slim navigation rail (Chats / Contacts / Profile) beside a two-pane body:
+// slim navigation rail (Chats / Channels / Contacts / Profile) beside a two-pane body:
 // the list on the left and the open conversation on the right. Selecting a chat
 // updates the detail pane in place — the list stays visible, no full-screen
 // push (desktop-macos-shell: Two-pane desktop layout).
@@ -10,6 +10,7 @@
 // Desktop UI preserves the view-only invariant).
 import 'package:flutter/material.dart';
 
+import '../chat/channels_screen.dart';
 import '../chat/chat_list_screen.dart';
 import '../chat/chat_model.dart';
 import '../chat/chat_screen.dart';
@@ -21,10 +22,11 @@ import '../members/contacts_tab.dart';
 import '../members/member.dart';
 import '../members/member_profile_screen.dart';
 import '../profile/profile_screen.dart';
+import 'channels_tab.dart';
 import 'desktop_pane.dart';
 
-/// The rail destinations (the phone's three tabs, as a desktop rail).
-enum _Rail { chats, contacts, profile }
+/// The rail destinations (the phone's tabs, as a desktop rail).
+enum _Rail { chats, channels, contacts, profile }
 
 /// What the detail pane shows.
 sealed class _Detail {
@@ -35,6 +37,12 @@ sealed class _Detail {
 class _Chat extends _Detail {
   const _Chat(this.chat);
   final ChatSummary chat;
+}
+
+/// A channel picked in Channels; 0 is the lobby.
+class _Channel extends _Detail {
+  const _Channel(this.chatId);
+  final int chatId;
 }
 
 /// A member's profile, picked in Contacts.
@@ -76,6 +84,7 @@ class DesktopShell extends StatefulWidget {
 
 class _DesktopShellState extends State<DesktopShell> {
   _Rail _rail = _Rail.chats;
+  late final ChannelsTabModel _channels = ChannelsTabModel(widget.core);
 
   /// What the detail pane shows, if anything. Kept while the user switches
   /// rail destinations, so the conversation stays put.
@@ -99,17 +108,27 @@ class _DesktopShellState extends State<DesktopShell> {
   @override
   void dispose() {
     desktopOpenChat = null;
+    _channels.dispose();
     super.dispose();
   }
 
-  Widget _list() {
-    switch (_rail) {
+  Widget _list(_Rail rail) {
+    switch (rail) {
       case _Rail.chats:
         return ChatListScreen(
           core: widget.core,
           chat: widget.chat,
           admin: widget.admin,
           onOpenChat: _select,
+        );
+      case _Rail.channels:
+        return ChannelsScreen(
+          core: widget.core,
+          chat: widget.chat,
+          admin: widget.admin,
+          inView: true,
+          onSeen: _channels.refresh,
+          onOpen: (chatId) => setState(() => _open = _Channel(chatId)),
         );
       case _Rail.contacts:
         return ContactsTab(
@@ -131,6 +150,8 @@ class _DesktopShellState extends State<DesktopShell> {
       child: Text('Pick a conversation', key: Key('desktop-detail-empty')),
     ),
     _Chat(:final chat) => _chat(chat),
+    _Channel(:final chatId) when chatId == 0 => _lobby(),
+    _Channel(:final chatId) => _channel(chatId),
     _Member(:final member) => Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -152,29 +173,33 @@ class _DesktopShellState extends State<DesktopShell> {
     ),
   };
 
+  Widget _lobby() => ChatScreen(
+    key: const ValueKey('desktop-detail-0'),
+    core: widget.core,
+    chat: widget.chat,
+    admin: widget.admin,
+  );
+
+  Widget _channel(int chatId) => ChannelScreen(
+    key: ValueKey('desktop-detail-$chatId'),
+    core: widget.core,
+    chatId: chatId,
+    admin: widget.admin,
+  );
+
   Widget _chat(ChatSummary open) {
     // The same conversation widgets the phone pushes full-screen, rendered in
     // place in the detail pane. Keyed by chat id so switching chats rebuilds.
     final key = ValueKey('desktop-detail-${open.chatId}');
     return switch (open.kind) {
-      ChatKindInfo_Lobby() => ChatScreen(
-        key: key,
-        core: widget.core,
-        chat: widget.chat,
-        admin: widget.admin,
-      ),
+      ChatKindInfo_Lobby() => _lobby(),
       ChatKindInfo_Group() => GroupScreen(
         key: key,
         core: widget.core,
         chatId: open.chatId,
         admin: widget.admin,
       ),
-      ChatKindInfo_Channel() => ChannelScreen(
-        key: key,
-        core: widget.core,
-        chatId: open.chatId,
-        admin: widget.admin,
-      ),
+      ChatKindInfo_Channel() => _channel(open.chatId),
       ChatKindInfo_Dm(:final peer) => DmScreen(
         key: key,
         core: widget.core,
@@ -189,32 +214,44 @@ class _DesktopShellState extends State<DesktopShell> {
     return DesktopPane(
       openMember: (member) => setState(() => _open = _Member(member)),
       openDm: (chatId, peer) => setState(() => _open = _Dm(chatId, peer)),
-      child: _body(),
+      child: ListenableBuilder(
+        listenable: _channels,
+        builder: (context, _) => _body(),
+      ),
     );
   }
 
   Widget _body() {
+    final rails = [
+      for (final rail in _Rail.values)
+        if (rail != _Rail.channels || _channels.shown) rail,
+    ];
+    final rail = rails.contains(_rail) ? _rail : _Rail.chats;
     return Scaffold(
       body: Row(
         children: [
           NavigationRail(
             key: const Key('desktop-rail'),
-            selectedIndex: _rail.index,
-            onDestinationSelected: (i) =>
-                setState(() => _rail = _Rail.values[i]),
+            selectedIndex: rails.indexOf(rail),
+            onDestinationSelected: (i) => setState(() => _rail = rails[i]),
             labelType: NavigationRailLabelType.all,
-            destinations: const [
-              NavigationRailDestination(
+            destinations: [
+              const NavigationRailDestination(
                 icon: Icon(Icons.chat_bubble_outline),
                 selectedIcon: Icon(Icons.chat_bubble),
                 label: Text('Chats'),
               ),
-              NavigationRailDestination(
+              if (_channels.shown)
+                NavigationRailDestination(
+                  icon: ChannelsTabIcon(dot: _channels.dot),
+                  label: const Text('Channels'),
+                ),
+              const NavigationRailDestination(
                 icon: Icon(Icons.people_outline),
                 selectedIcon: Icon(Icons.people),
                 label: Text('Contacts'),
               ),
-              NavigationRailDestination(
+              const NavigationRailDestination(
                 icon: Icon(Icons.person_outline),
                 selectedIcon: Icon(Icons.person),
                 label: Text('Profile'),
@@ -223,7 +260,7 @@ class _DesktopShellState extends State<DesktopShell> {
           ),
           const VerticalDivider(width: 1),
           // The list pane: a fixed-width column that stays visible.
-          SizedBox(width: 340, child: _list()),
+          SizedBox(width: 340, child: _list(rail)),
           const VerticalDivider(width: 1),
           // The detail pane: the open conversation, updated in place.
           Expanded(child: _detail()),

@@ -230,6 +230,33 @@ impl Store {
         Ok(changed > 0)
     }
 
+    /// app-shell: A new channel shows a dot. Whether there is a live, named
+    /// channel the user neither joined nor has had in view.
+    pub fn has_unseen_channel(&self) -> Result<bool, StoreError> {
+        Ok(self.db.with(|conn| {
+            conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM channels
+                                WHERE name IS NOT NULL AND archived_at IS NULL AND joined = 0
+                                  AND channel_id NOT IN (SELECT channel_id FROM channels_seen))",
+                [],
+                |row| row.get(0),
+            )
+        })?)
+    }
+
+    /// Records that the user had every live, named channel in view.
+    pub fn mark_channels_seen(&self) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT OR IGNORE INTO channels_seen (channel_id)
+                 SELECT channel_id FROM channels
+                 WHERE name IS NOT NULL AND archived_at IS NULL",
+                [],
+            )
+        })?;
+        Ok(())
+    }
+
     /// channels: Join and leave a channel. Adopts the server's subscription
     /// snapshot wholesale: exactly the channels in `subscribed` are joined.
     /// Returns whether anything changed.

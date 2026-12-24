@@ -6,23 +6,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'arcade/app_theme.dart';
 
-/// arcade-sounds: Sounds follow the Arcade theme. Arcade plays the send,
-/// receive and game sounds; Calm is silent. There is no separate setting.
-bool soundsFor(AppTheme theme) => theme == AppTheme.arcade;
-
-/// arcade-sounds: whether the notification sound should play now, read from the
+/// arcade-sounds: the notification sound to play now, read from the
 /// phone's store. The headless Android wake, which has no live controller,
 /// reaches the theme only this way, so `shared_preferences` stays confined to
 /// this file (see the view-only allowlist in test/app/goes_through_core_test.dart).
-Future<bool> notificationSoundOn([
+Future<ThemeSounds> notificationSounds([
   ThemeModeStore store = const DeviceThemeModeStore(),
 ]) async {
   try {
-    return soundsFor(await store.loadTheme());
+    return (await store.loadTheme()).sounds;
   } catch (_) {
-    return false;
+    return ThemeSounds.none;
   }
 }
+
+/// The Auto/Light/Dark and theme choices.
+typedef KeptLook = ({ThemeMode mode, AppTheme theme});
 
 /// Keeps the appearance and theme choices between runs.
 abstract class ThemeModeStore {
@@ -35,6 +34,11 @@ abstract class ThemeModeStore {
   Future<AppTheme> loadTheme();
 
   Future<void> saveTheme(AppTheme theme);
+
+  /// Both choices, read before the first frame so the app never starts in a
+  /// theme the user did not pick.
+  Future<KeptLook> kept() async =>
+      (mode: await load(), theme: await loadTheme());
 }
 
 /// The phone's own small key-value store (the choice only, never content).
@@ -113,15 +117,17 @@ class MemoryThemeModeStore extends ThemeModeStore {
 
 /// The live theme choice, shared with the screens through [ThemeModeScope].
 class ThemeModeController extends ValueNotifier<ThemeMode> {
-  ThemeModeController(this._store) : super(ThemeMode.system);
+  ThemeModeController(this._store, [KeptLook? kept])
+    : theme = ValueNotifier(kept?.theme ?? AppTheme.arcade),
+      super(kept?.mode ?? ThemeMode.system);
 
   final ThemeModeStore _store;
 
   /// The chosen theme (app-ui: Theme choice).
-  final ValueNotifier<AppTheme> theme = ValueNotifier(AppTheme.arcade);
+  final ValueNotifier<AppTheme> theme;
 
-  /// arcade-sounds: whether sounds play right now (the Arcade theme).
-  bool get soundsEffective => soundsFor(theme.value);
+  /// arcade-sounds: the sounds that play right now (the theme's).
+  ThemeSounds get sounds => theme.value.sounds;
 
   Future<void> restore() async {
     value = await _store.load();

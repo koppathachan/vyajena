@@ -24,11 +24,13 @@
 //! - [`engine`]: the one task that owns the connection, the `Connect` stream
 //!   and the group, and runs everything in order. Only its pure decisions,
 //!   [`engine::step`], are public (an internal API for tests).
+//! - [`cards`]: making a polaroid card: the link fetch and the plain picture.
 //! - [`messaging`]: filled in by task group 6.
 //! - [`pet`]: the activity pet's sprites (change `activity-pet-sprites`).
 
 #![forbid(unsafe_code)]
 
+pub mod cards;
 mod client;
 pub mod clock;
 pub mod engine;
@@ -54,16 +56,18 @@ mod pb;
 pub mod store;
 pub mod verified_identity;
 
+pub use cards::CardDefaults;
 pub use client::{
-    Client, ClientConfig, ClientError, DATABASE_FILE, GamePushSetting, GameSetup, PaperInvite,
-    ServerAdmins, ServerAdvisory,
+    CardDraft, Client, ClientConfig, ClientError, DATABASE_FILE, GamePushSetting, GameSetup,
+    PaperInvite, ServerAdmins, ServerAdvisory,
 };
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use events::{
-    AudioBody, Channel, Chat, ChatId, ChatKind, ConnectionState, DeviceId, Event, EventStream,
-    ImageBody, InviteInfo, MediaState, Member, MemberPet, Mention, MentionTarget, Message,
-    MessageBody, MessageId, MutePrefs, MuteTarget, Presence, Profile, PushPlatform, PushToken,
-    ReaddOutcome, Reply, ReplyOriginalKind, ReportTarget, SendStatus, UserId, VideoBody,
+    AudioBody, CardBody, CardLink, Channel, Chat, ChatId, ChatKind, ConnectionState, DeviceId,
+    Event, EventStream, ImageBody, InviteInfo, MediaState, Member, MemberPet, Mention,
+    MentionTarget, Message, MessageBody, MessageId, MutePrefs, MuteTarget, Presence, Profile,
+    PushPlatform, PushToken, ReaddOutcome, Reply, ReplyOriginalKind, ReportTarget, SendStatus,
+    UserId, VideoBody,
 };
 pub use moderation::{Report, ReportKind};
 pub use notification::{

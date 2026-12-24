@@ -2,7 +2,8 @@
 // `message-actions-share`). A one-chat picker: the user's chats (the lobby,
 // named groups and open DMs), minus the source chat and any closed chat. The
 // Forward sheet and the inbound-share intake both use it to choose where content
-// goes. Nothing is sent here: the caller sends into the chosen chat.
+// goes; a share is also offered every channel the user has not joined
+// (posting joins it). Nothing is sent here: the caller sends into the chosen chat.
 import 'package:flutter/material.dart';
 
 import '../app/names.dart';
@@ -17,13 +18,16 @@ const shareToTitle = 'Send to';
 
 /// A chat the user may forward or share into: its id and how to show it.
 class ForwardTarget {
-  const ForwardTarget(this.chatId, this.title);
+  const ForwardTarget(this.chatId, this.title, {this.channel = false});
 
   /// The chat's id (0 is the lobby).
   final int chatId;
 
   /// How the chat is shown in the picker.
   final String title;
+
+  /// Whether it is the lobby or another channel, which take cards.
+  final bool channel;
 }
 
 /// Picks one chat to forward or share content into.
@@ -33,14 +37,16 @@ class ForwardPicker {
   /// kind (lobby / group name / DM peer), excluding [excludeChatId] (the source
   /// of a forward) and any closed group or DM, which are read-only. [title] is
   /// the sheet's heading ([forwardToTitle] for a forward, [shareToTitle] for an
-  /// inbound share).
+  /// inbound share). With [allChannels] it also lists the channels the user has
+  /// not joined.
   static Future<ForwardTarget?> pick(
     BuildContext context,
     CoreService core, {
     int? excludeChatId,
     String title = forwardToTitle,
+    bool allChannels = false,
   }) async {
-    final targets = await _targets(core, excludeChatId);
+    final targets = await _targets(core, excludeChatId, allChannels);
     if (!context.mounted) return null;
     if (targets.isEmpty) {
       ScaffoldMessenger.of(
@@ -59,17 +65,23 @@ class ForwardPicker {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
             ),
             Flexible(
               child: ListView(
+                key: const Key('forward-list'),
                 shrinkWrap: true,
                 children: [
                   for (final target in targets)
                     ListTile(
                       key: Key('forward-to-${target.chatId}'),
-                      leading: const Icon(Icons.chat_bubble_outline),
+                      leading: Icon(
+                        target.channel ? Icons.tag : Icons.chat_bubble_outline,
+                      ),
                       title: Text(target.title),
                       onTap: () => Navigator.of(context).pop(target),
                     ),
@@ -87,6 +99,7 @@ class ForwardPicker {
   static Future<List<ForwardTarget>> _targets(
     CoreService core,
     int? excludeChatId,
+    bool allChannels,
   ) async {
     final chats = await core.chats();
     final names = UserNames(core);
@@ -107,7 +120,18 @@ class ForwardPicker {
         ChatKindInfo_Dm(:final peer, :final closed) =>
           closed ? null : names.short(peer),
       };
-      if (title != null) out.add(ForwardTarget(id, title));
+      if (title == null) continue;
+      final channel =
+          chat.kind is ChatKindInfo_Lobby || chat.kind is ChatKindInfo_Channel;
+      out.add(ForwardTarget(id, title, channel: channel));
+    }
+    if (allChannels) {
+      for (final channel in await core.channels()) {
+        if (channel.joined || channel.archived) continue;
+        out.add(
+          ForwardTarget(channel.chatId, '#${channel.name}', channel: true),
+        );
+      }
     }
     return out;
   }

@@ -6,7 +6,7 @@
   It says what app/store/privacy.md says; change all three together.
 -->
 
-*Last updated: 2026-12-21*
+*Last updated: 2026-12-23*
 
 Vyajena is an end-to-end encrypted chat, with small turn-based games, for one
 private group. It is made and run by Akhil Sasidharan (purplechaamba.com), who
@@ -62,7 +62,16 @@ There are no ads, no analytics and no tracking.
   or Apple report its token invalid. It keeps your "Every move" / "My turn"
   choice, one value per username. Nobody keeps the notices themselves.
 
-Everything travels over TLS 1.3 to the group's own server. Nothing is sold,
+- **A link you put in a card.** When you make a card with a link, such as a
+  song, your phone opens that link once to get its title and picture, so that
+  website (and the one that hosts its picture) sees your IP address, as it would
+  in a browser. Your phone sends it no name, account or cookie. The people who
+  see the card do not contact the website, unless they tap the card's button to
+  open the link; the link and picture reach them end-to-end encrypted, like any
+  message. If you add no link, no website is contacted.
+
+Apart from a card's link, everything travels over TLS 1.3 to the group's own
+server. Nothing is sold,
 shared with anyone else, or used for advertising or tracking. The app contains
 no third-party analytics, advertising or crash-reporting code. On Android it
 includes Google's Firebase Cloud Messaging, only to receive those wake-ups and

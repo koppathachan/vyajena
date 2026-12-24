@@ -24,7 +24,9 @@
 		A1E5A0012F0000000000A001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1E5A0022F0000000000A002 /* PrivacyInfo.xcprivacy */; };
 		D3B8FB5A25D432419277D411 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FE209C06D1B71BFC8BC6AA52 /* Foundation.framework */; };
 		A1E5A0F12F0000000000A0F1 /* arcade_recv.caf in Resources */ = {isa = PBXBuildFile; fileRef = A1E5A0F22F0000000000A0F2 /* arcade_recv.caf */; };
+		A1E5B0F12F0000000000A0F1 /* bouncy_recv.caf in Resources */ = {isa = PBXBuildFile; fileRef = A1E5B0F22F0000000000A0F2 /* bouncy_recv.caf */; };
 		A1E5A0F32F0000000000A0F3 /* arcade_recv.caf in Resources */ = {isa = PBXBuildFile; fileRef = A1E5A0F42F0000000000A0F4 /* arcade_recv.caf */; };
+		A1E5B0F32F0000000000A0F3 /* bouncy_recv.caf in Resources */ = {isa = PBXBuildFile; fileRef = A1E5B0F42F0000000000A0F4 /* bouncy_recv.caf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -103,7 +105,9 @@
 		F2CCD62F737E89369DACF69C /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		FE209C06D1B71BFC8BC6AA52 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		A1E5A0F22F0000000000A0F2 /* arcade_recv.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = arcade_recv.caf; sourceTree = "<group>"; };
+		A1E5B0F22F0000000000A0F2 /* bouncy_recv.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = bouncy_recv.caf; sourceTree = "<group>"; };
 		A1E5A0F42F0000000000A0F4 /* arcade_recv.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = arcade_recv.caf; sourceTree = "<group>"; };
+		A1E5B0F42F0000000000A0F4 /* bouncy_recv.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = bouncy_recv.caf; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -206,6 +210,7 @@
 				97C147021CF9000F007C117D /* Info.plist */,
 				A1E5A0022F0000000000A002 /* PrivacyInfo.xcprivacy */,
 				A1E5A0F22F0000000000A0F2 /* arcade_recv.caf */,
+				A1E5B0F22F0000000000A0F2 /* bouncy_recv.caf */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
@@ -237,6 +242,7 @@
 				A460867C33B1695B7CF10ACE /* Info.plist */,
 				2A124A4F8017E1E338DB8A21 /* NotificationService.entitlements */,
 				A1E5A0F42F0000000000A0F4 /* arcade_recv.caf */,
+				A1E5B0F42F0000000000A0F4 /* bouncy_recv.caf */,
 			);
 			name = NotificationService;
 			path = NotificationService;
@@ -370,6 +376,7 @@
 				A1E5A0012F0000000000A001 /* PrivacyInfo.xcprivacy in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 				A1E5A0F12F0000000000A0F1 /* arcade_recv.caf in Resources */,
+				A1E5B0F12F0000000000A0F1 /* bouncy_recv.caf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -378,6 +385,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1E5A0F32F0000000000A0F3 /* arcade_recv.caf in Resources */,
+				A1E5B0F32F0000000000A0F3 /* bouncy_recv.caf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

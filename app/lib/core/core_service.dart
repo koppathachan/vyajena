@@ -505,6 +505,23 @@ abstract class CoreService {
     List<MentionSpan> mentions = const [],
   });
 
+  /// What the page behind [link] offers for a new card, fetched once by the
+  /// core on this device; the site sees the device's address (polaroid-cards:
+  /// The link fills in the card). Throws [CoreError] with
+  /// [CoreErrorKind.invalidCardLink] for a link a card may not carry.
+  Future<CardDefaultsView> cardFromLink(String link);
+
+  /// Posts a polaroid card in the lobby (0) or the channel [chatId]
+  /// (polaroid-cards: Post a card in a channel); returns its local id. Every
+  /// part is optional; with no [picture] the core draws a plain one.
+  Future<int> sendCard({
+    int chatId = 0,
+    Uint8List? picture,
+    String? caption,
+    String? link,
+    String? note,
+  });
+
   /// The picture of image message [id] as WebP bytes: from the core's cache
   /// on this device, else downloaded first. Throws [CoreError] with
   /// [CoreErrorKind.mediaExpired] when the server no longer has it.
@@ -917,9 +934,17 @@ abstract class CoreService {
 
   // --- Channels (change `channels`) ---
 
-  /// Whether the server knows channels (it lists protocol version 5): the
-  /// Channels list is offered only then.
-  Future<bool> channelsAvailable();
+  /// Whether the app shows Channels: this device has the channels group, or is
+  /// an admin's that can create the first channel (app-shell: Bottom
+  /// navigation).
+  Future<bool> showsChannels();
+
+  /// Whether there is a channel the user neither joined nor has had in view
+  /// (app-shell: A new channel shows a dot).
+  Future<bool> hasUnseenChannel();
+
+  /// The user has the Channels list in view. Kept on this device only.
+  Future<void> markChannelsSeen();
 
   /// The Channels list: every live channel by name, joined or not, plus
   /// archived ones still joined (channels: Browse and read without joining).

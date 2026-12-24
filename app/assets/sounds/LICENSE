@@ -19,4 +19,8 @@ recv.wav
   Python synth so send and receive share a register. To be regenerated from the
   final send sound's own waveform so the timbres match exactly.
 
+bouncy_send.wav, bouncy_recv.wav
+  Self-generated, CC0. A ball bouncing once and three times, made by the
+  pure-Python synth tools/sounds/bouncy.py (no samples).
+
 CC0 full text: https://creativecommons.org/publicdomain/zero/1.0/legalcode

@@ -1,7 +1,7 @@
-// app-shell: Bottom navigation. Three destinations over one IndexedStack, so
-// each tab keeps its state and scroll while another is shown: Chats, Contacts
-// and Profile, whose icon is the user's pet (their round avatar until they
-// have one; never a gear). A
+// app-shell: Bottom navigation. Four destinations over one IndexedStack, so
+// each tab keeps its state and scroll while another is shown: Chats, Channels
+// (only while the core shows channels), Contacts and Profile, whose icon is the
+// user's pet (their round avatar until they have one; never a gear). A
 // conversation opens on top of the shell (the bar hides, like Telegram's), so
 // switching tabs never discards a half-typed message.
 import 'dart:async';
@@ -9,8 +9,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/arcade/arcade_border.dart';
+import '../app/arcade/balls.dart';
 import '../app/arcade/tokens.dart';
 
+import '../chat/channels_screen.dart';
 import '../chat/chat_list_screen.dart';
 import '../chat/chat_model.dart';
 import '../core/core_service.dart';
@@ -20,9 +22,11 @@ import '../members/remove_prompt.dart';
 import '../pet/pet_picture.dart';
 import '../profile/profile_screen.dart';
 import 'avatars.dart';
+import 'ball_tab_bar.dart';
+import 'channels_tab.dart';
 
 /// The tabs, in bar order.
-enum ShellTab { chats, contacts, profile }
+enum ShellTab { chats, channels, contacts, profile }
 
 /// The app's home once this device is in the group.
 class HomeShell extends StatefulWidget {
@@ -47,7 +51,11 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   ShellTab _tab = ShellTab.chats;
+
+  /// How often each tab was opened (Bouncy Balls motion).
+  final Map<ShellTab, int> _visits = {ShellTab.chats: 1};
   String _ownName = '';
+  late final ChannelsTabModel _channels = ChannelsTabModel(widget.core);
   StreamSubscription<CoreEvent>? _subscription;
 
   @override
@@ -62,6 +70,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _subscription?.cancel();
+    _channels.dispose();
     super.dispose();
   }
 
@@ -79,6 +88,14 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  void _choose(ShellTab tab) {
+    if (tab == _tab) return;
+    setState(() {
+      _tab = tab;
+      _visits[tab] = (_visits[tab] ?? 0) + 1;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = widget.core.user.value;
@@ -89,6 +106,7 @@ class _HomeShellState extends State<HomeShell> {
         DecoratedBox(
           decoration: sketchBox(
             rough: context.arcade.rough,
+            radius: context.arcade.radius,
             border: selected
                 ? Theme.of(context).colorScheme.primary
                 : Colors.transparent,
@@ -121,17 +139,14 @@ class _HomeShellState extends State<HomeShell> {
           child: ValueListenableBuilder<PresenceStatus>(
             valueListenable: widget.core.myPresence,
             builder: (context, status, _) {
-              final scheme = Theme.of(context).colorScheme;
               final online = status == PresenceStatus.online;
               return Container(
                 key: const Key('profile-presence-dot'),
                 width: 11,
                 height: 11,
-                decoration: sketchBox(
-                  rough: context.arcade.rough,
-                  fill: online ? presenceOnlineColor : scheme.error,
-                  border: scheme.outline,
-                  width: 1.5,
+                decoration: presenceDotDecoration(
+                  context,
+                  online: online,
                   seed: 23,
                 ),
               );
@@ -144,68 +159,153 @@ class _HomeShellState extends State<HomeShell> {
       core: widget.core,
       child: ReaddPromptHost(
         core: widget.core,
-        child: Scaffold(
-          body: IndexedStack(
-            index: _tab.index,
-            children: [
-              ChatListScreen(
-                core: widget.core,
-                chat: widget.chat,
-                admin: widget.admin,
-              ),
-              ContactsTab(
-                core: widget.core,
-                admin: widget.admin,
-                onOpenProfile: () => setState(() => _tab = ShellTab.profile),
-              ),
-              ProfileScreen(
-                core: widget.core,
-                embedded: true,
-                admin: widget.admin,
-              ),
-            ],
-          ),
-          bottomNavigationBar: DecoratedBox(
-            // Hand-drawn lines: the bar's top edge is drawn, not ruled (in front,
-            // or the bar's own fill would hide it).
-            position: DecorationPosition.foreground,
-            decoration: ShapeDecoration(
-              shape: SketchEdgeBorder(
-                color: Theme.of(context).colorScheme.outline,
-                top: true,
-                seed: 9,
-                rough: context.arcade.rough,
-              ),
-            ),
-            child: NavigationBar(
-              key: const Key('bottom-nav'),
-              selectedIndex: _tab.index,
-              onDestinationSelected: (i) =>
-                  setState(() => _tab = ShellTab.values[i]),
-              destinations: [
-                const NavigationDestination(
-                  key: Key('tab-chats'),
-                  icon: Icon(Icons.chat_bubble_outline),
-                  selectedIcon: Icon(Icons.chat_bubble),
-                  label: 'Chats',
-                ),
-                const NavigationDestination(
-                  key: Key('tab-contacts'),
-                  icon: Icon(Icons.people_outline),
-                  selectedIcon: Icon(Icons.people),
-                  label: 'Contacts',
-                ),
-                NavigationDestination(
-                  key: const Key('tab-profile'),
-                  icon: avatar(selected: false),
-                  selectedIcon: avatar(selected: true),
-                  label: 'Profile',
-                ),
-              ],
-            ),
-          ),
+        child: ListenableBuilder(
+          listenable: _channels,
+          builder: (context, _) => _scaffold(context, avatar),
         ),
       ),
     );
   }
+
+  Widget _scaffold(
+    BuildContext context,
+    Widget Function({required bool selected}) avatar,
+  ) {
+    final tabs = [
+      for (final tab in ShellTab.values)
+        if (tab != ShellTab.channels || _channels.shown) tab,
+    ];
+    final tab = tabs.contains(_tab) ? _tab : ShellTab.chats;
+    final pages = [
+          ChatListScreen(
+            core: widget.core,
+            chat: widget.chat,
+            admin: widget.admin,
+          ),
+          if (_channels.shown)
+            ChannelsScreen(
+              core: widget.core,
+              chat: widget.chat,
+              admin: widget.admin,
+              inView: tab == ShellTab.channels,
+              onSeen: _channels.refresh,
+            )
+          else
+            const SizedBox.shrink(),
+          ContactsTab(
+            core: widget.core,
+            admin: widget.admin,
+            onOpenProfile: () => _choose(ShellTab.profile),
+          ),
+          ProfileScreen(core: widget.core, embedded: true, admin: widget.admin),
+    ];
+    if (context.arcade.bouncy) return _ballShell(tabs, tab, pages, avatar);
+    return Scaffold(
+      body: IndexedStack(index: tab.index, children: pages),
+      bottomNavigationBar: DecoratedBox(
+        // Hand-drawn lines: the bar's top edge is drawn, not ruled (in front,
+        // or the bar's own fill would hide it).
+        position: DecorationPosition.foreground,
+        decoration: ShapeDecoration(
+          shape: SketchEdgeBorder(
+            color: Theme.of(context).colorScheme.outline,
+            top: true,
+            seed: 9,
+            rough: context.arcade.rough,
+          ),
+        ),
+        child: NavigationBar(
+          key: const Key('bottom-nav'),
+          selectedIndex: tabs.indexOf(tab),
+          onDestinationSelected: (i) => _choose(tabs[i]),
+          destinations: [
+            const NavigationDestination(
+              key: Key('tab-chats'),
+              icon: Icon(Icons.chat_bubble_outline),
+              selectedIcon: Icon(Icons.chat_bubble),
+              label: 'Chats',
+            ),
+            if (_channels.shown)
+              NavigationDestination(
+                key: const Key('tab-channels'),
+                icon: ChannelsTabIcon(dot: _channels.dot),
+                label: 'Channels',
+              ),
+            const NavigationDestination(
+              key: Key('tab-contacts'),
+              icon: Icon(Icons.people_outline),
+              selectedIcon: Icon(Icons.people),
+              label: 'Contacts',
+            ),
+            NavigationDestination(
+              key: const Key('tab-profile'),
+              icon: avatar(selected: false),
+              selectedIcon: avatar(selected: true),
+              label: 'Profile',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Bouncy Balls look: the pages run under a floating round bar. A page that
+  /// is not shown moves nothing.
+  Widget _ballShell(
+    List<ShellTab> tabs,
+    ShellTab tab,
+    List<Widget> pages,
+    Widget Function({required bool selected}) avatar,
+  ) => Scaffold(
+    extendBody: true,
+    body: UnderBallTabBar(
+      child: IndexedStack(
+        index: tab.index,
+        children: [
+          for (final (i, page) in pages.indexed)
+            TickerMode(
+              enabled: i == tab.index,
+              child: BallPage(
+                visit: _visits[ShellTab.values[i]] ?? 0,
+                child: page,
+              ),
+            ),
+        ],
+      ),
+    ),
+    bottomNavigationBar: BallTabBar(
+      key: const Key('bottom-nav'),
+      chosen: tabs.indexOf(tab),
+      onChosen: (i) => _choose(tabs[i]),
+      tabs: [
+        for (final t in tabs)
+          switch (t) {
+            ShellTab.chats => const BallTab(
+              key: Key('tab-chats'),
+              label: 'Chats',
+              icon: Icon(Icons.chat_bubble_outline),
+              chosenIcon: Icon(Icons.chat_bubble),
+            ),
+            ShellTab.channels => BallTab(
+              key: const Key('tab-channels'),
+              label: 'Channels',
+              icon: ChannelsTabIcon(dot: _channels.dot),
+              note: _channels.dot ? 'New channel' : null,
+            ),
+            ShellTab.contacts => const BallTab(
+              key: Key('tab-contacts'),
+              label: 'Contacts',
+              icon: Icon(Icons.people_outline),
+              chosenIcon: Icon(Icons.people),
+            ),
+            ShellTab.profile => BallTab(
+              key: const Key('tab-profile'),
+              label: 'Profile',
+              icon: avatar(selected: false),
+              chosenIcon: avatar(selected: true),
+            ),
+          },
+      ],
+    ),
+  );
 }

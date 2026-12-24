@@ -162,6 +162,9 @@ enum CoreErrorKind {
   /// The server holds the most channels it allows.
   tooManyChannels,
 
+  /// A card's link is not an `https://` URL a card may carry (polaroid-cards).
+  invalidCardLink,
+
   /// The picked file is not an image the app can send (JPEG, PNG, GIF or
   /// WebP).
   imageUnsupported,

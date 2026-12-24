@@ -5,7 +5,8 @@
 use std::time::{Duration, SystemTime};
 
 use client::messaging::{
-    self, ContentError, Decoded, ImageContent, MAX_CONTENT_BYTES, encode_image, encode_text,
+    self, CardContent, ContentError, Decoded, ImageContent, MAX_CONTENT_BYTES, encode_image,
+    encode_text,
 };
 use client::{Mention, MentionTarget, UserId};
 use prost::Message as _;
@@ -30,6 +31,7 @@ fn image() -> ImageContent {
         media_size: 0,
         caption: None,
         mentions: Vec::new(),
+        card: None,
     }
 }
 
@@ -298,5 +300,98 @@ fn a_client_that_predates_images_sees_a_body_it_does_not_know() {
     assert_eq!(
         old.text, None,
         "the old core finds no text and shows its placeholder"
+    );
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct RawCard {
+    #[prost(string, optional, tag = "1")]
+    link: Option<String>,
+    #[prost(string, optional, tag = "2")]
+    note: Option<String>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct RawCardImage {
+    #[prost(bytes = "vec", tag = "1")]
+    blob_id: Vec<u8>,
+    #[prost(bytes = "vec", tag = "2")]
+    blob_key: Vec<u8>,
+    #[prost(uint32, tag = "3")]
+    width: u32,
+    #[prost(uint32, tag = "4")]
+    height: u32,
+    #[prost(uint64, tag = "6")]
+    blob_size: u64,
+    #[prost(string, optional, tag = "7")]
+    caption: Option<String>,
+    #[prost(message, optional, tag = "10")]
+    card: Option<RawCard>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct RawCardContent {
+    #[prost(message, optional, tag = "5")]
+    image: Option<RawCardImage>,
+}
+
+fn received_card(link: Option<&str>, note: Option<&str>) -> ImageContent {
+    let content = RawCardContent {
+        image: Some(RawCardImage {
+            blob_id: vec![1; 16],
+            blob_key: vec![2; 32],
+            width: 100,
+            height: 80,
+            blob_size: 1000,
+            caption: Some("a song".into()),
+            card: Some(RawCard {
+                link: link.map(str::to_owned),
+                note: note.map(str::to_owned),
+            }),
+        }),
+    };
+    image_of(&content.encode_to_vec())
+}
+
+// spec: message-content/image-cards
+#[test]
+fn a_card_round_trips_and_an_older_app_sees_the_picture() {
+    let mut card = image();
+    card.caption = Some("a song".into());
+    card.card = Some(CardContent {
+        link: Some("https://example.com/song".into()),
+        note: Some("for the drive home".into()),
+    });
+    let content = encode_image(&card, now()).expect("encode");
+    assert_eq!(image_of(&content), card);
+    let old = RawContent::decode(content.as_slice()).expect("the older shape");
+    assert_eq!(old.image.expect("an image").caption, card.caption);
+}
+
+// spec: message-content/image-cards
+#[test]
+fn a_part_of_a_card_that_breaks_the_limits_is_dropped() {
+    let long = "a".repeat(protocol::cards::MAX_CARD_NOTE_CHARS + 1);
+    let card = received_card(Some("http://example.com"), Some("a note"));
+    assert_eq!(card.caption.as_deref(), Some("a song"));
+    assert_eq!(
+        card.card,
+        Some(CardContent {
+            link: None,
+            note: Some("a note".into()),
+        })
+    );
+    let card = received_card(Some("https://example.com"), Some(&long));
+    assert_eq!(
+        card.card,
+        Some(CardContent {
+            link: Some("https://example.com".into()),
+            note: None,
+        })
+    );
+    assert_eq!(
+        received_card(None, None).card,
+        Some(CardContent::default()),
+        "still a card"
     );
 }

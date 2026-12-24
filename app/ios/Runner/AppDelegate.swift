@@ -325,13 +325,13 @@ enum Push {
   /// the line older versions saved for the extension (now only removed).
   static let group = "group.com.purplechaamba.vyajena"
   static let snapshotKey = "wakeSnapshot"
-  /// The theme's notification sound, `"arcade"` or `"default"` (see
-  /// NotificationService).
+  /// The theme's notification sound: a key of `receiveSounds`, or anything
+  /// else for the system's (see NotificationService).
   static let soundKey = "notificationSound"
-  /// arcade-sounds: the bundled receive sound (CAF, < 30 s), in the app bundle
-  /// and the App Group's Library/Sounds so the extension can play it too. Added
+  /// arcade-sounds: the bundled receive sounds (CAF, < 30 s), in the app bundle
+  /// and the App Group's Library/Sounds so the extension can play them too. Added
   /// to the Runner and NotificationService targets' bundle resources in Xcode.
-  static let receiveSound = "arcade_recv.caf"
+  static let receiveSounds = ["arcade": "arcade_recv.caf", "bouncy": "bouncy_recv.caf"]
   /// The id of the app's own local notification; a newer one replaces it.
   static let localIdentifier = "vyajena.local"
   /// The tap that launched the app, until Dart asks; after that taps go straight
@@ -365,7 +365,7 @@ enum Push {
       saveSnapshot(call.arguments as? [String: Any])
       result(nil)
     case "saveNotificationSound":
-      saveNotificationSound(arcade: (call.arguments as? Bool) ?? false)
+      saveNotificationSound(call.arguments as? String ?? "none")
       result(nil)
     case "takeLaunchTap":
       dartListening = true
@@ -501,12 +501,10 @@ enum Push {
     guard !combined.isEmpty else { return }
     let content = UNMutableNotificationContent()
     content.body = combined
-    // arcade-sounds: the arcade receive sound when sounds are effectively on,
-    // else the system default.
+    // arcade-sounds: the theme's receive sound, else the system default.
     content.sound =
-      (arguments?["sound"] as? Bool ?? false)
-      ? UNNotificationSound(named: UNNotificationSoundName(receiveSound))
-      : .default
+      receiveSounds[arguments?["sound"] as? String ?? ""]
+      .map { UNNotificationSound(named: UNNotificationSoundName($0)) } ?? .default
     if let badge = arguments?["badge"] as? Int { content.badge = NSNumber(value: badge) }
     if let chat = arguments?["singleChatId"] as? Int {
       content.userInfo["chatId"] = chat
@@ -534,24 +532,24 @@ enum Push {
     }
   }
 
-  /// arcade-sounds: Sounds follow the Arcade theme. The sound the extension
+  /// arcade-sounds: Sounds follow the theme. The sound the extension
   /// gives a closed-app alert, saved on start and on every theme change; it
   /// does not depend on `wakeSnapshot`, which is gone when nothing is unread.
-  private static func saveNotificationSound(arcade: Bool) {
-    UserDefaults(suiteName: group)?.set(arcade ? "arcade" : "default", forKey: soundKey)
-    if arcade { shareReceiveSound() }
+  private static func saveNotificationSound(_ theme: String) {
+    UserDefaults(suiteName: group)?.set(theme, forKey: soundKey)
+    if let sound = receiveSounds[theme] { shareReceiveSound(sound) }
   }
 
-  /// Copies the receive sound into the App Group's Library/Sounds, one of the
+  /// Copies a receive sound into the App Group's Library/Sounds, one of the
   /// places iOS looks for a notification sound, once.
-  private static func shareReceiveSound() {
+  private static func shareReceiveSound(_ sound: String) {
     let files = FileManager.default
     guard
-      let source = Bundle.main.url(forResource: receiveSound, withExtension: nil),
+      let source = Bundle.main.url(forResource: sound, withExtension: nil),
       let container = files.containerURL(forSecurityApplicationGroupIdentifier: group)
     else { return }
     let sounds = container.appendingPathComponent("Library/Sounds", isDirectory: true)
-    let target = sounds.appendingPathComponent(receiveSound)
+    let target = sounds.appendingPathComponent(sound)
     if files.fileExists(atPath: target.path) { return }
     try? files.createDirectory(at: sounds, withIntermediateDirectories: true)
     try? files.copyItem(at: source, to: target)

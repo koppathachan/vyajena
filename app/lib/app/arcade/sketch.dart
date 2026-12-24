@@ -204,7 +204,8 @@ class SketchDivider extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     height: height,
     width: double.infinity,
-    child: CustomPaint(
+    // A theme without lines keeps the space only.
+    child: context.arcade.bouncy ? null : CustomPaint(
       painter: _LinePainter(
         rough: context.arcade.rough,
         seed: seed,

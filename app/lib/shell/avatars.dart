@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/arcade/arcade_border.dart';
+import '../app/arcade/balls.dart';
 import '../app/arcade/tokens.dart';
 import '../app/arcade/sketch.dart';
 import '../app/theme.dart';
@@ -17,6 +18,31 @@ import '../core/core_service.dart';
 /// (manual-presence: Presence indicator on avatars). Offline uses the theme's
 /// `error` colour instead; an unknown status shows no dot.
 const presenceOnlineColor = Color(0xFF34C759);
+
+/// A presence dot's box. On a glossy ball it takes a rim of the page's colour,
+/// or a green dot would vanish on a green ball.
+Decoration presenceDotDecoration(
+  BuildContext context, {
+  required bool online,
+  required int seed,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  final fill = online ? presenceOnlineColor : scheme.error;
+  if (context.arcade.bouncy) {
+    return BoxDecoration(
+      shape: BoxShape.circle,
+      color: fill,
+      border: Border.all(color: context.arcade.bg, width: 2),
+    );
+  }
+  return sketchBox(
+    rough: context.arcade.rough,
+    fill: fill,
+    border: scheme.outline,
+    width: 1.5,
+    seed: seed,
+  );
+}
 
 /// The monogram letter of [name]: its first letter or digit, upper-cased;
 /// "?" for an empty name.
@@ -66,6 +92,15 @@ class NameAvatar extends StatelessWidget {
     final base = HSLColor.fromAHSL(1, hue, 0.35, 0.42).toColor();
     final background = muted ? scheme.surfaceContainerHighest : base;
     final foreground = muted ? scheme.onSurfaceVariant : Colors.white;
+    if (context.arcade.bouncy) {
+      return _ball(
+        context,
+        ballColorFor(seed ?? name),
+        icon != null
+            ? Icon(icon, size: radius, color: muted ? foreground : ballInk)
+            : _letter(context, muted ? foreground : ballInk),
+      );
+    }
     // Arcade look: a hand-drawn square, not a circle.
     return Container(
       width: radius * 2,
@@ -80,22 +115,35 @@ class NameAvatar extends StatelessWidget {
       ),
       child: icon != null
           ? Icon(icon, size: radius, color: foreground)
-          : Text(
-              monogram(name),
-              // Explicit family and no shadow: an app-bar title's pixel
-              // font and red shadow must not leak into the monogram.
-              style: TextStyle(
-                fontFamily: bodyFont,
-                fontFamilyFallback: bodyFontFallback,
-                shadows: const <Shadow>[],
-                letterSpacing: 0,
-                fontSize: radius * 0.9,
-                fontWeight: FontWeight.w700,
-                color: foreground,
-              ),
-            ),
+          : _letter(context, foreground),
     );
   }
+
+  Widget _letter(BuildContext context, Color color) => Text(
+    monogram(name),
+    // Explicit family and no shadow: an app-bar title's pixel font and red
+    // shadow must not leak into the monogram.
+    style: TextStyle(
+      fontFamily: plainFont(context.arcade),
+      fontFamilyFallback: bodyFontFallback,
+      shadows: const <Shadow>[],
+      letterSpacing: 0,
+      fontSize: radius * 0.9,
+      fontWeight: context.arcade.bouncy ? FontWeight.w500 : FontWeight.w700,
+      color: color,
+    ),
+  );
+
+  /// Bouncy Balls look: a glossy ball; a closed chat's has no gloss.
+  Widget _ball(BuildContext context, Color color, Widget mark) => Container(
+    width: radius * 2,
+    height: radius * 2,
+    alignment: Alignment.center,
+    decoration: muted
+        ? BoxDecoration(shape: BoxShape.circle, color: context.arcade.glass)
+        : ballDecoration(color),
+    child: mark,
+  );
 }
 
 /// app-ui: Groups distinct from DMs; app-shell: Chats list. A group's avatar: a
@@ -138,12 +186,19 @@ class GroupAvatar extends StatelessWidget {
             child: Container(
               width: inner,
               height: inner,
-              decoration: sketchBox(
-                rough: context.arcade.rough,
-                fill: back,
-                border: scheme.outline,
-                seed: sketchSeed('back-$seed'),
-              ),
+              decoration: !context.arcade.bouncy
+                  ? sketchBox(
+                      rough: context.arcade.rough,
+                      fill: back,
+                      border: scheme.outline,
+                      seed: sketchSeed('back-$seed'),
+                    )
+                  : muted
+                  ? BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: context.arcade.glass,
+                    )
+                  : ballDecoration(ballColorFor(seed, next: true)),
             ),
           ),
           Positioned(
@@ -267,7 +322,6 @@ class _PresenceAvatarState extends State<PresenceAvatar> {
     if (widget.user == null || _status == PresenceStatus.unknown) {
       return avatar;
     }
-    final scheme = Theme.of(context).colorScheme;
     final online = _status == PresenceStatus.online;
     final dotSize = (widget.radius * 0.5).clamp(8.0, 14.0);
     return Stack(
@@ -282,11 +336,9 @@ class _PresenceAvatarState extends State<PresenceAvatar> {
             key: const Key('presence-dot'),
             width: dotSize,
             height: dotSize,
-            decoration: sketchBox(
-              rough: context.arcade.rough,
-              fill: online ? presenceOnlineColor : scheme.error,
-              border: scheme.outline,
-              width: 1.5,
+            decoration: presenceDotDecoration(
+              context,
+              online: online,
               seed: sketchSeed('dot-${widget.seed ?? widget.name}'),
             ),
           ),
