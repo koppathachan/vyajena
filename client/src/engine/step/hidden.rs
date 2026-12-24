@@ -159,6 +159,18 @@ pub fn start_ready(referee_in: bool, missing: usize, waited: Duration) -> bool {
     referee_in && (missing == 0 || waited >= START_WAIT)
 }
 
+/// hidden-game-groups: Games in a chat are played in its hidden game group. The
+/// users an own game start waits for in a chat with `members`: them, and both
+/// users of a DM (`dm_users`). The peer of a DM just opened has no device in it
+/// yet, and one added to the game group after the start could never read it.
+pub fn start_audience<'a>(
+    members: &'a BTreeSet<String>,
+    dm_users: &'a Option<(String, String)>,
+) -> BTreeSet<&'a str> {
+    let dm = dm_users.iter().flat_map(|(a, b)| [a, b]);
+    members.iter().chain(dm).map(String::as_str).collect()
+}
+
 /// hidden-game-groups: Games in a chat are played in its hidden game group.
 /// Whether an own game event that cannot go out yet has waited too long: for
 /// [`GAME_SETUP_TIMEOUT`] since the later of its creation and the current

@@ -138,6 +138,23 @@ struct World {
 }
 
 async fn world() -> World {
+    let (chat, game, akira, bob, referee) = players().await;
+    let akira_dm = akira.client.open_dm(&bob.user()).await.check("open dm");
+    let bob_dm = bob.client.open_dm(&akira.user()).await.check("bob's dm");
+    World {
+        _chat: chat,
+        _game: game,
+        akira,
+        bob,
+        akira_dm,
+        bob_dm,
+        referee,
+    }
+}
+
+/// The two servers, then Akira and Bob in the lobby with no DM yet, and the
+/// connected referee.
+async fn players() -> (TestServer, TestServer, Device, Device, Referee) {
     let key_dir = crate::support::temp_dir();
     let identity = {
         let keys = FileKeyStore::open(&KeyFileOptIn::new(key_file(&key_dir)))
@@ -174,17 +191,7 @@ async fn world() -> World {
         })
         .await;
     }
-    let akira_dm = akira.client.open_dm(&bob.user()).await.check("open dm");
-    let bob_dm = bob.client.open_dm(&akira.user()).await.check("bob's dm");
-    World {
-        _chat: chat,
-        _game: game,
-        akira,
-        bob,
-        akira_dm,
-        bob_dm,
-        referee,
-    }
+    (chat, game, akira, bob, referee)
 }
 
 /// Waits for `device` to see `game_id`'s start card.
@@ -400,6 +407,43 @@ async fn a_dm_game_is_refereed_by_the_game_servers_referee_over_the_link() {
         [referee_chat],
         "a chat has at most one hidden game group",
     );
+}
+
+// spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
+// spec: la-pipopipette/starting-a-game
+//
+// Akira opens a DM and starts a game before Bob's phone could be added to
+// either group. The referee is in the game group long before Bob, and the start
+// still waits for him: one sent earlier is in an epoch he can never read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_started_before_the_peer_is_in_the_new_dm_reaches_them() {
+    let (chat, _game, akira, mut bob, referee) = players().await;
+    let bob_id = bob.device_id();
+    chat.query(move |conn| {
+        conn.execute(
+            "DELETE FROM key_packages WHERE device_id = ?1",
+            [bob_id.as_slice()],
+        )
+    })
+    .await;
+    let akira_dm = akira.client.open_dm(&bob.user()).await.check("open dm");
+    let game_id = akira
+        .client
+        .start_game(akira_dm, 2, 2, &[bob.user()], 0, 0)
+        .check("start game");
+    referee.game_group().await;
+
+    // Bob's phone connects again and uploads KeyPackages.
+    bob.restart().await;
+    bob.wait_connected().await;
+    let bob_dm = bob.client.open_dm(&akira.user()).await.check("bob's dm");
+    bob.wait_until("Bob sees the game", |c| {
+        c.game_state(bob_dm, game_id).ok().flatten().is_some()
+    })
+    .await;
+    bob.client.join_game(bob_dm, game_id).check("bob joins");
+    wait_active(&akira, akira_dm, game_id).await;
+    wait_active(&bob, bob_dm, game_id).await;
 }
 
 // spec: game-referee/referee-identity-persists-across-restart
