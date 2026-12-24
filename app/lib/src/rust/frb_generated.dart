@@ -7427,11 +7427,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CardDefaultsView dco_decode_card_defaults_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return CardDefaultsView(
       caption: dco_decode_opt_String(arr[0]),
       picture: dco_decode_opt_list_prim_u_8_strict(arr[1]),
+      link: dco_decode_opt_box_autoadd_card_link_view(arr[2]),
     );
   }
 
@@ -8888,7 +8889,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_caption = sse_decode_opt_String(deserializer);
     var var_picture = sse_decode_opt_list_prim_u_8_strict(deserializer);
-    return CardDefaultsView(caption: var_caption, picture: var_picture);
+    var var_link = sse_decode_opt_box_autoadd_card_link_view(deserializer);
+    return CardDefaultsView(
+      caption: var_caption,
+      picture: var_picture,
+      link: var_link,
+    );
   }
 
   @protected
@@ -10720,6 +10726,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_String(self.caption, serializer);
     sse_encode_opt_list_prim_u_8_strict(self.picture, serializer);
+    sse_encode_opt_box_autoadd_card_link_view(self.link, serializer);
   }
 
   @protected

@@ -131,10 +131,13 @@ class CardDefaultsView {
   /// The page's picture as a WebP.
   final Uint8List? picture;
 
-  const CardDefaultsView({this.caption, this.picture});
+  /// The link as the posted card shows it, also when the page gave nothing.
+  final CardLinkView? link;
+
+  const CardDefaultsView({this.caption, this.picture, this.link});
 
   @override
-  int get hashCode => caption.hashCode ^ picture.hashCode;
+  int get hashCode => caption.hashCode ^ picture.hashCode ^ link.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -142,7 +145,8 @@ class CardDefaultsView {
       other is CardDefaultsView &&
           runtimeType == other.runtimeType &&
           caption == other.caption &&
-          picture == other.picture;
+          picture == other.picture &&
+          link == other.link;
 }
 
 /// A card's link, checked by the core.

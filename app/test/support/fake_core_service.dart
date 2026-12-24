@@ -689,7 +689,12 @@ class FakeCoreService extends CoreService {
       );
     }
     await cardGate?.future;
-    return cardPages[link] ?? const CardDefaultsView();
+    final page = cardPages[link];
+    return CardDefaultsView(
+      caption: page?.caption,
+      picture: page?.picture,
+      link: cardLink(link),
+    );
   }
 
   @override

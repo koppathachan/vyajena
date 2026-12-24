@@ -145,6 +145,19 @@ pub struct CardLink {
     pub plays: bool,
 }
 
+impl CardLink {
+    /// The link of a card for `url`, or `None` when a card may not carry it.
+    /// Contacts nothing.
+    pub fn from_url(url: &str) -> Option<Self> {
+        let host = protocol::cards::card_link_host(url)?;
+        Some(Self {
+            url: url.to_owned(),
+            host: host.to_owned(),
+            plays: protocol::cards::is_player_site(host),
+        })
+    }
+}
+
 /// A voice message, as the UI sees it (message-content: Audio messages). The blob
 /// key is not here: it never leaves the core.
 #[derive(Debug, Clone, PartialEq, Eq)]
