@@ -190,12 +190,65 @@ impl Store {
         }
         let dropouts = self.game_dropouts(chat)?;
         let in_game_group = self.dm_by_chat(chat)?.is_some_and(|row| row.game);
-        let removals = if in_game_group || self.is_hidden_game(chat, game_id)? {
-            self.game_removals(chat)?
+        let removals = if !in_game_group && !self.is_hidden_game(chat, game_id)? {
+            void_at(&stored, u64::MAX)
+        } else if let Some(channel) = self.channel_by_chat(chat)? {
+            self.channel_game_removals(&channel, &stored)?
         } else {
-            legacy_void(&stored)
+            self.game_removals(chat)?
         };
         Ok(fold_game(&stored, &dropouts, &removals))
+    }
+
+    /// The removals that void games of `channel`: those from the channels game
+    /// group, filed under the channels group's own chat for every channel
+    /// (hidden-game-groups: Removal from a game group never decides a game), and
+    /// the channel's archive, at its directory's place in the log or, until the
+    /// server accepted that directory, after every event (channels: Archiving a
+    /// channel voids its unfinished games).
+    fn channel_game_removals(
+        &self,
+        channel: &super::ChannelRow,
+        stored: &[StoredGameEvent],
+    ) -> Result<Vec<Removal>, StoreError> {
+        let mut removals = match self.channels_group()? {
+            Some(group) => self.game_removals(group.chat)?,
+            None => Vec::new(),
+        };
+        if channel.archived_at.is_some() {
+            let at = self.channel_archive_seq(channel.chat)?.unwrap_or(u64::MAX);
+            removals.extend(void_at(stored, at));
+        }
+        Ok(removals)
+    }
+
+    /// The channel game the user last played in, whichever channel it is in:
+    /// the one whose newest event is the latest among the games they take part
+    /// in. A game push names only the game group the channels share (game-push:
+    /// A game push opens its game group).
+    pub fn latest_channel_game_chat(&self, you: &UserId) -> Result<Option<i64>, StoreError> {
+        let mut latest: Option<(u64, i64)> = None;
+        for channel in self.channels()? {
+            for game_id in self.games_in_chat(channel.chat)? {
+                let Some(newest) = self
+                    .stored_game_events(channel.chat, &game_id)?
+                    .last()
+                    .map(|event| event.server_seq)
+                else {
+                    continue;
+                };
+                if latest.is_some_and(|(seq, _)| seq >= newest) {
+                    continue;
+                }
+                if self
+                    .game(channel.chat, &game_id)?
+                    .is_some_and(|game| game.view().players.contains(you))
+                {
+                    latest = Some((newest, channel.chat));
+                }
+            }
+        }
+        Ok(latest.map(|(_, chat)| chat))
     }
 
     /// Whether this device has an own `GameMove` for `(chat, game_id)` still
@@ -269,9 +322,13 @@ impl Store {
         game_id: &[u8],
     ) -> Result<Vec<StoredGameEvent>, StoreError> {
         let rows = self.db.with(|conn| {
+            // channels: Archiving a channel voids its unfinished games. Events
+            // after the archive count for nothing.
             let mut stmt = conn.prepare(
                 "SELECT server_seq, sender_user, accepted_at_ms, event FROM game_events
-                 WHERE chat = ?1 AND game_id = ?2 ORDER BY server_seq",
+                 WHERE chat = ?1 AND game_id = ?2 AND server_seq <= coalesce(
+                     (SELECT server_seq FROM channel_archives WHERE chat = ?1), server_seq)
+                 ORDER BY server_seq",
             )?;
             let rows = stmt.query_map(params![chat, game_id], |row| {
                 let seq: i64 = row.get(0)?;
@@ -404,20 +461,18 @@ fn fold_game(
     Some(game)
 }
 
-/// la-pipopipette: Starting a game. A game that started in a chat itself,
-/// before hidden game groups, is void ("Cancelled"): every user who sent one of
-/// its events is removed after its last event, which voids it unless it had
-/// already finished.
-fn legacy_void(stored: &[StoredGameEvent]) -> Vec<Removal> {
+/// Voids a game ("Cancelled") at `server_seq` unless it had already finished:
+/// every user who sent one of its events is removed there. Used for a game that
+/// started in a chat itself, before hidden game groups (la-pipopipette: Starting
+/// a game), and for one in an archived channel (channels: Archiving a channel
+/// voids its unfinished games).
+fn void_at(stored: &[StoredGameEvent], server_seq: u64) -> Vec<Removal> {
     let mut users: Vec<UserId> = stored.iter().map(|event| event.sender.clone()).collect();
     users.sort();
     users.dedup();
     users
         .into_iter()
-        .map(|user| Removal {
-            user,
-            server_seq: u64::MAX,
-        })
+        .map(|user| Removal { user, server_seq })
         .collect()
 }
 

@@ -56,13 +56,15 @@ const _clockOptions = <(String, int)>[
 /// Shows the new-game dialog and returns the chosen setup, or null if the user
 /// cancels. [candidates] are the conversation members who may be invited (never
 /// this user); [isDm] hides open seats and preselects the single peer; [isLobby]
-/// shows the spectating note.
+/// shows the spectating note; [isChannel] lists no people and starts with one
+/// open seat (channels: Channel games have open seats only).
 Future<NewGameChoice?> showNewGameDialog(
   BuildContext context, {
   required List<UserRef> candidates,
   required UserNames names,
   required bool isDm,
   required bool isLobby,
+  bool isChannel = false,
   required int maxBoxRows,
   required int maxBoxCols,
 }) {
@@ -73,6 +75,7 @@ Future<NewGameChoice?> showNewGameDialog(
       names: names,
       isDm: isDm,
       isLobby: isLobby,
+      isChannel: isChannel,
       maxBoxRows: maxBoxRows,
       maxBoxCols: maxBoxCols,
     ),
@@ -85,6 +88,7 @@ class _NewGameDialog extends StatefulWidget {
     required this.names,
     required this.isDm,
     required this.isLobby,
+    required this.isChannel,
     required this.maxBoxRows,
     required this.maxBoxCols,
   });
@@ -93,6 +97,7 @@ class _NewGameDialog extends StatefulWidget {
   final UserNames names;
   final bool isDm;
   final bool isLobby;
+  final bool isChannel;
 
   /// The largest board side the server advertises, bounding each dropdown.
   final int maxBoxRows;
@@ -110,7 +115,7 @@ class _NewGameDialogState extends State<_NewGameDialog> {
   BoardPreset? _preset;
   int _cols = _minBoxes;
   int _rows = _minBoxes;
-  int _openSeats = 0;
+  late int _openSeats = widget.isChannel ? 1 : 0;
   int _clockMs = 0;
   final Set<String> _invited = {};
 
@@ -210,6 +215,14 @@ class _NewGameDialogState extends State<_NewGameDialog> {
             const SizedBox(height: 8),
             if (!widget.isDm) ...[
               Text('Players', style: text.labelMedium),
+              if (widget.isChannel)
+                Text(
+                  'Anyone in the channel can take an open seat.',
+                  key: const Key('new-game-channel-note'),
+                  style: text.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
               for (final user in widget.candidates)
                 CheckboxListTile(
                   key: Key('invite-${user.username}'),

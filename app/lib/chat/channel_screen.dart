@@ -66,7 +66,9 @@ Future<void> showChannel(
 /// The entries of a channel's menu.
 enum ChannelMenuEntry { join, leave, archive }
 
-/// Joins or leaves the channel [chatId], telling the user if it failed.
+/// Joins or leaves the channel [chatId], telling the user if it failed. Leaving
+/// one the user is playing in asks first (channels: Leaving a channel resigns
+/// its games).
 Future<void> setChannelJoined(
   BuildContext context,
   CoreService core,
@@ -78,12 +80,44 @@ Future<void> setChannelJoined(
     if (join) {
       await core.joinChannel(chatId);
     } else {
+      final playing = (await core.unfinishedGames())
+          .where((game) => game.chatId == chatId)
+          .length;
+      if (playing > 0) {
+        if (!context.mounted) return;
+        if (!await _confirmLeave(context, playing)) return;
+      }
       await core.leaveChannel(chatId);
     }
   } catch (error) {
     messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
   }
 }
+
+Future<bool> _confirmLeave(BuildContext context, int games) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        key: const Key('leave-channel-dialog'),
+        title: const Text('Leave channel?'),
+        content: Text(
+          'You will resign $games unfinished '
+          '${games == 1 ? 'game' : 'games'} in it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const Key('leave-channel-confirm'),
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 /// Admin: asks, then archives the channel [chatId] for everyone.
 Future<void> confirmArchiveChannel(
@@ -99,7 +133,7 @@ Future<void> confirmArchiveChannel(
       title: Text('Archive $title?'),
       content: const Text(
         'It becomes read-only for everyone and leaves the Channels list. '
-        'Its history stays.',
+        'Its history stays, and unfinished games in it are cancelled.',
       ),
       actions: [
         TextButton(

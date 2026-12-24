@@ -2006,6 +2006,11 @@ pub struct GetSelfResponse {
     /// (service-accounts: The referee lives on its own game server).
     #[prost(message, optional, tag = "6")]
     pub referee: ::core::option::Option<UserId>,
+    /// channels: Games in a channel. True when `GameGroups.CreateGameGroup` takes
+    /// the channels group as a parent; false on an older server, where the app
+    /// offers no game in a channel.
+    #[prost(bool, tag = "7")]
+    pub channel_games: bool,
 }
 /// device-identity: Device revocation. Any authenticated device of a user may
 /// revoke another device of the same user. A revoked device fails authentication
@@ -5015,9 +5020,9 @@ pub mod federation_client {
 /// state.
 ///
 /// Allowed for a member device of a DM parent, or an admin device (per the
-/// parent's `0xF0A1`) of a named-group or lobby parent; otherwise
-/// `PERMISSION_DENIED`. A parent that is the channels group, a game group or
-/// closed gets `FAILED_PRECONDITION`; an unknown parent `NOT_FOUND`; a state that
+/// parent's `0xF0A1`) of a named-group, lobby or channels-group parent; otherwise
+/// `PERMISSION_DENIED`. The channels group's one game group serves every channel.
+/// A parent that is a game group or closed gets `FAILED_PRECONDITION`; an unknown parent `NOT_FOUND`; a state that
 /// does not parse, is not at epoch 0 with only the caller's device, or lacks the
 /// server as external sender `INVALID_ARGUMENT`. If the parent already has a game
 /// group, nothing is stored and the response names it with `created = false`.

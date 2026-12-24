@@ -21,7 +21,7 @@ pub enum Parent<'a> {
         /// The DM's two user ids.
         users: (&'a str, &'a str),
     },
-    /// A named group or the lobby, governed by its admin set.
+    /// A named group, the lobby or the channels group, governed by its admin set.
     Admin,
 }
 
@@ -33,8 +33,7 @@ pub enum CreateError {
     /// (`PERMISSION_DENIED`).
     #[error("only a DM member or an admin device of the parent may create its game group")]
     NotAllowed,
-    /// The parent is the channels group, a game group or closed
-    /// (`FAILED_PRECONDITION`).
+    /// The parent is a game group or closed (`FAILED_PRECONDITION`).
     #[error("this chat cannot have a game group")]
     BadParent,
 }
@@ -49,13 +48,15 @@ pub fn check_create(
     caller_is_member: bool,
     caller_is_parent_admin: bool,
 ) -> Result<(), CreateError> {
-    if closed || matches!(parent, GroupKind::Channels | GroupKind::Game) {
+    if closed || parent == GroupKind::Game {
         return Err(CreateError::BadParent);
     }
     let allowed = match parent {
         GroupKind::Dm => caller_is_member,
-        GroupKind::Named | GroupKind::System => caller_is_member && caller_is_parent_admin,
-        GroupKind::Channels | GroupKind::Game => false,
+        GroupKind::Named | GroupKind::System | GroupKind::Channels => {
+            caller_is_member && caller_is_parent_admin
+        }
+        GroupKind::Game => false,
     };
     if allowed {
         Ok(())

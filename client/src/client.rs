@@ -2289,11 +2289,48 @@ impl Client {
     }
 
     /// Leaves the channel `chat`: it leaves the chat list and stops waking this
-    /// user's devices; still readable from the Channels list.
+    /// user's devices; still readable from the Channels list. First resigns the
+    /// user's unfinished games in it (channels: Leaving a channel resigns its
+    /// games).
     pub async fn leave_channel(&self, chat: ChatId) -> Result<(), ClientError> {
         let channel = self.channel_row(chat)?;
+        if self.is_connected() && channel.archived_at.is_none() {
+            for game_id in self.games_to_leave(chat)? {
+                self.resign_game(chat, game_id)?;
+            }
+        }
         self.set_channel_subscription(channel.channel_id, false)
             .await
+    }
+
+    /// The games of the channel `chat` that leaving it resigns: the unfinished
+    /// ones this user is in, and those whose own start or join is still sending.
+    fn games_to_leave(&self, chat: ChatId) -> Result<Vec<[u8; 16]>, ClientError> {
+        use crate::games::content::GameAction;
+        let store = &self.shared.store;
+        let mut games: Vec<[u8; 16]> = self
+            .unfinished_games()?
+            .into_iter()
+            .filter(|(in_chat, _)| *in_chat == chat)
+            .map(|(_, game_id)| game_id)
+            .collect();
+        for message in store.outgoing_in_flight()? {
+            if message.chat == chat.0
+                && let crate::messaging::Decoded::GameEvent(event) =
+                    crate::messaging::decode(&message.content).body
+                && matches!(event.action, GameAction::Start { .. } | GameAction::Join)
+                && !games.contains(&event.game_id)
+            {
+                games.push(event.game_id);
+            }
+        }
+        let mut leaving = Vec::with_capacity(games.len());
+        for game_id in games {
+            if !store.own_game_resign_sending(chat.0, &game_id)? {
+                leaving.push(game_id);
+            }
+        }
+        Ok(leaving)
     }
 
     async fn set_channel_subscription(
@@ -2751,8 +2788,18 @@ impl Client {
     }
 
     /// The chat whose wire `group_id` this is, or `None` for an unknown group
-    /// (game-push: A game push opens its game group).
+    /// (game-push: A game push opens its game group). The channels' shared game
+    /// group gives the channel of the newest game this user takes part in, or
+    /// `None` without one.
     pub fn chat_for_group_id(&self, group_id: &[u8]) -> Result<Option<ChatId>, ClientError> {
+        let store = &self.shared.store;
+        if let Some(parent) = store.game_group_parent(group_id)?
+            && store.is_channels_group(&parent)?
+        {
+            return Ok(store
+                .latest_channel_game_chat(&self.own_user()?)?
+                .map(ChatId));
+        }
         self.chat_of_group(group_id)
     }
 
@@ -4469,7 +4516,9 @@ impl Client {
     /// seats any conversation member may claim. The board size and the total
     /// player count (starter + invitees + seats) are validated against
     /// `protocol::games`; a start out of bounds is refused. Playable in a DM, a
-    /// named group or the lobby alike. Returns the new 16-byte game id.
+    /// named group, the lobby or a channel, where `invitees` must be empty
+    /// (channels: Channel games have open seats only). Returns the new 16-byte
+    /// game id.
     /// (la-pipopipette: Starting a game; Board-size and player-count bounds.)
     pub fn start_game(
         &self,
@@ -4492,6 +4541,18 @@ impl Client {
             return Err(ClientError::InvalidGame(
                 "board exceeds the server's advertised maximum",
             ));
+        }
+        if self.shared.store.channel_by_chat(chat.0)?.is_some() {
+            if !self.shared.store.flag(crate::engine::CHANNEL_GAMES_FLAG)? {
+                return Err(ClientError::InvalidGame(
+                    "the server does not support games in channels",
+                ));
+            }
+            if !crate::engine::step::hidden::channel_start_allowed(invitees, &me) {
+                return Err(ClientError::InvalidGame(
+                    "a game in a channel has open seats only",
+                ));
+            }
         }
         let mut players = vec![me];
         for user in invitees {
@@ -4536,6 +4597,13 @@ impl Client {
         use crate::games::content::GameAction;
         let content = crate::messaging::encode_game(event, self.now()).map_err(too_long)?;
         let store = &self.shared.store;
+        let channel = store.channel_by_chat(chat.0)?;
+        if channel
+            .as_ref()
+            .is_some_and(|channel| channel.archived_at.is_some())
+        {
+            return Err(ClientError::ChatClosed);
+        }
         let is_start = matches!(event.action, GameAction::Start { .. });
         let legacy_game = !is_start
             && !store.is_hidden_game(chat.0, &event.game_id)?
@@ -4553,6 +4621,7 @@ impl Client {
         getrandom::fill(&mut msg_id)
             .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
         let user = UserId::new(account.username, account.server_id).to_string();
+        let mut join = None;
         let id = store.transaction(|| -> Result<MessageId, StoreError> {
             let id = store.insert_outgoing_via_game_group(
                 chat.0,
@@ -4565,8 +4634,13 @@ impl Client {
                 },
             )?;
             store.mark_hidden_game(chat.0, &event.game_id)?;
+            // channels: Playing joins the channel.
+            if matches!(event.action, GameAction::Start { .. } | GameAction::Join) {
+                join = self.join_by_taking_part(chat.0)?;
+            }
             Ok(id)
         })?;
+        self.announce_join(join);
         if let Some(running) = self.running.lock().as_ref() {
             let parent_group_id = self.group_id_of(chat)?;
             if store.game_group_of_parent(&parent_group_id)?.is_none() {
@@ -4583,7 +4657,8 @@ impl Client {
     }
 
     /// The hidden game group rule of `chat`, `None` for a chat that has none
-    /// (the channels, a channel, a game group).
+    /// (the channels group's own hidden chat, a game group). A channel's games
+    /// run in the channels group's one.
     fn parent_rule_of(
         &self,
         chat: ChatId,
@@ -4595,7 +4670,9 @@ impl Client {
         let Some(row) = self.shared.store.dm_by_chat(chat.0)? else {
             return Ok(None);
         };
-        Ok(if row.channels_group || row.channel.is_some() || row.game {
+        Ok(if row.channel.is_some() {
+            Some(ParentRule::Admin)
+        } else if row.channels_group || row.game {
             None
         } else if row.named {
             Some(ParentRule::Admin)
@@ -4688,6 +4765,12 @@ impl Client {
     /// shows no game surface while it does not.
     pub fn games_offered(&self) -> Result<bool, ClientError> {
         Ok(self.offered_referee()?.is_some())
+    }
+
+    /// channels: Games in a channel. Whether the server offers games
+    /// ([`Client::games_offered`]) and takes them in channels too.
+    pub fn channel_games_offered(&self) -> Result<bool, ClientError> {
+        Ok(self.games_offered()? && self.shared.store.flag(crate::engine::CHANNEL_GAMES_FLAG)?)
     }
 
     /// service-accounts: Clients learn the account class with the identity
@@ -5085,12 +5168,8 @@ impl Client {
                 store.set_blob_pending(id, true)?;
             }
             // channels: Posting joins you.
-            if !crate::messaging::is_silent_content(content)
-                && let Some(channel) = store.channel_by_chat(chat)?
-                && !channel.joined
-            {
-                store.set_channel_joined(&channel.channel_id, true, self.now())?;
-                join = Some(channel.channel_id);
+            if !crate::messaging::is_silent_content(content) {
+                join = self.join_by_taking_part(chat)?;
             }
             // activity-pet: each message the user sends feeds the bucket.
             if !crate::messaging::is_silent_content(content) {
@@ -5100,23 +5179,44 @@ impl Client {
             }
             Ok(id)
         })?;
+        self.announce_join(join);
         if let Some(running) = self.running.lock().as_ref() {
-            if let Some(channel_id) = join {
-                let _ = running
-                    .commands
-                    .try_send(Command::Job(Job::SetChannelSubscription {
-                        channel_id,
-                        subscribed: true,
-                        reply: None,
-                    }));
-            }
             // A full queue means the engine is busy and flushes anyway.
             let _ = running.commands.try_send(Command::Outbox);
         }
-        if join.is_some() {
-            self.shared.events.emit(Event::ChatsChanged);
-        }
         Ok(id)
+    }
+
+    /// channels: Posting joins you; Playing joins the channel. Marks the channel
+    /// `chat` joined here and returns its id when the user had not joined it;
+    /// `None` for any other chat. [`Client::announce_join`] tells the server.
+    fn join_by_taking_part(&self, chat: i64) -> Result<Option<[u8; 16]>, StoreError> {
+        let store = &self.shared.store;
+        match store.channel_by_chat(chat)? {
+            Some(channel) if !channel.joined => {
+                store.set_channel_joined(&channel.channel_id, true, self.now())?;
+                Ok(Some(channel.channel_id))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Tells the server and the app about a channel joined by
+    /// [`Client::join_by_taking_part`].
+    fn announce_join(&self, join: Option<[u8; 16]>) {
+        let Some(channel_id) = join else {
+            return;
+        };
+        if let Some(running) = self.running.lock().as_ref() {
+            let _ = running
+                .commands
+                .try_send(Command::Job(Job::SetChannelSubscription {
+                    channel_id,
+                    subscribed: true,
+                    reply: None,
+                }));
+        }
+        self.shared.events.emit(Event::ChatsChanged);
     }
 
     /// Whether any own message is still sending: stored here, not yet accepted

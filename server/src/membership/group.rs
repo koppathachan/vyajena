@@ -1760,7 +1760,7 @@ fn game_parent(
         return Ok(none(referee));
     }
     match parent.kind {
-        GroupKind::System | GroupKind::Named { .. } => {
+        GroupKind::System | GroupKind::Named { .. } | GroupKind::Channels => {
             let set = admin_set_of(conn, parent_group_id)?;
             Ok((
                 GameParent {
@@ -1785,7 +1785,7 @@ fn game_parent(
                 false,
             ))
         }
-        GroupKind::Channels | GroupKind::Game { .. } => Ok(none(referee)),
+        GroupKind::Game { .. } => Ok(none(referee)),
     }
 }
 
