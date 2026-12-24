@@ -6,7 +6,9 @@
 //! everything it forwards. It can record every byte it forwards (what the real
 //! relay sees) and be pointed at another server.
 
+use std::future::Future;
 use std::net::SocketAddr;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
@@ -20,6 +22,9 @@ use tokio::time::{Duration, Instant};
 
 use super::Check;
 
+/// Answers whether the relay now holds back what the server sends.
+type HoldDown = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = bool> + Send>> + Send + Sync>;
+
 #[derive(Default)]
 struct Shared {
     up: AtomicBool,
@@ -31,6 +36,8 @@ struct Shared {
     /// Bytes forwarded from devices to the server, and back.
     bytes_up: AtomicU64,
     bytes_down: AtomicU64,
+    /// Asked before each chunk from the server is forwarded.
+    hold_down: Mutex<Option<HoldDown>>,
     recording: AtomicBool,
     recorded: Mutex<Vec<u8>>,
     open: Mutex<Vec<AbortHandle>>,
@@ -90,6 +97,12 @@ async fn read_side(
             Ok(n) => n,
         };
         if number <= shared.frozen.load(Ordering::SeqCst) {
+            continue;
+        }
+        let hold = shared.hold_down.lock().clone().filter(|_| !upstream);
+        if let Some(hold) = hold
+            && hold().await
+        {
             continue;
         }
         let Some(chunk) = buf.get(..n) else { break };
@@ -162,6 +175,7 @@ impl Relay {
     /// Breaks every open connection; new ones are accepted and closed at once.
     pub fn cut(&self) {
         self.shared.up.store(false, Ordering::SeqCst);
+        *self.shared.hold_down.lock() = None;
         for task in self.shared.open.lock().drain(..) {
             task.abort();
         }
@@ -176,6 +190,17 @@ impl Relay {
     /// work.
     pub fn freeze(&self) {
         self.shared.frozen.store(self.accepted(), Ordering::SeqCst);
+    }
+
+    /// Drops what the server sends from the moment `hold` answers true: devices
+    /// still reach the server, and its answers are lost. Ends with
+    /// [`Relay::cut`].
+    pub fn lose_answers_once<F, Fut>(&self, hold: F)
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = bool> + Send + 'static,
+    {
+        *self.shared.hold_down.lock() = Some(Arc::new(move || Box::pin(hold())));
     }
 
     /// Delays everything forwarded from now on by `one_way`, each way.

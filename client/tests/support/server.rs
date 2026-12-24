@@ -242,6 +242,13 @@ async fn serve(server: Server) -> oneshot::Sender<()> {
     stop
 }
 
+async fn accepted_envelopes(store: &Store) -> i64 {
+    store
+        .call(|conn| Ok(conn.query_row("SELECT count(*) FROM dedup", [], |row| row.get(0))?))
+        .await
+        .check("count accepted envelopes")
+}
+
 impl TestServer {
     /// Starts a fresh server whose admin is `akira@chat`.
     pub async fn start() -> Self {
@@ -595,6 +602,21 @@ impl TestServer {
             .collect();
         names.sort();
         names
+    }
+
+    /// From the moment the server has accepted an envelope, its answers are
+    /// lost, until the relay is cut.
+    pub fn lose_answers_once_accepted(&self) {
+        let store = self.state.store.clone();
+        self.relay.lose_answers_once(move || {
+            let store = store.clone();
+            async move { accepted_envelopes(&store).await > 0 }
+        });
+    }
+
+    /// How many envelopes the server accepted.
+    pub async fn accepted_envelopes(&self) -> i64 {
+        accepted_envelopes(&self.state.store).await
     }
 
     /// Runs a query on the server's database.

@@ -9,7 +9,8 @@ use std::time::{Duration, SystemTime};
 use client::engine::step::hidden::{
     GAME_SETUP_TIMEOUT, HiddenContent, LinkFacts, ParentRule, REQUEST_RETRY, Route, START_WAIT,
     SYNC_RETRY, Setup, SetupFacts, SyncFacts, answers_request, dm_removes_allowed, keeps,
-    keeps_game_in, link_valid, parent_rule, route, setup, setup_timed_out, start_ready, sync,
+    keeps_game_in, link_valid, parent_rule, route, setup, setup_timed_out, start_audience,
+    start_ready, sync,
 };
 use client::keystore::MemoryKeyStore;
 use client::messaging::{encode_game_group_request, is_silent_content};
@@ -299,14 +300,35 @@ fn a_dm_device_removes_the_other_dm_user_but_not_the_referee() {
 // spec: hidden-game-groups/the-system-keeps-the-game-group-in-sync
 #[test]
 fn a_game_start_waits_for_the_hidden_group_to_hold_everyone() {
-    assert!(start_ready(true, 0, Duration::ZERO));
+    assert!(start_ready(ParentRule::Admin, true, 0, Duration::ZERO));
     assert!(
-        !start_ready(true, 1, Duration::from_secs(1)),
+        !start_ready(ParentRule::Admin, true, 1, Duration::from_secs(1)),
         "a member still being added would miss the start"
     );
     assert!(
-        start_ready(true, 1, START_WAIT),
+        start_ready(ParentRule::Admin, true, 1, START_WAIT),
         "a member who cannot be added does not hold the game"
+    );
+}
+
+// spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
+#[test]
+fn a_game_start_in_a_new_dm_waits_for_the_peer_who_is_not_in_it_yet() {
+    let dm = Some(("akira@home".to_owned(), "bob@home".to_owned()));
+    let only_akira = users(&["akira@home"]);
+    assert_eq!(
+        start_audience(&only_akira, &dm),
+        BTreeSet::from(["akira@home", "bob@home"])
+    );
+    assert_eq!(
+        start_audience(&users(&["akira@home", "carol@home"]), &None),
+        BTreeSet::from(["akira@home", "carol@home"]),
+        "any other chat: its members"
+    );
+    assert!(start_ready(ParentRule::Dm, true, 0, Duration::ZERO));
+    assert!(
+        !start_ready(ParentRule::Dm, true, 1, GAME_SETUP_TIMEOUT),
+        "the only opponent is never waived"
     );
 }
 
@@ -314,7 +336,7 @@ fn a_game_start_waits_for_the_hidden_group_to_hold_everyone() {
 #[test]
 fn a_game_start_never_goes_without_the_referee_and_times_out() {
     assert!(
-        !start_ready(false, 0, START_WAIT * 10),
+        !start_ready(ParentRule::Admin, false, 0, START_WAIT * 10),
         "the referee is never waived"
     );
     let connected = now();

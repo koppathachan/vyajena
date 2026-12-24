@@ -456,9 +456,19 @@ impl Engine {
     /// The users the chat `facts` names wants in its hidden game group: its
     /// members with games on, and the offered referee.
     fn desired_of(&self, facts: &ParentFacts) -> BTreeSet<String> {
+        self.with_games_on(facts.members.iter().map(String::as_str), facts)
+    }
+
+    /// Those of `users` with games on, and the referee offered to the chat
+    /// `facts` names.
+    fn with_games_on<'a>(
+        &self,
+        users: impl IntoIterator<Item = &'a str>,
+        facts: &ParentFacts,
+    ) -> BTreeSet<String> {
         let store = self.store();
         desired_members(
-            facts.members.iter().map(String::as_str),
+            users,
             |user| {
                 store
                     .profile(user)
@@ -500,7 +510,10 @@ impl Engine {
             .as_ref()
             .is_none_or(|referee| actual.contains(referee));
         let missing = self
-            .desired_of(&facts)
+            .with_games_on(
+                rule::start_audience(&facts.members, &facts.dm_users),
+                &facts,
+            )
             .difference(&actual)
             .filter(|user| Some(*user) != facts.referee.as_ref())
             .count();
@@ -508,7 +521,7 @@ impl Engine {
             .now()
             .duration_since(message.created_at)
             .unwrap_or_default();
-        rule::start_ready(referee_in, missing, waited)
+        rule::start_ready(facts.rule, referee_in, missing, waited)
     }
 
     /// hidden-game-groups: Games in a chat are played in its hidden game group.
