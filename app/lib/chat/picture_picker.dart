@@ -38,7 +38,17 @@ abstract class PicturePicker {
     final one = await pick();
     return one == null ? const [] : [one];
   }
+
+  /// Picks up to [limit] photos and gives a reader for each, so a caller that
+  /// works through many holds one at a time (app-ui: Make several stickers at
+  /// once). A system picker that knows no limit may give more.
+  Future<List<PhotoReader>> pickPhotos({required int limit}) async => [
+    for (final photo in await pickMultiple()) () async => photo,
+  ];
 }
+
+/// Reads one picked photo's file bytes; it can be called again.
+typedef PhotoReader = Future<Uint8List> Function();
 
 /// The phone's gallery (iOS photo picker, Android photo picker) for [pick] —
 /// no permission is asked, the system shows only what the user selects — and
@@ -65,15 +75,24 @@ class GalleryPicker extends PicturePicker {
   Future<Uint8List?> capture() => _fromSource(gallery.ImageSource.camera);
 
   @override
-  Future<List<Uint8List>> pickMultiple() async {
-    // The gallery's native multi-select; each picked image is downscaled by the
-    // platform the same way a single pick is, then sent as its own message.
+  Future<List<Uint8List>> pickMultiple() async => Future.wait([
+    for (final read in await _pickMany()) read(),
+  ]);
+
+  @override
+  Future<List<PhotoReader>> pickPhotos({required int limit}) =>
+      _pickMany(limit: limit);
+
+  /// The gallery's native multi-select; each picked image is downscaled by the
+  /// platform the same way a single pick is.
+  Future<List<PhotoReader>> _pickMany({int? limit}) async {
     final picked = await gallery.ImagePicker().pickMultiImage(
       maxWidth: _longestEdge,
       maxHeight: _longestEdge,
       imageQuality: _quality,
+      limit: limit,
     );
-    return Future.wait(picked.map((x) => x.readAsBytes()));
+    return [for (final photo in picked) photo.readAsBytes];
   }
 
   /// Reads a picture from [source] — the gallery or the in-app camera — asking

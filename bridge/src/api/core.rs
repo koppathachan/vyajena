@@ -680,10 +680,7 @@ impl Core {
     /// card may carry the link.
     pub async fn card_from_link(&self, link: String) -> Result<CardDefaultsView, CoreError> {
         let defaults = forward(self.client.card_from_link(&link).await)?;
-        Ok(CardDefaultsView {
-            caption: defaults.caption,
-            picture: defaults.picture,
-        })
+        Ok(map::card_defaults(&link, defaults))
     }
 
     /// Posts a polaroid card in the lobby (0) or the channel `chat_id`

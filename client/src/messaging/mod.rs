@@ -1092,18 +1092,13 @@ fn chat_parts(
 /// A card as the UI sees it; its tilt comes from the message's `msg_id`
 /// (polaroid-cards: Every card has its own tilt).
 fn card_body(card: &CardContent, msg_id: &[u8; 16]) -> crate::events::CardBody {
-    use protocol::cards::{card_link_host, card_tilt_millidegrees, is_player_site};
     crate::events::CardBody {
-        link: card.link.as_deref().and_then(|link| {
-            let host = card_link_host(link)?;
-            Some(crate::events::CardLink {
-                url: link.to_owned(),
-                host: host.to_owned(),
-                plays: is_player_site(host),
-            })
-        }),
+        link: card
+            .link
+            .as_deref()
+            .and_then(crate::events::CardLink::from_url),
         note: card.note.clone(),
-        tilt_millidegrees: card_tilt_millidegrees(msg_id),
+        tilt_millidegrees: protocol::cards::card_tilt_millidegrees(msg_id),
     }
 }
 

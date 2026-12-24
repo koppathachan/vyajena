@@ -96,3 +96,23 @@ does not fit.
 Owner, after trying it on a phone: the back needs defaults as the front has. Each reader's app
 makes them from the caption and link it already has, so nothing is sent in Alice's name that she
 did not write, and cards posted earlier get them too.
+
+## D8 New card starts with the link and is made on the card
+Owner, after trying it: the link first, above the card; the card large and the main thing;
+after pasting, the whole card with its defaults; and a way to turn it over before posting,
+still in edit mode. "For #channel" and "Choose a picture" stay.
+
+- **One card, edited in place.** The caption is written on the front and the note on the ruled
+  lines of the back, instead of in form fields below a small preview. The sides are the same
+  widgets the chat draws, scaled up to the screen's width (at most 360, as in the owner's
+  other app), so the preview cannot drift from the posted card.
+- **Turning.** A round button on the card, and a tap on the paper or picture, as in the chat.
+  A tap on the text edits it. The new card is not tilted: its tilt comes from a message id it
+  does not have yet.
+- **No earlier fetch.** The screen already fetched a pasted link at once, and a typed one when
+  the field was left. That is unchanged, so the privacy pages stay right. The Paste button
+  reads the clipboard only when tapped.
+- **The host and the play button** need what only the core decides: which host a link has and
+  whether it is a player site. `CardDefaultsView` gets the same `link` a received card has,
+  made without network, so it is there even when the site gave nothing. No change to the wire,
+  the server or the database.

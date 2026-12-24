@@ -1,6 +1,8 @@
 // A Segmenter for widget tests (app-ui: Create a sticker): no native code. A
 // test sets what the next cutout yields — a [Cutout], no subject, or an
 // unsupported OS.
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:vyajena/chat/sticker_plugins.dart';
@@ -24,10 +26,24 @@ class FakeSegmenter extends Segmenter {
   @override
   Future<bool> available() async => supported;
 
+  /// What the next cutouts do, one each, before [result] applies again.
+  final List<Outcome> next = [];
+
+  /// How many cutouts run now, and the most that ever ran together.
+  int running = 0;
+  int mostRunning = 0;
+
+  /// When set, every cutout waits for it.
+  Completer<void>? gate;
+
   @override
   Future<Cutout> cutout(Uint8List photo) async {
     cutouts++;
-    switch (result) {
+    running++;
+    mostRunning = math.max(mostRunning, running);
+    await (gate?.future ?? Future<void>.value());
+    running--;
+    switch (next.isEmpty ? result : next.removeAt(0)) {
       case Outcome.cutout:
         return Cutout(
           source: StickerSource.iosVision,

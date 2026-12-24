@@ -107,6 +107,15 @@ class FakePicker extends PicturePicker {
     return taken;
   }
 
+  /// The limit the last [pickPhotos] asked for.
+  int? askedLimit;
+
+  @override
+  Future<List<PhotoReader>> pickPhotos({required int limit}) {
+    askedLimit = limit;
+    return super.pickPhotos(limit: limit);
+  }
+
   @override
   Future<List<Uint8List>> pickMultiple() async {
     multiOpened++;

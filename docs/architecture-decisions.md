@@ -480,6 +480,11 @@ supply-chain surface), and the owner chose to ship this change import-only (owne
 2026-12-07). The MVP keeps the library on one device (no multi-device sync), as
 single stickers (no packs).
 
+**Many at once** (`attach-grid-stickers`, 2026-12-24). "New" in the tray takes one photo or
+several. Several are cut out one at a time on a review screen, which keeps a small picture of
+each and at most 64 MB of full cutouts, and makes the others again on save. What was saved,
+already there or refused at the cap comes from the core's answers, so the app holds no limits.
+
 ## Game referee (change `game-referee`)
 
 A game in vyajena is an ordered `GameEvent` log; the board, turn and result are the

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/chat/composer.dart';
 import 'package:vyajena/chat/sticker_preview.dart';
+import 'package:vyajena/chat/sticker_screens.dart';
 import 'package:vyajena/core/core_service.dart';
 
 import '../support/app.dart';
@@ -12,14 +13,16 @@ import '../support/fake_core_service.dart';
 import '../support/fake_sticker.dart';
 
 final attach = find.byKey(const Key('attach-image'));
-final stickerItem = find.byKey(const Key('attach-sticker'));
+final stickers = find.byKey(const Key('attach-saved-sticker'));
+final newSticker = find.byKey(const Key('new-sticker'));
 final stickerBar = find.byKey(const Key('sticker-preview-bar'));
 final sendSticker = find.byKey(const Key('send-sticker'));
 
-/// Opens the attachment sheet and taps Sticker.
+/// Opens the sticker tray and taps New.
 Future<void> chooseSticker(WidgetTester tester) async {
   await tap(tester, attach);
-  await tap(tester, stickerItem);
+  await tap(tester, stickers);
+  await tap(tester, newSticker);
 }
 
 FakeCoreService group() => FakeCoreService(storedUser: bob)
@@ -84,6 +87,23 @@ void main() {
     await chooseSticker(tester);
     expect(find.text(stickerUnsupportedText), findsOneWidget);
     expect(core.sentStickers, isEmpty);
+  });
+
+  // spec: app-ui/create-a-sticker
+  testWidgets('no New is offered where the device cannot cut out', (
+    tester,
+  ) async {
+    final core = group();
+    final picker = FakePicker(FakeCoreService.blurPng);
+    final segmenter = FakeSegmenter(supported: false);
+    await openAppWithStickers(tester, core, picker, segmenter);
+
+    await tap(tester, attach);
+    await tap(tester, stickers);
+    expect(newSticker, findsNothing);
+    expect(find.text(emptyTrayNoCutoutText), findsOneWidget);
+    expect(find.byKey(const Key('manage-stickers')), findsOneWidget);
+    expect(picker.opened, 0);
   });
 
   // spec: app-ui/create-a-sticker

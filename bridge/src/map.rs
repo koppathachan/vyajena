@@ -15,9 +15,9 @@ use client::{
 
 use crate::api::error::{CoreError, CoreErrorKind};
 use crate::api::types::{
-    AccountClassView, AdminEventNotification, AdminEventType, AudioView, CardLinkView, CardView,
-    ChallengeResult, ChannelInfo, ChatBody, ChatKindInfo, ChatMessage, ChatSummary,
-    ConnectionStatus, ConversationNotification, CoreEvent, GameBoxView, GameEdgeView,
+    AccountClassView, AdminEventNotification, AdminEventType, AudioView, CardDefaultsView,
+    CardLinkView, CardView, ChallengeResult, ChannelInfo, ChatBody, ChatKindInfo, ChatMessage,
+    ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent, GameBoxView, GameEdgeView,
     GameLastMoveView, GameNotification, GameOrientation, GameOutcomeView, GameOverOutcomeView,
     GameScoreView, GameView, ImageView, InviteInfo, MediaStatus, MemberDevice, MentionSpan,
     MentionTarget, NotificationConversationKind, NotificationSummaryView, PaperInvite,
@@ -334,13 +334,26 @@ pub fn message(message: Message) -> ChatMessage {
 
 fn card(card: client::CardBody) -> CardView {
     CardView {
-        link: card.link.map(|link| CardLinkView {
-            url: link.url,
-            host: link.host,
-            plays: link.plays,
-        }),
+        link: card.link.map(card_link),
         note: card.note,
         tilt_millidegrees: card.tilt_millidegrees,
+    }
+}
+
+fn card_link(link: client::CardLink) -> CardLinkView {
+    CardLinkView {
+        url: link.url,
+        host: link.host,
+        plays: link.plays,
+    }
+}
+
+/// What the page at `link` offered, with the link as a posted card shows it.
+pub fn card_defaults(link: &str, found: client::CardDefaults) -> CardDefaultsView {
+    CardDefaultsView {
+        caption: found.caption,
+        picture: found.picture,
+        link: client::CardLink::from_url(link).map(card_link),
     }
 }
 

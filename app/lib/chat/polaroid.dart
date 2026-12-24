@@ -58,6 +58,19 @@ TextStyle _handwriting(double size, double line, double weight) => TextStyle(
   color: _ink,
 );
 
+/// How a caption is written on the front.
+final polaroidCaptionStyle = _handwriting(24, 26, 600);
+
+/// How a note is written on the back, on its ruled lines.
+final polaroidNoteStyle = _handwriting(21, _ruledLine, 500);
+
+/// The card's printed colour, which sets hints and defaults apart from what
+/// someone wrote.
+const polaroidPrinted = _printed;
+
+/// The colour of a cursor on the card's paper.
+const polaroidCursor = _signature;
+
 /// The paper of either side.
 class _Paper extends StatelessWidget {
   const _Paper({required this.child});
@@ -90,16 +103,19 @@ class _Paper extends StatelessWidget {
 }
 
 /// The front of a card: [picture], its caption and the link's host.
+/// [captionField] stands in for the caption while the card is being made.
 class PolaroidFront extends StatelessWidget {
   const PolaroidFront({
     super.key,
     required this.picture,
     this.caption,
+    this.captionField,
     this.host,
   });
 
   final Widget picture;
   final String? caption;
+  final Widget? captionField;
   final String? host;
 
   @override
@@ -116,11 +132,12 @@ class PolaroidFront extends StatelessWidget {
             children: [
               AspectRatio(aspectRatio: 1, child: ClipRect(child: picture)),
               const SizedBox(height: 10),
-              Text(
-                caption ?? '',
-                textAlign: TextAlign.center,
-                style: _handwriting(24, 26, 600),
-              ),
+              captionField ??
+                  Text(
+                    caption ?? '',
+                    textAlign: TextAlign.center,
+                    style: polaroidCaptionStyle,
+                  ),
               if (host != null) ...[
                 const SizedBox(height: 3),
                 Text(
@@ -153,16 +170,20 @@ class PolaroidFront extends StatelessWidget {
 
 /// The back of a card: the note on ruled paper, its date and who sent it.
 /// Without a note, [fallback] stands there in the card's printed colour, so it
-/// does not pass for the sender's words.
-class _Back extends StatelessWidget {
-  const _Back({
-    required this.note,
-    required this.fallback,
+/// does not pass for the sender's words. [noteField] stands in for the note
+/// while the card is being made.
+class PolaroidBack extends StatelessWidget {
+  const PolaroidBack({
+    super.key,
+    this.note,
+    this.noteField,
+    this.fallback = cardNoNoteText,
     required this.date,
     required this.sender,
   });
 
   final String? note;
+  final Widget? noteField;
   final String fallback;
   final String? date;
   final String sender;
@@ -171,11 +192,9 @@ class _Back extends StatelessWidget {
   Widget build(BuildContext context) {
     final line = MediaQuery.textScalerOf(context).scale(_ruledLine);
     final note = this.note;
-    final style = _handwriting(
-      21,
-      _ruledLine,
-      500,
-    ).copyWith(color: note == null ? _printed : null);
+    final style = polaroidNoteStyle.copyWith(
+      color: note == null ? _printed : null,
+    );
     const heading = TextStyle(fontSize: 13, color: _heading);
     return _Paper(
       child: Column(
@@ -207,28 +226,30 @@ class _Back extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, space) => SingleChildScrollView(
-                child: CustomPaint(
-                  painter: _RuledLines(line),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: space.maxHeight,
-                      minWidth: space.maxWidth,
-                    ),
-                    child: Text(
-                      note ?? fallback,
-                      key: const Key('card-note-text'),
-                      style: style,
-                      strutStyle: StrutStyle.fromTextStyle(
-                        style,
-                        forceStrutHeight: true,
+            child: noteField == null
+                ? LayoutBuilder(
+                    builder: (context, space) => SingleChildScrollView(
+                      child: CustomPaint(
+                        painter: _RuledLines(line),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: space.maxHeight,
+                            minWidth: space.maxWidth,
+                          ),
+                          child: Text(
+                            note ?? fallback,
+                            key: const Key('card-note-text'),
+                            style: style,
+                            strutStyle: StrutStyle.fromTextStyle(
+                              style,
+                              forceStrutHeight: true,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ),
-            ),
+                  )
+                : CustomPaint(painter: _RuledLines(line), child: noteField),
           ),
           const SizedBox(height: 4),
           Transform.rotate(
@@ -266,6 +287,98 @@ class _RuledLines extends CustomPainter {
   bool shouldRepaint(_RuledLines old) => line != old.line;
 }
 
+/// The two sides of a card, turning over when [turned] changes.
+class PolaroidTurn extends StatefulWidget {
+  const PolaroidTurn({
+    super.key,
+    required this.turned,
+    required this.front,
+    required this.back,
+    this.button,
+  });
+
+  final bool turned;
+  final Widget front;
+  final Widget back;
+
+  /// The link button, present only while the front shows.
+  final Widget? button;
+
+  @override
+  State<PolaroidTurn> createState() => _PolaroidTurnState();
+}
+
+class _PolaroidTurnState extends State<PolaroidTurn>
+    with SingleTickerProviderStateMixin {
+  static const _duration = Duration(milliseconds: 700);
+
+  late final AnimationController _turn = AnimationController(
+    vsync: this,
+    duration: _duration,
+    value: widget.turned ? 1 : 0,
+  );
+  late final CurvedAnimation _eased = CurvedAnimation(
+    parent: _turn,
+    curve: const Cubic(0.7, 0.05, 0.3, 1),
+  );
+
+  @override
+  void didUpdateWidget(PolaroidTurn old) {
+    super.didUpdateWidget(old);
+    if (widget.turned == old.turned) return;
+    final to = widget.turned ? 1.0 : 0.0;
+    if (reducedMotion(context)) {
+      _turn.value = to;
+    } else {
+      _turn.animateTo(to);
+    }
+  }
+
+  @override
+  void dispose() {
+    _eased.dispose();
+    _turn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _eased,
+    builder: (context, _) {
+      final back = _eased.value > 0.5;
+      return Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, 1 / 1400)
+          // The back turns in from the other side, so it is never mirrored.
+          ..rotateY(math.pi * (back ? _eased.value - 1 : _eased.value)),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            ExcludeFocus(
+              excluding: back,
+              child: Visibility(
+                visible: !back,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: widget.front,
+              ),
+            ),
+            if (back) Positioned.fill(child: widget.back),
+            if (!back && widget.button != null)
+              Positioned(
+                top: 90,
+                left: polaroidWidth / 2 - 30,
+                child: widget.button!,
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 /// A whole card, tilted, with its two sides and its link button.
 class PolaroidCard extends StatefulWidget {
   const PolaroidCard({
@@ -289,44 +402,10 @@ class PolaroidCard extends StatefulWidget {
   State<PolaroidCard> createState() => _PolaroidCardState();
 }
 
-class _PolaroidCardState extends State<PolaroidCard>
-    with SingleTickerProviderStateMixin {
-  static const _duration = Duration(milliseconds: 700);
-
-  late final AnimationController _turn = AnimationController(
-    vsync: this,
-    duration: _duration,
-  );
-  late final Animation<double> _eased = CurvedAnimation(
-    parent: _turn,
-    curve: const Cubic(0.7, 0.05, 0.3, 1),
-  );
+class _PolaroidCardState extends State<PolaroidCard> {
   bool _turned = false;
 
-  @override
-  void dispose() {
-    _turn.dispose();
-    super.dispose();
-  }
-
-  void _flip() {
-    setState(() => _turned = !_turned);
-    final to = _turned ? 1.0 : 0.0;
-    if (reducedMotion(context)) {
-      _turn.value = to;
-    } else {
-      _turn.animateTo(to);
-    }
-  }
-
-  Future<void> _open(CardLinkView link) async {
-    final messenger = ScaffoldMessenger.of(context);
-    if (!await openOutside(link.url)) {
-      messenger.showSnackBar(
-        SnackBar(content: Text("Couldn't open ${link.host}")),
-      );
-    }
-  }
+  void _flip() => setState(() => _turned = !_turned);
 
   String? get _note {
     final note = widget.card.note;
@@ -359,90 +438,65 @@ class _PolaroidCardState extends State<PolaroidCard>
       padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
       child: Transform.rotate(
         angle: widget.card.tiltMillidegrees / 1000 * math.pi / 180,
-        child: AnimatedBuilder(
-          animation: _eased,
-          builder: (context, _) {
-            final back = _eased.value > 0.5;
-            return Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.identity()
-                ..setEntry(3, 2, 1 / 1400)
-                ..rotateY(math.pi * _eased.value),
-              child: Semantics(
-                container: true,
-                explicitChildNodes: true,
-                button: true,
-                label: _label,
-                onTapHint: 'turn it over',
-                onTap: _flip,
-                child: GestureDetector(
-                  key: const Key('polaroid'),
-                  behavior: HitTestBehavior.opaque,
-                  excludeFromSemantics: true,
-                  onTap: _flip,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      ExcludeSemantics(
-                        child: Visibility(
-                          visible: !back,
-                          maintainSize: true,
-                          maintainAnimation: true,
-                          maintainState: true,
-                          child: PolaroidFront(
-                            picture: widget.picture,
-                            caption: widget.caption,
-                            host: link?.host,
-                          ),
-                        ),
-                      ),
-                      if (back)
-                        Positioned.fill(
-                          child: ExcludeSemantics(
-                            child: Transform.flip(
-                              flipX: true,
-                              child: _Back(
-                                note: _note,
-                                fallback: _fallback,
-                                date: widget.date,
-                                sender: widget.sender,
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (link != null && !back)
-                        Positioned(
-                          top: 90,
-                          left: polaroidWidth / 2 - 30,
-                          child: _LinkButton(
-                            link: link,
-                            onPressed: () => _open(link),
-                          ),
-                        ),
-                    ],
-                  ),
+        child: Semantics(
+          container: true,
+          explicitChildNodes: true,
+          button: true,
+          label: _label,
+          onTapHint: 'turn it over',
+          onTap: _flip,
+          child: GestureDetector(
+            key: const Key('polaroid'),
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: _flip,
+            child: PolaroidTurn(
+              turned: _turned,
+              front: ExcludeSemantics(
+                child: PolaroidFront(
+                  picture: widget.picture,
+                  caption: widget.caption,
+                  host: link?.host,
                 ),
               ),
-            );
-          },
+              back: ExcludeSemantics(
+                child: PolaroidBack(
+                  note: _note,
+                  fallback: _fallback,
+                  date: widget.date,
+                  sender: widget.sender,
+                ),
+              ),
+              button: link == null ? null : CardLinkButton(link: link),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _LinkButton extends StatelessWidget {
-  const _LinkButton({required this.link, required this.onPressed});
+/// The round button on the picture, which opens [link] outside the app.
+class CardLinkButton extends StatelessWidget {
+  const CardLinkButton({super.key, required this.link});
 
   final CardLinkView link;
-  final VoidCallback onPressed;
+
+  Future<void> _open(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await openOutside(link.url)) {
+      messenger.showSnackBar(
+        SnackBar(content: Text("Couldn't open ${link.host}")),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
     button: true,
     label: link.plays ? 'Play on ${link.host}' : 'Open ${link.host}',
-    onTap: onPressed,
+    onTap: () => _open(context),
     excludeSemantics: true,
     child: SizedBox.square(
       dimension: 60,
@@ -454,7 +508,7 @@ class _LinkButton extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: onPressed,
+          onTap: () => _open(context),
           child: Icon(
             link.plays ? Icons.play_arrow_rounded : Icons.open_in_new,
             color: Colors.white,

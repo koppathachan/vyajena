@@ -99,7 +99,7 @@ void main() {
   });
 
   // spec: desktop-macos-shell/video-send-affordance-withheld-on-desktop
-  desktopTest('the desktop composer offers photo but no video or sticker', (
+  desktopTest('the desktop composer offers photo and saved stickers, no video or New', (
     tester,
   ) async {
     await openHome(tester, aliceWithEverything());
@@ -111,7 +111,9 @@ void main() {
     // Text + image send stay; the capture-only affordances are withheld.
     expect(find.byKey(const Key('attach-photo')), findsOneWidget);
     expect(find.byKey(const Key('attach-video')), findsNothing);
-    expect(find.byKey(const Key('attach-sticker')), findsNothing);
+    await tap(tester, find.byKey(const Key('attach-saved-sticker')));
+    expect(find.byKey(const Key('sticker-tray')), findsOneWidget);
+    expect(find.byKey(const Key('new-sticker')), findsNothing);
   });
 
   // spec: desktop-macos-shell/menu-bar-presence-and-launch-at-login

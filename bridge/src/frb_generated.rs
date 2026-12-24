@@ -9384,9 +9384,11 @@ impl SseDecode for crate::api::types::CardDefaultsView {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_caption = <Option<String>>::sse_decode(deserializer);
         let mut var_picture = <Option<Vec<u8>>>::sse_decode(deserializer);
+        let mut var_link = <Option<crate::api::types::CardLinkView>>::sse_decode(deserializer);
         return crate::api::types::CardDefaultsView {
             caption: var_caption,
             picture: var_picture,
+            link: var_link,
         };
     }
 }
@@ -11701,6 +11703,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::CardDefaultsView {
         [
             self.caption.into_into_dart().into_dart(),
             self.picture.into_into_dart().into_dart(),
+            self.link.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -13481,6 +13484,7 @@ impl SseEncode for crate::api::types::CardDefaultsView {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<String>>::sse_encode(self.caption, serializer);
         <Option<Vec<u8>>>::sse_encode(self.picture, serializer);
+        <Option<crate::api::types::CardLinkView>>::sse_encode(self.link, serializer);
     }
 }
 

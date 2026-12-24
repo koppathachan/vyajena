@@ -388,3 +388,24 @@ fn a_card_keeps_its_link_note_and_tilt() {
         CoreErrorKind::InvalidCardLink
     );
 }
+
+// spec: polaroid-cards/the-link-fills-in-the-card
+#[test]
+fn a_new_card_has_its_link_also_when_the_page_gave_nothing() {
+    let song = "https://open.spotify.com/track/1";
+    let shown = map::card_defaults(song, client::CardDefaults::default());
+    assert_eq!((shown.caption, shown.picture), (None, None));
+    let link = shown.link.expect("a link");
+    assert_eq!(link.url, song);
+    assert_eq!(link.host, "open.spotify.com");
+    assert!(link.plays);
+
+    let found = client::CardDefaults {
+        caption: Some("A page".into()),
+        picture: Some(vec![1]),
+    };
+    let shown = map::card_defaults("https://example.com/a", found);
+    assert_eq!(shown.caption.as_deref(), Some("A page"));
+    assert_eq!(shown.picture, Some(vec![1]));
+    assert!(!shown.link.expect("a link").plays);
+}

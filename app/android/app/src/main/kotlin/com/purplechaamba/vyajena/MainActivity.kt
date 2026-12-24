@@ -98,7 +98,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, Sticker.CHANNEL)
-            .setMethodCallHandler { call, result -> Sticker.handle(call, result) }
+            .setMethodCallHandler { call, result -> Sticker.handle(applicationContext, call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, VideoNormalize.CHANNEL)
             .setMethodCallHandler { call, result ->
                 VideoNormalize.handle(call.method, call.arguments as? Map<*, *>, result)
