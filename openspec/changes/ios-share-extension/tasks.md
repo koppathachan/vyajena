@@ -16,4 +16,5 @@
 ## 4. Checks
 - [x] 4.1 Release file tests cover the target and its entitlements.
 - [x] 4.2 Simulator: a link, text and a picture arrive; the link opens New card for a channel.
-- [ ] 4.3 iPhone: a song shared from a music app becomes a card; also with Vyajena closed.
+- [x] 4.3 iPhone: a song shared from a music app becomes a card.
+- [ ] 4.4 iPhone: the same with Vyajena closed (passes in the simulator).
