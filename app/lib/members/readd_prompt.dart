@@ -9,6 +9,7 @@ import 'dart:collection';
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// Wraps [child] and shows a re-add confirmation dialog, one at a time, for
@@ -103,10 +104,11 @@ class _ReaddPromptHostState extends State<ReaddPromptHost> {
       builder: (dialog) => AlertDialog(
         scrollable: true,
         key: const Key('readd-prompt'),
-        title: Text('Re-add $name?'),
+        title: Text('Re-add $name?', style: asTyped(dialog)),
         content: Text(
           "$name's device went offline and is asking to rejoin $label. "
           'Re-add it only if you recognise this is them returning.',
+          style: asTyped(dialog),
         ),
         actions: [
           TextButton(
@@ -126,9 +128,9 @@ class _ReaddPromptHostState extends State<ReaddPromptHost> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await widget.core.confirmReadd(prompt.chatId, prompt.device);
-      messenger.showSnackBar(SnackBar(content: Text('Re-adding $name…')));
+      messenger.showSnackBar(typedSnackBar('Re-adding $name…'));
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 

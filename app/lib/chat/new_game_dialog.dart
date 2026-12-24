@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/names.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'game_board_geometry.dart';
 
@@ -229,7 +230,7 @@ class _NewGameDialogState extends State<_NewGameDialog> {
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   value: _invited.contains(_key(user)),
-                  title: Text(widget.names.of(user)),
+                  title: Text(widget.names.of(user), style: asTyped(context)),
                   onChanged: (on) => setState(() {
                     if (on ?? false) {
                       _invited.add(_key(user));

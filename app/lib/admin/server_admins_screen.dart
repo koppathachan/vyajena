@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../app/arcade/balls.dart';
 import '../app/errors.dart';
 import '../app/names.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
 import 'admin_ball.dart';
@@ -126,7 +127,10 @@ class _ServerAdminsScreenState extends State<ServerAdminsScreen> {
               child: Text(
                 error,
                 key: const Key('server-admins-error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                style: asTyped(
+                  context,
+                  TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
             ),
           if (admins != null) ...[
@@ -137,7 +141,7 @@ class _ServerAdminsScreenState extends State<ServerAdminsScreen> {
                   Icons.verified_user_outlined,
                   id: admins.owner.username,
                 ),
-                title: Text(_names.of(admins.owner)),
+                title: Text(_names.of(admins.owner), style: asTyped(context)),
                 subtitle: const Text('Owner'),
               ),
             ),
@@ -147,7 +151,7 @@ class _ServerAdminsScreenState extends State<ServerAdminsScreen> {
                 child: ListTile(
                   key: ValueKey('server-admin-${user.username}'),
                   leading: AdminBall(Icons.shield_outlined, id: user.username),
-                  title: Text(_names.of(user)),
+                  title: Text(_names.of(user), style: asTyped(context)),
                   trailing: TextButton(
                     key: ValueKey('server-admin-demote-${user.username}'),
                     onPressed: _busy
@@ -198,7 +202,7 @@ class _PromoteDialogState extends State<_PromoteDialog> {
                   ? Icons.radio_button_checked
                   : Icons.radio_button_unchecked,
             ),
-            title: Text(widget.names.of(user)),
+            title: Text(widget.names.of(user), style: asTyped(context)),
             onTap: () => setState(() => _user = user),
           ),
         CheckboxListTile(

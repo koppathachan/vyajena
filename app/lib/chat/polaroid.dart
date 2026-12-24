@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../app/arcade/motion.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'image_bubble.dart' show mediaExpiredText;
 import 'links.dart';
@@ -146,7 +147,10 @@ class PolaroidFront extends StatelessWidget {
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, color: _printed),
+                  style: asTyped(
+                    context,
+                    const TextStyle(fontSize: 13, color: _printed),
+                  ),
                 ),
               ],
             ],
@@ -485,9 +489,7 @@ class CardLinkButton extends StatelessWidget {
   Future<void> _open(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     if (!await openOutside(link.url)) {
-      messenger.showSnackBar(
-        SnackBar(content: Text("Couldn't open ${link.host}")),
-      );
+      messenger.showSnackBar(typedSnackBar("Couldn't open ${link.host}"));
     }
   }
 

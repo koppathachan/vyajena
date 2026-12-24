@@ -8,6 +8,7 @@ import '../app/errors.dart';
 import '../app/names.dart';
 import '../app/shell_app_bar.dart';
 import '../app/text_box.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
 import 'admin_ball.dart';
@@ -54,7 +55,7 @@ class _RemoveUserScreenState extends State<RemoveUserScreen> {
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: Text('Remove $name?'),
+        title: Text('Remove $name?', style: asTyped(context)),
         content: const Text(
           'Their devices leave the group and can no longer connect. You can '
           'invite them again later.',
@@ -95,12 +96,13 @@ class _RemoveUserScreenState extends State<RemoveUserScreen> {
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: Text('Re-invite $name?'),
+        title: Text('Re-invite $name?', style: asTyped(context)),
         content: Text(
           'Use this if $name lost their phone or reinstalled the app. It '
           'resets their devices: any device they still have is logged out. '
           'They keep the same username (${userText(member.user)}) but lose '
           'their on-device history. Send them the new invite to join again.',
+          style: asTyped(context),
         ),
         actions: [
           TextButton(
@@ -128,7 +130,7 @@ class _RemoveUserScreenState extends State<RemoveUserScreen> {
           builder: (context) => AlertDialog(
             scrollable: true,
             key: const Key('reinvite-code'),
-            title: Text('Invite for $name'),
+            title: Text('Invite for $name', style: asTyped(context)),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -136,6 +138,7 @@ class _RemoveUserScreenState extends State<RemoveUserScreen> {
                 Text(
                   'Send this to $name. It works once. When they join on a '
                   'fresh device, this phone adds them back.',
+                  style: asTyped(context),
                 ),
                 const SizedBox(height: 8),
                 ShareableText(text: text),
@@ -169,7 +172,10 @@ class _RemoveUserScreenState extends State<RemoveUserScreen> {
               padding: const EdgeInsets.all(16),
               child: Text(
                 error,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                style: asTyped(
+                  context,
+                  TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
             ),
           Expanded(
@@ -186,7 +192,7 @@ class _RemoveUserScreenState extends State<RemoveUserScreen> {
                           Icons.person_outline,
                           id: m.user.username,
                         ),
-                        title: Text(_names.of(m.user)),
+                        title: Text(_names.of(m.user), style: asTyped(context)),
                         subtitle: Text(devicesText(m.devices.length)),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,

@@ -6,6 +6,7 @@
 // (device-history-sync).
 import 'package:flutter/material.dart';
 
+import '../app/theme.dart';
 import 'chat_model.dart';
 import 'time_text.dart';
 
@@ -66,6 +67,23 @@ String noticeText(
               '(inactive or account deleted).',
 };
 
+/// Whether the text of [notice] names a person or holds words the app did not
+/// write, so it is shown as typed (app-ui: Bouncy Balls look).
+bool _holdsUserText(Notice notice) => switch (notice) {
+  UnreadableNotice(:final sender) => sender != null,
+  KeyChangedNotice() ||
+  GamesOffRemovedNotice() ||
+  CommitRefusedNotice() ||
+  MemberNotice() ||
+  InactivityNotice() => true,
+  GapNotice() ||
+  RemovedNotice() ||
+  RejoinedNotice() ||
+  ServerIdentityNotice() ||
+  DeviceRemovedNotice() ||
+  HistoryFloorNotice() => false,
+};
+
 /// One notice row.
 class NoticeTile extends StatelessWidget {
   const NoticeTile({
@@ -108,7 +126,12 @@ class NoticeTile extends StatelessWidget {
                   Expanded(
                     child: Text(
                       text,
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: _holdsUserText(notice)
+                          ? asTyped(
+                              context,
+                              Theme.of(context).textTheme.bodySmall,
+                            )
+                          : Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
                 ],

@@ -30,6 +30,7 @@ import '../app/arcade/balls.dart';
 import '../app/arcade/motion.dart';
 import '../app/arcade/tokens.dart';
 import '../app/arcade/sketch.dart';
+import '../app/theme.dart';
 import 'channel_screen.dart';
 import 'chat_model.dart';
 import 'chat_preview.dart';
@@ -346,7 +347,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(errorText(error))));
+        ).showSnackBar(typedSnackBar(errorText(error)));
       }
       return;
     }
@@ -362,7 +363,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
               ListTile(
                 key: ValueKey('pick-${m.user.username}'),
                 leading: const Icon(Icons.person_outline),
-                title: Text(_names.of(m.user)),
+                title: Text(_names.of(m.user), style: asTyped(sheet)),
                 onTap: () => Navigator.of(sheet).pop(m.user),
               ),
           ],
@@ -498,9 +499,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
         closedText,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: inlineSubtitleStyle(
+        style: asTyped(
           context,
-        ).copyWith(color: theme.disabledColor),
+          inlineSubtitleStyle(context).copyWith(color: theme.disabledColor),
+        ),
       );
     }
     if (chat.kind is ChatKindInfo_Lobby) {
@@ -528,7 +530,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   key: ValueKey('chat-preview-${chat.chatId}'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: style,
+                  style: asTyped(context, style),
                 ),
               ),
             ],
@@ -543,7 +545,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       key: ValueKey('chat-about-${chat.chatId}'),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: inlineSubtitleStyle(context, italic: true),
+      style: asTyped(context, inlineSubtitleStyle(context, italic: true)),
     );
     // Nothing said yet: the `about` alone, nothing to rotate to.
     if (previewLine == null) return aboutLine;
@@ -762,7 +764,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(errorText(error))));
+      ).showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -817,7 +819,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(errorText(error))));
+      ).showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 

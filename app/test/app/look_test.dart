@@ -242,9 +242,10 @@ void main() {
     expect(active, contains('family: PressStart2P'));
     expect(
       RegExp(r'family:').allMatches(active).length,
-      3,
+      4,
       reason:
-          'the pixel headings, the handwriting on cards and Bouncy Balls',
+          'the pixel headings, the handwriting on cards and the two of Bouncy '
+          'Balls',
     );
     expect(active, isNot(contains('assets/images')));
     expect(active, contains('family: Caveat'));

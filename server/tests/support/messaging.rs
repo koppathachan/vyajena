@@ -396,7 +396,7 @@ impl Stream {
                 other => skipped.push_back(other),
             }
         };
-        skipped.extend(self.stash.drain(..));
+        skipped.append(&mut self.stash);
         self.stash = skipped;
         found
     }

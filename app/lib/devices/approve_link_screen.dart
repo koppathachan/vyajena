@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
 import '../app/text_box.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// Approve a new device's link request.
@@ -81,7 +82,10 @@ class _ApproveLinkScreenState extends State<ApproveLinkScreen> {
           if (_error case final error?)
             Text(
               error,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              style: asTyped(
+                context,
+                TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
           if (approval != null) ...[
             const SizedBox(height: 16),

@@ -13,6 +13,7 @@ import '../app/arcade/motion.dart';
 import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
 import '../app/shell_app_bar.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import '../shell/avatars.dart';
 import 'channel_screen.dart';
@@ -100,7 +101,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text(errorText(error))));
+    ).showSnackBar(typedSnackBar(errorText(error)));
   }
 
   Future<void> _openLobby() async {
@@ -207,7 +208,10 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       leading: _tag(context, 'channel-${channel.chatId}'),
       title: Text(
         channel.name,
-        style: channel.archived ? TextStyle(color: disabled) : null,
+        style: asTyped(
+          context,
+          channel.archived ? TextStyle(color: disabled) : null,
+        ),
       ),
       subtitle: channel.archived ? const Text(channelArchivedText) : null,
       trailing: !channel.joined && !channel.archived
@@ -246,9 +250,12 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
           child: ListTile(
           key: const Key('channel-lobby'),
           leading: _tag(context, 'channel-lobby'),
-          title: const Text(
+          title: Text(
             lobbyName,
-            style: TextStyle(fontStyle: FontStyle.italic),
+            style: asTyped(
+              context,
+              const TextStyle(fontStyle: FontStyle.italic),
+            ),
           ),
           subtitle: const Text('Everyone, always'),
           onTap: _openLobby,

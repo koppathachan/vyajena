@@ -16,6 +16,7 @@ import '../app/platform.dart';
 import '../app/theme_mode.dart';
 import '../app/routes.dart';
 import '../app/shell_app_bar.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import '../pet/pet_card.dart';
 import '../shell/avatars.dart';
@@ -202,7 +203,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(errorText(error))));
+        ).showSnackBar(typedSnackBar(errorText(error)));
       }
     } finally {
       if (mounted) setState(() => _muteBusy = false);
@@ -228,7 +229,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(errorText(error))));
+        ).showSnackBar(typedSnackBar(errorText(error)));
       }
     } finally {
       if (mounted) setState(() => _gamePushBusy = false);
@@ -244,7 +245,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(errorText(error))));
+        ).showSnackBar(typedSnackBar(errorText(error)));
       }
     } finally {
       if (mounted) setState(() => _presenceBusy = false);
@@ -287,6 +288,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 'You are an admin of ${groups.join(', ')}. Close '
                 '${groups.length == 1 ? 'it' : 'them'} or hand admin to a '
                 'co-admin first.',
+                style: asTyped(context),
               ),
               actions: [
                 TextButton(
@@ -331,7 +333,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await widget.core.setGamesOff(!on);
       if (mounted) setState(() => _gamesOff = !on);
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     } finally {
       if (mounted) setState(() => _gamesBusy = false);
     }
@@ -454,7 +456,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             if (_error case final error?)
               Text(
                 error,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                style: asTyped(
+                  context,
+                  TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
             if (widget.embedded) ...[..._serverAndSettings(context, user)],
           ]),
@@ -634,8 +639,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       title: const Text('Server id'),
       subtitle: ValueListenableBuilder<String>(
         valueListenable: widget.core.serverDisplayName,
-        builder: (context, name, _) =>
-            Text(serverLabel(name, user?.serverId ?? '')),
+        builder: (context, name, _) => Text(
+          serverLabel(name, user?.serverId ?? ''),
+          style: asTyped(context),
+        ),
       ),
     ),
     ValueListenableBuilder<ConnectionStatus>(
@@ -776,7 +783,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(errorText(error))));
+        ).showSnackBar(typedSnackBar(errorText(error)));
       }
     }
   }
@@ -835,7 +842,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(errorText(error))));
+        ).showSnackBar(typedSnackBar(errorText(error)));
       }
     }
   }
@@ -885,7 +892,10 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
             'their devices.',
           ),
           const SizedBox(height: 16),
-          Text('Type your username "${widget.username}" to confirm.'),
+          Text(
+            'Type your username "${widget.username}" to confirm.',
+            style: asTyped(context),
+          ),
           const SizedBox(height: 8),
           TextField(
             key: const Key('delete-account-confirm-field'),

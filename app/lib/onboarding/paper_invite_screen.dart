@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
 import '../app/shell_app_bar.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// Type a paper invite to join.
@@ -157,7 +158,10 @@ class _PaperInviteScreenState extends State<PaperInviteScreen> {
             const SizedBox(height: 12),
             Text(
               error,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              style: asTyped(
+                context,
+                TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
           ],
         ],

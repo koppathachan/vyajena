@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// Exact-wording minimum for the answer, mirroring the core
@@ -103,7 +104,9 @@ class _ChallengeAnswerScreenState extends State<ChallengeAnswerScreen> {
                   Text(
                     key: const Key('no-challenge'),
                     'There is no shared-secret question on your invite.',
-                    style: text.bodyLarge,
+                    style: text.bodyLarge?.copyWith(
+                      fontFamily: text.bodyMedium?.fontFamily,
+                    ),
                   )
                 else if (_done)
                   Card.outlined(
@@ -123,7 +126,7 @@ class _ChallengeAnswerScreenState extends State<ChallengeAnswerScreen> {
                   Text(
                     _question!,
                     key: const Key('challenge-question-text'),
-                    style: text.titleMedium,
+                    style: asTyped(context, text.titleMedium),
                   ),
                   const SizedBox(height: 16),
                   TextField(
@@ -155,7 +158,7 @@ class _ChallengeAnswerScreenState extends State<ChallengeAnswerScreen> {
                   const SizedBox(height: 12),
                   Text(
                     error,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: asTyped(context, TextStyle(color: Theme.of(context).colorScheme.error)),
                   ),
                 ],
               ],
