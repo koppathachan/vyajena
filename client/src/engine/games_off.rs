@@ -47,6 +47,7 @@ impl Engine {
     /// The games switch is the only consent), and the chats whose queued games
     /// wait for one get it.
     pub(super) fn games_off_pass(&mut self) -> Result<(), EngineError> {
+        self.retry_game_group_links()?;
         if self.own_games_off_at()?.is_some() {
             self.decline_invites()?;
         }
