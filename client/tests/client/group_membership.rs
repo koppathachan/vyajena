@@ -131,31 +131,22 @@ fn commit_in_flight(device: &Device) -> bool {
 async fn a_commit_in_flight_survives_a_crash_and_is_resent_identically() {
     let server = TestServer::start().await;
     let mut admin = device::admin_with_group(&server).await;
-    let mut bob = device::invited(&admin, "bob").await;
+    let mut bob = device::invited_while_admin_away(&admin, "bob").await;
 
-    // The admin's device crashes while its commit adding Bob is in flight,
-    // with the network gone, so the result is lost.
-    let adding = {
-        let user = user("bob");
-        let client = &admin.client;
-        async move { client.add_user(&user).await }
-    };
-    let watch = async {
-        let deadline = tokio::time::Instant::now() + crate::support::device::WAIT;
-        while !commit_in_flight(&admin) {
-            assert!(
-                tokio::time::Instant::now() < deadline,
-                "no commit in flight"
-            );
-            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-        }
-        server.relay.cut();
-    };
-    let (result, ()) = tokio::join!(
-        tokio::time::timeout(std::time::Duration::from_secs(2), adding),
-        watch
-    );
-    drop(result);
+    // The admin's device comes back and adds Bob by itself. It crashes with
+    // that commit in flight: the server has it, and the result is lost.
+    server.lose_answers_once_accepted();
+    admin.client.start().await.check("start admin");
+    let deadline = tokio::time::Instant::now() + crate::support::device::WAIT;
+    while server.accepted_envelopes().await == 0 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the server never got the commit"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    server.relay.cut();
+    assert!(commit_in_flight(&admin), "the device has no result");
     admin.restart().await;
     server.relay.restore();
 
@@ -172,9 +163,6 @@ async fn a_commit_in_flight_survives_a_crash_and_is_resent_identically() {
         !bob.sees_within_quiet(|e| matches!(e, Event::JoinedGroup))
             .await
     );
-    let commits: i64 = server
-        .query(|conn| conn.query_row("SELECT count(*) FROM dedup", [], |row| row.get(0)))
-        .await;
     // One accepted envelope from the admin's device: the commit, once.
-    assert_eq!(commits, 1);
+    assert_eq!(server.accepted_envelopes().await, 1);
 }

@@ -167,7 +167,7 @@ pub fn keeps_channel_event(facts: ChannelEventFacts) -> bool {
 }
 
 /// How long an own game start waits for the chat's hidden game group to hold
-/// every user the sync wants in it before it goes without them.
+/// every user the sync wants in it before it goes without them (never in a DM).
 pub const START_WAIT: Duration = Duration::from_secs(30);
 
 /// How long, in connected time, an own game event waits for the chat's hidden
@@ -187,8 +187,27 @@ pub const GAME_SETUP_FAILED: &str = "the game could not be set up";
 /// (`missing` of them have no leaf yet), so no member is added after the start
 /// they need to see the game, but only for [`START_WAIT`], so a user who cannot
 /// be added (an app that cannot connect) holds nothing back.
-pub fn start_ready(referee_in: bool, missing: usize, waited: Duration) -> bool {
-    referee_in && (missing == 0 || waited >= START_WAIT)
+///
+/// In a DM the other user is never waived either: they are the only opponent,
+/// and could never read a start sent before they were added.
+pub fn start_ready(rule: ParentRule, referee_in: bool, missing: usize, waited: Duration) -> bool {
+    let waived = match rule {
+        ParentRule::Dm => false,
+        ParentRule::Admin => waited >= START_WAIT,
+    };
+    referee_in && (missing == 0 || waived)
+}
+
+/// hidden-game-groups: Games in a chat are played in its hidden game group. The
+/// users an own game start waits for in a chat with `members`: them, and both
+/// users of a DM (`dm_users`). The peer of a DM just opened has no device in it
+/// yet, and one added to the game group after the start could never read it.
+pub fn start_audience<'a>(
+    members: &'a BTreeSet<String>,
+    dm_users: &'a Option<(String, String)>,
+) -> BTreeSet<&'a str> {
+    let dm = dm_users.iter().flat_map(|(a, b)| [a, b]);
+    members.iter().chain(dm).map(String::as_str).collect()
 }
 
 /// hidden-game-groups: Games in a chat are played in its hidden game group.
