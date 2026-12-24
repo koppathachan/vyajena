@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
 import '../app/names.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// The entries of a named group's menu.
@@ -57,9 +58,7 @@ class GroupMenu extends StatelessWidget {
   final Future<void> Function()? onToggleMute;
 
   void _fail(BuildContext context, Object error) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(errorText(error))));
+    ScaffoldMessenger.of(context).showSnackBar(typedSnackBar(errorText(error)));
   }
 
   /// The users with a device in the group, one entry each.
@@ -88,7 +87,7 @@ class GroupMenu extends StatelessWidget {
               for (final user in users)
                 ListTile(
                   key: ValueKey('group-member-${user.username}'),
-                  title: Text(names.of(user)),
+                  title: Text(names.of(user), style: asTyped(context)),
                 ),
             ],
           ),
@@ -117,7 +116,7 @@ class GroupMenu extends StatelessWidget {
                 ListTile(
                   key: ValueKey('pick-${user.username}'),
                   leading: const Icon(Icons.person_outline),
-                  title: Text(names.of(user)),
+                  title: Text(names.of(user), style: asTyped(context)),
                   onTap: () => Navigator.of(sheet).pop(user),
                 ),
             ],
@@ -326,7 +325,7 @@ class _AdminsDialogState extends State<_AdminsDialog> {
           CheckboxListTile(
             key: ValueKey('group-admin-${user.username}'),
             contentPadding: EdgeInsets.zero,
-            title: Text(widget.names.of(user)),
+            title: Text(widget.names.of(user), style: asTyped(context)),
             value: _picked.contains(_id(user)),
             onChanged: (on) => setState(() {
               if (on ?? false) {

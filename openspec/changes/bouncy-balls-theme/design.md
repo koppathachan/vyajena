@@ -1,12 +1,34 @@
 # Design: bouncy-balls-theme
 
-## D1. Capitals come from the font
+## D1. Capitals come from the font, and only for the app's own words
 Flutter has no text-transform, and upper-casing strings in widgets would change what is copied,
-searched, typed and read aloud. The bundled font therefore maps each lowercase letter to its
-capital's shape. The text itself is untouched. `tools/fonts/ball-caps.py` builds the two files
-(weights 400 and 500) from the published Baloo Chettan 2; the license has no reserved font name
-and allows a changed copy under the same license. The family is named `BallCaps`. Letters the
-font does not have fall back to the phone's font, in the case they were written in.
+searched and read aloud. The bundled font `BallCaps` therefore maps each lowercase letter to its
+capital's shape. The text itself is untouched.
+
+At first every text used it. That was wrong: the owner had meant the app's labels, and messages in
+capitals read as people yelling at each other (owner, 2026-12-24). A second family, `BallText`, is
+the same typeface with its real small letters, for what people wrote. `tools/fonts/ball-caps.py` builds both (weights 400 and
+500) from the published Baloo Chettan 2, with the same line metrics, so no layout moves; the license
+has no reserved font name and allows a changed copy under the same license. Letters the font does
+not have fall back to the phone's font.
+
+One function in `theme.dart`, `asTyped`, gives a style the typed font, and does nothing in the other
+themes or to a style with a font of its own (a polaroid's handwriting). Text fields need no call:
+Material writes them in `bodyLarge`, which is the typed font here, while list titles, the other user of
+`bodyLarge`, have a style of their own. A line that can hold a person's words is as typed in whole,
+whatever it says at the moment, so it does not change font as its text changes. Shown as typed:
+
+- **Chat:** messages, jumbo emoji, mentions, links, captions, quotes, the reply bar, sender names,
+  notices that name someone or quote a reason, failed-send reasons, reports, the title, the closed,
+  waiting and re-trust lines, the mention picker, the attachment sheet's reason line.
+- **Lists:** chat, contact and channel names (`#lobby` too, beside the channels), previews, `about`
+  texts, the forward and member pickers.
+- **Cards and games:** the card's site and "For …" line, the players, scores, turn and outcome lines.
+- **People:** profile name, pet name and `about`, this user's id in the top bar, block, remove,
+  re-add, re-invite and admin dialogs.
+- **Codes and ids:** invites, link requests, device and server ids, whose case can matter.
+- **Everywhere:** text fields, the in-app message banner, snack bars that name someone, and errors, since
+  the core's may name a person.
 
 ## D2. See-through without blur
 Surfaces are translucent fills. Blurring what is behind them redraws the blur on every frame the

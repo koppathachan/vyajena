@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/names.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'chat_model.dart';
 
@@ -82,7 +83,7 @@ class ForwardPicker {
                       leading: Icon(
                         target.channel ? Icons.tag : Icons.chat_bubble_outline,
                       ),
-                      title: Text(target.title),
+                      title: Text(target.title, style: asTyped(context)),
                       onTap: () => Navigator.of(context).pop(target),
                     ),
                 ],

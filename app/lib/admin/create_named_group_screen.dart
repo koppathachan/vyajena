@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
 import '../app/names.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
 
@@ -97,7 +98,7 @@ class _CreateNamedGroupScreenState extends State<CreateNamedGroupScreen> {
           CheckboxListTile(
             key: ValueKey('member-${user.username}'),
             value: _picked.contains(_key(user)),
-            title: Text(_names.of(user)),
+            title: Text(_names.of(user), style: asTyped(context)),
             onChanged: (on) => setState(() {
               if (on ?? false) {
                 _picked.add(_key(user));
@@ -111,7 +112,10 @@ class _CreateNamedGroupScreenState extends State<CreateNamedGroupScreen> {
             padding: const EdgeInsets.only(top: 12),
             child: Text(
               error,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              style: asTyped(
+                context,
+                TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
           ),
         const SizedBox(height: 16),

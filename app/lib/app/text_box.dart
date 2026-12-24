@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'platform.dart';
+import 'theme.dart';
 
 /// Shows [text] with Copy and Share buttons.
 class ShareableText extends StatelessWidget {
@@ -18,7 +19,7 @@ class ShareableText extends StatelessWidget {
       Card.outlined(
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: SelectableText(text),
+          child: SelectableText(text, style: asTyped(context)),
         ),
       ),
       const SizedBox(height: 8),

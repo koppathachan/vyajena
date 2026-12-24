@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../core/core_service.dart';
 import '../app/arcade/motion.dart';
 import '../app/arcade/tokens.dart';
+import '../app/theme.dart';
 import 'pet_model.dart';
 import 'pet_picture.dart';
 import 'pick_pet_screen.dart';
@@ -86,6 +87,7 @@ class _PetCardState extends State<PetCard> {
         Text(
           '${view.name} died of $how.',
           key: const Key('pet-died'),
+          style: asTyped(context),
           textAlign: TextAlign.center,
         ),
         TextButton(
@@ -100,7 +102,7 @@ class _PetCardState extends State<PetCard> {
         Text(
           view.name ?? '',
           key: const Key('pet-name'),
-          style: text.titleMedium,
+          style: asTyped(context, text.titleMedium),
           textAlign: TextAlign.center,
         ),
         // The name sits where the user's avatar used to be, so mark it as the

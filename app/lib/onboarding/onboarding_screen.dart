@@ -10,6 +10,7 @@ import '../app/errors.dart';
 import '../app/platform.dart';
 import '../app/routes.dart';
 import '../app/shell_app_bar.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// Join from an invite, or link this device to an existing account.
@@ -132,8 +133,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Card.outlined(
               child: ListTile(
                 leading: const Icon(Icons.person_outline),
-                title: Text(userText(preview.user)),
-                subtitle: Text('on ${preview.relayAddress}'),
+                title: Text(userText(preview.user), style: asTyped(context)),
+                subtitle: Text(
+                  'on ${preview.relayAddress}',
+                  style: asTyped(context),
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -149,7 +153,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             const SizedBox(height: 12),
             Text(
               error,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              style: asTyped(
+                context,
+                TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
           ],
           const SizedBox(height: 16),

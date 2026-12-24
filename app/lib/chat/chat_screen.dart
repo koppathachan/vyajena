@@ -304,7 +304,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(errorText(error))));
+        ).showSnackBar(typedSnackBar(errorText(error)));
       }
     }
   }
@@ -488,10 +488,10 @@ class _ChatScreenState extends State<ChatScreen> {
         await widget.core.sendMessageIn(target.chatId, text);
       }
       messenger.showSnackBar(
-        SnackBar(content: Text('Forwarded to ${target.title}')),
+        typedSnackBar('Forwarded to ${target.title}'),
       );
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -572,7 +572,7 @@ class _ChatScreenState extends State<ChatScreen> {
         choice.moveTimeoutMs,
       );
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -586,7 +586,7 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       await _model.resendAudio(message.id);
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -595,7 +595,7 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       await _model.resendImage(message.id);
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -604,7 +604,7 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       await _model.deleteMessage(message.id);
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -633,7 +633,7 @@ class _ChatScreenState extends State<ChatScreen> {
       await _model.report(message.id, reason);
       messenger.showSnackBar(const SnackBar(content: Text('Report sent')));
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -655,7 +655,7 @@ class _ChatScreenState extends State<ChatScreen> {
           : 'That image could not be saved as a sticker';
       messenger.showSnackBar(SnackBar(content: Text(text)));
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -667,9 +667,9 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!await confirmBlock(context, name)) return;
     try {
       await _model.block(user);
-      messenger.showSnackBar(SnackBar(content: Text('Blocked $name')));
+      messenger.showSnackBar(typedSnackBar('Blocked $name'));
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -765,7 +765,7 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       await _model.retryText(message);
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -774,7 +774,7 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       await _model.resendVideo(message.id);
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -1139,7 +1139,7 @@ class _ChatScreenState extends State<ChatScreen> {
             else if (_model.closed)
               MaterialBanner(
                 key: const Key('dm-closed'),
-                content: Text(dmClosedText(peerName)),
+                content: Text(dmClosedText(peerName), style: asTyped(context)),
                 actions: const [SizedBox.shrink()],
               )
             else ...[
@@ -1164,7 +1164,10 @@ class _ChatScreenState extends State<ChatScreen> {
               for (final u in _model.retrustPending)
                 MaterialBanner(
                   key: Key('retrust-banner-${u.username}'),
-                  content: Text(retrustBannerText(_model.names.short(u))),
+                  content: Text(
+                    retrustBannerText(_model.names.short(u)),
+                    style: asTyped(context),
+                  ),
                   actions: [
                     TextButton(
                       key: Key('retrust-${u.username}'),
@@ -1184,7 +1187,10 @@ class _ChatScreenState extends State<ChatScreen> {
                     _model.retrustPending.isNotEmpty
                         ? dmRetrustHintText(peerName)
                         : dmWaitingText(peerName),
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: asTyped(
+                      context,
+                      Theme.of(context).textTheme.bodySmall,
+                    ),
                   ),
                 ),
               if (_model.isChannel && !_model.joined)
@@ -1408,7 +1414,7 @@ class ShrinkingTitle extends StatelessWidget {
     final capped = name.characters.length > titleMaxChars
         ? '${name.characters.take(titleMaxChars - 1)}…'
         : name;
-    final base = DefaultTextStyle.of(context).style;
+    final base = asTyped(context, DefaultTextStyle.of(context).style)!;
     final direction = Directionality.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     return LayoutBuilder(
@@ -1441,7 +1447,7 @@ class ShrinkingTitle extends StatelessWidget {
         // The narrow fallback keeps the heading's offset shadow, at half the
         // offset so it does not smear the thinner letters.
         final body = base.copyWith(
-          fontFamily: plainFont(context.arcade),
+          fontFamily: context.arcade.bouncy ? ballTextFont : bodyFont,
           fontFamilyFallback: bodyFontFallback,
           fontWeight: FontWeight.w700,
           letterSpacing: 0,

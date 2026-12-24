@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 
 import '../chat/message_tile.dart' show reportLabel, blockLabel;
+import 'theme.dart';
 
 /// The safety contact shown in the policy (moderation: Published moderation
 /// policy). This is the ONE place to change it: the owner supplies the real,
@@ -83,7 +84,7 @@ Future<bool> confirmBlock(BuildContext context, String name) async {
     builder: (dialog) => AlertDialog(
       scrollable: true,
       key: const Key('block-confirm'),
-      title: Text('Block $name?'),
+      title: Text('Block $name?', style: asTyped(dialog)),
       content: const Text(
         'Blocking hides this user’s messages and DMs on this device only. '
         'You can unblock them at any time.',

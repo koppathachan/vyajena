@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/errors.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// What an image that is gone from the server says.
@@ -186,7 +187,11 @@ class _ImageBubbleState extends State<ImageBubble> {
     if (_error case final error?) {
       return strip([
         Text(imageFailedText, key: const Key('image-failed'), style: onScrim),
-        Text(error, style: onScrim, textAlign: TextAlign.center),
+        Text(
+          error,
+          style: asTyped(context, onScrim),
+          textAlign: TextAlign.center,
+        ),
       ]);
     }
     return Center(

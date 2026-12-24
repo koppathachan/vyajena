@@ -1,7 +1,9 @@
-"""Builds the Bouncy Balls theme's font from Baloo Chettan 2 (SIL OFL).
+"""Builds the Bouncy Balls theme's two fonts from Baloo Chettan 2 (SIL OFL).
 
-Every lowercase letter is drawn with its capital's shape, so text shows in
-capitals while the text itself stays as written. Needs fontTools.
+BallCaps, for the app's own words, draws every lowercase letter with its
+capital's shape, so they show in capitals while the text itself stays as
+written. BallText, for what people wrote, keeps the real small letters. Both
+have the same line metrics. Needs fontTools.
 
 usage: ball-caps.py BalooChettan2[wght].ttf OUTPUT_DIR
 """
@@ -12,7 +14,6 @@ from pathlib import Path
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
-FAMILY = "BallCaps"
 WEIGHTS = {"Regular": 400, "Medium": 500}
 
 
@@ -27,14 +28,14 @@ def capitals(font):
                 table.cmap[code] = original[ord(upper)]
 
 
-def rename(font, style):
+def rename(font, family, style):
     names = {
-        1: f"{FAMILY} {style}",
+        1: f"{family} {style}",
         2: "Regular",
-        3: f"{FAMILY}-{style}",
-        4: f"{FAMILY} {style}",
-        6: f"{FAMILY}-{style}",
-        16: FAMILY,
+        3: f"{family}-{style}",
+        4: f"{family} {style}",
+        6: f"{family}-{style}",
+        16: family,
         17: style,
     }
     for name_id, value in names.items():
@@ -43,12 +44,14 @@ def rename(font, style):
 
 
 def main(source, output):
-    for style, weight in WEIGHTS.items():
-        font = instantiateVariableFont(TTFont(source), {"wght": weight})
-        capitals(font)
-        rename(font, style)
-        font["OS/2"].usWeightClass = weight
-        font.save(Path(output) / f"{FAMILY}-{style}.ttf")
+    for family, change in {"BallCaps": capitals, "BallText": None}.items():
+        for style, weight in WEIGHTS.items():
+            font = instantiateVariableFont(TTFont(source), {"wght": weight})
+            if change:
+                change(font)
+            rename(font, family, style)
+            font["OS/2"].usWeightClass = weight
+            font.save(Path(output) / f"{family}-{style}.ttf")
 
 
 if __name__ == "__main__":

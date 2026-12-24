@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/errors.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'links.dart';
 import 'picture_picker.dart';
@@ -565,7 +566,11 @@ class _NewCardScreenState extends State<NewCardScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('For ${widget.title}', textAlign: TextAlign.center),
+              Text(
+                'For ${widget.title}',
+                textAlign: TextAlign.center,
+                style: asTyped(context),
+              ),
               const SizedBox(height: 12),
               Padding(padding: side, child: _linkField()),
               if (_error case final error?)
@@ -574,7 +579,7 @@ class _NewCardScreenState extends State<NewCardScreen> {
                   child: Text(
                     error,
                     key: const Key('card-error'),
-                    style: TextStyle(color: scheme.error),
+                    style: asTyped(context, TextStyle(color: scheme.error)),
                   ),
                 ),
               _card(context),

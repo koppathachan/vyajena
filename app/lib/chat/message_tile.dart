@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import '../app/arcade/arcade_border.dart';
 import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
+import '../app/theme.dart';
 
 import '../core/core_service.dart';
 import 'audio_bubble.dart';
@@ -385,7 +386,7 @@ class MessageTile extends StatelessWidget {
       return Text(
         text,
         key: ValueKey('jumbo-${message.id}'),
-        style: TextStyle(fontSize: jumbo, height: 1.15),
+        style: asTyped(context, TextStyle(fontSize: jumbo, height: 1.15)),
       );
     }
     return _withMentions(context, text);
@@ -523,7 +524,10 @@ class MessageTile extends StatelessWidget {
           children: [
             Text(
               replyTo ?? reply.to.username,
-              style: text.labelSmall?.copyWith(color: scheme.primary),
+              style: asTyped(
+                context,
+                text.labelSmall?.copyWith(color: scheme.primary),
+              ),
             ),
             _quoteBody(context, reply),
           ],
@@ -595,7 +599,7 @@ class MessageTile extends StatelessWidget {
                 reply.quote.isEmpty ? pictureQuote : reply.quote,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: style,
+                style: reply.quote.isEmpty ? style : asTyped(context, style),
               ),
             ),
           ],
@@ -605,7 +609,7 @@ class MessageTile extends StatelessWidget {
           reply.quote.isEmpty ? unsupportedText : reply.quote,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: style,
+          style: reply.quote.isEmpty ? style : asTyped(context, style),
         );
     }
   }
@@ -674,15 +678,18 @@ class MessageTile extends StatelessWidget {
           Flexible(
             child: Text(
               statusText(status),
-              style: text.labelSmall?.copyWith(
-                // A failure stays in the bubble's own text
-                // colour (the error red is unreadable on the
-                // yellow and purple fills) and goes bold.
-                color: status is SendState_Failed
-                    ? scheme.onSurface
-                    : _metaColor(context),
-                fontWeight: status is SendState_Failed ? FontWeight.w700 : null,
-              ),
+              style: status is SendState_Failed
+                  // A failure stays in the bubble's own text
+                  // colour (the error red is unreadable on the
+                  // yellow and purple fills) and goes bold.
+                  ? asTyped(
+                      context,
+                      text.labelSmall?.copyWith(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    )
+                  : text.labelSmall?.copyWith(color: _metaColor(context)),
             ),
           ),
       ],
@@ -720,8 +727,11 @@ class MessageTile extends StatelessWidget {
               if (!own && showSender && firstInRun)
                 Text(
                   sender,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.primary,
+                  style: asTyped(
+                    context,
+                    theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.primary,
+                    ),
                   ),
                 ),
               CardBubble(
@@ -813,7 +823,10 @@ class MessageTile extends StatelessWidget {
               if ((isGame || showSender) && firstInRun) ...[
                 Text(
                   sender,
-                  style: text.labelMedium?.copyWith(color: scheme.primary),
+                  style: asTyped(
+                    context,
+                    text.labelMedium?.copyWith(color: scheme.primary),
+                  ),
                 ),
                 const SizedBox(height: 2),
               ],
@@ -985,7 +998,7 @@ class _MessageTextState extends State<_MessageText> {
   Widget build(BuildContext context) {
     _dispose();
     if (widget.mentions.isEmpty && findLinks(widget.text).isEmpty) {
-      return Text(widget.text);
+      return Text(widget.text, style: asTyped(context));
     }
     return Text.rich(
       mentionSpans(
@@ -998,6 +1011,7 @@ class _MessageTextState extends State<_MessageText> {
         onLink: (url) => showLinkSheet(context, url),
         recognizers: _recognizers,
       ),
+      style: asTyped(context),
     );
   }
 }

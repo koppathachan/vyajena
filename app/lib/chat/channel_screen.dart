@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'chat_model.dart';
 import 'chat_screen.dart';
@@ -90,7 +91,7 @@ Future<void> setChannelJoined(
       await core.leaveChannel(chatId);
     }
   } catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+    messenger.showSnackBar(typedSnackBar(errorText(error)));
   }
 }
 
@@ -130,7 +131,7 @@ Future<void> confirmArchiveChannel(
   final yes = await showDialog<bool>(
     context: context,
     builder: (dialog) => AlertDialog(
-      title: Text('Archive $title?'),
+      title: Text('Archive $title?', style: asTyped(dialog)),
       content: const Text(
         'It becomes read-only for everyone and leaves the Channels list. '
         'Its history stays, and unfinished games in it are cancelled.',
@@ -152,7 +153,7 @@ Future<void> confirmArchiveChannel(
   try {
     await core.archiveChannel(chatId);
   } catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+    messenger.showSnackBar(typedSnackBar(errorText(error)));
   }
 }
 

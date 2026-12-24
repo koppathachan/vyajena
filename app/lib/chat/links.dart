@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../app/theme.dart';
 
 /// A URL found in a text: a UTF-16 range, as `MentionSpan` uses.
 typedef LinkRange = ({int start, int end});
@@ -93,7 +94,11 @@ class _LinkSheetState extends State<_LinkSheet> {
           children: [
             Flexible(
               child: SingleChildScrollView(
-                child: Text(widget.url, key: const Key('link-url')),
+                child: Text(
+                  widget.url,
+                  key: const Key('link-url'),
+                  style: asTyped(context),
+                ),
               ),
             ),
             if (_failed) ...[

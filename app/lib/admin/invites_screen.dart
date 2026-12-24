@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../app/arcade/balls.dart';
 import '../app/errors.dart';
 import '../app/shell_app_bar.dart';
+import '../app/theme.dart';
 import '../chat/time_text.dart';
 import '../core/core_service.dart';
 import 'admin_ball.dart';
@@ -48,7 +49,10 @@ class _InvitesScreenState extends State<InvitesScreen> {
       builder: (context) => AlertDialog(
         scrollable: true,
         title: const Text('Revoke this invite?'),
-        content: Text('${userText(invite.user)} can no longer join with it.'),
+        content: Text(
+          '${userText(invite.user)} can no longer join with it.',
+          style: asTyped(context),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -83,7 +87,10 @@ class _InvitesScreenState extends State<InvitesScreen> {
               padding: const EdgeInsets.all(16),
               child: Text(
                 error,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                style: asTyped(
+                  context,
+                  TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
             ),
           Expanded(
@@ -100,7 +107,10 @@ class _InvitesScreenState extends State<InvitesScreen> {
                           Icons.mail_outline,
                           id: userText(invite.user),
                         ),
-                        title: Text(userText(invite.user)),
+                        title: Text(
+                          userText(invite.user),
+                          style: asTyped(context),
+                        ),
                         subtitle: Text(
                           'Expires ${timeText(context, invite.expiresAtMs)}',
                         ),

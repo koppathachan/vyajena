@@ -103,6 +103,14 @@ flutter:
           weight: 400
         - asset: assets/fonts/BallCaps-Medium.ttf
           weight: 500
+    # The same typeface with its real small letters, for what people wrote; the
+    # same licence and script.
+    - family: BallText
+      fonts:
+        - asset: assets/fonts/BallText-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/BallText-Medium.ttf
+          weight: 500
 
   # arcade-sounds: short CC0/self-generated 8-bit feedback sounds — a send blip
   # and a receive "ping ping". Licence + provenance in assets/sounds/LICENSE.

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../app/errors.dart';
 import '../app/moderation.dart';
 import '../app/names.dart';
+import '../app/theme.dart';
 import '../chat/dm_screen.dart';
 import '../core/core_service.dart';
 import '../pet/member_pet_indicator.dart';
@@ -128,7 +129,7 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
 
   void _tell(String text) => ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
+    ..showSnackBar(typedSnackBar(text));
 
   /// Opens or starts the DM with this member (app-ui: Contact tap): DM
   /// availability is asked afresh, and when DMs are not offered a snack bar says
@@ -154,7 +155,7 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
       await widget.core.reportUser(_user, reason);
       messenger.showSnackBar(const SnackBar(content: Text('Report sent')));
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -172,10 +173,10 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
       }
       if (mounted) setState(() => _blocked = block);
       messenger.showSnackBar(
-        SnackBar(content: Text(block ? 'Blocked $name' : 'Unblocked $name')),
+        typedSnackBar(block ? 'Blocked $name' : 'Unblocked $name'),
       );
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -207,7 +208,7 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
             _loaded ? name : _user.username,
             key: const Key('member-name'),
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge,
+            style: asTyped(context, Theme.of(context).textTheme.titleLarge),
           ),
           const SizedBox(height: 4),
           Text(
@@ -236,9 +237,12 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
                         '${petBandLabel(_names.pet(_user)!.band!)}',
               key: const Key('member-pet-label'),
               textAlign: TextAlign.center,
-              style: Theme.of(
+              style: asTyped(
                 context,
-              ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
             ),
           ],
           if (about != null) ...[
@@ -247,9 +251,12 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
               about,
               key: const Key('member-about'),
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-                fontStyle: FontStyle.italic,
+              style: asTyped(
+                context,
+                Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontStyle: FontStyle.italic,
+                ),
               ),
             ),
           ],
@@ -259,6 +266,7 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
               content: Text(
                 "⚠️ ${_names.short(_user)}'s safety number changed. "
                 'Re-trust to continue.',
+                style: asTyped(context),
               ),
               actions: [
                 TextButton(

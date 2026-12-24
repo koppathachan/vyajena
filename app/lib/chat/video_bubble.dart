@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../app/errors.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'audio_bubble.dart' show clipLengthText;
 import 'image_bubble.dart' show sizeText;
@@ -219,7 +220,11 @@ class _VideoBubbleState extends State<VideoBubble> {
                 key: const Key('video-failed'),
                 style: onScrim,
               ),
-              Text(error, style: onScrim, textAlign: TextAlign.center),
+              Text(
+                error,
+                style: asTyped(context, onScrim),
+                textAlign: TextAlign.center,
+              ),
             ],
           ),
         ),

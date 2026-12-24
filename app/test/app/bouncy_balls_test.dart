@@ -169,14 +169,14 @@ void main() {
   });
 
   // spec: app-ui/bouncy-balls-look
-  testWidgets('capitals come from the font: the text stays as written', (
+  testWidgets('capitals come from the font, and names keep their case', (
     tester,
   ) async {
     await _open(tester);
     expect(find.text('Weekend'), findsOneWidget);
     expect(
       tester.widget<Text>(find.text('Weekend')).style!.fontFamily,
-      ballFont,
+      ballTextFont,
     );
     final theme = themeFor(AppTheme.bouncy, Brightness.light);
     expect(theme.textTheme.bodyMedium!.fontFamily, ballFont);

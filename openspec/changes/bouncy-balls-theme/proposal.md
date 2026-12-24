@@ -11,7 +11,8 @@ moving balls, and very readable text. The owner approved the mockup and chose th
   soft balls drift slowly behind every screen.
 - A 40-point top bar, 50-point chat rows, and a floating round tab bar the lists run under.
 - Avatars are glossy balls. They hop while a chat is unread, now and then otherwise, and when touched; whole rows bounce in.
-- All text is shown in capitals in Baloo Chettan 2, except on polaroid cards.
+- The app's own words are shown in capitals in Baloo Chettan 2; what people wrote is shown as typed,
+  in the same typeface.
 - A message's bubble bounces when it is sent or arrives.
 - Its own soft bouncing-ball sounds: sending, receiving, game moves, and message notifications
   on iPhone and Android, also while the app is closed.
@@ -26,4 +27,4 @@ Arcade stays the default. Arcade and Calm do not change.
   `app-shell` (Contacts tab: readable labels beside the name);
   `arcade-sounds` (sounds follow the theme, one Android channel for each sound).
 - App only: no server, protocol, core or bridge change, and no new package.
-- Two bundled font files (SIL OFL) and two sounds (self-made, CC0).
+- Four bundled font files (SIL OFL) and two sounds (self-made, CC0).

@@ -7,6 +7,7 @@ import '../app/arcade/arcade_border.dart';
 import '../app/arcade/balls.dart';
 import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
+import '../app/theme.dart';
 
 const double _iconBox = 56;
 const double _tileWidth = 100;
@@ -131,7 +132,10 @@ class AttachGrid extends StatelessWidget {
                     child: Text(
                       '${tile.label}: $reason',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: asTyped(
+                        context,
+                        Theme.of(context).textTheme.bodySmall,
+                      ),
                     ),
                   ),
             ],

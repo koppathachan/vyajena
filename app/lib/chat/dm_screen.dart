@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import '../shell/desktop_pane.dart';
 import 'chat_model.dart';
@@ -79,6 +80,6 @@ Future<void> messageUser(
       ),
     );
   } catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+    messenger.showSnackBar(typedSnackBar(errorText(error)));
   }
 }

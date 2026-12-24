@@ -33,6 +33,7 @@ import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
 import '../app/platform.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'attach_grid.dart';
 import 'audio_bubble.dart';
@@ -372,8 +373,8 @@ class _ComposerState extends State<Composer> {
                 leading: Icon(
                   c.user == null ? Icons.groups : Icons.alternate_email,
                 ),
-                title: Text(c.label),
-                subtitle: Text(c.detail),
+                title: Text(c.label, style: asTyped(context)),
+                subtitle: Text(c.detail, style: asTyped(context)),
                 onTap: () => _pick(c),
               ),
           ],
@@ -411,7 +412,10 @@ class _ComposerState extends State<Composer> {
               children: [
                 Text(
                   'Replying to ${reply.name}',
-                  style: text.labelSmall?.copyWith(color: scheme.primary),
+                  style: asTyped(
+                    context,
+                    text.labelSmall?.copyWith(color: scheme.primary),
+                  ),
                 ),
                 _replyPreview(context, reply),
               ],
@@ -477,7 +481,7 @@ class _ComposerState extends State<Composer> {
                 reply.quote.isEmpty ? 'Picture' : reply.quote,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: style,
+                style: reply.quote.isEmpty ? style : asTyped(context, style),
               ),
             ),
           ],
@@ -487,7 +491,7 @@ class _ComposerState extends State<Composer> {
           reply.quote,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: style,
+          style: asTyped(context, style),
         );
     }
   }
@@ -929,7 +933,7 @@ class _ComposerState extends State<Composer> {
           if (_error case final error?)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
-              child: Text(error, style: TextStyle(color: scheme.error)),
+              child: Text(error, style: asTyped(context, TextStyle(color: scheme.error))),
             ),
           Row(
             children: [
@@ -1449,7 +1453,7 @@ class _ComposerState extends State<Composer> {
           if (_error case final error?)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
-              child: Text(error, style: TextStyle(color: scheme.error)),
+              child: Text(error, style: asTyped(context, TextStyle(color: scheme.error))),
             ),
           Row(
             key: const Key('voice-preview'),

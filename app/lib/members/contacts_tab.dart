@@ -426,7 +426,9 @@ class _ContactsTabState extends State<ContactsTab> {
     return Scaffold(
       appBar: shellAppBar(widget.core, title: 'Contacts'),
       body: switch ((members, _error)) {
-        (_, final String error) => Center(child: Text(error)),
+        (_, final String error) => Center(
+          child: Text(error, style: asTyped(context)),
+        ),
         (null, _) => const SizedBox.shrink(),
         (final List<MemberUser> members, _) => ListView(
           children: [

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
 import '../app/shell_app_bar.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// Shown when this device was removed from the group.
@@ -39,7 +40,7 @@ class _RemovedScreenState extends State<RemovedScreen> {
         setState(() => _busy = false);
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(errorText(error))));
+        ).showSnackBar(typedSnackBar(errorText(error)));
       }
     }
   }

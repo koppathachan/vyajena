@@ -23,6 +23,25 @@ const List<String> bodyFontFallback = ['Menlo', 'Courier', 'Roboto Mono'];
 /// drawn as capitals, so text shows in capitals and stays as it was written.
 const String ballFont = 'BallCaps';
 
+/// The same typeface with its real small letters, for what people wrote.
+const String ballTextFont = 'BallText';
+
+/// [style] for text a person wrote (a message, a caption, a name) or a line
+/// that may hold some: Bouncy Balls draws it as typed, not in capitals. A style
+/// with a font of its own (a polaroid's handwriting) and the other themes keep
+/// [style] as it is.
+TextStyle? asTyped(BuildContext context, [TextStyle? style]) {
+  final font = style?.fontFamily;
+  return context.arcade.bouncy && (font == null || font == ballFont)
+      ? (style ?? const TextStyle()).copyWith(fontFamily: ballTextFont)
+      : style;
+}
+
+/// A snack bar whose [text] names a person or a chat, or may (an error).
+SnackBar typedSnackBar(String text) => SnackBar(
+  content: Builder(builder: (context) => Text(text, style: asTyped(context))),
+);
+
 /// The font of small text a widget styles by hand (a letter on an avatar).
 String plainFont(ArcadeTokens t) => t.bouncy ? ballFont : bodyFont;
 
@@ -121,7 +140,8 @@ TextTheme _ballTextTheme(ArcadeTokens t) => TextTheme(
   labelLarge: _ball(15, t.text, strong: true),
   labelMedium: _ball(14, t.text, strong: true),
   labelSmall: _ball(13, t.muted),
-  bodyLarge: _ball(15, t.text),
+  // Material's text fields write in bodyLarge.
+  bodyLarge: _ball(15, t.text).copyWith(fontFamily: ballTextFont),
   bodyMedium: _ball(15, t.text),
   bodySmall: _ball(14, t.muted),
 );
@@ -362,7 +382,10 @@ ThemeData arcadeTheme(ArcadeTokens t) {
       labelStyle: t.bouncy ? _ball(15, t.muted) : _mono(14, t.muted),
       hintStyle: t.bouncy ? _ball(15, t.muted) : _mono(14, t.muted),
       helperStyle: t.bouncy ? _ball(14, t.muted) : null,
-      errorStyle: t.bouncy ? _ball(14, t.error) : _mono(12, t.error),
+      // The core's errors may name a person.
+      errorStyle: t.bouncy
+          ? _ball(14, t.error).copyWith(fontFamily: ballTextFont)
+          : _mono(12, t.error),
     ),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: t.focus,
@@ -408,6 +431,7 @@ ThemeData arcadeTheme(ArcadeTokens t) {
     listTileTheme: ListTileThemeData(
       textColor: t.text,
       iconColor: t.text,
+      titleTextStyle: t.bouncy ? _ball(15, t.text) : null,
       subtitleTextStyle: t.bouncy ? _ball(14, t.muted) : null,
       shape: t.bouncy
           ? const RoundedRectangleBorder(

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app/errors.dart';
 import '../app/shell_app_bar.dart';
 import '../app/text_box.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// How long until an invite expires, for display (app-ui: Invite expiry is
@@ -230,7 +231,10 @@ class _InviteScreenState extends State<InviteScreen> {
           if (_error case final error?)
             Text(
               error,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              style: asTyped(
+                context,
+                TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
           if (invite != null && text != null) ...[
             const SizedBox(height: 16),
@@ -243,6 +247,7 @@ class _InviteScreenState extends State<InviteScreen> {
                     '${userText(invite.user)} already had an unused invite — '
                     'this is that same one. Revoke it in Invites first if you '
                     'want a fresh one.',
+                    style: asTyped(context),
                   ),
                 ),
               ),
@@ -251,6 +256,7 @@ class _InviteScreenState extends State<InviteScreen> {
             Text(
               'Send this invite to ${userText(invite.user)}. It works once. '
               'When they join, this phone adds them to the group.',
+              style: asTyped(context),
             ),
             const SizedBox(height: 8),
             ShareableText(text: text),
@@ -282,7 +288,7 @@ class _PaperInviteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mono = Theme.of(context).textTheme.bodyMedium;
+    final mono = asTyped(context, Theme.of(context).textTheme.bodyMedium);
     Widget row(String label, String value, {Key? key}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
