@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/core_service.dart';
+import 'polaroid.dart' show cardQuote;
 import 'report_tile.dart' show isReportText;
 
 /// What a preview row shows: an optional media [icon], then [text].
@@ -27,8 +28,10 @@ ChatPreview previewOf(ChatMessage message, {String? from}) {
     ),
     ChatBody_Text(:final text) => ChatPreview('$lead${_oneLine(text)}'),
     ChatBody_Image(:final image) => ChatPreview(
-      '$lead${_caption(image.caption)}',
-      icon: Icons.image_outlined,
+      '$lead${_caption(image.caption, image.card == null ? 'Photo' : cardQuote)}',
+      icon: image.card == null
+          ? Icons.image_outlined
+          : Icons.filter_frames_outlined,
     ),
     ChatBody_Audio() => ChatPreview(
       '${lead}Voice message',
@@ -52,7 +55,7 @@ ChatPreview previewOf(ChatMessage message, {String? from}) {
 
 String _oneLine(String text) => text.replaceAll(RegExp(r'\s+'), ' ').trim();
 
-String _caption(String? caption) {
+String _caption(String? caption, String otherwise) {
   final line = _oneLine(caption ?? '');
-  return line.isEmpty ? 'Photo' : line;
+  return line.isEmpty ? otherwise : line;
 }

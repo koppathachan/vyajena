@@ -20,6 +20,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../app/arcade/app_theme.dart';
 import '../app/theme_mode.dart';
 import '../chat/open_chats.dart';
 import '../core/core_service.dart';
@@ -83,7 +84,7 @@ class NotificationService {
     this.limit = kWakeLimit,
     this.backgroundDelay = kBackgroundNotifyDelay,
     this.storeReadable,
-    this.soundEnabled = notificationSoundOn,
+    this.sounds = notificationSounds,
     this.onCue,
     this.senderName,
     this.isChatOpen = OpenChats.isOpen,
@@ -120,10 +121,9 @@ class NotificationService {
   /// available, the phone is unlocked). Null: only while the core runs.
   final Future<bool> Function()? storeReadable;
 
-  /// arcade-sounds: whether the notification sound should play (the toggle on
-  /// and the Arcade theme). Read from the phone's store by default so the
+  /// arcade-sounds: the theme's sounds. Read from the phone's store by default so the
   /// headless wake can reach it; a fake in tests.
-  final Future<bool> Function() soundEnabled;
+  final Future<ThemeSounds> Function() sounds;
 
   /// Shows the in-app banner (and plays the sound when [sound]) for a message
   /// that arrived in a chat not on screen; null: no in-app cue.
@@ -405,7 +405,7 @@ class NotificationService {
       final now = DateTime.now();
       final last = _lastCueSound;
       final quietEnough = last == null || now.difference(last) >= kCueSoundGap;
-      final sound = quietEnough && await soundEnabled();
+      final sound = quietEnough && await sounds() != ThemeSounds.none;
       if (sound) _lastCueSound = now;
       onCue!(
         InAppCue(chatId: chat, sender: sender, text: line.text),
@@ -453,7 +453,7 @@ class NotificationService {
     if (watch != _watch) return;
     final chats = Set.of(_arrivedChats);
     _arrivedChats.clear();
-    final sound = await soundEnabled();
+    final sound = await sounds();
     final NotificationSummaryView summary;
     try {
       summary = await core.notificationSummary();
@@ -522,7 +522,7 @@ class NotificationService {
       if (rendered.isEmpty) {
         return const WakeOutcome(caughtUp: true, shown: false);
       }
-      await api.showNotifications(rendered, sound: await soundEnabled());
+      await api.showNotifications(rendered, sound: await sounds());
       if (summary.adminEvents.isNotEmpty) {
         await core.clearAdminEvents(
           summary.adminEvents.map((e) => e.id).reduce(_max),

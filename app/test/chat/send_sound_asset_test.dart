@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vyajena/app/arcade/app_theme.dart';
 
 /// The mono 16-bit samples and rate of a plain PCM WAV.
 (Int16List, int) _pcm(Uint8List bytes) {
@@ -30,19 +31,47 @@ import 'package:flutter_test/flutter_test.dart';
 }
 
 void main() {
-  test('the send sound is soft (peak <= -30 dBFS) and low (<= 450 Hz)', () {
-    final (samples, rate) = _pcm(
-      File('assets/sounds/send.wav').readAsBytesSync(),
-    );
-    final peak = samples.fold<int>(0, (m, s) => max(m, s.abs()));
-    final dbfs = 20 * log(peak / 32768) / ln10;
-    expect(dbfs, lessThanOrEqualTo(-30));
+  for (final sounds in ThemeSounds.values) {
+    if (sounds.send case final send?) {
+      sounds == ThemeSounds.bouncy
+          ? _soft(send, peak: -26, pitch: 1200)
+          : _soft(send);
+    }
+  }
+
+  // spec: arcade-sounds/incoming-message-notification-sound
+  test('every theme sound ships for iOS (both targets) and Android', () {
+    final project = File(
+      'ios/Runner.xcodeproj/project.pbxproj',
+    ).readAsStringSync();
+    for (final sounds in ThemeSounds.values) {
+      final receive = sounds.receive;
+      if (receive == null) continue;
+      final name = '${sounds.name}_recv';
+      expect(
+        File('android/app/src/main/res/raw/$name.wav').readAsBytesSync(),
+        File(receive).readAsBytesSync(),
+      );
+      for (final target in ['Runner', 'NotificationService']) {
+        expect(File('ios/$target/$name.caf').existsSync(), isTrue);
+      }
+      expect('$name.caf in Resources */,'.allMatches(project), hasLength(2));
+    }
+  });
+}
+
+void _soft(String asset, {double peak = -30, double pitch = 450}) {
+  test('$asset is soft (peak <= $peak dBFS) and low (<= $pitch Hz)', () {
+    final (samples, rate) = _pcm(File(asset).readAsBytesSync());
+    final loudest = samples.fold<int>(0, (m, s) => max(m, s.abs()));
+    final dbfs = 20 * log(loudest / 32768) / ln10;
+    expect(dbfs, lessThanOrEqualTo(peak));
 
     var crossings = 0;
     for (var i = 1; i < samples.length; i++) {
       if ((samples[i - 1] < 0) != (samples[i] < 0)) crossings++;
     }
     final hz = crossings / 2 / (samples.length / rate);
-    expect(hz, lessThanOrEqualTo(450));
+    expect(hz, lessThanOrEqualTo(pitch));
   });
 }

@@ -81,6 +81,42 @@ pub struct ImageView {
     pub caption: Option<String>,
     /// Where the picture is.
     pub state: MediaStatus,
+    /// Set when the message is a polaroid card (message-content: Image cards).
+    pub card: Option<CardView>,
+}
+
+/// What makes a picture a polaroid card (polaroid-cards: A card flips and opens
+/// its link).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardView {
+    /// What its button opens, if it has one.
+    pub link: Option<CardLinkView>,
+    /// The writing on its back.
+    pub note: Option<String>,
+    /// Its tilt in thousandths of a degree, positive clockwise; the same on
+    /// every device.
+    pub tilt_millidegrees: i32,
+}
+
+/// A card's link, checked by the core.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardLinkView {
+    /// The `https://` URL to open outside the app.
+    pub url: String,
+    /// The host it opens, to show on the card.
+    pub host: String,
+    /// Whether the host is a music or video site (a play symbol).
+    pub plays: bool,
+}
+
+/// What a link's page offers for a new card (polaroid-cards: The link fills in
+/// the card).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardDefaultsView {
+    /// The page's title, short enough for a caption.
+    pub caption: Option<String>,
+    /// The page's picture as a WebP.
+    pub picture: Option<Vec<u8>>,
 }
 
 /// Which on-device engine produced a subject cutout (photo-sticker:

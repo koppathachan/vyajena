@@ -515,3 +515,81 @@ async fn a_queued_channel_game_ends_with_the_channel() {
         })
         .await;
 }
+
+// spec: channels/admin-creates-a-channel
+// spec: channels/the-channel-directory
+#[tokio::test(flavor = "multi_thread")]
+async fn an_archived_channels_name_is_used_again() {
+    let server = TestServer::start().await;
+    let (mut admin, mut alice, bob) = lobby(&server).await;
+    let old = admin.client.create_channel("music").await.check("create");
+    let alice_old = wait_channel(&alice, "music").await.id;
+    alice.client.join_channel(alice_old).await.check("join");
+    let id = admin
+        .client
+        .send_message_in(old, "old post", &[], None)
+        .check("post");
+    wait_accepted(&mut admin, id).await;
+    wait_text(&mut alice, "old post").await;
+    admin.client.archive_channel(old).await.check("archive");
+
+    let new = admin
+        .client
+        .create_channel("music")
+        .await
+        .check("the archived name is free");
+    assert_ne!(new, old);
+    let again = admin.client.create_channel("music").await;
+    assert!(
+        matches!(again, Err(ClientError::ChannelExists)),
+        "{again:?}"
+    );
+
+    // Alice, who joined the old one, has both; Bob only the new one.
+    alice
+        .wait_until("both channels", |c| {
+            c.channels().is_ok_and(|l| {
+                l.iter().any(|ch| ch.id == alice_old && ch.archived)
+                    && l.iter().any(|ch| ch.name == "music" && !ch.archived)
+            })
+        })
+        .await;
+    let channels = alice.client.channels().check("channels");
+    assert_eq!(channels.len(), 2);
+    let fresh = channels
+        .into_iter()
+        .find(|c| !c.archived)
+        .check("the new channel");
+    assert_ne!(fresh.id, alice_old);
+    assert!(!fresh.joined);
+    bob.wait_until("only the new channel", |c| {
+        c.channels()
+            .is_ok_and(|l| l.len() == 1 && l.iter().all(|ch| !ch.archived))
+    })
+    .await;
+
+    // The new one starts empty, and its posts stay out of the old one.
+    let texts = |device: &Device, chat| {
+        device
+            .client
+            .history_in(chat, 10)
+            .check("history")
+            .into_iter()
+            .map(|m| m.body)
+            .collect::<Vec<_>>()
+    };
+    assert!(texts(&alice, fresh.id).is_empty());
+    let id = admin
+        .client
+        .send_message_in(new, "new post", &[], None)
+        .check("post");
+    wait_accepted(&mut admin, id).await;
+    assert_eq!(wait_text(&mut alice, "new post").await.chat, fresh.id);
+    let text = |t: &str| MessageBody::Text(t.to_owned());
+    for (device, old, new) in [(&admin, old, new), (&alice, alice_old, fresh.id)] {
+        assert_eq!(texts(device, old), [text("old post")]);
+        assert_eq!(texts(device, new), [text("new post")]);
+    }
+    let sent = alice.client.send_message_in(alice_old, "hello?", &[], None);
+    assert!(matches!(sent, Err(ClientError::ChatClosed)), "{sent:?}");
+}

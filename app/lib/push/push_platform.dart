@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../app/arcade/app_theme.dart';
 import '../core/core_service.dart';
 import 'game_push.dart';
 import 'notification_text.dart';
@@ -94,11 +95,11 @@ abstract class PushPlatformApi {
   /// no-op on iOS, where the system shows the server's alert and the
   /// Notification Service Extension rewrites it). The same words on both
   /// platforms (local-notifications: The device builds the notification
-  /// locally). [sound] plays the arcade receive sound (arcade-sounds);
-  /// otherwise the channel's/system default.
+  /// locally). [sound] picks the theme's receive sound (arcade-sounds); none
+  /// is the channel's/system default.
   Future<void> showNotifications(
     RenderedNotifications notifications, {
-    bool sound = false,
+    ThemeSounds sound = ThemeSounds.none,
   });
 
   /// Posts one local pet nudge now (change `activity-pet-health`; app-ui: Pet
@@ -116,11 +117,11 @@ abstract class PushPlatformApi {
   /// badge. Called with [RenderedNotifications.empty] when nothing is unread.
   Future<void> saveSnapshot(RenderedNotifications notifications);
 
-  /// arcade-sounds: Sounds follow the Arcade theme. Saves the sound a
+  /// arcade-sounds: Sounds follow the theme. Saves the sound a
   /// notification shown without the app plays (iOS: the App Group key the
   /// Notification Service Extension reads; Android: the first wake
   /// notification's channel), on start and on every theme change.
-  Future<void> saveNotificationSound({required bool arcade});
+  Future<void> saveNotificationSound(ThemeSounds sound);
 
   /// A notification was tapped while the app runs.
   Stream<NotificationTap> get taps;
@@ -229,10 +230,10 @@ class MethodChannelPush implements PushPlatformApi {
   Future<void> clearConversation(int chatId) =>
       _channel.invokeMethod<void>('clearConversation', chatId);
 
-  /// What crosses the channel: the words and ids only (and the sound flag).
+  /// What crosses the channel: the words and ids only (and the sound's name).
   static Map<String, Object?> _encode(
     RenderedNotifications n, {
-    bool sound = false,
+    ThemeSounds sound = ThemeSounds.none,
   }) => {
     'lines': [
       for (final l in n.lines)
@@ -241,13 +242,13 @@ class MethodChannelPush implements PushPlatformApi {
     'combined': n.combined,
     'badge': n.badge,
     'singleChatId': n.singleChatId,
-    'sound': sound,
+    'sound': sound.name,
   };
 
   @override
   Future<void> showNotifications(
     RenderedNotifications notifications, {
-    bool sound = false,
+    ThemeSounds sound = ThemeSounds.none,
   }) => _channel.invokeMethod<void>(
     'showNotifications',
     _encode(notifications, sound: sound),
@@ -273,8 +274,8 @@ class MethodChannelPush implements PushPlatformApi {
       _channel.invokeMethod<void>('saveSnapshot', _encode(notifications));
 
   @override
-  Future<void> saveNotificationSound({required bool arcade}) =>
-      _channel.invokeMethod<void>('saveNotificationSound', arcade);
+  Future<void> saveNotificationSound(ThemeSounds sound) =>
+      _channel.invokeMethod<void>('saveNotificationSound', sound.name);
 
   @override
   Stream<NotificationTap> get taps => _taps.stream;

@@ -2,6 +2,7 @@
 // system's reduce-motion setting. Never used in the message list.
 import 'package:flutter/material.dart';
 
+import 'balls.dart';
 import 'sketch.dart';
 import 'steps.dart';
 import 'tokens.dart';
@@ -46,10 +47,18 @@ class _ArcadeEntranceState extends State<ArcadeEntrance>
   AnimationController? _controller;
   late final Animation<double> _t;
 
+  /// Bouncy Balls motion: whether [BallRow] bounces it in when first built.
+  bool? _ballEnters;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_controller != null || reducedMotion(context)) return;
+    if (context.arcade.bouncy) {
+      _ballEnters ??= widget.id == null || _entered.add(widget.id!);
+      return;
+    }
+    if (_ballEnters != null) return;
     if (widget.id != null && !_entered.add(widget.id!)) return;
     final cap = widget.maxIndex;
     final delay =
@@ -76,6 +85,13 @@ class _ArcadeEntranceState extends State<ArcadeEntrance>
 
   @override
   Widget build(BuildContext context) {
+    if (context.arcade.bouncy) {
+      return BallRow(
+        index: widget.index,
+        enter: _ballEnters ?? true,
+        child: widget.child,
+      );
+    }
     final controller = _controller;
     if (controller == null) return widget.child;
     return AnimatedBuilder(
@@ -102,6 +118,7 @@ class ArcadeFloat extends StatefulWidget {
     super.key,
     this.distance = 4,
     this.phase = 0,
+    this.hopping = false,
     required this.child,
   });
 
@@ -110,6 +127,9 @@ class ArcadeFloat extends StatefulWidget {
 
   /// Where in the loop it starts (0..1).
   final double phase;
+
+  /// Under Bouncy Balls, whether it keeps hopping (an unread chat).
+  final bool hopping;
   final Widget child;
 
   @override
@@ -161,6 +181,13 @@ class _ArcadeFloatState extends State<ArcadeFloat>
 
   @override
   Widget build(BuildContext context) {
+    if (context.arcade.bouncy) {
+      return BouncingBall(
+        hopping: widget.hopping,
+        phase: widget.phase,
+        child: widget.child,
+      );
+    }
     final still = reducedMotion(context) || !context.arcade.lively;
     // Whole logical pixels only: a sprite jumps, it does not glide.
     final dy = still ? 0.0 : -(widget.distance * floatFrames[_frame]).round();

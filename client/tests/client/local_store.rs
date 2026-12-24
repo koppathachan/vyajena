@@ -584,3 +584,42 @@ fn the_chat_list_reads_are_indexed() {
         "{unread}"
     );
 }
+
+// spec: app-shell/a-new-channel-shows-a-dot
+#[test]
+fn a_store_that_ran_the_half_life_upgrade_gains_the_seen_channels_and_keeps_its_pet() {
+    const HALF_LIFE_MIGRATION: i64 = 38;
+    let dir = crate::support::temp_dir();
+    let keys = MemoryKeyStore::new();
+    let path = dir.path().join("local.sqlite");
+    drop(crate::support::open_store(dir.path(), &keys));
+    {
+        let conn = rusqlite::Connection::open(&path).check("raw open");
+        conn.execute_batch(
+            "DROP TABLE channels_seen;
+             INSERT INTO pet_state (id, fullness, updated_at) VALUES (1, 0.2, 1000);",
+        )
+        .check("the store as the half-life upgrade left it, its pet hungry since");
+        conn.pragma_update(None, "user_version", HALF_LIFE_MIGRATION)
+            .check("at the half-life migration");
+    }
+    drop(crate::support::open_store(dir.path(), &keys));
+    let conn = rusqlite::Connection::open(&path).check("raw reopen");
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .check("read the version");
+    assert_eq!(version, SCHEMA_VERSION);
+    let seen: i64 = conn
+        .query_row("SELECT count(*) FROM channels_seen", [], |row| row.get(0))
+        .check("the seen channels table is there");
+    assert_eq!(seen, 0);
+    let fullness: f64 = conn
+        .query_row("SELECT fullness FROM pet_state WHERE id = 1", [], |row| {
+            row.get(0)
+        })
+        .check("read pet_state");
+    assert!(
+        (fullness - 0.2).abs() < 1e-9,
+        "the refill does not run a second time: {fullness}"
+    );
+}

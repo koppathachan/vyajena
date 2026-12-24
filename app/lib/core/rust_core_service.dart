@@ -255,6 +255,25 @@ class RustCoreService extends CoreService {
   )).toInt();
 
   @override
+  Future<CardDefaultsView> cardFromLink(String link) =>
+      _c.cardFromLink(link: link);
+
+  @override
+  Future<int> sendCard({
+    int chatId = 0,
+    Uint8List? picture,
+    String? caption,
+    String? link,
+    String? note,
+  }) async => (await _c.sendCardIn(
+    chatId: chatId,
+    picture: picture,
+    caption: caption,
+    link: link,
+    note: note,
+  )).toInt();
+
+  @override
   Future<Uint8List> downloadImage(int id) => _c.downloadImage(id: id);
 
   @override
@@ -615,7 +634,13 @@ class RustCoreService extends CoreService {
       _c.removeClosedGroup(chatId: chatId);
 
   @override
-  Future<bool> channelsAvailable() => _c.channelsAvailable();
+  Future<bool> showsChannels() => _c.showsChannels();
+
+  @override
+  Future<bool> hasUnseenChannel() => _c.hasUnseenChannel();
+
+  @override
+  Future<void> markChannelsSeen() => _c.markChannelsSeen();
 
   @override
   Future<List<ChannelInfo>> channels() => _c.channels();

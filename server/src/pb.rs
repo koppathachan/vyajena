@@ -5077,6 +5077,26 @@ pub struct Image {
     /// whose whole plaintext is the media.
     #[prost(uint64, tag = "9")]
     pub media_size: u64,
+    /// Set when the picture is a polaroid card (message-content: Image cards; change
+    /// `channels-tab-and-cards`): the card's front is this picture and `caption`. A
+    /// client that predates it shows the plain picture with its caption.
+    #[prost(message, optional, tag = "10")]
+    pub card: ::core::option::Option<Card>,
+}
+/// message-content: Image cards. What a polaroid card adds to its picture. A
+/// receiver ignores a part that breaks the limits and shows the rest. The card's
+/// tilt is computed from the message id and is not here.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct Card {
+    /// An `<https://`> URL the card opens, at most
+    /// `protocol::cards::MAX_CARD_LINK_BYTES` bytes
+    /// (`protocol::cards::card_link_host`). No device fetches it on receipt.
+    #[prost(string, optional, tag = "1")]
+    pub link: ::core::option::Option<::prost::alloc::string::String>,
+    /// The writing on the back: UTF-8, at most
+    /// `protocol::cards::MAX_CARD_NOTE_CHARS` characters.
+    #[prost(string, optional, tag = "2")]
+    pub note: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// message-content: Audio messages. One voice message: an Opus mono clip in an OGG
 /// container (RFC 7845), stored as an encrypted blob on the server (blob-store)

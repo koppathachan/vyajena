@@ -5,6 +5,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 
 import 'app/app.dart';
+import 'app/theme_mode.dart';
 import 'app/background_task.dart';
 import 'core/rust_core_service.dart';
 import 'push/game_push.dart' as game_push;
@@ -19,9 +20,11 @@ Future<void> main() async {
   final network = Connectivity().onConnectivityChanged.map(
     (results) => results.any((r) => r != ConnectivityResult.none),
   );
+  final keptLook = await const DeviceThemeModeStore().kept();
   runApp(
     VyajenaApp(
       core: core,
+      keptLook: keptLook,
       networkChanges: network,
       push: MethodChannelPush(),
       background: MethodChannelBackgroundTask(),

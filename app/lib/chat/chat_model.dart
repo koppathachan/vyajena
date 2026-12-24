@@ -255,6 +255,10 @@ class ChatModel extends ChangeNotifier {
 
   List<ChatMessage> _messages = const [];
 
+  /// Whether the history was read at least once.
+  bool get historyLoaded => _historyLoaded;
+  bool _historyLoaded = false;
+
   /// The group's member devices as this model last knew them, by user:
   /// what a membership change is told apart by (first device, last
   /// device).
@@ -297,12 +301,12 @@ class ChatModel extends ChangeNotifier {
   /// name is the fixed "#lobby", and for a DM.
   String? get groupName => _groupName;
 
-  /// The chat's title: "#lobby", a named group's name ("Unnamed group" until
+  /// The chat's title: "#lobby", a channel's name, a named group's name ("Unnamed group" until
   /// the admin sets one), or a DM's peer (the screen shows the peer's name).
   String get title => isMain
       ? lobbyName
       : isChannel
-      ? '#${_groupName ?? ''}'
+      ? (_groupName ?? '')
       : isGroup
       ? (_groupName ?? unnamedGroupName)
       : '';
@@ -544,6 +548,7 @@ class ChatModel extends ChangeNotifier {
           }.values,
         );
         _messages = messages;
+        _historyLoaded = true;
         _unseen = isMain
             ? await core.unseenMentions()
             : await core.unseenMentionsIn(chatId);
@@ -866,6 +871,24 @@ class ChatModel extends ChangeNotifier {
       chatId: chatId,
       caption: caption,
       mentions: mentions,
+    );
+    await _reload();
+  }
+
+  /// Posts a polaroid card in this channel (polaroid-cards: Post a card in a
+  /// channel).
+  Future<void> sendCard({
+    Uint8List? picture,
+    String? caption,
+    String? link,
+    String? note,
+  }) async {
+    _lastId = await core.sendCard(
+      chatId: chatId,
+      picture: picture,
+      caption: caption,
+      link: link,
+      note: note,
     );
     await _reload();
   }

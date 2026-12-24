@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/app/platform.dart';
 import 'package:vyajena/app/share_intake.dart';
+import 'package:vyajena/chat/new_card_screen.dart';
 import 'package:vyajena/core/core_service.dart';
 
 import '../support/app.dart';
@@ -93,5 +94,78 @@ void main() {
     expect(find.text(shareBeforeOnboardingText), findsOneWidget);
     expect(find.byKey(const Key('forward-picker')), findsNothing);
     expect(core.calls, isNot(contains('sendText')));
+  });
+
+  const song = 'https://open.spotify.com/track/1';
+
+  // spec: app-ui/vyajena-is-a-share-target
+  testWidgets('a song shared to a channel opens New card with its link, and '
+      'nothing is sent until Post', (tester) async {
+    final core = group()
+      ..dmChats = []
+      ..channelList = const [
+        ChannelInfo(
+          chatId: -1,
+          name: 'music',
+          joined: false,
+          archived: false,
+          unread: 0,
+        ),
+      ];
+    final intake = await pumpIntake(tester, core);
+    unawaited(intake.deliver(const SharedText('Night & Day\n$song')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('forward-to--1')));
+    await settle(tester);
+
+    expect(find.byType(NewCardScreen), findsOneWidget);
+    expect(core.args['cardFromLink'], song);
+    expect(core.calls, isNot(contains('sendCard')));
+    await tester.tap(find.byKey(const Key('card-post')));
+    await settle(tester);
+    final sent = core.args['sendCard']! as dynamic;
+    expect(sent.chatId, -1);
+    expect(sent.link, song);
+    expect(find.text('Posted in #music'), findsOneWidget);
+    expect(core.calls, isNot(contains('sendMessageIn')));
+  });
+
+  // spec: app-ui/vyajena-is-a-share-target
+  testWidgets('a shared link can go out as plain text, and a DM gets text', (
+    tester,
+  ) async {
+    final core = group()..dmChats = [];
+    final intake = await pumpIntake(tester, core);
+    unawaited(intake.deliver(const SharedText(song)));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('forward-to-0')));
+    await settle(tester);
+    final plain = find.byKey(const Key('card-plain-text'));
+    await tester.scrollUntilVisible(
+      plain,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(plain);
+    await settle(tester);
+    await tester.tap(plain);
+    await settle(tester);
+
+    expect(core.sent, contains(song));
+    expect(core.calls, isNot(contains('sendCard')));
+  });
+
+  // spec: app-ui/vyajena-is-a-share-target
+  test('only a link alone, or a title followed by one, makes a card', () {
+    expect(sharedCardLink(song), song);
+    expect(sharedCardLink('  A song by B $song '), song);
+    for (final text in [
+      'look at this',
+      'http://example.com/x',
+      '$song is great',
+      '$song $song',
+    ]) {
+      expect(sharedCardLink(text), isNull, reason: text);
+    }
   });
 }

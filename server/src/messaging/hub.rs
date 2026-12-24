@@ -13,7 +13,7 @@ use tokio::sync::{mpsc, watch};
 use tonic::Status;
 
 use crate::pb;
-use crate::push::PingLimiter;
+use crate::push::{PingLimiter, SkipLog};
 
 /// What a stream task is told.
 #[derive(Debug)]
@@ -46,6 +46,7 @@ pub struct Hub {
     /// reconnect loop is visible.
     reopens: Mutex<HashMap<DeviceId, u64>>,
     pings: PingLimiter,
+    skips: SkipLog,
     /// Set once when the server stops (server-runtime: Graceful stop).
     stopping: watch::Sender<bool>,
 }
@@ -99,6 +100,16 @@ impl Hub {
             *n
         };
         (id, receiver, reopens)
+    }
+
+    /// How many times `device_id`'s stream has opened this process run.
+    pub(crate) fn opens(&self, device_id: &DeviceId) -> u64 {
+        self.reopens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(device_id)
+            .copied()
+            .unwrap_or(0)
     }
 
     /// The number of live streams (relay-privacy-logging: Connection metrics).
@@ -187,5 +198,10 @@ impl Hub {
     /// The wake ping rate limiter.
     pub(crate) fn pings(&self) -> &PingLimiter {
         &self.pings
+    }
+
+    /// The wake pings skipped so far, for the log.
+    pub(crate) fn skips(&self) -> &SkipLog {
+        &self.skips
     }
 }

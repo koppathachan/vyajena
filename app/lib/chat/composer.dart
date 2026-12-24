@@ -28,6 +28,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/arcade/arcade_border.dart';
+import '../app/arcade/balls.dart';
 import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
@@ -146,6 +147,7 @@ class Composer extends StatefulWidget {
     this.sendSticker,
     this.pickVideos,
     this.sendVideo,
+    this.onNewCard,
     this.onStartGame,
     this.gameDisabledReason,
     this.onRecordingStarted,
@@ -214,6 +216,10 @@ class Composer extends StatefulWidget {
     List<MentionSpan> mentions,
   )?
   sendVideo;
+
+  /// Opens the New card screen (polaroid-cards: Post a card in a channel). No
+  /// "Card" entry in the attachment sheet when unset.
+  final VoidCallback? onNewCard;
 
   /// Opens the new-game flow (la-pipopipette: a "new game" entry point). The
   /// chat screen owns the dialog and the core call, so the composer stays free
@@ -380,14 +386,19 @@ class _ComposerState extends State<Composer> {
       key: const Key('reply-bar'),
       margin: const EdgeInsets.fromLTRB(12, 4, 8, 0),
       padding: const EdgeInsets.only(left: 8),
-      decoration: ShapeDecoration(
-        shape: SketchEdgeBorder(
-          color: scheme.primary,
-          width: 3,
-          left: true,
-          rough: context.arcade.rough,
-        ),
-      ),
+      decoration: context.arcade.bouncy
+          ? BoxDecoration(
+              color: context.arcade.bar,
+              borderRadius: BorderRadius.circular(ballRadius),
+            )
+          : ShapeDecoration(
+              shape: SketchEdgeBorder(
+                color: scheme.primary,
+                width: 3,
+                left: true,
+                rough: context.arcade.rough,
+              ),
+            ),
       child: Row(
         children: [
           Expanded(
@@ -657,53 +668,65 @@ class _ComposerState extends State<Composer> {
     final hasLibrary = StickerLibraryScope.maybeOf(context) != null;
     final choice = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       builder: (sheet) => SafeArea(
-        child: Column(
-          key: const Key('attachment-sheet'),
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.pickImage != null)
-              ListTile(
-                key: const Key('attach-photo'),
-                leading: const Icon(Icons.image_outlined),
-                title: const Text('Photo'),
-                onTap: () => Navigator.of(sheet).pop('photo'),
-              ),
-            if (widget.segmenter != null)
-              ListTile(
-                key: const Key('attach-sticker'),
-                leading: const Icon(Icons.auto_awesome_outlined),
-                title: const Text('Sticker'),
-                subtitle: const Text('Cut the subject out of a photo'),
-                onTap: () => Navigator.of(sheet).pop('sticker'),
-              ),
-            if (hasLibrary)
-              ListTile(
-                key: const Key('attach-saved-sticker'),
-                leading: const Icon(Icons.collections_outlined),
-                title: const Text('Stickers'),
-                subtitle: const Text('Reuse a saved sticker'),
-                onTap: () => Navigator.of(sheet).pop('saved-sticker'),
-              ),
-            if (widget.pickVideos != null)
-              ListTile(
-                key: const Key('attach-video'),
-                leading: const Icon(Icons.videocam_outlined),
-                title: const Text('Video'),
-                onTap: () => Navigator.of(sheet).pop('video'),
-              ),
-            if (widget.onStartGame != null)
-              ListTile(
-                key: const Key('attach-game'),
-                leading: const Icon(Icons.grid_4x4_outlined),
-                title: const Text('Game'),
-                enabled: widget.gameDisabledReason == null,
-                subtitle: Text(
-                  widget.gameDisabledReason ?? 'Start a game of La Pipopipette',
+        child: SingleChildScrollView(
+          child: Column(
+            key: const Key('attachment-sheet'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.pickImage != null)
+                ListTile(
+                  key: const Key('attach-photo'),
+                  leading: const Icon(Icons.image_outlined),
+                  title: const Text('Photo'),
+                  onTap: () => Navigator.of(sheet).pop('photo'),
                 ),
-                onTap: () => Navigator.of(sheet).pop('game'),
-              ),
-          ],
+              if (widget.segmenter != null)
+                ListTile(
+                  key: const Key('attach-sticker'),
+                  leading: const Icon(Icons.auto_awesome_outlined),
+                  title: const Text('Sticker'),
+                  subtitle: const Text('Cut the subject out of a photo'),
+                  onTap: () => Navigator.of(sheet).pop('sticker'),
+                ),
+              if (hasLibrary)
+                ListTile(
+                  key: const Key('attach-saved-sticker'),
+                  leading: const Icon(Icons.collections_outlined),
+                  title: const Text('Stickers'),
+                  subtitle: const Text('Reuse a saved sticker'),
+                  onTap: () => Navigator.of(sheet).pop('saved-sticker'),
+                ),
+              if (widget.pickVideos != null)
+                ListTile(
+                  key: const Key('attach-video'),
+                  leading: const Icon(Icons.videocam_outlined),
+                  title: const Text('Video'),
+                  onTap: () => Navigator.of(sheet).pop('video'),
+                ),
+              if (widget.onNewCard != null)
+                ListTile(
+                  key: const Key('attach-card'),
+                  leading: const Icon(Icons.filter_frames_outlined),
+                  title: const Text('Card'),
+                  subtitle: const Text('A polaroid with a song or a note'),
+                  onTap: () => Navigator.of(sheet).pop('card'),
+                ),
+              if (widget.onStartGame != null)
+                ListTile(
+                  key: const Key('attach-game'),
+                  leading: const Icon(Icons.grid_4x4_outlined),
+                  title: const Text('Game'),
+                  enabled: widget.gameDisabledReason == null,
+                  subtitle: Text(
+                    widget.gameDisabledReason ??
+                        'Start a game of La Pipopipette',
+                  ),
+                  onTap: () => Navigator.of(sheet).pop('game'),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -711,6 +734,7 @@ class _ComposerState extends State<Composer> {
     if (choice == 'sticker') await _makeSticker();
     if (choice == 'saved-sticker') await _sendSavedSticker();
     if (choice == 'video') await _addVideos();
+    if (choice == 'card') widget.onNewCard?.call();
     if (choice == 'game') widget.onStartGame?.call();
   }
 
@@ -1260,6 +1284,10 @@ class _ComposerState extends State<Composer> {
                       ? 'Add a caption'
                       : 'Message',
                   border: const OutlineInputBorder(),
+                  fillColor: context.arcade.bouncy ? context.arcade.bar : null,
+                  contentPadding: context.arcade.bouncy
+                      ? const EdgeInsets.symmetric(horizontal: 17, vertical: 13)
+                      : null,
                   isDense: true,
                   errorText: _error,
                   errorMaxLines: 3,
@@ -1271,10 +1299,11 @@ class _ComposerState extends State<Composer> {
           const SizedBox(width: 6),
           // Hand-drawn look: the button is smaller than the field, sits a
           // little high and a little turned, so the row never looks ruled.
-          if ((_micShown && !removed) || _recording)
-            _micButton(context, removed)
-          else
-            Padding(
+          BallPop(
+            of: (_micShown && !removed) || _recording,
+            child: (_micShown && !removed) || _recording
+            ? _micButton(context, removed)
+            : Padding(
               padding: EdgeInsets.only(bottom: context.arcade.lively ? 5 : 0),
               child: Askew(
                 seed: 3,
@@ -1293,6 +1322,7 @@ class _ComposerState extends State<Composer> {
                 ),
               ),
             ),
+          ),
         ],
       ),
     );
@@ -1315,13 +1345,14 @@ class _ComposerState extends State<Composer> {
         child: Container(
           // Arcade: smaller than the field and off its line; a calm theme
           // lines it up with the field (app-ui: Theme choice).
-          width: context.arcade.lively ? 36 : composerButtonCalmSize,
-          height: context.arcade.lively ? 36 : composerButtonCalmSize,
+          width: _composerButtonSize(context.arcade),
+          height: _composerButtonSize(context.arcade),
           margin: context.arcade.lively
               ? const EdgeInsets.only(bottom: 7, right: 3)
               : EdgeInsets.zero,
           decoration: sketchBox(
             rough: context.arcade.rough,
+            radius: context.arcade.bouncy ? composerButtonBallSize / 2 : null,
             border: scheme.outline,
             fill: active
                 ? (_willCancel ? scheme.error : scheme.primary)
@@ -1463,13 +1494,22 @@ class _ComposerState extends State<Composer> {
 /// The send and mic buttons' size under a calm theme: the field's height.
 const double composerButtonCalmSize = 44;
 
+/// The send and mic buttons' size under Bouncy Balls: the field's height.
+const double composerButtonBallSize = 46;
+
+double _composerButtonSize(ArcadeTokens t) => t.lively
+    ? 36
+    : t.bouncy
+    ? composerButtonBallSize
+    : composerButtonCalmSize;
+
 /// The send button's look: the accent fill with the accent's own text colour
 /// (navy on yellow in dark mode, never the white of plain icons), a
 /// hand-drawn box with the button shadow, and a size a little under the
 /// field's.
 ButtonStyle sendButtonStyle(BuildContext context, {int seed = 0}) {
   final scheme = Theme.of(context).colorScheme;
-  final size = context.arcade.lively ? 36.0 : composerButtonCalmSize;
+  final size = _composerButtonSize(context.arcade);
   return IconButton.styleFrom(
     backgroundColor: scheme.primary,
     foregroundColor: scheme.onPrimary,
@@ -1485,6 +1525,7 @@ ButtonStyle sendButtonStyle(BuildContext context, {int seed = 0}) {
       shadowColor: scheme.shadow,
       seed: seed,
       rough: context.arcade.rough,
+      radius: context.arcade.bouncy ? composerButtonBallSize / 2 : null,
     ),
   );
 }

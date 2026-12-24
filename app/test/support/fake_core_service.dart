@@ -1,5 +1,6 @@
 // A CoreService for widget tests (flutter-app design D7): no Rust, no server.
 // Tests set its state, push events with [emit] and read [calls].
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -151,6 +152,7 @@ class FakeCoreService extends CoreService {
     int width = 640,
     int height = 480,
     int chatId = 0,
+    CardView? card,
   }) {
     final id = _newId();
     final message = ChatMessage(
@@ -168,6 +170,7 @@ class FakeCoreService extends CoreService {
           size: BigInt.from(1200 * 1024),
           caption: caption,
           state: expired ? MediaStatus.expired : MediaStatus.notDownloaded,
+          card: card,
         ),
       ),
       mentions: mentions,
@@ -333,6 +336,7 @@ class FakeCoreService extends CoreService {
                 size: (m.body as ChatBody_Image).image.size,
                 caption: (m.body as ChatBody_Image).image.caption,
                 state: state,
+                card: (m.body as ChatBody_Image).image.card,
               ),
             ),
             mentions: m.mentions,
@@ -667,6 +671,83 @@ class FakeCoreService extends CoreService {
       ),
     );
     return id;
+  }
+
+  /// What [cardFromLink] finds, by link; a link not here gives nothing.
+  final Map<String, CardDefaultsView> cardPages = {};
+
+  /// Holds [cardFromLink] back until it completes, when set.
+  Completer<void>? cardGate;
+
+  @override
+  Future<CardDefaultsView> cardFromLink(String link) async {
+    _call('cardFromLink', link);
+    if (!link.startsWith('https://')) {
+      throw const CoreError(
+        kind: CoreErrorKind.invalidCardLink,
+        message: 'the link must start with https://',
+      );
+    }
+    await cardGate?.future;
+    return cardPages[link] ?? const CardDefaultsView();
+  }
+
+  @override
+  Future<int> sendCard({
+    int chatId = 0,
+    Uint8List? picture,
+    String? caption,
+    String? link,
+    String? note,
+  }) async {
+    _call('sendCard', (
+      chatId: chatId,
+      picture: picture,
+      caption: caption,
+      link: link,
+      note: note,
+    ));
+    final id = _newId();
+    cachedPictures[id] = picture ?? blurPng;
+    messages.add(
+      ChatMessage(
+        id: id,
+        chatId: chatId,
+        sender: storedUser ?? newUser,
+        senderDevice: 'ab12',
+        outgoing: true,
+        ownUser: true,
+        body: ChatBody.image(
+          image: ImageView(
+            width: 512,
+            height: 512,
+            thumbhash: Uint8List.fromList([1, 2, 3]),
+            size: BigInt.from(40 * 1024),
+            caption: caption,
+            state: MediaStatus.available,
+            card: CardView(
+              link: link == null ? null : cardLink(link),
+              note: note,
+              tiltMillidegrees: 2000,
+            ),
+          ),
+        ),
+        mentions: const [],
+        mentionsMe: false,
+        sentAtMs: 1,
+        status: const SendState.sending(),
+      ),
+    );
+    return id;
+  }
+
+  static CardLinkView cardLink(String link) {
+    final host = Uri.parse(link).host;
+    return CardLinkView(
+      url: link,
+      host: host,
+      plays: host.endsWith('spotify.com'),
+    );
   }
 
   @override
@@ -1512,7 +1593,7 @@ class FakeCoreService extends CoreService {
   /// What [namedGroupsAvailable] returns.
   bool namedGroups = true;
 
-  /// What [channelsAvailable] returns.
+  /// What [showsChannels] returns.
   bool channelsOn = true;
 
   /// Every channel the core knows, as [channels] lists them (archived ones
@@ -1520,7 +1601,19 @@ class FakeCoreService extends CoreService {
   List<ChannelInfo> channelList = [];
 
   @override
-  Future<bool> channelsAvailable() async => channelsOn;
+  Future<bool> showsChannels() async => channelsOn;
+
+  /// The channels the user has had in view, by chat id.
+  final Set<int> seenChannels = {};
+
+  @override
+  Future<bool> hasUnseenChannel() async => channelList.any(
+    (c) => !c.joined && !c.archived && !seenChannels.contains(c.chatId),
+  );
+
+  @override
+  Future<void> markChannelsSeen() async =>
+      seenChannels.addAll(channelList.map((c) => c.chatId));
 
   @override
   Future<List<ChannelInfo>> channels() async => [

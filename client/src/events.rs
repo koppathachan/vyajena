@@ -117,6 +117,32 @@ pub struct ImageBody {
     pub caption: Option<String>,
     /// Where the picture is.
     pub state: MediaState,
+    /// Set when the message is a polaroid card (message-content: Image cards).
+    pub card: Option<CardBody>,
+}
+
+/// What makes a picture a polaroid card, as the UI sees it (polaroid-cards: A
+/// card flips and opens its link).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardBody {
+    /// The `https://` URL its button opens.
+    pub link: Option<CardLink>,
+    /// The writing on its back.
+    pub note: Option<String>,
+    /// Its tilt in thousandths of a degree, positive clockwise; the same on
+    /// every device.
+    pub tilt_millidegrees: i32,
+}
+
+/// A card's link, checked by [`protocol::cards::card_link_host`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardLink {
+    /// The URL to open.
+    pub url: String,
+    /// The host it opens, to show on the card.
+    pub host: String,
+    /// Whether the host is a music or video site.
+    pub plays: bool,
 }
 
 /// A voice message, as the UI sees it (message-content: Audio messages). The blob

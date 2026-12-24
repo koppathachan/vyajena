@@ -126,6 +126,12 @@ abstract class Core implements RustOpaqueInterface {
   /// uses the network.
   Future<String?> cachedVideo({required PlatformInt64 id});
 
+  /// Fetches `link` once, on this device, and returns the caption and picture
+  /// its page offers for a new card; empty when it offers none
+  /// (polaroid-cards: The link fills in the card). `InvalidCardLink` unless a
+  /// card may carry the link.
+  Future<CardDefaultsView> cardFromLink({required String link});
+
   /// Joiner: the agreed challenge question for this device's user, if its
   /// invite carried one.
   Future<String?> challengeQuestion();
@@ -137,10 +143,6 @@ abstract class Core implements RustOpaqueInterface {
   /// The Channels list: every live channel by name, joined or not, plus
   /// archived ones still joined.
   Future<List<ChannelInfo>> channels();
-
-  /// Whether the server knows channels: the app shows the Channels list only
-  /// then.
-  Future<bool> channelsAvailable();
 
   /// The chat of a wire group id (a game push's), or `None` for an unknown
   /// group: a game push tap opens it.
@@ -338,6 +340,10 @@ abstract class Core implements RustOpaqueInterface {
   /// The member devices of the named group `chat_id`.
   Future<List<MemberDevice>> groupMembers({required PlatformInt64 chatId});
 
+  /// app-shell: A new channel shows a dot. Whether there is a channel the user
+  /// neither joined nor has had in view.
+  Future<bool> hasUnseenChannel();
+
   /// Whether any own message is still sending (client-runtime: Unsent messages
   /// query). The app asks it when it goes to the background.
   Future<bool> hasUnsent();
@@ -409,6 +415,9 @@ abstract class Core implements RustOpaqueInterface {
   /// devices are untouched, and the device can rejoin later by linking from
   /// another of the user's devices.
   Future<void> logout();
+
+  /// The user has the Channels list in view; kept on this device only.
+  Future<void> markChannelsSeen();
 
   /// The user has seen chat `chat_id` up to its newest message.
   Future<void> markChatRead({required PlatformInt64 chatId});
@@ -667,6 +676,17 @@ abstract class Core implements RustOpaqueInterface {
     PlatformInt64? replyTo,
   });
 
+  /// Posts a polaroid card in the lobby (0) or the channel `chat_id`
+  /// (polaroid-cards: Post a card in a channel); returns its local id. Every
+  /// part is optional; with no `picture` the core draws a plain one.
+  Future<PlatformInt64> sendCardIn({
+    required PlatformInt64 chatId,
+    Uint8List? picture,
+    String? caption,
+    String? link,
+    String? note,
+  });
+
   /// Sends a picked image (the file's bytes: JPEG, PNG, GIF or WebP) to the
   /// main group with an optional caption and `mentions` (UTF-16 ranges of
   /// the caption); returns its local id. The core makes the WebP and queues
@@ -841,6 +861,10 @@ abstract class Core implements RustOpaqueInterface {
     required PushPlatform platform,
     required String token,
   });
+
+  /// app-shell: Bottom navigation. Whether the app shows Channels: this device
+  /// has the channels group, or is an admin's that can create the first one.
+  Future<bool> showsChannels();
 
   /// Starts (or restarts) the engine: connect, catch up, stay connected.
   Future<void> start();

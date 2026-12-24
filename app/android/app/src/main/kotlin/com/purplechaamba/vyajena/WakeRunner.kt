@@ -290,7 +290,7 @@ object WakeRunner {
                     }
                     "saveSnapshot" -> result.success(null)
                     "saveNotificationSound" -> {
-                        LocalNotifications.saveSound(app, call.arguments as? Boolean ?: false)
+                        LocalNotifications.saveSound(app, call.arguments as? String ?: "none")
                         result.success(null)
                     }
                     "wakeLimit" -> result.success(dartLimitMs)
@@ -335,7 +335,7 @@ object WakeRunner {
             lines,
             arguments["combined"] as? String ?: "",
             (arguments["singleChatId"] as? Number)?.toInt(),
-            arguments["sound"] as? Boolean ?: false,
+            arguments["sound"] as? String,
         )
     }
 }

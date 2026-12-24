@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/arcade/arcade_border.dart';
+import '../app/arcade/balls.dart';
 import '../app/arcade/sketch.dart';
 import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
@@ -35,6 +36,8 @@ import 'group_menu.dart';
 import 'mentions.dart';
 import 'game_card.dart';
 import 'message_tile.dart';
+import 'new_card_screen.dart';
+import 'polaroid.dart';
 import 'new_game_dialog.dart';
 import 'notice_tile.dart';
 import 'open_chats.dart';
@@ -133,6 +136,29 @@ class _ChatScreenState extends State<ChatScreen> {
   /// (app-ui: Unread divider). Null until [_snapshotLoaded].
   int? _openMark;
   bool _snapshotLoaded = false;
+
+  /// The newest message shown so far; null until the history is read.
+  int? _newestId;
+
+  /// The message that just arrived or was sent, for the frame that first
+  /// builds it (app-ui: Bouncy Balls motion).
+  int? _freshId;
+
+  void _noteNewest(List<ChatItem> items) {
+    if (!_model.historyLoaded) return;
+    var newest = 0;
+    for (final item in items) {
+      if (item is MessageItem && item.message.id > newest) {
+        newest = item.message.id;
+      }
+    }
+    final before = _newestId;
+    if (before != null && newest <= before) return;
+    _newestId = newest;
+    if (before == null) return;
+    _freshId = newest;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _freshId = null);
+  }
 
   /// Whether the open-time scroll (to the first unread message, else the
   /// bottom) has run.
@@ -383,7 +409,8 @@ class _ChatScreenState extends State<ChatScreen> {
         name: message.ownUser ? 'yourself' : _model.names.of(message.sender),
         quote: switch (body) {
           ChatBody_Text(:final text) => text,
-          ChatBody_Image(:final image) => image.caption ?? pictureQuote,
+          ChatBody_Image(:final image) =>
+            image.caption ?? (image.card == null ? pictureQuote : cardQuote),
           ChatBody_Audio() => voiceQuote,
           ChatBody_Video(:final video) => video.caption ?? videoQuote,
           _ => unsupportedText,
@@ -472,6 +499,13 @@ class _ChatScreenState extends State<ChatScreen> {
     await _model.send(text, mentions: mentions, replyTo: _reply?.id);
     if (mounted) setState(() => _reply = null);
   }
+
+  Future<void> _newCard() => showNewCard(
+    context,
+    widget.core,
+    title: _model.title,
+    send: _model.sendCard,
+  );
 
   Future<void> _sendImage(
     Uint8List picked,
@@ -905,6 +939,7 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       }
       _dayStarts = _dayLabels(items);
+      _noteNewest(items);
       _queueCheck();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -922,7 +957,7 @@ class _ChatScreenState extends State<ChatScreen> {
             user: peer,
             name: peer == null ? _model.title : peerName,
             seed: peer?.username ?? 'group-${_model.chatId}',
-            radius: 18,
+            radius: context.arcade.bouncy ? 16 : 18,
             // The lobby carries the groups icon; a named group and a DM none.
             icon: _model.isMain ? Icons.groups_outlined : null,
           ),
@@ -992,7 +1027,10 @@ class _ChatScreenState extends State<ChatScreen> {
                                     core: widget.core,
                                     text: t,
                                   ),
-                                  null => MessageTile(
+                                  null => BubbleBounce(
+                                    fresh: message.id == _freshId,
+                                    own: message.ownUser,
+                                    child: MessageTile(
                                     key: ValueKey('message-${message.id}'),
                                     message: message,
                                     sender: _model.names.of(message.sender),
@@ -1054,6 +1092,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                       ),
                                       null => null,
                                     },
+                                  ),
                                   ),
                                 },
                               ),
@@ -1193,6 +1232,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 sendAudio: _sendAudio,
                 pickVideos: isDesktop ? null : _pickVideos,
                 sendVideo: _sendStagedVideo,
+                onNewCard: _model.isMain || _model.isChannel ? _newCard : null,
                 onStartGame: _gamesOff ? null : _startGame,
                 gameDisabledReason: _peerGamesOff
                     ? '$peerName has games off'
@@ -1228,6 +1268,7 @@ class _DaySeparator extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
           decoration: sketchBox(
             rough: context.arcade.rough,
+            radius: context.arcade.radius,
             fill: scheme.surfaceContainerHighest,
             border: scheme.outline,
             width: 1.5,
@@ -1400,7 +1441,7 @@ class ShrinkingTitle extends StatelessWidget {
         // The narrow fallback keeps the heading's offset shadow, at half the
         // offset so it does not smear the thinner letters.
         final body = base.copyWith(
-          fontFamily: bodyFont,
+          fontFamily: plainFont(context.arcade),
           fontFamilyFallback: bodyFontFallback,
           fontWeight: FontWeight.w700,
           letterSpacing: 0,
