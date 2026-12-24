@@ -438,17 +438,16 @@ impl Engine {
         let mut merged = 0usize;
         let mut skipped = 0usize;
         for message in &payload.messages {
-            let (chat, chat_is_group) =
-                match dhs::history_target(&message.channel_id, channels_group) {
-                    Some(HistoryTarget::Group) => (chat, true),
-                    Some(HistoryTarget::Channel(channel_id)) => {
-                        (self.store().ensure_channel(&channel_id, now)?.chat, false)
-                    }
-                    None => {
-                        skipped += 1;
-                        continue;
-                    }
-                };
+            let chat = match dhs::history_target(&message.channel_id, channels_group) {
+                Some(HistoryTarget::Group) => chat,
+                Some(HistoryTarget::Channel(channel_id)) => {
+                    self.store().ensure_channel(&channel_id, now)?.chat
+                }
+                None => {
+                    skipped += 1;
+                    continue;
+                }
+            };
             let Some(sender) = message.sender.as_ref() else {
                 continue;
             };
@@ -498,7 +497,7 @@ impl Engine {
             if let Some(pb::content::Body::GameEvent(event)) = content.body.clone()
                 && let Some(event) = crate::games::content::decode_game_event(event)
             {
-                if games_hidden && chat_is_group {
+                if games_hidden {
                     self.store().mark_hidden_game(chat, &event.game_id)?;
                 }
                 self.store().record_game_event(

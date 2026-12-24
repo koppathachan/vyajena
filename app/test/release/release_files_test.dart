@@ -310,4 +310,25 @@ void main() {
     expect(File('../bridge/cargokit.yaml').existsSync(), isFalse);
     expect(File('rust_builder/cargokit.yaml').existsSync(), isFalse);
   });
+
+  // spec: app-ui/vyajena-is-a-share-target
+  test('the share extension is built into the app and can reach no key', () {
+    final project = read('ios/Runner.xcodeproj/project.pbxproj');
+    expect(
+      project,
+      contains('ShareExtension.appex in Embed Foundation Extensions'),
+    );
+    final entitlements = read('ios/ShareExtension/ShareExtension.entitlements');
+    expect(
+      RegExp(r'<key>([^<]+)</key>').allMatches(entitlements).map((m) => m[1]),
+      ['com.apple.security.application-groups'],
+    );
+    final folder = read('ios/ShareExtension/SharedFolder.swift');
+    final group = RegExp(r'<string>([^<]+)</string>').firstMatch(entitlements);
+    expect(folder, contains('appGroup = "${group![1]}"'));
+    expect(folder, contains('Library/Caches/shared'));
+    expect(folder, contains('FileProtectionType.complete'));
+    final script = read('../.github/scripts/ios-ipa.sh');
+    expect(script, contains('install_profile IOS_SHARE_PROFILE_B64'));
+  });
 }

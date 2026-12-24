@@ -65,12 +65,15 @@ fn who_may_create_a_chats_game_group() {
         check_create(GroupKind::Dm, false, false, false),
         Err(CreateError::NotAllowed)
     );
-    for parent in [GroupKind::Channels, GroupKind::Game] {
-        assert_eq!(
-            check_create(parent, false, true, true),
-            Err(CreateError::BadParent)
-        );
-    }
+    assert_eq!(check_create(GroupKind::Channels, false, true, true), Ok(()));
+    assert_eq!(
+        check_create(GroupKind::Channels, false, true, false),
+        Err(CreateError::NotAllowed)
+    );
+    assert_eq!(
+        check_create(GroupKind::Game, false, true, true),
+        Err(CreateError::BadParent)
+    );
     assert_eq!(
         check_create(GroupKind::Named, true, true, true),
         Err(CreateError::BadParent)

@@ -521,6 +521,7 @@ impl Devices for DevicesService {
                     username: username.to_owned(),
                     server_id: server_id.to_owned(),
                 }),
+            channel_games: true,
         }))
     }
 

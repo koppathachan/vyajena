@@ -212,6 +212,52 @@ impl Store {
         })
     }
 
+    /// channels: Archiving a channel voids its unfinished games. Records that a
+    /// directory accepted at `server_seq` archives the channels `entries` marks
+    /// so; the earliest such directory counts. Returns the chats of the
+    /// channels whose place changed.
+    pub fn mark_channels_archived(
+        &self,
+        entries: &[DirectoryEntry],
+        server_seq: u64,
+    ) -> Result<Vec<i64>, StoreError> {
+        let seq = i64::try_from(server_seq).unwrap_or(i64::MAX);
+        self.transaction(|| -> Result<Vec<i64>, StoreError> {
+            let mut changed = Vec::new();
+            for entry in entries.iter().filter(|entry| entry.archived) {
+                let Some(channel) = self.channel(&entry.channel_id)? else {
+                    continue;
+                };
+                let marked = self.db.with(|conn| {
+                    conn.execute(
+                        "INSERT INTO channel_archives (chat, server_seq) VALUES (?1, ?2)
+                         ON CONFLICT (chat) DO UPDATE SET server_seq = excluded.server_seq
+                         WHERE excluded.server_seq < channel_archives.server_seq",
+                        params![channel.chat, seq],
+                    )
+                })?;
+                if marked > 0 {
+                    changed.push(channel.chat);
+                }
+            }
+            Ok(changed)
+        })
+    }
+
+    /// The `server_seq` of the directory that archived the channel with chat id
+    /// `chat`, if one was accepted.
+    pub fn channel_archive_seq(&self, chat: i64) -> Result<Option<u64>, StoreError> {
+        let seq: Option<i64> = self.db.with(|conn| {
+            conn.query_row(
+                "SELECT server_seq FROM channel_archives WHERE chat = ?1",
+                params![chat],
+                |row| row.get(0),
+            )
+            .optional()
+        })?;
+        Ok(seq.and_then(|seq| u64::try_from(seq).ok()))
+    }
+
     /// Sets whether the user joined `channel_id` (recording it unnamed if
     /// unknown). Returns whether it changed.
     pub fn set_channel_joined(

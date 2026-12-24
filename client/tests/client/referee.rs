@@ -614,3 +614,69 @@ async fn play_completes_with_the_referee_offline_then_it_catches_up() {
     );
     assert_eq!(store.result_for_game(&game_id).check("rows").len(), 2);
 }
+
+// spec: channels/games-in-a-channel
+// spec: game-referee/referee-folds-game-events-with-the-shared-engine
+#[tokio::test(flavor = "multi_thread")]
+async fn a_channel_game_is_refereed_like_any_other() {
+    let w = world().await;
+    let akira_music = w
+        .akira
+        .client
+        .create_channel("music")
+        .await
+        .check("create the channel");
+    let music = |c: &Client| {
+        c.channels()
+            .ok()?
+            .into_iter()
+            .find(|channel| channel.name == "music")
+            .map(|channel| channel.id)
+    };
+    w.bob
+        .wait_until("bob knows #music", |c| music(c).is_some())
+        .await;
+    let bob_music = music(&w.bob.client).check("bob's #music");
+    assert!(
+        w.bob
+            .client
+            .channel_games_offered()
+            .check("games in channels"),
+        "the server names a referee and takes channel games"
+    );
+
+    let game_id = w
+        .akira
+        .client
+        .start_game(akira_music, 2, 2, &[], 1, 0)
+        .check("start in #music");
+    w.bob
+        .wait_until("the open seat", |c| {
+            c.game_state(bob_music, game_id)
+                .ok()
+                .flatten()
+                .is_some_and(|v| v.you_can_join)
+        })
+        .await;
+    w.bob
+        .client
+        .join_game(bob_music, game_id)
+        .check("bob takes the seat");
+    wait_active(&w.akira, akira_music, game_id).await;
+    wait_active(&w.bob, bob_music, game_id).await;
+    assert_eq!(
+        w.bob.client.game_referee(bob_music).check("referee"),
+        Some(referee_user())
+    );
+    play_to_finish(game_id, &[(&w.akira, akira_music), (&w.bob, bob_music)]).await;
+
+    let referee_view = w.referee.finished(game_id).await;
+    let akira_view = w
+        .akira
+        .client
+        .game_state(akira_music, game_id)
+        .check("akira's view")
+        .expect("game");
+    assert_eq!(referee_view.scores, akira_view.scores);
+    assert_eq!(referee_view.outcome, akira_view.outcome);
+}

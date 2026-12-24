@@ -427,6 +427,9 @@ class RustCoreService extends CoreService {
   Future<bool> gamesOffered() => _c.gamesOffered();
 
   @override
+  Future<bool> channelGamesOffered() => _c.channelGamesOffered();
+
+  @override
   Future<bool> userGamesOff(UserRef user) => _c.userGamesOff(user: user);
 
   @override

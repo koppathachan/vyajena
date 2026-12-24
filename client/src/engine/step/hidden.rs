@@ -27,17 +27,18 @@ pub const SYNC_RETRY: Duration = crate::games::opt_out::REMOVAL_RETRY;
 pub enum ParentRule {
     /// A DM: either user's device creates and keeps it.
     Dm,
-    /// A named group or the lobby: its admin devices create and keep it.
+    /// A named group, the lobby or the channels group: its admin devices create
+    /// and keep it.
     Admin,
 }
 
 /// The rule of a chat of `kind`, or `None` for a chat that has no hidden game
-/// group (the channels group, a game group).
+/// group (a game group).
 pub fn parent_rule(kind: GroupKind) -> Option<ParentRule> {
     match kind {
         GroupKind::Dm => Some(ParentRule::Dm),
-        GroupKind::Named | GroupKind::System => Some(ParentRule::Admin),
-        GroupKind::Channels | GroupKind::Game => None,
+        GroupKind::Named | GroupKind::System | GroupKind::Channels => Some(ParentRule::Admin),
+        GroupKind::Game => None,
     }
 }
 
@@ -129,9 +130,40 @@ pub fn route(rule: Option<ParentRule>, legacy_game: bool) -> Route {
 /// hidden-game-groups: Games in a chat are played in its hidden game group. A
 /// game event received in a group of `kind`, outside any game group, is kept
 /// only where no hidden game group can exist: a game event in a DM, a named
-/// group or the lobby itself is dropped.
+/// group, the lobby or the channels group itself is dropped.
 pub fn keeps_game_in(kind: GroupKind) -> bool {
     parent_rule(kind).is_none()
+}
+
+/// channels: Channel games have open seats only. Whether a received start by
+/// `sender` naming `players` is kept in a channel: it names nobody else, since
+/// no device knows who joined a channel.
+pub fn channel_start_allowed<U: PartialEq>(players: &[U], sender: &U) -> bool {
+    players.iter().all(|player| player == sender)
+}
+
+/// What [`keeps_channel_event`] reads about a game event received in the game
+/// group the channels share.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChannelEventFacts {
+    /// Whether its encrypted content names a channel with a well-formed id.
+    pub names_channel: bool,
+    /// Whether it is no start, or a start [`channel_start_allowed`] allows.
+    pub start_allowed: bool,
+    /// Where the channel was archived in the server's order, if it was.
+    pub archived_seq: Option<u64>,
+    /// Where the event is in that order.
+    pub server_seq: u64,
+}
+
+/// channels: Games in a channel; Archiving a channel voids its unfinished games.
+/// Whether a received channel game event is kept; any other is dropped unseen.
+pub fn keeps_channel_event(facts: ChannelEventFacts) -> bool {
+    facts.names_channel
+        && facts.start_allowed
+        && facts
+            .archived_seq
+            .is_none_or(|archived| facts.server_seq <= archived)
 }
 
 /// How long an own game start waits for the chat's hidden game group to hold

@@ -1217,6 +1217,13 @@ class FakeCoreService extends CoreService {
   @override
   Future<bool> gamesOffered() async => gamesOfferedOn;
 
+  /// Whether the server takes games in channels.
+  bool channelGamesOfferedOn = true;
+
+  @override
+  Future<bool> channelGamesOffered() async =>
+      gamesOfferedOn && channelGamesOfferedOn;
+
   @override
   Future<bool> userGamesOff(UserRef user) async =>
       gamesOffUsers.contains(user.username);

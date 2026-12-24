@@ -211,7 +211,22 @@ gh secret set IOS_DIST_CERT_PASSWORD --env release --repo koppathachan/vyajena
 base64 -i ~/.vyajena-release/ci/appstore.mobileprovision | gh secret set IOS_PROFILE_B64 --env release --repo koppathachan/vyajena
 ```
 
-The profile expires after a year: make a new one and update the secret.
+5. The app's two extensions each need their own profile: Profiles › **+** ›
+   **App Store Connect** › App ID `com.purplechaamba.vyajena.ShareExtension` ›
+   the same certificate › name `vyajena CI Share` › download →
+   `~/.vyajena-release/ci/share.mobileprovision`. Do the same for
+   `com.purplechaamba.vyajena.NotificationService` (`nse.mobileprovision`). Both
+   App IDs need the App Group `group.com.purplechaamba.vyajena`.
+
+```bash
+base64 -i ~/.vyajena-release/ci/share.mobileprovision | gh secret set IOS_SHARE_PROFILE_B64 --env release --repo koppathachan/vyajena
+```
+
+```bash
+base64 -i ~/.vyajena-release/ci/nse.mobileprovision | gh secret set IOS_NSE_PROFILE_B64 --env release --repo koppathachan/vyajena
+```
+
+The profiles expire after a year: make new ones and update the secrets.
 
 ### 8. iOS: App Store Connect API key
 
@@ -243,7 +258,7 @@ rm -rf ~/.vyajena-release/ci
 TestFlight › Internal Testing › "First testers": turn on **automatic
 distribution**, so each processed build reaches the group.
 
-Check the list: Settings › Environments › `release` should show **12
+Check the list: Settings › Environments › `release` should show **19
 secrets** (D13 in `openspec/changes/ci-release/design.md`) and Settings ›
 Secrets and variables › Actions › Repository secrets should show **none** of
 them.

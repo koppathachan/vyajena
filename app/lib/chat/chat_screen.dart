@@ -211,8 +211,10 @@ class _ChatScreenState extends State<ChatScreen> {
   /// not invite an opted-out member.
   Future<void> _loadGamesOff() async {
     try {
-      final off =
-          await widget.core.gamesOff() || !await widget.core.gamesOffered();
+      final offered = _model.isChannel
+          ? await widget.core.channelGamesOffered()
+          : await widget.core.gamesOffered();
+      final off = await widget.core.gamesOff() || !offered;
       final peer = _model.peer;
       final peerOff = peer != null && await widget.core.userGamesOff(peer);
       if (mounted && (off != _gamesOff || peerOff != _peerGamesOff)) {
@@ -518,13 +520,15 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _sendSticker(Cutout cutout) => _model.sendSticker(cutout);
 
   /// la-pipopipette: the "new game" entry point. Opens the setup dialog, then
-  /// starts the game through the core in this conversation (a DM, named group or
-  /// the lobby); the core plays it in the chat's hidden game group and it shows
+  /// starts the game through the core in this conversation (a DM, named group,
+  /// the lobby or a channel, which has open seats only); the core plays it in the chat's hidden game group and it shows
   /// here. Owned here so the composer stays free of game UI.
   Future<void> _startGame() async {
     final me = widget.core.user.value;
     final peer = _model.peer;
-    final everyone = peer != null
+    final everyone = _model.isChannel
+        ? const <UserRef>[]
+        : peer != null
         ? [peer]
         : [
             for (final user in _model.memberUsers)
@@ -552,6 +556,7 @@ class _ChatScreenState extends State<ChatScreen> {
       names: _model.names,
       isDm: peer != null,
       isLobby: _model.isMain,
+      isChannel: _model.isChannel,
       maxBoxRows: boardMax.boxRows,
       maxBoxCols: boardMax.boxCols,
     );
@@ -1228,8 +1233,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 pickVideos: isDesktop ? null : _pickVideos,
                 sendVideo: _sendStagedVideo,
                 onNewCard: _model.isMain || _model.isChannel ? _newCard : null,
-                // channels: no games in a channel.
-                onStartGame: _model.isChannel || _gamesOff ? null : _startGame,
+                onStartGame: _gamesOff ? null : _startGame,
                 gameDisabledReason: _peerGamesOff
                     ? '$peerName has games off'
                     : null,

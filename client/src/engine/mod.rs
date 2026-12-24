@@ -364,6 +364,10 @@ pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "hidden_game_group_key_packages";
 /// is a server-admin (the owner always is).
 pub(crate) const SERVER_ADMIN_FLAG: &str = "server_admin";
 
+/// Set while the server takes the channels group as a game group's parent, as
+/// `Devices.GetSelf` last said (channels: Games in a channel).
+pub(crate) const CHANNEL_GAMES_FLAG: &str = "channel_games";
+
 fn pending_forever<T>() -> std::future::Pending<T> {
     std::future::pending()
 }
@@ -685,6 +689,13 @@ impl Engine {
             // service-accounts: The server offers one referee to its clients.
             let referee = me.referee.as_ref().map(|r| UserId::from_pb(r).to_string());
             store.set_offered_referee(referee.as_deref())
+        })
+        .and_then(|()| {
+            if me.channel_games {
+                store.set_flag(CHANNEL_GAMES_FLAG, self.now())
+            } else {
+                store.clear_flag(CHANNEL_GAMES_FLAG)
+            }
         });
         if let Err(error) = result {
             tracing::warn!(%error, "cannot store this user's roles");

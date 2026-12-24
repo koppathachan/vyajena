@@ -466,3 +466,96 @@ async fn only_subscribers_are_woken_by_a_channel_post() {
     let envelope = w.phone_stream.envelope().await;
     assert_eq!(envelope.group_id, HUB);
 }
+
+// spec: hidden-game-groups/each-chat-has-at-most-one-hidden-game-group
+// spec: hidden-game-groups/hidden-game-group-commit-authority-follows-its-parent
+// spec: channels/games-in-a-channel
+#[tokio::test]
+async fn the_channels_share_one_hidden_game_group() {
+    const GAME: &[u8] = b"channel-game-grp";
+    let mut w = v5_world().await;
+    create_hub(&mut w).await;
+    add(
+        &w.conn,
+        &mut w.admin,
+        &mut w.admin_stream,
+        &w.alice,
+        &mut w.laptop,
+        &mut w.laptop_stream,
+    )
+    .await;
+    w.laptop.upload_game_key_packages(&w.conn, 10).await;
+    let server = server_external_sender(&w.conn).await;
+
+    let me = w
+        .conn
+        .devices()
+        .get_self(authed(w.laptop.token(), pb::GetSelfRequest {}))
+        .await
+        .check("GetSelf")
+        .into_inner();
+    assert!(me.channel_games, "the app may offer games in channels");
+
+    let request = w
+        .laptop
+        .create_game_group(b"alices-game-grp1", &server, &["akira@chat"], HUB);
+    let refused = w
+        .conn
+        .game_groups()
+        .create_game_group(authed(w.laptop.token(), request))
+        .await;
+    assert_eq!(
+        refused.err().map(|s| s.code()),
+        Some(Code::PermissionDenied),
+        "only the admin's devices create it"
+    );
+    let request = w
+        .admin
+        .create_game_group(GAME, &server, &["akira@chat"], HUB);
+    let created = w
+        .conn
+        .game_groups()
+        .create_game_group(authed(w.admin.token(), request.clone()))
+        .await
+        .check("CreateGameGroup")
+        .into_inner();
+    assert!(created.created);
+    let again = w
+        .conn
+        .game_groups()
+        .create_game_group(authed(w.admin.token(), request))
+        .await
+        .check("CreateGameGroup again")
+        .into_inner();
+    assert!(!again.created, "one game group serves every channel");
+    assert_eq!(again.group_id, GAME);
+
+    let key_packages: Vec<Vec<u8>> = w
+        .conn
+        .keys()
+        .fetch_key_packages(authed(
+            w.admin.token(),
+            pb::FetchKeyPackagesRequest {
+                user_id: Some(w.alice.pb_user_id()),
+                device_ids: vec![],
+                group_id: GAME.to_vec(),
+            },
+        ))
+        .await
+        .check("fetch for the game group")
+        .into_inner()
+        .devices
+        .into_iter()
+        .map(|d| d.key_package)
+        .collect();
+    let epoch = w.admin.epoch();
+    let (commit, welcome) = w.admin.add(&key_packages);
+    w.admin_stream
+        .accepted(commit_envelope_in(
+            GAME,
+            epoch,
+            commit,
+            Some((welcome, &[&w.laptop])),
+        ))
+        .await;
+}

@@ -42,8 +42,9 @@ context: |
     owner 2026-12-17). The server and every client both check it. A service
     device (the game referee) is added only to game groups, never the lobby,
     the channels group or a DM. A hidden game group follows its parent chat's
-    rule: a DM parent's two users, or the parent's current admin set, and only
-    the parent's members plus the offered referee may join (change
+    rule: a DM parent's two users, or the current admin set of a named group,
+    the lobby or the channels group (one game group for all channels, change
+    `channel-games`, owner 2026-12-24), and only the parent's members plus the offered referee may join (change
     `service-class-referee`, owner 2026-12-20).
   - Channels are encrypted labels inside the one channels group, never groups
     of their own (change `channels`, owner 2026-12-17): creating, joining,
@@ -51,7 +52,9 @@ context: |
     of metadata: a channel post's envelope carries an opaque random 16-byte
     `channel_id` in clear, and the server keeps each user's set of subscribed
     channel ids (like the mute set) to wake only subscribers. The server never
-    learns channel names.
+    learns channel names. A channel's game events go into the channels group's
+    hidden game group with the channel id only inside the encryption, never in
+    clear (change `channel-games`, owner 2026-12-24).
   - OpenMLS skips credential checks: verify each leaf's device certificate against
     the user's pinned identity key, and that its MLS key equals the leaf key.
   - Accepted means durable. Nothing is dropped silently. An accepted,

@@ -24,6 +24,8 @@ mod blob_crypto;
 mod card_fetch;
 #[path = "client/cards.rs"]
 mod cards;
+#[path = "client/channel_games.rs"]
+mod channel_games;
 #[path = "client/channels.rs"]
 mod channels;
 #[path = "client/client.rs"]
