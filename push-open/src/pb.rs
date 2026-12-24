@@ -421,6 +421,11 @@ pub struct GetSelfResponse {
     /// (service-accounts: The referee lives on its own game server).
     #[prost(message, optional, tag = "6")]
     pub referee: ::core::option::Option<UserId>,
+    /// channels: Games in a channel. True when `GameGroups.CreateGameGroup` takes
+    /// the channels group as a parent; false on an older server, where the app
+    /// offers no game in a channel.
+    #[prost(bool, tag = "7")]
+    pub channel_games: bool,
 }
 /// device-identity: Device revocation. Any authenticated device of a user may
 /// revoke another device of the same user. A revoked device fails authentication

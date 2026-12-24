@@ -20,9 +20,9 @@ service GameGroups {
 // state.
 //
 // Allowed for a member device of a DM parent, or an admin device (per the
-// parent's `0xF0A1`) of a named-group or lobby parent; otherwise
-// `PERMISSION_DENIED`. A parent that is the channels group, a game group or
-// closed gets `FAILED_PRECONDITION`; an unknown parent `NOT_FOUND`; a state that
+// parent's `0xF0A1`) of a named-group, lobby or channels-group parent; otherwise
+// `PERMISSION_DENIED`. The channels group's one game group serves every channel.
+// A parent that is a game group or closed gets `FAILED_PRECONDITION`; an unknown parent `NOT_FOUND`; a state that
 // does not parse, is not at epoch 0 with only the caller's device, or lacks the
 // server as external sender `INVALID_ARGUMENT`. If the parent already has a game
 // group, nothing is stored and the response names it with `created = false`.

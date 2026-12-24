@@ -557,6 +557,10 @@ flowchart LR
   chat's members with games on and the referee, and keeps it in sync with the chat.
   Its commit authority follows the parent chat. Removal from it voids a game,
   never decides it (O10).
+- **Games in channels** (change `channel-games`). The channels group has one game
+  group for every channel; each event names its channel inside the encryption only.
+  Seats are open, since nobody knows who joined a channel. Leaving a channel resigns
+  its games, and archiving one voids them.
 - **Rotation and revocation.** Editing `[referee_account]` revokes the old service
   device through the revoked-device path; a `PeerDeviceRevoked` link frame tells
   the chat server, which issues the server Removes in the groups it homes.
