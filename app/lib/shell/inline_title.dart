@@ -32,6 +32,7 @@ class InlineTitle extends StatelessWidget {
     this.subtitle,
     this.leading = const [],
     this.trailing = const [],
+    this.end,
   });
 
   /// The name shown (also what a test reads back).
@@ -45,6 +46,12 @@ class InlineTitle extends StatelessWidget {
   /// Marks right after the name (a contact's YOU and ADMIN); a long name gives
   /// way to them.
   final List<Widget> trailing;
+
+  /// What ends the row, centred on both lines (a chat's time, marks and pet).
+  /// Not `ListTile.trailing`: a tile caps that at a height (40 in a compact
+  /// row) that follows neither the row nor the text size, while its title sets
+  /// the row's height.
+  final Widget? end;
 
   @override
   Widget build(BuildContext context) {
@@ -66,11 +73,21 @@ class InlineTitle extends StatelessWidget {
         ...trailing,
       ],
     );
-    if (sub == null) return nameRow;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [nameRow, sub],
+    final lines = sub == null
+        ? nameRow
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [nameRow, sub],
+          );
+    final end = this.end;
+    if (end == null) return lines;
+    return Row(
+      children: [
+        Expanded(child: lines),
+        const SizedBox(width: 16),
+        end,
+      ],
     );
   }
 }
