@@ -3,6 +3,7 @@
 // and keeps the choice until the pet dies.
 import 'package:flutter/material.dart';
 
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'pet_model.dart';
 import 'pet_sprite_view.dart';
@@ -86,7 +87,11 @@ class _PickPetScreenState extends State<PickPetScreen> {
             Text('Choose your pet', style: text.headlineSmall),
             const SizedBox(height: 8),
             if (widget.diedNotice != null) ...[
-              Text(widget.diedNotice!, key: const Key('pick-pet-died')),
+              Text(
+                widget.diedNotice!,
+                key: const Key('pick-pet-died'),
+                style: asTyped(context),
+              ),
               const SizedBox(height: 8),
             ],
             const Text(
@@ -140,7 +145,7 @@ class _PickPetScreenState extends State<PickPetScreen> {
               decoration: const InputDecoration(labelText: 'Name'),
               onChanged: (_) => setState(() {}),
             ),
-            if (_error != null) Text(_error!),
+            if (_error != null) Text(_error!, style: asTyped(context)),
             const SizedBox(height: 16),
             FilledButton(
               key: const Key('pick-pet-confirm'),

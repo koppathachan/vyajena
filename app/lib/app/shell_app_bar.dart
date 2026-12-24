@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/core_service.dart';
 import 'arcade/tokens.dart';
 import 'connection_indicator.dart';
+import 'theme.dart';
 
 /// An app bar with [title], this device's user under it, the connection
 /// indicator and [actions].
@@ -22,7 +23,7 @@ AppBar shellAppBar(
           : Text(
               userText(user),
               overflow: context.arcade.bouncy ? TextOverflow.ellipsis : null,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: asTyped(context, Theme.of(context).textTheme.bodySmall),
             );
       // Bouncy Balls look: one line, for the thin bar.
       return context.arcade.bouncy

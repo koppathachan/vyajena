@@ -363,6 +363,7 @@ class HomeScreen extends StatelessWidget {
               'The app could not open its data: '
               '${core.openError == null ? '' : errorText(core.openError!)}',
               textAlign: TextAlign.center,
+              style: asTyped(context),
             ),
           ),
         ),

@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/routes.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// Whether [text] is a report block (moderation: The admin sees reports).
@@ -51,7 +52,7 @@ class _ReportTileState extends State<ReportTile> {
     if (report == null) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        child: Text(widget.text),
+        child: Text(widget.text, style: asTyped(context)),
       );
     }
     final details = switch (report.kind) {
@@ -83,15 +84,27 @@ class _ReportTileState extends State<ReportTile> {
             const SizedBox(height: 6),
             Text(
               'Reported: ${report.reported.username}',
-              style: TextStyle(color: scheme.onErrorContainer),
+              style: asTyped(
+                context,
+                TextStyle(color: scheme.onErrorContainer),
+              ),
             ),
             if (report.reason.trim().isNotEmpty)
               Text(
                 'Reason: ${report.reason}',
-                style: TextStyle(color: scheme.onErrorContainer),
+                style: asTyped(
+                  context,
+                  TextStyle(color: scheme.onErrorContainer),
+                ),
               ),
             const SizedBox(height: 4),
-            Text(details, style: TextStyle(color: scheme.onErrorContainer)),
+            Text(
+              details,
+              style: asTyped(
+                context,
+                TextStyle(color: scheme.onErrorContainer),
+              ),
+            ),
             if (_admin) ...[
               const SizedBox(height: 8),
               Align(

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../app/errors.dart';
 import '../app/platform.dart';
 import '../app/shell_app_bar.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import '../pet/pet_gate.dart';
 import '../push/push_platform.dart';
@@ -202,7 +203,7 @@ class _GroupGateState extends State<GroupGate> {
                   Text(
                     error,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: asTyped(context, TextStyle(color: Theme.of(context).colorScheme.error)),
                   ),
                 ],
                 const SizedBox(height: 16),
@@ -280,7 +281,7 @@ class _GroupGateState extends State<GroupGate> {
               SelectableText(
                 reasonText(context, refusal),
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
+                style: asTyped(context, theme.textTheme.bodySmall),
               ),
             ],
           ],

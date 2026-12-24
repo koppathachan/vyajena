@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
 import '../app/shell_app_bar.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// Create the group.
@@ -69,7 +70,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               Text(
                 error,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                style: asTyped(
+                  context,
+                  TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
             ],
           ],

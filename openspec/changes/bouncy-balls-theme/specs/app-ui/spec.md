@@ -42,17 +42,30 @@ The admin's actions on the Contacts tab SHALL be one line of balls, each over a 
 the rows of the admin's screens SHALL start with a ball; all of these SHALL be violet, which no
 avatar is. The rows, the pet
 and its settings on the Profile and Appearance screens SHALL sit straight on the page like the rows of
-the other tabs, with no panel behind them. Text SHALL be shown in capitals in the
-bundled Baloo Chettan 2 without changing the text itself; the text on a polaroid card SHALL
-keep its own look. To save space the top bar SHALL be 40 points high, a chat row with one line
+the other tabs, with no panel behind them. The app's own words (titles, tabs, buttons, menu entries,
+headings, hints and notices) SHALL be shown in capitals in the bundled Baloo Chettan 2 without
+changing the text itself. Everything a person wrote SHALL be shown as typed, in the same typeface
+with its small letters and the same line height: messages, quotes, captions, previews, names of
+people, pets, groups and channels, `about` texts, links, and whatever is in a text field. A line
+that can hold both, such as "Alice joined", "You: hello" or an error from the core, SHALL be shown as typed in whole. The
+text on a polaroid card SHALL keep its own look. To save space the top bar SHALL be 40 points high, a chat row with one line
 under its name SHALL be 50 points high at the normal text size, and on a phone the tabs SHALL
 be a floating round bar that lists scroll under, naming only the chosen tab. The last row of a
 list SHALL be able to scroll clear of the floating bar. Names, messages and previews SHALL have
 a contrast of at least 7:1, and all other text 4.5:1, over the plain page and over every ball.
 
 #### Scenario: Capitals are only drawn
-- **WHEN** Alice types "Hello Bob" under Bouncy Balls and sends it
-- **THEN** her screen shows it in capitals, and Bob, who uses Calm, reads "Hello Bob"
+- **WHEN** Alice opens the attachment sheet under Bouncy Balls
+- **THEN** its "Photo" tile shows in capitals, and a screen reader reads "Photo"
+
+#### Scenario: Typed text keeps its case
+- **WHEN** Alice types "Hello Bob" under Bouncy Balls, sends it, and Bob, who uses it too, reads it
+- **THEN** the message field, her chat, Bob's chat and both chat lists show "Hello Bob" with its
+  small letters
+
+#### Scenario: Names inside a notice
+- **WHEN** Bob joins a group Alice is in under Bouncy Balls
+- **THEN** her chat shows "Bob joined" with its small letters
 
 #### Scenario: The last contact is reachable
 - **WHEN** Alice scrolls to the end of a long Contacts list

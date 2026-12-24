@@ -16,6 +16,7 @@ import '../chat/forward_picker.dart';
 import '../chat/new_card_screen.dart';
 import '../core/core_service.dart';
 import 'platform.dart';
+import 'theme.dart';
 
 /// Shown when content is shared before a user is registered on the device.
 const shareBeforeOnboardingText = 'Finish setting up Vyajena to share here';
@@ -112,18 +113,14 @@ class ShareIntake with WidgetsBindingObserver {
           );
           if (result == null) return;
           if (result == NewCardResult.posted) {
-            messenger?.showSnackBar(
-              SnackBar(content: Text('Posted in ${target.title}')),
-            );
+            messenger?.showSnackBar(typedSnackBar('Posted in ${target.title}'));
             return;
           }
         }
         await _send(content, target.chatId);
-        messenger?.showSnackBar(
-          SnackBar(content: Text('Sent to ${target.title}')),
-        );
+        messenger?.showSnackBar(typedSnackBar('Sent to ${target.title}'));
       } catch (error) {
-        messenger?.showSnackBar(SnackBar(content: Text('$error')));
+        messenger?.showSnackBar(typedSnackBar('$error'));
       }
     } finally {
       _busy = false;

@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.16.0+28
+version: 1.16.0+29
 
 environment:
   sdk: ^3.12.2
@@ -102,6 +102,14 @@ flutter:
         - asset: assets/fonts/BallCaps-Regular.ttf
           weight: 400
         - asset: assets/fonts/BallCaps-Medium.ttf
+          weight: 500
+    # The same typeface with its real small letters, for what people wrote; the
+    # same licence and script.
+    - family: BallText
+      fonts:
+        - asset: assets/fonts/BallText-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/BallText-Medium.ttf
           weight: 500
 
   # arcade-sounds: short CC0/self-generated 8-bit feedback sounds — a send blip

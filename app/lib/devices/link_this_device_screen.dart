@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
 import '../app/text_box.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// Link this device to an existing account.
@@ -105,7 +106,10 @@ class _LinkThisDeviceScreenState extends State<LinkThisDeviceScreen> {
           if (_error case final error?)
             Text(
               error,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              style: asTyped(
+                context,
+                TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
         ],
       ),

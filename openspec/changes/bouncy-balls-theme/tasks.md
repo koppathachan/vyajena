@@ -4,6 +4,8 @@
 - [x] 1.1 Theme, light and dark tokens; contrast tests over every ball.
 - [x] 1.2 Font files, license and the script that builds them.
 - [x] 1.3 Round shapes without lines; glossy ball avatars.
+- [x] 1.4 What people wrote as typed, in every place design D1 lists; only the app's own words in
+  capitals.
 
 ## 2. Space
 - [x] 2.1 40-point top bar and 50-point rows.

@@ -10,6 +10,7 @@ import 'dart:collection';
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// Wraps [child] and shows a remove confirmation dialog, one at a time, for each
@@ -104,10 +105,11 @@ class _RemovePromptHostState extends State<RemovePromptHost> {
       builder: (dialog) => AlertDialog(
         scrollable: true,
         key: const Key('remove-prompt'),
-        title: Text('Remove $name?'),
+        title: Text('Remove $name?', style: asTyped(dialog)),
         content: Text(
           "$name has a device in $label but is no longer a member. "
           'Remove it only if you recognise this is someone who should be out.',
+          style: asTyped(dialog),
         ),
         actions: [
           TextButton(
@@ -127,9 +129,9 @@ class _RemovePromptHostState extends State<RemovePromptHost> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await widget.core.removeFromGroup(prompt.chatId, prompt.user);
-      messenger.showSnackBar(SnackBar(content: Text('Removing $name…')));
+      messenger.showSnackBar(typedSnackBar('Removing $name…'));
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(errorText(error))));
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 

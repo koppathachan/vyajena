@@ -21,6 +21,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../app/names.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'game_board_geometry.dart';
 import 'send_sound.dart';
@@ -456,7 +457,10 @@ class _GameChip extends StatelessWidget {
         color: yourTurn ? scheme.onPrimary : scheme.primary,
       ),
       backgroundColor: yourTurn ? scheme.primary : null,
-      labelStyle: text.labelMedium?.copyWith(color: yourTurn ? scheme.onPrimary : null),
+      labelStyle: asTyped(
+        context,
+        text.labelMedium?.copyWith(color: yourTurn ? scheme.onPrimary : null),
+      ),
       label: Text(label),
       onPressed: () {
         openGameBoard(context, core, chatId, gameId);
@@ -492,7 +496,7 @@ Future<void> showGameInfo(
             ListTile(
               key: ValueKey('game-info-player-${player.username}'),
               leading: const Icon(Icons.person_outline),
-              title: Text(names.of(player)),
+              title: Text(names.of(player), style: asTyped(sheet)),
             ),
           if (referee != null)
             const ListTile(
@@ -633,7 +637,7 @@ class GameBoardScreen extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 '${view.players[i].username}: ${_scoreFor(view, view.players[i].username)}',
-                style: text.bodySmall,
+                style: asTyped(context, text.bodySmall),
               ),
             ],
           ),
@@ -656,7 +660,10 @@ class GameBoardScreen extends StatelessWidget {
           Text(
             key: const Key('game-result'),
             gameOutcomeText(view),
-            style: text.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            style: asTyped(
+              context,
+              text.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       );
@@ -709,7 +716,11 @@ class GameBoardScreen extends StatelessWidget {
         : "$turn's turn";
     return Row(
       children: [
-        Text(key: const Key('game-turn'), label, style: text.titleMedium),
+        Text(
+          key: const Key('game-turn'),
+          label,
+          style: asTyped(context, text.titleMedium),
+        ),
         if (view.moveTimeoutMs != null) ...[
           const SizedBox(width: 8),
           Text(
@@ -806,7 +817,10 @@ class GameCard extends StatelessWidget {
           Text(
             key: const Key('game-result'),
             gameOutcomeText(view),
-            style: text.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+            style: asTyped(
+              context,
+              text.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
@@ -828,7 +842,10 @@ class GameCard extends StatelessWidget {
             Icon(Icons.grid_4x4, size: 18, color: scheme.primary),
             const SizedBox(width: 6),
             Expanded(
-              child: Text('La Pipopipette · ${gameShortStatus(view)}', style: text.bodyMedium),
+              child: Text(
+                'La Pipopipette · ${gameShortStatus(view)}',
+                style: asTyped(context, text.bodyMedium),
+              ),
             ),
             Icon(Icons.open_in_full, size: 16, color: scheme.onSurfaceVariant),
           ],
@@ -856,7 +873,7 @@ class GameCard extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 '${view.players[i].username}: ${_scoreFor(view, view.players[i].username)}',
-                style: text.bodySmall,
+                style: asTyped(context, text.bodySmall),
               ),
             ],
           ),

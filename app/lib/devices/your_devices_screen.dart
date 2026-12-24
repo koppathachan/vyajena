@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../app/arcade/motion.dart';
 import '../app/errors.dart';
+import '../app/theme.dart';
 import '../core/core_service.dart';
 
 /// View your own devices and revoke any but the one in use.
@@ -60,7 +61,7 @@ class _YourDevicesScreenState extends State<YourDevicesScreen> {
       setState(() => _loading = false);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(errorText(error))));
+      ).showSnackBar(typedSnackBar(errorText(error)));
     }
   }
 
@@ -98,7 +99,7 @@ class _YourDevicesScreenState extends State<YourDevicesScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(errorText(error))));
+      ).showSnackBar(typedSnackBar(errorText(error)));
     } finally {
       if (mounted) setState(() => _revoking = null);
     }
@@ -170,7 +171,7 @@ class _DeviceTile extends StatelessWidget {
       leading: Icon(
         isCurrent ? Icons.smartphone : Icons.devices_outlined,
       ),
-      title: Text(hex),
+      title: Text(hex, style: asTyped(context)),
       subtitle: isCurrent ? const Text('This device') : null,
       trailing: isCurrent
           ? null
