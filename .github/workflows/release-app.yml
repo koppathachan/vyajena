@@ -241,6 +241,7 @@ jobs:
           IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
           IOS_PROFILE_B64: ${{ secrets.IOS_PROFILE_B64 }}
           IOS_NSE_PROFILE_B64: ${{ secrets.IOS_NSE_PROFILE_B64 }}
+          IOS_SHARE_PROFILE_B64: ${{ secrets.IOS_SHARE_PROFILE_B64 }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: .github/scripts/ios-ipa.sh release
       # The App Store Connect key only here, after the build's code has run.

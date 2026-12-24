@@ -123,6 +123,7 @@ void main() {
       'com.purplechaamba.vyajena.RunnerTests',
       // The notification extension (smarter-notifications): the app id + suffix.
       'com.purplechaamba.vyajena.NotificationService',
+      'com.purplechaamba.vyajena.ShareExtension',
     });
   });
 }

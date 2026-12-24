@@ -74,6 +74,7 @@ class ShareIntake with WidgetsBindingObserver {
     if (_busy) return;
     _busy = true;
     try {
+      await _opened();
       final messenger = messengerKey.currentState;
       if (core.state.value != CoreState.ready) {
         messenger?.showSnackBar(
@@ -82,7 +83,7 @@ class ShareIntake with WidgetsBindingObserver {
         return;
       }
       final context = navigatorKey.currentContext;
-      if (context == null) return;
+      if (context == null || !context.mounted) return;
       final target = await ForwardPicker.pick(
         context,
         core,
@@ -127,6 +128,22 @@ class ShareIntake with WidgetsBindingObserver {
     } finally {
       _busy = false;
     }
+  }
+
+  /// Waits for the core: a share that launches the app arrives before it is open.
+  Future<void> _opened() async {
+    if (core.state.value != CoreState.opening) return;
+    final opened = Completer<void>();
+    void check() {
+      if (core.state.value != CoreState.opening && !opened.isCompleted) {
+        opened.complete();
+      }
+    }
+
+    core.state.addListener(check);
+    await opened.future;
+    core.state.removeListener(check);
+    await WidgetsBinding.instance.endOfFrame;
   }
 
   /// Sends [content] into chat [chatId] through the normal send path: text as a
