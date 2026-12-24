@@ -2241,7 +2241,7 @@ impl Engine {
             crate::messaging::Received::GameGroupRequest { group_id } => {
                 self.on_game_group_request(group_id)?;
             }
-            crate::messaging::Received::GameGroupLinked => sync_facts = true,
+            crate::messaging::Received::GameGroupLinked { .. } => sync_facts = true,
             _ => {}
         }
         let games_off_facts = sync_facts

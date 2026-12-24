@@ -186,6 +186,20 @@ fn a_removal_from_the_shared_game_group_cancels_games_in_every_channel() {
     assert_eq!(f.result(f.films, SECOND), Some(GameResult::Void));
 }
 
+// spec: hidden-game-groups/a-late-link-loses-no-game
+#[test]
+fn a_removal_recorded_before_the_link_still_cancels_after_it() {
+    const UNLINKED: i64 = 77;
+    let f = fixture();
+    f.play(f.music, 10, FIRST);
+    f.store
+        .mark_game_removal(UNLINKED, &u("bob").to_string(), 12)
+        .expect("removal");
+    assert_eq!(f.result(f.music, FIRST), None, "not known in the chat yet");
+    f.store.move_game_removals(UNLINKED, f.hub).expect("move");
+    assert_eq!(f.result(f.music, FIRST), Some(GameResult::Void));
+}
+
 // spec: game-push/a-game-push-opens-its-game-group
 #[test]
 fn a_game_push_opens_the_channel_of_the_players_newest_game() {

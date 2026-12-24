@@ -1280,7 +1280,10 @@ pub(crate) enum Received {
     },
     /// hidden-game-groups: a hidden game group was linked to its chat; its
     /// queued games may go out and its sync may run.
-    GameGroupLinked,
+    GameGroupLinked {
+        /// What moving the games received before the link did.
+        games: Vec<Received>,
+    },
     /// Stored but nothing for the UI: a redelivery, `GroupSettings` from a
     /// non-admin device (which clients ignore), or a profile or group name
     /// equal to the stored one (a re-send after an add, qa-fixes D2).
@@ -1589,25 +1592,7 @@ pub(crate) fn receive_application(
                 crate::clock::unix_millis(accepted_at.unwrap_or(now)),
                 &ev,
             )?;
-            if matches!(ev.action, crate::games::content::GameAction::Start { .. }) {
-                match store.message(id)? {
-                    Some(stored) => match to_message(store, &stored, own_user) {
-                        Some(message) => Received::Message(message),
-                        None => Received::Nothing,
-                    },
-                    None => Received::Nothing,
-                }
-            } else {
-                let result = match store.message(id)? {
-                    Some(stored) => to_message(store, &stored, own_user).map(Box::new),
-                    None => None,
-                };
-                Received::GameUpdated {
-                    chat: crate::events::ChatId(chat),
-                    game_id: ev.game_id,
-                    result,
-                }
-            }
+            game_received(store, id, chat, &ev, own_user)?
         }
         Decoded::Profile(mut profile) => {
             // message-content: User-owned profiles. Applied to the sending
@@ -1663,15 +1648,17 @@ pub(crate) fn receive_application(
             } else {
                 // hidden-game-groups: the link to the chat, checked first.
                 let linked = match parent.as_deref() {
-                    Some(parent) if in_game_group => link_parent(
-                        store,
-                        group,
-                        &envelope.group_id,
-                        parent,
-                        &sender_text,
-                        hidden,
-                    )?,
-                    _ => false,
+                    Some(parent) if in_game_group => {
+                        let link = Link {
+                            group,
+                            group_id: &envelope.group_id,
+                            hidden,
+                        };
+                        link_parent(store, &link, parent, &sender_text)?
+                            .then(|| move_games(store, &link, parent, own_user, now))
+                            .transpose()?
+                    }
+                    _ => None,
                 };
                 // game-push: A group admin names the referee, in a game group;
                 // service-accounts: Only a service referee can be named referee.
@@ -1694,13 +1681,15 @@ pub(crate) fn receive_application(
                     _ => false,
                 };
                 // A named group's name, from its admin.
-                match name.as_deref() {
-                    Some(name) if store.set_named_name(&envelope.group_id, name)? => {
-                        Received::ChatRenamed
-                    }
-                    _ if linked => Received::GameGroupLinked,
-                    _ if referee_changed => Received::GamePushChanged,
-                    _ => Received::Nothing,
+                let renamed = match name.as_deref() {
+                    Some(name) => store.set_named_name(&envelope.group_id, name)?,
+                    None => false,
+                };
+                match linked {
+                    Some(games) => Received::GameGroupLinked { games },
+                    None if renamed => Received::ChatRenamed,
+                    None if referee_changed => Received::GamePushChanged,
+                    None => Received::Nothing,
                 }
             }
         }
@@ -1824,13 +1813,16 @@ fn channel_game_chat(
 /// Returns whether the link is new.
 fn link_parent(
     store: &Store,
-    group: &MlsGroup,
-    group_id: &[u8],
+    link: &Link<'_>,
     parent: &[u8],
     sender: &str,
-    hidden: &HiddenContext,
 ) -> Result<bool, EngineError> {
     use crate::engine::step::hidden as rule;
+    let &Link {
+        group,
+        group_id,
+        hidden,
+    } = link;
     if store.game_group_parent(group_id)?.as_deref() == Some(parent) {
         return Ok(false);
     }
@@ -1850,8 +1842,128 @@ fn link_parent(
         members_in_parent,
     });
     if !valid {
-        tracing::info!("ignored a game group link that does not check out");
+        tracing::debug!("a game group link does not check out");
         return Ok(false);
     }
     Ok(store.link_game_group(group_id, parent)?)
+}
+
+/// A game group and what linking it to its chat reads.
+pub(crate) struct Link<'a> {
+    /// The game group.
+    pub group: &'a MlsGroup,
+    /// Its id.
+    pub group_id: &'a [u8],
+    /// The hidden game group facts.
+    pub hidden: &'a HiddenContext,
+}
+
+/// hidden-game-groups: A late link loses no game. Checks the links stored in an
+/// unlinked game group again, newest first, inside the caller's store
+/// transaction. `admins` is the game group's admin set. Returns what moving its
+/// games did, if one links it now.
+pub(crate) fn retry_link(
+    store: &Store,
+    link: &Link<'_>,
+    admins: &[String],
+    own_user: &UserId,
+    now: SystemTime,
+) -> Result<Option<Vec<Received>>, EngineError> {
+    for settings in store.settings_in(store.chat_of(link.group_id)?)? {
+        let Decoded::GroupSettings {
+            parent: Some(parent),
+            ..
+        } = decode(&settings.content).body
+        else {
+            continue;
+        };
+        if admins.contains(&settings.sender_user)
+            && link_parent(store, link, &parent, &settings.sender_user)?
+        {
+            return move_games(store, link, &parent, own_user, now).map(Some);
+        }
+    }
+    Ok(None)
+}
+
+/// hidden-game-groups: A late link loses no game. Moves the game events and
+/// removals filed under a game group before it was linked to `parent` into the
+/// chat they belong to, in the server's order and under the rules of a live
+/// event. Returns what each did, as [`receive_application`] would have.
+fn move_games(
+    store: &Store,
+    link: &Link<'_>,
+    parent: &[u8],
+    own_user: &UserId,
+    now: SystemTime,
+) -> Result<Vec<Received>, EngineError> {
+    let own_chat = store.chat_of(link.group_id)?;
+    let Some(facts) = link.hidden.parents.get(parent) else {
+        return Ok(Vec::new());
+    };
+    let to_channels = store.is_channels_group(parent)?;
+    store.move_game_removals(own_chat, facts.chat)?;
+    let mut moved = Vec::new();
+    for stored in store.history_page_in(own_chat, 0, usize::MAX)? {
+        let decoded = decode(&stored.content);
+        let (Decoded::GameEvent(event), Some(seq), Some(sender)) = (
+            &decoded.body,
+            stored.server_seq,
+            UserId::parse(&stored.sender_user),
+        ) else {
+            continue;
+        };
+        let chat = if to_channels {
+            channel_game_chat(store, &decoded, event, &sender, seq, now)?
+        } else {
+            Some(facts.chat)
+        };
+        let Some(chat) = chat else {
+            store.hide_message(stored.id)?;
+            continue;
+        };
+        store.move_message(stored.id, chat)?;
+        store.mark_hidden_game(chat, &event.game_id)?;
+        store.record_game_event(
+            chat,
+            seq,
+            &stored.sender_user,
+            crate::clock::unix_millis(stored.accepted_at.unwrap_or(now)),
+            event,
+        )?;
+        moved.push(game_received(store, stored.id, chat, event, own_user)?);
+    }
+    store.clear_game_events(own_chat)?;
+    if !moved.is_empty() {
+        tracing::info!(count = moved.len(), "moved games received before the link");
+    }
+    Ok(moved)
+}
+
+/// What the game event `event`, stored as message `id` of `chat` and recorded,
+/// did. A start is the game's card in the chat; any other event updates it.
+fn game_received(
+    store: &Store,
+    id: crate::events::MessageId,
+    chat: i64,
+    event: &crate::games::content::DecodedGameEvent,
+    own_user: &UserId,
+) -> Result<Received, EngineError> {
+    let message = store
+        .message(id)?
+        .and_then(|stored| to_message(store, &stored, own_user));
+    Ok(
+        if matches!(
+            event.action,
+            crate::games::content::GameAction::Start { .. }
+        ) {
+            message.map_or(Received::Nothing, Received::Message)
+        } else {
+            Received::GameUpdated {
+                chat: crate::events::ChatId(chat),
+                game_id: event.game_id,
+                result: message.map(Box::new),
+            }
+        },
+    )
 }

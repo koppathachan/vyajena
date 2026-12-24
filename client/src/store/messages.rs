@@ -554,6 +554,30 @@ impl Store {
         )
     }
 
+    /// The group settings received in `chat`, newest first.
+    pub fn settings_in(&self, chat: i64) -> Result<Vec<StoredMessage>, StoreError> {
+        self.query(
+            &format!(
+                "SELECT {COLUMNS} FROM messages
+                 WHERE chat_id = ?1 AND kind = 'settings' AND outgoing = 0 AND hidden = 0
+                 ORDER BY server_seq DESC"
+            ),
+            params![chat],
+        )
+    }
+
+    /// Files the stored message `id` under `chat` instead
+    /// (hidden-game-groups: A late link loses no game).
+    pub fn move_message(&self, id: MessageId, chat: i64) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "UPDATE messages SET chat_id = ?2 WHERE local_id = ?1",
+                params![id.0, chat],
+            )
+        })?;
+        Ok(())
+    }
+
     /// The local id of the chat message `sender_device` sent with `msg_id`,
     /// if stored (client-runtime: Reply lookup).
     pub fn chat_message_by_ref(
