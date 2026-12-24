@@ -723,12 +723,17 @@ class _ComposerState extends State<Composer> {
 
   /// Opens the sticker tray (app-ui: Send a saved sticker): sends the sticker
   /// the user taps, or makes new ones on "New", which is offered only where the
-  /// device can cut a subject out (app-ui: Create a sticker).
-  Future<void> _openStickers() async {
+  /// device can cut a subject out (app-ui: Create a sticker). The tray shows
+  /// [note], what was just saved.
+  Future<void> _openStickers({String? note}) async {
     final segmenter = widget.segmenter;
     final canMake = segmenter != null && await segmenter.available();
     if (!mounted) return;
-    final choice = await showStickerTray(context, canMake: canMake);
+    final choice = await showStickerTray(
+      context,
+      canMake: canMake,
+      note: note,
+    );
     switch (choice) {
       case SendSticker(:final id):
         await _sendSavedSticker(id);
@@ -835,7 +840,7 @@ class _ComposerState extends State<Composer> {
       _error = null;
       _segmenting = true;
     });
-    var saved = 0;
+    String? saved;
     try {
       final photos = await picker.pickPhotos(limit: maxStickerPhotos);
       if (photos.isEmpty || !mounted) return;
@@ -858,7 +863,7 @@ class _ComposerState extends State<Composer> {
     } finally {
       if (mounted) setState(() => _segmenting = false);
     }
-    if (saved > 0 && mounted) await _openStickers();
+    if (saved != null && mounted) await _openStickers(note: saved);
   }
 
   /// Hands the previewed cutout to the core, which encodes and sends it.

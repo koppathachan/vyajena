@@ -103,8 +103,8 @@ ticked. The app enforces going through the core; the core enforces the library c
 
 #### Scenario: Untick, then save
 - **WHEN** Alice unticks one of three results and taps "Save 2"
-- **THEN** the app asks the core to save two, says "Saved 2 stickers." and opens the tray with
-  them in front
+- **THEN** the app asks the core to save two and opens the tray with them in front, which
+  says "Saved 2 stickers."
 
 #### Scenario: Stop halfway
 - **WHEN** Alice taps Stop after three of ten photos are done

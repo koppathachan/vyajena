@@ -42,3 +42,7 @@ pictures from Manage.
 ## D5. Room for the later changes
 The review screen saves through `StickerLibrary` one sticker at a time and the tray only
 reads the library, so syncing or sharing a set can be added behind the same interface.
+
+## D6. What was saved is said in the tray
+After a save the tray opens again on the new stickers. A snack bar would be hidden behind it,
+so the tray itself says how many were saved.

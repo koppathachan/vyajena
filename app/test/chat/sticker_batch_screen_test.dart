@@ -51,7 +51,12 @@ void main() {
     expect(find.bySemanticsLabel('Photo 2, No subject'), findsOneWidget);
     expect(
       tester.getSemantics(find.bySemanticsLabel('Sticker 1')),
-      isSemantics(hasCheckedState: true, isChecked: true, hasTapAction: true),
+      isSemantics(
+        hasCheckedState: true,
+        isChecked: true,
+        isEnabled: true,
+        hasTapAction: true,
+      ),
     );
 
     await tap(tester, find.byKey(const Key('batch-item-0')));
@@ -60,9 +65,14 @@ void main() {
 
     await tap(tester, save);
     expect(core.savedLibrary, hasLength(2));
-    expect(find.text('Saved 2 stickers.'), findsOneWidget);
     expect(screen, findsNothing);
-    expect(find.byKey(const Key('sticker-tray')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('sticker-tray')),
+        matching: find.text('Saved 2 stickers.'),
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('tray-sticker-1')), findsOneWidget);
     semantics.dispose();
   });

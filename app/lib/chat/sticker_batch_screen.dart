@@ -2,6 +2,7 @@
 // out one after another, the user unticks bad results and saves the rest in one
 // tap. The work itself is in sticker_batch.dart.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -16,9 +17,9 @@ import 'sticker_plugins.dart';
 import 'sticker_preview.dart';
 import 'sticker_screens.dart';
 
-/// Opens the review screen on [photos] and returns how many stickers the user
-/// saved there.
-Future<int> reviewStickers(
+/// Opens the review screen on [photos] and returns what was saved there, in
+/// words; null if the user left without saving.
+Future<String?> reviewStickers(
   BuildContext context,
   List<PhotoReader> photos,
   Segmenter segmenter,
@@ -31,7 +32,7 @@ Future<int> reviewStickers(
   await Navigator.of(context).push(
     MaterialPageRoute<void>(builder: (_) => StickerBatchScreen(batch: batch)),
   );
-  return batch.count(BatchState.saved);
+  return batch.saveTried ? savedSummary(batch) : null;
 }
 
 String _stickers(int count) => count == 1 ? '1 sticker' : '$count stickers';
@@ -84,7 +85,6 @@ class _StickerBatchScreenState extends State<StickerBatchScreen> {
   }
 
   Future<void> _save() async {
-    final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final asked = _batch.chosen;
     await _batch.save();
@@ -93,19 +93,17 @@ class _StickerBatchScreenState extends State<StickerBatchScreen> {
       (item) =>
           item.state == BatchState.saved || item.state == BatchState.duplicate,
     );
-    if (!allSaved) return;
-    messenger.showSnackBar(SnackBar(content: Text(savedSummary(_batch))));
-    navigator.pop();
+    if (allSaved) navigator.pop();
   }
 
-  void _makeRoom() => Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => const StickerManageScreen()),
-  );
+  void _makeRoom() => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => const StickerManageScreen()));
 
   /// Above the grid: how far the work is, or how it ended.
   Widget _status(BuildContext context) {
     final working = _batch.work != BatchWork.idle;
-    final at = (_batch.done + 1).clamp(1, _batch.total == 0 ? 1 : _batch.total);
+    final at = math.min(_batch.done + 1, _batch.total);
     final ready = _batch.count(BatchState.ready);
     final text = switch (_batch.work) {
       BatchWork.cutting => 'Cutting out $at of ${_batch.total}',
@@ -120,35 +118,42 @@ class _StickerBatchScreenState extends State<StickerBatchScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  liveRegion: !working,
-                  child: Text(text, key: const Key('batch-status')),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    liveRegion: !working,
+                    child: Text(text, key: const Key('batch-status')),
+                  ),
                 ),
-              ),
-              if (working)
-                TextButton(
-                  key: const Key('batch-stop'),
-                  onPressed: _batch.stopping ? null : _batch.stop,
-                  child: Text(_batch.stopping ? 'Stopping…' : 'Stop'),
-                )
-              else if (_batch.noRoom > 0)
-                TextButton(
-                  key: const Key('batch-make-room'),
-                  onPressed: _makeRoom,
-                  child: const Text('Make room'),
-                ),
-            ],
-          ),
-          if (working)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: LinearProgressIndicator(
-                value: _batch.total == 0 ? null : _batch.done / _batch.total,
-              ),
+                if (working)
+                  TextButton(
+                    key: const Key('batch-stop'),
+                    onPressed: _batch.stopping ? null : _batch.stop,
+                    child: Text(_batch.stopping ? 'Stopping…' : 'Stop'),
+                  )
+                else if (_batch.noRoom > 0)
+                  TextButton(
+                    key: const Key('batch-make-room'),
+                    onPressed: _makeRoom,
+                    child: const Text('Make room'),
+                  ),
+              ],
             ),
+          ),
+          const SizedBox(height: 4),
+          // It keeps its place when the work ends, so the grid stays put.
+          SizedBox(
+            height: 4,
+            child: working
+                ? LinearProgressIndicator(
+                    value: _batch.done / _batch.total,
+                    backgroundColor: context.arcade.card,
+                  )
+                : null,
+          ),
         ],
       ),
     );
@@ -249,6 +254,7 @@ class _BatchTile extends StatelessWidget {
     return Semantics(
       container: true,
       checked: ready ? item.ticked : null,
+      enabled: ready ? true : null,
       label: [
         ready ? 'Sticker $number' : 'Photo $number',
         ?note,

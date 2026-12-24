@@ -15,8 +15,8 @@ import 'sticker_plugins.dart'
     show SegmentError, SegmentException, SegmenterScope;
 
 const emptyTrayText =
-    'No stickers yet.\nTap New and pick photos, one or many. '
-    'What is in them is cut out on your phone.';
+    'No stickers yet.\nTap New to cut them out of your photos, '
+    'one or many at a time.';
 const emptyTrayNoCutoutText =
     'No stickers yet.\nThis device cannot cut out photos now. '
     'Save a sticker from a chat, or add a picture under Manage.';
@@ -82,13 +82,15 @@ class MakeStickers extends StickerTrayChoice {
 }
 
 /// Opens the sticker tray, a bottom sheet of the saved stickers, most-recent
-/// first, under "New" where the device [canMake] stickers. Returns what the
+/// first, under "New" where the device [canMake] stickers and [note], a line
+/// about what was just saved. Returns what the
 /// user chose, or null for nothing. Reads the library from
 /// [StickerLibraryScope.of], so a widget test runs on a fake (app-ui: Send a
 /// saved sticker).
 Future<StickerTrayChoice?> showStickerTray(
   BuildContext context, {
   required bool canMake,
+  String? note,
 }) {
   final library = StickerLibraryScope.of(context);
   final navigator = Navigator.of(context);
@@ -98,6 +100,7 @@ Future<StickerTrayChoice?> showStickerTray(
     builder: (sheet) => _StickerTray(
       library: library,
       canMake: canMake,
+      note: note,
       onManage: () {
         Navigator.of(sheet).pop();
         navigator.push(
@@ -112,11 +115,13 @@ class _StickerTray extends StatefulWidget {
   const _StickerTray({
     required this.library,
     required this.canMake,
+    required this.note,
     required this.onManage,
   });
 
   final StickerLibrary library;
   final bool canMake;
+  final String? note;
   final VoidCallback onManage;
 
   @override
@@ -160,6 +165,14 @@ class _StickerTrayState extends State<_StickerTray> {
                     Navigator.of(context).pop(const MakeStickers()),
                 icon: const Icon(Icons.add_photo_alternate_outlined),
                 label: const Text('New'),
+              ),
+            ),
+          if (widget.note case final note?)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(note, key: const Key('sticker-tray-note')),
               ),
             ),
           const SizedBox(height: 12),
