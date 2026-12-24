@@ -54,6 +54,61 @@ void main() {
   });
 
   // spec: app-ui/theme-choice
+  testWidgets('the first frame is already in the kept theme', (tester) async {
+    final store = MemoryThemeModeStore(ThemeMode.dark, AppTheme.bouncy);
+    await tester.pumpWidget(
+      VyajenaApp(
+        core: aliceWithEverything(),
+        themeStore: store,
+        keptLook: await store.kept(),
+      ),
+      phase: EnginePhase.build,
+    );
+    expect(app(tester).theme, themeFor(AppTheme.bouncy, Brightness.light));
+    expect(app(tester).themeMode, ThemeMode.dark);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // spec: app-ui/theme-choice
+  testWidgets('the themes are a list that fits a small phone, with the chosen '
+      'one ticked', (tester) async {
+    tester.view
+      ..physicalSize = const Size(320, 700)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = MemoryThemeModeStore();
+    await openProfile(tester, store);
+    await openAppearance(tester);
+    Finder tick(String row) => find.descendant(
+      of: find.byKey(Key(row)),
+      matching: find.byIcon(Icons.check),
+    );
+    for (final theme in AppTheme.values) {
+      final row = find.byKey(Key('app-theme-${theme.name}'));
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await settle(tester);
+      expect(store.theme, theme);
+      expect(find.text(theme.label), findsOneWidget);
+      for (final other in AppTheme.values) {
+        expect(
+          tick('app-theme-${other.name}'),
+          other == theme ? findsOneWidget : findsNothing,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    }
+    final dark = find.byKey(const Key('theme-mode-dark'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.ensureVisible(dark);
+    await tester.pump();
+    await tester.tap(dark);
+    await settle(tester);
+    expect(store.mode, ThemeMode.dark);
+    expect(tick('theme-mode-dark'), findsOneWidget);
+  });
+
+  // spec: app-ui/theme-choice
   // spec: app-ui/appearance-choice
   testWidgets('the Profile tab shows one row naming the theme and mode, and '
       'both are chosen on its screen', (tester) async {

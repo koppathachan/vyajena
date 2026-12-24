@@ -1,10 +1,12 @@
 // app-ui: Admin screens. The unused invites, each with Revoke.
 import 'package:flutter/material.dart';
 
+import '../app/arcade/balls.dart';
 import '../app/errors.dart';
 import '../app/shell_app_bar.dart';
 import '../chat/time_text.dart';
 import '../core/core_service.dart';
+import 'admin_ball.dart';
 
 /// The unused invites.
 class InvitesScreen extends StatefulWidget {
@@ -90,16 +92,22 @@ class _InvitesScreenState extends State<InvitesScreen> {
               [] => const Center(child: Text('No unused invites')),
               _ => ListView(
                 children: [
-                  for (final invite in invites)
-                    ListTile(
-                      leading: const Icon(Icons.mail_outline),
-                      title: Text(userText(invite.user)),
-                      subtitle: Text(
-                        'Expires ${timeText(context, invite.expiresAtMs)}',
-                      ),
-                      trailing: TextButton(
-                        onPressed: () => _revoke(invite),
-                        child: const Text('Revoke'),
+                  for (final (i, invite) in invites.indexed)
+                    BallRow(
+                      index: i,
+                      child: ListTile(
+                        leading: AdminBall(
+                          Icons.mail_outline,
+                          id: userText(invite.user),
+                        ),
+                        title: Text(userText(invite.user)),
+                        subtitle: Text(
+                          'Expires ${timeText(context, invite.expiresAtMs)}',
+                        ),
+                        trailing: TextButton(
+                          onPressed: () => _revoke(invite),
+                          child: const Text('Revoke'),
+                        ),
                       ),
                     ),
                 ],

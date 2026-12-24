@@ -42,6 +42,18 @@ Future<void> showLinkSheet(BuildContext context, String url) =>
       builder: (context) => _LinkSheet(url: url),
     );
 
+/// Hands [url] to the phone, which opens it in the site's own app or the
+/// browser. False when nothing opened it.
+Future<bool> openOutside(String url) async {
+  final uri = Uri.tryParse(url);
+  if (uri == null) return false;
+  try {
+    return await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } on Object {
+    return false;
+  }
+}
+
 class _LinkSheet extends StatefulWidget {
   const _LinkSheet({required this.url});
 
@@ -55,15 +67,7 @@ class _LinkSheetState extends State<_LinkSheet> {
   bool _failed = false;
 
   Future<void> _open() async {
-    final uri = Uri.tryParse(widget.url);
-    var ok = false;
-    if (uri != null) {
-      try {
-        ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } on Object {
-        ok = false;
-      }
-    }
+    final ok = await openOutside(widget.url);
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop();

@@ -16,8 +16,8 @@ use tokio::sync::Mutex;
 use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
-    AccountClassView, ChallengeResult, ChannelInfo, ChatMessage, ChatSummary, CoreEvent,
-    GameBoardMax, GameNotificationRef, GameOrientation, GamePushSetting, GamePushView,
+    AccountClassView, CardDefaultsView, ChallengeResult, ChannelInfo, ChatMessage, ChatSummary,
+    CoreEvent, GameBoardMax, GameNotificationRef, GameOrientation, GamePushSetting, GamePushView,
     GameSetupView, GameView, InviteInfo, MemberDevice, MentionSpan, NotificationSummaryView,
     PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo,
     PushPlatform, ReportView, SavedStickerView, ServerAdminsInfo, StickerSource,
@@ -674,6 +674,38 @@ impl Core {
         .0)
     }
 
+    /// Fetches `link` once, on this device, and returns the caption and picture
+    /// its page offers for a new card; empty when it offers none
+    /// (polaroid-cards: The link fills in the card). `InvalidCardLink` unless a
+    /// card may carry the link.
+    pub async fn card_from_link(&self, link: String) -> Result<CardDefaultsView, CoreError> {
+        let defaults = forward(self.client.card_from_link(&link).await)?;
+        Ok(CardDefaultsView {
+            caption: defaults.caption,
+            picture: defaults.picture,
+        })
+    }
+
+    /// Posts a polaroid card in the lobby (0) or the channel `chat_id`
+    /// (polaroid-cards: Post a card in a channel); returns its local id. Every
+    /// part is optional; with no `picture` the core draws a plain one.
+    pub async fn send_card_in(
+        &self,
+        chat_id: i64,
+        picture: Option<Vec<u8>>,
+        caption: Option<String>,
+        link: Option<String>,
+        note: Option<String>,
+    ) -> Result<i64, CoreError> {
+        let draft = client::CardDraft {
+            picture,
+            caption,
+            link,
+            note,
+        };
+        Ok(forward(self.client.send_card_in(ChatId(chat_id), draft).await)?.0)
+    }
+
     /// Sends a subject cutout as a sticker to chat `chat_id` (photo-sticker:
     /// Sticker is an image; Sticker styling and encode). `rgba` is the
     /// straight-alpha RGBA the platform's `SegmentationSource` produced
@@ -1287,10 +1319,10 @@ impl Core {
         Ok(forward(self.client.rename_group(ChatId(chat_id), &name))?.0)
     }
 
-    /// Whether the server knows channels: the app shows the Channels list only
-    /// then.
-    pub fn channels_available(&self) -> bool {
-        self.client.channels_available()
+    /// app-shell: Bottom navigation. Whether the app shows Channels: this device
+    /// has the channels group, or is an admin's that can create the first one.
+    pub fn shows_channels(&self) -> Result<bool, CoreError> {
+        forward(self.client.shows_channels())
     }
 
     /// The Channels list: every live channel by name, joined or not, plus
@@ -1300,6 +1332,17 @@ impl Core {
             .into_iter()
             .map(map::channel)
             .collect())
+    }
+
+    /// app-shell: A new channel shows a dot. Whether there is a channel the user
+    /// neither joined nor has had in view.
+    pub fn has_unseen_channel(&self) -> Result<bool, CoreError> {
+        forward(self.client.has_unseen_channel())
+    }
+
+    /// The user has the Channels list in view; kept on this device only.
+    pub fn mark_channels_seen(&self) -> Result<(), CoreError> {
+        forward(self.client.mark_channels_seen())
     }
 
     /// Admin: creates the channel `name` (without `#`) and joins it; its chat

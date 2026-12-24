@@ -1,7 +1,7 @@
 // app-shell: Contacts tab (change `contacts-inline-about-badges`, with the
 // subtitle placement updated by `contact-about-visibility`): the member's
-// `about` on its own line under the name (blank if none), a YOU tag at the
-// avatar's top-left and an ADMIN tag at its bottom-right, no device count.
+// `about` on its own line under the name (blank if none), YOU and ADMIN
+// tags beside the name, no device count.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/core/core_service.dart';
@@ -63,8 +63,8 @@ void main() {
   });
 
   // spec: app-shell/contacts-tab
-  testWidgets('YOU sits at the avatar\'s top-left and ADMIN at its '
-      'bottom-right, visually distinct', (tester) async {
+  testWidgets('YOU and ADMIN sit beside the name, large enough to read, '
+      'visually distinct', (tester) async {
     await openHome(tester, aliceWithAbouts());
     await tap(tester, contactsTab);
 
@@ -85,15 +85,23 @@ void main() {
       findsOneWidget,
     );
 
-    final a = avatar('alice');
-    final y = tester.getCenter(you);
-    expect(y.dx, lessThan(a.center.dx));
-    expect(y.dy, lessThan(a.center.dy));
-
-    final k = avatar('akira');
-    final d = tester.getCenter(admin);
-    expect(d.dx, greaterThan(k.center.dx));
-    expect(d.dy, greaterThan(k.center.dy));
+    for (final (tag, user, name) in [
+      (you, 'alice', 'Ali'),
+      (admin, 'akira', 'akira'),
+    ]) {
+      final row = find.byKey(ValueKey('contact-$user'));
+      final label = tester.getRect(
+        find.descendant(of: row, matching: find.text(name)),
+      );
+      final box = tester.getRect(tag);
+      expect(box.left, greaterThanOrEqualTo(label.right));
+      expect(box.center.dy, closeTo(label.center.dy, 3));
+      expect(box.overlaps(avatar(user)), isFalse);
+      final text = tester.widget<Text>(
+        find.descendant(of: tag, matching: find.byType(Text)),
+      );
+      expect(text.style!.fontSize, greaterThanOrEqualTo(11));
+    }
 
     Color? fill(Finder f) =>
         (tester
@@ -107,13 +115,6 @@ void main() {
     // Only the right rows carry a tag.
     expect(find.byKey(const ValueKey('you-bob')), findsNothing);
     expect(find.byKey(const ValueKey('admin-badge-bob')), findsNothing);
-
-    // Small: neither tag is as tall as half the avatar, nor wider than it.
-    for (final tag in [you, admin]) {
-      final size = tester.getSize(tag);
-      expect(size.height, lessThan(a.height / 2));
-      expect(size.width, lessThanOrEqualTo(a.width));
-    }
   });
 
   // spec: app-shell/contacts-tab

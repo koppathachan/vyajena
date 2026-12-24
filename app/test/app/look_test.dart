@@ -242,10 +242,13 @@ void main() {
     expect(active, contains('family: PressStart2P'));
     expect(
       RegExp(r'family:').allMatches(active).length,
-      1,
-      reason: 'one bundled font family',
+      3,
+      reason:
+          'the pixel headings, the handwriting on cards and Bouncy Balls',
     );
     expect(active, isNot(contains('assets/images')));
+    expect(active, contains('family: Caveat'));
     expect(File('assets/fonts/PressStart2P-OFL.txt').existsSync(), isTrue);
+    expect(File('assets/fonts/Caveat-OFL.txt').existsSync(), isTrue);
   });
 }

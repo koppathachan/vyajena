@@ -70,6 +70,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AudioView dco_decode_box_audio_view(dynamic raw);
 
   @protected
+  CardLinkView dco_decode_box_autoadd_card_link_view(dynamic raw);
+
+  @protected
+  CardView dco_decode_box_autoadd_card_view(dynamic raw);
+
+  @protected
   ChatMessage dco_decode_box_autoadd_chat_message(dynamic raw);
 
   @protected
@@ -125,6 +131,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoView dco_decode_box_video_view(dynamic raw);
+
+  @protected
+  CardDefaultsView dco_decode_card_defaults_view(dynamic raw);
+
+  @protected
+  CardLinkView dco_decode_card_link_view(dynamic raw);
+
+  @protected
+  CardView dco_decode_card_view(dynamic raw);
 
   @protected
   ChallengeResult dco_decode_challenge_result(dynamic raw);
@@ -317,6 +332,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  CardLinkView? dco_decode_opt_box_autoadd_card_link_view(dynamic raw);
+
+  @protected
+  CardView? dco_decode_opt_box_autoadd_card_view(dynamic raw);
 
   @protected
   ChatMessage? dco_decode_opt_box_autoadd_chat_message(dynamic raw);
@@ -512,6 +533,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AudioView sse_decode_box_audio_view(SseDeserializer deserializer);
 
   @protected
+  CardLinkView sse_decode_box_autoadd_card_link_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CardView sse_decode_box_autoadd_card_view(SseDeserializer deserializer);
+
+  @protected
   ChatMessage sse_decode_box_autoadd_chat_message(SseDeserializer deserializer);
 
   @protected
@@ -579,6 +608,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoView sse_decode_box_video_view(SseDeserializer deserializer);
+
+  @protected
+  CardDefaultsView sse_decode_card_defaults_view(SseDeserializer deserializer);
+
+  @protected
+  CardLinkView sse_decode_card_link_view(SseDeserializer deserializer);
+
+  @protected
+  CardView sse_decode_card_view(SseDeserializer deserializer);
 
   @protected
   ChallengeResult sse_decode_challenge_result(SseDeserializer deserializer);
@@ -795,6 +833,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  CardLinkView? sse_decode_opt_box_autoadd_card_link_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CardView? sse_decode_opt_box_autoadd_card_view(SseDeserializer deserializer);
 
   @protected
   ChatMessage? sse_decode_opt_box_autoadd_chat_message(
@@ -1028,6 +1074,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_audio_view(AudioView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_card_link_view(
+    CardLinkView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_card_view(
+    CardView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_chat_message(
     ChatMessage self,
     SseSerializer serializer,
@@ -1122,6 +1180,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_video_view(VideoView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_card_defaults_view(
+    CardDefaultsView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_card_link_view(CardLinkView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_card_view(CardView self, SseSerializer serializer);
 
   @protected
   void sse_encode_challenge_result(
@@ -1401,6 +1471,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_card_link_view(
+    CardLinkView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_card_view(
+    CardView? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_chat_message(

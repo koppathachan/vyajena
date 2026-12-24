@@ -727,6 +727,8 @@ dependencies = [
  "games-engine",
  "getrandom 0.3.4",
  "hmac 0.12.1",
+ "http-body-util",
+ "hyper",
  "hyper-util",
  "image",
  "keyring",
@@ -741,6 +743,7 @@ dependencies = [
  "prost-types",
  "protocol",
  "push-open",
+ "rcgen",
  "referee",
  "rusqlite",
  "rustls",
@@ -760,7 +763,9 @@ dependencies = [
  "tower",
  "tracing",
  "tracing-subscriber",
+ "url",
  "webp",
+ "webpki-roots",
  "zeroize",
 ]
 

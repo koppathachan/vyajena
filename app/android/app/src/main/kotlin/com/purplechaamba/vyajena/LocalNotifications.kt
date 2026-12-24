@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
@@ -31,10 +32,13 @@ object LocalNotifications {
     /**
      * arcade-sounds: a second message channel carrying the arcade receive sound.
      * A channel's sound is immutable after creation, so the custom sound needs
-     * its own channel; the toggle picks between this and [CHANNEL] (the default
-     * sound, used when sounds are off or on the Calm theme) per notification.
+     * its own channel; the theme picks between this, [CHANNEL_BOUNCY] and
+     * [CHANNEL] (the default sound, on the Calm theme) per notification.
      */
     const val CHANNEL_ARCADE = "messages_arcade"
+
+    /** arcade-sounds: the Bouncy Balls theme's channel. */
+    const val CHANNEL_BOUNCY = "messages_bouncy"
 
     /** game-push: the referee's game pushes ("Your turn in Room"). */
     const val CHANNEL_GAMES = "games"
@@ -68,51 +72,65 @@ object LocalNotifications {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Messages", NotificationManager.IMPORTANCE_HIGH),
         )
-        // arcade-sounds: the sound-bearing channel. Same importance/visibility as
-        // the default one, with the bundled receive sound set at creation (the
-        // only time a channel's sound can be set).
         manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ARCADE,
-                "Messages (arcade sound)",
-                NotificationManager.IMPORTANCE_HIGH,
-            ).apply {
-                setSound(
-                    Uri.parse("android.resource://${context.packageName}/raw/arcade_recv"),
-                    AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                        .build(),
-                )
-            },
+            soundChannel(context, CHANNEL_ARCADE, "Messages (arcade sound)", "arcade_recv"),
+        )
+        manager.createNotificationChannel(
+            soundChannel(context, CHANNEL_BOUNCY, "Messages (bouncy sound)", "bouncy_recv"),
         )
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_GAMES, "Games", NotificationManager.IMPORTANCE_HIGH),
         )
     }
 
+    /**
+     * arcade-sounds: a sound-bearing channel. Same importance/visibility as the
+     * default one, with a bundled receive sound set at creation (the only time a
+     * channel's sound can be set).
+     */
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun soundChannel(context: Context, id: String, name: String, sound: String) =
+        NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(
+                Uri.parse("android.resource://${context.packageName}/raw/$sound"),
+                AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .build(),
+            )
+        }
+
     private const val PREFS = "vyajena-notifications"
-    private const val KEY_SOUND = "arcade-sound"
+    private const val KEY_SOUND = "theme-sound"
+
+    /** What versions with one sound saved: whether it was the Arcade one. */
+    private const val KEY_ARCADE_SOUND = "arcade-sound"
 
     /**
-     * arcade-sounds: Sounds follow the Arcade theme. Keeps the theme's sound
+     * arcade-sounds: Sounds follow the theme. Keeps the theme's sound
      * (saved by Dart on start and on every theme change), so [showPending],
      * which alerts before any Dart runs, plays the same sound as the
      * notifications that replace it.
      */
-    fun saveSound(context: Context, on: Boolean) {
+    fun saveSound(context: Context, sound: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .putBoolean(KEY_SOUND, on)
+            .putString(KEY_SOUND, sound)
+            .remove(KEY_ARCADE_SOUND)
             .apply()
     }
 
-    private fun soundChannel(context: Context): String =
-        if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SOUND, false)) {
-            CHANNEL_ARCADE
-        } else {
-            CHANNEL
-        }
+    private fun channelFor(sound: String?): String = when (sound) {
+        "arcade" -> CHANNEL_ARCADE
+        "bouncy" -> CHANNEL_BOUNCY
+        else -> CHANNEL
+    }
+
+    private fun savedChannel(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val before = if (prefs.getBoolean(KEY_ARCADE_SOUND, false)) "arcade" else null
+        return channelFor(prefs.getString(KEY_SOUND, before))
+    }
 
     /** The id of the notification for [key]: stable, so a repeat replaces it. */
     private fun idOf(key: String): Int = 2 + (key.hashCode() and 0x3fffffff)
@@ -178,7 +196,7 @@ object LocalNotifications {
 
     /**
      * Shows [PENDING_TEXT] at once for a wake while the app is not in front; it
-     * alerts, with the arcade sound when the last saved snapshot asked for it.
+     * alerts, with the sound last saved for the theme.
      * Does nothing without notification permission.
      */
     fun showPending(context: Context) {
@@ -191,7 +209,7 @@ object LocalNotifications {
                 context,
                 PENDING_TEXT,
                 opening(context, null, PENDING_ID),
-                soundChannel(context),
+                savedChannel(context),
             ).build(),
         )
     }
@@ -244,14 +262,12 @@ object LocalNotifications {
         lines: List<Line>,
         combined: String,
         singleChat: Int?,
-        sound: Boolean = false,
+        sound: String? = null,
     ) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (!manager.areNotificationsEnabled()) return
         ensureChannel(context)
-        // arcade-sounds: the sound-bearing channel when sounds are effectively
-        // on, else the default channel.
-        val channel = if (sound) CHANNEL_ARCADE else CHANNEL
+        val channel = channelFor(sound)
         val ours = manager.activeNotifications.filter { it.packageName == context.packageName }
         // FCM's own notifications use id 0 with a tag; the pending one has none.
         val quiet = ours.any { it.id == PENDING_ID && it.tag == null }

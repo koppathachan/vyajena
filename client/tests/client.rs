@@ -20,6 +20,10 @@ mod audio_pipeline;
 mod automatic_add;
 #[path = "client/blob_crypto.rs"]
 mod blob_crypto;
+#[path = "client/card_fetch.rs"]
+mod card_fetch;
+#[path = "client/cards.rs"]
+mod cards;
 #[path = "client/channels.rs"]
 mod channels;
 #[path = "client/client.rs"]

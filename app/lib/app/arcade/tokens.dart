@@ -18,6 +18,9 @@ const double cardShadow = 6;
 const double buttonShadow = 3;
 const double bubbleShadow = 2;
 
+/// The corner radius of the Bouncy Balls theme's boxes.
+const double ballRadius = 19;
+
 /// The heading's red offset shadow.
 const double headingShadow = 4;
 
@@ -70,6 +73,9 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     this.lively = true,
     this.pixelHeadings = true,
     this.shadowScale = 1,
+    this.bouncy = false,
+    this._glass,
+    this._bar,
   });
 
   final Brightness brightness;
@@ -110,6 +116,22 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
 
   /// 1 for the hard offset shadows, 0 for none.
   final double shadowScale;
+
+  /// Bouncy Balls (app-ui: Bouncy Balls look): round shapes with no lines,
+  /// see-through over drifting balls, in the rounded all-capitals font.
+  final bool bouncy;
+
+  final Color? _glass;
+  final Color? _bar;
+
+  /// The fill of a surface that lies on the page (a field, a tile, a quote).
+  Color get glass => _glass ?? card;
+
+  /// The fill of a bar that floats over a list.
+  Color get bar => _bar ?? card;
+
+  /// The corner radius of a round theme's boxes; null for square ones.
+  double? get radius => bouncy ? ballRadius : null;
 
   static const dark = ArcadeTokens(
     brightness: Brightness.dark,
@@ -213,6 +235,68 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     shadowScale: 0,
   );
 
+  /// Bouncy Balls, light: ink on white, a deep pink accent.
+  static const bouncyLight = ArcadeTokens(
+    brightness: Brightness.light,
+    bg: Colors.white,
+    text: Color(0xFF221A2B),
+    border: Color(0xFF40384B),
+    card: Color(0xFFFFF4F8),
+    heading: Color(0xFF221A2B),
+    headingShadowColor: Colors.transparent,
+    button: Color(0xFF9C0F44),
+    onButton: Colors.white,
+    focus: Color(0xFF9C0F44),
+    bubbleMine: Color(0x24C2185B),
+    onBubbleMine: Color(0xFF221A2B),
+    bubbleTheirs: Color(0x99FFFFFF),
+    onBubbleTheirs: Color(0xFF221A2B),
+    shadow: Colors.black,
+    muted: Color(0xFF40384B),
+    error: Color(0xFF8C1D18),
+    onError: Colors.white,
+    mention: Color(0xFF123F85),
+    disabled: Color(0xFF4F475A),
+    rough: 0,
+    lively: false,
+    pixelHeadings: false,
+    shadowScale: 0,
+    bouncy: true,
+    glass: Color(0x99FFFFFF),
+    bar: Color(0xE0FFFFFF),
+  );
+
+  /// Bouncy Balls, dark.
+  static const bouncyDark = ArcadeTokens(
+    brightness: Brightness.dark,
+    bg: Color(0xFF17121F),
+    text: Color(0xFFF6F0FB),
+    border: Color(0xFFDDD5E6),
+    card: Color(0xFF2B2238),
+    heading: Color(0xFFF6F0FB),
+    headingShadowColor: Colors.transparent,
+    button: Color(0xFFFFB3CB),
+    onButton: Color(0xFF2A0614),
+    focus: Color(0xFFFFB3CB),
+    bubbleMine: Color(0x26FF8FB3),
+    onBubbleMine: Color(0xFFF6F0FB),
+    bubbleTheirs: Color(0x14FFFFFF),
+    onBubbleTheirs: Color(0xFFF6F0FB),
+    shadow: Colors.black,
+    muted: Color(0xFFDDD5E6),
+    error: Color(0xFFFFB4AB),
+    onError: Color(0xFF2A0614),
+    mention: Color(0xFFA9D2FF),
+    disabled: Color(0xFFBDB3C9),
+    rough: 0,
+    lively: false,
+    pixelHeadings: false,
+    shadowScale: 0,
+    bouncy: true,
+    glass: Color(0x14FFFFFF),
+    bar: Color(0xE62B2238),
+  );
+
   static ArcadeTokens of(Brightness brightness) =>
       brightness == Brightness.dark ? dark : light;
 
@@ -241,7 +325,7 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     surfaceContainerLow: card,
     surfaceContainer: card,
     surfaceContainerHigh: bubbleTheirs,
-    surfaceContainerHighest: card,
+    surfaceContainerHighest: glass,
     outline: border,
     outlineVariant: border,
     shadow: shadow,

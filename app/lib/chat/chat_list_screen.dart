@@ -26,10 +26,11 @@ import '../shell/inline_title.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
 import '../pet/member_pet_indicator.dart';
+import '../app/arcade/balls.dart';
 import '../app/arcade/motion.dart';
+import '../app/arcade/tokens.dart';
 import '../app/arcade/sketch.dart';
 import 'channel_screen.dart';
-import 'channels_screen.dart';
 import 'chat_model.dart';
 import 'chat_preview.dart';
 import 'chat_screen.dart';
@@ -100,7 +101,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   /// Whether the server offers channels: the Channels list is offered only
   /// then (change `channels`).
-  bool _channels = false;
 
   /// Whether whole-app mute is on (notification-prefs: Mute the whole app):
   /// shown as a banner, and it overrides the per-row mute markers.
@@ -199,7 +199,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
       widget.core.dmsAvailable(),
       widget.core.namedGroupsAvailable(),
       widget.core.appMuted(),
-      widget.core.channelsAvailable(),
     ).wait;
     final peerNames = _names.load([
       for (final c in chats)
@@ -218,7 +217,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final fetchedPreviews = Future.wait([
       for (final c in toFetch) widget.core.historyIn(c.chatId, 1),
     ]);
-    final ((dms, groups, appMuted, channels), _, fetched) = await (
+    final ((dms, groups, appMuted), _, fetched) = await (
       flags,
       peerNames,
       fetchedPreviews,
@@ -256,7 +255,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
         _previewAt = previewAt;
         _dms = dms;
         _groups = groups;
-        _channels = channels;
         _appMuted = appMuted;
       });
     }
@@ -453,9 +451,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
           child: const Icon(Icons.alternate_email),
         ),
       if (chat.unread > 0)
-        Badge(
-          key: ValueKey('chat-unread-${chat.chatId}'),
-          label: Text('${chat.unread}'),
+        BallPop(
+          of: chat.unread,
+          child: Badge(
+            key: ValueKey('chat-unread-${chat.chatId}'),
+            label: Text('${chat.unread}'),
+          ),
         ),
     ];
     if (marks.isEmpty && at == null) return null;
@@ -556,6 +557,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   /// One row. Closed chats are greyed; a closed DM can be swiped away.
   Widget _row(ChatSummary chat) {
+    final bouncy = context.arcade.bouncy;
+    final rowRadius = bouncy ? ballRowRadius : compactAvatarRadius;
     final disabled = Theme.of(context).disabledColor;
     final (
       Key key,
@@ -569,7 +572,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         lobbyName,
         null,
         false,
-        const LobbyHashTile(radius: compactAvatarRadius),
+        LobbyHashTile(radius: rowRadius),
       ),
       ChatKindInfo_Group(:final name, :final closed) => (
         ValueKey('chat-${chat.chatId}'),
@@ -580,7 +583,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         GroupAvatar(
           name: name ?? unnamedGroupName,
           seed: 'group-${chat.chatId}',
-          radius: compactAvatarRadius,
+          radius: rowRadius,
           muted: closed,
         ),
       ),
@@ -592,7 +595,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         GroupAvatar(
           name: '#${name ?? ''}',
           seed: 'channel-${chat.chatId}',
-          radius: compactAvatarRadius,
+          radius: rowRadius,
           muted: archived,
         ),
       ),
@@ -608,7 +611,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
           user: closed ? null : peer,
           name: _names.short(peer),
           seed: peer.username,
-          radius: compactAvatarRadius,
+          radius: rowRadius,
           muted: closed,
         ),
       ),
@@ -625,6 +628,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final leading = ArcadeFloat(
       distance: 3,
       phase: floatPhase('chat-${chat.chatId}'),
+      // Bouncy Balls motion: an unread chat's ball keeps hopping.
+      hopping: chat.unread > 0,
       child: Askew(seed: chat.chatId + 1, degrees: 3, child: avatar),
     );
     final tile = ListTile(
@@ -634,6 +639,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       dense: true,
       visualDensity: compactRowDensity,
       minVerticalPadding: compactRowPadding,
+      minTileHeight: bouncy ? ballRowHeight : null,
       title: InlineTitle(
         name: title,
         nameStyle: closed
@@ -819,27 +825,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.chat,
     builder: (context, _) => Scaffold(
-      appBar: shellAppBar(
-        widget.core,
-        title: 'Chats',
-        actions: [
-          if (_channels)
-            IconButton(
-              key: const Key('open-channels'),
-              tooltip: 'Channels',
-              icon: const Icon(Icons.tag),
-              onPressed: () async {
-                await showChannels(
-                  context,
-                  widget.core,
-                  widget.chat,
-                  admin: widget.admin,
-                );
-                await _load();
-              },
-            ),
-        ],
-      ),
+      appBar: shellAppBar(widget.core, title: 'Chats'),
       floatingActionButton: (_dms || (widget.admin && _groups))
           ? ArcadeFloat(
               distance: 4,

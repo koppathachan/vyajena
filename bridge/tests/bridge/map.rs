@@ -57,6 +57,7 @@ fn image_message(caption: &str, mentions: Vec<Mention>, state: MediaState) -> Me
             size: 4_096,
             caption: Some(caption.to_owned()),
             state,
+            card: None,
         })),
         mentions,
         mentions_me: true,
@@ -355,5 +356,35 @@ fn the_servers_update_refusal_has_its_own_kind_and_event() {
         CoreEvent::UpdateRequired {
             min_app_version: "1.15.0".into()
         }
+    );
+}
+
+// spec: polaroid-cards/a-card-flips-and-opens-its-link
+// spec: polaroid-cards/every-card-has-its-own-tilt
+#[test]
+fn a_card_keeps_its_link_note_and_tilt() {
+    let mut message = image_message("a song", Vec::new(), MediaState::Available);
+    if let MessageBody::Image(image) = &mut message.body {
+        image.card = Some(client::CardBody {
+            link: Some(client::CardLink {
+                url: "https://open.spotify.com/track/1".into(),
+                host: "open.spotify.com".into(),
+                plays: true,
+            }),
+            note: Some("for the drive home".into()),
+            tilt_millidegrees: -2_500,
+        });
+    }
+    let shown = map::message(message);
+    let card = image_of(&shown.body).card.as_ref().expect("a card");
+    let link = card.link.as_ref().expect("a link");
+    assert_eq!(link.url, "https://open.spotify.com/track/1");
+    assert_eq!(link.host, "open.spotify.com");
+    assert!(link.plays);
+    assert_eq!(card.note.as_deref(), Some("for the drive home"));
+    assert_eq!(card.tilt_millidegrees, -2_500);
+    assert_eq!(
+        kind(ClientError::InvalidCardLink),
+        CoreErrorKind::InvalidCardLink
     );
 }

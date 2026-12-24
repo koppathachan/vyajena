@@ -3,12 +3,14 @@
 // action) — one tap re-keys them under the same username, no remove first.
 import 'package:flutter/material.dart';
 
+import '../app/arcade/balls.dart';
 import '../app/errors.dart';
 import '../app/names.dart';
 import '../app/shell_app_bar.dart';
 import '../app/text_box.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
+import 'admin_ball.dart';
 
 /// Pick a member to remove.
 class RemoveUserScreen extends StatefulWidget {
@@ -176,25 +178,31 @@ class _RemoveUserScreenState extends State<RemoveUserScreen> {
               [] => const Center(child: Text('Nobody else is in the group')),
               _ => ListView(
                 children: [
-                  for (final m in users)
-                    ListTile(
-                      leading: const Icon(Icons.person_outline),
-                      title: Text(_names.of(m.user)),
-                      subtitle: Text(devicesText(m.devices.length)),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TextButton(
-                            key: ValueKey('reinvite-${m.user.username}'),
-                            onPressed: _busy ? null : () => _reinvite(m),
-                            child: const Text('Re-invite'),
-                          ),
-                          TextButton(
-                            key: ValueKey('remove-${m.user.username}'),
-                            onPressed: _busy ? null : () => _remove(m),
-                            child: const Text('Remove'),
-                          ),
-                        ],
+                  for (final (i, m) in users.indexed)
+                    BallRow(
+                      index: i,
+                      child: ListTile(
+                        leading: AdminBall(
+                          Icons.person_outline,
+                          id: m.user.username,
+                        ),
+                        title: Text(_names.of(m.user)),
+                        subtitle: Text(devicesText(m.devices.length)),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextButton(
+                              key: ValueKey('reinvite-${m.user.username}'),
+                              onPressed: _busy ? null : () => _reinvite(m),
+                              child: const Text('Re-invite'),
+                            ),
+                            TextButton(
+                              key: ValueKey('remove-${m.user.username}'),
+                              onPressed: _busy ? null : () => _remove(m),
+                              child: const Text('Remove'),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                 ],

@@ -8,6 +8,7 @@
 // server refusing this app at any point.
 import 'package:flutter/material.dart';
 
+import '../app/arcade/balls.dart';
 import '../core/core_service.dart';
 import 'must_update_screen.dart';
 import 'update_banner.dart';
@@ -38,7 +39,7 @@ class MustUpdateCover extends StatelessWidget {
               child: ExcludeFocus(excluding: blocked, child: child!),
             ),
           ),
-          if (blocked) MustUpdateScreen(core: core),
+          if (blocked) BallBackdrop(child: MustUpdateScreen(core: core)),
         ],
       );
     },

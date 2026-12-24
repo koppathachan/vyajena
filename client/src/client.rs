@@ -206,6 +206,20 @@ impl std::fmt::Debug for ClientConfig {
     }
 }
 
+/// A polaroid card to post (polaroid-cards: Post a card in a channel). Every
+/// part is optional.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CardDraft {
+    /// The picked file or fetched picture (JPEG, PNG, GIF or WebP).
+    pub picture: Option<Vec<u8>>,
+    /// The caption on the front.
+    pub caption: Option<String>,
+    /// The `https://` URL its button opens.
+    pub link: Option<String>,
+    /// The writing on the back.
+    pub note: Option<String>,
+}
+
 /// Why a [`Client`] call failed.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -297,6 +311,10 @@ pub enum ClientError {
     /// A mention's range does not fit the text (message-content: Mentions).
     #[error("a mention does not fit the text")]
     InvalidMention,
+    /// A card's link is not an `https://` URL a card may carry (polaroid-cards:
+    /// Post a card in a channel).
+    #[error("the link must start with https://")]
+    InvalidCardLink,
     /// An image could not be prepared, sent or opened (message-content: Image
     /// messages).
     #[error(transparent)]
@@ -2159,6 +2177,14 @@ impl Client {
             .load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    /// app-shell: Bottom navigation. Whether the app shows Channels: this device
+    /// has the channels group, or is an admin's that can create the first
+    /// channel, and with it the group.
+    pub fn shows_channels(&self) -> Result<bool, ClientError> {
+        Ok(self.shared.store.channels_group()?.is_some()
+            || (self.channels_available() && self.is_admin()?))
+    }
+
     /// channels: Browse and read without joining. Every live channel this
     /// device knows, by name; archived ones only if joined (an archived channel
     /// leaves the Channels list). Unread counts only joined ones.
@@ -2191,6 +2217,18 @@ impl Client {
             });
         }
         Ok(out)
+    }
+
+    /// app-shell: A new channel shows a dot. Whether this device knows a live
+    /// channel the user neither joined nor has had in view.
+    pub fn has_unseen_channel(&self) -> Result<bool, ClientError> {
+        let store = &self.shared.store;
+        Ok(store.channels_group()?.is_some() && store.has_unseen_channel()?)
+    }
+
+    /// Records that the user had the Channels list in view, on this device only.
+    pub fn mark_channels_seen(&self) -> Result<(), ClientError> {
+        Ok(self.shared.store.mark_channels_seen()?)
     }
 
     /// The channel `chat`, or [`ClientError::NoSuchChat`].
@@ -3011,7 +3049,81 @@ impl Client {
         let encoded =
             blocking(move || Ok(crate::media::encode::encode(&picked).map_err(MediaError::from)?))
                 .await?;
-        self.queue_encoded(chat, encoded, caption, mentions).await
+        self.queue_encoded(chat, encoded, caption, mentions, None)
+            .await
+    }
+
+    // --- Polaroid cards (polaroid-cards, change `channels-tab-and-cards`) ---
+
+    /// Fetches `link` once and returns the caption and picture its page offers
+    /// for a new card (polaroid-cards: The link fills in the card). The linked
+    /// site sees this device's address. The defaults are empty when the site
+    /// gives nothing or cannot be reached. Fails with
+    /// [`ClientError::InvalidCardLink`] for a link a card may not carry.
+    pub async fn card_from_link(
+        &self,
+        link: &str,
+    ) -> Result<crate::cards::CardDefaults, ClientError> {
+        if protocol::cards::card_link_host(link).is_none() {
+            return Err(ClientError::InvalidCardLink);
+        }
+        Ok(match crate::cards::fetch::Fetcher::new() {
+            Some(fetcher) => {
+                crate::cards::defaults(&fetcher, link, protocol::cards::CARD_FETCH_TIMEOUT).await
+            }
+            None => crate::cards::CardDefaults::default(),
+        })
+    }
+
+    /// Posts a polaroid card in the lobby or a channel (polaroid-cards: Post a
+    /// card in a channel): a picture message with `Image.card` set, queued like
+    /// [`Client::send_image_in`]. Empty text counts as none, and a card with no
+    /// picture gets a plain one.
+    ///
+    /// Fails with [`ClientError::InvalidCardLink`], [`ClientError::TooLong`]
+    /// for a caption or note over its limit, and [`ClientError::NoSuchChat`]
+    /// outside a channel.
+    pub async fn send_card_in(
+        &self,
+        chat: ChatId,
+        draft: CardDraft,
+    ) -> Result<MessageId, ClientError> {
+        use protocol::cards::{card_link_host, valid_card_caption, valid_card_note};
+        self.account()?;
+        if chat != ChatId::MAIN {
+            self.channel_row(chat)?;
+        }
+        self.check_can_queue(chat)?;
+        let text = |text: Option<String>| {
+            text.map(|text| text.trim().to_owned())
+                .filter(|text| !text.is_empty())
+        };
+        let (caption, link, note) = (text(draft.caption), text(draft.link), text(draft.note));
+        if link.as_deref().is_some_and(|l| card_link_host(l).is_none()) {
+            return Err(ClientError::InvalidCardLink);
+        }
+        if !caption.as_deref().is_none_or(valid_card_caption)
+            || !note.as_deref().is_none_or(valid_card_note)
+        {
+            return Err(ClientError::TooLong);
+        }
+        let look = format!(
+            "{}{}",
+            caption.as_deref().unwrap_or_default(),
+            link.as_deref().unwrap_or_default()
+        );
+        let picture = draft.picture;
+        let encoded = blocking(move || {
+            Ok(match picture {
+                Some(picked) => crate::media::encode::encode(&picked),
+                None => crate::cards::plain::picture(&look),
+            }
+            .map_err(MediaError::from)?)
+        })
+        .await?;
+        let card = crate::messaging::CardContent { link, note };
+        self.queue_encoded(chat, encoded, caption.as_deref(), &[], Some(card))
+            .await
     }
 
     /// Sends a subject cutout as a sticker to the main group:
@@ -3045,7 +3157,7 @@ impl Client {
             Ok(crate::media::encode::encode_cutout(&cutout).map_err(MediaError::from)?)
         })
         .await?;
-        self.queue_encoded(chat, encoded, None, &[]).await
+        self.queue_encoded(chat, encoded, None, &[], None).await
     }
 
     /// Resends the image of the own message `id` as a new message with a fresh
@@ -3081,8 +3193,14 @@ impl Client {
         // Drop the old failed message so its bubble does not linger beside the
         // resend (local only; it was never accepted).
         self.shared.store.delete_failed_own(id)?;
-        self.queue_encoded(chat, encoded, image.caption.as_deref(), &image.mentions)
-            .await
+        self.queue_encoded(
+            chat,
+            encoded,
+            image.caption.as_deref(),
+            &image.mentions,
+            image.card,
+        )
+        .await
     }
 
     /// Caches `image`, then stores its message as waiting for its blob and
@@ -3093,6 +3211,7 @@ impl Client {
         image: crate::media::EncodedImage,
         caption: Option<&str>,
         mentions: &[crate::Mention],
+        card: Option<crate::messaging::CardContent>,
     ) -> Result<MessageId, ClientError> {
         let (blob_id, blob_key) = crate::media::crypto::fresh().map_err(MediaError::from)?;
         let (blob_size, media_size) = blob_sizes(
@@ -3109,6 +3228,7 @@ impl Client {
             media_size,
             caption: caption.map(str::to_owned),
             mentions: mentions.to_vec(),
+            card,
         };
         // A bad caption or mention is refused before anything is kept.
         let encoded = crate::messaging::encode_image(&content, self.now()).map_err(too_long)?;
@@ -3257,7 +3377,7 @@ impl Client {
             height: bytes.height,
             thumbhash: bytes.thumbhash,
         };
-        self.queue_encoded(chat, encoded, None, &[]).await
+        self.queue_encoded(chat, encoded, None, &[], None).await
     }
 
     /// Hashes an encoded sticker and stores it in the device-local library,

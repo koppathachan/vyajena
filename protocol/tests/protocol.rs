@@ -14,6 +14,8 @@ mod admin_roles;
 mod audio;
 #[path = "protocol/blob_store.rs"]
 mod blob_store;
+#[path = "protocol/cards.rs"]
+mod cards;
 #[path = "protocol/channels.rs"]
 mod channels;
 #[path = "protocol/device_history_sync.rs"]
