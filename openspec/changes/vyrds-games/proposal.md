@@ -3,127 +3,120 @@
 ## Why
 
 Vyrds, the owner's English tile word game, is built in its own repository
-(`koppathachan/vyrds`): a rules crate, a word list, a referee server, a client
-crate and a pure-Dart game widget. It has no vyajena code and no OpenMLS. This
-change is the last phase: it brings Vyrds into the vyajena app (owner decisions
-O9, O11, O12, O16, O18, O19 and O20 of the word-game plan, 2026-12-24).
+(`koppathachan/vyrds`): a rules crate, a word list, a referee, and a pure-Dart
+game widget. This change brings it into vyajena.
 
-Vyrds has hidden tiles, so a server must referee it and read the game. That
-server is not the user's chat server. A phone that plays Vyrds must therefore
-connect to a second server, which today's invariant forbids.
+Owner's rule (2026-12-25): **any game in vyajena is a chat-carried game.** A
+Vyrds game is played like Pipopipette: its messages travel encrypted in the
+chat's hidden game group, and the game referee (`refereed`, behind
+`vyajena@game`) takes part as a member. The phone talks to no new server.
+
+Vyrds has hidden tiles. So, unlike Pipopipette, the referee must be the judge:
+it holds the bag and every rack, and each player's rack reaches only that
+player, sealed, inside the existing game group.
+
+The first version of this change (a separate Vyrds server, a second connection
+from the core, a knock for turn alerts, a root secret on the devices) is
+dropped. The separate server stays in the Vyrds repository for a standalone
+deploy later.
 
 ## What Changes
 
-- **Invariant exception (needs the owner's approval of this change).** The core
-  may connect to one more server: the Vyrds server its own chat server names in
-  `ServerInfo`, and only on a device where the user turned Vyrds on. Dart still
-  opens no connection.
-- **`ServerInfo`** names the Vyrds server: `vyrds_address` and `vyrds_tls_pin`.
-  An empty address means this server does not offer Vyrds.
-- **Games screen.** The single "Games" switch on the Profile tab becomes a Games
-  screen with one switch per game. Pipopipette stays on by default and behaves as
-  today (`Profile.games_off`). Vyrds is off until the user turns it on, after a
-  notice in plain words. `Profile.vyrds_on` tells other members who plays Vyrds,
-  so the player picker offers only them.
-- **Invite card.** A new content kind, `VyrdsInvite`, carries the game id, the
-  join secret, the key that encrypts the players' names, and the pin of the
-  game's server. It is an ordinary encrypted message of the chat the game was
-  started in: a DM, a named group, the lobby or a channel. No hidden game group,
-  no referee member, no federation link.
-- **Root secret.** A seat is a key made for one game, worked out from a root
-  secret and the game id. The core keeps the root secret in the key store. It
-  never reaches Dart. It reaches the user's other devices sealed, in a request
-  and a grant between the user's own devices (open point for the owner, D7).
-- **Knock (turn alerts).** A device gets a random handle from its chat server
-  (`Knocks.CreateHandle`) and gives it to its seat. On that seat's turn the Vyrds
-  server calls `vyrds.v1.KnockService/Knock` on the chat server's knock socket.
-  The chat server wakes the user's devices through the existing notifier with a
-  new content-free payload, `GameWakePayload`, whose only text is "Game update".
-  The Vyrds server never gets a push token.
-- **Code.** `client/` and `bridge/` take the `vyrds-client` crate, and `app/`
-  takes the `vyrds_ui` package, both from one git tag of the Vyrds repository.
-  vyajena's bridge implements the widget's `GameBackend`.
-- **Unchanged:** Pipopipette, the referee, hidden game groups, the sealed game
-  push, and the chat's end-to-end encryption.
+- **No invariant changes.** The core still connects only to the user's own
+  server. No new server, no new socket, no change to the notifier or the wake.
+- **A new game kind,** `GAME_KIND_VYRDS`. Seats are filled with the existing
+  game events (`GameStart`, `GameJoin`, `GameBegin`, a decline).
+- **The referee is the judge of a Vyrds game.** It draws the tiles, checks each
+  move and scores it. A move counts only once the referee accepts it. For
+  Pipopipette the referee stays as it is: additive, never the judge.
+- **Sealed messages in the hidden game group**, three new content bodies:
+  - `VyrdsDeviceKey`: a device's public key for sealed replies.
+  - `VyrdsToReferee`: a move or a sync request, sealed to the referee.
+  - `VyrdsFromReferee`: the public table for everyone, and each player's own
+    view with their rack, sealed to that player's devices only.
+- **Racks are private.** A rack leaves the referee only sealed to devices of the
+  player who holds it. The public table carries no rack. A refused move stays
+  between the player and the referee.
+- **Turn alerts** use the existing sealed game push ("Your turn in Room").
+- **Games screen.** The single "Games" switch becomes one switch per game.
+  Pipopipette stays on by default. Vyrds is off until the user turns it on,
+  after a notice. `Profile.vyrds_on` and `Profile.pipopipette_off` tell other
+  members, so the picker offers only those who play.
+- **Vyrds stays replaceable.** vyajena carries Vyrds payloads as bytes it does
+  not read. The Vyrds crates and the game widget are taken by one git tag, so a
+  change in Vyrds needs a new tag in vyajena, not an edit to vyajena's code.
 
-### Invariants this change touches
+### What this change does to existing rules
 
-| Invariant today | After this change |
+| Rule today | After this change |
 |---|---|
-| The core connects only to the user's own server (one exception: the link fetch for a card) | Second exception: the one Vyrds server named by `ServerInfo`, only while Vyrds is on on that device |
-| A wake push carries only a wake and the one fixed text "New message" | A knock wake carries the one fixed text "Game update" in its place, and no count |
-| No wire message exists outside `vyajena.v1` | The core calls `vyrds.v1.GameService`; the chat server serves `vyrds.v1.KnockService`, on its knock socket only |
-| The chat server learns nothing of a game push | Unchanged for the referee's game push. New: the chat server learns which of a user's devices hold knock handles, how many, and when each is knocked |
+| The referee is additive, never authoritative over play | Unchanged for Pipopipette. For Vyrds the referee is the judge |
+| The referee sends only its push key announcement | It also sends `VyrdsFromReferee` |
+| A user is in hidden game groups while the "Games" switch is on | While at least one game's switch is on |
+| One "Games" switch | One switch per game |
 
 ### Open decisions this change resolves or raises
 
-Resolved here, from the plan's open questions: 2 (how the root secret reaches a
-user's other devices, proposed in D7), 10 (the knock handle rotates and how a dead
-handle is cleaned up, D10) and 6 (non-players do not watch in version 1, D5).
+Resolved by the owner on 2026-12-25: Vyrds in vyajena is chat-carried; the
+referee holds the racks; racks are delivered as sealed messages in the existing
+game group, not in a group per player.
 
-Raised for the owner (design "Open decisions for the owner"): the invariant
-exception itself; the "Game update" wake text; how the root secret is shared;
-how the chat server authenticates the knock caller; whether the alert reaches
-all of a user's devices; whether the lobby may host a Vyrds game.
+No longer needed inside vyajena: O11 (the core may connect to a Vyrds server),
+O12 (the knock), O19 (hosting a Vyrds server on the Pi), and the root secret of
+O8.
+
+Raised for the owner (design "Open decisions for the owner"): whether Vyrds
+still starts switched off; whether the bridge passes Vyrds bytes untouched;
+whether members who do not play may watch the board; whether turning Vyrds off
+resigns the user's games.
 
 ### Proto files touched
 
-- `proto/vyajena/v1/devices.proto`: `ServerInfo.vyrds_address = 8`,
-  `ServerInfo.vyrds_tls_pin = 9`.
-- `proto/vyajena/v1/content.proto`: `Content.vyrds_invite = 15`,
-  `Content.vyrds_secret_request = 16`, `Content.vyrds_secret_grant = 17`,
-  `Profile.vyrds_on = 11`, and the messages `VyrdsInvite`, `VyrdsSecretRequest`,
-  `VyrdsSecretGrant`.
-- `proto/vyajena/v1/knocks.proto` (new): service `Knocks` with `CreateHandle`
-  and `ReleaseHandles`.
-- `proto/vyajena/v1/messaging.proto`: `ServerFrame.knocked = 19` and the empty
-  message `Knocked`.
-- `proto/vyajena/v1/notify.proto`: `SendRequest.game_wake = 4` and the empty
-  message `GameWakePayload`.
-- Not in this repository: `vyrds.v1` (`game_service.proto`,
-  `knock_service.proto`), used through the pinned `vyrds-proto` crate.
+- `proto/vyajena/v1/content.proto`: `GAME_KIND_VYRDS = 2`;
+  `Content.vyrds_device_key = 15`, `Content.vyrds_to_referee = 16`,
+  `Content.vyrds_from_referee = 17`; `Profile.vyrds_on = 11`,
+  `Profile.pipopipette_off = 12`.
+- `proto/vyajena/v1/vyrds.proto` (new): `VyrdsDeviceKey`, `VyrdsToReferee`,
+  `VyrdsFromReferee`, `VyrdsSealedPart`, and the sealed plaintexts
+  `VyrdsRequest` and `VyrdsReply`.
+- `proto/vyajena/v1/devices.proto`: `GetSelfResponse.referee_game_kinds = 8`.
+- Not in this repository: the Vyrds messages (`vyrds.v1`) inside those bytes.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `vyrds-games`: the connection rule and who enforces it, turning Vyrds on and
-  off, starting a game, the invite card, joining, what a member without Vyrds
-  sees, the refusal of a card from another server, and how the code is pinned.
-- `vyrds-root-secret`: where the root secret lives, that it never reaches Dart,
-  and how it reaches the user's other devices.
-- `vyrds-knock`: knock handles, the knock endpoint and its caller, the wake, the
-  alert on the device, cleanup, and what the chat server learns.
+- `vyrds-games`: Vyrds as a chat-carried game: how it is offered and turned on,
+  how seats are filled, the referee as judge, the sealed messages, the privacy
+  of racks, alerts, the card and the board, and how the code is pinned.
 
 ### Modified Capabilities
 
-- `no-games`: one switch per game on a Games screen replaces the single switch.
-- `hidden-game-groups`: the wording that names the Profile tab's "Games" switch.
-- `message-content`: the `VyrdsInvite` body and `Profile.vyrds_on`.
-- `wire-transport`: `ServerInfo` names the Vyrds server; the `vyrds.v1`
-  exception to "no wire message outside `vyajena.v1`".
-- `server-runtime`: the `[vyrds]` and `[knock]` settings.
-- `push-notifier`: `GameWakePayload` on `chat.sock`.
+- `no-games`: one switch per game on a Games screen.
+- `hidden-game-groups`: membership follows "any game on"; the Games screen
+  wording.
+- `message-content`: the three Vyrds bodies, the game kind, the two profile
+  fields.
+- `game-referee`: the referee is the judge of Vyrds, sends Vyrds replies and
+  keeps Vyrds games private.
 
 ## Impact
 
-- **Proto:** the five files above; `cargo run -p pbgen` regenerates the three
-  `pb.rs` files.
-- **`protocol/`:** new modules `vyrds_games`, `vyrds_root_secret`, `vyrds_knock`
-  (limits, labels, the card check, the handle rules).
-- **`server/`:** new `knocks` module (the `Knocks` service, the handle table, the
-  knock socket), `ServerInfo`, config.
-- **`notifier/`, `push/`:** the `GameWakePayload` body and its allow-list.
-- **`client/`:** new `vyrds` feature folder; the key store entry; the store
-  migration; the engine step rules for cards, the switch and handles.
-- **`bridge/`:** the `GameBackend` surface; regenerated bindings.
-- **`app/`:** the Games screen, the attach tile, the card, the player picker,
-  the game screen from `vyrds_ui`, the Android knock handler.
-- **Dependencies:** `vyrds-client` and `vyrds-proto` (Rust, git tag) and
-  `vyrds_ui` (Dart, git tag with a path). The tag does not exist yet.
-- **Vyrds repository (owner's steps, tasks 2.2 and 2.3):** cut the tag; the knock
-  client must be able to call a Unix socket (it cannot today).
-- **Deploy:** none in this change's build. The knock socket and the `[vyrds]`
-  settings are set up by the owner's private tooling, after a demo sign-off.
+- **Proto:** the three files above; `cargo run -p pbgen`.
+- **`protocol/`:** new module `vyrds_games` (sizes, labels, the HPKE `info`
+  builders, the pure checks).
+- **`refereed` / `referee`:** the Vyrds judge, built on the Vyrds referee
+  library; a store for Vyrds games; sealing to devices.
+- **`client/`:** a `vyrds` feature folder; the device key in the key store; the
+  engine step rules; a store migration.
+- **`bridge/`, `app/`:** the Games screen, the attach tile, the card, the board
+  from `vyrds_ui`.
+- **`server/`:** `[game] kinds` in the config, advertised in `GetSelf`. Nothing
+  else: the chat server sees silent messages of a game group, as today.
+- **`notifier/`, `push/`, the relay, deploy units:** no change.
+- **Dependencies:** the Vyrds rules, word list and referee crates (Rust) and
+  `vyrds_ui` (Dart), from one git tag. The tag does not exist yet.
+- **Vyrds repository (owner's steps, tasks 2.2 to 2.4):** offer the referee as a
+  library other programs may use; cut the tag; give builds read access.
 - **Docs:** `docs/architecture-decisions.md` and the context in
-  `openspec/config.yaml` (tasks 12.1 and 12.2).
+  `openspec/config.yaml` (tasks 11.1 and 11.2).

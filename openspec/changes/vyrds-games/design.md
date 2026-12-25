@@ -2,548 +2,343 @@
 
 ## Context
 
-- Vyrds is built in `koppathachan/vyrds`. Read at `main` (`c1cb917`): the wire
-  contract `vyrds.v1` (`GameService`, `KnockService`), the crate `vyrds-client`
-  (`RootSecret`, `Connection`, `Invite`, `Session`, the public `Transport`
-  trait) and the pure-Dart package `vyrds_ui` (its only door is `GameBackend`).
-- The owner's decisions are O1 to O21 of the word-game plan (2026-12-24). The
-  ones that bind this change: O9, O11, O12, O16, O18, O19, O20.
-- vyajena today: one "Games" switch (`Profile.games_off`), Pipopipette played in
-  hidden game groups with a referee member, a sealed game push from the referee,
-  and a notifier that is the only holder of the push keys.
-- Nothing here changes Pipopipette, the referee, hidden game groups or the
-  sealed game push.
+- **Owner's rule, 2026-12-25:** any game in vyajena is a chat-carried game.
+  Vyrds's own server is kept only for a standalone deploy later.
+- **Owner's choice, 2026-12-25:** the referee holds the racks, and delivers each
+  one as a sealed message in the chat's existing hidden game group. Other
+  players must not be able to see a rack that is not theirs.
+- Today's path for games, unchanged:
+
+```
+phone ──► vyajena (chat server) ──federation link──► vyajena@game ──► refereed
+          game messages are encrypted, silent, in the chat's hidden game group
+```
+
+- Read in the Vyrds repository at `main` (`c1cb917`): `vyrds_server::referee`
+  is "every decision of the server, with no I/O"; `Table::view(seat)` gives
+  "the whole table, and that seat's rack only"; `vyrds-client`'s `table` module
+  turns a view into a snapshot and previews a move with the rules crate;
+  `vyrds_ui` is pure Dart behind `GameBackend`.
+- This design replaces the first version of this change (a separate Vyrds
+  server, a second connection, a knock, a root secret). None of that remains.
 
 ## Goals / Non-Goals
 
 **Goals**
 
-- A user turns Vyrds on, starts a game from a chat, and plays it on a board
-  inside vyajena.
-- A phone that has not turned Vyrds on never contacts the Vyrds server.
-- The Vyrds server learns no vyajena user, device, chat or push token.
-- The chat server learns only that a device holds knock handles and when they
-  are knocked.
+- A user turns Vyrds on, starts a game from a chat, and plays on a board inside
+  vyajena, with no server other than the user's own.
+- No player, no other member and no server but the referee can read a rack.
+- A change inside Vyrds reaches vyajena by a new tag, not by editing vyajena.
 
 **Non-Goals**
 
-- The standalone Vyrds app, linking two apps, sign-in, strangers, matchmaking.
-- Moving Pipopipette to the Vyrds server.
-- Watching a game without a seat.
-- Deploying anything. The build of this change ends at a demo on local servers.
-- Hiding a phone's IP address from the Vyrds server.
+- Any change to Pipopipette's rules or to how its referee behaves.
+- A standalone Vyrds app, or sharing a game with one.
+- A move clock, a challenge rule, a computer opponent.
+- Hiding a rack from the referee or from whoever runs the referee's host.
 
 ## Decisions
 
-### D1. The core may connect to one Vyrds server, only after the user turns Vyrds on
+### D1. Vyrds is a chat-carried game
 
-The invariant "the core connects only to the user's own server" gets a second
-exception. Each part has one enforcer:
+| | First version (dropped) | Now |
+|---|---|---|
+| Where the game lives | a separate Vyrds server | `refereed`, behind `vyajena@game` |
+| How a move travels | a direct call from the core | an encrypted message in the hidden game group |
+| Invariant "the core connects only to the user's own server" | needed an exception | untouched |
+| Turn alerts | knock, handles, a new notifier payload | the existing sealed game push |
+| Player identity | a key per game from a root secret | the MLS member, as for every chat message |
 
-| Part of the rule | Enforced by |
-|---|---|
-| No connection to the Vyrds server while Vyrds is off on this device | The core: one gate (`client::vyrds`) in front of every Vyrds call; the pure rule is in `client::engine::step` |
-| Only the server named by the chat server's `ServerInfo` | The core: the address and pin come only from `ServerInfo`, read over the pinned chat connection. No bridge call takes an address or a pin |
-| That server is who it claims to be | The core: TLS that trusts exactly the pin (D2) |
-| A card from another server opens no connection | The core: the pure card check (D6) |
-| Dart opens no connection | Unchanged. `vyrds_ui` is pure Dart with no network; it talks only to `GameBackend`, which the bridge implements |
-| Nothing of vyajena reaches the Vyrds server | The core: a Vyrds request carries no session token, user id, device id, group id or `vyajena-app/` user agent |
+Nothing is added to the chat server's knowledge: it sees `silent` application
+messages of a game group, as for Pipopipette.
 
-The chat server's operator chooses the Vyrds server. A user who trusts their
-chat server's operator for routing now also relies on that operator's choice of
-game server. The notice (D3) says what that server can see.
+### D2. The server says which games its referee plays
 
-Alternative: the app's own Vyrds address setting. Rejected: it would let a card
-or a person steer a phone to any server.
+`GetSelfResponse.referee_game_kinds = 8` (`repeated GameKind`), filled from the
+chat server's `[game] kinds`. An empty list from a server that names a referee
+means Pipopipette alone, which is what every server before this change offers.
+Vyrds is offered when the list holds `GAME_KIND_VYRDS`.
 
-### D2. `ServerInfo` names the server by address and SPKI pin
-
-```
-ServerInfo.vyrds_address = 8   string, "host:port"; empty = Vyrds is not offered
-ServerInfo.vyrds_tls_pin = 9   bytes, 32: SHA-256 of the server's SubjectPublicKeyInfo
-```
-
-- The pin has the same form as the chat server's own pin, so it survives a
-  certificate renewal with the same key.
-- The server fills both from `[vyrds]` in its config and refuses to start when
-  only one is set or the pin is not 32 bytes.
-- `vyrds-client`'s own `TlsTransport` trusts one certificate given as PEM, not a
-  pin. The core therefore gives `vyrds-client` a `Transport` of its own, built on
-  the core's existing pin-checking TLS connector (`client/src/net`).
-  `Connection::with_transport` takes it. No change to Vyrds is needed for this.
-
-Spike S1 (dependency fit) tests this decision. **Result: not run yet (task
-3.1).** It must show: `client/` and `bridge/` build for iOS and Android with
-`vyrds-client` and `vyrds-proto` at the tag; one `tonic` 0.14 and one `prost`
-0.14 in the lockfile (both repositories use 0.14 today; `ed25519-dalek` 2 and 3
-and `chacha20poly1305` 0.10 and 0.11 will be there twice); the size the app
-grows by.
-
-Spike S2 (pinned transport) tests this decision. **Result: not run yet (task
-3.2).** It must show a full game against a local `vyrds-server` through a
-`Transport` built on the core's pin-checking connector.
-
-Alternative if S2 fails: `ServerInfo` carries the Vyrds server's certificate
-(DER) and the core uses `TlsTransport` as it is. Cost: a renewed certificate
-breaks every phone until the chat server's config is updated.
-
-### D3. One switch per game; Vyrds is on per device and announced per user
+### D3. One switch per game; three profile fields
 
 ```
 Profile tab → Games
-  Pipopipette   [on]     ← today's switch; writes Profile.games_off
+  Pipopipette   [on]     default on
   Vyrds         [off]    → notice → on
 ```
 
-- **Pipopipette row.** It is today's "Games" switch under a new name. It still
-  writes `Profile.games_off`, and every rule of `no-games` that follows from
-  `games_off` is unchanged. It is listed only when the server names a referee.
-- **Vyrds row.** Listed only when `ServerInfo.vyrds_address` is not empty. Off
-  by default (O18).
-- **Per device.** Turning Vyrds on is a choice on this device, kept in the
-  core's store. A user's tablet does not start contacting the Vyrds server
-  because their phone turned Vyrds on (O9: "a phone that has not turned Vyrds
-  on never contacts the Vyrds server").
-- **Per user, for others.** `Profile.vyrds_on = 11` (`optional bool`) is true
-  while at least one of the user's devices has Vyrds on. Other members' pickers
-  read it. It travels in the profile to the lobby, as `games_off` does.
-- **The notice**, shown before the switch turns on:
-  "Vyrds is played on a game server, not in your encrypted chat. That server
-  can read the game: the board, your tiles and the score. It sees this phone's
-  internet address. It does not get your name, your chats or your messages.
-  Other members can see that you play Vyrds."
-- After the user agrees, the core makes or fetches the root secret (D7), then
-  fetches the word list (about a quarter of a megabyte). A phone without the
-  word list still plays; the server answers instead.
+| Field | Meaning | Who reads it |
+|---|---|---|
+| `games_off = 10` (exists) | true only while **every** game is off | admin devices: the user leaves all hidden game groups, as today |
+| `pipopipette_off = 12` (new) | the user does not play Pipopipette | pickers, and the user's own devices (hide, decline) |
+| `vyrds_on = 11` (new) | the user plays Vyrds | pickers, the referee's players only through the game events |
 
-Alternative: one user-wide switch adopted by every device, like `games_off`.
-Rejected: a device would contact the Vyrds server without having shown the
-notice.
+- A user is in hidden game groups while at least one game is on. Vyrds needs the
+  game group, so "Pipopipette off, Vyrds on" keeps the user in them; the user's
+  devices then hide and decline Pipopipette exactly as they do under
+  `games_off`.
+- An older app knows only `games_off`. It may invite a user who has only
+  `pipopipette_off`; that user's device declines, as today's decline rule does.
+- The Vyrds notice: "In Vyrds the game referee draws the tiles and checks every
+  move. It can see every move and your tiles. Other players cannot see your
+  tiles. Other members can see that you play Vyrds."
+- The profile is user-wide, like `games_off`: a user's devices adopt the newest
+  value. No device-only switch is needed, since no device contacts a new server.
 
-### D4. Turning Vyrds off ends the user's games
+### D4. Seats are filled with the existing game events
 
-A missing player blocks a turn-based game, and version 1 has no move clock. So
-turning Vyrds off lists the unfinished games, and after the user confirms the
-device resigns each one, clears and releases its knock handles, and only then
-stops. In Vyrds a resignation ends the game for every seat. If a resignation
-cannot be sent, the switch stays on; the user may choose "Turn off anyway",
-which leaves those games unfinished. The last device to turn Vyrds off sends
-`Profile{vyrds_on: false}`.
+`GameStart`, `GameJoin`, `GameBegin` and a declining `GameResign` carry
+`GAME_KIND_VYRDS`. For Vyrds a start names one to three invitees, has no open
+seat, no board size and no clock. The game is active when every invitee has
+joined, or when the starter begins it with at least two players. Turn order is
+the starter, then the invitees in start order.
 
-### D5. The invite card is an ordinary message of the chat
+After activation no `GameMove`, `GameResign` or `GameTimeout` is used for
+Vyrds: play goes through the sealed messages of D6.
+
+### D5. The referee is the judge of a Vyrds game
+
+- On activation `refereed` opens the game in the Vyrds referee library: it draws
+  the seed, fills the bag and deals the racks.
+- `refereed` holds one seat key per player and game in its own store, and uses
+  it for that player when it calls the library. Devices hold no seat key: a
+  player is whoever MLS says sent the message.
+- A move counts only when the referee accepts it. Devices do not fold moves.
+- The referee's store keeps the seed and the accepted moves; a game is their
+  fold, so a restart loses nothing.
+- Pipopipette is untouched: phones still judge, and the referee stays additive.
+
+Spike S1 tests this decision. **Result: not run yet (task 3.1).** It must show
+that `refereed` can drive the Vyrds referee (`open`, `join`, `make_move`,
+`sync`, `Table::view`) in-process with no gRPC service and no TLS, and what the
+library drags in. Today that code sits in the `vyrds-server` crate and calls
+itself internal; offering it as a library is a step in the Vyrds repository
+(task 2.2).
+
+Alternative: devices hold seat keys from a shared root secret and sign each
+request themselves. Rejected: it brings back the root secret and its transfer
+between a user's devices, for no gain while MLS already names the sender.
+
+### D6. Three sealed bodies in the hidden game group
 
 ```mermaid
 sequenceDiagram
-  participant A as Alice's core
-  participant V as Vyrds server
-  participant C as Chat server
-  participant B as Bob's core
-  A->>V: CreateGame(players = 2)
-  V-->>A: game_id, join_secret
-  A->>V: JoinGame (seat key for this game, name sealed)
-  A->>C: Knocks.CreateHandle
-  C-->>A: handle
-  A->>V: SetKnockHandle(handle)
-  A->>C: Envelope: Content{VyrdsInvite} in the Alice-Bob DM (MLS, not silent)
-  C->>B: the envelope
-  Note over B: checks the card (D6): Vyrds on, server pin equal, Bob is invited
-  B->>V: JoinGame (Bob's seat key for this game)
-  B->>C: Knocks.CreateHandle
-  B->>V: SetKnockHandle(handle)
+  participant B as Bob's phone
+  participant G as Hidden game group (MLS, silent)
+  participant R as refereed
+  participant A as Alice's phone
+  B->>G: VyrdsDeviceKey{hpke_public_key}
+  A->>G: VyrdsDeviceKey{hpke_public_key}
+  Note over R: keeps the newest key per device, taken from the MLS sender
+  B->>G: VyrdsToReferee (sealed to the referee): move, move_number
+  G->>R: the sealed move, MLS sender = Bob's phone
+  Note over R: Bob holds the seat to move? word valid? tiles in his rack?
+  R->>G: VyrdsFromReferee{public_view, sealed[Bob's devices], sealed[Alice's devices]}
+  G->>B: opens his part: the table and Bob's rack
+  G->>A: opens her part: the table and Alice's rack
+  Note over A,B: neither can open the other's part
+  R-->>A: sealed game push: "Your turn in Room"
 ```
 
-```
-Content.vyrds_invite = 15
-message VyrdsInvite {
-  bytes game_id = 1;                    // 16 bytes
-  bytes join_secret = 2;                // 32 bytes
-  bytes name_key = 3;                   // 32 bytes; encrypts the players' names
-  bytes server_pin = 4;                 // 32 bytes; the pin of the game's server
-  uint32 seats = 5;                     // 2 to 4
-  repeated string invited_user_ids = 6; // seats - 1 users, the sender left out
-}
-```
-
-- **Where:** a DM, a named group, the lobby or a channel. In a channel the
-  envelope carries the `channel_id` like any other post.
-- **What the chat server sees:** an ordinary application message. Not `silent`:
-  the card is a message a person sent, so it wakes members like a text.
-- **Who can read the join secret:** every member of that chat (O16). No hidden
-  game group mirrors the chat, so there is nothing to keep in step.
-- **Who takes a seat:** the sender and the users in `invited_user_ids`. A device
-  joins only when its own user is one of them. This is a client rule. The Vyrds
-  server gives a seat to whoever shows the join secret, so a member with a
-  changed app could take a seat before an invited player. Accepted for a chat of
-  people who know each other; the same holds for any invite link.
-- **Non-players** see the card with the players' names and no board. Watching
-  needs a seat on the Vyrds server and is out of version 1.
-- **The opener joins first, then sends the card.** If the card fails to send,
-  the game stays on the Vyrds server with one seat taken and is never played.
-  The Vyrds server caps stored games; nothing more is done.
-- **Names:** the display name of the player, sealed by `vyrds-client` under
-  `name_key` and padded to one size. The Vyrds server stores bytes.
-- **A user's other devices** get the same card through MLS, work out the same
-  seat key from the shared root secret, and join the same seat.
-
-### D6. A card is checked by one pure rule before anything is sent
-
-`protocol::vyrds_games::check_card` decides from the card, the device's Vyrds
-switch, `ServerInfo` and the own user id. It returns one of:
-
-| Result | When | The device shows | Contacts the Vyrds server |
+| Body | From | Carries | Readable by |
 |---|---|---|---|
-| `Malformed` | a length or `seats` is wrong, or the invited list does not fit | "This game card cannot be read" | no |
-| `NotOffered` | `ServerInfo.vyrds_address` is empty | "Vyrds game" | no |
-| `OtherServer` | `server_pin` differs from `ServerInfo.vyrds_tls_pin` | "This game is on another game server" | no |
-| `VyrdsOff` | Vyrds is off on this device | "Vyrds game. Turn Vyrds on in Games." | no |
-| `NotInvited` | own user is neither the sender nor invited | the players' names | no |
-| `Play` | none of the above | the live game | yes |
+| `VyrdsDeviceKey` | a device | its HPKE public key | everyone in the group (it is public) |
+| `VyrdsToReferee` | a player's device | `VyrdsRequest`: a move or a sync, with `request_id` and `move_number` | the referee only |
+| `VyrdsFromReferee.public_view` | the referee | the table: board, scores, turn, bag count. No rack | everyone in the group |
+| `VyrdsFromReferee.sealed[]` | the referee | `VyrdsReply`: one seat's view with its rack, or a refusal | one device each |
 
-The order above is the order of the checks. An app that does not know the body
-shows the existing "needs a newer app version" placeholder.
+- **Sealing:** HPKE, the suite `SealedToReferee` already uses. To the referee:
+  the key of its accepted `RefereeHello`. To a device: that device's
+  `VyrdsDeviceKey`.
+- **Binding (`info`):** a label, the group id, the game id, and the user and
+  device the part is for (to the referee: the sender, and the referee's
+  `key_id`). A part made for Bob's phone opens nowhere else and in no other
+  game.
+- **Padding:** a request is padded to `VYRDS_REQUEST_PADDED_BYTES`; a view to a
+  multiple of `VYRDS_VIEW_BUCKET_BYTES`. Sizes say little about the game.
+- **The device key** is one key pair per device, private half in the key store.
+  A device posts it in a game group before its user's first Vyrds game there,
+  and again after it is re-added or the key changes.
+- **A device that comes late** (a new tablet, a reinstall) posts its key and
+  sends a sync request; the referee answers with a part sealed to it alone.
+- **Order:** the referee takes requests in `server_seq` order. A move is
+  accepted only when its `move_number` equals the number of accepted moves and
+  its sender's user holds the seat to move. A request it has already answered
+  is answered again and changes nothing.
+- **Payloads inside** (`move`, `view`, `refusal`, `ruleset`) are `vyrds.v1`
+  messages as bytes. vyajena's protos name none of their fields.
 
-### D7. The root secret lives in the key store and moves only between the user's own devices (open point for the owner)
+Spike S2 tests this decision. **Result: not run yet (task 3.2).** It must show
+the size of a `VyrdsFromReferee` late in a four-player game with three devices
+per player, against the 65,536-byte limit, and whether the parts need splitting
+over several messages.
 
-- **What it is:** 32 random bytes. `vyrds-client` works out each seat key from
-  it: `HKDF-SHA256(root secret, "vyrds seat key v1" || game id)` gives an
-  Ed25519 key. The formula is frozen in the Vyrds repository.
-- **Where it lives:** the core's key store (iOS Keychain, Android Keystore, the
-  OS keychain on the Mac), under its own entry name. Never in SQLite, a log, or
-  a file. Logout deletes it with the other keys.
-- **Never in Dart:** no bridge call returns it, takes it, or returns a seat key.
-  The bridge returns snapshots, previews and results.
-- **Made when:** the first device of a user to turn Vyrds on makes it.
+### D7. Who keeps a rack private
 
-**Proposed way to reach the user's other devices: a request and a grant, sealed,
-as silent messages in the lobby.**
-
-```mermaid
-sequenceDiagram
-  participant T as Bob's tablet (turning Vyrds on)
-  participant L as Lobby (MLS)
-  participant P as Bob's phone (holds the root secret)
-  T->>L: Content{VyrdsSecretRequest{request_id, recipient_hpke_key}} (silent)
-  L->>P: the request, MLS sender = Bob's tablet
-  Note over P: sender's user is Bob, and its certificate checks against Bob's identity key
-  P->>L: Content{VyrdsSecretGrant{request_id, kem_output, ciphertext}} (silent)
-  L->>T: the grant, MLS sender = Bob's phone
-  Note over T: sender's user is Bob; opens with the request's private key; stores in the key store
-```
-
-- The tablet asks only when its user's `Profile.vyrds_on` is already true (some
-  other device has a secret). Otherwise it makes one.
-- The request carries a fresh HPKE public key. The private key stays in memory
-  and in the store only until the grant arrives.
-- The grant is HPKE-sealed to that key. The `info` binds the label
-  `vyajena.v1 vyrds-root-secret`, the user id, the asking device id and the
-  `request_id`.
-- A device grants only to a device of its own user: the MLS sender's leaf, whose
-  device certificate it checks against its own user's identity key, as for any
-  leaf. A device accepts a grant only from a device of its own user.
-- Both bodies are `silent`. Other lobby members' devices receive bytes they
-  cannot open and drop them.
-- MLS stores and forwards, so the two devices need not be online together.
-- While it waits, the Games screen says "Waiting for your other device". The
-  user may choose "Start fresh on this device": a new root secret, with the
-  warning that the games on the other device will not show here.
-- Two secrets for one user (two devices turned on at the same moment, or after
-  "Start fresh"): a grant carries the secret's creation time; a device keeps the
-  older secret, and a device that holds unfinished seats under its own secret
-  keeps its own until those games end.
-
-What members and the server see: lobby members see that one of Bob's devices
-sent a silent message they cannot open. The server sees a silent application
-message. Neither sees the secret.
-
-**The real alternative: no sharing.** Each device makes its own root secret. A
-game is played only on the device that joined it; the user's other devices show
-the card with "Playing on your other device". Cost: nothing to build and no
-secret on the wire. Loss: O3 in spirit (the same game on any of the user's
-devices), and a lost phone loses its games even when a tablet remains.
-
-Other transport considered: own-device relay frames, as read state uses
-(`ReadStateRequest` / `ReadStateUpdate`). Lobby members see nothing. It works
-only while both devices are connected at the same time, which two phones rarely
-are.
-
-**Recommendation: the request and grant in the lobby.** It is marked for the
-owner because it puts a long-lived secret on the wire, sealed.
-
-### D8. One knock handle per game and device; a knock reaches every device of the user that holds handles
-
-- A handle is 32 random bytes made by the chat server (`KNOCK_HANDLE_BYTES`).
-- A device asks for a new handle for each game it sits in, and gives it to its
-  seat (`SetKnockHandle`). **Never one handle for two games:** the Vyrds server
-  would see the same handle on two seats and could link a person's games (O7).
-- The chat server stores, per handle: the user, the device that asked, and the
-  creation time. Nothing about a game.
-- A seat on the Vyrds server holds one handle. When a user's phone and tablet
-  both sit in a game (the same seat), the last to register wins.
-- So a knock wakes **each device of the handle's user that holds at least one
-  live handle of its own**, not only the device that asked. A device that turned
-  Vyrds off, logged out or was revoked holds none and is not woken.
-
-Alternative: wake only the device that asked. Simpler, and the chat server would
-store one row less of meaning. Loss: on a user's second device the alert comes
-or not depending on which device registered last.
-
-### D9. The knock arrives on a Unix socket; the socket's permissions are the caller's authentication (open point for the owner)
-
-```mermaid
-sequenceDiagram
-  participant V as Vyrds server (its own system user)
-  participant K as Chat server: knock socket
-  participant N as Notifier (chat.sock)
-  participant P as Bob's phone
-  Note over V: Alice moved, Bob's seat is next
-  V->>K: vyrds.v1.KnockService/Knock{handle}
-  K-->>V: KnockResponse{} (always, known handle or not)
-  Note over K: handle → Bob; his devices that hold handles; app mute; floor
-  alt Bob's phone has an open stream
-    K->>P: ServerFrame{knocked}
-  else no open stream, has a push token
-    K->>N: Notifier.Send{token, GameWakePayload{}}
-    N->>P: push: "Game update"
-  end
-  P->>V: SyncGame for each unfinished game (only if Vyrds is on here)
-  Note over P: shows "Your turn in Vyrds" itself
-```
-
-- The chat server serves `vyrds.v1.KnockService` only on a Unix socket: the
-  listener the service manager hands it, or one it creates at `[knock] socket`.
-  Never on a TCP port, never on the public listener, never through the relay.
-- **Who may call** is who may open the socket. The deployment gives it to the
-  Vyrds server's system user only, as it gives `chat.sock` to the chat server
-  and `game.sock` to `refereed` (notifier-service spike S1: socket units with a
-  socket group work under the sandbox).
-- **Second lock:** the handle is a 256-bit secret known to the phone, the chat
-  server and the Vyrds server. A caller without a live handle causes nothing.
-- **No oracle:** the answer is the same for a live, a dead and an unknown
-  handle. Only a handle of the wrong length is refused (`INVALID_ARGUMENT`).
-- **Not built in Vyrds yet:** its knock client (`GrpcKnock`) calls `http://` or
-  `https://` addresses only. Calling a Unix socket is a small change there, and
-  must land before the tag (task 2.2).
-
-Spike S3 tests this decision. **Result: not run yet (task 3.3).** In a Linux
-container with systemd: the chat server serves its public listener and a knock
-socket handed over by a socket unit; a process in the socket's group reaches
-it; a process outside the group is refused; a tonic client calls it over the
-Unix socket.
-
-**The real alternative: a loopback TCP port** (`http://127.0.0.1:<port>`). It
-works with Vyrds as it is today. The caller is then authenticated only by being
-on the same host and by knowing a handle; any local process, `refereed`
-included, can reach the port.
-
-**Recommendation: the Unix socket**, for the same reason the notifier has no TCP
-port.
-
-When the Vyrds server moves to another machine, the knock has to cross the
-network. That needs its own change (mutual TLS or a shared key) and is not
-designed here.
-
-### D10. Handles expire, rotate and are cleaned up
-
-| Event | What happens | Who |
+| Guarantee | Enforced by | How it is tested |
 |---|---|---|
-| A handle is `KNOCK_HANDLE_LIFETIME` (30 days) old | deleted | chat server, on its sweep |
-| A device's stored handle for an unfinished game is `KNOCK_HANDLE_RENEW_AFTER` (15 days) old | the device asks for a new one, gives it to the seat, releases the old | device, when it next syncs that game |
-| The game has ended | `Knocks.ReleaseHandles` | device |
-| The user mutes the chat the card is in | the seat's handle is cleared (`SetKnockHandle` with empty bytes) and released; unmuting registers a new one | device |
-| Vyrds is turned off on the device, or the device logs out | all its handles are released | device |
-| The device is revoked, or the user is removed or deletes the account | that device's, or that user's, handles are deleted | chat server |
-| A user would hold more than `MAX_KNOCK_HANDLES_PER_USER` (64) | the user's oldest handle is deleted | chat server |
+| A rack leaves the referee only in a part sealed to a device of the seat's user | `refereed`: one pure function builds every outgoing message | fast test: for each seat, parts exist only for that user's devices |
+| The public view has no rack | `refereed`, and the core drops a public view that has one | fast tests on both sides |
+| A part opens only on its device, in its game | HPKE `info` | fast test: wrong device, wrong user, wrong game all fail to open |
+| A device key belongs to the device that sent it | `refereed`: taken from the MLS sender, never from the body | fast test: a key naming another device is impossible to express |
+| A refused move, and the tiles of an exchange, stay private | the device seals every move; the referee answers a refusal only to the sender | fast test: a refusal produces no public view |
+| A device that left the group gets no more parts | `refereed`: parts only for current leaves | fast test |
+| Racks stay hidden after the game ends | `refereed`: the final public view has no rack | fast test |
+| No push, log or statistic carries a rack | `refereed`; the push body is the existing one | fast test of the log fields |
+| Dart gets a rack only to draw it for its owner | the core and the bridge | a test reads the bridge API |
 
-- Rotation answers the plan's open question 10: a handle lives at most 30 days,
-  so a stolen handle list goes stale.
-- A phone left unopened for 30 days gets no turn alert until it is opened.
-- The Vyrds server is never told that a handle is dead. It keeps knocking and
-  nothing happens. Deleting old handles on its side is the Vyrds repository's
-  business.
+**Not hidden, said plainly:**
 
-### D11. A knock wake is a new, content-free payload that says "Game update" (open point for the owner)
+- The referee reads every rack, and so does whoever runs its host. That is
+  what a judge of hidden tiles is.
+- A user's own other devices get the same rack. They are the same player.
+- Every member of the game group receives the public table, whether or not the
+  app shows it to them.
+- Members can see that the referee sent a part to Bob's devices with no public
+  change, so they can guess that Bob tried a move that was refused or asked to
+  sync. They cannot see what it was.
+- Tiles on the board and the bag count are public, so late in a game the
+  unseen tiles can be worked out, as at any table.
 
-The usual wake is a visible alert on iPhones: "New message", rewritten by the
-notification extension to "N new messages" from the `queued` count. The
-extension opens no connection. A knock sent as the usual wake would therefore
-tell an iPhone user "New message" when no message came.
+Alternative: one group per player with the referee in it. Rejected by the
+owner: more groups to keep in step, and a new kind of group.
 
-So the notifier gets one more payload for the chat role:
+### D8. Vyrds stays replaceable: bytes in, bytes out, one tag
 
 ```
-SendRequest.game_wake = 4
-message GameWakePayload {}        // no field
+vyrds_ui (Dart) ══ bytes ══ bridge ══ bytes ══ core ══ sealed ══ refereed ══ Vyrds referee
+                  vyajena carries, seals and stores; it does not read the game
 ```
 
-| | APNs | FCM |
+| Piece | Taken from Vyrds | Used in |
 |---|---|---|
-| Body | an alert whose only text is "Game update", the default sound, `mutable-content` | a high-priority data message whose only key is `v` |
-| Count, sender, group, game | none | none |
-| Collapse id | `knock` | `knock` |
+| Rules and word list crates | git tag | `refereed` (judge), `client/` (preview) |
+| Referee library | git tag | `refereed` |
+| `vyrds-client`'s `table` module | git tag | `client/` (snapshot, preview) |
+| `vyrds_ui` | git tag, path `flutter/vyrds_ui` | `app/` |
 
-- "Game update" is the fixed text the invariant already allows for the
-  referee's sealed push. A knock wake carries no `k`, no `e` and no `queued`.
-- **iPhone:** today's extension leaves an alert with none of those keys as it
-  is, so the lock screen says "Game update". No connection is opened.
-- **Android:** the app wakes; if Vyrds is on, the core syncs its unfinished
-  games and posts "Your turn in Vyrds" on the Games channel; if not, nothing.
-- The collapse id differs from the sealed push's `game`, so a knock wake never
-  replaces "Your turn in Room" from Pipopipette.
-- What Apple and Google newly see: the time of a game-flavoured wake to this
-  app. They already see that for the sealed push.
-- What the notifier newly learns: that this wake is for a game.
+- One tag for all, checked by a test that reads the manifests.
+- vyajena owns only: the game kind, the seat events, the three bodies, the
+  sealing, the switch, the card's frame, the alerts.
+- The bridge hands the widget the view as bytes and takes moves as bytes. For
+  that, `vyrds_ui` must be able to build its `GameBackend` on a byte channel,
+  which it cannot today (task 2.3). Until it can, the bridge maps the snapshot
+  to plain types, and a change to Vyrds's models then needs a bridge edit.
+- The word list ships inside the app with the Vyrds crates. A game names the
+  list it was started with; a phone with another list still plays, without the
+  instant "not a word" check.
+- **The tag does not exist yet.** The Vyrds pull requests 2 to 6 are merged on
+  `main`; cutting the tag is the owner's step, after tasks 2.2 and 2.3.
 
-Spike S4 tests this decision. **Result: not run yet (task 3.4).** On the owner's
-iPhone, locked: an alert push "Game update" with `mutable-content` and no other
-key shows as is. On an Android phone with the app closed: a data push with only
-`v` starts the core, which reaches a local Vyrds server in time to post a
-notification.
+Spike S3 tests this decision. **Result: not run yet (task 3.3).** It must show
+that the core can build a snapshot and a preview from view bytes with
+`vyrds-client`'s `table` module alone, with no session and no transport, on iOS
+and Android, and what the app grows by.
 
-**The real alternative: the usual wake, unchanged** (`WakePayload`). No notifier
-change and no change to the wake invariant. Cost: on iPhones every Vyrds turn
-shows as "New message".
+### D9. Alerts and cards reuse what Pipopipette has
 
-**Recommendation: `GameWakePayload`.** It is marked for the owner because it adds
-a second fixed text to the chat server's wake.
+- **Push:** after accepting a move the referee sends the existing sealed game
+  push: `YOUR_TURN` to the next player, `GAME_OVER` to all players, `MOVE` to
+  those who chose every move. Same keys, same texts, same mute rule.
+- **Chat:** the invite card, the pinned game bar and the result card are
+  today's. Opening a Vyrds game shows the board from `vyrds_ui`.
+- **Members who do not play** get the public table. The app shows it read-only,
+  as it does for Pipopipette (open decision Q3).
 
-### D12. What each side learns
+### D10. When the referee is away
 
-| Side | Newly learns | Does not learn |
-|---|---|---|
-| Vyrds server | each move, word, rack and score; one key and one handle per seat; the phone's IP address and request times | the user, the device, the chat, a push token, that two seats are one person |
-| Chat server | which of a user's devices hold knock handles, how many, when each was made, and when each is knocked | which game, the other players, a move, a score |
-| Notifier | that a wake is for a game | whose turn, which game |
-| Apple, Google | the time of a "Game update" wake | anything about the game |
-| Other members of the chat | who was invited (the card) and who plays Vyrds (the profile) | the game, unless they sit in it |
+- A move sent while the referee is offline is queued by the chat server like
+  any message. The board says "Waiting for the referee" until the answer
+  comes. Nothing is lost; nothing is decided without it.
+- No device may treat its own move as played before the answer.
+- A player who can no longer play (left the chat, lost every device) blocks the
+  game. Any other player can end it by resigning; in Vyrds a resignation ends
+  the game for every seat. Removal from a game group still decides nothing.
 
-From its handle table the chat server can infer that a user plays Vyrds, about
-how many games with alerts they have, and when it is their turn. A user who
-mutes the chat a game is in gives no handle for it.
+### D11. Older apps
 
-**A limit that must be said plainly.** The handle is stored by both servers. O19
-puts both on one Pi under one operator. Someone who reads both databases can
-match a handle on a seat to a handle on a user, and so link the user to that
-seat and to every game with alerts. "The Vyrds server does not learn who a seat
-belongs to" (O7) holds between the two services, not against the operator of
-both. It is the cost of O12 with O19, and it is the same host trust that
-`server-instances` already states.
-
-### D13. vyajena takes Vyrds by one tag
-
-| Half | Where | How |
-|---|---|---|
-| `vyrds-client`, `vyrds-proto` | `client/Cargo.toml`, `bridge/Cargo.toml` | `git = "<the Vyrds repository>", tag = "<tag>"` |
-| `vyrds-proto` (server stubs of `KnockService`) | `server/Cargo.toml` | the same `git` and `tag` |
-| `vyrds_ui` | `app/pubspec.yaml` | `git: { url, ref: <tag>, path: flutter/vyrds_ui }` |
-
-- One tag for all, so the widget and the client always match. A test reads the
-  manifests and fails when the tags differ.
-- The bridge wraps `vyrds_client::Session` and returns plain values. A Dart
-  class in `app/lib/vyrds/` implements `GameBackend` over those bridge calls.
-- The Vyrds repository's own `crates/bridge` is not used: two
-  `flutter_rust_bridge` runtimes in one app are unproven.
-- **The tag does not exist yet.** At the time of writing the Vyrds pull requests
-  2 to 6 are merged on `main` (`c1cb917`) and no tag is cut. Cutting it is the
-  owner's step, after the knock client can call a Unix socket (D9).
-- The repository is private. CI and every build machine need read access to it
-  (a deploy key or a token). Setting that up is the owner's step (task 2.3).
-
-### D14. No protocol version bump and no leaf capability
-
-- An older app shows the existing placeholder for `VyrdsInvite` and drops the
-  two secret bodies as unknown.
 - The picker offers only members whose profile says `vyrds_on`, which only an
   app with this change sends.
-- `ServerFrame.knocked` goes only to a device that holds a handle, which only an
-  app with this change can.
-- `Knocks` is an authenticated service like `Prefs`; the minimum-version rule
-  applies to it as to any RPC.
+- The three new bodies are sent only in hidden game groups, which no app
+  shows.
+- A `GameStart` of a kind an older app does not know reaches the older apps of
+  members in the game group.
 
-### D15. Where each rule is tested (test pyramid)
+Spike S4 tests this decision. **Result: not run yet (task 3.4).** It must show
+what app 1.16 does with a `GameEvent` of `GAME_KIND_VYRDS` and with the three
+new bodies: nothing shown, no crash, no unread count. If it shows something
+wrong, Vyrds waits for a minimum app version.
+
+### D12. Where each rule is tested (test pyramid)
 
 | Rule | Pure module | Fast test, no server |
 |---|---|---|
-| Card check and its six results (D6) | `protocol::vyrds_games` | one per result, and the order of checks |
-| Limits and labels | `protocol::vyrds_games`, `vyrds_knock`, `vyrds_root_secret` | sizes, lifetimes, the HPKE `info` |
-| The gate: no Vyrds call while off; address only from `ServerInfo` | `client::engine::step` | off, on, not offered |
-| Turning on (make or ask for the secret) and off (resign, release, profile) | `client::engine::step` | each branch |
-| Whom to grant the secret; which grant to accept; which of two secrets to keep | `client::engine::step` | own device, other user, older and newer secret |
-| When a device asks for, renews, clears and releases a handle | `client::engine::step` | each row of D10 |
-| Whom a knock wakes, the floor, the app mute, the cap, expiry | `server::knocks::decision` | each rule |
-| The knock answer is the same for every handle | `server::knocks::decision` | live, dead, unknown, wrong length |
-| `GameWakePayload` bodies and their allow-list | `push` (payload) | APNs and FCM bodies |
-| Snapshot, preview and refusal to the Dart models | `bridge::map` | each kind |
-| Config: `[vyrds]`, `[knock]` | server config parsing | each bad setting |
+| Sizes, labels, padding, the two `info` builders | `protocol::vyrds_games` | each size; a changed group, game, user or device changes the `info` |
+| Seat events of kind Vyrds: valid start, activation, order | `protocol::vyrds_games` | each refusal |
+| What the referee sends for a request: parts, public view, refusal, repeat | `referee` (pure decide) | each row of D7; wrong turn, stale number, repeat, sync |
+| Whose devices get a part | `referee` (pure decide) | player, non-player, removed device, late device |
+| What a device does with a body from the referee or a member | `client::engine::step` | from the referee, from someone else, a public view with a rack |
+| When a device posts its key and asks to sync | `client::engine::step` | first game, re-added, new key |
+| Switches to profile fields, and membership of game groups | `client::engine::step` | each of the four on/off pairs |
+| Pending state: "waiting for the referee" | `client::engine::step` | sent, answered, refused |
+| Bytes through the bridge untouched | `bridge::map` | round trip |
 
-Slow tests, one per flow: a two-player game end to end against a real chat
-server and a real Vyrds server; the root secret reaching a second device; a
-knock from a real Vyrds server through the socket to a recording notifier.
+Slow tests, one per flow: a two-player game to its end through a real chat
+server and a real `refereed`, with a third member's device that must fail to
+open either rack; a second device of a player getting its view by sync.
 
 ## Risks / Trade-offs
 
-- **A second server in the core** → one gate, one pure rule, and a test that
-  scans `client/src` so that only `client::vyrds` names the Vyrds client.
-- **The operator can link users to seats** (D12) → stated in the notice's spirit
-  and in the architecture doc; no technical fix in this change.
-- **A changed app can take a seat it was not invited to** (D5) → accepted; the
-  game is among members of one chat.
-- **The Vyrds server's key changes** → every open card is refused as
-  `OtherServer` and unfinished games are lost. The owner's rotation of that key
-  needs its own procedure before it is ever done.
-- **The Vyrds repository is private** → builds fail without access; task 2.3.
-- **A fixed tag** → a Vyrds fix reaches vyajena only by a new tag and a bump.
-  That is the intent (plan C1).
-- **A long-lived secret on the wire** (D7) → sealed to a fresh key, bound to the
-  asking device, sent only to a device whose certificate checks out.
-- **Two alerts** for a user with a future Vyrds app on the same phone → out of
-  version 1.
-- **App size** grows by the Vyrds client, rules and widget → measured in S1.
+- **The referee must be up for a move to land** → messages queue; the board
+  says it is waiting; `refereed` already runs always-on.
+- **The referee becomes a judge for one game** → kept apart from Pipopipette's
+  path in `refereed`; Pipopipette's rules and tests do not change.
+- **It rides on hidden game groups** → it inherits their sync and start
+  behaviour, including the fixes of 2026-12-24; no new group is added.
+- **A blocked game** (D10) → a resignation by any player ends it; no clock in
+  this change.
+- **Vyrds library not yet offered as one** (D5) → task 2.2, before any code.
+- **Message size late in a game** (D6) → spike S2 decides on splitting.
+- **Older apps** (D11) → spike S4 decides on a minimum version.
+- **The Vyrds repository is private** → builds need read access; task 2.4.
 
 ## Migration Plan
 
-1. Owner: approve this change; decide the open points below.
-2. Owner, in the Vyrds repository: knock over a Unix socket, then the tag.
-3. Build in the order of `tasks.md`; nothing is deployed.
+1. Owner: approve this change; decide Q1 to Q4.
+2. Owner, in the Vyrds repository: the referee as a library, the byte backend
+   in `vyrds_ui`, then the tag.
+3. Build in the order of `tasks.md`. Nothing is deployed by the build.
 4. Demo on local servers; the owner signs off.
-5. Deploy is the owner's, with private tooling: the Vyrds service, the knock
-   socket, `[vyrds]` and `[knock]` in the chat server's config, the notifier
-   first (it must know `GameWakePayload` before the chat server sends one).
-6. Rollback: remove `[vyrds]` from the chat server's config. `ServerInfo` then
-   names no Vyrds server, the Vyrds row disappears and every core stops
-   contacting it. An older notifier answers a `GameWakePayload` as rejected, and
-   the chat server drops that knock.
+5. Deploy is the owner's: a new `refereed`, then `kinds` in the chat server's
+   `[game]` settings, then the app.
+6. Rollback: remove `vyrds` from `[game] kinds`. The Vyrds row and tile
+   disappear; running games stay stored in `refereed` and resume when it is
+   put back.
 
 ## Open decisions for the owner
 
 | # | Decision | Recommended | The real alternative |
 |---|---|---|---|
-| Q1 | Approve the invariant exception (D1) | Yes, as written | None: without it there is no Vyrds in vyajena |
-| Q2 | The knock wake's text (D11) | A new payload saying "Game update" | The usual wake: "New message" on iPhones |
-| Q3 | How the root secret reaches a user's other devices (D7) | Request and grant, sealed, in the lobby | No sharing: a game lives on the device that joined |
-| Q4 | How the chat server authenticates the knock caller (D9) | A Unix socket only the Vyrds server's user may open | A loopback TCP port; works with Vyrds as built |
-| Q5 | Whom a knock wakes (D8) | Every device of the user that holds handles | Only the device that registered the handle |
-| Q6 | A Vyrds game in the lobby | Yes, like any group | DMs, named groups and channels only |
-| Q7 | Turning Vyrds off resigns the user's games (D4) | Yes | Leave them; the other players wait for ever |
+| Q1 | Does Vyrds still start switched off (O18)? The reason then was a second server; now the referee is the one Pipopipette already uses | Keep it off, with the notice: this referee reads hidden tiles, which is more than a score book | On by default, like Pipopipette |
+| Q2 | The bridge passes Vyrds bytes untouched (D8) | Yes; needs a small addition to `vyrds_ui` before the tag | The bridge maps Vyrds's models; a model change then needs a vyajena edit |
+| Q3 | Members who do not play may watch the board | Yes, as for Pipopipette; their devices receive the public table either way | Show them only that a game is on |
+| Q4 | Turning Vyrds off resigns the user's unfinished games | Yes; otherwise the other players wait for ever | Leave the games as they are |
 
-## Conflicts with the sibling notes
+## What this replaces, and what does not conflict
 
-- **The plan says the usual wake is used for a knock (section 6.4, O12).** On an
-  iPhone the usual wake is a visible "New message". D11 proposes a new payload.
-- **The plan says the Vyrds server does not learn who a seat belongs to (5.3).**
-  With both servers on one Pi the operator can link them through the handle
-  (D12).
-- **The task brief says the Vyrds pull requests are open.** The build notes and
-  the repository say they were merged on 2026-12-25; only the tag is missing.
-- **The Vyrds knock client cannot call a Unix socket.** D9 needs it, or the
-  owner picks the loopback port.
-- **`deploy/` is no longer in this repository** (server-deployment: "Deployment
-  tooling stays private"), although `CLAUDE.md` still lists it. This change
-  writes no deploy file; the knock socket's unit belongs to the private tooling.
-- **Game alerts root cause (2026-12-25):** the missing Pipopipette alerts come
-  from the referee's hello and hidden game groups. Vyrds uses neither, so that
-  failure cannot occur here. No conflict.
-- **Duplicate pushes (2026-12-21):** the catch-up sweep repeats a wake for a
-  backlog. A knock adds no queue entry, so the sweep never repeats it. A knock
-  that the notifier could not send is dropped, not retried.
+- **Owner decisions no longer used inside vyajena:** O11, O12, O19, and the
+  root secret of O8. O5 and O4 still hold for the Vyrds repository itself: its
+  rules, word list and referee know nothing of MLS or vyajena.
+- **The first version's findings fall away:** the "New message" wake on
+  iPhones, the operator linking users to seats through a knock handle, and the
+  knock client's missing Unix socket no longer apply.
+- **Game alerts root cause (2026-12-25):** a device that never registered with
+  the referee gets no game push. Vyrds alerts depend on the same registration,
+  so the fix in koppathachan/vyajena#229 (the referee repeats its hello) is
+  needed for Vyrds alerts too.
+- **`deploy/` is no longer in this repository**, although `CLAUDE.md` still
+  lists it. This change writes no deploy file.
 - **`pet-reactions` (in flight)** adds `Content.reaction = 21`. This change uses
-  15, 16 and 17. No clash today; whichever merges second re-checks.
+  15, 16 and 17, and `Profile` 11 and 12. No clash today; whichever merges
+  second re-checks.

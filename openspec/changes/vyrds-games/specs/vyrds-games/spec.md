@@ -1,305 +1,384 @@
 ## ADDED Requirements
 
-### Requirement: The core contacts the Vyrds server only while Vyrds is on
-A device's core SHALL open a connection to a Vyrds server only while the user has
-turned Vyrds on on that device. While Vyrds is off it SHALL send nothing to any
-Vyrds server: no `CreateGame`, `JoinGame`, `SyncGame`, `WatchGame`, `MakeMove`,
-`SetKnockHandle` or `GetWordList`, whatever card, push or bridge call arrives.
-Dart SHALL open no connection at all, as before. The core enforces this in one
-gate in front of every Vyrds call.
+### Requirement: Vyrds is a chat-carried game
+Every message of a Vyrds game SHALL travel as an encrypted, `silent` application
+message in the hidden game group of the chat the game was started in. A device
+SHALL open no connection for Vyrds other than the one to its own chat server, and
+the chat server SHALL get no new RPC, envelope field, stored value or wake target
+for it. The client enforces this.
 
-#### Scenario: A card arrives on a phone with Vyrds off
-- **WHEN** Bob has never turned Vyrds on and his phone receives a `VyrdsInvite`
-  that names him in `invited_user_ids`
-- **THEN** his phone opens no connection to the Vyrds server and sends no
-  `JoinGame`
+#### Scenario: Bob plays a move
+- **WHEN** Bob places tiles in his game with Alice
+- **THEN** his phone sends one `silent` `APPLICATION` envelope to the hidden game
+  group of the Alice–Bob DM, and opens no other connection
 
-#### Scenario: A bridge call while Vyrds is off
-- **WHEN** the app asks the core for the snapshot of a Vyrds game while Vyrds is
-  off on that phone
-- **THEN** the core answers that Vyrds is off and contacts nobody
+#### Scenario: The chat server's view
+- **WHEN** Alice and Bob play a whole Vyrds game
+- **THEN** the chat server has seen only `silent` application messages of a game
+  group, which it cannot read, and has stored nothing about Vyrds
 
-#### Scenario: Turning Vyrds off closes the link
-- **WHEN** Alice turns Vyrds off on her phone while a `WatchGame` stream is open
-- **THEN** the core closes the stream and opens no new connection to the Vyrds
-  server
+### Requirement: Vyrds is offered only when the referee plays it
+The chat server SHALL list the game kinds its referee plays in
+`GetSelfResponse.referee_game_kinds` (field 8), from its `[game] kinds` setting,
+and SHALL refuse to start with a kind it does not know there or with `kinds` set
+and no `[game] referee`. The app SHALL offer Vyrds only when the list holds
+`GAME_KIND_VYRDS`, and SHALL treat an empty list from a server that names a
+referee as Pipopipette alone. The server enforces what it lists; the app enforces
+what it offers.
 
-### Requirement: The Vyrds server is the one the chat server names
-The core SHALL take the Vyrds server's address and pin only from
-`ServerInfo.vyrds_address` and `ServerInfo.vyrds_tls_pin`, read from its own chat
-server over the pinned chat connection. It SHALL NOT take either from a card, a
-profile, a push, the user's typing or any bridge call. It SHALL authenticate the
-Vyrds server only by comparing the SHA-256 hash of the server's TLS
-SubjectPublicKeyInfo with that pin, and SHALL abort before sending any request
-when they differ. The core enforces this.
+#### Scenario: A server whose referee plays Vyrds
+- **WHEN** Alice's app calls `Devices.GetSelf` on a server with
+  `[game] kinds = ["pipopipette", "vyrds"]`
+- **THEN** the answer lists `GAME_KIND_DOTS_AND_BOXES` and `GAME_KIND_VYRDS`, and
+  her Games screen shows a Vyrds row
 
-#### Scenario: The pin matches
-- **WHEN** Alice's phone, with Vyrds on, connects to the address in
-  `ServerInfo.vyrds_address` and the server's key hashes to
-  `ServerInfo.vyrds_tls_pin`
-- **THEN** the handshake completes and `GameService` calls proceed
+#### Scenario: An older server
+- **WHEN** the server names a referee and sends no `referee_game_kinds`
+- **THEN** Alice's app offers Pipopipette and no Vyrds
 
-#### Scenario: The pin does not match
-- **WHEN** the server at that address presents a key whose hash differs from the
-  pin
-- **THEN** the core aborts before any `GameService` request and reports a game
-  server identity error
-
-#### Scenario: No bridge call takes an address
-- **WHEN** the app's code is read
-- **THEN** no bridge function takes a Vyrds address, pin or certificate
-
-### Requirement: Vyrds is offered only when the server names a Vyrds server
-The app SHALL show no Vyrds surface while `ServerInfo.vyrds_address` is empty: no
-Vyrds row on the Games screen and no Vyrds tile in the attachment sheet, and the
-core SHALL treat Vyrds as off whatever the device's stored choice. The app and the
-core enforce this.
-
-#### Scenario: A server without Vyrds
-- **WHEN** Alice's app connects to a server whose `ServerInfo.vyrds_address` is
-  empty
-- **THEN** her Games screen lists no Vyrds row and her chats offer no Vyrds tile
-
-#### Scenario: The operator removes Vyrds
-- **WHEN** Bob turned Vyrds on, and later his server's `ServerInfo` names no
-  Vyrds server
-- **THEN** his core contacts no Vyrds server, and his stored choice is kept for
-  the day the server names one again
-
-### Requirement: Nothing of vyajena reaches the Vyrds server
-A request from the core to the Vyrds server SHALL carry no chat session token, no
-user id, no device id, no group or channel id, no push token and no
-`vyajena-app/` user agent. A seat SHALL be known to the Vyrds server only by the
-key made for that one game. A player's name SHALL reach it only encrypted under
-the card's `name_key`, padded to one size. The core enforces this.
-
-#### Scenario: Bob joins
-- **WHEN** Bob's phone sends `JoinGame` for the game in Alice's card
-- **THEN** the request holds the game id, the join secret, a public key made for
-  this game alone and 89 bytes of encrypted name, and nothing that names Bob, his
-  phone or the chat
-
-#### Scenario: Two games, two keys
-- **WHEN** Bob sits in two Vyrds games
-- **THEN** the Vyrds server sees two different public keys and two different
-  knock handles
+#### Scenario: A kind the server does not know
+- **WHEN** the server starts with `[game] kinds = ["chess"]`
+- **THEN** it exits with an error naming `game.kinds` and opens no port
 
 ### Requirement: Turning Vyrds on shows the notice first
-The app SHALL show a notice before Vyrds is turned on on a device, and SHALL turn
-it on only after the user agrees. The notice SHALL say in plain words that the
-game is played on a game server and not in the encrypted chat, that this server
-can read the game (the board, the user's tiles and the score), that it sees this
-device's internet address, that it gets no name, chat or message, and that other
-members can see that the user plays Vyrds. Vyrds SHALL be off on every device
-until then. The app enforces this.
+The app SHALL show a notice before a user turns Vyrds on, and SHALL turn it on only
+after the user agrees. The notice SHALL say in plain words that the game referee
+draws the tiles and checks every move, that it can see every move and the user's
+tiles, that other players cannot see the user's tiles, and that other members can
+see that the user plays Vyrds. Vyrds SHALL be off for a user until then. Turning it
+on SHALL send `Profile` with `vyrds_on = true` (message-content: Per-game settings
+travel in the profile). The client enforces this.
 
 #### Scenario: Alice reads and agrees
 - **WHEN** Alice taps the Vyrds switch on the Games screen for the first time
-- **THEN** the notice appears, and only after she agrees does the switch turn on
-  and her phone send a `Profile` with `vyrds_on = true` to the lobby
+- **THEN** the notice appears, and only after she agrees does her phone send a
+  `Profile` with `vyrds_on = true` to the lobby
 
 #### Scenario: Alice backs out
 - **WHEN** Alice closes the notice without agreeing
-- **THEN** the switch stays off, no `Profile` is sent and no Vyrds server is
-  contacted
+- **THEN** the switch stays off and no `Profile` is sent
 
 #### Scenario: Default is off
 - **WHEN** Carol has never touched the Vyrds switch
-- **THEN** Vyrds is off on her devices and every member's device treats her as not
-  playing Vyrds
-
-### Requirement: Vyrds is turned on per device
-A device SHALL keep its own Vyrds choice and SHALL NOT turn Vyrds on because
-another device of the same user did. A user's `Profile.vyrds_on` SHALL be true
-while at least one of their devices has Vyrds on. On a device where Vyrds is off
-and the user's `Profile.vyrds_on` is true, the Games screen SHALL say that Vyrds
-is on on another device and SHALL show the notice before turning it on here. The
-client enforces this.
-
-#### Scenario: Bob's tablet stays quiet
-- **WHEN** Bob turns Vyrds on on his phone
-- **THEN** his tablet receives the `Profile` with `vyrds_on = true`, shows "On on
-  another device" on its Vyrds row, and contacts no Vyrds server
-
-#### Scenario: Bob turns it on on the tablet too
-- **WHEN** Bob then taps the Vyrds switch on the tablet and agrees to the notice
-- **THEN** the tablet asks his phone for the root secret (vyrds-root-secret: The
-  root secret reaches the user's other devices sealed) and, once it has it, shows
-  his games
+- **THEN** every member's device treats her as not playing Vyrds
 
 ### Requirement: Turning Vyrds off resigns unfinished games
-Before Vyrds is turned off on a device, the app SHALL list the user's unfinished
-Vyrds games and ask the user to confirm. After the user confirms, the core SHALL
-send one `MakeMove` with a resignation for each, clear and release that device's
-knock handles (vyrds-knock: Handles are released when they are no longer needed),
-and only then turn Vyrds off. When a resignation cannot be sent, the switch SHALL
-stay on and the app SHALL offer "Turn off anyway", which turns Vyrds off and
-leaves those games unfinished. The device SHALL send `Profile` with
-`vyrds_on = false` only when it holds no sign that another device of the user
-still has Vyrds on. The client enforces this.
+Before a user turns Vyrds off, the app SHALL list the user's unfinished Vyrds games
+and ask the user to confirm. After the user confirms, the device SHALL send one
+sealed resignation per game (Moves go sealed to the referee), and only then send
+`Profile` with `vyrds_on = false`. If the user cancels, the device SHALL send
+nothing. The client enforces this.
 
 #### Scenario: Bob turns Vyrds off mid-game
-- **WHEN** Bob, playing Alice, turns Vyrds off on his only device and confirms
-- **THEN** his phone sends a resigning `MakeMove`, the game ends for Alice too,
-  his handles are released, and his phone sends `Profile{vyrds_on: false}`
+- **WHEN** Bob, playing Alice, turns Vyrds off and confirms
+- **THEN** his phone sends a `VyrdsToReferee` with a resignation, the referee ends
+  the game, and then his phone sends `Profile{vyrds_on: false}`
 
 #### Scenario: Bob cancels
 - **WHEN** Bob turns Vyrds off and then cancels the confirmation
-- **THEN** no `MakeMove` and no `Profile` are sent and Vyrds stays on
+- **THEN** no `VyrdsToReferee` and no `Profile` are sent and Vyrds stays on
 
-#### Scenario: The game server cannot be reached
-- **WHEN** Bob confirms and the resigning `MakeMove` fails for lack of a route
-- **THEN** the switch stays on and the app offers "Turn off anyway"
+### Requirement: Seats are filled with the game events
+A Vyrds game SHALL be started, joined, begun and declined with the existing
+`GameEvent` bodies carrying `GAME_KIND_VYRDS`: a `GameStart` naming the starter and
+one to three invitees, with no open seat, no board size and no move clock; a
+`GameJoin` from each invitee; an optional `GameBegin` from the starter once at
+least two players have joined; a `GameResign` from an invitee who declines. The
+game SHALL be active when every invitee has joined or the starter has begun it,
+and the order of play SHALL be the starter, then the joined invitees in start
+order. A start that breaks these limits SHALL be ignored. After activation a
+`GameMove`, `GameResign` or `GameTimeout` of this kind SHALL be ignored. The
+client and the referee both check this with one rule in `protocol::vyrds_games`.
 
-### Requirement: A Vyrds game starts from the attachment sheet
-The attachment sheet SHALL offer a "Vyrds" tile in a DM, a named group, the lobby
-and a channel, on a device where Vyrds is on and the server offers it. The player
-picker SHALL offer only members of that chat whose `Profile.vyrds_on` is true,
-and SHALL let the user pick one to three of them. In a DM whose other user does
-not have `vyrds_on`, the tile SHALL be greyed and the sheet SHALL say that the
-other user has not turned Vyrds on. On a device where Vyrds is off the tile SHALL
-NOT be shown. The app enforces this.
+#### Scenario: Alice invites Bob and Carol
+- **WHEN** Alice sends `GameStart{kind: GAME_KIND_VYRDS}` naming Bob and Carol in
+  the hidden game group of "Weekend", and both send `GameJoin`
+- **THEN** the game is active with the order Alice, Bob, Carol
 
-#### Scenario: Alice picks Bob and Carol in "Weekend"
-- **WHEN** Alice taps "Vyrds" in the named group "Weekend", where Bob and Carol
-  have `vyrds_on = true` and Dave does not
+#### Scenario: A start with an open seat
+- **WHEN** a `GameStart` of kind Vyrds declares one open seat
+- **THEN** every device and the referee ignore it
+
+#### Scenario: A move sent as a game event
+- **WHEN** a device sends a `GameMove` with `GAME_KIND_VYRDS` in an active game
+- **THEN** it is ignored and the game does not change
+
+### Requirement: Only Vyrds players are offered and invited
+The player picker for a Vyrds game SHALL offer only members of the chat whose
+`Profile.vyrds_on` is true. In a DM whose other user does not have it, the Vyrds
+tile of the attachment sheet SHALL be greyed and the sheet SHALL say that the
+other user has not turned Vyrds on. A device whose user has Vyrds off and is named
+in a `GameStart` of kind Vyrds SHALL answer with one `GameResign`, as
+no-games: An opted-out device declines invites says for `games_off`. The client
+enforces this.
+
+#### Scenario: The picker in "Weekend"
+- **WHEN** Alice taps "Vyrds" in "Weekend", where Bob and Carol have
+  `vyrds_on = true` and Dave does not
 - **THEN** the picker offers Bob and Carol, and not Dave
 
-#### Scenario: A DM with someone who has not turned Vyrds on
-- **WHEN** Alice opens the sheet in her DM with Dave
-- **THEN** the Vyrds tile is greyed and the sheet reads that Dave has not turned
-  Vyrds on
+#### Scenario: An invite from an older picker
+- **WHEN** Dave, with Vyrds off, is named in a `GameStart` of kind Vyrds
+- **THEN** his first device to see it sends one `GameResign` and his other
+  devices send none
 
-#### Scenario: A channel
-- **WHEN** Alice taps "Vyrds" in the channel `#music`
-- **THEN** the picker offers the subscribers of `#music` whose `vyrds_on` is true
+### Requirement: The referee is the judge of a Vyrds game
+On activation the referee SHALL open the game: draw its seed, fill the bag and deal
+each player's rack. From then on a move SHALL count only when the referee accepts
+it: it SHALL check the word list, the placement, that the tiles are in the mover's
+rack and that it is the mover's turn, score the move and draw the new tiles. A
+device SHALL NOT treat a move as played, its own included, before the referee's
+answer, and SHALL take the state of a Vyrds game only from `VyrdsFromReferee`
+bodies whose MLS sender is the group's `GroupSettings.referee_user_id`. The referee
+enforces the rules of play; the client enforces whom it believes.
 
-### Requirement: The starter opens the game and then posts the card
-To start a game the core SHALL call `CreateGame` with the number of players (the
-starter plus those picked), take its own seat with `JoinGame`, and then send one
-`VyrdsInvite` (message-content: Vyrds invite card) into the chat the game was
-started from, as an ordinary application message that is not `silent`. The card's
-`server_pin` SHALL be the `ServerInfo.vyrds_tls_pin` the core connected with. The
-core SHALL create no group, add no member and send nothing else to the chat
-server for the game. The client enforces this.
+#### Scenario: A valid move
+- **WHEN** Bob, whose turn it is, sends a valid placement
+- **THEN** the referee accepts it, and every device shows the new board, score and
+  turn only after the referee's `VyrdsFromReferee` arrives
 
-#### Scenario: Alice starts a game with Bob in their DM
-- **WHEN** Alice picks Bob
-- **THEN** her phone calls `CreateGame{players: 2}`, then `JoinGame`, then sends
-  a `VyrdsInvite` with `seats = 2` and `invited_user_ids = ["bob@srv"]` into the
-  Alice–Bob DM, and Bob's phone is woken as for any message
+#### Scenario: A forged answer
+- **WHEN** Carol's device sends a `VyrdsFromReferee` into the game group
+- **THEN** every device drops it, and the game does not change
 
-#### Scenario: A channel game carries the channel id
-- **WHEN** Alice starts a game in `#music`
-- **THEN** the envelope carries the channel's `channel_id` like any other post in
-  that channel, and the card is filed in `#music`
+#### Scenario: The referee restarts
+- **WHEN** `refereed` restarts in the middle of a game
+- **THEN** it rebuilds the game from its stored seed and accepted moves, and the
+  next move is judged against the same bag and racks
 
-#### Scenario: No hidden group
-- **WHEN** Alice starts a Vyrds game in "Weekend"
-- **THEN** no `GameGroups.CreateGameGroup` call is made and no commit is sent
-  because of it
+### Requirement: A device announces its Vyrds key
+A device SHALL hold one HPKE key pair for sealed Vyrds replies, with the private
+key only in the key store, and SHALL post the public key as a `silent`
+`VyrdsDeviceKey` in a game group before its user's first Vyrds game there, after
+the device is added again, and after the key changes. The referee SHALL keep the
+newest key of each device, and SHALL take the device it belongs to from the MLS
+sender, never from the body. Logout SHALL delete the private key. The client and
+the referee enforce this.
 
-### Requirement: A card is checked before anything is sent
-A device SHALL decide what to do with a received `VyrdsInvite` by one pure rule
-(`protocol::vyrds_games::check_card`), in this order, and SHALL contact the Vyrds
-server only on the last result:
-1. `Malformed`: `game_id` is not 16 bytes, `join_secret`, `name_key` or
-   `server_pin` is not 32 bytes, `seats` is not 2 to 4, or `invited_user_ids`
-   does not hold exactly `seats - 1` different users, none of them the sender;
-2. `NotOffered`: `ServerInfo.vyrds_address` is empty;
-3. `OtherServer`: `server_pin` differs from `ServerInfo.vyrds_tls_pin`;
-4. `VyrdsOff`: Vyrds is off on this device;
-5. `NotInvited`: the device's user is neither the sender nor in
-   `invited_user_ids`;
-6. `Play`.
+#### Scenario: Bob's phone before its first game
+- **WHEN** Bob accepts his first Vyrds invite in "Weekend"
+- **THEN** his phone sends one `VyrdsDeviceKey` into "Weekend"'s hidden game group
+  before its `GameJoin`
 
-The core enforces this.
+#### Scenario: Whose key it is
+- **WHEN** the referee receives a `VyrdsDeviceKey` whose MLS sender is Carol's
+  phone
+- **THEN** it stores the key for Carol's phone, whatever the body says
 
-#### Scenario: A card from another game server
-- **WHEN** Bob's phone, with Vyrds on, receives a `VyrdsInvite` whose
-  `server_pin` is not his server's `ServerInfo.vyrds_tls_pin`
-- **THEN** the result is `OtherServer`, the card reads "This game is on another
-  game server", and his phone contacts no Vyrds server
+### Requirement: Moves go sealed to the referee
+A device SHALL send every Vyrds move (a placement, an exchange, a pass or a
+resignation) and every sync request as a `VyrdsToReferee`: a `VyrdsRequest` padded
+to `VYRDS_REQUEST_PADDED_BYTES` and HPKE-sealed to the key of the referee's
+accepted `RefereeHello`. The HPKE `info` SHALL bind `VYRDS_TO_REFEREE_LABEL`, the
+group id, the game id, the sending user and device and the referee's `key_id`
+(`protocol::vyrds_games`). The request SHALL carry a random `request_id` and, for
+a move, the `move_number` it was made at. The referee SHALL take the sender from
+MLS, SHALL refuse a request whose `info` does not match the group and sender it
+arrived with, and SHALL answer a request it has already answered again without
+changing the game. The client enforces the sealing; the referee enforces the
+binding.
 
-#### Scenario: A member without Vyrds
-- **WHEN** Dave's phone, with Vyrds off, receives a card in "Weekend"
-- **THEN** the result is `VyrdsOff`, the card reads "Vyrds game. Turn Vyrds on in
-  Games.", and his phone contacts no Vyrds server
+#### Scenario: Other members cannot read Bob's move
+- **WHEN** Bob sends a `VyrdsToReferee` with a placement
+- **THEN** Alice's and Carol's devices cannot open it, and every such body has the
+  same size
 
-#### Scenario: A member who was not picked
-- **WHEN** Carol, with Vyrds on, receives a card in "Weekend" that invites only
-  Bob
-- **THEN** the result is `NotInvited`, the card shows the invited players' names
-  and no board, and her phone sends no `JoinGame`
+#### Scenario: A copied move
+- **WHEN** Carol copies Bob's `VyrdsToReferee` and sends it from her own device
+- **THEN** the referee cannot open it, because the `info` names Bob's device, and
+  the game does not change
 
-#### Scenario: A card with a short join secret
-- **WHEN** a `VyrdsInvite` arrives whose `join_secret` is 16 bytes
-- **THEN** the result is `Malformed` and the card reads "This game card cannot be
-  read"
+#### Scenario: Two devices send for the same turn
+- **WHEN** Bob's phone and tablet both send a move with the same `move_number`
+- **THEN** the referee accepts the one the server ordered first and answers the
+  other with a refusal that says the move is stale
 
-### Requirement: An invited device joins with its seat key
-On the result `Play`, a device SHALL take its seat with `JoinGame`, signed by the
-seat key worked out from the user's root secret and the card's `game_id`
-(vyrds-root-secret: A seat key is made for one game), with the user's display
-name sealed under `name_key`. Every device of the same user SHALL arrive at the
-same seat. A device SHALL NOT join a game it was not invited to. The client
-enforces the invitation; the Vyrds server enforces the join secret and the seat
-key.
+### Requirement: A rack reaches only its player's devices
+The referee SHALL send a seat's view, which holds that seat's rack, only as a
+`VyrdsSealedPart` of a `VyrdsFromReferee`, HPKE-sealed to the `VyrdsDeviceKey` of
+one device. It SHALL make such a part only for a device that is a current leaf of
+the game group and whose user holds that seat. The HPKE `info` SHALL bind
+`VYRDS_FROM_REFEREE_LABEL`, the group id, the game id and the user and device the
+part is for. The referee SHALL put a rack in no other body, field, push or log. A
+device SHALL open only the parts addressed to it. The referee enforces what it
+sends; HPKE enforces who can open it.
 
-#### Scenario: Bob joins from his phone and his tablet
-- **WHEN** Bob's phone and tablet, both with Vyrds on and the same root secret,
-  each see Alice's card
-- **THEN** both send `JoinGame` with the same public key and both hold seat 1
+#### Scenario: Alice cannot read Bob's rack
+- **WHEN** the referee deals and sends a `VyrdsFromReferee` with one part for
+  Alice's phone and one for Bob's phone
+- **THEN** Alice's phone opens her part and fails to open Bob's, and Bob's phone
+  opens his and fails to open Alice's
 
-#### Scenario: A full game
-- **WHEN** a device sends `JoinGame` for a game whose seats are all taken by
-  other keys
-- **THEN** the Vyrds server refuses it and the card reads that the game is full
+#### Scenario: A member who does not play
+- **WHEN** Carol is in the game group and holds no seat in Alice and Bob's game
+- **THEN** no part is made for any of Carol's devices
 
-### Requirement: The card shows the game and opens the board
-A card with the result `Play` SHALL show the game as the Vyrds server last
-reported it: the players' names, the scores, whose turn it is and, once ended,
-the result. Opening it SHALL show the full-screen game from the `vyrds_ui`
-package, fed only through the bridge's implementation of `GameBackend`. The core
-SHALL sync a game when its card comes into view, when the app returns to the
-front and on a knock (vyrds-knock: A woken device syncs and alerts by itself),
-and SHALL keep a `WatchGame` stream only while that game's board is open. The
-client enforces this.
+#### Scenario: A part moved to another game
+- **WHEN** Carol resends, as her own message, a part the referee sealed to her
+  phone in another game
+- **THEN** no device accepts it: its sender is not the referee, and its `info`
+  names the other game
 
-#### Scenario: Bob opens the card on his turn
-- **WHEN** Bob taps the card after Alice's first move
-- **THEN** the full-screen board opens with Alice's tiles on it and Bob's rack,
-  and a move he makes goes out as one `MakeMove`
+#### Scenario: A removed device
+- **WHEN** Bob's old tablet has been removed from the game group and Bob's turn
+  comes
+- **THEN** the referee makes a part for Bob's phone and none for the tablet
 
-#### Scenario: A refused word
-- **WHEN** Bob places tiles that form no word and the Vyrds server answers with a
-  `MoveRefusal`
-- **THEN** the board says why, nothing changes, and no error is raised
+#### Scenario: Both of Bob's devices
+- **WHEN** Bob's phone and tablet have each posted a `VyrdsDeviceKey`
+- **THEN** each gets its own part with the same rack
 
-#### Scenario: A finished game
-- **WHEN** the game ends
-- **THEN** the card shows the final scores and the winner, and the core holds no
-  stream and no knock handle for it
+### Requirement: The public view carries no rack
+Every `VyrdsFromReferee.public_view` SHALL hold the table without any rack: the
+board, the scores, whose turn it is, the number of tiles in the bag and, once
+ended, the result. This SHALL also hold for the last view of a game: racks stay
+hidden after the end. The referee SHALL build the public view with one function
+that removes the rack, and a device SHALL drop a `VyrdsFromReferee` whose public
+view holds a rack. The referee and the client both enforce this.
 
-### Requirement: The game state stays in the core
-The core SHALL keep, per Vyrds game, the card's secrets, the chat it belongs to,
-the seat and the last snapshot in its own store, and SHALL hand Dart only plain
-snapshots, previews and move results. Dart SHALL NOT receive the join secret, the
-name key, a seat key or the root secret, and SHALL NOT store or log a rack. The
-client enforces this.
+#### Scenario: What a watcher receives
+- **WHEN** the referee accepts Bob's move
+- **THEN** Carol's device, which holds no seat, receives the board, the scores, the
+  turn and the bag count, and no rack
 
-#### Scenario: What the app can read
-- **WHEN** the app's code is read
-- **THEN** no bridge type carries `join_secret`, `name_key`, a signing key or the
-  root secret
+#### Scenario: A public view with a rack
+- **WHEN** a device receives a `VyrdsFromReferee` whose `public_view` holds tiles
+  in its rack field
+- **THEN** it drops the whole body and logs the size only
 
-### Requirement: The Vyrds client and the game widget come from one tag
-Every Vyrds dependency SHALL be a git dependency on the Vyrds repository at one
-and the same tag: the Rust crates `vyrds-client` and `vyrds-proto` in `client/`,
-`bridge/` and `server/`, and the Dart package `vyrds_ui` in `app/`. No other Vyrds
-code SHALL be copied into this repository. A test enforces this.
+#### Scenario: The game has ended
+- **WHEN** the game ends with tiles left on Alice's rack
+- **THEN** the last public view shows the final scores and not her tiles
+
+### Requirement: A refused move stays between the player and the referee
+The referee SHALL answer a move it does not accept only with a part sealed to the
+devices of the player who sent it, holding the refusal and that player's unchanged
+view, and SHALL send no public view for it. A refusal SHALL change nothing in the
+game. The referee enforces this.
+
+#### Scenario: Bob tries a word that is not one
+- **WHEN** Bob sends a placement that forms no word
+- **THEN** the referee answers with a `VyrdsFromReferee` that has no public view
+  and one part per device of Bob, and Alice's device learns neither the tiles nor
+  the word
+
+#### Scenario: An exchange
+- **WHEN** Bob exchanges three tiles
+- **THEN** the public view shows that Bob exchanged three tiles and not which, and
+  only Bob's parts hold his new rack
+
+### Requirement: A late device gets its view by asking
+A device SHALL ask for its view when it holds no current view of a game its user
+plays (a newly added device, a reinstalled app, a device whose key changed): it
+posts its `VyrdsDeviceKey` and then sends a sync request as `VyrdsToReferee`. The referee
+SHALL answer a sync request from a player's device with one part sealed to that
+device alone, and a sync request from a device whose user holds no seat with the
+public view alone. The client and the referee enforce this.
+
+#### Scenario: Bob links a tablet mid-game
+- **WHEN** Bob's new tablet joins the game group and sends its key and a sync
+  request
+- **THEN** the referee answers with one part sealed to the tablet, holding Bob's
+  rack, and nothing for any other device
+
+#### Scenario: Carol asks for a game she does not play
+- **WHEN** Carol's phone sends a sync request for Alice and Bob's game
+- **THEN** the answer holds the public view and no part
+
+### Requirement: Racks stay in the core and on their owner's screen
+The core SHALL hand Dart a rack only to draw it for the player who holds it, and
+Dart SHALL NOT store, log or send it. The core SHALL keep a sealed part's key
+material only in the key store, and SHALL log sizes and ids only. The referee
+SHALL keep seeds, bags and racks only in its own store (game-referee: Referee
+keeps Vyrds games private). A game push for Vyrds SHALL carry what any game push
+carries and nothing of the game's tiles. The client and the referee enforce this.
+
+#### Scenario: What the bridge returns
+- **WHEN** the bridge's API is read
+- **THEN** no function returns a private key, and the game is handed over only as
+  the view for the device's own seat or the public view
+
+#### Scenario: A turn push
+- **WHEN** the referee pushes Alice "Your turn in Weekend"
+- **THEN** the sealed push body holds the kind, the group, the room name, the game
+  id and the time, and no tile
+
+### Requirement: Vyrds turns alert through the game push
+After it accepts a move the referee SHALL push as game-push: The referee pushes
+only what each player chose says, with the turn and the end of the game taken from
+its own Vyrds state: `GAME_PUSH_KIND_YOUR_TURN` to the player whose turn began,
+`GAME_PUSH_KIND_GAME_OVER` to every other player when the game ended, and
+`GAME_PUSH_KIND_MOVE` to players who chose every move. It SHALL push nothing for a
+refused move or a sync request. The referee enforces this.
+
+#### Scenario: Alice's move wakes Bob
+- **WHEN** the referee accepts Alice's move and the turn passes to Bob
+- **THEN** Bob's devices get one sealed game push of kind `YOUR_TURN`
+
+#### Scenario: A refused move wakes nobody
+- **WHEN** the referee refuses Bob's move
+- **THEN** no game push is sent
+
+### Requirement: The game waits for the referee
+A device SHALL show a move it has sent as waiting until the referee's answer
+arrives, and SHALL let the player neither send a second move nor see the move as
+played before then. A move sent while the referee is offline SHALL stay queued and
+SHALL be judged when the referee is back. The client enforces this.
+
+#### Scenario: The referee is offline
+- **WHEN** Bob sends a move while `refereed` is down
+- **THEN** his board says "Waiting for the referee", and when `refereed` is back it
+  judges the move and every device shows the result
+
+#### Scenario: No second move
+- **WHEN** Bob's move is waiting
+- **THEN** his board offers no way to send another move for that turn
+
+### Requirement: A Vyrds game shows like any game and opens its own board
+A Vyrds game SHALL use the chat's existing game surfaces: the "Vyrds" tile in the
+attachment sheet wherever a game can be started, the invite card, the pinned game
+bar and the result card. Opening it SHALL show the full-screen game from the
+`vyrds_ui` package, fed only through the bridge. A member who holds no seat SHALL
+see the public table read-only. While the user has Vyrds off, the app SHALL show
+no Vyrds tile, card, bar chip or board. The app enforces this.
+
+#### Scenario: Bob opens the game on his turn
+- **WHEN** Bob taps the game's chip in the pinned bar after Alice's first move
+- **THEN** the full-screen board shows Alice's tiles on the board and Bob's rack
+
+#### Scenario: Carol watches
+- **WHEN** Carol, who holds no seat, opens Alice and Bob's game in "Weekend"
+- **THEN** she sees the board, the scores and whose turn it is, and no rack
+
+#### Scenario: Dave has Vyrds off
+- **WHEN** Alice and Bob play in "Weekend" and Dave has Vyrds off
+- **THEN** Dave's app shows no card, no chip and no unread count for that game
+
+### Requirement: Vyrds payloads are bytes to vyajena
+The move, the view, the refusal and the ruleset inside the Vyrds bodies SHALL be
+`vyrds.v1` messages carried as bytes, and no `vyajena.v1` message SHALL name a
+field of them. Only the Vyrds crates SHALL read or build them: in `refereed`, and
+in the core's `vyrds` folder. The chat server SHALL never hold them in clear. The
+bridge SHALL pass the view to the game widget, and moves from it, as bytes. A test
+that scans the sources enforces where the Vyrds crates are used.
+
+#### Scenario: A new field in a Vyrds view
+- **WHEN** a later Vyrds tag adds a field to its view
+- **THEN** moving vyajena to that tag needs no change to any `.proto` file, bridge
+  type or screen of vyajena
+
+#### Scenario: Where Vyrds code is named
+- **WHEN** the sources are scanned
+- **THEN** only `refereed`'s Vyrds module and `client/src/vyrds/` import a Vyrds
+  crate
+
+### Requirement: The Vyrds crates and the game widget come from one tag
+Every Vyrds dependency SHALL be a git dependency on the Vyrds repository at one and
+the same tag: the Rust crates in `refereed`, `client/` and `bridge/`, and the Dart
+package `vyrds_ui` in `app/`. No Vyrds code SHALL be copied into this repository. A
+test enforces this.
 
 #### Scenario: The tags drift
 - **WHEN** a pull request moves `vyrds_ui` in `app/pubspec.yaml` to a new tag and
-  leaves `vyrds-client` in `client/Cargo.toml` on the old one
+  leaves the Vyrds crates in `client/Cargo.toml` on the old one
 - **THEN** the test that reads the manifests fails
