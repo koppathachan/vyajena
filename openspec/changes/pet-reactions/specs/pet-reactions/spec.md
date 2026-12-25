@@ -146,21 +146,27 @@ again after an unblock. The client enforces this.
 ### Requirement: Picking and showing reactions
 The app SHALL show the seven poses, drawn with the user's own pet, at the top of a message's
 long-press sheet when the message can be reacted to, with the user's current pose marked.
-Under a message it SHALL show the reactors' pets at rest, oldest first, at most five and then
-"+N", with the user's own marked and always among the five. Tapping them SHALL list each
-person's name, pet and pose. Each pet SHALL have a screen-reader label naming the person and
-the pose. The app enforces this.
+Under a message it SHALL show the reactions at rest, grouped: the same pose from the same
+species is one pet with the number of people beside it, with no background behind it. Groups
+show oldest first, at most five and then "+N" for the people in the others, with the user's
+own group marked and always among the five. Tapping them SHALL list each person's name, pet
+and pose. Each group SHALL have a screen-reader label naming the people and the pose. The app
+enforces this.
 
 #### Scenario: Alice picks Love
 - **WHEN** Alice long-presses Bob's message and taps Love
 - **THEN** the sheet closes and her pet with a heart shows under the message, marked as hers
 
 #### Scenario: Many reactions
-- **WHEN** eight people reacted to a message
-- **THEN** five pets and "+3" show, and tapping them lists all eight
+- **WHEN** eight people reacted to a message in seven different groups, the first with two people
+- **THEN** five groups and "+2" show, and tapping them lists all eight
+
+#### Scenario: The same pet and pose
+- **WHEN** Alice and Bob, who both have a raccoon, and Carol, who has a canary, react with Yay
+- **THEN** one raccoon with "2" and one canary with "1" show
 
 #### Scenario: Her own came sixth
-- **WHEN** five people reacted before Alice did
+- **WHEN** five other groups were there before Alice's
 - **THEN** the first four, her own and "+1" show
 
 #### Scenario: Names stay as typed

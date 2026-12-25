@@ -23,6 +23,16 @@ ReactionView by(
   species: species,
 );
 
+/// Six people, each with a pose of their own; alice came last.
+const sixPoses = [
+  ('bob', ReactionPose.love),
+  ('carol', ReactionPose.yay),
+  ('dan', ReactionPose.haha),
+  ('erin', ReactionPose.aww),
+  ('finn', ReactionPose.hmm),
+  ('alice', ReactionPose.argh),
+];
+
 Finder strip(int id) => find.byKey(ValueKey('reactions-$id'));
 
 Finder petsIn(int id) =>
@@ -73,7 +83,7 @@ void main() {
 
   // spec: pet-reactions/picking-and-showing-reactions
   // spec: pet-reactions/the-reactor-s-own-pet
-  testWidgets('eight reactions show five pets, +3 and a full list', (
+  testWidgets('eight reactions show five groups, +2 and a full list', (
     tester,
   ) async {
     final core = actions.group();
@@ -83,14 +93,17 @@ void main() {
       by('bob', ReactionPose.yay, species: PetSpecies.raccoon),
       by('carol', ReactionPose.yay),
       by('dan', ReactionPose.haha, species: null),
-      for (final name in ['erin', 'finn', 'gita', 'hugo', 'iris'])
-        by(name, ReactionPose.zzz, species: PetSpecies.canary),
+      by('erin', ReactionPose.yay, species: PetSpecies.raccoon),
+      by('finn', ReactionPose.zzz),
+      by('gita', ReactionPose.hmm),
+      by('hugo', ReactionPose.aww),
+      by('iris', ReactionPose.argh),
     ]);
     await settle(tester);
 
     expect(petsIn(message.id), findsNWidgets(5));
-    expect(find.text('+3'), findsOneWidget);
-    expect(find.bySemanticsLabel('Bobby (bob): Yay'), findsOneWidget);
+    expect(find.text('+2'), findsOneWidget);
+    expect(find.bySemanticsLabel('Bobby (bob), erin: Yay'), findsOneWidget);
     expect(
       core.reactionSprites,
       containsAll([
@@ -116,6 +129,46 @@ void main() {
   });
 
   // spec: pet-reactions/picking-and-showing-reactions
+  testWidgets('the same pet and pose is one pet with a count, no background', (
+    tester,
+  ) async {
+    final core = actions.group();
+    await openApp(tester, core);
+    final message = core.receive(bob, 'We got the tickets!');
+    core.setReactions(message.id, [
+      by('bob', ReactionPose.yay, species: PetSpecies.raccoon),
+      by('carol', ReactionPose.yay, species: PetSpecies.canary),
+      by('alice', ReactionPose.yay, species: PetSpecies.raccoon),
+    ]);
+    await settle(tester);
+
+    expect(petsIn(message.id), findsNWidgets(2));
+    for (final count in ['2', '1']) {
+      expect(
+        find.descendant(of: strip(message.id), matching: find.text(count)),
+        findsOneWidget,
+      );
+    }
+    final boxes = tester
+        .widgetList<Container>(
+          find.descendant(
+            of: strip(message.id),
+            matching: find.byType(Container),
+          ),
+        )
+        .map((c) => c.decoration)
+        .whereType<BoxDecoration>()
+        .toList();
+    expect(boxes, hasLength(2));
+    expect(boxes.map((b) => b.color), everyElement(isNull));
+    // Only the group she is in is marked.
+    expect(boxes.map((b) => b.border!.top.color == Colors.transparent), [
+      false,
+      true,
+    ]);
+  });
+
+  // spec: pet-reactions/picking-and-showing-reactions
   testWidgets('her own reaction shows even when five came before it', (
     tester,
   ) async {
@@ -123,14 +176,13 @@ void main() {
     await openApp(tester, core);
     final message = core.receive(bob, 'We got the tickets!');
     core.setReactions(message.id, [
-      for (final name in ['bob', 'carol', 'dan', 'erin', 'finn', 'alice'])
-        by(name, ReactionPose.yay),
+      for (final (name, pose) in sixPoses) by(name, pose),
     ]);
     await settle(tester);
     expect(petsIn(message.id), findsNWidgets(5));
     expect(find.text('+1'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'Ali.*: Yay')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('finn: Yay')), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(r'Ali.*: Argh')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('finn: Hmm')), findsNothing);
   });
 
   // spec: pet-reactions/react-with-a-pet-pose
@@ -169,8 +221,7 @@ void main() {
       await enterGroup(tester);
       final message = core.receive(bob, 'We got the tickets!');
       core.setReactions(message.id, [
-        for (final name in ['alice', 'bob', 'carol', 'dan', 'erin', 'finn'])
-          by(name, ReactionPose.yay),
+        for (final (name, pose) in sixPoses) by(name, pose),
       ]);
       await settle(tester);
       expect(petsIn(message.id), findsNWidgets(5));

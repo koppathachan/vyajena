@@ -955,7 +955,7 @@ class MessageTile extends StatelessWidget {
                     ? Alignment.centerRight
                     : Alignment.centerLeft,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
                   child: ReactionStrip(
                     key: ValueKey('reactions-${message.id}'),
                     core: core,

@@ -72,9 +72,10 @@ An older app stored the reactions it got as undecoded state, so the migration re
 rows once and they appear after the update.
 
 ## D8. In the app
-The long-press sheet opens with the seven poses in the user's own pet. Under a message up to
-five pets show, oldest reaction first, then "+N"; the user's own has a marked outline. The user's
-own takes the last place when it came sixth or later: on a simulator, picking a pose on a
-busy message otherwise only turned "+0" into "+1", with nothing to show it worked. Pose
-names are the app's own text; people's names stay as typed in Bouncy Balls. If a reactor's
-species is not known yet, a paw icon stands in.
+The long-press sheet opens with the seven poses in the user's own pet. Under a message
+the same pose from the same species is one pet with a count, as in Slack, up to five groups,
+oldest first, then "+N" people. The owner asked for the grouping and for no background after
+trying it: a box per person read as a row of white tiles. The user's own group has a thin
+outline, and takes the last place when it came sixth or later, or picking a pose on a busy
+message would show nothing. Pose names are the app's own text; people's names stay as typed
+in Bouncy Balls. If a reactor's species is not known yet, a paw icon stands in.

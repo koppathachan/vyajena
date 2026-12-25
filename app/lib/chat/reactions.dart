@@ -1,6 +1,6 @@
 // pet-reactions: Picking and showing reactions. The seven poses at the top of
 // a message's long-press sheet, drawn with the user's own pet, and the
-// reactors' pets at rest under the message. The core owns the art and says who
+// reactions at rest under the message, grouped by pet and pose. The core owns the art and says who
 // reacted with what.
 import 'package:flutter/material.dart';
 
@@ -9,15 +9,43 @@ import '../app/theme.dart';
 import '../core/core_service.dart';
 import '../pet/pet_sprite_view.dart';
 
-/// How many reactions show under a message before "+N".
+/// How many groups of reactions show under a message before "+N".
 const shownReactions = 5;
 
-/// Those of [reactions] that show under the message: the first ones, with the
+/// The [people] who reacted with the same [pose] and the same pet, shown as
+/// one pet with their number.
+class ReactionGroup {
+  ReactionGroup(this.species, this.pose);
+
+  final PetSpecies? species;
+  final ReactionPose pose;
+  final List<ReactionView> people = [];
+
+  /// Whether the user is one of them.
+  bool get own => people.any((r) => r.own);
+}
+
+/// [reactions] grouped by pet and pose, in the order the groups began.
+List<ReactionGroup> groupsOf(List<ReactionView> reactions) {
+  final groups = <(PetSpecies?, ReactionPose), ReactionGroup>{};
+  for (final r in reactions) {
+    groups
+        .putIfAbsent((
+          r.species,
+          r.pose,
+        ), () => ReactionGroup(r.species, r.pose))
+        .people
+        .add(r);
+  }
+  return groups.values.toList();
+}
+
+/// Those of [groups] that show under the message: the first ones, with the
 /// user's own in the last place when it came later.
-List<ReactionView> shownOf(List<ReactionView> reactions) {
-  final shown = reactions.take(shownReactions).toList();
-  if (shown.any((r) => r.own)) return shown;
-  final own = reactions.where((r) => r.own).firstOrNull;
+List<ReactionGroup> shownOf(List<ReactionGroup> groups) {
+  final shown = groups.take(shownReactions).toList();
+  if (shown.any((g) => g.own)) return shown;
+  final own = groups.where((g) => g.own).firstOrNull;
   if (own != null) shown.last = own;
   return shown;
 }
@@ -96,20 +124,16 @@ class _ReactionPetState extends State<ReactionPet> {
   };
 }
 
-/// The box of one reaction: round under Bouncy Balls, square elsewhere, with a
-/// line in the mention colour around the user's own.
-BoxDecoration _box(BuildContext context, {required bool marked}) {
+/// The outline of a pose: in the mention colour when it is the user's own, else
+/// not visible, so nothing moves when it is picked. Never a background.
+BoxDecoration _outline(BuildContext context, {required bool marked}) {
   final arcade = context.arcade;
   return BoxDecoration(
-    color: marked
-        ? Color.alphaBlend(arcade.mention.withValues(alpha: 0.25), arcade.card)
-        : arcade.card,
     borderRadius: BorderRadius.circular(arcade.bouncy ? 12 : 0),
-    border: marked
-        ? Border.all(color: arcade.mention, width: 2)
-        : arcade.bouncy
-        ? null
-        : Border.all(color: arcade.border.withValues(alpha: 0.4)),
+    border: Border.all(
+      color: marked ? arcade.mention : Colors.transparent,
+      width: 1.5,
+    ),
   );
 }
 
@@ -155,9 +179,10 @@ class ReactionPicker extends StatelessWidget {
                       children: [
                         Container(
                           padding: const EdgeInsets.all(2),
-                          decoration: pose == current
-                              ? _box(context, marked: true)
-                              : null,
+                          decoration: _outline(
+                            context,
+                            marked: pose == current,
+                          ),
                           child: ReactionPet(
                             core: core,
                             species: species,
@@ -182,7 +207,7 @@ class ReactionPicker extends StatelessWidget {
   }
 }
 
-/// The reactors' pets under a message; a tap lists who reacted with what.
+/// The reactions under a message, grouped; a tap lists who reacted with what.
 class ReactionStrip extends StatelessWidget {
   const ReactionStrip({
     super.key,
@@ -227,7 +252,12 @@ class ReactionStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final arcade = context.arcade;
-    final more = reactions.length - shownReactions;
+    final count = Theme.of(
+      context,
+    ).textTheme.labelMedium?.copyWith(color: arcade.text);
+    final groups = shownOf(groupsOf(reactions));
+    final more =
+        reactions.length - groups.fold(0, (n, g) => n + g.people.length);
     return InkWell(
       onTap: () => _list(context),
       child: Wrap(
@@ -235,31 +265,35 @@ class ReactionStrip extends StatelessWidget {
         runSpacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          for (final r in shownOf(reactions))
+          for (final group in groups)
             Semantics(
               container: true,
-              label: '${nameOf(r.user)}: ${reactionLabel(r.pose)}',
+              excludeSemantics: true,
+              label:
+                  '${group.people.map((r) => nameOf(r.user)).join(', ')}: '
+                  '${reactionLabel(group.pose)}',
               child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: _box(context, marked: r.own),
-                child: IconTheme.merge(
-                  data: IconThemeData(color: arcade.text),
-                  child: ReactionPet(
-                    core: core,
-                    species: r.species,
-                    pose: r.pose,
-                    size: 18,
-                  ),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                decoration: _outline(context, marked: group.own),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconTheme.merge(
+                      data: IconThemeData(color: arcade.text),
+                      child: ReactionPet(
+                        core: core,
+                        species: group.species,
+                        pose: group.pose,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text('${group.people.length}', style: count),
+                  ],
                 ),
               ),
             ),
-          if (more > 0)
-            Text(
-              '+$more',
-              style: Theme.of(
-                context,
-              ).textTheme.labelMedium?.copyWith(color: arcade.text),
-            ),
+          if (more > 0) Text('+$more', style: count),
         ],
       ),
     );
