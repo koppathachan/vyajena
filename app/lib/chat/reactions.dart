@@ -50,15 +50,15 @@ List<ReactionGroup> shownOf(List<ReactionGroup> groups) {
   return shown;
 }
 
-/// The name of [pose], under it in the picker and in the list.
+/// The name of [pose], for screen readers only.
 String reactionLabel(ReactionPose pose) => switch (pose) {
-  ReactionPose.love => 'Love',
-  ReactionPose.yay => 'Yay',
-  ReactionPose.haha => 'Haha',
-  ReactionPose.aww => 'Aww',
-  ReactionPose.hmm => 'Hmm',
-  ReactionPose.argh => 'Argh',
-  ReactionPose.zzz => 'Zzz',
+  ReactionPose.thumbsUp => 'Thumbs up',
+  ReactionPose.heart => 'Heart',
+  ReactionPose.laughing => 'Laughing',
+  ReactionPose.surprised => 'Surprised',
+  ReactionPose.sad => 'Sad',
+  ReactionPose.prayingHands => 'Praying hands',
+  ReactionPose.angry => 'Angry',
 };
 
 /// The name of [species], in the list.
@@ -156,7 +156,6 @@ class ReactionPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = Theme.of(context).textTheme.labelSmall;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
       child: Row(
@@ -173,29 +172,19 @@ class ReactionPicker extends StatelessWidget {
                   key: ValueKey('react-${pose.name}'),
                   onTap: () => onPick(pose),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: _outline(
-                            context,
-                            marked: pose == current,
-                          ),
-                          child: ReactionPet(
-                            core: core,
-                            species: species,
-                            pose: pose,
-                            size: 28,
-                          ),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Center(
+                      heightFactor: 1,
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: _outline(context, marked: pose == current),
+                        child: ReactionPet(
+                          core: core,
+                          species: species,
+                          pose: pose,
+                          size: 28,
                         ),
-                        const SizedBox(height: 2),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(reactionLabel(pose), style: label),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -231,18 +220,20 @@ class ReactionStrip extends StatelessWidget {
           for (final r in reactions)
             ListTile(
               key: ValueKey('reactor-${r.user.username}@${r.user.serverId}'),
-              leading: ReactionPet(
-                core: core,
-                species: r.species,
-                pose: r.pose,
-                size: 28,
+              leading: Semantics(
+                label: reactionLabel(r.pose),
+                child: ReactionPet(
+                  core: core,
+                  species: r.species,
+                  pose: r.pose,
+                  size: 28,
+                ),
               ),
               title: Text(nameOf(r.user), style: asTyped(context)),
               subtitle: switch (r.species) {
                 final PetSpecies species => Text(_speciesLabel(species)),
                 null => null,
               },
-              trailing: Text(reactionLabel(r.pose)),
             ),
         ],
       ),

@@ -4,7 +4,7 @@ import math
 
 from pixel import (
     Canvas, O, D, P, L, S, B, K, A, W, M, C, Y,
-    ellipse, blob, paint, fill, HEART,
+    ellipse, blob, paint, fill,
 )
 
 PALETTE = {
@@ -46,7 +46,6 @@ MOUTHS = {
 
 FX = {
     "sparkle": ("..Y..\n..Y..\nYY.YY\n..Y..\n..Y..", 27, 0),
-    "heart": (HEART, 25, 1),
     "sparkle_small": ("Y.Y\n.Y.\nY.Y", 28, 1),
     "sweat": (".C.\nCCC\nCWC\n.C.", 28, 1),
     "sweat_low": (".C.\nCCC\nCWC\n.C.", 28, 3),
@@ -228,8 +227,5 @@ def frames():
         "sleeping": [
             draw(body_rx=8.5, body_ry=4.5, head_dy=5, eyes="closed", mouth="sleep", gills="relaxed", tail="curl", arms="none", fx=("zz_small",)),
             draw(body_rx=8.5, body_ry=4.5, head_dy=5, eyes="closed", mouth="sleep", gills="relaxed", tail="curl", arms="none", fx=("zz_big",)),
-        ],
-        "love": [
-            draw(eyes="happy", mouth="open", gills="perk", fx=("heart",)),
         ],
     }

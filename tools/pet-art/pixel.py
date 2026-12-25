@@ -30,9 +30,6 @@ INDEX = {g: i for i, g, _ in SLOTS}
 
 T, O, D, P, L, S, B, K, A, W, M, C, Y = range(13)
 
-# The love reaction's heart, the same for every species (change `pet-reactions`).
-HEART = ".OO.OO.\nOMMOMMO\nOMWMMMO\nOMMMMMO\n.OMMMO.\n..OMO..\n...O..."
-
 
 class Canvas:
     def __init__(self):

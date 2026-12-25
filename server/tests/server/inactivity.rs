@@ -7,8 +7,9 @@ use std::time::{Duration, SystemTime};
 use crate::support::clients::TestDevice;
 use crate::support::harness::TestServer;
 use crate::support::messaging::{
-    Stream, World, offline, receive, reconnect, say, wait_offline, world,
+    Stream, World, commit_envelope, fetch, offline, receive, reconnect, say, wait_offline, world,
 };
+use crate::support::pb::envelope::Kind;
 use crate::support::pb::server_frame::Frame as Out;
 use crate::support::{Check, invite_user, pb};
 use server::membership::GroupState;
@@ -189,6 +190,39 @@ async fn undeliverable_while_offline_is_told_on_next_connect() {
     assert!(is_member(&w.server, &w.phone).await);
 }
 
+// The admin confirms the re-add before the phone is back: the phone is active
+// again, yet it still hears, once, since when messages were not kept, and hears
+// it before the Welcome.
+// spec: direct-messages/inactivity-across-groups
+// spec: group-membership/manual-re-add-by-explicit-action
+#[tokio::test]
+async fn re_added_while_away_is_still_told_on_next_connect() {
+    let mut w = world().await;
+    let m_at = admin_prompted_on_connect(&mut w).await;
+
+    let key_packages = fetch(&w.conn, &w.admin, &w.bob).await;
+    let epoch = w.admin.epoch();
+    let (commit, welcome) = w.admin.readd(w.phone.leaf(), &key_packages[0]);
+    let seq = w
+        .admin_stream
+        .accepted(commit_envelope(epoch, commit, Some((welcome, &[&w.phone]))))
+        .await;
+    w.admin.confirm();
+    assert_eq!(inactive_count(&w.server).await, 0);
+
+    w.phone.authenticate(&w.conn).await;
+    w.phone_stream = Stream::open(&w.conn, &w.phone).await;
+    assert_eq!(removed_since(w.phone_stream.next().await), m_at);
+    let envelope = w.phone_stream.envelope().await;
+    assert_eq!(envelope.kind, Kind::Welcome as i32);
+    assert_eq!(envelope.server_seq, seq);
+    w.phone_stream.ack(seq).await;
+
+    w.phone_stream = reconnect(&w.conn, &mut w.phone).await;
+    w.phone_stream.sync().await;
+    w.phone_stream.assert_quiet().await;
+}
+
 // spec: group-membership/manual-re-add-by-explicit-action
 #[tokio::test]
 async fn only_the_admin_is_prompted_to_re_add_in_the_lobby() {
@@ -252,9 +286,10 @@ async fn device_low_on_keypackages_is_told_when_it_connects() {
 }
 
 /// The admin's next connect after the phone went undeliverable while every
-/// helper was away: it carries the re-add prompt for the phone.
-async fn admin_prompted_on_connect(w: &mut World) {
-    phone_in_drawer(w, &mut []).await;
+/// helper was away: it carries the re-add prompt for the phone. Returns when
+/// the message the phone first missed was accepted.
+async fn admin_prompted_on_connect(w: &mut World) -> SystemTime {
+    let m_at = phone_in_drawer(w, &mut []).await;
     w.server.clock.advance(DAY);
     wait_offline(&w.server, &w.admin).await;
     wait_offline(&w.server, &w.laptop).await;
@@ -264,6 +299,7 @@ async fn admin_prompted_on_connect(w: &mut World) {
         rejoin_for(w.admin_stream.next().await),
         w.phone.device_ref()
     );
+    m_at
 }
 
 // spec: group-membership/advisory-prompts-are-not-repeated

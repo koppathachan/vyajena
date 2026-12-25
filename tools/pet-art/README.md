@@ -49,7 +49,7 @@ Every species uses the same index meaning; only the colours differ.
 | critical | 2 | 8 | gaunt, hunched, `><` eyes, 1px shiver + shiver marks |
 | overfed | 2 | 1.5 | wide body, belly button, panting, sweat |
 | sleeping | 2 | 1 | lowered head, closed eyes, tail wrapped, zzz |
-| love | 1 | still | the happy pose with a heart; a reaction only, never a live state |
+| react-* | 1 each | still | seven close-up faces with a classic sign (`reactions.py`); reactions only, never a live state |
 
 Frame rates are suggestions for the core's animation clock; the art does not
 depend on them.
@@ -59,7 +59,8 @@ depend on them.
 - 32×32 frames, known glyphs only, all 13 palette slots with `#RRGGBB` colours.
 - Every species has exactly the animation list above, in that order.
 - `.bin` equals the `.txt` byte for byte.
-- The lowest body pixel (anything but effects) is on row 30 in every frame; row 31 is empty.
+- The lowest body pixel (anything but effects) is on row 30 in every frame of the live pet; row 31 is empty.
+  Reaction frames are faces and have no feet.
 
 ## Editing
 

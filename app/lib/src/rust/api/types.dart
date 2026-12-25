@@ -1894,26 +1894,26 @@ enum PushPlatform {
 /// A pose a user reacts with, in the picker's order (pet-reactions: React with
 /// a pet pose).
 enum ReactionPose {
-  /// The happy pet with a heart.
-  love,
+  /// A raised thumb.
+  thumbsUp,
 
-  /// Cheerful.
-  yay,
+  /// A heart.
+  heart,
 
-  /// Laughing until the belly hurts.
-  haha,
+  /// Laughing with tears of joy.
+  laughing,
 
-  /// Sad for you.
-  aww,
+  /// Wide eyes and an open mouth.
+  surprised,
 
-  /// Not convinced.
-  hmm,
+  /// A tear and a frown.
+  sad,
 
-  /// Eyes squeezed shut.
-  argh,
+  /// Praying hands.
+  prayingHands,
 
-  /// Asleep.
-  zzz,
+  /// Lowered brows and a frown.
+  angry,
 }
 
 /// One user's reaction to a message (pet-reactions: The reactor's own pet).

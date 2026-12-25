@@ -910,6 +910,37 @@ impl TestDevice {
         wire(&commit)
     }
 
+    /// Re-adds the member device of `key_package` (TLS-serialized), as an admin
+    /// does in the lobby: ONE commit that Removes the leaf at `leaf` and Adds the
+    /// fresh one. Returns the commit and its Welcome; pending until confirmed.
+    pub fn readd(&mut self, leaf: LeafNodeIndex, key_package: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        let crypto = self.provider.crypto();
+        let key_package = openmls::prelude::KeyPackageIn::tls_deserialize_exact(key_package)
+            .check("KeyPackage parse")
+            .validate(crypto, openmls::prelude::ProtocolVersion::Mls10)
+            .check("KeyPackage validate");
+        let provider = &self.provider;
+        let signer = &self.signer;
+        let group = match &mut self.group {
+            Some(group) => group,
+            None => panic!("device has no group"),
+        };
+        let bundle = group
+            .commit_builder()
+            .propose_removals([leaf])
+            .propose_adds([key_package])
+            .load_psks(provider.storage())
+            .check("load PSKs")
+            .build(provider.rand(), provider.crypto(), signer, |_| true)
+            .check("build commit")
+            .stage_commit(provider)
+            .check("stage commit");
+        let welcome = bundle
+            .to_welcome_msg()
+            .check("a Welcome for the re-added member");
+        (wire(bundle.commit()), wire(&welcome))
+    }
+
     /// Commits an update of its own leaf; pending until confirmed.
     pub fn self_update(&mut self) -> Vec<u8> {
         let provider = &self.provider;

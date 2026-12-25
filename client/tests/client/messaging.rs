@@ -578,6 +578,7 @@ async fn back_from_holiday_the_ui_hears_of_the_removal_then_newer_messages() {
         .client
         .confirm_readd(chat, device)
         .check("confirm re-add");
+    admin.wait_epoch(3).await;
 
     bob.client.start().await.check("start bob");
     bob.wait_event("rejoined", |e| matches!(e, Event::Rejoined))
