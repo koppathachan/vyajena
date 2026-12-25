@@ -425,7 +425,18 @@ class RustCoreService extends CoreService {
   Future<void> setPetSharing(bool on) => _c.setPetSharing(on_: on);
 
   @override
-  Future<bool> gamesOff() => _c.gamesOff();
+  Future<bool> gameOffered(GameName game) => _c.gameOffered(game: game);
+
+  @override
+  Future<bool> plays(GameName game) => _c.plays(game: game);
+
+  @override
+  Future<bool> userPlays(UserRef user, GameName game) =>
+      _c.userPlays(user: user, game: game);
+
+  @override
+  Future<void> setGameOn(GameName game, bool on) =>
+      _c.setGameOn(game: game, on_: on);
 
   @override
   Future<bool> gamesOffered() => _c.gamesOffered();
@@ -434,16 +445,10 @@ class RustCoreService extends CoreService {
   Future<bool> channelGamesOffered() => _c.channelGamesOffered();
 
   @override
-  Future<bool> userGamesOff(UserRef user) => _c.userGamesOff(user: user);
-
-  @override
   Future<List<UnfinishedGameView>> unfinishedGames() => _c.unfinishedGames();
 
   @override
   Future<List<String>> gameGroupsAdministered() => _c.gameGroupsAdministered();
-
-  @override
-  Future<void> setGamesOff(bool off) => _c.setGamesOff(off: off);
 
   @override
   Future<DateTime?> petHungryAt() async {

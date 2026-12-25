@@ -299,6 +299,15 @@ pub struct GameBoxView {
     pub owner: UserRef,
 }
 
+/// no-games: Each game has its own switch. A game a user can turn on or off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameName {
+    /// Pipopipette: on until the user turns it off.
+    Pipopipette,
+    /// Vyrds: off until the user turns it on.
+    Vyrds,
+}
+
 /// no-games: an unfinished game the user is in, which turning games off
 /// resigns.
 pub struct UnfinishedGameView {

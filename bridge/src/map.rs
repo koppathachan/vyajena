@@ -18,9 +18,9 @@ use crate::api::types::{
     AccountClassView, AdminEventNotification, AdminEventType, AudioView, CardDefaultsView,
     CardLinkView, CardView, ChallengeResult, ChannelInfo, ChatBody, ChatKindInfo, ChatMessage,
     ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent, GameBoxView, GameEdgeView,
-    GameLastMoveView, GameNotification, GameOrientation, GameOutcomeView, GameOverOutcomeView,
-    GameScoreView, GameView, ImageView, InviteInfo, MediaStatus, MemberDevice, MentionSpan,
-    MentionTarget, NotificationConversationKind, NotificationSummaryView, PaperInvite,
+    GameLastMoveView, GameName, GameNotification, GameOrientation, GameOutcomeView,
+    GameOverOutcomeView, GameScoreView, GameView, ImageView, InviteInfo, MediaStatus, MemberDevice,
+    MentionSpan, MentionTarget, NotificationConversationKind, NotificationSummaryView, PaperInvite,
     PresenceStatus, ReactionPose, ReactionView, ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo,
     ReportView, SendState, UserRef, VerifiedStatus, VideoView,
 };
@@ -352,6 +352,14 @@ fn reaction_pose_to_bridge(pose: client::pet::ReactionPose) -> ReactionPose {
         C::Hmm => ReactionPose::Hmm,
         C::Argh => ReactionPose::Argh,
         C::Zzz => ReactionPose::Zzz,
+    }
+}
+
+/// The core's switch for the game `game`.
+pub fn game_switch(game: GameName) -> client::GameSwitch {
+    match game {
+        GameName::Pipopipette => client::GameSwitch::Pipopipette,
+        GameName::Vyrds => client::GameSwitch::Vyrds,
     }
 }
 

@@ -1265,16 +1265,64 @@ class FakeCoreService extends CoreService {
   @override
   Future<void> setPetSharing(bool on) async => petSharingOn = on;
 
-  /// no-games: this user's switch, the users with games off, the unfinished
-  /// games turning it off resigns, and the game groups this user administers.
+  /// no-games: whether this user has every game off, the users who do, the
+  /// unfinished games turning Pipopipette off resigns, and the game groups this
+  /// user administers.
   bool gamesOffOn = false;
   final Set<String> gamesOffUsers = {};
   List<UnfinishedGameView> unfinished = [];
   List<String> administeredGameGroups = [];
   int gamesResigned = 0;
 
+  /// no-games: Each game has its own switch. Whether this user has
+  /// Pipopipette off and Vyrds on, the users who do, the games the server's
+  /// referee plays, and how often a switch was set.
+  bool pipopipetteOffOn = false;
+  bool vyrdsOn = false;
+  final Set<String> pipopipetteOffUsers = {};
+  final Set<String> vyrdsUsers = {};
+  Set<GameName> offeredGames = {GameName.pipopipette};
+  int gameSwitchesSet = 0;
+
   @override
-  Future<bool> gamesOff() async => gamesOffOn;
+  Future<bool> gameOffered(GameName game) async =>
+      gamesOfferedOn && offeredGames.contains(game);
+
+  @override
+  Future<bool> plays(GameName game) async =>
+      !gamesOffOn &&
+      switch (game) {
+        GameName.pipopipette => !pipopipetteOffOn,
+        GameName.vyrds => vyrdsOn,
+      };
+
+  @override
+  Future<bool> userPlays(UserRef user, GameName game) async =>
+      !gamesOffUsers.contains(user.username) &&
+      switch (game) {
+        GameName.pipopipette => !pipopipetteOffUsers.contains(user.username),
+        GameName.vyrds => vyrdsUsers.contains(user.username),
+      };
+
+  @override
+  Future<void> setGameOn(GameName game, bool on) async {
+    gameSwitchesSet += 1;
+    final pipopipette = game == GameName.pipopipette
+        ? on
+        : await plays(GameName.pipopipette);
+    final vyrds = game == GameName.vyrds ? on : await plays(GameName.vyrds);
+    final allOff = !pipopipette && !vyrds;
+    if (allOff && !gamesOffOn && administeredGameGroups.isNotEmpty) {
+      throw StateError('a game group admin');
+    }
+    if (!pipopipette && await plays(GameName.pipopipette)) {
+      gamesResigned += unfinished.length;
+      unfinished = [];
+    }
+    gamesOffOn = allOff;
+    pipopipetteOffOn = !pipopipette;
+    vyrdsOn = vyrds;
+  }
 
   /// Whether the server offers games (names a referee).
   bool gamesOfferedOn = true;
@@ -1290,26 +1338,10 @@ class FakeCoreService extends CoreService {
       gamesOfferedOn && channelGamesOfferedOn;
 
   @override
-  Future<bool> userGamesOff(UserRef user) async =>
-      gamesOffUsers.contains(user.username);
-
-  @override
   Future<List<UnfinishedGameView>> unfinishedGames() async => unfinished;
 
   @override
   Future<List<String>> gameGroupsAdministered() async => administeredGameGroups;
-
-  @override
-  Future<void> setGamesOff(bool off) async {
-    if (off && administeredGameGroups.isNotEmpty) {
-      throw StateError('a game group admin');
-    }
-    if (off) {
-      gamesResigned += unfinished.length;
-      unfinished = [];
-    }
-    gamesOffOn = off;
-  }
 
   @override
   Future<DateTime?> petHungryAt() async => petHungry;

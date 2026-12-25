@@ -313,6 +313,10 @@ abstract class Core implements RustOpaqueInterface {
   /// there are any, games cannot be turned off.
   Future<List<String>> gameGroupsAdministered();
 
+  /// vyrds-games: whether the server offers `game`: it names a referee that
+  /// plays it. The Games screen lists only these.
+  Future<bool> gameOffered({required GameName game});
+
   /// This user's game push choice, as this device holds it.
   Future<GamePushSetting> gamePushSetting();
 
@@ -519,6 +523,10 @@ abstract class Core implements RustOpaqueInterface {
     required int row,
     required int col,
   });
+
+  /// no-games: whether this user plays `game`. Pipopipette is on until the
+  /// user turns it off; Vyrds is off until they turn it on.
+  Future<bool> plays({required GameName game});
 
   /// The manual presence flag this device last learned for `user`, or `Unknown`
   /// when it has learned none — the app then shows no dot (manual-presence:
@@ -841,6 +849,12 @@ abstract class Core implements RustOpaqueInterface {
   /// playing video are unaffected, as are text and image send.
   void setDesktop({required bool desktop});
 
+  /// no-games: turns one game on or off and tells every member through the
+  /// lobby. Turning Pipopipette off resigns its unfinished games first;
+  /// turning the last game off is refused while the user administers a game
+  /// group.
+  Future<void> setGameOn({required GameName game, required bool on_});
+
   /// Sets the game push choice; every refereed game group gets a new
   /// registration. Never sent to the chat server.
   Future<void> setGamePushSetting({required GamePushSetting setting});
@@ -923,6 +937,10 @@ abstract class Core implements RustOpaqueInterface {
 
   /// This device's user, once registered or linked.
   Future<UserRef?> userId();
+
+  /// no-games: whether `user` plays `game`, so the app offers only those
+  /// who do in that game's picker.
+  Future<bool> userPlays({required UserRef user, required GameName game});
 
   /// The verified-identity badge for `user`, re-derived now from the cached
   /// attestation and the current pinned keys.

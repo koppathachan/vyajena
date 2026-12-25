@@ -139,7 +139,9 @@ requirement: `// spec: <capability>/<title-slug>`.
 - [ ] 8.1 API in `bridge/src/api/`: the games the server offers, the switches, start
       and join, the game as bytes (own view or public view), a move as bytes, the
       pending state. `bridge::map` round-trip test. Then
-      `cd app && flutter_rust_bridge_codegen generate`.
+      `cd app && flutter_rust_bridge_codegen generate`. (Done: the games the
+      server offers and the switches. Still to do: start and join, the game and
+      a move as bytes, the pending state.)
       spec: vyrds-games/vyrds-payloads-are-bytes-to-vyajena
       spec: vyrds-games/racks-stay-in-the-core-and-on-their-owner-s-screen
 - [ ] 8.2 A test reads the manifests: one tag for every Vyrds dependency.
@@ -147,12 +149,13 @@ requirement: `// spec: <capability>/<title-slug>`.
 
 ## 9. App (widget tests on the fake core)
 
-- [ ] 9.1 Games screen: one row and switch per offered game; no entry without a
+- [x] 9.1 Games screen: one row and switch per offered game; no entry without a
       referee.
       spec: no-games/a-user-can-turn-games-off
       spec: hidden-game-groups/games-need-the-server-s-referee
 - [ ] 9.2 The Vyrds notice; backing out sends nothing; turning off lists the games
-      and asks.
+      and asks. (Done: the notice and backing out. Still to do: the list of
+      unfinished Vyrds games, which needs task 7.8.)
       spec: vyrds-games/turning-vyrds-on-shows-the-notice-first
       spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
 - [ ] 9.3 The "Vyrds" attach tile and the player picker.

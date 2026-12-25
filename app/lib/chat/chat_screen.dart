@@ -211,12 +211,14 @@ class _ChatScreenState extends State<ChatScreen> {
   /// not invite an opted-out member.
   Future<void> _loadGamesOff() async {
     try {
-      final offered = _model.isChannel
-          ? await widget.core.channelGamesOffered()
-          : await widget.core.gamesOffered();
-      final off = await widget.core.gamesOff() || !offered;
+      final offered =
+          await widget.core.gameOffered(GameName.pipopipette) &&
+          (!_model.isChannel || await widget.core.channelGamesOffered());
+      final off = !offered || !await widget.core.plays(GameName.pipopipette);
       final peer = _model.peer;
-      final peerOff = peer != null && await widget.core.userGamesOff(peer);
+      final peerOff =
+          peer != null &&
+          !await widget.core.userPlays(peer, GameName.pipopipette);
       if (mounted && (off != _gamesOff || peerOff != _peerGamesOff)) {
         setState(() {
           _gamesOff = off;
@@ -537,12 +539,12 @@ class _ChatScreenState extends State<ChatScreen> {
                   user.serverId != me.serverId)
                 user,
           ];
-    // no-games: the picker leaves out members with games off.
+    // no-games: the picker leaves out members who do not play Pipopipette.
     final candidates = <UserRef>[];
     for (final user in everyone) {
       bool off;
       try {
-        off = await widget.core.userGamesOff(user);
+        off = !await widget.core.userPlays(user, GameName.pipopipette);
       } on Object {
         off = false;
       }

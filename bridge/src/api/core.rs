@@ -17,11 +17,11 @@ use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
     AccountClassView, CardDefaultsView, ChallengeResult, ChannelInfo, ChatMessage, ChatSummary,
-    CoreEvent, GameBoardMax, GameNotificationRef, GameOrientation, GamePushSetting, GamePushView,
-    GameSetupView, GameView, InviteInfo, MemberDevice, MentionSpan, NotificationSummaryView,
-    PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo,
-    PushPlatform, ReactionPose, ReportView, SavedStickerView, ServerAdminsInfo, StickerSource,
-    UnfinishedGameView, UpdateAdvisory, UserRef, VerifiedStatus,
+    CoreEvent, GameBoardMax, GameName, GameNotificationRef, GameOrientation, GamePushSetting,
+    GamePushView, GameSetupView, GameView, InviteInfo, MemberDevice, MentionSpan,
+    NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView,
+    PresenceStatus, ProfileInfo, PushPlatform, ReactionPose, ReportView, SavedStickerView,
+    ServerAdminsInfo, StickerSource, UnfinishedGameView, UpdateAdvisory, UserRef, VerifiedStatus,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -1058,6 +1058,35 @@ impl Core {
     /// game pickers and disables "start a game" in a DM with them.
     pub fn user_games_off(&self, user: UserRef) -> Result<bool, CoreError> {
         forward(self.client.user_games_off(&map::user_id(&user)))
+    }
+
+    /// vyrds-games: whether the server offers `game`: it names a referee that
+    /// plays it. The Games screen lists only these.
+    pub fn game_offered(&self, game: GameName) -> Result<bool, CoreError> {
+        forward(self.client.game_offered(map::game_switch(game)))
+    }
+
+    /// no-games: whether this user plays `game`. Pipopipette is on until the
+    /// user turns it off; Vyrds is off until they turn it on.
+    pub fn plays(&self, game: GameName) -> Result<bool, CoreError> {
+        forward(self.client.plays(map::game_switch(game)))
+    }
+
+    /// no-games: whether `user` plays `game`, so the app offers only those
+    /// who do in that game's picker.
+    pub fn user_plays(&self, user: UserRef, game: GameName) -> Result<bool, CoreError> {
+        forward(
+            self.client
+                .user_plays(&map::user_id(&user), map::game_switch(game)),
+        )
+    }
+
+    /// no-games: turns one game on or off and tells every member through the
+    /// lobby. Turning Pipopipette off resigns its unfinished games first;
+    /// turning the last game off is refused while the user administers a game
+    /// group.
+    pub fn set_game_on(&self, game: GameName, on: bool) -> Result<(), CoreError> {
+        forward(self.client.set_game_on(map::game_switch(game), on))
     }
 
     /// no-games: the unfinished games turning games off resigns, for the

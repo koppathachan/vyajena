@@ -190,6 +190,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GameLastMoveView dco_decode_game_last_move_view(dynamic raw);
 
   @protected
+  GameName dco_decode_game_name(dynamic raw);
+
+  @protected
   GameNotification dco_decode_game_notification(dynamic raw);
 
   @protected
@@ -676,6 +679,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GameLastMoveView sse_decode_game_last_move_view(SseDeserializer deserializer);
+
+  @protected
+  GameName sse_decode_game_name(SseDeserializer deserializer);
 
   @protected
   GameNotification sse_decode_game_notification(SseDeserializer deserializer);
@@ -1272,6 +1278,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     GameLastMoveView self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_game_name(GameName self, SseSerializer serializer);
 
   @protected
   void sse_encode_game_notification(

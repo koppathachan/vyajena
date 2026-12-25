@@ -439,3 +439,15 @@ fn reactions_carry_who_which_pose_and_which_pet() {
     assert_eq!(shown[1].species, None);
     assert!(shown[1].own);
 }
+
+// spec: no-games/each-game-has-its-own-switch
+#[test]
+fn each_game_maps_to_its_own_switch() {
+    use bridge::api::types::GameName;
+    use client::GameSwitch;
+    assert_eq!(
+        map::game_switch(GameName::Pipopipette),
+        GameSwitch::Pipopipette
+    );
+    assert_eq!(map::game_switch(GameName::Vyrds), GameSwitch::Vyrds);
+}
