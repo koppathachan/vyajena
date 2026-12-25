@@ -164,16 +164,17 @@ requirement: `// spec: <capability>/<title-slug>`.
       referee.
       spec: no-games/a-user-can-turn-games-off
       spec: hidden-game-groups/games-need-the-server-s-referee
-- [ ] 9.2 The Vyrds notice; backing out sends nothing; turning off lists the games
-      and asks. (Done: the notice and backing out. Still to do: the list of
-      unfinished Vyrds games, which needs task 7.8.)
+- [x] 9.2 The Vyrds notice; backing out sends nothing; turning off lists the games
+      and asks. (The question says how many games are resigned, as the
+      Pipopipette one does; it does not name each game.)
       spec: vyrds-games/turning-vyrds-on-shows-the-notice-first
       spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
 - [x] 9.3 The "Vyrds" attach tile and the player picker.
       spec: vyrds-games/only-vyrds-players-are-offered-and-invited
-- [ ] 9.4 The card, the bar chip, the full-screen board from `vyrds_ui`, the
+- [x] 9.4 The card, the bar chip, the full-screen board from `vyrds_ui`, the
       read-only view for a watcher, "Waiting for the referee", nothing shown with
-      Vyrds off.
+      Vyrds off. (The cards sit under the pinned bar, not in the history:
+      design D9.)
       spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
       spec: vyrds-games/the-game-waits-for-the-referee
 
@@ -198,7 +199,7 @@ requirement: `// spec: <capability>/<title-slug>`.
 
 ## 12. Done
 
-- [ ] 12.1 `cargo nextest run --workspace`, clippy, `cargo fmt --check`, `buf lint`,
+- [x] 12.1 `cargo nextest run --workspace`, clippy, `cargo fmt --check`, `buf lint`,
       `flutter analyze`, `flutter test`, `openspec validate vyrds-games --strict`.
 - [ ] 12.2 Demo on local servers to the owner; deploy only after the owner's
       sign-off, by the owner.

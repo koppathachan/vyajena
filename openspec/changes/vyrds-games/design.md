@@ -424,6 +424,25 @@ and Android, and what the app grows by.
 - **Members who do not play** get the public table. The app shows it read-only,
   as it does for Pipopipette (open decision Q3).
 
+What the build found (2026-12-25):
+
+- **The cards sit under the pinned bar, not in the history.** A Pipopipette
+  card is a chat message; a Vyrds game is none, and the core gives it no time
+  and no place among the messages. So the chat shows a strip under the pinned
+  bar: one card per game that waits or is played, and the chat's newest game
+  once it is over. An older result is not shown anywhere. Giving a game a
+  place in the history needs a time or a message anchor from the core; that
+  is not built.
+- **The app reads the end of a game from the view.** The bridge's seats stay
+  "active" after the end, so `lib/vyrds/` lets `vyrds_ui` read the table and
+  keeps only names, scores, whose turn it is and the outcome, never a tile.
+- **`vyrds_ui` is imported only in `app/lib/vyrds/`.** The app's dependency
+  tests allow it there and nowhere else.
+- **While a move waits the whole board takes no touch**, the resign button
+  included, until the referee answers.
+- **Turning a game off says how many games are resigned**, as today; it does
+  not name each one.
+
 ### D10. When the referee is away
 
 - A move sent while the referee is offline is queued by the chat server like
