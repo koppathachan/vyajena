@@ -44,6 +44,7 @@ fn text_message(text: &str, own_user: bool, outgoing: bool) -> Message {
         sent_at: Some(UNIX_EPOCH + Duration::from_millis(1_000)),
         accepted_at: None,
         status: None,
+        reactions: Vec::new(),
     }
 }
 
@@ -408,4 +409,33 @@ fn a_new_card_has_its_link_also_when_the_page_gave_nothing() {
     assert_eq!(shown.caption.as_deref(), Some("A page"));
     assert_eq!(shown.picture, Some(vec![1]));
     assert!(!shown.link.expect("a link").plays);
+}
+
+// spec: pet-reactions/the-reactor-s-own-pet
+#[test]
+fn reactions_carry_who_which_pose_and_which_pet() {
+    use bridge::api::types::{PetSpecies, ReactionPose};
+    let mut message = text_message("We got the tickets!", false, false);
+    message.reactions = vec![
+        client::Reaction {
+            user: core_user("bob"),
+            own: false,
+            pose: client::pet::ReactionPose::Yay,
+            species: Some(client::pet::PetSpecies::Raccoon),
+        },
+        client::Reaction {
+            user: core_user("alice"),
+            own: true,
+            pose: client::pet::ReactionPose::Love,
+            species: None,
+        },
+    ];
+    let shown = map::message(message).reactions;
+    assert_eq!(shown[0].user.username, "bob");
+    assert_eq!(shown[0].pose, ReactionPose::Yay);
+    assert_eq!(shown[0].species, Some(PetSpecies::Raccoon));
+    assert!(!shown[0].own);
+    assert_eq!(shown[1].pose, ReactionPose::Love);
+    assert_eq!(shown[1].species, None);
+    assert!(shown[1].own);
 }

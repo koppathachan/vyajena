@@ -218,10 +218,28 @@ pub enum Decoded {
     /// The admin's channel directory (channels: The channel directory). Only
     /// well-formed entries are kept.
     ChannelDirectory(Vec<crate::store::DirectoryEntry>),
+    /// pet-reactions: a reaction to another message; `None` when it is not well
+    /// formed, which is ignored. Never shown as a message.
+    Reaction(Option<ReactionContent>),
     /// A body this version does not know (the oneof decodes as unset), or
     /// bytes that do not decode at all: shown as "needs a newer app
     /// version", never an error (message-content: Inner content format).
     Unsupported,
+}
+
+/// A reaction to the message `target_msg_id` of `target_device` (pet-reactions:
+/// React with a pet pose).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReactionContent {
+    /// The user whose device sent the target.
+    pub target_user: UserId,
+    /// The device that sent the target.
+    pub target_device: DeviceId,
+    /// The target's `msg_id`.
+    pub target_msg_id: [u8; 16],
+    /// The `ReactionPose` on the wire: 0 removes the reaction, and one this
+    /// version does not know is kept as it is.
+    pub pose: i32,
 }
 
 /// A decoded `Content`: its send time and body.
@@ -245,6 +263,15 @@ pub fn decode(content: &[u8]) -> DecodedContent {
             channel_id: None,
         };
     };
+    // pet-reactions: a content with a reaction is a reaction only, whatever its
+    // body (message-content: Inner content format).
+    if let Some(reaction) = content.reaction {
+        return DecodedContent {
+            sent_at: content.sent_at.as_ref().map(from_timestamp),
+            body: Decoded::Reaction(decode_reaction(reaction)),
+            channel_id: <[u8; 16]>::try_from(content.channel_id.as_slice()).ok(),
+        };
+    }
     let body = match content.body {
         Some(Body::Text(text)) => Decoded::Text(decode_text(text)),
         Some(Body::GroupSettings(settings)) => Decoded::GroupSettings {
@@ -470,6 +497,43 @@ fn decode_delete(delete: pb::Delete) -> Option<DeleteContent> {
     })
 }
 
+/// A reaction, if its target reference is well formed.
+fn decode_reaction(reaction: pb::Reaction) -> Option<ReactionContent> {
+    let sender = reaction.target_sender?;
+    Some(ReactionContent {
+        target_user: UserId::from_pb(sender.user_id.as_ref()?),
+        target_device: DeviceId::try_from(sender.device_id.as_slice()).ok()?,
+        target_msg_id: <[u8; 16]>::try_from(reaction.target_msg_id.as_slice()).ok()?,
+        pose: reaction.pose,
+    })
+}
+
+/// A reaction beside an empty `ChannelDirectory` body, which an app that
+/// predates reactions ignores (pet-reactions: Older apps show nothing).
+pub fn encode_reaction(reaction: &ReactionContent, sent_at: SystemTime) -> Vec<u8> {
+    pb::Content {
+        sent_at: Some(timestamp(sent_at)),
+        body: Some(Body::ChannelDirectory(pb::ChannelDirectory {
+            channels: Vec::new(),
+        })),
+        reaction: Some(pb::Reaction {
+            target_sender: Some(pb::DeviceRef {
+                user_id: Some(reaction.target_user.to_pb()),
+                device_id: reaction.target_device.to_vec(),
+            }),
+            target_msg_id: reaction.target_msg_id.to_vec(),
+            pose: reaction.pose,
+        }),
+        ..Default::default()
+    }
+    .encode_to_vec()
+}
+
+/// Whether an encoded `Content` is a reaction.
+pub(crate) fn is_reaction(content: &[u8]) -> bool {
+    matches!(decode(content).body, Decoded::Reaction(_))
+}
+
 /// A `Delete` body naming the message `(target_device of target_user,
 /// target_msg_id)` to delete (message-deletion: Who may delete).
 pub fn encode_delete(delete: &DeleteContent, sent_at: SystemTime) -> Result<Vec<u8>, ContentError> {
@@ -644,7 +708,7 @@ fn encode(body: Body, sent_at: SystemTime) -> Result<Vec<u8>, ContentError> {
     let encoded = pb::Content {
         sent_at: Some(timestamp(sent_at)),
         body: Some(body),
-        channel_id: Vec::new(),
+        ..Default::default()
     }
     .encode_to_vec();
     if encoded.len() > MAX_CONTENT_BYTES {
@@ -944,6 +1008,7 @@ pub fn is_silent_content(content: &[u8]) -> bool {
         | Decoded::ChannelDirectory(_)
         | Decoded::RefereeHello { .. }
         | Decoded::SealedToReferee(_)
+        | Decoded::Reaction(_)
         | Decoded::GameGroupRequest => true,
         Decoded::GameEvent(event) => !game_event_finishes(&event),
         _ => false,
@@ -1085,6 +1150,7 @@ fn chat_parts(
         | Decoded::ChannelDirectory(_)
         | Decoded::RefereeHello { .. }
         | Decoded::SealedToReferee(_)
+        | Decoded::Reaction(_)
         | Decoded::GameGroupRequest => None,
     }
 }
@@ -1232,6 +1298,7 @@ pub(crate) fn to_message(
         sent_at: decoded.sent_at,
         accepted_at: stored.accepted_at,
         status: stored.status.clone(),
+        reactions: Vec::new(),
     })
 }
 
@@ -1247,6 +1314,11 @@ pub(crate) enum Received {
         user: UserId,
         /// What they set.
         profile: ProfileRow,
+    },
+    /// pet-reactions: a reaction was stored.
+    Reaction {
+        /// The chat it is in.
+        chat: crate::events::ChatId,
     },
     /// The admin renamed a named group; the chat list shows the new name.
     ChatRenamed,
@@ -1520,6 +1592,7 @@ pub(crate) fn receive_application(
                 sent_at,
                 accepted_at,
                 status: None::<SendStatus>,
+                reactions: Vec::new(),
             })
         }
         Decoded::Delete(del) => {
@@ -1627,7 +1700,10 @@ pub(crate) fn receive_application(
                 }
             }
         }
-        Decoded::GameGroupRequest => Received::Nothing,
+        Decoded::GameGroupRequest | Decoded::Reaction(None) => Received::Nothing,
+        Decoded::Reaction(Some(_)) => Received::Reaction {
+            chat: crate::events::ChatId(chat),
+        },
         Decoded::GroupSettings {
             name,
             referee,

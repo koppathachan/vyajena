@@ -49,6 +49,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0038_pet_half_life.sql"),
     include_str!("migrations/0039_channels_seen.sql"),
     include_str!("migrations/0040_channel_archives.sql"),
+    include_str!("migrations/0041_reactions.sql"),
 ];
 
 /// The migration that adds `messages.quiet`, after which existing rows are
@@ -79,6 +80,10 @@ const GAMES_OFF_MIGRATION: usize = 34;
 /// The migration that adds the pinned account class and the hidden game group
 /// tables (change `service-class-referee`).
 const SERVICE_CLASS_MIGRATION: usize = 36;
+
+/// The migration that adds `reactions`, after which the reactions stored
+/// before are read from their content (change `pet-reactions`).
+const REACTIONS_MIGRATION: usize = 41;
 
 /// The schema version this library writes.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -135,6 +140,9 @@ pub(super) fn apply(conn: &mut Connection) -> Result<(), StoreError> {
         } else if version == START_QUIET_MIGRATION {
             tx.execute_batch(sql)?;
             super::messages::backfill_quiet(&tx)?;
+        } else if version == REACTIONS_MIGRATION {
+            tx.execute_batch(sql)?;
+            super::reactions::backfill(&tx)?;
         } else {
             tx.execute_batch(sql)?;
         }

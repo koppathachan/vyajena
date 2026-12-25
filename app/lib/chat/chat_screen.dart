@@ -608,6 +608,25 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Future<void> _react(ChatMessage message, ReactionPose pose) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _model.react(message.id, pose);
+    } catch (error) {
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
+    }
+  }
+
+  /// Whether [message] can be reacted to (pet-reactions: React with a pet
+  /// pose); the core checks it again.
+  bool _canReact(ChatMessage message) =>
+      !widget.core.removed.value &&
+      !_model.closed &&
+      message.acceptedAtMs != null &&
+      message.body is! ChatBody_Game &&
+      message.body is! ChatBody_Deleted &&
+      message.body is! ChatBody_Unsupported;
+
   /// Whether Report and Block are offered on [message] (moderation: Report a
   /// message; Block a user): only on another user's real message, never on an
   /// own message, a tombstone, or a report block itself.
@@ -1068,6 +1087,10 @@ class _ChatScreenState extends State<ChatScreen> {
                                     onForward: _forwardText(message) != null
                                         ? () => _forwardMessage(message)
                                         : null,
+                                    onReact: _canReact(message)
+                                        ? (pose) => _react(message, pose)
+                                        : null,
+                                    reactorName: _model.names.of,
                                     onDelete: _canDelete(message, peer == null)
                                         ? () => _deleteMessage(message)
                                         : null,

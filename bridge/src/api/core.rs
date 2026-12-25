@@ -20,7 +20,7 @@ use super::types::{
     CoreEvent, GameBoardMax, GameNotificationRef, GameOrientation, GamePushSetting, GamePushView,
     GameSetupView, GameView, InviteInfo, MemberDevice, MentionSpan, NotificationSummaryView,
     PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo,
-    PushPlatform, ReportView, SavedStickerView, ServerAdminsInfo, StickerSource,
+    PushPlatform, ReactionPose, ReportView, SavedStickerView, ServerAdminsInfo, StickerSource,
     UnfinishedGameView, UpdateAdvisory, UserRef, VerifiedStatus,
 };
 use crate::frb_generated::StreamSink;
@@ -88,6 +88,16 @@ pub fn pet_sprite(species: PetSpecies, animation: PetAnimation) -> PetSprite {
     map::pet_sprite(client::pet::sprite(
         map::pet_species(species),
         map::pet_animation(animation),
+    ))
+}
+
+/// The still picture of `species` in the reaction `pose` (pet-reactions:
+/// Reaction art comes from the core).
+#[flutter_rust_bridge::frb(sync)]
+pub fn reaction_sprite(species: PetSpecies, pose: ReactionPose) -> PetSprite {
+    map::pet_sprite(client::pet::reaction_sprite(
+        map::pet_species(species),
+        map::reaction_pose(pose),
     ))
 }
 
@@ -1590,6 +1600,15 @@ impl Core {
     /// the local id of the queued delete.
     pub fn delete_message(&self, chat_id: i64, id: i64) -> Result<i64, CoreError> {
         Ok(forward(self.client.delete_message(ChatId(chat_id), MessageId(id)))?.0)
+    }
+
+    /// pet-reactions: React with a pet pose. Reacts to message `id` of chat
+    /// `chat_id`; the pose the user already has there removes it.
+    pub fn react(&self, chat_id: i64, id: i64, pose: ReactionPose) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .react(ChatId(chat_id), MessageId(id), map::reaction_pose(pose)),
+        )
     }
 
     /// [`Core::unseen_mentions`] in chat `chat_id`.

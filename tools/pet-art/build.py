@@ -31,6 +31,7 @@ ANIMATIONS = (
     ("critical", 2),
     ("overfed", 2),
     ("sleeping", 2),
+    ("love", 1),
 )
 
 

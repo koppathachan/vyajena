@@ -299,6 +299,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<ReactionView> dco_decode_list_reaction_view(dynamic raw);
+
+  @protected
   List<SavedStickerView> dco_decode_list_saved_sticker_view(dynamic raw);
 
   @protected
@@ -425,6 +428,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PushPlatform dco_decode_push_platform(dynamic raw);
+
+  @protected
+  ReactionPose dco_decode_reaction_pose(dynamic raw);
+
+  @protected
+  ReactionView dco_decode_reaction_view(dynamic raw);
 
   @protected
   ReaddAnswer dco_decode_readd_answer(dynamic raw);
@@ -794,6 +803,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<ReactionView> sse_decode_list_reaction_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<SavedStickerView> sse_decode_list_saved_sticker_view(
     SseDeserializer deserializer,
   );
@@ -950,6 +964,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PushPlatform sse_decode_push_platform(SseDeserializer deserializer);
+
+  @protected
+  ReactionPose sse_decode_reaction_pose(SseDeserializer deserializer);
+
+  @protected
+  ReactionView sse_decode_reaction_view(SseDeserializer deserializer);
 
   @protected
   ReaddAnswer sse_decode_readd_answer(SseDeserializer deserializer);
@@ -1428,6 +1448,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_reaction_view(
+    List<ReactionView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_saved_sticker_view(
     List<SavedStickerView> self,
     SseSerializer serializer,
@@ -1621,6 +1647,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_push_platform(PushPlatform self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reaction_pose(ReactionPose self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reaction_view(ReactionView self, SseSerializer serializer);
 
   @protected
   void sse_encode_readd_answer(ReaddAnswer self, SseSerializer serializer);

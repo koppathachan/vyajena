@@ -124,6 +124,8 @@ mod pipopipette_engine;
 mod pipopipette_store;
 #[path = "client/presence.rs"]
 mod presence;
+#[path = "client/reactions.rs"]
+mod reactions;
 #[path = "client/read_state_sync.rs"]
 mod read_state_sync;
 #[path = "client/referee.rs"]

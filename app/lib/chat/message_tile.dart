@@ -31,6 +31,7 @@ import 'image_bubble.dart';
 import 'links.dart';
 import 'mentions.dart';
 import 'polaroid.dart';
+import 'reactions.dart';
 import 'time_text.dart';
 import 'video_bubble.dart';
 import 'voice_playback.dart';
@@ -153,6 +154,8 @@ class MessageTile extends StatelessWidget {
     this.onResendAudio,
     this.onResendVideo,
     this.onRetryText,
+    this.onReact,
+    this.reactorName,
     this.onDelete,
     this.onReport,
     this.onBlock,
@@ -220,6 +223,13 @@ class MessageTile extends StatelessWidget {
   /// Sends a failed text message again (long-press or tap → Retry).
   final VoidCallback? onRetryText;
 
+  /// Reacts with a pose picked at the top of the long-press sheet, which shows
+  /// them only when this is set (pet-reactions: Picking and showing reactions).
+  final void Function(ReactionPose pose)? onReact;
+
+  /// How to show a user who reacted; the username when unset.
+  final String Function(UserRef user)? reactorName;
+
   /// Deletes this message (long-press → Delete), when this device may: an admin
   /// device in the lobby or a named group (any message), or the user's own
   /// message in a DM. The sheet shows Delete only when this is set
@@ -251,6 +261,17 @@ class MessageTile extends StatelessWidget {
         MentionTarget_Everyone() => everyoneLabel,
       };
 
+  /// The species of the user's own pet, which the poses are drawn with.
+  Future<PetSpecies?> _ownSpecies() async {
+    final me = this.me;
+    if (me == null) return null;
+    try {
+      return (await core?.profile(me))?.pet?.species;
+    } on Object {
+      return null;
+    }
+  }
+
   Future<void> _sheet(BuildContext context) async {
     final resend = message.outgoing && message.body is ChatBody_Image
         ? onResendImage
@@ -267,92 +288,112 @@ class MessageTile extends StatelessWidget {
             message.status is SendState_Failed
         ? onRetryText
         : null;
-    final choice = await showModalBottomSheet<String>(
+    final react = onReact;
+    final core = this.core;
+    final species = react == null ? null : await _ownSpecies();
+    if (!context.mounted) return;
+    final choice = await showModalBottomSheet<Object>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.reply),
-              title: const Text(replyLabel),
-              onTap: () => Navigator.of(context).pop('reply'),
-            ),
-            if (onCopy != null)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (react != null && core != null)
+                ReactionPicker(
+                  core: core,
+                  species: species,
+                  current: message.reactions
+                      .where((r) => r.own)
+                      .firstOrNull
+                      ?.pose,
+                  onPick: (pose) => Navigator.of(context).pop(pose),
+                ),
               ListTile(
-                key: const Key('copy'),
-                leading: const Icon(Icons.copy),
-                title: const Text(copyLabel),
-                onTap: () => Navigator.of(context).pop('copy'),
+                leading: const Icon(Icons.reply),
+                title: const Text(replyLabel),
+                onTap: () => Navigator.of(context).pop('reply'),
               ),
-            if (onForward != null)
-              ListTile(
-                key: const Key('forward'),
-                leading: const Icon(Icons.forward),
-                title: const Text(forwardLabel),
-                onTap: () => Navigator.of(context).pop('forward'),
-              ),
-            if (resend != null)
-              ListTile(
-                key: const Key('resend-picture'),
-                leading: const Icon(Icons.refresh),
-                title: const Text(resendPictureLabel),
-                onTap: () => Navigator.of(context).pop('resend'),
-              ),
-            if (resendVoice != null)
-              ListTile(
-                key: const Key('resend-voice'),
-                leading: const Icon(Icons.refresh),
-                title: const Text(resendVoiceLabel),
-                onTap: () => Navigator.of(context).pop('resend-voice'),
-              ),
-            if (resendVideo != null)
-              ListTile(
-                key: const Key('resend-video'),
-                leading: const Icon(Icons.refresh),
-                title: const Text(resendVideoLabel),
-                onTap: () => Navigator.of(context).pop('resend-video'),
-              ),
-            if (retry != null)
-              ListTile(
-                key: const Key('retry-text'),
-                leading: const Icon(Icons.refresh),
-                title: const Text(retryTextLabel),
-                onTap: () => Navigator.of(context).pop('retry-text'),
-              ),
-            if (onDelete != null)
-              ListTile(
-                key: const Key('delete'),
-                leading: const Icon(Icons.delete_outline),
-                title: const Text(deleteLabel),
-                onTap: () => Navigator.of(context).pop('delete'),
-              ),
-            if (onReport != null)
-              ListTile(
-                key: const Key('report'),
-                leading: const Icon(Icons.flag_outlined),
-                title: const Text(reportLabel),
-                onTap: () => Navigator.of(context).pop('report'),
-              ),
-            if (onBlock != null)
-              ListTile(
-                key: const Key('block'),
-                leading: const Icon(Icons.block),
-                title: const Text(blockLabel),
-                onTap: () => Navigator.of(context).pop('block'),
-              ),
-            if (onSaveSticker != null)
-              ListTile(
-                key: const Key('save-sticker'),
-                leading: const Icon(Icons.bookmark_add_outlined),
-                title: const Text(saveStickerLabel),
-                onTap: () => Navigator.of(context).pop('save-sticker'),
-              ),
-          ],
+              if (onCopy != null)
+                ListTile(
+                  key: const Key('copy'),
+                  leading: const Icon(Icons.copy),
+                  title: const Text(copyLabel),
+                  onTap: () => Navigator.of(context).pop('copy'),
+                ),
+              if (onForward != null)
+                ListTile(
+                  key: const Key('forward'),
+                  leading: const Icon(Icons.forward),
+                  title: const Text(forwardLabel),
+                  onTap: () => Navigator.of(context).pop('forward'),
+                ),
+              if (resend != null)
+                ListTile(
+                  key: const Key('resend-picture'),
+                  leading: const Icon(Icons.refresh),
+                  title: const Text(resendPictureLabel),
+                  onTap: () => Navigator.of(context).pop('resend'),
+                ),
+              if (resendVoice != null)
+                ListTile(
+                  key: const Key('resend-voice'),
+                  leading: const Icon(Icons.refresh),
+                  title: const Text(resendVoiceLabel),
+                  onTap: () => Navigator.of(context).pop('resend-voice'),
+                ),
+              if (resendVideo != null)
+                ListTile(
+                  key: const Key('resend-video'),
+                  leading: const Icon(Icons.refresh),
+                  title: const Text(resendVideoLabel),
+                  onTap: () => Navigator.of(context).pop('resend-video'),
+                ),
+              if (retry != null)
+                ListTile(
+                  key: const Key('retry-text'),
+                  leading: const Icon(Icons.refresh),
+                  title: const Text(retryTextLabel),
+                  onTap: () => Navigator.of(context).pop('retry-text'),
+                ),
+              if (onDelete != null)
+                ListTile(
+                  key: const Key('delete'),
+                  leading: const Icon(Icons.delete_outline),
+                  title: const Text(deleteLabel),
+                  onTap: () => Navigator.of(context).pop('delete'),
+                ),
+              if (onReport != null)
+                ListTile(
+                  key: const Key('report'),
+                  leading: const Icon(Icons.flag_outlined),
+                  title: const Text(reportLabel),
+                  onTap: () => Navigator.of(context).pop('report'),
+                ),
+              if (onBlock != null)
+                ListTile(
+                  key: const Key('block'),
+                  leading: const Icon(Icons.block),
+                  title: const Text(blockLabel),
+                  onTap: () => Navigator.of(context).pop('block'),
+                ),
+              if (onSaveSticker != null)
+                ListTile(
+                  key: const Key('save-sticker'),
+                  leading: const Icon(Icons.bookmark_add_outlined),
+                  title: const Text(saveStickerLabel),
+                  onTap: () => Navigator.of(context).pop('save-sticker'),
+                ),
+            ],
+          ),
         ),
       ),
     );
     switch (choice) {
+      case final ReactionPose pose:
+        react?.call(pose);
       case 'reply':
         onReply?.call();
       case 'copy':
@@ -668,9 +709,7 @@ class MessageTile extends StatelessWidget {
           Text(
             clockText(context, sentMs),
             key: ValueKey('time-${message.id}'),
-            style: text.labelSmall?.copyWith(
-              color: _metaColor(context),
-            ),
+            style: text.labelSmall?.copyWith(color: _metaColor(context)),
           ),
         if (sentMs != null && lastInRun && status != null)
           const SizedBox(width: 6),
@@ -843,7 +882,7 @@ class MessageTile extends StatelessWidget {
     final shadow = lastInRun ? bubbleShadow * arcade.shadowScale : 0.0;
     final bottom = lastInRun ? 2.0 + shadow : 1.0;
     const turn = 0.0;
-    final bubble = switch (_card) {
+    final row = switch (_card) {
       (final image, final card) => _polaroid(context, image, card),
       null => Align(
         alignment: bubbleOwn ? Alignment.centerRight : Alignment.centerLeft,
@@ -904,6 +943,29 @@ class MessageTile extends StatelessWidget {
         ),
       ),
     };
+    final bubble = message.reactions.isEmpty || core == null
+        ? row
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              row,
+              Align(
+                alignment: bubbleOwn
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                  child: ReactionStrip(
+                    key: ValueKey('reactions-${message.id}'),
+                    core: core,
+                    reactions: message.reactions,
+                    nameOf: reactorName ?? (user) => user.username,
+                  ),
+                ),
+              ),
+            ],
+          );
     final startReply = onReply;
     // Tapping a failed send opens the same sheet: Delete is one tap away.
     final failed = message.outgoing && message.status is SendState_Failed;
@@ -911,6 +973,7 @@ class MessageTile extends StatelessWidget {
     // Resend, Delete, Report or Block); swipe-to-reply needs onReply.
     final hasSheet =
         startReply != null ||
+        onReact != null ||
         onCopy != null ||
         onForward != null ||
         onDelete != null ||

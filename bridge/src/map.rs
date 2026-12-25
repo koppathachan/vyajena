@@ -21,8 +21,8 @@ use crate::api::types::{
     GameLastMoveView, GameNotification, GameOrientation, GameOutcomeView, GameOverOutcomeView,
     GameScoreView, GameView, ImageView, InviteInfo, MediaStatus, MemberDevice, MentionSpan,
     MentionTarget, NotificationConversationKind, NotificationSummaryView, PaperInvite,
-    PresenceStatus, ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo, ReportView, SendState,
-    UserRef, VerifiedStatus, VideoView,
+    PresenceStatus, ReactionPose, ReactionView, ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo,
+    ReportView, SendState, UserRef, VerifiedStatus, VideoView,
 };
 
 /// A core user id as the app's user reference.
@@ -329,6 +329,42 @@ pub fn message(message: Message) -> ChatMessage {
         sent_at_ms: message.sent_at.map(millis),
         accepted_at_ms: message.accepted_at.map(millis),
         status: message.status.map(status),
+        reactions: message.reactions.iter().map(reaction).collect(),
+    }
+}
+
+fn reaction(reaction: &client::Reaction) -> ReactionView {
+    ReactionView {
+        user: user(&reaction.user),
+        own: reaction.own,
+        pose: reaction_pose_to_bridge(reaction.pose),
+        species: reaction.species.map(pet_species_to_bridge),
+    }
+}
+
+fn reaction_pose_to_bridge(pose: client::pet::ReactionPose) -> ReactionPose {
+    use client::pet::ReactionPose as C;
+    match pose {
+        C::Love => ReactionPose::Love,
+        C::Yay => ReactionPose::Yay,
+        C::Haha => ReactionPose::Haha,
+        C::Aww => ReactionPose::Aww,
+        C::Hmm => ReactionPose::Hmm,
+        C::Argh => ReactionPose::Argh,
+        C::Zzz => ReactionPose::Zzz,
+    }
+}
+
+pub(crate) fn reaction_pose(pose: ReactionPose) -> client::pet::ReactionPose {
+    use client::pet::ReactionPose as C;
+    match pose {
+        ReactionPose::Love => C::Love,
+        ReactionPose::Yay => C::Yay,
+        ReactionPose::Haha => C::Haha,
+        ReactionPose::Aww => C::Aww,
+        ReactionPose::Hmm => C::Hmm,
+        ReactionPose::Argh => C::Argh,
+        ReactionPose::Zzz => C::Zzz,
     }
 }
 
@@ -538,6 +574,7 @@ pub fn event(event: Event) -> CoreEvent {
             newest_expired_at_ms: millis(newest_expired_at),
             chat_id: chat.0,
         },
+        Event::ReactionsChanged { chat } => CoreEvent::ReactionsChanged { chat_id: chat.0 },
         Event::ChatsChanged => CoreEvent::ChatsChanged,
         Event::ChatRead { chat } => CoreEvent::ChatRead { chat_id: chat.0 },
         Event::GameChanged { chat, game_id } => CoreEvent::GameChanged {

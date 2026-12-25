@@ -30,6 +30,7 @@ fn text_message(id: i64, chat: ChatId, sender: &str, text: &str) -> Message {
         sent_at: None,
         accepted_at: None,
         status: None,
+        reactions: Vec::new(),
     }
 }
 

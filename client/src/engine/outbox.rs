@@ -66,6 +66,7 @@ impl Engine {
                 display_name: profile.display_name,
                 about: profile.about,
             }),
+            Received::Reaction { chat } => self.emit(Event::ReactionsChanged { chat }),
             Received::ChatRenamed => self.emit(Event::ChatsChanged),
             Received::ChannelsChanged { archived } => self.emit_archived(&archived),
             Received::GamePushChanged => {
@@ -342,7 +343,11 @@ impl Engine {
                 // silently.
                 silent: crate::messaging::is_silent_content(&message.content),
                 channel_id: channel
-                    .filter(|_| !message.via_game_group)
+                    .filter(|_| {
+                        // pet-reactions: Reactions are quiet. The server never
+                        // learns which channel a reaction is in.
+                        !message.via_game_group && !crate::messaging::is_reaction(&message.content)
+                    })
                     .map(|id| id.to_vec())
                     .unwrap_or_default(),
                 ..Default::default()
