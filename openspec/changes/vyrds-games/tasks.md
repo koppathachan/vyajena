@@ -186,7 +186,9 @@ requirement: `// spec: <capability>/<title-slug>`.
 - [x] 10.2 Bob's second device joins mid-game and gets his rack by sync; `refereed`
       restarts mid-game and the game goes on.
       spec: vyrds-games/a-late-device-gets-its-view-by-asking
-- [ ] 10.3 `app/integration_test/`: turn Vyrds on, start a game, play one move.
+- [x] 10.3 `app/integration_test/`: turn Vyrds on, start a game, play one move.
+      `run.sh <device> vyrds` starts the chat server, a game server, the link
+      and `refereed`; the host peer is `bridge/tests/app_peer_vyrds.rs`.
       spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
 
 ## 11. Docs and invariants
