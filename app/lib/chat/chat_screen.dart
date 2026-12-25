@@ -39,6 +39,7 @@ import 'message_tile.dart';
 import 'new_card_screen.dart';
 import 'polaroid.dart';
 import 'new_game_dialog.dart';
+import 'new_vyrds_dialog.dart';
 import 'notice_tile.dart';
 import 'open_chats.dart';
 import 'picture_picker.dart';
@@ -131,6 +132,13 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _gamesOff = false;
   bool _peerGamesOff = false;
 
+  /// vyrds-games: Only Vyrds players are offered and invited. Whether the
+  /// "Vyrds" entry is hidden here (the server's referee does not play it, this
+  /// user has it off, or the chat is a channel), and whether a DM's peer has
+  /// not turned Vyrds on.
+  bool _vyrdsOff = true;
+  bool _peerVyrdsOff = false;
+
   /// The read mark as it stood when this screen opened: the "New messages"
   /// divider pins to it, so it stays put while the stored mark advances
   /// (app-ui: Unread divider). Null until [_snapshotLoaded].
@@ -219,10 +227,22 @@ class _ChatScreenState extends State<ChatScreen> {
       final peerOff =
           peer != null &&
           !await widget.core.userPlays(peer, GameName.pipopipette);
-      if (mounted && (off != _gamesOff || peerOff != _peerGamesOff)) {
+      final vyrdsOff =
+          _model.isChannel ||
+          !await widget.core.gameOffered(GameName.vyrds) ||
+          !await widget.core.plays(GameName.vyrds);
+      final peerVyrdsOff =
+          peer != null && !await widget.core.userPlays(peer, GameName.vyrds);
+      if (mounted &&
+          (off != _gamesOff ||
+              peerOff != _peerGamesOff ||
+              vyrdsOff != _vyrdsOff ||
+              peerVyrdsOff != _peerVyrdsOff)) {
         setState(() {
           _gamesOff = off;
           _peerGamesOff = peerOff;
+          _vyrdsOff = vyrdsOff;
+          _peerVyrdsOff = peerVyrdsOff;
         });
       }
     } on Object {
@@ -573,6 +593,47 @@ class _ChatScreenState extends State<ChatScreen> {
         choice.openSeats,
         choice.moveTimeoutMs,
       );
+    } catch (error) {
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
+    }
+  }
+
+  /// vyrds-games: Only Vyrds players are offered and invited. The "Vyrds"
+  /// entry point: in a DM the game starts with the peer; in a group or the
+  /// lobby the picker offers the members who play Vyrds.
+  Future<void> _startVyrds() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final me = widget.core.user.value;
+    final peer = _model.peer;
+    List<UserRef>? invitees;
+    if (peer != null) {
+      invitees = [peer];
+    } else {
+      final candidates = <UserRef>[];
+      for (final user in _model.memberUsers) {
+        if (me != null &&
+            user.username == me.username &&
+            user.serverId == me.serverId) {
+          continue;
+        }
+        try {
+          if (await widget.core.userPlays(user, GameName.vyrds)) {
+            candidates.add(user);
+          }
+        } on Object {
+          // Not readable: left out, as a member who does not play.
+        }
+      }
+      if (!mounted) return;
+      invitees = await showNewVyrdsDialog(
+        context,
+        candidates: candidates,
+        names: _model.names,
+      );
+    }
+    if (invitees == null) return;
+    try {
+      await widget.core.startVyrdsGame(_model.chatId, invitees);
     } catch (error) {
       messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
@@ -1267,6 +1328,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 onStartGame: _gamesOff ? null : _startGame,
                 gameDisabledReason: _peerGamesOff
                     ? '$peerName has games off'
+                    : null,
+                onStartVyrds: _vyrdsOff ? null : _startVyrds,
+                vyrdsDisabledReason: _peerVyrdsOff
+                    ? '$peerName has not turned Vyrds on'
                     : null,
                 onRecordingStarted: () => _playback?.stop(),
                 choices: _choices,

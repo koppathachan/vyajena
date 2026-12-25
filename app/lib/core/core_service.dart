@@ -390,6 +390,10 @@ abstract class CoreService {
     int moveTimeoutMs,
   );
 
+  /// vyrds-games: Seats are filled with the game events. Starts a Vyrds game
+  /// in [chatId] with one to three [invitees]; returns its 16-byte id.
+  Future<Uint8List> startVyrdsGame(int chatId, List<UserRef> invitees);
+
   /// la-pipopipette: take a named invite or an open seat in a game.
   Future<void> joinGame(int chatId, Uint8List gameId);
 

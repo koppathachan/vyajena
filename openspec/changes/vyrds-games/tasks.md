@@ -161,7 +161,7 @@ requirement: `// spec: <capability>/<title-slug>`.
       unfinished Vyrds games, which needs task 7.8.)
       spec: vyrds-games/turning-vyrds-on-shows-the-notice-first
       spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
-- [ ] 9.3 The "Vyrds" attach tile and the player picker.
+- [x] 9.3 The "Vyrds" attach tile and the player picker.
       spec: vyrds-games/only-vyrds-players-are-offered-and-invited
 - [ ] 9.4 The card, the bar chip, the full-screen board from `vyrds_ui`, the
       read-only view for a watcher, "Waiting for the referee", nothing shown with

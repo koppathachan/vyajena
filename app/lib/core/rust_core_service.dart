@@ -124,6 +124,10 @@ class RustCoreService extends CoreService {
   );
 
   @override
+  Future<Uint8List> startVyrdsGame(int chatId, List<UserRef> invitees) =>
+      _c.startVyrdsGame(chatId: chatId, invitees: invitees);
+
+  @override
   Future<void> joinGame(int chatId, Uint8List gameId) =>
       _c.joinGame(chatId: chatId, gameId: gameId);
 

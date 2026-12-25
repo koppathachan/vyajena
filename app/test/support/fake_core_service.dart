@@ -2363,6 +2363,16 @@ class FakeCoreService extends CoreService {
     return message;
   }
 
+  /// vyrds-games: the Vyrds games started, as (chat, invitees).
+  final List<(int, List<UserRef>)> vyrdsStarted = [];
+
+  @override
+  Future<Uint8List> startVyrdsGame(int chatId, List<UserRef> invitees) async {
+    _call('startVyrdsGame', (chatId: chatId, invitees: invitees));
+    vyrdsStarted.add((chatId, invitees));
+    return _newGameId();
+  }
+
   @override
   Future<Uint8List> startGame(
     int chatId,
