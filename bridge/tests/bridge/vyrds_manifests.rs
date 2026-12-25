@@ -1,6 +1,7 @@
 //! vyrds-games: the Vyrds crates and the game widget come from one revision.
-//! Reads the workspace `Cargo.toml`, every member's manifest and
-//! `app/pubspec.yaml` as text.
+//! Reads the workspace `Cargo.toml` and every member's manifest as text. The
+//! app's `vyrds_ui` is compared with them in
+//! `app/test/vyrds/vyrds_revision_test.dart`.
 
 use std::path::{Path, PathBuf};
 
@@ -58,31 +59,9 @@ fn crate_revisions() -> Vec<(String, String)> {
         .collect()
 }
 
-/// The revision `app/pubspec.yaml` takes `vyrds_ui` from.
-fn widget_revision() -> String {
-    let pubspec = read("app/pubspec.yaml");
-    let block: Vec<&str> = pubspec
-        .lines()
-        .skip_while(|line| line.trim_end() != "  vyrds_ui:")
-        .skip(1)
-        .take_while(|line| line.starts_with("    "))
-        .collect();
-    let field = |name: &str| {
-        block
-            .iter()
-            .find_map(|line| line.trim().strip_prefix(&format!("{name}: ")))
-            .unwrap_or_else(|| panic!("vyrds_ui names no {name}"))
-            .trim()
-            .to_owned()
-    };
-    assert!(field("url").contains(VYRDS_REPOSITORY));
-    assert_eq!(field("path"), "flutter/vyrds_ui");
-    field("ref")
-}
-
 // spec: vyrds-games/the-vyrds-crates-and-the-game-widget-come-from-one-revision
 #[test]
-fn every_vyrds_dependency_names_the_same_fixed_revision() {
+fn every_vyrds_crate_names_the_same_fixed_revision() {
     let crates = crate_revisions();
     assert!(crates.len() >= 4, "the workspace names the Vyrds crates");
     let revision = &crates[0].1;
@@ -96,11 +75,6 @@ fn every_vyrds_dependency_names_the_same_fixed_revision() {
             "{name} drifted from the other Vyrds crates"
         );
     }
-    assert_eq!(
-        &widget_revision(),
-        revision,
-        "the app's vyrds_ui drifted from the Vyrds crates"
-    );
 }
 
 // spec: vyrds-games/the-vyrds-crates-and-the-game-widget-come-from-one-revision
