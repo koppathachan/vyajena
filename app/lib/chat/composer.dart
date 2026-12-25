@@ -294,7 +294,7 @@ class _ComposerState extends State<Composer> {
   final _mentions = ComposerMentions();
   String? _error;
   bool _sending = false;
-  ({int at, String query})? _query;
+  ({int at, String sigil, String query})? _query;
 
   /// The media staged in the compose tray, in order (app-ui: Compose tray). The
   /// text box holds the one caption for the batch; on Send the items go as
@@ -367,7 +367,7 @@ class _ComposerState extends State<Composer> {
     final query = _query;
     final all = widget.choices;
     if (query == null || all == null) return const SizedBox.shrink();
-    final choices = filterChoices(all(), query.query);
+    final choices = filterChoices(all(), query.sigil, query.query);
     if (choices.isEmpty) return const SizedBox.shrink();
     return ConstrainedBox(
       key: const Key('mention-picker'),
@@ -381,11 +381,16 @@ class _ComposerState extends State<Composer> {
             for (final c in choices)
               ListTile(
                 dense: true,
-                leading: Icon(
-                  c.user == null ? Icons.groups : Icons.alternate_email,
-                ),
+                leading: Icon(switch (c.target) {
+                  MentionTarget_User() => Icons.alternate_email,
+                  MentionTarget_Everyone() => Icons.groups,
+                  MentionTarget_Channel() => Icons.tag,
+                }),
                 title: Text(c.label, style: asTyped(context)),
-                subtitle: Text(c.detail, style: asTyped(context)),
+                subtitle: switch (c.detail) {
+                  final String detail => Text(detail, style: asTyped(context)),
+                  null => null,
+                },
                 onTap: () => _pick(c),
               ),
           ],

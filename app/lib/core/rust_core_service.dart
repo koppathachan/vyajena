@@ -663,6 +663,9 @@ class RustCoreService extends CoreService {
   Future<List<ChannelInfo>> channels() => _c.channels();
 
   @override
+  Future<List<ChannelInfo>> knownChannels() => _c.knownChannels();
+
+  @override
   Future<int> createChannel(String name) => _c.createChannel(name: name);
 
   @override

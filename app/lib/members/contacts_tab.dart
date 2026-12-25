@@ -28,7 +28,6 @@ import '../app/shell_app_bar.dart';
 import '../app/theme.dart';
 import '../chat/group_screen.dart';
 import '../core/core_service.dart';
-import '../shell/desktop_pane.dart';
 import '../pet/member_pet_indicator.dart';
 import '../shell/avatars.dart';
 import '../shell/inline_title.dart';
@@ -108,17 +107,7 @@ class _ContactsTabState extends State<ContactsTab> {
       }
       return;
     }
-    // desktop-macos-shell: Two-pane desktop layout — in the detail pane.
-    final pane = DesktopPane.maybeOf(context);
-    if (pane != null) {
-      pane.openMember(m);
-      return;
-    }
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MemberProfileScreen(core: widget.core, member: m),
-      ),
-    );
+    await openMemberProfile(context, widget.core, m);
   }
 
   void _tell(String text) => ScaffoldMessenger.of(context)

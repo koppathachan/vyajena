@@ -473,6 +473,11 @@ pub enum MentionTarget {
     },
     /// Every member.
     Everyone,
+    /// A channel, which mentions no user.
+    Channel {
+        /// Its id (hex), as `ChannelInfo.channel_id`.
+        channel_id: String,
+    },
 }
 
 /// One mention in a text, as a range of UTF-16 code units (Dart string
@@ -654,6 +659,8 @@ pub enum ChatKindInfo {
 pub struct ChannelInfo {
     /// Its chat id (negative); readable whether joined or not.
     pub chat_id: i64,
+    /// Its id (hex), the same on every device, which a mention names.
+    pub channel_id: String,
     /// Its name without `#`.
     pub name: String,
     /// The user joined it.

@@ -373,7 +373,7 @@ impl Engine {
     }
 
     /// Stores own `content` in chat `chat` to send.
-    fn queue_own(&self, chat: i64, content: &[u8]) -> Result<(), EngineError> {
+    pub(super) fn queue_own(&self, chat: i64, content: &[u8]) -> Result<(), EngineError> {
         let user = self.user().to_string();
         self.store().insert_outgoing_in(
             chat,

@@ -230,6 +230,9 @@ class ChannelInfo {
   /// Its chat id (negative); readable whether joined or not.
   final PlatformInt64 chatId;
 
+  /// Its id (hex), the same on every device, which a mention names.
+  final String channelId;
+
   /// Its name without `#`.
   final String name;
 
@@ -247,6 +250,7 @@ class ChannelInfo {
 
   const ChannelInfo({
     required this.chatId,
+    required this.channelId,
     required this.name,
     required this.joined,
     required this.archived,
@@ -257,6 +261,7 @@ class ChannelInfo {
   @override
   int get hashCode =>
       chatId.hashCode ^
+      channelId.hashCode ^
       name.hashCode ^
       joined.hashCode ^
       archived.hashCode ^
@@ -269,6 +274,7 @@ class ChannelInfo {
       other is ChannelInfo &&
           runtimeType == other.runtimeType &&
           chatId == other.chatId &&
+          channelId == other.channelId &&
           name == other.name &&
           joined == other.joined &&
           archived == other.archived &&
@@ -1560,6 +1566,12 @@ sealed class MentionTarget with _$MentionTarget {
 
   /// Every member.
   const factory MentionTarget.everyone() = MentionTarget_Everyone;
+
+  /// A channel, which mentions no user.
+  const factory MentionTarget.channel({
+    /// Its id (hex), as `ChannelInfo.channel_id`.
+    required String channelId,
+  }) = MentionTarget_Channel;
 }
 
 /// What kind of conversation a notification is about (local-notifications: The

@@ -79,6 +79,38 @@ fn everyone_names_every_user() {
 
 // spec: message-content/mentions
 #[test]
+fn a_mention_of_a_channel_round_trips_and_names_nobody() {
+    let mentions = [mention(MentionTarget::Channel([7; 16]), 4, 6)];
+    let content = encode_message("try #music", &mentions, None, now()).expect("encode");
+    let text = text_of(&content);
+    assert_eq!(text.mentions, mentions);
+    assert!(!text.mentions[0].names(&bob()));
+}
+
+// spec: message-content/mentions
+#[test]
+fn a_channel_id_of_the_wrong_length_is_dropped() {
+    // Content { text: Text { text: "#a", mentions: [Mention { length: 2,
+    // channel_id: <len bytes> }] } }, written by hand.
+    let content = |len: u8| {
+        let mut mention = vec![0x20, 2, 0x2a, len];
+        mention.extend(std::iter::repeat_n(7, usize::from(len)));
+        let mut text = vec![0x0a, 2, b'#', b'a', 0x12, mention.len() as u8];
+        text.extend(mention);
+        let mut content = vec![0x12, text.len() as u8];
+        content.extend(text);
+        content
+    };
+    assert_eq!(
+        text_of(&content(16)).mentions,
+        [mention(MentionTarget::Channel([7; 16]), 0, 2)]
+    );
+    let bad = text_of(&content(15));
+    assert_eq!((bad.text.as_str(), bad.mentions.len()), ("#a", 0));
+}
+
+// spec: message-content/mentions
+#[test]
 fn the_sender_refuses_bad_ranges() {
     let user = || MentionTarget::User(bob());
     for bad in [

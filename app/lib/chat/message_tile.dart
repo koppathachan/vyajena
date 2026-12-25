@@ -143,6 +143,7 @@ class MessageTile extends StatelessWidget {
     required this.message,
     required this.sender,
     this.mentionLabel,
+    this.onMention,
     this.me,
     this.replyTo,
     this.onReply,
@@ -181,8 +182,12 @@ class MessageTile extends StatelessWidget {
   /// How to show the sender, "Ali (alice)".
   final String sender;
 
-  /// The name drawn after a mention's "@"; the username when unset.
-  final String Function(MentionTarget target)? mentionLabel;
+  /// The name drawn after a mention's "@" or "#"; the username when unset, and
+  /// null for a channel this device does not know.
+  final String? Function(MentionTarget target)? mentionLabel;
+
+  /// A mention of a user or a channel was tapped.
+  final void Function(MentionTarget target)? onMention;
 
   /// This device's user, whose mentions are highlighted.
   final UserRef? me;
@@ -254,11 +259,12 @@ class MessageTile extends StatelessWidget {
   /// The chat's one player, which a voice message plays through.
   final VoicePlayback? playback;
 
-  String _label(MentionTarget target) =>
+  String? _label(MentionTarget target) =>
       mentionLabel?.call(target) ??
       switch (target) {
         MentionTarget_User(:final user) => user.username,
         MentionTarget_Everyone() => everyoneLabel,
+        MentionTarget_Channel() => null,
       };
 
   /// The species of the user's own pet, which the poses are drawn with.
@@ -473,6 +479,7 @@ class MessageTile extends StatelessWidget {
     text: text,
     mentions: message.mentions,
     label: _label,
+    onMention: onMention,
     me: me,
     own: message.ownUser,
   );
@@ -1027,13 +1034,15 @@ class _MessageText extends StatefulWidget {
     required this.text,
     required this.mentions,
     required this.label,
+    required this.onMention,
     required this.me,
     required this.own,
   });
 
   final String text;
   final List<MentionSpan> mentions;
-  final String Function(MentionTarget target) label;
+  final String? Function(MentionTarget target) label;
+  final void Function(MentionTarget target)? onMention;
   final UserRef? me;
   final bool own;
 
@@ -1069,6 +1078,7 @@ class _MessageTextState extends State<_MessageText> {
         widget.text,
         widget.mentions,
         label: widget.label,
+        onMention: widget.onMention,
         me: widget.me,
         own: widget.own,
         onLink: (url) => showLinkSheet(context, url),

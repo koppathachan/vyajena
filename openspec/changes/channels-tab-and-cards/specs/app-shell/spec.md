@@ -22,8 +22,8 @@ was seen SHALL stay on the device. The client enforces this.
 
 #### Scenario: The admin creates a channel
 - **WHEN** the admin creates `films` and Bob's phone receives the `ChannelDirectory`
-- **THEN** Bob's Channels tab shows a dot, his unread count does not change, and the dot is
-  gone once he opens the tab
+- **THEN** Bob's Channels tab shows a dot, `films` adds nothing to his unread count, and the
+  dot is gone once he opens the tab
 
 ## MODIFIED Requirements
 

@@ -129,6 +129,7 @@ class ForwardPicker {
     if (allChannels) {
       for (final channel in await core.channels()) {
         if (channel.joined || channel.archived) continue;
+        if (channel.chatId == excludeChatId) continue;
         out.add(
           ForwardTarget(channel.chatId, '#${channel.name}', channel: true),
         );

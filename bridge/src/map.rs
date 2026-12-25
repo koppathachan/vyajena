@@ -153,18 +153,22 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-pub(crate) fn device_id(text: &str) -> Result<DeviceId, CoreError> {
-    let bad = || CoreError::new(CoreErrorKind::InvalidPayload, "not a device id");
+/// The 16-byte id that `text` holds as hex, as [`hex`] writes it.
+fn id_from_hex(text: &str) -> Option<[u8; 16]> {
     let text = text.as_bytes();
-    let mut id = DeviceId::default();
+    let mut id = [0u8; 16];
     if text.len() != id.len() * 2 {
-        return Err(bad());
+        return None;
     }
     for (byte, pair) in id.iter_mut().zip(text.as_chunks::<2>().0.iter()) {
-        let pair = std::str::from_utf8(pair).map_err(|_| bad())?;
-        *byte = u8::from_str_radix(pair, 16).map_err(|_| bad())?;
+        *byte = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
     }
-    Ok(id)
+    Some(id)
+}
+
+pub(crate) fn device_id(text: &str) -> Result<DeviceId, CoreError> {
+    id_from_hex(text)
+        .ok_or_else(|| CoreError::new(CoreErrorKind::InvalidPayload, "not a device id"))
 }
 
 /// Milliseconds since the Unix epoch; times before it count as 0.
@@ -189,6 +193,9 @@ fn mention_target(target: &client::MentionTarget) -> MentionTarget {
     match target {
         client::MentionTarget::User(u) => MentionTarget::User { user: user(u) },
         client::MentionTarget::Everyone => MentionTarget::Everyone,
+        client::MentionTarget::Channel(id) => MentionTarget::Channel {
+            channel_id: hex(id),
+        },
     }
 }
 
@@ -224,6 +231,11 @@ pub fn mentions(text: &str, spans: &[MentionSpan]) -> Result<Vec<Mention>, CoreE
                 target: match &span.target {
                     MentionTarget::User { user } => client::MentionTarget::User(user_id(user)),
                     MentionTarget::Everyone => client::MentionTarget::Everyone,
+                    MentionTarget::Channel { channel_id } => {
+                        client::MentionTarget::Channel(id_from_hex(channel_id).ok_or_else(
+                            || CoreError::new(CoreErrorKind::InvalidMention, "not a channel id"),
+                        )?)
+                    }
                 },
                 start,
                 len,
@@ -440,6 +452,7 @@ pub fn card_defaults(link: &str, found: client::CardDefaults) -> CardDefaultsVie
 pub(crate) fn channel(channel: client::Channel) -> ChannelInfo {
     ChannelInfo {
         chat_id: channel.id.0,
+        channel_id: hex(&channel.channel_id),
         name: channel.name,
         joined: channel.joined,
         archived: channel.archived,

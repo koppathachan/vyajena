@@ -172,6 +172,34 @@ fn a_caption_with_an_emoji_keeps_its_utf16_ranges_both_ways() {
     );
 }
 
+// spec: message-content/mentions
+#[test]
+fn a_channel_mention_keeps_its_id_both_ways() {
+    let span = |channel_id: &str| MentionSpan {
+        target: MentionTarget::Channel {
+            channel_id: channel_id.to_owned(),
+        },
+        start: 0,
+        length: 6,
+    };
+    let at_music = span(&"0a".repeat(16));
+    let mentions = map::mentions("#music", std::slice::from_ref(&at_music))
+        .unwrap_or_else(|e| panic!("mentions: {e:?}"));
+    assert_eq!(
+        mentions[0].target,
+        client::MentionTarget::Channel([0x0a; 16])
+    );
+    let message = map::message(image_message("#music", mentions, MediaState::Available));
+    assert_eq!(message.mentions, [at_music]);
+
+    for bad in ["", "0a", &"zz".repeat(16)] {
+        assert_eq!(
+            map::mentions("#music", &[span(bad)]).err().map(|e| e.kind),
+            Some(CoreErrorKind::InvalidMention)
+        );
+    }
+}
+
 // spec: app-ui/chat-screen
 #[test]
 fn own_user_and_outgoing_are_copied_as_the_core_set_them() {

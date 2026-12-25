@@ -24,8 +24,8 @@ use client::game_push::{
 };
 use client::{ChatId, Client, ClientError, GamePushSetting, PushPlatform, UserId};
 use protocol::game_push::{
-    Coalesce, FoldedEvent, GamePushKind, REFEREE_OLD_KEY_GRACE, coalesce, hello_resend_due,
-    recipients, retry_after,
+    Coalesce, FoldedEvent, GamePushKind, REFEREE_OLD_KEY_GRACE, coalesce, hello_repeat_after,
+    hello_resend_due, recipients, retry_after,
 };
 use push::{Notifier, Payload, SendResult, Target};
 use referee::{PushRegistration, RefereeKeyRow, Store, StoreError};
@@ -86,6 +86,18 @@ struct Waiting {
     attempt: u32,
 }
 
+/// The repeats of one group's hello while a member device has not registered.
+#[derive(Debug, Clone)]
+struct HelloRepeat {
+    /// The key and the member devices the schedule is for.
+    key_id: Vec<u8>,
+    members: Vec<u8>,
+    /// How many repeats went out.
+    sent: usize,
+    /// When the next one goes out, if any is left.
+    due: Option<SystemTime>,
+}
+
 /// The referee's push policy and its in-memory queues (dropped on restart,
 /// design D8).
 pub struct GamePush {
@@ -96,6 +108,8 @@ pub struct GamePush {
     retries: Vec<(DeviceKey, Waiting)>,
     /// When an unknown key id last made a group's hello go out again.
     hello_resent: HashMap<Vec<u8>, SystemTime>,
+    /// The groups with a member device that has not registered.
+    hello_repeats: HashMap<Vec<u8>, HelloRepeat>,
 }
 
 impl std::fmt::Debug for GamePush {
@@ -126,15 +140,17 @@ impl GamePush {
             held: HashMap::new(),
             retries: Vec::new(),
             hello_resent: HashMap::new(),
+            hello_repeats: HashMap::new(),
         }
     }
 
-    /// When the next held or retried push is due, if any.
+    /// When the next held or retried push or repeated hello is due, if any.
     pub fn next_due(&self) -> Option<SystemTime> {
         self.held
             .values()
             .map(|w| w.due)
             .chain(self.retries.iter().map(|(_, w)| w.due))
+            .chain(self.hello_repeats.values().filter_map(|r| r.due))
             .min()
     }
 
@@ -145,8 +161,8 @@ impl GamePush {
         Ok(())
     }
 
-    /// One pass: hellos, registrations, pushes, then whatever held or retried
-    /// push is due.
+    /// One pass: hellos, registrations, repeated hellos, pushes, then whatever
+    /// held or retried push is due.
     pub async fn sweep(
         &mut self,
         client: &Client,
@@ -165,6 +181,10 @@ impl GamePush {
             self.announce(client, store, group, &key)?;
         }
         self.open_inbox(client, store, &groups, now)?;
+        self.hello_repeats.retain(|id, _| groups.contains_key(id));
+        for group in groups.values() {
+            self.repeat_hello(client, store, group, &own, &key, now)?;
+        }
         for group in groups.values() {
             self.forget_departed(client, store, group)?;
             self.push_events(client, store, group, now).await?;
@@ -224,6 +244,61 @@ impl GamePush {
             store.set_push_hello(&group.group_id, &key.key_id, &members)?;
             info!(chat = group.chat.0, "sent a referee hello");
         }
+        Ok(())
+    }
+
+    /// game-push: The referee announces its push key. Repeats the hello, on the
+    /// schedule of [`hello_repeat_after`], while a member device has not
+    /// registered: it may have dropped the first one, which can reach a device
+    /// before the settings that name the referee.
+    fn repeat_hello(
+        &mut self,
+        client: &Client,
+        store: &Store,
+        group: &Group,
+        own: &UserId,
+        key: &RefereeKeyRow,
+        now: SystemTime,
+    ) -> Result<(), GamePushError> {
+        if !self.config.enabled {
+            return Ok(());
+        }
+        let registered: BTreeSet<(String, Vec<u8>)> = store
+            .registrations_in(&group.group_id)?
+            .into_iter()
+            .map(|reg| (reg.user, reg.device))
+            .collect();
+        let missing = client
+            .group_members(group.chat)?
+            .into_iter()
+            .filter(|m| m.user != *own)
+            .any(|m| !registered.contains(&(m.user.to_string(), m.device.to_vec())));
+        if !missing {
+            self.hello_repeats.remove(&group.group_id);
+            return Ok(());
+        }
+        let members = member_digest(client, group.chat)?;
+        let sent = match self.hello_repeats.get(&group.group_id) {
+            Some(repeat) if repeat.key_id == key.key_id && repeat.members == members => {
+                if repeat.due.is_none_or(|due| now < due) {
+                    return Ok(());
+                }
+                if client.send_referee_hello(group.chat, &key.public_key, &key.key_id)? {
+                    info!(chat = group.chat.0, "repeated a referee hello");
+                }
+                repeat.sent + 1
+            }
+            _ => 0,
+        };
+        self.hello_repeats.insert(
+            group.group_id.clone(),
+            HelloRepeat {
+                key_id: key.key_id.clone(),
+                members,
+                sent,
+                due: hello_repeat_after(sent).map(|delay| now + delay),
+            },
+        );
         Ok(())
     }
 

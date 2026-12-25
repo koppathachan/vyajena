@@ -2202,10 +2202,18 @@ impl Client {
     /// device knows, by name; archived ones only if joined (an archived channel
     /// leaves the Channels list). Unread counts only joined ones.
     pub fn channels(&self) -> Result<Vec<Channel>, ClientError> {
+        let mut channels = self.known_channels()?;
+        channels.retain(|c| c.joined || !c.archived);
+        Ok(channels)
+    }
+
+    /// Every channel the directory has named, by name, archived ones included:
+    /// what a channel mention can open (app-ui: Names in messages open what
+    /// they name).
+    pub fn known_channels(&self) -> Result<Vec<Channel>, ClientError> {
         let store = &self.shared.store;
-        let in_group = store.channels_group()?.is_some();
         let mut out = Vec::new();
-        if !in_group {
+        if store.channels_group()?.is_none() {
             return Ok(out);
         }
         for channel in store.channels()? {
@@ -2213,11 +2221,9 @@ impl Client {
                 continue;
             };
             let archived = channel.archived_at.is_some();
-            if archived && !channel.joined {
-                continue;
-            }
             out.push(Channel {
                 id: ChatId(channel.chat),
+                channel_id: channel.channel_id,
                 name,
                 joined: channel.joined,
                 archived,
@@ -5721,7 +5727,7 @@ fn quotable_text(content: &[u8]) -> String {
     }
 }
 
-fn too_long(error: ContentError) -> ClientError {
+pub(crate) fn too_long(error: ContentError) -> ClientError {
     match error {
         ContentError::TooLong => ClientError::TooLong,
         ContentError::InvalidMention => ClientError::InvalidMention,

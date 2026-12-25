@@ -28,6 +28,7 @@ import '../app/connection_indicator.dart';
 import '../app/theme.dart';
 import '../shell/avatars.dart';
 import '../core/core_service.dart';
+import '../members/member_profile_screen.dart';
 import 'channel_screen.dart';
 import 'chat_model.dart';
 import 'composer.dart';
@@ -399,12 +400,29 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  String _mentionLabel(MentionTarget target) => switch (target) {
+  String? _mentionLabel(MentionTarget target) => switch (target) {
     MentionTarget_User(:final user) => _model.names.short(user),
     MentionTarget_Everyone() => everyoneLabel,
+    MentionTarget_Channel(:final channelId) => _model.channels[channelId]?.name,
   };
 
-  /// The picker's choices: the other members, then everyone (not in a DM).
+  /// Opens what a tapped mention names (app-ui: Names in messages open what
+  /// they name); this channel's own name is already open.
+  Future<void> _openMention(MentionTarget target) async {
+    switch (target) {
+      case MentionTarget_User(:final user):
+        await openUser(context, widget.core, user, _model.names.short(user));
+      case MentionTarget_Channel(:final channelId):
+        final channel = _model.channels[channelId];
+        if (channel == null || channel.chatId == _model.chatId) return;
+        await openChannel(context, widget.core, channel.chatId);
+      case MentionTarget_Everyone():
+        break;
+    }
+  }
+
+  /// The picker's choices: the other members, everyone (not in a DM), the
+  /// server's members who are not in this chat, then the channels.
   List<MentionChoice> _choices() {
     final me = widget.core.user.value;
     return [
@@ -420,6 +438,10 @@ class _ChatScreenState extends State<ChatScreen> {
       // `@everyone` means everyone in this chat: the lobby or a named group
       // (a DM has just the two).
       if (_model.isMain || _model.isGroup) const MentionChoice.everyone(),
+      for (final user in _model.outsiders)
+        MentionChoice.user(user, _model.names.short(user), notInChatText),
+      for (final channel in _model.channels.values)
+        if (!channel.archived) MentionChoice.channel(channel),
     ];
   }
 
@@ -1128,6 +1150,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                       dividerBeforeId,
                                     ),
                                     mentionLabel: _mentionLabel,
+                                    onMention: _openMention,
                                     me: me,
                                     replyTo: switch (message.reply) {
                                       final ReplyQuote r => _model.names.of(

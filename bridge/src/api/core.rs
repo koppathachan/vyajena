@@ -1488,6 +1488,15 @@ impl Core {
             .collect())
     }
 
+    /// Every channel the directory has named, archived ones included: what a
+    /// channel mention can open.
+    pub fn known_channels(&self) -> Result<Vec<ChannelInfo>, CoreError> {
+        Ok(forward(self.client.known_channels())?
+            .into_iter()
+            .map(map::channel)
+            .collect())
+    }
+
     /// app-shell: A new channel shows a dot. Whether there is a channel the user
     /// neither joined nor has had in view.
     pub fn has_unseen_channel(&self) -> Result<bool, CoreError> {

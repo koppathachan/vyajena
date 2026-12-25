@@ -138,6 +138,7 @@ void main() {
       ..channelList = const [
         ChannelInfo(
           chatId: -1,
+          channelId: 'channel-1',
           name: 'music',
           joined: false,
           archived: false,

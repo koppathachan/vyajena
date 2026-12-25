@@ -1718,6 +1718,9 @@ class FakeCoreService extends CoreService {
       if (!c.archived || c.joined) c,
   ];
 
+  @override
+  Future<List<ChannelInfo>> knownChannels() async => [...channelList];
+
   void _updateChannel(int chatId, ChannelInfo Function(ChannelInfo) change) {
     channelList = [
       for (final c in channelList) c.chatId == chatId ? change(c) : c,
@@ -1728,6 +1731,7 @@ class FakeCoreService extends CoreService {
   ChannelInfo _channelWith(ChannelInfo c, {bool? joined, bool? archived}) =>
       ChannelInfo(
         chatId: c.chatId,
+        channelId: c.channelId,
         name: c.name,
         joined: joined ?? c.joined,
         archived: archived ?? c.archived,
@@ -1742,6 +1746,7 @@ class FakeCoreService extends CoreService {
     channelList.add(
       ChannelInfo(
         chatId: chatId,
+        channelId: 'channel$chatId',
         name: name,
         joined: true,
         archived: false,
