@@ -223,7 +223,18 @@ sequenceDiagram
 - **The referee always says hello in a game group that may hold a Vyrds
   game.** Today `refereed` sends `RefereeHello` only when game push is
   configured. Vyrds needs the hello on every server that lists Vyrds in
-  `[game] kinds`, with or without push (task 5.9).
+  `[game] kinds`, with or without push (task 5.9). The referee cannot read
+  the chat server's `[game] kinds`, so it goes by what it sees: with
+  `[game_push] enabled = false` it says hello in a game group once that group
+  holds a Vyrds game (the `GameStart` reaches it, as for any game). No new
+  key in `refereed.toml`. A hello makes devices register for game pushes, so
+  with the switch off the referee now ignores registrations instead of
+  storing them; before, no hello meant none arrived.
+- **The referee takes device keys ahead of requests.** Its core keeps both in
+  one inbox. `refereed` stores the keys first (`Client::vyrds_key_inbox`),
+  each under its MLS sender, the newest replacing the earlier one, and
+  forgets the key of a device that left the group. Taking a key early is
+  safe: an answer is then sealed to the key the device holds now.
 - **A device that comes late** (a new tablet, a reinstall) posts its key and
   sends a sync request; the referee answers with a part sealed to it alone.
   A device asks on its own in two cases only: right after it posted its key

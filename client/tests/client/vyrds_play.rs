@@ -299,3 +299,43 @@ fn the_referee_s_inbox_keeps_keys_and_requests_in_order_until_taken() {
     store.take_vyrds_inbox(inbox[0].id).check("take");
     assert_eq!(store.vyrds_inbox(10).check("inbox").len(), 1);
 }
+
+// spec: vyrds-games/a-device-announces-its-vyrds-key
+#[test]
+fn the_referee_takes_device_keys_ahead_of_the_requests_between_them() {
+    let (_dir, store) = store();
+    let item = |body| VyrdsInboxItem {
+        id: 0,
+        group_id: vec![3; 32],
+        sender_user: "bob@s".to_owned(),
+        sender_device: vec![4; 16],
+        body,
+    };
+    let sealed = SealedRequest {
+        key_id: vec![1; 8],
+        game_id: GAME.to_vec(),
+        enc: vec![2; 32],
+        ciphertext: vec![5; 528],
+    };
+    for body in [
+        VyrdsInboxBody::DeviceKey(vec![8; 32]),
+        VyrdsInboxBody::Request(sealed.clone()),
+        VyrdsInboxBody::DeviceKey(vec![9; 32]),
+    ] {
+        store.push_vyrds_inbox(&item(body)).check("push");
+    }
+
+    let keys = store.vyrds_key_inbox(10).check("keys");
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0].body, VyrdsInboxBody::DeviceKey(vec![8; 32]));
+    assert_eq!(keys[1].body, VyrdsInboxBody::DeviceKey(vec![9; 32]));
+    assert_eq!(keys[1].sender_device, [4; 16]);
+    assert_eq!(store.vyrds_key_inbox(1).check("one key").len(), 1);
+
+    let ids: Vec<i64> = keys.iter().map(|key| key.id).collect();
+    store.drop_vyrds_inbox(&ids).check("drop");
+    assert!(store.vyrds_key_inbox(10).check("keys").is_empty());
+    let left = store.vyrds_inbox(10).check("inbox");
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].body, VyrdsInboxBody::Request(sealed));
+}

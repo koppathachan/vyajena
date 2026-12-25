@@ -201,7 +201,10 @@ impl GamePush {
     }
 
     /// Sends a hello when the group has none for this key and these member
-    /// devices (and the gate is open; the core checks it).
+    /// devices (and the gate is open; the core checks it). With game push
+    /// switched off it still goes to a group that holds a Vyrds game, whose
+    /// players seal their moves to the key it carries (game-referee: Referee
+    /// sends only its push key announcement).
     fn announce(
         &self,
         client: &Client,
@@ -209,7 +212,7 @@ impl GamePush {
         group: &Group,
         key: &RefereeKeyRow,
     ) -> Result<(), GamePushError> {
-        if !self.config.enabled {
+        if !self.config.enabled && client.vyrds_games(group.chat)?.is_empty() {
             return Ok(());
         }
         let members = member_digest(client, group.chat)?;
@@ -279,6 +282,10 @@ impl GamePush {
             if registration.unregister {
                 store.delete_registration(&item.group_id, &user_text, &item.sender_device)?;
                 info!(device = %redact(&item.sender_device), "a device unregistered");
+                continue;
+            }
+            if !self.config.enabled {
+                info!(device = %redact(&item.sender_device), "ignored a registration: game push is off");
                 continue;
             }
             if !self.config.app_ids.contains(&registration.app_id) {
@@ -579,7 +586,7 @@ pub fn redact(device: &[u8]) -> String {
     digest.iter().take(3).map(|b| format!("{b:02x}")).collect()
 }
 
-fn ms(at: SystemTime) -> i64 {
+pub(crate) fn ms(at: SystemTime) -> i64 {
     at.duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }

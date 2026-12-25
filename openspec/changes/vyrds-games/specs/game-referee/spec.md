@@ -58,6 +58,13 @@ player's devices): never a `GameEvent`, a commit, a text, a profile or
 - **WHEN** the admin names `ref@game` as the referee of "Room"
 - **THEN** the referee sends one `silent` `RefereeHello` there and nothing else
 
+#### Scenario: A Vyrds game with game push switched off
+- **WHEN** the referee runs with game push switched off and a game of
+  `GAME_KIND_VYRDS` starts in "Room"
+- **THEN** the referee still sends its `silent` `RefereeHello` there, so that the
+  players can seal their moves to it, and it stores no push registration and
+  sends no push
+
 #### Scenario: Referee answers a Vyrds move
 - **WHEN** the referee accepts Bob's move in "Room"
 - **THEN** it sends one or more `silent` `VyrdsFromReferee` bodies there, and no

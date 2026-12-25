@@ -296,6 +296,19 @@ impl Client {
         Ok(self.shared.store.vyrds_inbox(limit)?)
     }
 
+    /// game-referee: on a referee's own core, the oldest `limit` Vyrds device
+    /// keys sent to it, without the sealed requests between them. A daemon
+    /// takes the keys first: a device's newest key is then the one a later
+    /// answer is sealed to. [`Client::drop_vyrds_inbox`] removes them.
+    pub fn vyrds_key_inbox(&self, limit: usize) -> Result<Vec<VyrdsInboxItem>, ClientError> {
+        Ok(self.shared.store.vyrds_key_inbox(limit)?)
+    }
+
+    /// Removes the Vyrds inbox rows `ids`, and no other.
+    pub fn drop_vyrds_inbox(&self, ids: &[i64]) -> Result<(), ClientError> {
+        Ok(self.shared.store.drop_vyrds_inbox(ids)?)
+    }
+
     /// Removes the Vyrds inbox rows up to and including `id`.
     pub fn take_vyrds_inbox(&self, id: i64) -> Result<(), ClientError> {
         Ok(self.shared.store.take_vyrds_inbox(id)?)

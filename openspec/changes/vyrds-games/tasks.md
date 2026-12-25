@@ -69,7 +69,7 @@ requirement: `// spec: <capability>/<title-slug>`.
       spec: vyrds-games/a-refused-move-stays-between-the-player-and-the-referee
 - [ ] 5.5 Pure: a sync request from a player's device and from a non-player.
       spec: vyrds-games/a-late-device-gets-its-view-by-asking
-- [ ] 5.6 Device keys: stored per MLS sender, newest wins.
+- [x] 5.6 Device keys: stored per MLS sender, newest wins.
       spec: vyrds-games/a-device-announces-its-vyrds-key
 - [ ] 5.7 Store: seed, accepted moves, seat keys, device keys, mode 0600; a game
       rebuilt after a restart judges the same; a `result` row at the end; log
@@ -81,7 +81,9 @@ requirement: `// spec: <capability>/<title-slug>`.
       the existing one; the referee sends only `RefereeHello` and
       `VyrdsFromReferee`. It sends the hello in every game group when the
       server lists Vyrds, with or without game push, and reads its Vyrds inbox
-      from the core (`Client::vyrds_inbox`, `send_vyrds_answer`).
+      from the core (`Client::vyrds_inbox`, `send_vyrds_answer`). (Done: the
+      hello with game push off, and the device keys. Still to do: the judge's
+      path for requests.)
       spec: game-referee/referee-is-additive-not-authoritative
       spec: game-referee/referee-sends-only-its-push-key-announcement
 

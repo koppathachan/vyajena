@@ -420,6 +420,41 @@ impl Store {
         })?)
     }
 
+    /// On a referee's core: the oldest `limit` device keys of the Vyrds inbox,
+    /// leaving the sealed requests where they are.
+    pub fn vyrds_key_inbox(&self, limit: usize) -> Result<Vec<VyrdsInboxItem>, StoreError> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        Ok(self.db.with(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, group_id, sender_user, sender_device, device_key
+                 FROM vyrds_referee_inbox WHERE length(device_key) > 0 ORDER BY id LIMIT ?1",
+            )?;
+            let rows = stmt.query_map(params![limit], |row| {
+                Ok(VyrdsInboxItem {
+                    id: row.get(0)?,
+                    group_id: row.get(1)?,
+                    sender_user: row.get(2)?,
+                    sender_device: row.get(3)?,
+                    body: VyrdsInboxBody::DeviceKey(row.get(4)?),
+                })
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })?)
+    }
+
+    /// Removes the Vyrds inbox rows `ids`, and no other.
+    pub fn drop_vyrds_inbox(&self, ids: &[i64]) -> Result<(), StoreError> {
+        self.transaction(|| -> Result<(), StoreError> {
+            self.db.with(|conn| {
+                for id in ids {
+                    conn.execute("DELETE FROM vyrds_referee_inbox WHERE id = ?1", params![id])?;
+                }
+                Ok::<_, rusqlite::Error>(())
+            })?;
+            Ok(())
+        })
+    }
+
     /// Removes the Vyrds inbox rows up to and including `up_to`.
     pub fn take_vyrds_inbox(&self, up_to: i64) -> Result<(), StoreError> {
         self.db.with(|conn| {

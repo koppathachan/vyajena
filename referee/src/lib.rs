@@ -28,5 +28,5 @@ mod store;
 
 pub use store::{
     FinishedGame, Outcome, PlayerResult, PlayerStats, PushRegistration, RefereeKeyRow,
-    SCHEMA_VERSION, SentHello, Store, StoreError, StoredResult,
+    SCHEMA_VERSION, SentHello, Store, StoreError, StoredResult, VyrdsDeviceKey,
 };

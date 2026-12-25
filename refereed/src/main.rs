@@ -206,6 +206,9 @@ async fn push_sweep(game_push: &mut GamePush, client: &Client, store: &Store) {
     if let Err(error) = game_push.sweep(client, store, SystemTime::now()).await {
         warn!(%error, "game push sweep failed");
     }
+    if let Err(error) = refereed::vyrds::sweep(client, store, SystemTime::now()) {
+        warn!(%error, "Vyrds sweep failed");
+    }
 }
 
 /// The directory relative paths in the config are read from.

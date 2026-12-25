@@ -11,6 +11,7 @@ use super::StoreError;
 const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_referee_store.sql"),
     include_str!("migrations/0002_push_store.sql"),
+    include_str!("migrations/0003_vyrds_device_keys.sql"),
 ];
 
 /// The schema version this library writes.
