@@ -596,7 +596,12 @@ fn connect_info(
     let mut frames = Vec::new();
     let mut gaps_sent = Vec::new();
     if let Some((group_id, lobby_epoch)) = log::group_row(conn)? {
-        if let Some(inactive) = inactivity::get(conn, &device_id)? {
+        let inactive = inactivity::get(conn, &device_id)?;
+        // A re-add committed while the device was away already made it active
+        // again; it is owed the notice all the same. That period came first.
+        let missed_since = inactivity::take_missed_notice(conn, &device_id)?
+            .or(inactive.as_ref().map(|inactive| inactive.missed_since));
+        if let Some(missed_since) = missed_since {
             // It was undeliverable while away. Liveness never shrinks a group,
             // so it never left: tell it once it was unreachable and since when
             // (per group and DM), then — if it only went quiet — clear the mark
@@ -607,7 +612,7 @@ fn connect_info(
             let removed = |group_id: &[u8]| {
                 frame(Out::RemovedNotice(pb::RemovedNotice {
                     group_id: group_id.to_vec(),
-                    missed_since: Some(to_timestamp(inactive.missed_since)),
+                    missed_since: Some(to_timestamp(missed_since)),
                 }))
             };
             frames.push(removed(&group_id));
@@ -618,7 +623,7 @@ fn connect_info(
                     frames.push(removed(&dm.group_id));
                 }
             }
-            if inactive.returned_at.is_none() {
+            if inactive.is_some_and(|inactive| inactive.returned_at.is_none()) {
                 inactivity::clear(conn, &device_id, now)?;
             }
         }
