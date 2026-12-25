@@ -38,11 +38,11 @@ requirement: `// spec: <capability>/<title-slug>`.
 - [x] 3.2 S2 (D6): size of `VyrdsFromReferee` late in a four-player game with three
       devices per player; decide on splitting. (About 66 KB on a constructed
       late-game view, more than one message: answers are split. Design D6.)
-- [ ] 3.3 S3 (D8): the core builds a snapshot and a preview from view bytes on iOS
-      and Android; measure the app's growth. (Half: it works on the host, in
-      the core's tests, the bridge type-checks for both targets, and the app
-      linked for an iOS simulator drew the board and a preview. No Android
-      build linked yet; growth not measured.)
+- [x] 3.3 S3 (D8): the core builds a snapshot and a preview from view bytes on iOS
+      and Android; measure the app's growth. (Done 2026-12-26: the run of task
+      10.3 passes on an iOS simulator and on an Android emulator, and release
+      builds link for both. The whole release 1.17.0 grows the Android app by
+      0.7 MB per phone, so Vyrds adds less than that. Design D8.)
 - [x] 3.4 S4 (D11): app 1.16 receives a Vyrds `GameEvent` and the three new bodies;
       decide on a minimum app version. (Run 2026-12-26: 1.16 shows a dead game
       card for every Vyrds game, so Vyrds waits for a minimum app version; the

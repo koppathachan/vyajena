@@ -408,14 +408,20 @@ vyrds_ui (Dart) ══ bytes ══ bridge ══ bytes ══ core ══ seale
   and the bytes of a resignation. A test scans the sources: a Vyrds crate is
   named only in `client/src/vyrds/` and `refereed/src/vyrds/`.
 
-Spike S3 tests this decision. **Result: half (2026-12-25): on the host the
-core builds a preview from view bytes with `vyrds-table` alone, no session and
-no transport (tests in `client/tests/client/vyrds_view.rs`); the bridge with
-the Vyrds crates type-checks for `aarch64-apple-ios` and
-`aarch64-linux-android` (`cargo check -p bridge --target …`); on an iOS
-simulator the linked app drew the board and a preview from view bytes (the
-run of task 10.3); no Android build was linked and the app's growth is not
-measured yet (task 3.3).** It must show
+Spike S3 tests this decision. **Result: yes (2026-12-26).** The core builds a
+snapshot and a preview from view bytes with `vyrds-table` alone, no session and
+no transport: in the core's tests (`client/tests/client/vyrds_view.rs`), and in
+the app on an iOS simulator and on an Android emulator (the run of task 10.3
+on each). Release builds link for both platforms. Growth from app 1.16.0 to
+1.17.0, everything in the release included:
+
+| Build | 1.16.0 | 1.17.0 |
+|---|---|---|
+| Android APK, arm64 only | 42.4 MB | 43.1 MB |
+| Android APK, universal | 116.4 MB | 118.4 MB |
+| iOS archive, symbols included | 240.4 MB | 243.7 MB |
+
+What one iPhone downloads was not measured. The spike had to show
 that the core can build a snapshot and a preview from view bytes with
 `vyrds-client`'s `table` module alone, with no session and no transport, on iOS
 and Android, and what the app grows by.
