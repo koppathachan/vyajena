@@ -172,6 +172,46 @@ minute: macOS scans every new binary on its first start (the script waits
 up to four minutes for it). `make test-bridge` runs the same pictures through
 the bridge without a device.
 
+## Games and the referee
+
+Games are played in a chat's hidden game group. A chat server offers its
+clients one referee, a service account on another server (the game server),
+and says which games that referee plays:
+
+```toml
+# chat server
+[game]
+referee = "referee@<game server id>"
+kinds = ["pipopipette", "vyrds"]   # absent: Pipopipette alone
+```
+
+- **Pipopipette** is judged by the phones; the referee only keeps results and
+  sends game pushes.
+- **Vyrds** is judged by the referee (change `vyrds-games`): it holds the bag
+  and the racks, and a move counts when it answers. List `"vyrds"` only when
+  the referee has its `[vyrds]` settings.
+
+To play locally you need a chat server, a game server, a federation link
+between them (`[[federation_link]]` on each side), and `refereed`:
+
+```bash
+cargo run -p refereed -- identity --config <refereed.toml>   # prints the referee's public key
+cargo run -p server -- --config <game.toml>                  # [referee_account] holds that key
+cargo run -p server -- --config <chat.toml>                  # [game] as above
+cargo run -p refereed -- --config <refereed.toml>
+```
+
+- `refereed/refereed.example.toml` and the comments at the end of
+  `server/local.toml` show every key. Use config files and data folders of
+  your own; `server/local.toml` is the owner's local server.
+- For Vyrds, `refereed.toml` needs `[vyrds]` with the ruleset and the word
+  lists. They are data files of the Vyrds repository (`data/classic.json`,
+  `data/words/*.vwl`), taken at the revision the workspace `Cargo.toml` pins.
+- The Vyrds crates and the `vyrds_ui` Flutter package come from the private
+  Vyrds repository at one pinned commit. A build needs read access to it, and
+  cargo must fetch with the git command line:
+  `export CARGO_NET_GIT_FETCH_WITH_CLI=true`.
+
 ## Deployment
 
 Deployment tooling is private to the owner. The repository holds only the

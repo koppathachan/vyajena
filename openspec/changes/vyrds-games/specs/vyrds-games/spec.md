@@ -66,8 +66,12 @@ travel in the profile). The client enforces this.
 Before a user turns Vyrds off, the app SHALL list the user's unfinished Vyrds games
 and ask the user to confirm. After the user confirms, the device SHALL send one
 sealed resignation per game (Moves go sealed to the referee), and only then send
-`Profile` with `vyrds_on = false`. If the user cancels, the device SHALL send
-nothing. The client enforces this.
+`Profile` with `vyrds_on = false`. A game whose seats are still filling is left
+with a `GameResign` instead (the starter cancels it, a joined invitee leaves).
+While a game is played and its referee has not announced its key, no
+resignation can be sealed: the device SHALL then refuse to turn Vyrds off and
+send nothing. If the user cancels, the device SHALL send nothing. The client
+enforces this.
 
 #### Scenario: Bob turns Vyrds off mid-game
 - **WHEN** Bob, playing Alice, turns Vyrds off and confirms
@@ -77,6 +81,15 @@ nothing. The client enforces this.
 #### Scenario: Bob cancels
 - **WHEN** Bob turns Vyrds off and then cancels the confirmation
 - **THEN** no `VyrdsToReferee` and no `Profile` are sent and Vyrds stays on
+
+#### Scenario: The game still waits for players
+- **WHEN** Alice turns Vyrds off while the game she started still waits for Bob
+- **THEN** her phone sends a `GameResign` that cancels the game, then the `Profile`
+
+#### Scenario: The referee has not said hello
+- **WHEN** Bob turns Vyrds off while a game of his is played and his phone holds
+  no key of the group's referee
+- **THEN** his phone sends nothing and Vyrds stays on
 
 ### Requirement: Seats are filled with the game events
 A Vyrds game SHALL be started, joined, begun and declined with the existing
@@ -309,7 +322,11 @@ plays (a newly added device, a reinstalled app, a device whose key changed): it
 posts its `VyrdsDeviceKey` and then sends a sync request as `VyrdsToReferee`. The referee
 SHALL answer a sync request from a player's device with one part sealed to that
 device alone, and a sync request from a device whose user holds no seat with the
-public view alone. The client and the referee enforce this.
+public view and the game's ruleset (`VyrdsFromReferee.ruleset`) and no part. The
+deal SHALL carry the ruleset the same way, so that a member who holds no seat
+can draw the board. A device whose user has Vyrds on and holds no seat in an
+active game SHALL ask once when it holds no table or no ruleset of that game. The
+client and the referee enforce this.
 
 #### Scenario: Bob links a tablet mid-game
 - **WHEN** Bob's new tablet joins the game group and sends its key and a sync
@@ -319,7 +336,12 @@ public view alone. The client and the referee enforce this.
 
 #### Scenario: Carol asks for a game she does not play
 - **WHEN** Carol's phone sends a sync request for Alice and Bob's game
-- **THEN** the answer holds the public view and no part
+- **THEN** the answer holds the public view, the ruleset and no part
+
+#### Scenario: Carol missed the deal
+- **WHEN** Carol's phone, with Vyrds on, holds the seats of Alice and Bob's active
+  game and no ruleset of it
+- **THEN** it sends one sync request, and sends no other while that one waits
 
 ### Requirement: Racks stay in the core and on their owner's screen
 The core SHALL hand Dart a rack only to draw it for the player who holds it, and
@@ -399,8 +421,8 @@ bridge SHALL pass the view to the game widget, and moves from it, as bytes. A te
 that scans the sources enforces where the Vyrds crates are used.
 
 #### Scenario: A new field in a Vyrds view
-- **WHEN** a later Vyrds tag adds a field to its view
-- **THEN** moving vyajena to that tag needs no change to any `.proto` file, bridge
+- **WHEN** a later Vyrds revision adds a field to its view
+- **THEN** moving vyajena to that revision needs no change to any `.proto` file, bridge
   type or screen of vyajena
 
 #### Scenario: Where Vyrds code is named
@@ -408,13 +430,17 @@ that scans the sources enforces where the Vyrds crates are used.
 - **THEN** only `refereed`'s Vyrds module and `client/src/vyrds/` import a Vyrds
   crate
 
-### Requirement: The Vyrds crates and the game widget come from one tag
+### Requirement: The Vyrds crates and the game widget come from one revision
 Every Vyrds dependency SHALL be a git dependency on the Vyrds repository at one and
-the same tag: the Rust crates in `refereed`, `client/` and `bridge/`, and the Dart
-package `vyrds_ui` in `app/`. No Vyrds code SHALL be copied into this repository. A
-test enforces this.
+the same revision, named by a tag or by a full commit id and never by a branch:
+the Rust crates in `refereed` and `client/`, and the Dart package `vyrds_ui` in
+`app/`. No Vyrds code SHALL be copied into this repository. A test enforces this.
 
-#### Scenario: The tags drift
-- **WHEN** a pull request moves `vyrds_ui` in `app/pubspec.yaml` to a new tag and
-  leaves the Vyrds crates in `client/Cargo.toml` on the old one
+#### Scenario: The revisions drift
+- **WHEN** a pull request moves `vyrds_ui` in `app/pubspec.yaml` to a new revision
+  and leaves the Vyrds crates in the workspace's `Cargo.toml` on the old one
+- **THEN** the test that reads the manifests fails
+
+#### Scenario: A branch is named
+- **WHEN** a manifest names a Vyrds dependency by a branch, or by no revision
 - **THEN** the test that reads the manifests fails

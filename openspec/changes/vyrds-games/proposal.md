@@ -43,8 +43,9 @@ deploy later.
   after a notice. `Profile.vyrds_on` and `Profile.pipopipette_off` tell other
   members, so the picker offers only those who play.
 - **Vyrds stays replaceable.** vyajena carries Vyrds payloads as bytes it does
-  not read. The Vyrds crates and the game widget are taken by one git tag, so a
-  change in Vyrds needs a new tag in vyajena, not an edit to vyajena's code.
+  not read. The Vyrds crates and the game widget are taken at one git revision,
+  so a change in Vyrds needs a new revision in vyajena, not an edit to
+  vyajena's code.
 
 ### What this change does to existing rules
 
@@ -117,8 +118,8 @@ resigns the user's games.
   else: the chat server sees silent messages of a game group, as today.
 - **`notifier/`, `push/`, the relay, deploy units:** no change.
 - **Dependencies:** the Vyrds rules, word list and referee crates (Rust) and
-  `vyrds_ui` (Dart), from one git tag. The tag does not exist yet.
+  `vyrds_ui` (Dart), from one git revision: a commit of Vyrds `main` for now.
 - **Vyrds repository (owner's steps, tasks 2.2 to 2.4):** offer the referee as a
-  library other programs may use; cut the tag; give builds read access.
+  library other programs may use; give builds read access.
 - **Docs:** `docs/architecture-decisions.md` and the context in
   `openspec/config.yaml` (tasks 11.1 and 11.2).

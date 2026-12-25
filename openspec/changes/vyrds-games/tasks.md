@@ -19,22 +19,29 @@ requirement: `// spec: <capability>/<title-slug>`.
 
 - [x] 2.1 Owner decides Q1 to Q4 (design "Open decisions for the owner"); fix the
       specs first if an answer differs from the recommendation.
-- [ ] 2.2 Vyrds repository: offer the referee (`open`, `join`, `make_move`, `sync`,
+- [x] 2.2 Vyrds repository: offer the referee (`open`, `join`, `make_move`, `sync`,
       `Table::view`, the store's records) as a library other programs may use,
-      with no gRPC service and no TLS in its dependencies.
-- [ ] 2.3 Vyrds repository: `vyrds_ui` can build its `GameBackend` on a byte
-      channel (view bytes in, move bytes out), if Q2 is yes.
-- [ ] 2.4 Vyrds repository: cut the tag; give CI and the build machines read
-      access to the private repository.
+      with no gRPC service and no TLS in its dependencies. (Vyrds pull request 7:
+      `vyrds-referee`.)
+- [x] 2.3 Vyrds repository: `vyrds_ui` can build its `GameBackend` on a byte
+      channel (view bytes in, move bytes out), if Q2 is yes. (Vyrds pull request
+      7: `ByteGameBackend`.)
+- [ ] 2.4 Vyrds repository: give CI and the build machines read access to the
+      private repository. (No tag: the owner pinned commit
+      `8ae82d32` of Vyrds `main`, design D8.)
 
 ## 3. Spikes (throwaway, in `spikes/`; record each result in `design.md`)
 
-- [ ] 3.1 S1 (D5): `refereed` drives the Vyrds referee in-process, with one seat key
-      per player that it holds itself.
+- [x] 3.1 S1 (D5): `refereed` drives the Vyrds referee in-process, with one seat key
+      per player that it holds itself. (Answered by the build itself, on Vyrds
+      `8ae82d32`; no spike folder was kept. Result in design D5.)
 - [ ] 3.2 S2 (D6): size of `VyrdsFromReferee` late in a four-player game with three
-      devices per player; decide on splitting.
+      devices per player; decide on splitting. (Decided without the
+      measurement: the referee always splits a large answer, design D6. The
+      size itself is still not measured.)
 - [ ] 3.3 S3 (D8): the core builds a snapshot and a preview from view bytes on iOS
-      and Android; measure the app's growth.
+      and Android; measure the app's growth. (Half: it works on the host, in
+      the core's tests. Not built for iOS or Android yet; growth not measured.)
 - [ ] 3.4 S4 (D11): app 1.16 receives a Vyrds `GameEvent` and the three new bodies;
       decide on a minimum app version.
 
@@ -54,36 +61,35 @@ requirement: `// spec: <capability>/<title-slug>`.
 
 ## 5. Referee (`referee` pure decide first, then `refereed`)
 
-- [ ] 5.1 Pure decide: a request and the stored game give what to store, what to
+- [x] 5.1 Pure decide: a request and the stored game give what to store, what to
       send and whom to push. Tests: a valid move, a wrong turn, a stale number, a
       repeated request.
       spec: vyrds-games/the-referee-is-the-judge-of-a-vyrds-game
       spec: game-referee/referee-folds-game-events-with-the-shared-engine
-- [ ] 5.2 Pure: who gets a part. Tests: player, non-player, removed device, a
+- [x] 5.2 Pure: who gets a part. Tests: player, non-player, removed device, a
       user's two devices.
       spec: vyrds-games/a-rack-reaches-only-its-player-s-devices
-- [ ] 5.3 Pure: the public view has no rack, also at the end of the game.
+- [x] 5.3 Pure: the public view has no rack, also at the end of the game.
       spec: vyrds-games/the-public-view-carries-no-rack
-- [ ] 5.4 Pure: a refusal goes to the sender's devices alone, with no public view;
+- [x] 5.4 Pure: a refusal goes to the sender's devices alone, with no public view;
       an exchange shows a count only.
       spec: vyrds-games/a-refused-move-stays-between-the-player-and-the-referee
-- [ ] 5.5 Pure: a sync request from a player's device and from a non-player.
+- [x] 5.5 Pure: a sync request from a player's device and from a non-player.
       spec: vyrds-games/a-late-device-gets-its-view-by-asking
 - [x] 5.6 Device keys: stored per MLS sender, newest wins.
       spec: vyrds-games/a-device-announces-its-vyrds-key
-- [ ] 5.7 Store: seed, accepted moves, seat keys, device keys, mode 0600; a game
+- [x] 5.7 Store: seed, accepted moves, seat keys, device keys, mode 0600; a game
       rebuilt after a restart judges the same; a `result` row at the end; log
       fields hold no tile.
       spec: game-referee/referee-keeps-vyrds-games-private
-- [ ] 5.8 Pushes after an accepted move; none for a refusal or a sync.
+- [x] 5.8 Pushes after an accepted move; none for a refusal or a sync.
       spec: vyrds-games/vyrds-turns-alert-through-the-game-push
-- [ ] 5.9 `refereed` wiring: Vyrds games take the judge's path, Pipopipette games
+- [x] 5.9 `refereed` wiring: Vyrds games take the judge's path, Pipopipette games
       the existing one; the referee sends only `RefereeHello` and
       `VyrdsFromReferee`. It sends the hello in every game group when the
       server lists Vyrds, with or without game push, and reads its Vyrds inbox
-      from the core (`Client::vyrds_inbox`, `send_vyrds_answer`). (Done: the
-      hello with game push off, and the device keys. Still to do: the judge's
-      path for requests.)
+      from the core (`Client::vyrds_inbox`, `send_vyrds_answer`). The rules come
+      from `[vyrds]` in `refereed.toml` (the ruleset and the word lists).
       spec: game-referee/referee-is-additive-not-authoritative
       spec: game-referee/referee-sends-only-its-push-key-announcement
 
@@ -120,22 +126,21 @@ requirement: `// spec: <capability>/<title-slug>`.
 - [x] 7.6 Sending a move or a sync, sealed; one pending move per turn.
       spec: vyrds-games/moves-go-sealed-to-the-referee
       spec: vyrds-games/the-game-waits-for-the-referee
-- [ ] 7.7 Taking a `VyrdsFromReferee`: only from the group's referee; drop a public
+- [x] 7.7 Taking a `VyrdsFromReferee`: only from the group's referee; drop a public
       view with a rack; open only the own part; ask to sync when no view is held.
-      (Done: all but dropping a public view with a rack, which needs the
-      `vyrds.v1` view from the Vyrds crates, task 2.)
+      A device whose user holds no seat asks once for the table and ruleset.
       spec: vyrds-games/the-referee-is-the-judge-of-a-vyrds-game
       spec: vyrds-games/the-public-view-carries-no-rack
       spec: vyrds-games/a-late-device-gets-its-view-by-asking
-- [ ] 7.8 Turning Vyrds off: resign unfinished games, then the profile. (Needs the
-      Vyrds crates, task 2: a resignation is a `vyrds.v1` move, and whether a
-      game has ended is read from its view. Include the games still waiting
-      for players: the starter cancels, a joined invitee leaves.)
+- [x] 7.8 Turning Vyrds off: resign unfinished games, then the profile. A game
+      still waiting for players is left with a `GameResign` (the starter
+      cancels, a joined invitee leaves). Refused, sending nothing, while a
+      played game's referee has not said hello.
       spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
 - [x] 7.9 Store migration: Vyrds games, the newest view, pending requests. Logs
       hold ids and sizes only.
       spec: vyrds-games/racks-stay-in-the-core-and-on-their-owner-s-screen
-- [ ] 7.10 A test scans the sources: Vyrds crates are imported only in
+- [x] 7.10 A test scans the sources: Vyrds crates are imported only in
       `client/src/vyrds/` and `refereed`'s Vyrds module; no new connection is
       opened.
       spec: vyrds-games/vyrds-payloads-are-bytes-to-vyajena
@@ -149,8 +154,9 @@ requirement: `// spec: <capability>/<title-slug>`.
       `cd app && flutter_rust_bridge_codegen generate`.
       spec: vyrds-games/vyrds-payloads-are-bytes-to-vyajena
       spec: vyrds-games/racks-stay-in-the-core-and-on-their-owner-s-screen
-- [ ] 8.2 A test reads the manifests: one tag for every Vyrds dependency.
-      spec: vyrds-games/the-vyrds-crates-and-the-game-widget-come-from-one-tag
+- [x] 8.2 A test reads the manifests: one revision for every Vyrds dependency,
+      never a branch.
+      spec: vyrds-games/the-vyrds-crates-and-the-game-widget-come-from-one-revision
 
 ## 9. App (widget tests on the fake core)
 
@@ -173,10 +179,10 @@ requirement: `// spec: <capability>/<title-slug>`.
 
 ## 10. Full-path tests (real chat server and real `refereed`, in temp folders)
 
-- [ ] 10.1 Alice and Bob play a game to its end; Carol, a member with no seat,
+- [x] 10.1 Alice and Bob play a game to its end; Carol, a member with no seat,
       receives every message and opens neither rack.
       spec: vyrds-games/a-rack-reaches-only-its-player-s-devices
-- [ ] 10.2 Bob's second device joins mid-game and gets his rack by sync; `refereed`
+- [x] 10.2 Bob's second device joins mid-game and gets his rack by sync; `refereed`
       restarts mid-game and the game goes on.
       spec: vyrds-games/a-late-device-gets-its-view-by-asking
 - [ ] 10.3 `app/integration_test/`: turn Vyrds on, start a game, play one move.
@@ -184,11 +190,11 @@ requirement: `// spec: <capability>/<title-slug>`.
 
 ## 11. Docs and invariants
 
-- [ ] 11.1 `docs/architecture-decisions.md`: the referee is the judge of Vyrds; the
+- [x] 11.1 `docs/architecture-decisions.md`: the referee is the judge of Vyrds; the
       sealed-parts diagram; what is not hidden.
-- [ ] 11.2 `openspec/config.yaml` context: the referee line ("additive, never
+- [x] 11.2 `openspec/config.yaml` context: the referee line ("additive, never
       authoritative") gains the Vyrds exception.
-- [ ] 11.3 README: `[game] kinds`; how to run a local game with a local `refereed`.
+- [x] 11.3 README: `[game] kinds`; how to run a local game with a local `refereed`.
 
 ## 12. Done
 

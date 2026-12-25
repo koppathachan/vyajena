@@ -10,10 +10,10 @@ the value `GAME_KIND_VYRDS = 2`:
   16 random bytes, `game_id`, `move_number`, and either a sync request or a move
   as bytes);
 - `VyrdsFromReferee` (`Content.vyrds_from_referee`, field 17): `game_id`,
-  `move_number`, `public_view` as bytes, and `sealed`, a list of
+  `move_number`, `public_view` as bytes, `sealed`, a list of
   `VyrdsSealedPart` (`device_id`, `enc`, `ciphertext` of a padded `VyrdsReply`
   holding the `request_id` it answers, a view, a refusal and a ruleset, each as
-  bytes).
+  bytes), and `ruleset` (field 5) as bytes.
 
 All three SHALL be sent only into a hidden game group and always `silent`. A client
 SHALL never show a placeholder for any of them and SHALL never count one as

@@ -29,7 +29,8 @@ phone ──► vyajena (chat server) ──federation link──► vyajena@gam
 - A user turns Vyrds on, starts a game from a chat, and plays on a board inside
   vyajena, with no server other than the user's own.
 - No player, no other member and no server but the referee can read a rack.
-- A change inside Vyrds reaches vyajena by a new tag, not by editing vyajena.
+- A change inside Vyrds reaches vyajena by a new revision (a tag or a commit),
+  not by editing vyajena.
 
 **Non-Goals**
 
@@ -136,12 +137,47 @@ Notes from the build (2026-12-25):
   fold, so a restart loses nothing.
 - Pipopipette is untouched: phones still judge, and the referee stays additive.
 
-Spike S1 tests this decision. **Result: not run yet (task 3.1).** It must show
-that `refereed` can drive the Vyrds referee (`open`, `join`, `make_move`,
-`sync`, `Table::view`) in-process with no gRPC service and no TLS, and what the
-library drags in. Today that code sits in the `vyrds-server` crate and calls
-itself internal; offering it as a library is a step in the Vyrds repository
-(task 2.2).
+Spike S1 tested this decision. **Result (2026-12-25, Vyrds `8ae82d32`): it
+works, and the build is the proof; no spike folder was kept.** `refereed`
+drives `vyrds-referee` (`open`, `join`, `make_move`, `view`) in-process with no
+gRPC service and no TLS. What the library drags into `refereed`:
+`ed25519-dalek` 3 (beside vyajena's 2), `getrandom` 0.4, `sha2`, `prost` 0.14
+(already there) and the Vyrds crates `vyrds-proto`, `vyrds-rules`,
+`vyrds-lexicon`, `vyrds-ruleset-file`. No `tonic` TLS, no `rcgen`, no second
+`rusqlite`.
+
+What the build fixed, beyond what this decision said (2026-12-25):
+
+- **Three layers in `refereed/src/vyrds/`.** `judge` is pure: a request and
+  the stored game give what to store, what to send and to whom, and what a
+  push needs; it is the only file that calls the Vyrds referee. `parts` is
+  pure and names no Vyrds crate: who gets a sealed part, and how an answer is
+  split over bodies. `serve` does the I/O: the core's inbox, the referee's
+  store, sealing, sending.
+- **One seat key per seat, made by the referee.** The Vyrds library signs
+  every seat request with Ed25519, so `refereed` draws a join secret, a seed
+  and one seat key per seat when the game becomes active, joins every seat
+  itself, and keeps all of it in its own store (migration 4). A seat's name
+  in the view is the user id of its player, as bytes.
+- **Stored before sent.** The game row is written before the deal is sent and
+  an accepted move before its answer; a game not marked as dealt is dealt
+  again after a restart (the same views). A request id is remembered with the
+  user who sent it: the same id from the same user is answered again and
+  changes nothing; the same id from another user is a new request.
+- **A request is believed only for the group it arrived in.** The game a
+  request names must be stored for the game group MLS delivered it in.
+- **The rules come from files.** No Vyrds crate carries the ruleset or the
+  word list; they are data files of the Vyrds repository (`data/classic.json`,
+  `data/words/*.vwl`). `refereed.toml` gains `[vyrds]` with `ruleset` and
+  `word_lists` (paths, relative to the config file); a new game is pinned to
+  the newest list. Without `[vyrds]` the referee keeps device keys, opens no
+  game and drops requests unread. Placing the files is a deploy step.
+- **Result rows.** A finished game writes one `result` row per player with
+  kind 2; a score below zero (tiles left on a rack are subtracted) is stored
+  as zero, because the column is unsigned.
+- **A push for each accepted move** goes through the existing policy
+  (`recipients`), with the player on turn before and after read from the
+  views; a refusal and a sync make none.
 
 Read so far, not run (2026-12-25, Vyrds `main` at `c1cb917`):
 
@@ -235,6 +271,22 @@ sequenceDiagram
   each under its MLS sender, the newest replacing the earlier one, and
   forgets the key of a device that left the group. Taking a key early is
   safe: an answer is then sealed to the key the device holds now.
+- **The ruleset for everyone (found during the build, 2026-12-25).** A sealed
+  part carries the ruleset, but a member with no seat gets no part and could
+  not draw the board. `VyrdsFromReferee` gains `ruleset` (field 5): the deal
+  and the answer to a watcher's sync carry it outside the seal. It is public:
+  board layout, tile counts and points.
+- **A watcher asks once.** A device whose user has Vyrds on and holds no seat
+  asks for the table when it holds no table or no ruleset of an active game.
+  It gets no part, so no request id comes back: the answer's public view
+  settles its sync requests.
+- **An answer is split when it is large** (spike S2 was to decide this by
+  measuring; the build splits instead, so the size no longer decides
+  anything). The referee packs the public view, the ruleset and the sealed
+  parts into bodies of at most `VYRDS_ANSWER_MAX_BYTES`, three quarters of an
+  application message; the table goes in the first. A device takes each body
+  on its own; one that sees the table before its part may ask to sync once,
+  which is harmless.
 - **A device that comes late** (a new tablet, a reinstall) posts its key and
   sends a sync request; the referee answers with a part sealed to it alone.
   A device asks on its own in two cases only: right after it posted its key
@@ -300,7 +352,7 @@ over several messages.
 Alternative: one group per player with the referee in it. Rejected by the
 owner: more groups to keep in step, and a new kind of group.
 
-### D8. Vyrds stays replaceable: bytes in, bytes out, one tag
+### D8. Vyrds stays replaceable: bytes in, bytes out, one revision
 
 ```
 vyrds_ui (Dart) ══ bytes ══ bridge ══ bytes ══ core ══ sealed ══ refereed ══ Vyrds referee
@@ -309,25 +361,48 @@ vyrds_ui (Dart) ══ bytes ══ bridge ══ bytes ══ core ══ seale
 
 | Piece | Taken from Vyrds | Used in |
 |---|---|---|
-| Rules and word list crates | git tag | `refereed` (judge), `client/` (preview) |
-| Referee library | git tag | `refereed` |
-| `vyrds-client`'s `table` module | git tag | `client/` (snapshot, preview) |
-| `vyrds_ui` | git tag, path `flutter/vyrds_ui` | `app/` |
+| Rules and word list crates | one git revision | `refereed` (judge), `client/` (preview) |
+| Referee library `vyrds-referee` | the same revision | `refereed` |
+| `vyrds-table` | the same revision | `client/` (snapshot, preview) |
+| `vyrds_ui` | the same revision, path `flutter/vyrds_ui` | `app/` |
 
-- One tag for all, checked by a test that reads the manifests.
+- One revision for all, checked by a test that reads the manifests.
 - vyajena owns only: the game kind, the seat events, the three bodies, the
   sealing, the switch, the card's frame, the alerts.
-- The bridge hands the widget the view as bytes and takes moves as bytes. For
-  that, `vyrds_ui` must be able to build its `GameBackend` on a byte channel,
-  which it cannot today (task 2.3). Until it can, the bridge maps the snapshot
-  to plain types, and a change to Vyrds's models then needs a bridge edit.
+- The bridge hands the widget the view as bytes and takes moves as bytes.
+  `vyrds_ui` builds its `GameBackend` on a byte channel for that
+  (`ByteGameBackend` over a `GameChannel`, Vyrds pull request 7).
 - The word list ships inside the app with the Vyrds crates. A game names the
   list it was started with; a phone with another list still plays, without the
   instant "not a word" check.
-- **The tag does not exist yet.** The Vyrds pull requests 2 to 6 are merged on
-  `main`; cutting the tag is the owner's step, after tasks 2.2 and 2.3.
+- **Pinned to a commit, not a tag (owner, 2026-12-25).** Vyrds pull request 7
+  (the referee as a library, `vyrds-table`, the byte backend) is merged on
+  Vyrds `main` as `8ae82d32dc24af909222f814be0165eaf1c14504`. The owner chose
+  to cut no tag for now and to pin that commit. The requirement said "one
+  tag"; it now says "one revision, a tag or a full commit id, never a
+  branch". A full commit id is as fixed as a tag, so nothing is lost; when the
+  owner cuts a tag, the manifests may move to it with no spec change.
 
-Spike S3 tests this decision. **Result: not run yet (task 3.3).** It must show
+- **No word list in the app (2026-12-25).** The word list is a data file of
+  the Vyrds repository, not part of any crate, so the core previews with
+  `Table::preview_bytes(move, None)`: placement and score are checked on the
+  phone, the words only by the referee, and the board says so
+  (`words_checked` false). Shipping the list in the app is a later step and
+  needs the file offered by the Vyrds repository in a form a build can fetch.
+- **Fetching the crates.** The Vyrds repository is private. Cargo's built-in
+  git does not use the machine's SSH setup, so a build sets
+  `CARGO_NET_GIT_FETCH_WITH_CLI=true` (or `net.git-fetch-with-cli` in a
+  cargo config); CI needs that and read access (task 2.4). `flutter pub get`
+  uses the git command line already.
+- **What the core reads from the bytes** is in `client/src/vyrds/view.rs`
+  alone: whether a table holds a rack, whether a game has ended, a preview,
+  and the bytes of a resignation. A test scans the sources: a Vyrds crate is
+  named only in `client/src/vyrds/` and `refereed/src/vyrds/`.
+
+Spike S3 tests this decision. **Result: half (2026-12-25): on the host the
+core builds a preview from view bytes with `vyrds-table` alone, no session and
+no transport (tests in `client/tests/client/vyrds_view.rs`); the iOS and
+Android builds and the app's growth are not measured yet (task 3.3).** It must show
 that the core can build a snapshot and a preview from view bytes with
 `vyrds-client`'s `table` module alone, with no session and no transport, on iOS
 and Android, and what the app grows by.
@@ -407,15 +482,26 @@ open either rack; a second device of a player getting its view by sync.
 - **A blocked game** (D10) → a resignation by any player ends it; no clock in
   this change.
 - **Vyrds library not yet offered as one** (D5) → task 2.2, before any code.
-- **Message size late in a game** (D6) → spike S2 decides on splitting.
+- **Message size late in a game** (D6) → answers are split over bodies; the
+  size late in a real four-player game is still not measured (task 3.2).
+- **A device added to a game group by another device's commit learned no
+  referee** (found by the full-path test, 2026-12-25; a fault on `main`, not
+  of this change): the admin device re-sends the group's settings while the
+  group is out of its map, and named no referee, so the added device dropped
+  every hello and could neither register for pushes nor seal a move. Fixed
+  in `queue_hidden_settings`: while the group is being merged, the referee it
+  already names answers.
+- **With game push off, the hello is not repeated** → a device that dropped
+  the first hello waits for the next membership change. Not fixed here;
+  the deployment runs with game push on.
 - **Older apps** (D11) → spike S4 decides on a minimum version.
 - **The Vyrds repository is private** → builds need read access; task 2.4.
 
 ## Migration Plan
 
 1. Owner: approve this change; decide Q1 to Q4.
-2. Owner, in the Vyrds repository: the referee as a library, the byte backend
-   in `vyrds_ui`, then the tag.
+2. Owner, in the Vyrds repository: the referee as a library and the byte
+   backend in `vyrds_ui` (done, Vyrds pull request 7); read access for builds.
 3. Build in the order of `tasks.md`. Nothing is deployed by the build.
 4. Demo on local servers; the owner signs off.
 5. Deploy is the owner's: a new `refereed`, then `kinds` in the chat server's
@@ -429,7 +515,7 @@ open either rack; a second device of a player getting its view by sync.
 | # | Decision | Recommended | The real alternative |
 |---|---|---|---|
 | Q1 | Does Vyrds still start switched off (O18)? The reason then was a second server; now the referee is the one Pipopipette already uses | Keep it off, with the notice: this referee reads hidden tiles, which is more than a score book | On by default, like Pipopipette |
-| Q2 | The bridge passes Vyrds bytes untouched (D8) | Yes; needs a small addition to `vyrds_ui` before the tag | The bridge maps Vyrds's models; a model change then needs a vyajena edit |
+| Q2 | The bridge passes Vyrds bytes untouched (D8) | Yes; needs a small addition to `vyrds_ui` (done, Vyrds pull request 7) | The bridge maps Vyrds's models; a model change then needs a vyajena edit |
 | Q3 | Members who do not play may watch the board | Yes, as for Pipopipette; their devices receive the public table either way | Show them only that a game is on |
 | Q4 | Turning Vyrds off resigns the user's unfinished games | Yes; otherwise the other players wait for ever | Leave the games as they are |
 
