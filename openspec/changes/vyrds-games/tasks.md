@@ -43,8 +43,10 @@ requirement: `// spec: <capability>/<title-slug>`.
       the core's tests, the bridge type-checks for both targets, and the app
       linked for an iOS simulator drew the board and a preview. No Android
       build linked yet; growth not measured.)
-- [ ] 3.4 S4 (D11): app 1.16 receives a Vyrds `GameEvent` and the three new bodies;
-      decide on a minimum app version.
+- [x] 3.4 S4 (D11): app 1.16 receives a Vyrds `GameEvent` and the three new bodies;
+      decide on a minimum app version. (Run 2026-12-26: 1.16 shows a dead game
+      card for every Vyrds game, so Vyrds waits for a minimum app version; the
+      owner sets it. Design D11.)
 
 ## 4. `protocol::vyrds_games` (pure, fast tests)
 
@@ -215,5 +217,5 @@ requirement: `// spec: <capability>/<title-slug>`.
 
 - [x] 12.1 `cargo nextest run --workspace`, clippy, `cargo fmt --check`, `buf lint`,
       `flutter analyze`, `flutter test`, `openspec validate vyrds-games --strict`.
-- [ ] 12.2 Demo on local servers to the owner; deploy only after the owner's
-      sign-off, by the owner.
+- [x] 12.2 Demo on local servers to the owner; deploy only after the owner's
+      sign-off, by the owner. (Demo signed off by the owner 2026-12-26.)
