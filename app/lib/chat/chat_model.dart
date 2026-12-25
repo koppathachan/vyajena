@@ -544,6 +544,7 @@ class ChatModel extends ChangeNotifier {
                 if (span.target case MentionTarget_User(:final user))
                   _key(user): user,
               if (m.reply case final ReplyQuote reply) _key(reply.to): reply.to,
+              for (final r in m.reactions) _key(r.user): r.user,
             },
           }.values,
         );
@@ -705,6 +706,7 @@ class ChatModel extends ChangeNotifier {
     CoreEvent_Message(:final message) => message.chatId != chatId,
     CoreEvent_Unreadable(chatId: final id) ||
     CoreEvent_Gap(chatId: final id) ||
+    CoreEvent_ReactionsChanged(chatId: final id) ||
     CoreEvent_OutOfSync(chatId: final id) ||
     CoreEvent_GamesOffRemoved(chatId: final id) => id != chatId,
     CoreEvent_SendStatus() ||
@@ -739,7 +741,7 @@ class ChatModel extends ChangeNotifier {
       case CoreEvent_Message(:final message):
         _lastId = message.id;
         _reload();
-      case CoreEvent_SendStatus():
+      case CoreEvent_SendStatus() || CoreEvent_ReactionsChanged():
         _reload();
       case CoreEvent_ProfileChanged(:final user):
         names.forget(user);
@@ -920,6 +922,12 @@ class ChatModel extends ChangeNotifier {
   /// Throws if this device may not delete it.
   Future<void> deleteMessage(int id) async {
     await core.deleteMessage(chatId, id);
+    await _reload();
+  }
+
+  /// Reacts to message [id] (pet-reactions: Picking and showing reactions).
+  Future<void> react(int id, ReactionPose pose) async {
+    await core.react(chatId, id, pose);
     await _reload();
   }
 

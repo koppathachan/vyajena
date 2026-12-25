@@ -55,6 +55,41 @@ message Content {
   // 16-byte id of the channel a post is in; the receiver files the post by this
   // id. Empty everywhere else.
   bytes channel_id = 20;
+  // pet-reactions: React with a pet pose (change `pet-reactions`). Set beside an
+  // empty `channel_directory` body, never beside another one: a client that
+  // predates this field then ignores the message instead of showing the "needs a
+  // newer app version" placeholder. A client that knows it reads the content as a
+  // reaction only and ignores the body. Always `silent`.
+  Reaction reaction = 21;
+}
+
+// pet-reactions: React with a pet pose; One reaction per person. The sending
+// user's reaction to one message of the same chat, named as `Delete` names its
+// target. The one with the highest `server_seq` counts for each user and target.
+// It carries no pet state: a receiver draws the pose with the species in the
+// sender's stored `Profile`. The server never sees it.
+message Reaction {
+  // The device that sent the target, as its envelope's `sender` named it.
+  DeviceRef target_sender = 1;
+  // The target's `msg_id` (16 bytes).
+  bytes target_msg_id = 2;
+  // The pose; unspecified removes the user's reaction. A value the client does
+  // not know is kept and not shown.
+  ReactionPose pose = 3;
+}
+
+// pet-reactions: Reaction art comes from the core. A pose the user picks, never
+// the pet's live state.
+enum ReactionPose {
+  // No reaction: removes the sender's reaction.
+  REACTION_POSE_UNSPECIFIED = 0;
+  REACTION_POSE_LOVE = 1;
+  REACTION_POSE_YAY = 2;
+  REACTION_POSE_HAHA = 3;
+  REACTION_POSE_AWW = 4;
+  REACTION_POSE_HMM = 5;
+  REACTION_POSE_ARGH = 6;
+  REACTION_POSE_ZZZ = 7;
 }
 
 // channels: The channel directory. The admin's full list of channels, sent

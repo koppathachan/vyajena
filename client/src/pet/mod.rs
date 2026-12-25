@@ -9,6 +9,7 @@
 use std::sync::LazyLock;
 
 mod health;
+mod reaction;
 
 pub use protocol::activity_pet::PetBand;
 
@@ -16,6 +17,8 @@ pub use health::{
     Bucket, DeathCause, PetIdentity, PetState, Signals, clean_name, derive_animation,
     idle_death_due, ms,
 };
+
+pub use reaction::{ReactionPose, reaction_sprite};
 
 /// Whether this device sends the user's coarse pet band now (message-content:
 /// Coarse pet state travels in the profile): only while the user shares the
@@ -176,13 +179,18 @@ impl PetSprite {
 
 /// The sprite for `species` showing `animation`.
 pub fn sprite(species: PetSpecies, animation: PetAnimation) -> PetSprite {
+    sheet_frames(species, animation.sheet_name(), animation.frame_ms())
+}
+
+/// The frames `name` of `species`' sheet.
+fn sheet_frames(species: PetSpecies, name: &str, frame_ms: u32) -> PetSprite {
     let (palette, frames) = match species.sheet() {
         Some(sheet) => (
             sheet.palette.to_vec(),
             sheet
                 .frames
                 .iter()
-                .filter(|(name, _)| *name == animation.sheet_name())
+                .filter(|(frame, _)| frame == name)
                 .map(|(_, pixels)| pixels.clone())
                 .collect(),
         ),
@@ -192,7 +200,7 @@ pub fn sprite(species: PetSpecies, animation: PetAnimation) -> PetSprite {
         size: SPRITE_SIZE as u32,
         palette,
         frames,
-        frame_ms: animation.frame_ms(),
+        frame_ms,
     }
 }
 

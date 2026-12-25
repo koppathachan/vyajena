@@ -678,6 +678,10 @@ abstract class CoreService {
   /// (activity-pet: Pet card). Drawn by the core; the app only paints it.
   PetSprite petSprite(PetSpecies species, PetAnimation animation);
 
+  /// The still picture of [species] in the reaction [pose] (pet-reactions:
+  /// Reaction art comes from the core).
+  PetSprite reactionSprite(PetSpecies species, ReactionPose pose);
+
   /// The user's pet as the core derives it from activity; [appActive] is
   /// whether the app is in front (activity-pet: Activity drives the pet's
   /// state).
@@ -756,6 +760,10 @@ abstract class CoreService {
   /// Who may delete): an admin in the lobby or a named group, or the sender in
   /// a DM. Throws if this device may not delete it.
   Future<int> deleteMessage(int chatId, int id);
+
+  /// Reacts to message [id] in chat [chatId] with [pose]; the pose the user
+  /// already has there removes it (pet-reactions: One reaction per person).
+  Future<void> react(int chatId, int id, ReactionPose pose);
 
   /// [unseenMentions] in chat [chatId].
   Future<List<int>> unseenMentionsIn(int chatId);
