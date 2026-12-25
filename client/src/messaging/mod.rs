@@ -387,6 +387,9 @@ fn mentions_from_pb(mentions: &[pb::Mention]) -> Vec<Mention> {
             let target = match mention.target.as_ref()? {
                 pb::mention::Target::User(user) => MentionTarget::User(UserId::from_pb(user)),
                 pb::mention::Target::Everyone(_) => MentionTarget::Everyone,
+                pb::mention::Target::ChannelId(id) => {
+                    MentionTarget::Channel(<[u8; 16]>::try_from(id.as_slice()).ok()?)
+                }
             };
             Some(Mention {
                 target,
@@ -408,6 +411,7 @@ fn mentions_to_pb(mentions: &[Mention]) -> Result<Vec<pb::Mention>, ContentError
                     MentionTarget::Everyone => {
                         pb::mention::Target::Everyone(pb::mention::Everyone {})
                     }
+                    MentionTarget::Channel(id) => pb::mention::Target::ChannelId(id.to_vec()),
                 }),
                 start: u32::try_from(mention.start).map_err(|_| ContentError::TooLong)?,
                 length: u32::try_from(mention.len).map_err(|_| ContentError::TooLong)?,
@@ -745,6 +749,22 @@ pub fn encode_message(
         }),
         sent_at,
     )
+}
+
+/// The lobby message that announces the new channel `name` (channels: A new
+/// channel is announced in lobby).
+pub fn encode_channel_announcement(
+    channel_id: [u8; 16],
+    name: &str,
+    sent_at: SystemTime,
+) -> Result<Vec<u8>, ContentError> {
+    const LEAD: &str = "New channel ";
+    let mention = Mention {
+        target: MentionTarget::Channel(channel_id),
+        start: LEAD.len(),
+        len: 1 + name.len(),
+    };
+    encode_message(&format!("{LEAD}#{name}"), &[mention], None, sent_at)
 }
 
 /// An `Image` body (message-content: Image messages; Image caption and

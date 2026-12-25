@@ -962,6 +962,10 @@ abstract class CoreService {
   /// archived ones still joined (channels: Browse and read without joining).
   Future<List<ChannelInfo>> channels();
 
+  /// Every channel the directory has named, archived ones included: what a
+  /// channel mention can open (app-ui: Names in messages open what they name).
+  Future<List<ChannelInfo>> knownChannels();
+
   /// Admin: creates the channel [name] (without `#`) and joins it; returns its
   /// chat id.
   Future<int> createChannel(String name);

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/chat/chat_screen.dart';
+import 'package:vyajena/chat/mentions.dart';
 import 'package:vyajena/core/core_service.dart';
 import 'package:vyajena/members/contacts_tab.dart' show dmsUnavailableText;
 
@@ -128,7 +129,9 @@ void main() {
   });
 
   // spec: app-ui/dm-screen
-  testWidgets('Picker in a DM: "@" offers Bob only, no everyone', (
+  // spec: app-ui/mention-picker
+  testWidgets('Picker in a DM: "@" offers Bob, then who is not in the chat, no '
+      'everyone', (
     tester,
   ) async {
     final core = aliceInGroup()
@@ -146,8 +149,9 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: picker, matching: find.text('akira')),
-      findsNothing,
+      find.descendant(of: picker, matching: find.text(notInChatText)),
+      findsOneWidget,
+      reason: 'akira is in the lobby only',
     );
     expect(
       find.descendant(of: picker, matching: find.text('everyone')),

@@ -289,9 +289,45 @@ class ChatModel extends ChangeNotifier {
   List<UserRef> get memberUsers => [
     for (final e in _memberUsers.entries)
       if ((_members[e.key]?.isNotEmpty ?? false) &&
-          (isMain || isGroup || _same(e.value, peer!)))
+          (peer == null || _same(e.value, peer!)))
         e.value,
   ];
+
+  /// The server's members who are not in this chat, this device's user left
+  /// out (app-ui: Mention picker).
+  List<UserRef> get outsiders {
+    final inside = {for (final user in memberUsers) _key(user)};
+    final me = core.user.value;
+    return [
+      for (final user in _everyone)
+        if (!inside.contains(_key(user)) && (me == null || !_same(user, me)))
+          user,
+    ];
+  }
+
+  List<UserRef> _everyone = const [];
+
+  /// Every channel this device knows, archived ones included, by id: what a
+  /// channel mention can name (app-ui: Names in messages open what they name).
+  Map<String, ChannelInfo> get channels => _channels;
+  Map<String, ChannelInfo> _channels = const {};
+
+  Future<void> _reloadChannels() async {
+    try {
+      _channels = {for (final c in await core.knownChannels()) c.channelId: c};
+      if (isChannel) {
+        for (final c in _channels.values) {
+          if (c.chatId != chatId) continue;
+          _groupName = c.name;
+          _closed = c.archived;
+          _joined = c.joined;
+        }
+      }
+      _changed();
+    } on Object {
+      // Kept as it was; the next ChatsChanged reads it again.
+    }
+  }
 
   /// Local ids of messages whose mention of this user is not seen yet,
   /// oldest first (app-ui: Mentions of me).
@@ -421,6 +457,7 @@ class ChatModel extends ChangeNotifier {
       await _reloadAdmin();
       await _reloadMembers();
       if (peer case final UserRef peer) await names.load([peer]);
+      await _reloadChannels();
       await _reloadChat();
       await _reload();
       _lastId ??= _messages.isEmpty ? null : _messages.last.id;
@@ -474,20 +511,7 @@ class ChatModel extends ChangeNotifier {
       }
       return;
     }
-    if (isChannel) {
-      try {
-        for (final c in await core.channels()) {
-          if (c.chatId != chatId) continue;
-          _groupName = c.name;
-          _closed = c.archived;
-          _joined = c.joined;
-          _changed();
-        }
-      } on Object {
-        // Kept as it was; the next ChatsChanged reads it again.
-      }
-      return;
-    }
+    if (isChannel) return;
     try {
       for (final chat in await core.chats()) {
         if (chat.chatId != chatId) continue;
@@ -563,19 +587,24 @@ class ChatModel extends ChangeNotifier {
   /// Re-reads the member devices (none while not in the group).
   Future<void> _reloadMembers() async {
     List<MemberDevice> devices;
+    List<MemberDevice> everyone = const [];
     try {
-      devices = isGroup
-          ? await core.groupMembers(chatId)
-          : await core.members();
+      everyone = await core.members();
+    } on Object {
+      // Not in the lobby yet: nobody to list.
+    }
+    try {
+      devices = isGroup ? await core.groupMembers(chatId) : everyone;
     } on Object {
       devices = const [];
     }
+    _everyone = {for (final d in everyone) _key(d.user): d.user}.values.toList();
     _members.clear();
     for (final d in devices) {
       _members.putIfAbsent(_key(d.user), () => {}).add(d.device);
       _memberUsers[_key(d.user)] = d.user;
     }
-    await names.load(_memberUsers.values);
+    await names.load([..._memberUsers.values, ..._everyone]);
     _changed();
   }
 
@@ -729,6 +758,7 @@ class ChatModel extends ChangeNotifier {
     if (_elsewhere(event)) return;
     switch (event) {
       case CoreEvent_ChatsChanged():
+        _reloadChannels();
         _reloadChat();
         _reloadMembers();
         _reloadAdmin();
