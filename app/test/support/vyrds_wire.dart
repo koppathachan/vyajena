@@ -53,7 +53,8 @@ Uint8List vyrdsRuleset() =>
 /// each the user id its seat is named by (`username@server`) and its score;
 /// [seat] is the one the view was made for. [board] holds the played tiles
 /// as (row, column, letter). An empty [rack] makes the table with no rack.
-/// With [winners] the game has ended with the seats' scores as final.
+/// With [winners] the game has ended with the seats' scores as final;
+/// [resigned] is the seat whose resignation ended it.
 Uint8List vyrdsView({
   required List<(String, int)> seats,
   int seat = 0,
@@ -63,6 +64,7 @@ Uint8List vyrdsView({
   int toMove = 0,
   int moveNumber = 0,
   List<int>? winners,
+  int? resigned,
 }) => _message((view) {
   view
     ..bytes(1, List.filled(16, 0xA1))
@@ -100,11 +102,12 @@ Uint8List vyrdsView({
   if (winners != null) {
     view.bytes(
       11,
-      _message(
-        (result) => result
+      _message((result) {
+        result
           ..bytes(1, [for (final (_, score) in seats) score])
-          ..bytes(2, winners),
-      ),
+          ..bytes(2, winners);
+        if (resigned != null) result.number(4, resigned);
+      }),
     );
   }
 });

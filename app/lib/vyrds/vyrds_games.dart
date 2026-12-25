@@ -113,17 +113,28 @@ class VyrdsGame {
   bool get going => !cancelled && !ended;
 }
 
-/// The outcome of an ended game for whoever looks at it.
+/// The outcome of an ended game for whoever looks at it. When the referee's
+/// result says a player resigned, that comes first: the winner of such a game
+/// can hold the lower score.
 String vyrdsOutcomeText(VyrdsStanding standing) {
+  final outcome = standing.outcome;
   final winners = [
-    for (final seat in standing.outcome?.winners ?? const <int>[])
-      standing.names[seat],
+    for (final seat in outcome?.winners ?? const <int>[]) standing.names[seat],
   ];
-  return switch (winners.length) {
-    0 => VyrdsStrings.noWinner,
+  final resigned = outcome?.resigned;
+  if (resigned == null || resigned >= standing.names.length) {
+    return switch (winners.length) {
+      0 => VyrdsStrings.noWinner,
+      1 => VyrdsStrings.wins(winners.single),
+      _ => VyrdsStrings.sharedWin(winners),
+    };
+  }
+  final won = switch (winners.length) {
+    0 => 'nobody won',
     1 => VyrdsStrings.wins(winners.single),
     _ => VyrdsStrings.sharedWin(winners),
   };
+  return '${VyrdsStrings.resigned(standing.names[resigned])}, $won';
 }
 
 /// The outcome of an ended game for this user, or null when they held no

@@ -276,6 +276,7 @@ void main() {
       expect(find.text('bob: 31'), findsOneWidget);
       expect(find.text('alice: 44'), findsOneWidget);
       expect(textOf(tester, 'vyrds-status'), 'Vyrds · alice wins');
+      expect(find.textContaining('resigned'), findsNothing);
       final said = _top(tester, find.text('good game'));
       expect(_top(tester, vyrdsCard(id)), lessThan(said));
       expect(
@@ -291,6 +292,49 @@ void main() {
       expect(find.byKey(const Key('vyrds-screen')), findsOneWidget);
     },
   );
+
+  // spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
+  testWidgets('the card and the line say who resigned', (tester) async {
+    final core = vyrdsPlayer();
+    final id = playBobAnd(
+      core,
+      table: resignedTable(resigned: 1, winners: const [0]),
+    );
+    core.endVyrdsGame(0, id);
+    await openApp(tester, core);
+
+    expect(textOf(tester, 'vyrds-you-result'), 'You lost');
+    expect(find.text('alice: 44'), findsOneWidget);
+    expect(textOf(tester, 'vyrds-result'), 'alice resigned, bob wins');
+    expect(
+      _within(vyrdsCard(id), 'Vyrds · alice resigned, bob wins'),
+      findsOneWidget,
+    );
+  });
+
+  // spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
+  testWidgets('a resignation among three names the two who share the win', (
+    tester,
+  ) async {
+    final core = vyrdsPlayer();
+    final seats = core.vyrdsSeatsInfo(
+      starter: bob,
+      joined: const [bob, alice, akira],
+    );
+    core.setVyrdsGame(
+      0,
+      seats,
+      table: resignedTable(resigned: 2, winners: const [0, 1], third: true),
+    );
+    core.endVyrdsGame(0, seats.gameId);
+    await openApp(tester, core);
+
+    expect(textOf(tester, 'vyrds-you-result'), "It's a tie");
+    expect(
+      textOf(tester, 'vyrds-result'),
+      'akira resigned, bob and alice share the win',
+    );
+  });
 
   // spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
   testWidgets('a result that arrives in the open chat is not a new message', (

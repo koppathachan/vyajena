@@ -116,6 +116,29 @@ VyrdsTableInfo alicesWin() => vyrdsTable(
   moveNumber: 9,
 );
 
+/// The table of a game that ended when the player in seat [resigned] gave up:
+/// bob, alice and, with [third], akira, in that order.
+VyrdsTableInfo resignedTable({
+  required int resigned,
+  required List<int> winners,
+  bool third = false,
+}) => vyrdsTable(
+  view: vyrdsView(
+    seats: [
+      (seatOf(bob), 31),
+      (seatOf(alice), 44),
+      if (third) (seatOf(akira), 12),
+    ],
+    seat: 1,
+    board: bobsWord,
+    rack: 'Q',
+    moveNumber: 9,
+    winners: winners,
+    resigned: resigned,
+  ),
+  moveNumber: 9,
+);
+
 /// The text of the `Text` with [key].
 String textOf(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(Key(key))).data!;

@@ -303,9 +303,15 @@ void main() {
       tester.widget<Text>(find.byKey(const Key('vyrds-you-result'))).data,
       'You win!',
     );
+    expect(
+      tester.widget<Text>(find.byKey(const Key('vyrds-result'))).data,
+      'akira resigned, bob wins',
+    );
+    expect(find.text('Vyrds · akira resigned, bob wins'), findsOneWidget);
     expect(line, findsOneWidget);
     expect(_top(tester, result), greaterThan(_top(tester, line)));
     await waitForCount(tester, chip, 0);
+    await _hold(tester);
 
     // The Pipopipette game is cancelled: its result card stands below, in the
     // same place of the chat.
