@@ -6,8 +6,9 @@ use std::time::{Duration, SystemTime};
 use protocol::game_push::{
     Coalesce, FoldedEvent, GAME_MOVE_PUSH_MIN_INTERVAL, GAME_PUSH_CAPABILITY,
     GAME_PUSH_REG_PADDED_BYTES, GAME_PUSH_RETRY_WINDOW, GameMoment, GamePushKind, GamePushSetting,
-    MAX_ROOM_NAME_BYTES, REFEREE_HELLO_RESEND_MIN_INTERVAL, coalesce, cut_room_name,
-    hello_resend_due, pad, recipients, registration_info, retry_after, unpad,
+    MAX_ROOM_NAME_BYTES, REFEREE_HELLO_REPEAT_DELAYS, REFEREE_HELLO_RESEND_MIN_INTERVAL, coalesce,
+    cut_room_name, hello_repeat_after, hello_resend_due, pad, recipients, registration_info,
+    retry_after, unpad,
 };
 
 fn moment(on_turn: Option<&'static str>, finished: bool) -> GameMoment<&'static str> {
@@ -290,4 +291,16 @@ fn an_unknown_key_id_resends_the_hello_at_most_once_per_interval() {
         !hello_resend_due(Some(t0 + Duration::from_secs(60)), t0),
         "a clock that went back resends nothing"
     );
+}
+
+// spec: game-push/the-referee-announces-its-push-key
+//
+// The hello is repeated soon, then ever more rarely, then no more.
+#[test]
+fn hello_repeats_slow_down_and_end() {
+    let delays: Vec<Duration> = (0..).map_while(hello_repeat_after).collect();
+    assert_eq!(delays, REFEREE_HELLO_REPEAT_DELAYS);
+    assert!(delays.is_sorted_by(|a, b| a < b));
+    assert_eq!(hello_repeat_after(delays.len()), None);
+    assert_eq!(hello_repeat_after(usize::MAX), None);
 }

@@ -12,6 +12,7 @@ use client::{
     ChatId, Client, ConnectionState, Event, GamePushSetting, MuteTarget, PushPlatform, PushToken,
 };
 use parking_lot::Mutex;
+use protocol::game_push::REFEREE_HELLO_REPEAT_DELAYS;
 use push::{Notifier, Payload, SendResult, Target};
 use push_open::GamePushKeys as _;
 use referee::Store;
@@ -121,23 +122,20 @@ async fn wait_folded(device: &Device, chat: ChatId, game_id: [u8; 16], drawn: us
         .await;
 }
 
-/// Two players in a DM on the chat server, the game server's referee in its
-/// hidden game group, a game between them active, and both players
-/// registered with the referee.
-struct Table {
+/// Two players with a DM and push tokens on the chat server, and the game
+/// server's referee; no game yet.
+struct Seated {
     akira: Device,
     bob: Device,
     group: ChatId,
     bob_group: ChatId,
-    game_id: [u8; 16],
     referee: Referee,
-    referee_chat: ChatId,
-    group_id: Vec<u8>,
     notifier: Arc<Recorder>,
-    _servers: (TestServer, TestServer),
+    servers: (TestServer, TestServer),
 }
 
-async fn table() -> Table {
+/// `peer` is the name of the second player.
+async fn seated(peer: &str) -> Seated {
     let referee_device = Device::new().await;
     let identity = support::referee::identity_public(&referee_device.keys);
     let (chat, game) = TestServer::start_game_pair(&identity).await;
@@ -149,7 +147,7 @@ async fn table() -> Table {
     .await;
 
     let akira = device::admin_with_group(&chat).await;
-    let bob = device::member_of_group(&akira, "bob").await;
+    let bob = device::member_of_group(&akira, peer).await;
     for d in [&akira, &bob] {
         d.wait_until("the chat server offers the referee", |c: &Client| {
             c.offered_referee().ok().flatten() == Some(support::referee::referee_user())
@@ -170,7 +168,7 @@ async fn table() -> Table {
 
     let notifier = Arc::new(Recorder::default());
     let store_dir = support::temp_dir();
-    let mut referee = Referee {
+    let referee = Referee {
         store: Store::open(&store_dir.path().join("referee.sqlite")).check("referee store"),
         _store_dir: store_dir,
         push: GamePush::new(
@@ -182,6 +180,44 @@ async fn table() -> Table {
         ),
         device: referee_device,
     };
+
+    Seated {
+        akira,
+        bob,
+        group,
+        bob_group,
+        referee,
+        notifier,
+        servers: (chat, game),
+    }
+}
+
+/// Two players in a DM on the chat server, the game server's referee in its
+/// hidden game group, a game between them active, and both players
+/// registered with the referee.
+struct Table {
+    akira: Device,
+    bob: Device,
+    group: ChatId,
+    bob_group: ChatId,
+    game_id: [u8; 16],
+    referee: Referee,
+    referee_chat: ChatId,
+    group_id: Vec<u8>,
+    notifier: Arc<Recorder>,
+    _servers: (TestServer, TestServer),
+}
+
+async fn table() -> Table {
+    let Seated {
+        akira,
+        bob,
+        group,
+        bob_group,
+        mut referee,
+        notifier,
+        servers,
+    } = seated("bob").await;
 
     let game_id = akira
         .client
@@ -233,7 +269,7 @@ async fn table() -> Table {
         referee_chat,
         group_id,
         notifier,
-        _servers: (chat, game),
+        _servers: servers,
     }
 }
 
@@ -383,5 +419,66 @@ async fn a_failed_registration_goes_out_again() {
         .sweep_until("bob's registration goes out again", |store| {
             store.push_setting(&bob_user).ok().flatten() == Some(EVERY_MOVE)
         })
+        .await;
+}
+
+// spec: game-push/the-referee-announces-its-push-key
+//
+// Zoe sorts after the referee, so she joins the game group after it, and on a
+// slow connection its hello reaches her before the settings that name it. She
+// registers from the repeated hello.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_player_added_after_the_referee_registers_from_a_repeated_hello() {
+    let Seated {
+        akira,
+        bob: zoe,
+        group,
+        bob_group: zoe_group,
+        mut referee,
+        servers,
+        ..
+    } = seated("zoe").await;
+    assert!(zoe.user().to_string() > support::referee::referee_user().to_string());
+    servers.0.relay.delay(Duration::from_millis(60));
+    let game_id = akira
+        .client
+        .start_game(group, 2, 2, &[zoe.user()], 0, 0)
+        .check("start the game");
+    let registered = |store: &Store, device: &Device| {
+        store.registered_groups().is_ok_and(|groups| {
+            groups.iter().any(|group| {
+                store
+                    .registrations_in(group)
+                    .is_ok_and(|regs| regs.iter().any(|r| r.device == device.device_id()))
+            })
+        })
+    };
+    referee
+        .sweep_until("akira registers and zoe sees the game", |store| {
+            registered(store, &akira)
+                && zoe
+                    .client
+                    .game_state(zoe_group, game_id)
+                    .ok()
+                    .flatten()
+                    .is_some()
+        })
+        .await;
+
+    referee
+        .device
+        .wait_until("the referee sees zoe join", |c: &Client| {
+            c.game_group_chats().is_ok_and(|chats| {
+                chats.iter().any(|chat| {
+                    c.group_members(*chat)
+                        .is_ok_and(|members| members.iter().any(|m| m.user == zoe.user()))
+                })
+            })
+        })
+        .await;
+    referee.sweep().await;
+    referee.device.clock.advance(REFEREE_HELLO_REPEAT_DELAYS[0]);
+    referee
+        .sweep_until("zoe registers", |store| registered(store, &zoe))
         .await;
 }
