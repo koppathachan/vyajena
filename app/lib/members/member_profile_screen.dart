@@ -11,13 +11,62 @@ import '../app/errors.dart';
 import '../app/moderation.dart';
 import '../app/names.dart';
 import '../app/theme.dart';
+import '../app/routes.dart';
 import '../chat/dm_screen.dart';
+import '../chat/share_mention.dart';
 import '../core/core_service.dart';
 import '../pet/member_pet_indicator.dart';
 import '../shell/avatars.dart';
+import '../shell/desktop_pane.dart';
 import 'contacts_tab.dart' show dmsUnavailableText;
 import 'member.dart';
 import 'verified_badge.dart';
+
+/// Opens [member]'s profile: in the desktop shell's detail pane, else as a
+/// screen.
+Future<void> openMemberProfile(
+  BuildContext context,
+  CoreService core,
+  MemberUser member,
+) async {
+  final pane = DesktopPane.maybeOf(context);
+  if (pane != null) return pane.openMember(member);
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => MemberProfileScreen(core: core, member: member),
+    ),
+  );
+}
+
+/// Opens the profile of [user], shown as [name], from a tapped mention: this
+/// user's own, another member's, or a notice that they left (app-ui: Names in
+/// messages open what they name).
+Future<void> openUser(
+  BuildContext context,
+  CoreService core,
+  UserRef user,
+  String name,
+) async {
+  if (user == core.user.value) {
+    await Navigator.of(context).pushNamed(Routes.profile);
+    return;
+  }
+  final messenger = ScaffoldMessenger.of(context);
+  final MemberUser? member;
+  try {
+    member = byUser(await core.members())
+        .where((m) => m.user == user)
+        .firstOrNull;
+  } catch (error) {
+    messenger.showSnackBar(typedSnackBar(errorText(error)));
+    return;
+  }
+  if (member == null) {
+    messenger.showSnackBar(typedSnackBar('$name is no longer a member'));
+    return;
+  }
+  if (context.mounted) await openMemberProfile(context, core, member);
+}
 
 /// The profile of another member, reached by tapping them on the Contacts tab.
 class MemberProfileScreen extends StatefulWidget {
@@ -289,6 +338,18 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
             onPressed: _blocked ? null : _message,
             icon: const Icon(Icons.chat_bubble_outline),
             label: const Text('Message'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: ValueKey('share-${_user.username}'),
+            onPressed: () => shareMention(
+              context,
+              widget.core,
+              MentionTarget.user(user: _user),
+              _names.short(_user),
+            ),
+            icon: const Icon(Icons.share_outlined),
+            label: const Text('Share'),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(

@@ -17,6 +17,7 @@ ChannelInfo channel(
   int unread = 0,
 }) => ChannelInfo(
   chatId: chatId,
+  channelId: 'channel$chatId',
   name: name,
   joined: joined,
   archived: archived,

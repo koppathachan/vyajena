@@ -18,6 +18,7 @@ class DesktopPane extends InheritedWidget {
     super.key,
     required this.openMember,
     required this.openDm,
+    required this.openChannel,
     required super.child,
   });
 
@@ -26,6 +27,9 @@ class DesktopPane extends InheritedWidget {
 
   /// Shows the DM `chatId` with `peer` in the detail pane.
   final void Function(int chatId, UserRef peer) openDm;
+
+  /// Shows the channel `chatId` in the detail pane.
+  final ValueChanged<int> openChannel;
 
   /// The pane above [context], if it is inside the desktop shell.
   static DesktopPane? maybeOf(BuildContext context) =>

@@ -2,6 +2,7 @@
 // `lobby-multi-group`).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vyajena/chat/mentions.dart';
 import 'package:vyajena/core/core_service.dart';
 
 import '../support/app.dart';
@@ -170,8 +171,16 @@ void main() {
     await tester.enterText(find.byKey(const Key('composer')), '@');
     await settle(tester);
     expect(find.text('everyone'), findsWidgets);
-    // Bob is in the lobby but not in this group: he is not offered.
-    expect(find.textContaining('Bobby'), findsNothing);
+    // Bob is in the lobby but not in this group: he is offered last, marked.
+    final bobby = find.widgetWithText(ListTile, 'Bobby');
+    expect(
+      find.descendant(of: bobby, matching: find.text(notInChatText)),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(find.widgetWithText(ListTile, 'everyone')).dy,
+      lessThan(tester.getTopLeft(bobby).dy),
+    );
   });
 
   // spec: app-ui/admin-group-screens

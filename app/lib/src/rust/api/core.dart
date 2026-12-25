@@ -404,6 +404,10 @@ abstract class Core implements RustOpaqueInterface {
     required List<int> gameId,
   });
 
+  /// Every channel the directory has named, archived ones included: what a
+  /// channel mention can open.
+  Future<List<ChannelInfo>> knownChannels();
+
   /// Leaves the channel `chat_id`: out of the chat list, no notifications;
   /// still readable from the Channels list.
   Future<void> leaveChannel({required PlatformInt64 chatId});

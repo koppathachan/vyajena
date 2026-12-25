@@ -3116,13 +3116,13 @@ pub struct Text {
     #[prost(message, optional, tag = "3")]
     pub reply_to: ::core::option::Option<ReplyTo>,
 }
-/// message-content: Mentions. One mention of a user, or of everyone, over a
-/// range of `Text.text`. `start` and `length` are UTF-8 byte offsets; the range
+/// message-content: Mentions. One mention of a user, of everyone or of a channel
+/// (change `channel-sharing`), over a range of `Text.text`. `start` and `length` are UTF-8 byte offsets; the range
 /// is not empty, lies inside the text and on character boundaries, and does
 /// not overlap another mention. The sending client refuses a bad range; a
 /// receiving client drops it and still shows the text. Any member may mention
 /// `everyone`. Whether a message mentions a user is read from these targets,
-/// never from the text.
+/// never from the text; a channel mentions nobody.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct Mention {
     /// UTF-8 byte offset of the range in `Text.text`.
@@ -3131,7 +3131,7 @@ pub struct Mention {
     /// UTF-8 byte length of the range.
     #[prost(uint32, tag = "4")]
     pub length: u32,
-    #[prost(oneof = "mention::Target", tags = "1, 2")]
+    #[prost(oneof = "mention::Target", tags = "1, 2, 5")]
     pub target: ::core::option::Option<mention::Target>,
 }
 /// Nested message and enum types in `Mention`.
@@ -3146,6 +3146,10 @@ pub mod mention {
         User(super::UserId),
         #[prost(message, tag = "2")]
         Everyone(Everyone),
+        /// A channel named by its 16-byte id. A client that predates it drops the
+        /// mention and shows the text.
+        #[prost(bytes, tag = "5")]
+        ChannelId(::prost::alloc::vec::Vec<u8>),
     }
 }
 /// message-content: Replies. The message this one answers, and a short quote
