@@ -207,9 +207,9 @@ cargo run -p refereed -- --config <refereed.toml>
 - For Vyrds, `refereed.toml` needs `[vyrds]` with the ruleset and the word
   lists. They are data files of the Vyrds repository (`data/classic.json`,
   `data/words/*.vwl`), taken at the revision the workspace `Cargo.toml` pins.
-- The Vyrds crates and the `vyrds_ui` Flutter package come from the private
-  Vyrds repository at one pinned commit. A build needs read access to it, and
-  cargo must fetch with the git command line:
+- The Vyrds crates and the `vyrds_ui` Flutter package come from the public
+  Vyrds repository at one pinned commit. On a machine whose git config
+  rewrites GitHub URLs to SSH, cargo must fetch with the git command line:
   `export CARGO_NET_GIT_FETCH_WITH_CLI=true`.
 
 ## Deployment

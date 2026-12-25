@@ -394,11 +394,15 @@ vyrds_ui (Dart) ══ bytes ══ bridge ══ bytes ══ core ══ seale
   phone, the words only by the referee, and the board says so
   (`words_checked` false). Shipping the list in the app is a later step and
   needs the file offered by the Vyrds repository in a form a build can fetch.
-- **Fetching the crates.** The Vyrds repository is private. Cargo's built-in
-  git does not use the machine's SSH setup, so a build sets
-  `CARGO_NET_GIT_FETCH_WITH_CLI=true` (or `net.git-fetch-with-cli` in a
-  cargo config); CI needs that and read access (task 2.4). `flutter pub get`
-  uses the git command line already.
+- **Fetching the crates.** The Vyrds repository is public (owner,
+  2026-12-25: "Make Vyrds public"; before that it was private and CI could
+  not clone it, which failed every Rust and Flutter check of this change's
+  pull request). Its history was scanned for secrets first; none was found.
+  CI needs no credential and no setting. A machine whose git config rewrites
+  GitHub URLs to SSH still sets `CARGO_NET_GIT_FETCH_WITH_CLI=true` (or
+  `net.git-fetch-with-cli` in a cargo config), because cargo's built-in git
+  does not use the machine's SSH setup. `flutter pub get` uses the git
+  command line already.
 - **What the core reads from the bytes** is in `client/src/vyrds/view.rs`
   alone: whether a table holds a rack, whether a game has ended, a preview,
   and the bytes of a resignation. A test scans the sources: a Vyrds crate is
@@ -522,13 +526,15 @@ open either rack; a second device of a player getting its view by sync.
   the first hello waits for the next membership change. Not fixed here;
   the deployment runs with game push on.
 - **Older apps** (D11) → spike S4 decides on a minimum version.
-- **The Vyrds repository is private** → builds need read access; task 2.4.
+- **Builds must be able to read the Vyrds repository** → it is public since
+  2026-12-25 (owner); task 2.4.
 
 ## Migration Plan
 
 1. Owner: approve this change; decide Q1 to Q4.
 2. Owner, in the Vyrds repository: the referee as a library and the byte
-   backend in `vyrds_ui` (done, Vyrds pull request 7); read access for builds.
+   backend in `vyrds_ui` (done, Vyrds pull request 7); read access for builds
+   (done: the repository is public).
 3. Build in the order of `tasks.md`. Nothing is deployed by the build.
 4. Demo on local servers; the owner signs off.
 5. Deploy is the owner's: a new `refereed`, then `kinds` in the chat server's

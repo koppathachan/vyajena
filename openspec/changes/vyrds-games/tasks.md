@@ -26,9 +26,9 @@ requirement: `// spec: <capability>/<title-slug>`.
 - [x] 2.3 Vyrds repository: `vyrds_ui` can build its `GameBackend` on a byte
       channel (view bytes in, move bytes out), if Q2 is yes. (Vyrds pull request
       7: `ByteGameBackend`.)
-- [ ] 2.4 Vyrds repository: give CI and the build machines read access to the
-      private repository. (No tag: the owner pinned commit
-      `8ae82d32` of Vyrds `main`, design D8.)
+- [x] 2.4 Vyrds repository: give CI and the build machines read access to the
+      repository. (The owner made it public on 2026-12-25. No tag: the owner
+      pinned commit `8ae82d32` of Vyrds `main`, design D8.)
 
 ## 3. Spikes (throwaway, in `spikes/`; record each result in `design.md`)
 
