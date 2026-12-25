@@ -270,6 +270,14 @@ message GetSelfResponse {
   // the channels group as a parent; false on an older server, where the app
   // offers no game in a channel.
   bool channel_games = 7;
+  // vyrds-games: Vyrds is offered only when the referee plays it (change
+  // `vyrds-games`). The game kinds the referee plays, from the server's
+  // `[game] kinds`. Empty from a server that names a referee means
+  // `GAME_KIND_DOTS_AND_BOXES` alone, which is what an older server offers.
+  // Each value is a `GameKind` number (content.proto); this file cannot import
+  // that enum, because content.proto imports this file through
+  // game_push.proto. A client skips a number it does not know.
+  repeated uint32 referee_game_kinds = 8;
 }
 
 // device-identity: Device revocation. Any authenticated device of a user may

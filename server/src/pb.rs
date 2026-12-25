@@ -3684,6 +3684,15 @@ pub struct GetSelfResponse {
     /// offers no game in a channel.
     #[prost(bool, tag = "7")]
     pub channel_games: bool,
+    /// vyrds-games: Vyrds is offered only when the referee plays it (change
+    /// `vyrds-games`). The game kinds the referee plays, from the server's
+    /// `\[game\] kinds`. Empty from a server that names a referee means
+    /// `GAME_KIND_DOTS_AND_BOXES` alone, which is what an older server offers.
+    /// Each value is a `GameKind` number (content.proto); this file cannot import
+    /// that enum, because content.proto imports this file through
+    /// game_push.proto. A client skips a number it does not know.
+    #[prost(uint32, repeated, tag = "8")]
+    pub referee_game_kinds: ::prost::alloc::vec::Vec<u32>,
 }
 /// device-identity: Device revocation. Any authenticated device of a user may
 /// revoke another device of the same user. A revoked device fails authentication
@@ -4922,6 +4931,119 @@ impl GamePushKind {
         }
     }
 }
+/// vyrds-games: A device announces its Vyrds key. The device it belongs to is the
+/// MLS sender, never a field of the body. Always `silent`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VyrdsDeviceKey {
+    /// The device's X25519 HPKE public key (32 bytes).
+    #[prost(bytes = "vec", tag = "1")]
+    pub hpke_public_key: ::prost::alloc::vec::Vec<u8>,
+}
+/// vyrds-games: Moves go sealed to the referee. An HPKE (RFC 9180, base mode,
+/// DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305) ciphertext of a
+/// padded `VyrdsRequest`, with `info` binding the group, the game, the sending
+/// user and device and `key_id` (protocol::vyrds_games). Always `silent`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VyrdsToReferee {
+    /// The referee key it is sealed to (`RefereeHello.key_id`).
+    #[prost(bytes = "vec", tag = "1")]
+    pub key_id: ::prost::alloc::vec::Vec<u8>,
+    /// The HPKE encapsulated key (32 bytes).
+    #[prost(bytes = "vec", tag = "2")]
+    pub enc: ::prost::alloc::vec::Vec<u8>,
+    /// The HPKE ciphertext of the padded request.
+    #[prost(bytes = "vec", tag = "3")]
+    pub ciphertext: ::prost::alloc::vec::Vec<u8>,
+    /// The game the request is for (16 bytes). It is bound by the HPKE `info`, so
+    /// the referee cannot open a request moved to another game.
+    #[prost(bytes = "vec", tag = "4")]
+    pub game_id: ::prost::alloc::vec::Vec<u8>,
+}
+/// vyrds-games: Moves go sealed to the referee. The plaintext the referee opens.
+/// It never names the sender: the referee takes the user and device from MLS.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VyrdsRequest {
+    /// 16 random bytes; the reply names it, and a repeated request is answered
+    /// again without changing the game.
+    #[prost(bytes = "vec", tag = "1")]
+    pub request_id: ::prost::alloc::vec::Vec<u8>,
+    /// The game (16 bytes); must equal the `VyrdsToReferee.game_id` it came in.
+    #[prost(bytes = "vec", tag = "2")]
+    pub game_id: ::prost::alloc::vec::Vec<u8>,
+    /// The number of accepted moves the sender had seen when it made a move.
+    /// Ignored for a sync request.
+    #[prost(uint32, tag = "3")]
+    pub move_number: u32,
+    #[prost(oneof = "vyrds_request::Request", tags = "4, 5")]
+    pub request: ::core::option::Option<vyrds_request::Request>,
+}
+/// Nested message and enum types in `VyrdsRequest`.
+pub mod vyrds_request {
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Request {
+        /// vyrds-games: A late device gets its view by asking.
+        #[prost(message, tag = "4")]
+        Sync(super::VyrdsSyncRequest),
+        /// A placement, an exchange, a pass or a resignation: a `vyrds.v1` move.
+        #[prost(bytes, tag = "5")]
+        Move(::prost::alloc::vec::Vec<u8>),
+    }
+}
+/// vyrds-games: A late device gets its view by asking.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VyrdsSyncRequest {}
+/// vyrds-games: A rack reaches only its player's devices; The public view
+/// carries no rack. Sent only by the group's referee. Always `silent`.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct VyrdsFromReferee {
+    /// The game (16 bytes).
+    #[prost(bytes = "vec", tag = "1")]
+    pub game_id: ::prost::alloc::vec::Vec<u8>,
+    /// The number of accepted moves the game has after this answer.
+    #[prost(uint32, tag = "2")]
+    pub move_number: u32,
+    /// The table with no rack: a `vyrds.v1` view. Empty when the answer changes
+    /// nothing for the table (a refusal, or a sync request of a player's device).
+    #[prost(bytes = "vec", tag = "3")]
+    pub public_view: ::prost::alloc::vec::Vec<u8>,
+    /// One part per device of each player the answer is for.
+    #[prost(message, repeated, tag = "4")]
+    pub sealed: ::prost::alloc::vec::Vec<VyrdsSealedPart>,
+}
+/// vyrds-games: A rack reaches only its player's devices. An HPKE ciphertext of a
+/// padded `VyrdsReply`, sealed to the `VyrdsDeviceKey` of `device_id`, with `info`
+/// binding the group, the game and the user and device it is for.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VyrdsSealedPart {
+    /// The device the part is for (16 bytes).
+    #[prost(bytes = "vec", tag = "1")]
+    pub device_id: ::prost::alloc::vec::Vec<u8>,
+    /// The HPKE encapsulated key (32 bytes).
+    #[prost(bytes = "vec", tag = "2")]
+    pub enc: ::prost::alloc::vec::Vec<u8>,
+    /// The HPKE ciphertext of the padded reply.
+    #[prost(bytes = "vec", tag = "3")]
+    pub ciphertext: ::prost::alloc::vec::Vec<u8>,
+}
+/// vyrds-games: A rack reaches only its player's devices. The plaintext one
+/// device opens.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VyrdsReply {
+    /// The request this answers; empty when the referee sends it unasked (a deal,
+    /// or another player's accepted move).
+    #[prost(bytes = "vec", tag = "1")]
+    pub request_id: ::prost::alloc::vec::Vec<u8>,
+    /// The seat's view, with its rack: a `vyrds.v1` view.
+    #[prost(bytes = "vec", tag = "2")]
+    pub view: ::prost::alloc::vec::Vec<u8>,
+    /// Set when a move was refused: a `vyrds.v1` refusal. The view is unchanged.
+    #[prost(bytes = "vec", tag = "3")]
+    pub refusal: ::prost::alloc::vec::Vec<u8>,
+    /// The ruleset of the game: a `vyrds.v1` ruleset. Sent with the first view a
+    /// device gets and with every answer to a sync request.
+    #[prost(bytes = "vec", tag = "4")]
+    pub ruleset: ::prost::alloc::vec::Vec<u8>,
+}
 /// message-content: Inner content format. A client send time and exactly one
 /// body. A client that decrypts a `Content` whose body it does not know (the
 /// oneof decodes as unset) shows a placeholder saying the message needs a newer
@@ -4943,7 +5065,10 @@ pub struct Content {
     /// reaction only and ignores the body. Always `silent`.
     #[prost(message, optional, tag = "21")]
     pub reaction: ::core::option::Option<Reaction>,
-    #[prost(oneof = "content::Body", tags = "2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14")]
+    #[prost(
+        oneof = "content::Body",
+        tags = "2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17"
+    )]
     pub body: ::core::option::Option<content::Body>,
 }
 /// Nested message and enum types in `Content`.
@@ -4993,6 +5118,21 @@ pub mod content {
         /// game group. Sent into the parent chat; always `silent`.
         #[prost(message, tag = "14")]
         GameGroupRequest(super::GameGroupRequest),
+        /// message-content: Vyrds bodies (change `vyrds-games`). A device's HPKE key
+        /// for sealed Vyrds replies. Numbers 15 to 17 follow `game_group_request`.
+        /// All three travel only in a hidden game group and are always `silent`; a
+        /// client never shows a placeholder for them.
+        #[prost(message, tag = "15")]
+        VyrdsDeviceKey(super::VyrdsDeviceKey),
+        /// message-content: Vyrds bodies. A move or a sync request, sealed to the
+        /// referee.
+        #[prost(message, tag = "16")]
+        VyrdsToReferee(super::VyrdsToReferee),
+        /// message-content: Vyrds bodies. The referee's answer: the public table and
+        /// one sealed part per device of the player it is for. Only honoured from
+        /// the group's `GroupSettings.referee_user_id`.
+        #[prost(message, tag = "17")]
+        VyrdsFromReferee(super::VyrdsFromReferee),
     }
 }
 /// pet-reactions: React with a pet pose; One reaction per person. The sending
@@ -5246,7 +5386,9 @@ pub struct GameEvent {
     /// The game this action belongs to: 16 random bytes, unique per game.
     #[prost(bytes = "vec", tag = "1")]
     pub game_id: ::prost::alloc::vec::Vec<u8>,
-    /// Which game; `GAME_KIND_DOTS_AND_BOXES` for now.
+    /// Which game. For `GAME_KIND_VYRDS` only `start`, `join`, `begin` and a
+    /// declining `resign` are used; play goes through the Vyrds bodies
+    /// (vyrds-games: Seats are filled with the game events).
     #[prost(enumeration = "GameKind", tag = "2")]
     pub kind: i32,
     #[prost(oneof = "game_event::Event", tags = "3, 4, 5, 6, 7, 8")]
@@ -5600,6 +5742,19 @@ pub struct Profile {
     /// leaves the stored value alone; absent everywhere means false.
     #[prost(bool, optional, tag = "10")]
     pub games_off: ::core::option::Option<bool>,
+    /// message-content: Per-game settings travel in the profile (change
+    /// `vyrds-games`). True means the user plays Vyrds; off until the user turns
+    /// it on. Applied only to the sending user. Absent leaves the stored value
+    /// alone; absent everywhere means false.
+    #[prost(bool, optional, tag = "11")]
+    pub vyrds_on: ::core::option::Option<bool>,
+    /// message-content: Per-game settings travel in the profile. True means the
+    /// user does not play Pipopipette while another game is on: their devices
+    /// hide and decline it, and they stay in hidden game groups. `games_off` is
+    /// true only while every game is off. Absent leaves the stored value alone;
+    /// absent everywhere means false.
+    #[prost(bool, optional, tag = "12")]
+    pub pipopipette_off: ::core::option::Option<bool>,
 }
 /// device-history-sync: An online source device serves a bounded E2EE bundle
 /// (change `device-history-sync`). The plaintext a source device HPKE-seals to a
@@ -5818,6 +5973,9 @@ impl ReactionPose {
 pub enum GameKind {
     Unspecified = 0,
     DotsAndBoxes = 1,
+    /// vyrds-games: Vyrds is a chat-carried game (change `vyrds-games`). The
+    /// referee is the judge: it holds the bag and every rack.
+    Vyrds = 2,
 }
 impl GameKind {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -5828,6 +5986,7 @@ impl GameKind {
         match self {
             Self::Unspecified => "GAME_KIND_UNSPECIFIED",
             Self::DotsAndBoxes => "GAME_KIND_DOTS_AND_BOXES",
+            Self::Vyrds => "GAME_KIND_VYRDS",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -5835,6 +5994,7 @@ impl GameKind {
         match value {
             "GAME_KIND_UNSPECIFIED" => Some(Self::Unspecified),
             "GAME_KIND_DOTS_AND_BOXES" => Some(Self::DotsAndBoxes),
+            "GAME_KIND_VYRDS" => Some(Self::Vyrds),
             _ => None,
         }
     }

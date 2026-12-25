@@ -210,6 +210,14 @@ pub enum Decoded {
     },
     /// game-push: Devices register sealed to the referee. Never shown.
     SealedToReferee(crate::game_push::SealedRegistration),
+    /// vyrds-games: A device announces its Vyrds key. The HPKE public key.
+    /// Never shown.
+    VyrdsDeviceKey(Vec<u8>),
+    /// vyrds-games: Moves go sealed to the referee. Never shown.
+    VyrdsToReferee(crate::vyrds::seal::SealedRequest),
+    /// vyrds-games: A rack reaches only its player's devices. The referee's
+    /// answer. Never shown.
+    VyrdsFromReferee(crate::vyrds::seal::FromReferee),
     /// `Profile`: the sender's own profile.
     Profile(ProfileRow),
     /// A La Pipopipette game action (change `la-pipopipette`): start, join,
@@ -289,6 +297,31 @@ pub fn decode(content: &[u8]) -> DecodedContent {
                 key_id: sealed.key_id,
                 enc: sealed.enc,
                 ciphertext: sealed.ciphertext,
+            })
+        }
+        Some(Body::VyrdsDeviceKey(key)) => Decoded::VyrdsDeviceKey(key.hpke_public_key),
+        Some(Body::VyrdsToReferee(sealed)) => {
+            Decoded::VyrdsToReferee(crate::vyrds::seal::SealedRequest {
+                key_id: sealed.key_id,
+                game_id: sealed.game_id,
+                enc: sealed.enc,
+                ciphertext: sealed.ciphertext,
+            })
+        }
+        Some(Body::VyrdsFromReferee(answer)) => {
+            Decoded::VyrdsFromReferee(crate::vyrds::seal::FromReferee {
+                game_id: answer.game_id,
+                move_number: answer.move_number,
+                public_view: answer.public_view,
+                sealed: answer
+                    .sealed
+                    .into_iter()
+                    .map(|part| crate::vyrds::seal::SealedPart {
+                        device_id: part.device_id,
+                        enc: part.enc,
+                        ciphertext: part.ciphertext,
+                    })
+                    .collect(),
             })
         }
         Some(Body::Profile(profile)) => Decoded::Profile(decode_profile_body(profile)),
@@ -877,6 +910,8 @@ pub(crate) fn encode_profile_body(profile: &ProfileRow) -> pb::Profile {
             .map(crate::pet::PetBand::to_wire),
         pet_share: profile.pet_share,
         games_off: profile.games_off,
+        vyrds_on: None,
+        pipopipette_off: None,
     }
 }
 
@@ -969,6 +1004,60 @@ pub fn encode_sealed_to_referee(
     )
 }
 
+/// vyrds-games: A device announces its Vyrds key. A `VyrdsDeviceKey` body.
+pub fn encode_vyrds_device_key(
+    hpke_public_key: &[u8],
+    sent_at: SystemTime,
+) -> Result<Vec<u8>, ContentError> {
+    encode(
+        Body::VyrdsDeviceKey(pb::VyrdsDeviceKey {
+            hpke_public_key: hpke_public_key.to_vec(),
+        }),
+        sent_at,
+    )
+}
+
+/// vyrds-games: Moves go sealed to the referee. A `VyrdsToReferee` body.
+pub fn encode_vyrds_to_referee(
+    sealed: &crate::vyrds::seal::SealedRequest,
+    sent_at: SystemTime,
+) -> Result<Vec<u8>, ContentError> {
+    encode(
+        Body::VyrdsToReferee(pb::VyrdsToReferee {
+            key_id: sealed.key_id.clone(),
+            enc: sealed.enc.clone(),
+            ciphertext: sealed.ciphertext.clone(),
+            game_id: sealed.game_id.clone(),
+        }),
+        sent_at,
+    )
+}
+
+/// vyrds-games: A rack reaches only its player's devices. A `VyrdsFromReferee`
+/// body; only the referee sends one.
+pub fn encode_vyrds_from_referee(
+    answer: &crate::vyrds::seal::FromReferee,
+    sent_at: SystemTime,
+) -> Result<Vec<u8>, ContentError> {
+    encode(
+        Body::VyrdsFromReferee(pb::VyrdsFromReferee {
+            game_id: answer.game_id.clone(),
+            move_number: answer.move_number,
+            public_view: answer.public_view.clone(),
+            sealed: answer
+                .sealed
+                .iter()
+                .map(|part| pb::VyrdsSealedPart {
+                    device_id: part.device_id.clone(),
+                    enc: part.enc.clone(),
+                    ciphertext: part.ciphertext.clone(),
+                })
+                .collect(),
+        }),
+        sent_at,
+    )
+}
+
 /// message-deletion: Deletion retracts undelivered copies. The server-visible
 /// `Envelope.deletes` for an own `APPLICATION` whose `content` is a
 /// `Content.Delete`, so the server can authorise it and retract the target's
@@ -1008,6 +1097,9 @@ pub fn is_silent_content(content: &[u8]) -> bool {
         | Decoded::ChannelDirectory(_)
         | Decoded::RefereeHello { .. }
         | Decoded::SealedToReferee(_)
+        | Decoded::VyrdsDeviceKey(_)
+        | Decoded::VyrdsToReferee(_)
+        | Decoded::VyrdsFromReferee(_)
         | Decoded::Reaction(_)
         | Decoded::GameGroupRequest => true,
         Decoded::GameEvent(event) => !game_event_finishes(&event),
@@ -1150,6 +1242,9 @@ fn chat_parts(
         | Decoded::ChannelDirectory(_)
         | Decoded::RefereeHello { .. }
         | Decoded::SealedToReferee(_)
+        | Decoded::VyrdsDeviceKey(_)
+        | Decoded::VyrdsToReferee(_)
+        | Decoded::VyrdsFromReferee(_)
         | Decoded::Reaction(_)
         | Decoded::GameGroupRequest => None,
     }
@@ -1476,7 +1571,10 @@ pub(crate) fn receive_application(
     let sender_class = store.pinned_class(&sender_user.to_string())?;
     if !rule::accepts_from(
         sender_class,
-        matches!(decoded.body, Decoded::RefereeHello { .. }),
+        matches!(
+            decoded.body,
+            Decoded::RefereeHello { .. } | Decoded::VyrdsFromReferee(_)
+        ),
     ) {
         tracing::info!(server_seq = seq, "dropped a message from a service account");
         return Ok(Received::Nothing);
@@ -1491,6 +1589,9 @@ pub(crate) fn receive_application(
             Decoded::RefereeHello { .. } | Decoded::SealedToReferee(_) => {
                 rule::HiddenContent::Referee
             }
+            Decoded::VyrdsDeviceKey(_)
+            | Decoded::VyrdsToReferee(_)
+            | Decoded::VyrdsFromReferee(_) => rule::HiddenContent::Vyrds,
             Decoded::GroupSettings { .. } => rule::HiddenContent::Settings,
             _ => rule::HiddenContent::Other,
         };
@@ -1836,6 +1937,12 @@ pub(crate) fn receive_application(
             } else {
                 Received::Nothing
             }
+        }
+        Decoded::VyrdsDeviceKey(_) | Decoded::VyrdsToReferee(_) | Decoded::VyrdsFromReferee(_) => {
+            // message-content: Vyrds bodies. Never shown and never counted as
+            // unread, in a hidden game group or anywhere else.
+            store.hide_message(id)?;
+            Received::Nothing
         }
     })
 }

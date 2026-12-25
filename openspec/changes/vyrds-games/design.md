@@ -55,8 +55,12 @@ messages of a game group, as for Pipopipette.
 
 ### D2. The server says which games its referee plays
 
-`GetSelfResponse.referee_game_kinds = 8` (`repeated GameKind`), filled from the
-chat server's `[game] kinds`. An empty list from a server that names a referee
+`GetSelfResponse.referee_game_kinds = 8` (`repeated uint32`, each a `GameKind`
+number), filled from the chat server's `[game] kinds`. It is not `repeated
+GameKind`, as first written: `GameKind` lives in `content.proto`, which imports
+`devices.proto` through `game_push.proto`, so `devices.proto` cannot import it,
+and moving the enum to another file breaks `buf breaking` under the FILE rules.
+A client skips a number it does not know. An empty list from a server that names a referee
 means Pipopipette alone, which is what every server before this change offers.
 Vyrds is offered when the list holds `GAME_KIND_VYRDS`.
 
@@ -94,6 +98,14 @@ seat, no board size and no clock. The game is active when every invitee has
 joined, or when the starter begins it with at least two players. Turn order is
 the starter, then the invitees in start order.
 
+Before activation the seats follow Pipopipette's rule (la-pipopipette: A named
+invitee declines before activation): an invitee who declines leaves the seats,
+the game is cancelled when fewer than two players are left, and the starter
+cancels the game by resigning. The first text of the spec named only the
+decline; the two cancel cases were added to it during the build (2026-12-25),
+because without them a game whose only invitee never answers could not be
+ended.
+
 After activation no `GameMove`, `GameResign` or `GameTimeout` is used for
 Vyrds: play goes through the sealed messages of D6.
 
@@ -115,6 +127,22 @@ that `refereed` can drive the Vyrds referee (`open`, `join`, `make_move`,
 library drags in. Today that code sits in the `vyrds-server` crate and calls
 itself internal; offering it as a library is a step in the Vyrds repository
 (task 2.2).
+
+Read so far, not run (2026-12-25, Vyrds `main` at `c1cb917`):
+
+- `vyrds_server::referee` is public and does no I/O: `open`, `join`,
+  `make_move`, `sync`, `view(stored, library, seat)`, with the records
+  `GameRecord`, `StoredGame` and `Change`.
+- It lives in the `vyrds-server` crate, whose dependencies include `tonic` with
+  TLS (`transport`, `tls-ring`, `tls-webpki-roots`), `rcgen`, `rusqlite` and
+  `tokio`. Task 2.2 is to move the `referee` module into a crate of its own
+  that needs none of these.
+- `join` and `make_move` take requests signed with a seat's Ed25519 key, and
+  `join` takes the game's join secret. `refereed` therefore makes the join
+  secret and one seat key per player itself and signs for each seat, as this
+  decision says.
+- The Vyrds crates use `ed25519-dalek` 3; vyajena uses 2. Both would be built
+  into `refereed`.
 
 Alternative: devices hold seat keys from a shared root secret and sign each
 request themselves. Rejected: it brings back the root secret and its transfer
@@ -155,6 +183,11 @@ sequenceDiagram
   device the part is for (to the referee: the sender, and the referee's
   `key_id`). A part made for Bob's phone opens nowhere else and in no other
   game.
+- **The game id of a request is outside the seal.** `VyrdsToReferee.game_id`
+  is readable by the group, because the referee must know the game to build the
+  `info` before it can open the request. The `VyrdsRequest` inside repeats it,
+  and the referee refuses a request whose two ids differ. Members already see
+  who sent a request and when; they now also see for which game.
 - **Padding:** a request is padded to `VYRDS_REQUEST_PADDED_BYTES`; a view to a
   multiple of `VYRDS_VIEW_BUCKET_BYTES`. Sizes say little about the game.
 - **The device key** is one key pair per device, private half in the key store.
@@ -166,6 +199,13 @@ sequenceDiagram
   accepted only when its `move_number` equals the number of accepted moves and
   its sender's user holds the seat to move. A request it has already answered
   is answered again and changes nothing.
+- **A service account's message is read.** Until now a client dropped every
+  message of a service account except `RefereeHello` (service-accounts: Clients
+  accept only referee messages from a service account). The referee's answer
+  must be read, so this change adds `VyrdsFromReferee` to that rule, acted on
+  only in a game group that names the sender as referee. The first text of this
+  change missed that requirement; the delta was added during the build
+  (2026-12-25).
 - **Payloads inside** (`move`, `view`, `refusal`, `ruleset`) are `vyrds.v1`
   messages as bytes. vyajena's protos name none of their fields.
 
@@ -270,11 +310,23 @@ what app 1.16 does with a `GameEvent` of `GAME_KIND_VYRDS` and with the three
 new bodies: nothing shown, no crash, no unread count. If it shows something
 wrong, Vyrds waits for a minimum app version.
 
+Read so far, not run (2026-12-25, tag `app-v1.16.0+29`):
+
+- App 1.16 does not look at `GameEvent.kind`: it folds every game event with
+  the Pipopipette engine. A Vyrds `GameStart` has no board size, so that engine
+  ignores it and defines no game; the joins that follow are then ignored too.
+  This holds only because a Vyrds start must carry `box_rows = 0` and
+  `box_cols = 0` (D4).
+- The three new bodies decode as an unknown body there. Whether a hidden game
+  group then counts one as unread is what the run must show.
+- An app with this change must branch on the kind before it folds (task 7.5).
+
 ### D12. Where each rule is tested (test pyramid)
 
 | Rule | Pure module | Fast test, no server |
 |---|---|---|
 | Sizes, labels, padding, the two `info` builders | `protocol::vyrds_games` | each size; a changed group, game, user or device changes the `info` |
+| Seal and open, to the referee and to a device | `client::vyrds::seal` (pure, beside `client::game_push`'s sealing: `protocol` holds no HPKE library, and `refereed` already depends on `client`) | wrong device, wrong user, wrong game, wrong group all fail to open |
 | Seat events of kind Vyrds: valid start, activation, order | `protocol::vyrds_games` | each refusal |
 | What the referee sends for a request: parts, public view, refusal, repeat | `referee` (pure decide) | each row of D7; wrong turn, stale number, repeat, sync |
 | Whose devices get a part | `referee` (pure decide) | player, non-player, removed device, late device |
@@ -324,6 +376,13 @@ open either rack; a second device of a player getting its view by sync.
 | Q2 | The bridge passes Vyrds bytes untouched (D8) | Yes; needs a small addition to `vyrds_ui` before the tag | The bridge maps Vyrds's models; a model change then needs a vyajena edit |
 | Q3 | Members who do not play may watch the board | Yes, as for Pipopipette; their devices receive the public table either way | Show them only that a game is on |
 | Q4 | Turning Vyrds off resigns the user's unfinished games | Yes; otherwise the other players wait for ever | Leave the games as they are |
+
+**Owner, 2026-12-25:** after seeing Q1 to Q4 with these recommendations, and the
+changed rule that the referee is the judge of a Vyrds game, the owner said to go
+ahead with the implementation. The four questions were not answered one by one.
+The build takes the recommendation for each: Vyrds starts off with the notice,
+the bridge passes Vyrds bytes untouched, members who do not play may watch, and
+turning Vyrds off resigns the user's games.
 
 ## What this replaces, and what does not conflict
 

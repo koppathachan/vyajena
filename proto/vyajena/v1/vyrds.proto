@@ -1,0 +1,101 @@
+// Vyrds, a chat-carried game (change `vyrds-games`).
+//
+// message-content: Vyrds bodies. vyrds-games: Moves go sealed to the referee, A
+// rack reaches only its player's devices. These messages travel only inside MLS
+// application messages of a hidden game group (`VyrdsDeviceKey`,
+// `VyrdsToReferee`, `VyrdsFromReferee`), inside an HPKE ciphertext only the
+// referee opens (`VyrdsRequest`), or inside an HPKE ciphertext only one device
+// opens (`VyrdsReply`). The chat server never sees any of them in clear.
+//
+// The move, the view, the refusal and the ruleset are `vyrds.v1` messages of
+// the Vyrds repository, carried here as bytes: no field of them is named in
+// this package (vyrds-games: Vyrds payloads are bytes to vyajena).
+syntax = "proto3";
+
+package vyajena.v1;
+
+// vyrds-games: A device announces its Vyrds key. The device it belongs to is the
+// MLS sender, never a field of the body. Always `silent`.
+message VyrdsDeviceKey {
+  // The device's X25519 HPKE public key (32 bytes).
+  bytes hpke_public_key = 1;
+}
+
+// vyrds-games: Moves go sealed to the referee. An HPKE (RFC 9180, base mode,
+// DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305) ciphertext of a
+// padded `VyrdsRequest`, with `info` binding the group, the game, the sending
+// user and device and `key_id` (protocol::vyrds_games). Always `silent`.
+message VyrdsToReferee {
+  // The referee key it is sealed to (`RefereeHello.key_id`).
+  bytes key_id = 1;
+  // The HPKE encapsulated key (32 bytes).
+  bytes enc = 2;
+  // The HPKE ciphertext of the padded request.
+  bytes ciphertext = 3;
+  // The game the request is for (16 bytes). It is bound by the HPKE `info`, so
+  // the referee cannot open a request moved to another game.
+  bytes game_id = 4;
+}
+
+// vyrds-games: Moves go sealed to the referee. The plaintext the referee opens.
+// It never names the sender: the referee takes the user and device from MLS.
+message VyrdsRequest {
+  // 16 random bytes; the reply names it, and a repeated request is answered
+  // again without changing the game.
+  bytes request_id = 1;
+  // The game (16 bytes); must equal the `VyrdsToReferee.game_id` it came in.
+  bytes game_id = 2;
+  // The number of accepted moves the sender had seen when it made a move.
+  // Ignored for a sync request.
+  uint32 move_number = 3;
+  oneof request {
+    // vyrds-games: A late device gets its view by asking.
+    VyrdsSyncRequest sync = 4;
+    // A placement, an exchange, a pass or a resignation: a `vyrds.v1` move.
+    bytes move = 5;
+  }
+}
+
+// vyrds-games: A late device gets its view by asking.
+message VyrdsSyncRequest {}
+
+// vyrds-games: A rack reaches only its player's devices; The public view
+// carries no rack. Sent only by the group's referee. Always `silent`.
+message VyrdsFromReferee {
+  // The game (16 bytes).
+  bytes game_id = 1;
+  // The number of accepted moves the game has after this answer.
+  uint32 move_number = 2;
+  // The table with no rack: a `vyrds.v1` view. Empty when the answer changes
+  // nothing for the table (a refusal, or a sync request of a player's device).
+  bytes public_view = 3;
+  // One part per device of each player the answer is for.
+  repeated VyrdsSealedPart sealed = 4;
+}
+
+// vyrds-games: A rack reaches only its player's devices. An HPKE ciphertext of a
+// padded `VyrdsReply`, sealed to the `VyrdsDeviceKey` of `device_id`, with `info`
+// binding the group, the game and the user and device it is for.
+message VyrdsSealedPart {
+  // The device the part is for (16 bytes).
+  bytes device_id = 1;
+  // The HPKE encapsulated key (32 bytes).
+  bytes enc = 2;
+  // The HPKE ciphertext of the padded reply.
+  bytes ciphertext = 3;
+}
+
+// vyrds-games: A rack reaches only its player's devices. The plaintext one
+// device opens.
+message VyrdsReply {
+  // The request this answers; empty when the referee sends it unasked (a deal,
+  // or another player's accepted move).
+  bytes request_id = 1;
+  // The seat's view, with its rack: a `vyrds.v1` view.
+  bytes view = 2;
+  // Set when a move was refused: a `vyrds.v1` refusal. The view is unchanged.
+  bytes refusal = 3;
+  // The ruleset of the game: a `vyrds.v1` ruleset. Sent with the first view a
+  // device gets and with every answer to a sync request.
+  bytes ruleset = 4;
+}

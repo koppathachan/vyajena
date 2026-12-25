@@ -99,6 +99,8 @@ resigns the user's games.
   fields.
 - `game-referee`: the referee is the judge of Vyrds, sends Vyrds replies and
   keeps Vyrds games private.
+- `service-accounts`: a client also reads a `VyrdsFromReferee` from a service
+  account, in a game group that names it as referee.
 
 ## Impact
 

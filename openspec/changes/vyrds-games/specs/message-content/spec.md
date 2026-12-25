@@ -6,7 +6,7 @@ the value `GAME_KIND_VYRDS = 2`:
 - `VyrdsDeviceKey` (`Content.vyrds_device_key`, field 15): `hpke_public_key`, 32
   bytes;
 - `VyrdsToReferee` (`Content.vyrds_to_referee`, field 16): the referee's `key_id`,
-  the HPKE `enc` and the `ciphertext` of a padded `VyrdsRequest` (`request_id` of
+  the `game_id`, the HPKE `enc` and the `ciphertext` of a padded `VyrdsRequest` (`request_id` of
   16 random bytes, `game_id`, `move_number`, and either a sync request or a move
   as bytes);
 - `VyrdsFromReferee` (`Content.vyrds_from_referee`, field 17): `game_id`,

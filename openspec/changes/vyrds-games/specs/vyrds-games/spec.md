@@ -86,9 +86,12 @@ one to three invitees, with no open seat, no board size and no move clock; a
 least two players have joined; a `GameResign` from an invitee who declines. The
 game SHALL be active when every invitee has joined or the starter has begun it,
 and the order of play SHALL be the starter, then the joined invitees in start
-order. A start that breaks these limits SHALL be ignored. After activation a
-`GameMove`, `GameResign` or `GameTimeout` of this kind SHALL be ignored. The
-client and the referee both check this with one rule in `protocol::vyrds_games`.
+order. A start that breaks these limits SHALL be ignored. Before activation an
+invitee who declines SHALL leave the seats, the game SHALL be cancelled when
+fewer than two players can still take part, and a `GameResign` from the starter
+SHALL cancel the game, as for Pipopipette. After activation a `GameMove`,
+`GameResign` or `GameTimeout` of this kind SHALL be ignored. The client and the
+referee both check this with one rule in `protocol::vyrds_games`.
 
 #### Scenario: Alice invites Bob and Carol
 - **WHEN** Alice sends `GameStart{kind: GAME_KIND_VYRDS}` naming Bob and Carol in
@@ -98,6 +101,19 @@ client and the referee both check this with one rule in `protocol::vyrds_games`.
 #### Scenario: A start with an open seat
 - **WHEN** a `GameStart` of kind Vyrds declares one open seat
 - **THEN** every device and the referee ignore it
+
+#### Scenario: Bob declines and Carol joins
+- **WHEN** Bob sends `GameResign` and Carol sends `GameJoin` before the game is
+  active
+- **THEN** the game is active with the order Alice, Carol
+
+#### Scenario: The only invitee declines
+- **WHEN** Alice names only Bob and Bob sends `GameResign`
+- **THEN** the game is cancelled and the referee opens nothing
+
+#### Scenario: Alice cancels before anyone plays
+- **WHEN** Alice sends `GameResign` while Carol has not answered
+- **THEN** the game is cancelled for everyone
 
 #### Scenario: A move sent as a game event
 - **WHEN** a device sends a `GameMove` with `GAME_KIND_VYRDS` in an active game

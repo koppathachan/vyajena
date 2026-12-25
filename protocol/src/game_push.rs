@@ -291,7 +291,7 @@ pub fn cut_room_name(name: &str) -> &str {
     &name[..end]
 }
 
-fn framed(fields: &[&[u8]]) -> Vec<u8> {
+pub(crate) fn framed(fields: &[&[u8]]) -> Vec<u8> {
     let mut out = Vec::with_capacity(fields.iter().map(|f| f.len() + 4).sum());
     for field in fields {
         out.extend_from_slice(&(field.len() as u32).to_be_bytes());

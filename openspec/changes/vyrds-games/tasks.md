@@ -5,18 +5,19 @@ requirement: `// spec: <capability>/<title-slug>`.
 
 ## 1. Proto
 
-- [ ] 1.1 `content.proto`: add `GAME_KIND_VYRDS = 2`; `Content.vyrds_device_key = 15`,
+- [x] 1.1 `content.proto`: add `GAME_KIND_VYRDS = 2`; `Content.vyrds_device_key = 15`,
       `vyrds_to_referee = 16`, `vyrds_from_referee = 17`; `Profile.vyrds_on = 11`,
       `pipopipette_off = 12`. Re-check the field numbers against `main` first.
-- [ ] 1.2 New `vyrds.proto`: `VyrdsDeviceKey`, `VyrdsToReferee`, `VyrdsFromReferee`,
+- [x] 1.2 New `vyrds.proto`: `VyrdsDeviceKey`, `VyrdsToReferee`, `VyrdsFromReferee`,
       `VyrdsSealedPart`, `VyrdsRequest`, `VyrdsReply`. Vyrds payloads are `bytes`.
-- [ ] 1.3 `devices.proto`: `GetSelfResponse.referee_game_kinds = 8`.
-- [ ] 1.4 `buf lint`, `buf breaking --against '.git#branch=main'`, `cargo run -p pbgen`;
+- [x] 1.3 `devices.proto`: `GetSelfResponse.referee_game_kinds = 8` (`repeated
+      uint32`, design D2).
+- [x] 1.4 `buf lint`, `buf breaking --against '.git#branch=main'`, `cargo run -p pbgen`;
       commit the generated files with the proto change.
 
 ## 2. Owner's steps (before any code that needs them)
 
-- [ ] 2.1 Owner decides Q1 to Q4 (design "Open decisions for the owner"); fix the
+- [x] 2.1 Owner decides Q1 to Q4 (design "Open decisions for the owner"); fix the
       specs first if an answer differs from the recommendation.
 - [ ] 2.2 Vyrds repository: offer the referee (`open`, `join`, `make_move`, `sync`,
       `Table::view`, the store's records) as a library other programs may use,
@@ -39,17 +40,17 @@ requirement: `// spec: <capability>/<title-slug>`.
 
 ## 4. `protocol::vyrds_games` (pure, fast tests)
 
-- [ ] 4.1 Sizes, labels, padding and unpadding of a request and a view.
+- [x] 4.1 Sizes, labels, padding and unpadding of a request and a view.
       spec: vyrds-games/moves-go-sealed-to-the-referee
-- [ ] 4.2 The two HPKE `info` builders; a changed group, game, user, device or
+- [x] 4.2 The two HPKE `info` builders; a changed group, game, user, device or
       `key_id` changes the `info`.
-      spec: vyrds-games/a-rack-reaches-only-its-players-devices
-- [ ] 4.3 Seat rules for kind Vyrds: a valid start, activation, order of play, the
+      spec: vyrds-games/a-rack-reaches-only-its-player-s-devices
+- [x] 4.3 Seat rules for kind Vyrds: a valid start, activation, order of play, the
       events ignored after activation.
       spec: vyrds-games/seats-are-filled-with-the-game-events
-- [ ] 4.4 Seal and open, to the referee and to a device; a wrong device, user or
-      game fails to open.
-      spec: vyrds-games/a-rack-reaches-only-its-players-devices
+- [x] 4.4 Seal and open, to the referee and to a device, in `client::vyrds::seal`
+      (design D12); a wrong device, user or game fails to open.
+      spec: vyrds-games/a-rack-reaches-only-its-player-s-devices
 
 ## 5. Referee (`referee` pure decide first, then `refereed`)
 
@@ -60,7 +61,7 @@ requirement: `// spec: <capability>/<title-slug>`.
       spec: game-referee/referee-folds-game-events-with-the-shared-engine
 - [ ] 5.2 Pure: who gets a part. Tests: player, non-player, removed device, a
       user's two devices.
-      spec: vyrds-games/a-rack-reaches-only-its-players-devices
+      spec: vyrds-games/a-rack-reaches-only-its-player-s-devices
 - [ ] 5.3 Pure: the public view has no rack, also at the end of the game.
       spec: vyrds-games/the-public-view-carries-no-rack
 - [ ] 5.4 Pure: a refusal goes to the sender's devices alone, with no public view;
@@ -84,15 +85,21 @@ requirement: `// spec: <capability>/<title-slug>`.
 
 ## 6. Chat server
 
-- [ ] 6.1 `[game] kinds` in the config: unknown kind or `kinds` without `referee`
+- [x] 6.1 `[game] kinds` in the config: unknown kind or `kinds` without `referee`
       refuses to start; `GetSelf` lists the kinds.
       spec: vyrds-games/vyrds-is-offered-only-when-the-referee-plays-it
 
 ## 7. Core (`client/`, rules in `client::engine::step`)
 
 - [ ] 7.1 Decode and encode the three bodies; accept them only in a hidden game
-      group; never a placeholder or an unread count.
+      group; never a placeholder or an unread count; read a `VyrdsFromReferee`
+      from a service account. (Done with fast tests, because the proto change
+      does not compile without it: decode, encode, always silent, kept in a
+      game group, hidden on receipt. Still to do before the tick: a test on the
+      receive path that a body outside a game group shows nothing and counts
+      nothing as unread.)
       spec: message-content/vyrds-bodies
+      spec: service-accounts/clients-accept-only-referee-messages-from-a-service-account
 - [ ] 7.2 Profile fields: send, receive, adopt on own devices, keep on an older
       client's edit, backfill.
       spec: message-content/per-game-settings-travel-in-the-profile
@@ -120,7 +127,7 @@ requirement: `// spec: <capability>/<title-slug>`.
       spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
 - [ ] 7.9 Store migration: Vyrds games, the newest view, pending requests. Logs
       hold ids and sizes only.
-      spec: vyrds-games/racks-stay-in-the-core-and-on-their-owners-screen
+      spec: vyrds-games/racks-stay-in-the-core-and-on-their-owner-s-screen
 - [ ] 7.10 A test scans the sources: Vyrds crates are imported only in
       `client/src/vyrds/` and `refereed`'s Vyrds module; no new connection is
       opened.
@@ -134,7 +141,7 @@ requirement: `// spec: <capability>/<title-slug>`.
       pending state. `bridge::map` round-trip test. Then
       `cd app && flutter_rust_bridge_codegen generate`.
       spec: vyrds-games/vyrds-payloads-are-bytes-to-vyajena
-      spec: vyrds-games/racks-stay-in-the-core-and-on-their-owners-screen
+      spec: vyrds-games/racks-stay-in-the-core-and-on-their-owner-s-screen
 - [ ] 8.2 A test reads the manifests: one tag for every Vyrds dependency.
       spec: vyrds-games/the-vyrds-crates-and-the-game-widget-come-from-one-tag
 
@@ -143,7 +150,7 @@ requirement: `// spec: <capability>/<title-slug>`.
 - [ ] 9.1 Games screen: one row and switch per offered game; no entry without a
       referee.
       spec: no-games/a-user-can-turn-games-off
-      spec: hidden-game-groups/games-need-the-servers-referee
+      spec: hidden-game-groups/games-need-the-server-s-referee
 - [ ] 9.2 The Vyrds notice; backing out sends nothing; turning off lists the games
       and asks.
       spec: vyrds-games/turning-vyrds-on-shows-the-notice-first
@@ -160,7 +167,7 @@ requirement: `// spec: <capability>/<title-slug>`.
 
 - [ ] 10.1 Alice and Bob play a game to its end; Carol, a member with no seat,
       receives every message and opens neither rack.
-      spec: vyrds-games/a-rack-reaches-only-its-players-devices
+      spec: vyrds-games/a-rack-reaches-only-its-player-s-devices
 - [ ] 10.2 Bob's second device joins mid-game and gets his rack by sync; `refereed`
       restarts mid-game and the game goes on.
       spec: vyrds-games/a-late-device-gets-its-view-by-asking

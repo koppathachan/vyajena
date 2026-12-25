@@ -166,5 +166,9 @@ mod user_id;
 mod video;
 #[path = "client/video_content.rs"]
 mod video_content;
+#[path = "client/vyrds_bodies.rs"]
+mod vyrds_bodies;
+#[path = "client/vyrds_seal.rs"]
+mod vyrds_seal;
 #[path = "client/welcome_recovery.rs"]
 mod welcome_recovery;

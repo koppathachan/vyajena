@@ -37,6 +37,7 @@ pub mod server_federation;
 pub mod service_accounts;
 pub mod sticker_library;
 pub mod video;
+pub mod vyrds_games;
 pub mod wire_transport;
 
 /// Seconds in a day, for the day-based durations.

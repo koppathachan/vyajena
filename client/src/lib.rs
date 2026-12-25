@@ -55,6 +55,7 @@ pub mod pet;
 mod pb;
 pub mod store;
 pub mod verified_identity;
+pub mod vyrds;
 
 pub use cards::CardDefaults;
 pub use client::{

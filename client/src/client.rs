@@ -1930,6 +1930,9 @@ impl Client {
                 Decoded::ChannelDirectory(_)
                 | Decoded::RefereeHello { .. }
                 | Decoded::SealedToReferee(_)
+                | Decoded::VyrdsDeviceKey(_)
+                | Decoded::VyrdsToReferee(_)
+                | Decoded::VyrdsFromReferee(_)
                 | Decoded::Reaction(_)
                 | Decoded::GameGroupRequest => return Err(ClientError::NoSuchMessage),
                 // A game card (its `GameStart` anchor or its result card) is a

@@ -74,6 +74,11 @@
 //! referee = "referee@<game server id>"   #   the federated referee its clients add
 //!                                        #   to game groups; never this server's
 //!                                        #   own id, never with [referee_account].
+//! kinds = ["pipopipette", "vyrds"]       # optional: the games that referee
+//!                                        #   plays (vyrds-games). Absent or
+//!                                        #   empty: Pipopipette alone. Needs
+//!                                        #   `referee`; an unknown name refuses
+//!                                        #   to start.
 //!
 //! [notifier]                             # optional: where wake pings go
 //! socket = "/run/vyajena-notify/chat.sock" #   (push-notifier). Absent: each ping
@@ -199,6 +204,10 @@ pub struct Game {
     /// server than this one (service-accounts: The referee lives on its own game
     /// server).
     pub referee: Option<String>,
+    /// vyrds-games: Vyrds is offered only when the referee plays it. The
+    /// `GameKind` numbers of `kinds`, the games the referee plays; empty when
+    /// the setting is absent or empty, which means Pipopipette alone.
+    pub kinds: Vec<u32>,
 }
 
 impl Game {
@@ -419,6 +428,8 @@ pub mod field {
     pub const GAME: &str = "game";
     /// `game.referee`
     pub const GAME_REFEREE: &str = "game.referee";
+    /// `[game] kinds`.
+    pub const GAME_KINDS: &str = "game.kinds";
     /// `federation_link.peer_server_id`
     pub const FEDERATION_LINK_PEER_SERVER_ID: &str = "federation_link.peer_server_id";
     /// `federation_link.peer_relay_address`
@@ -1081,7 +1092,8 @@ fn referee_account(
 
 /// The `[game]` table, if any. `referee` must name a user on another server,
 /// and a server with `[referee_account]` offers none (service-accounts: The
-/// referee lives on its own game server).
+/// referee lives on its own game server). `kinds` names the games that referee
+/// plays (vyrds-games: Vyrds is offered only when the referee plays it).
 fn game(
     table: &toml::Table,
     server_id: &str,
@@ -1096,7 +1108,7 @@ fn game(
             reason: format!("must be a table, found {}", value.type_str()),
         });
     };
-    const KNOWN: &[&str] = &["referee"];
+    const KNOWN: &[&str] = &["referee", "kinds"];
     if let Some(unknown) = sub.keys().find(|key| !KNOWN.contains(&key.as_str())) {
         return Err(ConfigError::Unknown {
             field: format!("{}.{unknown}", field::GAME),
@@ -1121,7 +1133,32 @@ fn game(
         check_user_id_part(field::GAME_REFEREE, username)?;
         check_user_id_part(field::GAME_REFEREE, server)?;
     }
-    Ok(Game { referee })
+    let names = match sub.get("kinds") {
+        None => None,
+        Some(toml::Value::Array(values)) => Some(
+            values
+                .iter()
+                .map(|value| {
+                    value.as_str().ok_or_else(|| ConfigError::Invalid {
+                        field: field::GAME_KINDS,
+                        reason: format!("must hold strings, found {}", value.type_str()),
+                    })
+                })
+                .collect::<Result<Vec<&str>, ConfigError>>()?,
+        ),
+        Some(other) => {
+            return Err(ConfigError::Invalid {
+                field: field::GAME_KINDS,
+                reason: format!("must be an array of strings, found {}", other.type_str()),
+            });
+        }
+    };
+    let kinds = protocol::vyrds_games::configured_game_kinds(referee.is_some(), names.as_deref())
+        .map_err(|error| ConfigError::Invalid {
+        field: field::GAME_KINDS,
+        reason: error.to_string(),
+    })?;
+    Ok(Game { referee, kinds })
 }
 
 /// A required non-empty string field inside a sub-table, erroring (naming the

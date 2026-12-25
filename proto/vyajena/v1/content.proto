@@ -10,6 +10,7 @@ package vyajena.v1;
 import "google/protobuf/timestamp.proto";
 import "vyajena/v1/common.proto";
 import "vyajena/v1/game_push.proto";
+import "vyajena/v1/vyrds.proto";
 
 // message-content: Inner content format. A client send time and exactly one
 // body. A client that decrypts a `Content` whose body it does not know (the
@@ -50,6 +51,18 @@ message Content {
     // A non-admin asks the parent's admin devices to create the chat's hidden
     // game group. Sent into the parent chat; always `silent`.
     GameGroupRequest game_group_request = 14;
+    // message-content: Vyrds bodies (change `vyrds-games`). A device's HPKE key
+    // for sealed Vyrds replies. Numbers 15 to 17 follow `game_group_request`.
+    // All three travel only in a hidden game group and are always `silent`; a
+    // client never shows a placeholder for them.
+    VyrdsDeviceKey vyrds_device_key = 15;
+    // message-content: Vyrds bodies. A move or a sync request, sealed to the
+    // referee.
+    VyrdsToReferee vyrds_to_referee = 16;
+    // message-content: Vyrds bodies. The referee's answer: the public table and
+    // one sealed part per device of the player it is for. Only honoured from
+    // the group's `GroupSettings.referee_user_id`.
+    VyrdsFromReferee vyrds_from_referee = 17;
   }
   // channels: Channel posts carry the channel id. In the channels group, the
   // 16-byte id of the channel a post is in; the receiver files the post by this
@@ -288,7 +301,9 @@ message Video {
 message GameEvent {
   // The game this action belongs to: 16 random bytes, unique per game.
   bytes game_id = 1;
-  // Which game; `GAME_KIND_DOTS_AND_BOXES` for now.
+  // Which game. For `GAME_KIND_VYRDS` only `start`, `join`, `begin` and a
+  // declining `resign` are used; play goes through the Vyrds bodies
+  // (vyrds-games: Seats are filled with the game events).
   GameKind kind = 2;
   oneof event {
     // The first valid `GameStart` for a `game_id` defines the board and roster.
@@ -310,6 +325,9 @@ message GameEvent {
 enum GameKind {
   GAME_KIND_UNSPECIFIED = 0;
   GAME_KIND_DOTS_AND_BOXES = 1;
+  // vyrds-games: Vyrds is a chat-carried game (change `vyrds-games`). The
+  // referee is the judge: it holds the bag and every rack.
+  GAME_KIND_VYRDS = 2;
 }
 
 // la-pipopipette: Start a game (change `la-pipopipette`). Carries the board size
@@ -564,6 +582,17 @@ message Profile {
   // Applied only to the sending user. Absent (never set, or an older client)
   // leaves the stored value alone; absent everywhere means false.
   optional bool games_off = 10;
+  // message-content: Per-game settings travel in the profile (change
+  // `vyrds-games`). True means the user plays Vyrds; off until the user turns
+  // it on. Applied only to the sending user. Absent leaves the stored value
+  // alone; absent everywhere means false.
+  optional bool vyrds_on = 11;
+  // message-content: Per-game settings travel in the profile. True means the
+  // user does not play Pipopipette while another game is on: their devices
+  // hide and decline it, and they stay in hidden game groups. `games_off` is
+  // true only while every game is off. Absent leaves the stored value alone;
+  // absent everywhere means false.
+  optional bool pipopipette_off = 12;
 }
 
 // message-content: The coarse pet state a profile carries (change
