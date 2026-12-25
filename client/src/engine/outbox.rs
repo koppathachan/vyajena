@@ -675,6 +675,12 @@ impl Engine {
                         chat: crate::events::ChatId(stored.chat),
                         game_id: ev.game_id,
                     });
+                    // vyrds-games: A device announces its Vyrds key. An own
+                    // start in a chat that had no game group yet: the key
+                    // follows it.
+                    if ev.kind == crate::games::GameKind::Vyrds {
+                        self.vyrds_pass()?;
+                    }
                 }
             }
             _ => {}

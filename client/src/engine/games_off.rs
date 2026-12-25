@@ -10,7 +10,7 @@ use protocol::hidden_game_groups::SyncAction;
 use super::step::switches::{GameSettings, GameSwitch};
 use super::{Engine, EngineError, Job};
 use crate::events::{ChatId, Event, UserId};
-use crate::games::content::{DecodedGameEvent, GameAction};
+use crate::games::content::{DecodedGameEvent, GameAction, GameKind};
 use crate::games::opt_out;
 use crate::store::{MAIN_CHAT, OutgoingMessage, StoredMessage};
 
@@ -62,6 +62,7 @@ impl Engine {
         if !settings.plays(GameSwitch::Pipopipette) {
             self.decline_invites(settings)?;
         }
+        self.vyrds_pass()?;
         self.remove_opted_out()?;
         self.game_sync_pass()?;
         self.ensure_game_groups()
@@ -95,22 +96,24 @@ impl Engine {
                 if opt_out::declines(true, &own, &game, sending) {
                     let via_game_group =
                         !settings.games_off && self.store().is_hidden_game(chat, &game_id)?;
-                    self.queue_resign(chat, game_id, via_game_group, now)?;
+                    self.queue_resign(chat, game_id, GameKind::Pipopipette, via_game_group, now)?;
                 }
             }
         }
         Ok(())
     }
 
-    fn queue_resign(
+    pub(super) fn queue_resign(
         &self,
         chat: i64,
         game_id: [u8; 16],
+        kind: GameKind,
         via_game_group: bool,
         now: SystemTime,
     ) -> Result<(), EngineError> {
         let event = DecodedGameEvent {
             game_id,
+            kind,
             action: GameAction::Resign,
         };
         let content = match crate::messaging::encode_game(&event, now) {

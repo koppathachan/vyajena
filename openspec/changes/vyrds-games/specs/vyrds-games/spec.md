@@ -165,8 +165,12 @@ enforces the rules of play; the client enforces whom it believes.
 ### Requirement: A device announces its Vyrds key
 A device SHALL hold one HPKE key pair for sealed Vyrds replies, with the private
 key only in the key store, and SHALL post the public key as a `silent`
-`VyrdsDeviceKey` in a game group before its user's first Vyrds game there, after
-the device is added again, and after the key changes. The referee SHALL keep the
+`VyrdsDeviceKey` in a game group before its own `GameJoin` or `GameStart` of a
+Vyrds game there, after the device is added again, and after the key changes.
+Where the chat has no game group yet, the starting device SHALL post the key
+right after its `GameStart`. A user's other devices SHALL post theirs when they
+see their user take part in a Vyrds game there. A device whose user has Vyrds off
+SHALL post none. The referee SHALL keep the
 newest key of each device, and SHALL take the device it belongs to from the MLS
 sender, never from the body. Logout SHALL delete the private key. The client and
 the referee enforce this.
@@ -175,6 +179,15 @@ the referee enforce this.
 - **WHEN** Bob accepts his first Vyrds invite in "Weekend"
 - **THEN** his phone sends one `VyrdsDeviceKey` into "Weekend"'s hidden game group
   before its `GameJoin`
+
+#### Scenario: Alice starts the first game of a chat
+- **WHEN** Alice starts a Vyrds game in a DM that has no hidden game group yet
+- **THEN** her phone sends its `VyrdsDeviceKey` into the new game group right
+  after the `GameStart`, before Bob has joined
+
+#### Scenario: Bob's tablet
+- **WHEN** Bob's tablet sees the `GameJoin` his phone sent
+- **THEN** the tablet sends its own `VyrdsDeviceKey` into the same game group
 
 #### Scenario: Whose key it is
 - **WHEN** the referee receives a `VyrdsDeviceKey` whose MLS sender is Carol's

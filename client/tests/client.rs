@@ -172,9 +172,13 @@ mod video;
 mod video_content;
 #[path = "client/vyrds_bodies.rs"]
 mod vyrds_bodies;
+#[path = "client/vyrds_games.rs"]
+mod vyrds_games;
 #[path = "client/vyrds_profile.rs"]
 mod vyrds_profile;
 #[path = "client/vyrds_seal.rs"]
 mod vyrds_seal;
+#[path = "client/vyrds_seats.rs"]
+mod vyrds_seats;
 #[path = "client/welcome_recovery.rs"]
 mod welcome_recovery;

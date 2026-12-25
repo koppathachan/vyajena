@@ -216,10 +216,16 @@ impl std::fmt::Debug for DeviceKeyPair {
 
 /// A fresh device key pair.
 pub fn new_device_key() -> Result<DeviceKeyPair, VyrdsSealError> {
-    let mut ikm = Zeroizing::new([0u8; 32]);
-    getrandom::fill(ikm.as_mut_slice()).map_err(|e| VyrdsSealError::Random(e.to_string()))?;
+    let mut secret = Zeroizing::new([0u8; 32]);
+    getrandom::fill(secret.as_mut_slice()).map_err(|e| VyrdsSealError::Random(e.to_string()))?;
+    device_key_from_secret(secret.as_slice())
+}
+
+/// The device key pair derived from `secret`, the bytes the key store keeps:
+/// the same secret always gives the same pair.
+pub fn device_key_from_secret(secret: &[u8]) -> Result<DeviceKeyPair, VyrdsSealError> {
     let pair = RustCrypto::default()
-        .derive_hpke_keypair(HPKE, ikm.as_slice())
+        .derive_hpke_keypair(HPKE, secret)
         .map_err(|e| VyrdsSealError::Crypto(format!("{e:?}")))?;
     Ok(DeviceKeyPair {
         private_key: Zeroizing::new(pair.private.to_vec()),

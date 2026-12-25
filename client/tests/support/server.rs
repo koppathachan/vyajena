@@ -311,8 +311,24 @@ impl TestServer {
     /// home `chat` offers it to its clients (`[game] referee`)
     /// (service-accounts: The referee lives on its own game server).
     pub async fn start_game_pair(referee_identity: &[u8; 32]) -> (Self, Self) {
+        Self::start_game_pair_playing(referee_identity, &[]).await
+    }
+
+    /// [`TestServer::start_game_pair`] whose home lists the game kinds its
+    /// referee plays (`[game] kinds`); an empty list sets no `kinds`
+    /// (vyrds-games: Vyrds is offered only when the referee plays it).
+    pub async fn start_game_pair_playing(
+        referee_identity: &[u8; 32],
+        kinds: &[&str],
+    ) -> (Self, Self) {
+        let kinds = if kinds.is_empty() {
+            String::new()
+        } else {
+            let names: Vec<String> = kinds.iter().map(|kind| format!("\"{kind}\"")).collect();
+            format!("kinds = [{}]\n", names.join(", "))
+        };
         Self::start_federated_pair_with(
-            &format!("[game]\nreferee = \"{REFEREE}@game\"\n"),
+            &format!("[game]\nreferee = \"{REFEREE}@game\"\n{kinds}"),
             &referee_account_config(referee_identity),
         )
         .await

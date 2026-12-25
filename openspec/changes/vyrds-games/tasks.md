@@ -105,12 +105,14 @@ requirement: `// spec: <capability>/<title-slug>`.
       spec: no-games/a-user-can-turn-games-off
       spec: no-games/each-game-has-its-own-switch
       spec: hidden-game-groups/the-games-switch-is-the-only-consent
-- [ ] 7.4 The device key: made once, private half in the key store, deleted on
+- [x] 7.4 The device key: made once, private half in the key store, deleted on
       logout; posted before the first game, after a re-add, after a change.
       spec: vyrds-games/a-device-announces-its-vyrds-key
-- [ ] 7.5 Seat events of kind Vyrds; decline when Vyrds is off.
+- [x] 7.5 Seat events of kind Vyrds; decline when Vyrds is off; start only on a
+      server whose referee plays Vyrds.
       spec: vyrds-games/seats-are-filled-with-the-game-events
       spec: vyrds-games/only-vyrds-players-are-offered-and-invited
+      spec: vyrds-games/vyrds-is-offered-only-when-the-referee-plays-it
 - [ ] 7.6 Sending a move or a sync, sealed; one pending move per turn.
       spec: vyrds-games/moves-go-sealed-to-the-referee
       spec: vyrds-games/the-game-waits-for-the-referee
@@ -122,7 +124,9 @@ requirement: `// spec: <capability>/<title-slug>`.
 - [ ] 7.8 Turning Vyrds off: resign unfinished games, then the profile.
       spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
 - [ ] 7.9 Store migration: Vyrds games, the newest view, pending requests. Logs
-      hold ids and sizes only.
+      hold ids and sizes only. (Done in migration 43: the seat events of each
+      game, the key posted in each game group, the game kinds the server
+      lists. Still to do: the newest view and the pending requests.)
       spec: vyrds-games/racks-stay-in-the-core-and-on-their-owner-s-screen
 - [ ] 7.10 A test scans the sources: Vyrds crates are imported only in
       `client/src/vyrds/` and `refereed`'s Vyrds module; no new connection is

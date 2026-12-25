@@ -50,6 +50,11 @@ impl Store {
         accepted_at_ms: i64,
         event: &DecodedGameEvent,
     ) -> Result<(), StoreError> {
+        // vyrds-games: Seats are filled with the game events. A Vyrds event
+        // never reaches the Pipopipette log or its fold.
+        if event.kind == content::GameKind::Vyrds {
+            return self.record_vyrds_seat_event(chat, server_seq, sender_user, event);
+        }
         let bytes = content::encode_game_event(event).encode_to_vec();
         let seq = i64::try_from(server_seq).unwrap_or(i64::MAX);
         self.db.with(|conn| {
@@ -118,8 +123,13 @@ impl Store {
 
     /// Drops the game log of `chat`, whose events were recorded elsewhere.
     pub fn clear_game_events(&self, chat: i64) -> Result<(), StoreError> {
-        self.db
-            .with(|conn| conn.execute("DELETE FROM game_events WHERE chat = ?1", params![chat]))?;
+        self.db.with(|conn| {
+            conn.execute("DELETE FROM game_events WHERE chat = ?1", params![chat])?;
+            conn.execute(
+                "DELETE FROM vyrds_seat_events WHERE chat = ?1",
+                params![chat],
+            )
+        })?;
         Ok(())
     }
 
@@ -309,6 +319,7 @@ impl Store {
                 crate::messaging::Decoded::GameEvent(DecodedGameEvent {
                     game_id: id,
                     ref action,
+                    ..
                 }) if id.as_slice() == game_id && is_action(action)
             )
         }))

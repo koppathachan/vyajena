@@ -109,6 +109,21 @@ ended.
 After activation no `GameMove`, `GameResign` or `GameTimeout` is used for
 Vyrds: play goes through the sealed messages of D6.
 
+Notes from the build (2026-12-25):
+
+- **Told apart before any fold.** The core reads `GameEvent.kind` when it
+  decodes the event. A Vyrds event goes to its own log (`vyrds_seat_events`)
+  and is folded only by `protocol::vyrds_games::Seats`; the Pipopipette log and
+  fold never see one. Everything else about a game event stays shared: the
+  hidden game group it travels in, the chat it is filed under, history sync.
+- **Not in a channel.** A channel's games have open seats only (channels:
+  Channel games have open seats only), and a Vyrds start names its players, so
+  the existing rule already drops a Vyrds start in a channel. The core refuses
+  to send one. Vyrds in channels would need its own change.
+- **No message tile from the core yet.** A Vyrds seat event raises
+  `GameChanged` and is read through the core's Vyrds seat calls; the card in
+  the chat comes with the app work (task 9.4).
+
 ### D5. The referee is the judge of a Vyrds game
 
 - On activation `refereed` opens the game in the Vyrds referee library: it draws
@@ -190,9 +205,15 @@ sequenceDiagram
   who sent a request and when; they now also see for which game.
 - **Padding:** a request is padded to `VYRDS_REQUEST_PADDED_BYTES`; a view to a
   multiple of `VYRDS_VIEW_BUCKET_BYTES`. Sizes say little about the game.
-- **The device key** is one key pair per device, private half in the key store.
-  A device posts it in a game group before its user's first Vyrds game there,
-  and again after it is re-added or the key changes.
+- **The device key** is one key pair per device. The key store keeps the
+  32-byte secret the pair is derived from (`vyrds-device-key`), nothing else
+  holds the private half. A device posts the public key in a game group before
+  its user's first `GameJoin` there, and again after it is re-added or the key
+  changes. Two cases were found during the build (2026-12-25) and added to the
+  spec: a starter whose chat has no game group yet posts the key right after
+  the `GameStart` (the group does not exist before it), and a user's other
+  devices post theirs when they see their user take part. Both happen while
+  the seats fill, so the referee has every key before it deals.
 - **A device that comes late** (a new tablet, a reinstall) posts its key and
   sends a sync request; the referee answers with a part sealed to it alone.
 - **Order:** the referee takes requests in `server_seq` order. A move is

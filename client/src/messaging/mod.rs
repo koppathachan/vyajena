@@ -1106,7 +1106,9 @@ pub fn is_silent_content(content: &[u8]) -> bool {
         | Decoded::VyrdsFromReferee(_)
         | Decoded::Reaction(_)
         | Decoded::GameGroupRequest => true,
-        Decoded::GameEvent(event) => !game_event_finishes(&event),
+        Decoded::GameEvent(event) => {
+            event.kind == crate::games::GameKind::Vyrds || !game_event_finishes(&event)
+        }
         _ => false,
     }
 }
@@ -1225,6 +1227,9 @@ fn chat_parts(
         // rather than adding tiles, so they render no message of their own,
         // except the event that finished the game, which re-posts the card as
         // the result where the game ended.
+        // vyrds-games: Seats are filled with the game events. A Vyrds seat
+        // event is no message of its own.
+        Decoded::GameEvent(ev) if ev.kind == crate::games::GameKind::Vyrds => None,
         Decoded::GameEvent(ev) => {
             let result = match ev.action {
                 crate::games::content::GameAction::Start { .. } => false,
@@ -2139,6 +2144,13 @@ fn game_received(
     event: &crate::games::content::DecodedGameEvent,
     own_user: &UserId,
 ) -> Result<Received, EngineError> {
+    if event.kind == crate::games::GameKind::Vyrds {
+        return Ok(Received::GameUpdated {
+            chat: crate::events::ChatId(chat),
+            game_id: event.game_id,
+            result: None,
+        });
+    }
     let message = store
         .message(id)?
         .and_then(|stored| to_message(store, &stored, own_user));

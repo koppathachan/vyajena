@@ -345,6 +345,9 @@ pub enum ClientError {
     /// game-push: sealing or storing a game push registration or key failed.
     #[error("game push: {0}")]
     GamePush(String),
+    /// vyrds-games: making, posting or sealing with a Vyrds key failed.
+    #[error("vyrds: {0}")]
+    Vyrds(String),
     /// A pet name is empty, too long or has a control character (activity-pet:
     /// Pick a pet once).
     #[error("the pet's name is not valid")]
@@ -468,7 +471,7 @@ struct Running {
 
 /// The device core: one per device and data directory.
 pub struct Client {
-    shared: Arc<Shared>,
+    pub(crate) shared: Arc<Shared>,
     /// The data folder: one running engine per folder (client-runtime: One
     /// running core per database).
     data_dir: PathBuf,
@@ -1748,6 +1751,9 @@ impl Client {
                 KeyName::DeviceAuthKey,
                 KeyName::MlsSignatureKey,
                 KeyName::SessionToken,
+                // vyrds-games: A device announces its Vyrds key. Logout
+                // deletes the private key.
+                KeyName::VyrdsDeviceKey,
             ] {
                 key_store.delete(name)?;
             }
@@ -2325,6 +2331,7 @@ impl Client {
             if message.chat == chat.0
                 && let crate::messaging::Decoded::GameEvent(event) =
                     crate::messaging::decode(&message.content).body
+                && event.kind == crate::games::GameKind::Pipopipette
                 && matches!(event.action, GameAction::Start { .. } | GameAction::Join)
                 && !games.contains(&event.game_id)
             {
@@ -4753,6 +4760,7 @@ impl Client {
             .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
         let event = DecodedGameEvent {
             game_id,
+            kind: crate::games::GameKind::Pipopipette,
             action: GameAction::Start {
                 box_rows,
                 box_cols,
@@ -4771,7 +4779,7 @@ impl Client {
     /// first), never into the chat itself, or into a game group's own log. An
     /// event of a game that started in the chat itself before hidden game
     /// groups is refused: that game is void.
-    fn queue_game(
+    pub(crate) fn queue_game(
         &self,
         chat: ChatId,
         event: &crate::games::content::DecodedGameEvent,
@@ -4796,10 +4804,26 @@ impl Client {
             Route::Refused => return Err(ClientError::InvalidGame("the game was cancelled")),
             Route::HiddenGroup => {}
         }
-        if !self.plays(GameSwitch::Pipopipette)? && !matches!(event.action, GameAction::Resign) {
+        let game = match event.kind {
+            crate::games::GameKind::Pipopipette => GameSwitch::Pipopipette,
+            crate::games::GameKind::Vyrds => GameSwitch::Vyrds,
+        };
+        if !self.plays(game)? && !matches!(event.action, GameAction::Resign) {
             return Err(ClientError::GamesOff);
         }
         let account = self.account()?;
+        // vyrds-games: A device announces its Vyrds key, before its user's
+        // first Vyrds game in the game group. In a chat with no game group
+        // yet the key follows the start (the engine's Vyrds pass).
+        if event.kind == crate::games::GameKind::Vyrds
+            && matches!(event.action, GameAction::Start { .. } | GameAction::Join)
+            && let Some(game_group) = store.game_group_of_parent(&self.group_id_of(chat)?)?
+            && store
+                .dm_by_group(&game_group)?
+                .is_some_and(|row| row.joined)
+        {
+            crate::vyrds::device_key::post_if_due(&self.shared, &account, &game_group, self.now())?;
+        }
         let mut msg_id = [0u8; 16];
         getrandom::fill(&mut msg_id)
             .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
@@ -5040,7 +5064,11 @@ impl Client {
         game_id: [u8; 16],
         action: crate::games::content::GameAction,
     ) -> Result<(), ClientError> {
-        let event = crate::games::content::DecodedGameEvent { game_id, action };
+        let event = crate::games::content::DecodedGameEvent {
+            game_id,
+            kind: crate::games::GameKind::Pipopipette,
+            action,
+        };
         self.queue_game(chat, &event)?;
         Ok(())
     }
@@ -5085,6 +5113,7 @@ impl Client {
         }
         let event = DecodedGameEvent {
             game_id,
+            kind: crate::games::GameKind::Pipopipette,
             action: GameAction::Move {
                 move_number,
                 edge,
@@ -5442,7 +5471,7 @@ impl Client {
 
     /// This device's user, or one that matches no sender before it is
     /// registered (then there are no messages anyway).
-    fn own_user(&self) -> Result<UserId, ClientError> {
+    pub(crate) fn own_user(&self) -> Result<UserId, ClientError> {
         Ok(self.user_id()?.unwrap_or_else(|| UserId::new("", "")))
     }
 
