@@ -18,4 +18,4 @@
 ## 4. Checks
 - [x] 4.1 `cargo fmt`, clippy, workspace tests, `flutter analyze`, `flutter test`, `buf lint`,
   `buf breaking`, `openspec validate --strict`.
-- [ ] 4.2 Look at the picker, the strip and the list on a simulator with a temporary server.
+- [x] 4.2 Look at the picker, the strip and the list on a simulator with a temporary server.
