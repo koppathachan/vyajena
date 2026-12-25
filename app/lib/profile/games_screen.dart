@@ -127,8 +127,9 @@ class _GamesScreenState extends State<GamesScreen> {
   }
 
   /// no-games: Turning the last game off is refused while the user administers
-  /// a game group. Turning Pipopipette off names the unfinished games it
-  /// resigns. Either way the user confirms first.
+  /// a game group. Turning a game off names the unfinished games it resigns
+  /// (vyrds-games: Turning Vyrds off resigns unfinished games). Either way
+  /// the user confirms first.
   Future<bool> _confirmOff(GameName game) async {
     if (await _isLastGameOn(game)) {
       final groups = await widget.core.gameGroupsAdministered();
@@ -156,9 +157,11 @@ class _GamesScreenState extends State<GamesScreen> {
         return false;
       }
     }
-    final count = game == GameName.pipopipette
-        ? (await widget.core.unfinishedGames()).length
-        : 0;
+    final unfinished = switch (game) {
+      GameName.pipopipette => await widget.core.unfinishedGames(),
+      GameName.vyrds => await widget.core.unfinishedVyrdsGames(),
+    };
+    final count = unfinished.length;
     if (!mounted) return false;
     final name = gameLabel(game);
     final seen = 'Other members will see that you do not play $name.';

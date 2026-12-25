@@ -128,6 +128,41 @@ class RustCoreService extends CoreService {
       _c.startVyrdsGame(chatId: chatId, invitees: invitees);
 
   @override
+  Future<void> joinVyrdsGame(int chatId, Uint8List gameId) =>
+      _c.joinVyrdsGame(chatId: chatId, gameId: gameId);
+
+  @override
+  Future<void> beginVyrdsGame(int chatId, Uint8List gameId) =>
+      _c.beginVyrdsGame(chatId: chatId, gameId: gameId);
+
+  @override
+  Future<void> declineVyrdsGame(int chatId, Uint8List gameId) =>
+      _c.declineVyrdsGame(chatId: chatId, gameId: gameId);
+
+  @override
+  Future<List<VyrdsSeatsInfo>> vyrdsGames(int chatId) =>
+      _c.vyrdsGames(chatId: chatId);
+
+  @override
+  Future<VyrdsSeatsInfo?> vyrdsGame(int chatId, Uint8List gameId) =>
+      _c.vyrdsGame(chatId: chatId, gameId: gameId);
+
+  @override
+  Future<VyrdsTableInfo?> vyrdsTable(int chatId, Uint8List gameId) =>
+      _c.vyrdsTable(chatId: chatId, gameId: gameId);
+
+  @override
+  Future<void> sendVyrdsMove(int chatId, Uint8List gameId, Uint8List move) =>
+      _c.sendVyrdsMove(chatId: chatId, gameId: gameId, vyrdsMove: move);
+
+  @override
+  Future<Uint8List?> vyrdsPreview(
+    int chatId,
+    Uint8List gameId,
+    Uint8List move,
+  ) => _c.vyrdsPreview(chatId: chatId, gameId: gameId, vyrdsMove: move);
+
+  @override
   Future<void> joinGame(int chatId, Uint8List gameId) =>
       _c.joinGame(chatId: chatId, gameId: gameId);
 
@@ -450,6 +485,10 @@ class RustCoreService extends CoreService {
 
   @override
   Future<List<UnfinishedGameView>> unfinishedGames() => _c.unfinishedGames();
+
+  @override
+  Future<List<UnfinishedGameView>> unfinishedVyrdsGames() =>
+      _c.unfinishedVyrdsGames();
 
   @override
   Future<List<String>> gameGroupsAdministered() => _c.gameGroupsAdministered();

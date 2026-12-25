@@ -29,6 +29,8 @@ import '../app/theme.dart';
 import '../shell/avatars.dart';
 import '../core/core_service.dart';
 import '../members/member_profile_screen.dart';
+import '../vyrds/vyrds_card.dart';
+import '../vyrds/vyrds_games.dart';
 import 'channel_screen.dart';
 import 'chat_model.dart';
 import 'composer.dart';
@@ -140,6 +142,15 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _vyrdsOff = true;
   bool _peerVyrdsOff = false;
 
+  /// vyrds-games: A Vyrds game shows like any game and opens its own board.
+  /// The chat's Vyrds games, for their cards and their chips in the pinned
+  /// bar; it holds none while [_vyrdsOff].
+  late final VyrdsGames _vyrds = VyrdsGames(
+    widget.core,
+    _model.chatId,
+    _model.names,
+  );
+
   /// The read mark as it stood when this screen opened: the "New messages"
   /// divider pins to it, so it stays put while the stored mark advances
   /// (app-ui: Unread divider). Null until [_snapshotLoaded].
@@ -246,6 +257,7 @@ class _ChatScreenState extends State<ChatScreen> {
           _peerVyrdsOff = peerVyrdsOff;
         });
       }
+      if (mounted) _vyrds.on = !vyrdsOff;
     } on Object {
       // Not readable yet: games stay shown.
     }
@@ -315,6 +327,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
     _playback?.dispose();
+    _vyrds.dispose();
     super.dispose();
   }
 
@@ -1098,8 +1111,17 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         body: Column(
           children: [
-            if (!_gamesOff)
-              GamePinnedBar(core: widget.core, chatId: _model.chatId),
+            if (!_gamesOff || !_vyrdsOff)
+              ListenableBuilder(
+                listenable: _vyrds,
+                builder: (context, _) => GamePinnedBar(
+                  core: widget.core,
+                  chatId: _model.chatId,
+                  pipopipette: !_gamesOff,
+                  more: vyrdsChips(widget.core, _vyrds),
+                ),
+              ),
+            VyrdsCards(core: widget.core, games: _vyrds),
             Expanded(
               child: Stack(
                 children: [

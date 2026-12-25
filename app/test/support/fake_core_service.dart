@@ -1319,6 +1319,10 @@ class FakeCoreService extends CoreService {
       gamesResigned += unfinished.length;
       unfinished = [];
     }
+    if (!vyrds && await plays(GameName.vyrds)) {
+      vyrdsResigned += unfinishedVyrds.length;
+      unfinishedVyrds = [];
+    }
     gamesOffOn = allOff;
     pipopipetteOffOn = !pipopipette;
     vyrdsOn = vyrds;
@@ -1339,6 +1343,15 @@ class FakeCoreService extends CoreService {
 
   @override
   Future<List<UnfinishedGameView>> unfinishedGames() async => unfinished;
+
+  /// vyrds-games: the unfinished Vyrds games turning Vyrds off resigns, and
+  /// how many it resigned.
+  List<UnfinishedGameView> unfinishedVyrds = [];
+  int vyrdsResigned = 0;
+
+  @override
+  Future<List<UnfinishedGameView>> unfinishedVyrdsGames() async =>
+      unfinishedVyrds;
 
   @override
   Future<List<String>> gameGroupsAdministered() async => administeredGameGroups;
@@ -2377,6 +2390,157 @@ class FakeCoreService extends CoreService {
     vyrdsStarted.add((chatId, invitees));
     return _newGameId();
   }
+
+  /// vyrds-games: the seats of the Vyrds games by chat id, oldest first, and
+  /// each game's table by game id (hex). Widget tests install them with
+  /// [setVyrdsGame] and [setVyrdsTable].
+  final Map<int, List<VyrdsSeatsInfo>> vyrdsSeats = {};
+  final Map<String, VyrdsTableInfo> vyrdsTables = {};
+
+  /// The moves [sendVyrdsMove] was given, in order.
+  final List<Uint8List> vyrdsMoves = [];
+
+  /// What [vyrdsPreview] answers.
+  Uint8List? vyrdsPreviewAnswer;
+
+  /// Builds a [VyrdsSeatsInfo] for a test: by default a game of [starter] and
+  /// the [joined] players that is being played, seen by one of its players.
+  VyrdsSeatsInfo vyrdsSeatsInfo({
+    Uint8List? gameId,
+    VyrdsSeatPhase phase = VyrdsSeatPhase.active,
+    required UserRef starter,
+    List<UserRef>? joined,
+    List<UserRef> waitingFor = const [],
+    List<UserRef> declined = const [],
+    bool youCanJoin = false,
+    bool youCanBegin = false,
+    bool youArePlayer = true,
+  }) {
+    final seated = joined ?? [starter];
+    return VyrdsSeatsInfo(
+      gameId: gameId ?? _newGameId(),
+      phase: phase,
+      starter: starter,
+      joined: seated,
+      waitingFor: waitingFor,
+      declined: declined,
+      order: phase == VyrdsSeatPhase.active ? seated : const [],
+      youCanJoin: youCanJoin,
+      youCanBegin: youCanBegin,
+      youArePlayer: youArePlayer,
+    );
+  }
+
+  /// Installs [seats] as a Vyrds game of [chatId], replacing the game with
+  /// its id, with [table] as what the referee last said, and emits the
+  /// change as the core does.
+  void setVyrdsGame(int chatId, VyrdsSeatsInfo seats, {VyrdsTableInfo? table}) {
+    final games = vyrdsSeats[chatId] ??= [];
+    final at = games.indexWhere((g) => _bytesEqual(g.gameId, seats.gameId));
+    if (at < 0) {
+      games.add(seats);
+    } else {
+      games[at] = seats;
+    }
+    if (table != null) vyrdsTables[_gameKey(seats.gameId)] = table;
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: seats.gameId));
+  }
+
+  /// What the referee last said of the Vyrds game [gameId] of [chatId]: by
+  /// default its answer to a waiting move, accepted unless [refusal] is given.
+  void setVyrdsTable(
+    int chatId,
+    Uint8List gameId, {
+    int moveNumber = 0,
+    Uint8List? view,
+    bool own = true,
+    Uint8List? ruleset,
+    Uint8List? refusal,
+    bool moveWaiting = false,
+  }) {
+    vyrdsTables[_gameKey(gameId)] = VyrdsTableInfo(
+      moveNumber: moveNumber,
+      view: view ?? Uint8List(0),
+      own: own,
+      ruleset: ruleset ?? Uint8List(0),
+      refusal: refusal ?? Uint8List(0),
+      moveWaiting: moveWaiting,
+    );
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<void> joinVyrdsGame(int chatId, Uint8List gameId) async {
+    _call('joinVyrdsGame', (chatId: chatId, gameId: _gameKey(gameId)));
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<void> beginVyrdsGame(int chatId, Uint8List gameId) async {
+    _call('beginVyrdsGame', (chatId: chatId, gameId: _gameKey(gameId)));
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<void> declineVyrdsGame(int chatId, Uint8List gameId) async {
+    _call('declineVyrdsGame', (chatId: chatId, gameId: _gameKey(gameId)));
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<List<VyrdsSeatsInfo>> vyrdsGames(int chatId) async =>
+      List.of(vyrdsSeats[chatId] ?? const []);
+
+  @override
+  Future<VyrdsSeatsInfo?> vyrdsGame(int chatId, Uint8List gameId) async {
+    for (final seats in vyrdsSeats[chatId] ?? const <VyrdsSeatsInfo>[]) {
+      if (_bytesEqual(seats.gameId, gameId)) return seats;
+    }
+    return null;
+  }
+
+  @override
+  Future<VyrdsTableInfo?> vyrdsTable(int chatId, Uint8List gameId) async {
+    if (await vyrdsGame(chatId, gameId) == null) return null;
+    return vyrdsTables[_gameKey(gameId)] ??
+        VyrdsTableInfo(
+          moveNumber: 0,
+          view: Uint8List(0),
+          own: false,
+          ruleset: Uint8List(0),
+          refusal: Uint8List(0),
+          moveWaiting: false,
+        );
+  }
+
+  /// Queues the move as the core does: it waits for the referee until a test
+  /// answers with [setVyrdsTable].
+  @override
+  Future<void> sendVyrdsMove(
+    int chatId,
+    Uint8List gameId,
+    Uint8List move,
+  ) async {
+    _call('sendVyrdsMove', (chatId: chatId, gameId: _gameKey(gameId)));
+    vyrdsMoves.add(move);
+    final table = (await vyrdsTable(chatId, gameId))!;
+    vyrdsTables[_gameKey(gameId)] = VyrdsTableInfo(
+      moveNumber: table.moveNumber,
+      view: table.view,
+      own: table.own,
+      ruleset: table.ruleset,
+      refusal: Uint8List(0),
+      moveWaiting: true,
+    );
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<Uint8List?> vyrdsPreview(
+    int chatId,
+    Uint8List gameId,
+    Uint8List move,
+  ) async => vyrdsPreviewAnswer;
 
   @override
   Future<Uint8List> startGame(

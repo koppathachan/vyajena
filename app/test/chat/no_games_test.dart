@@ -158,6 +158,72 @@ void main() {
     expect(isOn(tester, _vyrds), isFalse);
   });
 
+  // spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
+  testWidgets(
+    'turning Vyrds off lists its unfinished games, then resigns them',
+    (tester) async {
+      final core = aliceInGroup()
+        ..offeredGames = _bothGames
+        ..vyrdsOn = true
+        ..unfinishedVyrds = [
+          UnfinishedGameView(chatId: 0, gameId: _gameId),
+          UnfinishedGameView(chatId: 1, gameId: _gameId),
+        ];
+      await openGamesScreen(tester, core);
+      await tap(tester, find.byKey(_vyrds));
+      expect(find.byKey(const Key('games-off-confirm')), findsOneWidget);
+      expect(find.textContaining('resign 2 unfinished games'), findsOneWidget);
+      expect(find.textContaining('do not play Vyrds'), findsOneWidget);
+      expect(core.gameSwitchesSet, 0, reason: 'nothing is sent before a yes');
+      await tap(tester, find.byKey(const Key('games-off-confirm-button')));
+      expect(core.vyrdsOn, isFalse);
+      expect(core.vyrdsResigned, 2);
+      expect(core.gamesResigned, 0, reason: 'Pipopipette games stay');
+      expect(isOn(tester, _vyrds), isFalse);
+      expect(isOn(tester, _pipopipette), isTrue);
+    },
+  );
+
+  // spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
+  testWidgets('cancelling the Vyrds confirmation sends nothing', (
+    tester,
+  ) async {
+    final core = aliceInGroup()
+      ..offeredGames = _bothGames
+      ..vyrdsOn = true
+      ..unfinishedVyrds = [UnfinishedGameView(chatId: 0, gameId: _gameId)];
+    await openGamesScreen(tester, core);
+    await tap(tester, find.byKey(_vyrds));
+    expect(find.textContaining('resign 1 unfinished game'), findsOneWidget);
+    await tap(tester, find.text('Cancel'));
+    expect(core.gameSwitchesSet, 0);
+    expect(core.vyrdsOn, isTrue);
+    expect(core.vyrdsResigned, 0);
+    expect(isOn(tester, _vyrds), isTrue);
+  });
+
+  // spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
+  testWidgets('Vyrds with no unfinished game turns off like any switch', (
+    tester,
+  ) async {
+    final core = aliceInGroup()
+      ..offeredGames = _bothGames
+      ..vyrdsOn = true
+      ..unfinished = [UnfinishedGameView(chatId: 0, gameId: _gameId)];
+    await openGamesScreen(tester, core);
+    await tap(tester, find.byKey(_vyrds));
+    expect(
+      find.textContaining('unfinished game'),
+      findsNothing,
+      reason: 'a Pipopipette game is not a Vyrds game to resign',
+    );
+    expect(find.textContaining('do not play Vyrds'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('games-off-confirm-button')));
+    expect(core.vyrdsOn, isFalse);
+    expect(core.gamesResigned, 0);
+    expect(isOn(tester, _vyrds), isFalse);
+  });
+
   // spec: no-games/each-game-has-its-own-switch
   testWidgets('Pipopipette off with Vyrds on changes Pipopipette alone', (
     tester,
