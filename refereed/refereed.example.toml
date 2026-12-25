@@ -40,8 +40,21 @@ log = "refereed=info,client=warn"
 [notifier]
 socket = "/run/vyajena-notify/game.sock"
 
+# vyrds-games (change vyrds-games): the data files the referee judges Vyrds
+# with. Both come from the Vyrds repository (`data/classic.json`,
+# `data/words/*.vwl`), at the revision the workspace `Cargo.toml` pins; a path
+# that is not absolute is read from this file's folder. A new game is pinned to
+# the newest word list; keep the older lists while games that use them run.
+# Without this section the referee plays no Vyrds: list "vyrds" in the chat
+# server's `[game] kinds` only when this section is set.
+[vyrds]
+ruleset = "/etc/refereed/vyrds/classic.json"
+word_lists = ["/etc/refereed/vyrds/vyrds-words-1.vwl"]
+
 [game_push]
 # The rollback switch: false sends no referee hellos, so no device registers.
+# With it off the referee still says hello in a game group that holds a Vyrds
+# game, whose players seal their moves to the key the hello carries.
 enabled = true
 # The app ids (APNs topic / Android package) the notifier serves; other apps'
 # registrations are ignored.

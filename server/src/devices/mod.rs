@@ -522,6 +522,8 @@ impl Devices for DevicesService {
                     server_id: server_id.to_owned(),
                 }),
             channel_games: true,
+            // vyrds-games: Vyrds is offered only when the referee plays it.
+            referee_game_kinds: self.state.config.game.kinds.clone(),
         }))
     }
 

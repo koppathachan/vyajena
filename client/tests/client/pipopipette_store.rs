@@ -3,7 +3,7 @@
 //! events, folding to a board, snapshot reconstruction and membership drop-out.
 
 use client::UserId;
-use client::games::content::{DecodedGameEvent, GameAction};
+use client::games::content::{DecodedGameEvent, GameAction, GameKind};
 use client::games::engine::{Edge, Event, EventKind, Game, GameResult};
 use client::keystore::MemoryKeyStore;
 
@@ -17,6 +17,7 @@ fn u(name: &str) -> UserId {
 fn start(players: &[&str], open_seats: u32) -> DecodedGameEvent {
     DecodedGameEvent {
         game_id: GAME,
+        kind: GameKind::Pipopipette,
         action: GameAction::Start {
             box_rows: 2,
             box_cols: 2,
@@ -30,6 +31,7 @@ fn start(players: &[&str], open_seats: u32) -> DecodedGameEvent {
 fn start_timed(players: &[&str], open_seats: u32, move_timeout_ms: u32) -> DecodedGameEvent {
     DecodedGameEvent {
         game_id: GAME,
+        kind: GameKind::Pipopipette,
         action: GameAction::Start {
             box_rows: 2,
             box_cols: 2,
@@ -43,6 +45,7 @@ fn start_timed(players: &[&str], open_seats: u32, move_timeout_ms: u32) -> Decod
 fn join() -> DecodedGameEvent {
     DecodedGameEvent {
         game_id: GAME,
+        kind: GameKind::Pipopipette,
         action: GameAction::Join,
     }
 }
@@ -50,6 +53,7 @@ fn join() -> DecodedGameEvent {
 fn timeout() -> DecodedGameEvent {
     DecodedGameEvent {
         game_id: GAME,
+        kind: GameKind::Pipopipette,
         action: GameAction::Timeout,
     }
 }
@@ -61,6 +65,7 @@ fn mv(
 ) -> DecodedGameEvent {
     DecodedGameEvent {
         game_id: GAME,
+        kind: GameKind::Pipopipette,
         action: GameAction::Move {
             move_number,
             edge,
@@ -319,6 +324,7 @@ fn games_in_chat_lists_each_game_once() {
         .expect("join");
     let other = DecodedGameEvent {
         game_id: [9; 16],
+        kind: GameKind::Pipopipette,
         action: GameAction::Start {
             box_rows: 2,
             box_cols: 2,
@@ -371,6 +377,7 @@ fn stored_accept_times_drive_a_move_timeout() {
 fn resign() -> DecodedGameEvent {
     DecodedGameEvent {
         game_id: GAME,
+        kind: GameKind::Pipopipette,
         action: GameAction::Resign,
     }
 }

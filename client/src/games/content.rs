@@ -9,6 +9,18 @@ use crate::pb;
 /// The length of a `game_id` in bytes (`protocol::games::GAME_ID_LEN`).
 pub const GAME_ID_LEN: usize = protocol::games::GAME_ID_LEN;
 
+/// Which game a `GameEvent` belongs to (`GameEvent.kind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GameKind {
+    /// Pipopipette (`GAME_KIND_DOTS_AND_BOXES`), and every kind this version
+    /// does not know.
+    #[default]
+    Pipopipette,
+    /// Vyrds (`GAME_KIND_VYRDS`): the events fill the seats only (vyrds-games:
+    /// Seats are filled with the game events).
+    Vyrds,
+}
+
 /// A decoded `GameEvent`: the game it belongs to and the action taken. The
 /// actor is not here — it is the sending device's user, added by the store when
 /// the event is folded (la-pipopipette: the player is the sender).
@@ -16,6 +28,8 @@ pub const GAME_ID_LEN: usize = protocol::games::GAME_ID_LEN;
 pub struct DecodedGameEvent {
     /// The 16-byte game id.
     pub game_id: [u8; GAME_ID_LEN],
+    /// Which game the event belongs to.
+    pub kind: GameKind,
     /// The action.
     pub action: GameAction,
 }
@@ -91,10 +105,15 @@ impl GameAction {
 /// Decodes a `GameEvent` body, or `None` when it is malformed (a bad `game_id`,
 /// no action, or a move with no valid claimed edge) so the caller shows the
 /// unknown-body placeholder (la-pipopipette: Older clients degrade gracefully).
-/// The `kind` field is not gated: only Dots and Boxes exists, and the engine
-/// serves it.
+/// An event of `GAME_KIND_VYRDS` is told apart here, before any fold; every
+/// other kind is served by the Pipopipette engine.
 pub fn decode_game_event(event: pb::GameEvent) -> Option<DecodedGameEvent> {
     let game_id = <[u8; GAME_ID_LEN]>::try_from(event.game_id.as_slice()).ok()?;
+    let kind = if event.kind == pb::GameKind::Vyrds as i32 {
+        GameKind::Vyrds
+    } else {
+        GameKind::Pipopipette
+    };
     let action = match event.event? {
         pb::game_event::Event::Start(start) => GameAction::Start {
             box_rows: start.box_rows,
@@ -116,7 +135,11 @@ pub fn decode_game_event(event: pb::GameEvent) -> Option<DecodedGameEvent> {
             }
         }
     };
-    Some(DecodedGameEvent { game_id, action })
+    Some(DecodedGameEvent {
+        game_id,
+        kind,
+        action,
+    })
 }
 
 /// Encodes a `GameEvent` body for sending.
@@ -151,7 +174,10 @@ pub fn encode_game_event(event: &DecodedGameEvent) -> pb::GameEvent {
     };
     pb::GameEvent {
         game_id: event.game_id.to_vec(),
-        kind: pb::GameKind::DotsAndBoxes as i32,
+        kind: match event.kind {
+            GameKind::Pipopipette => pb::GameKind::DotsAndBoxes,
+            GameKind::Vyrds => pb::GameKind::Vyrds,
+        } as i32,
         event: Some(inner),
     }
 }

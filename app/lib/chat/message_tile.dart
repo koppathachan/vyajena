@@ -24,6 +24,7 @@ import '../app/arcade/tokens.dart';
 import '../app/theme.dart';
 
 import '../core/core_service.dart';
+import '../vyrds/vyrds_card.dart';
 import 'audio_bubble.dart';
 import 'emoji.dart';
 import 'game_card.dart';
@@ -457,14 +458,23 @@ class MessageTile extends StatelessWidget {
   /// la-pipopipette: the game card for a `GameStart` anchor message. The card
   /// loads and watches the board from the core; without a core (some previews)
   /// it shows a bare label.
-  Widget _game(BuildContext context, Uint8List gameId, bool result) {
+  Widget _game(
+    BuildContext context,
+    Uint8List gameId,
+    bool result,
+    GameName game,
+  ) {
     final core = this.core;
     if (core == null) {
       final scheme = Theme.of(context).colorScheme;
       return Text(
-        'La Pipopipette',
+        game == GameName.vyrds ? 'Vyrds' : 'La Pipopipette',
         style: TextStyle(color: scheme.onSurfaceVariant),
       );
+    }
+    // vyrds-games: A Vyrds game shows like any game and opens its own board.
+    if (game == GameName.vyrds) {
+      return VyrdsHistoryCard(core: core, gameId: gameId, result: result);
     }
     return GameCard(
       core: core,
@@ -818,6 +828,9 @@ class MessageTile extends StatelessWidget {
     // the starter named above it as the only authorship cue (la-pipopipette).
     final isGame = displayBody is ChatBody_Game;
     final bubbleOwn = own && !isGame;
+    // The referee sends the result of a Vyrds game, and it is never named
+    // (service-accounts: Service accounts are never listed).
+    final fromReferee = isRefereeCard(message);
     // A transparent image — a sticker — with no caption and no reply is drawn
     // without an opaque bubble fill, so its transparency reads against the
     // chat (photo-sticker: Sticker is an image; app-ui: Create a sticker). A
@@ -836,10 +849,11 @@ class MessageTile extends StatelessWidget {
       ChatBody_Audio(:final audio) => _audio(context, audio),
       ChatBody_Video(:final video) => _video(context, video),
       ChatBody_Deleted(:final byAdmin) => _tombstone(context, byAdmin),
-      ChatBody_Game(:final gameId, :final result) => _game(
+      ChatBody_Game(:final gameId, :final result, :final game) => _game(
         context,
         gameId,
         result,
+        game,
       ),
       ChatBody_Unsupported() => Text(
         unsupportedText,
@@ -866,7 +880,7 @@ class MessageTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if ((isGame || showSender) && firstInRun) ...[
+              if ((isGame || showSender) && firstInRun && !fromReferee) ...[
                 Text(
                   sender,
                   style: asTyped(

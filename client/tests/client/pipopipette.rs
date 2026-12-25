@@ -358,7 +358,7 @@ async fn a_finished_game_reposts_its_card_and_both_cards_take_replies() {
         let history = device.client.history_in(chat, 50).check("history");
         let last = history.last().expect("a history");
         assert!(
-            matches!(last.body, MessageBody::Game { result: true, game_id: id } if id == game_id),
+            matches!(last.body, MessageBody::Game { result: true, game_id: id, .. } if id == game_id),
             "the result card is the newest entry, got {:?}",
             last.body,
         );

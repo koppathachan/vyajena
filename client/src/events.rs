@@ -234,6 +234,9 @@ pub enum MessageBody {
         /// where the game ended (la-pipopipette: A finished game re-posts its
         /// result card). `false` for the `GameStart` anchor.
         result: bool,
+        /// Which game it is (vyrds-games: A Vyrds game shows like any game and
+        /// opens its own board).
+        kind: crate::games::GameKind,
     },
     /// A body this version does not know: shown as "needs a newer app
     /// version" (message-content: Inner content format).

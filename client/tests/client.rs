@@ -56,6 +56,10 @@ mod engine_tick;
 mod federation;
 #[path = "client/game_push.rs"]
 mod game_push;
+#[path = "client/game_settings.rs"]
+mod game_settings;
+#[path = "client/game_switches.rs"]
+mod game_switches;
 #[path = "client/group_membership.rs"]
 mod group_membership;
 #[path = "client/group_state.rs"]
@@ -166,5 +170,21 @@ mod user_id;
 mod video;
 #[path = "client/video_content.rs"]
 mod video_content;
+#[path = "client/vyrds_bodies.rs"]
+mod vyrds_bodies;
+#[path = "client/vyrds_games.rs"]
+mod vyrds_games;
+#[path = "client/vyrds_play.rs"]
+mod vyrds_play;
+#[path = "client/vyrds_profile.rs"]
+mod vyrds_profile;
+#[path = "client/vyrds_seal.rs"]
+mod vyrds_seal;
+#[path = "client/vyrds_seats.rs"]
+mod vyrds_seats;
+#[path = "client/vyrds_sources.rs"]
+mod vyrds_sources;
+#[path = "client/vyrds_view.rs"]
+mod vyrds_view;
 #[path = "client/welcome_recovery.rs"]
 mod welcome_recovery;

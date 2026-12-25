@@ -55,6 +55,7 @@ pub mod pet;
 mod pb;
 pub mod store;
 pub mod verified_identity;
+pub mod vyrds;
 
 pub use cards::CardDefaults;
 pub use client::{
@@ -62,6 +63,7 @@ pub use client::{
     PaperInvite, ServerAdmins, ServerAdvisory,
 };
 pub use clock::{Clock, ManualClock, SystemClock};
+pub use engine::step::switches::{GameSettings, GameSwitch};
 pub use events::{
     AudioBody, CardBody, CardLink, Channel, Chat, ChatId, ChatKind, ConnectionState, DeviceId,
     Event, EventStream, ImageBody, InviteInfo, MediaState, Member, MemberPet, Mention,

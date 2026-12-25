@@ -161,6 +161,7 @@ fn move_bucket(rows: u32, cols: u32, players: usize, drawn: usize) -> usize {
     let turn = (!finished).then(|| roster[drawn % players].clone());
     let event = DecodedGameEvent {
         game_id: [7; 16],
+        kind: client::games::GameKind::Pipopipette,
         action: GameAction::Move {
             move_number: u32::try_from(drawn).check("move number"),
             edge: Edge::horizontal(0, 0),

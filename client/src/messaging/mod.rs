@@ -210,6 +210,14 @@ pub enum Decoded {
     },
     /// game-push: Devices register sealed to the referee. Never shown.
     SealedToReferee(crate::game_push::SealedRegistration),
+    /// vyrds-games: A device announces its Vyrds key. The HPKE public key.
+    /// Never shown.
+    VyrdsDeviceKey(Vec<u8>),
+    /// vyrds-games: Moves go sealed to the referee. Never shown.
+    VyrdsToReferee(crate::vyrds::seal::SealedRequest),
+    /// vyrds-games: A rack reaches only its player's devices. The referee's
+    /// answer. Never shown.
+    VyrdsFromReferee(crate::vyrds::seal::FromReferee),
     /// `Profile`: the sender's own profile.
     Profile(ProfileRow),
     /// A La Pipopipette game action (change `la-pipopipette`): start, join,
@@ -289,6 +297,32 @@ pub fn decode(content: &[u8]) -> DecodedContent {
                 key_id: sealed.key_id,
                 enc: sealed.enc,
                 ciphertext: sealed.ciphertext,
+            })
+        }
+        Some(Body::VyrdsDeviceKey(key)) => Decoded::VyrdsDeviceKey(key.hpke_public_key),
+        Some(Body::VyrdsToReferee(sealed)) => {
+            Decoded::VyrdsToReferee(crate::vyrds::seal::SealedRequest {
+                key_id: sealed.key_id,
+                game_id: sealed.game_id,
+                enc: sealed.enc,
+                ciphertext: sealed.ciphertext,
+            })
+        }
+        Some(Body::VyrdsFromReferee(answer)) => {
+            Decoded::VyrdsFromReferee(crate::vyrds::seal::FromReferee {
+                game_id: answer.game_id,
+                move_number: answer.move_number,
+                public_view: answer.public_view,
+                sealed: answer
+                    .sealed
+                    .into_iter()
+                    .map(|part| crate::vyrds::seal::SealedPart {
+                        device_id: part.device_id,
+                        enc: part.enc,
+                        ciphertext: part.ciphertext,
+                    })
+                    .collect(),
+                ruleset: answer.ruleset,
             })
         }
         Some(Body::Profile(profile)) => Decoded::Profile(decode_profile_body(profile)),
@@ -874,6 +908,10 @@ pub(crate) fn decode_profile_body(profile: pb::Profile) -> ProfileRow {
         pet_share: profile.pet_share,
         games_off: profile.games_off,
         games_off_at: None,
+        vyrds_on: profile.vyrds_on,
+        vyrds_on_at: None,
+        pipopipette_off: profile.pipopipette_off,
+        pipopipette_off_at: None,
         display_name: profile.display_name,
         about: profile.about,
     }
@@ -897,6 +935,8 @@ pub(crate) fn encode_profile_body(profile: &ProfileRow) -> pb::Profile {
             .map(crate::pet::PetBand::to_wire),
         pet_share: profile.pet_share,
         games_off: profile.games_off,
+        vyrds_on: profile.vyrds_on,
+        pipopipette_off: profile.pipopipette_off,
     }
 }
 
@@ -989,6 +1029,61 @@ pub fn encode_sealed_to_referee(
     )
 }
 
+/// vyrds-games: A device announces its Vyrds key. A `VyrdsDeviceKey` body.
+pub fn encode_vyrds_device_key(
+    hpke_public_key: &[u8],
+    sent_at: SystemTime,
+) -> Result<Vec<u8>, ContentError> {
+    encode(
+        Body::VyrdsDeviceKey(pb::VyrdsDeviceKey {
+            hpke_public_key: hpke_public_key.to_vec(),
+        }),
+        sent_at,
+    )
+}
+
+/// vyrds-games: Moves go sealed to the referee. A `VyrdsToReferee` body.
+pub fn encode_vyrds_to_referee(
+    sealed: &crate::vyrds::seal::SealedRequest,
+    sent_at: SystemTime,
+) -> Result<Vec<u8>, ContentError> {
+    encode(
+        Body::VyrdsToReferee(pb::VyrdsToReferee {
+            key_id: sealed.key_id.clone(),
+            enc: sealed.enc.clone(),
+            ciphertext: sealed.ciphertext.clone(),
+            game_id: sealed.game_id.clone(),
+        }),
+        sent_at,
+    )
+}
+
+/// vyrds-games: A rack reaches only its player's devices. A `VyrdsFromReferee`
+/// body; only the referee sends one.
+pub fn encode_vyrds_from_referee(
+    answer: &crate::vyrds::seal::FromReferee,
+    sent_at: SystemTime,
+) -> Result<Vec<u8>, ContentError> {
+    encode(
+        Body::VyrdsFromReferee(pb::VyrdsFromReferee {
+            game_id: answer.game_id.clone(),
+            move_number: answer.move_number,
+            public_view: answer.public_view.clone(),
+            sealed: answer
+                .sealed
+                .iter()
+                .map(|part| pb::VyrdsSealedPart {
+                    device_id: part.device_id.clone(),
+                    enc: part.enc.clone(),
+                    ciphertext: part.ciphertext.clone(),
+                })
+                .collect(),
+            ruleset: answer.ruleset.clone(),
+        }),
+        sent_at,
+    )
+}
+
 /// message-deletion: Deletion retracts undelivered copies. The server-visible
 /// `Envelope.deletes` for an own `APPLICATION` whose `content` is a
 /// `Content.Delete`, so the server can authorise it and retract the target's
@@ -1028,9 +1123,14 @@ pub fn is_silent_content(content: &[u8]) -> bool {
         | Decoded::ChannelDirectory(_)
         | Decoded::RefereeHello { .. }
         | Decoded::SealedToReferee(_)
+        | Decoded::VyrdsDeviceKey(_)
+        | Decoded::VyrdsToReferee(_)
+        | Decoded::VyrdsFromReferee(_)
         | Decoded::Reaction(_)
         | Decoded::GameGroupRequest => true,
-        Decoded::GameEvent(event) => !game_event_finishes(&event),
+        Decoded::GameEvent(event) => {
+            event.kind == crate::games::GameKind::Vyrds || !game_event_finishes(&event)
+        }
         _ => false,
     }
 }
@@ -1149,6 +1249,30 @@ fn chat_parts(
         // rather than adding tiles, so they render no message of their own,
         // except the event that finished the game, which re-posts the card as
         // the result where the game ended.
+        // vyrds-games: A Vyrds game shows like any game and opens its own
+        // board. A Vyrds game is anchored at its `GameStart` too; its other
+        // seat events are no message, and its result stands at the referee's
+        // answer that ended it. A game that ended before this device kept
+        // that place shows its result at its start.
+        Decoded::GameEvent(ev) if ev.kind == crate::games::GameKind::Vyrds => {
+            let chat = at?.0;
+            if !matches!(ev.action, crate::games::content::GameAction::Start { .. })
+                || !store
+                    .vyrds_seats(chat, &ev.game_id)
+                    .is_ok_and(|s| s.is_some())
+            {
+                return None;
+            }
+            Some((
+                MessageBody::Game {
+                    game_id: ev.game_id,
+                    result: vyrds_result_at_start(store, chat, &ev.game_id),
+                    kind: ev.kind,
+                },
+                Vec::new(),
+                None,
+            ))
+        }
         Decoded::GameEvent(ev) => {
             let result = match ev.action {
                 crate::games::content::GameAction::Start { .. } => false,
@@ -1159,10 +1283,27 @@ fn chat_parts(
                 MessageBody::Game {
                     game_id: ev.game_id,
                     result,
+                    kind: ev.kind,
                 },
                 Vec::new(),
                 None,
             ))
+        }
+        Decoded::VyrdsFromReferee(answer) => {
+            let (chat, seq) = at?;
+            let game_id = <[u8; 16]>::try_from(answer.game_id.as_slice()).ok()?;
+            let placed = store.vyrds_result_seq(chat, &game_id).ok()?;
+            (seq.is_some() && placed == seq).then(|| {
+                (
+                    MessageBody::Game {
+                        game_id,
+                        result: true,
+                        kind: crate::games::GameKind::Vyrds,
+                    },
+                    Vec::new(),
+                    None,
+                )
+            })
         }
         Decoded::Unsupported => Some((MessageBody::Unsupported, Vec::new(), None)),
         Decoded::Profile(_)
@@ -1170,9 +1311,38 @@ fn chat_parts(
         | Decoded::ChannelDirectory(_)
         | Decoded::RefereeHello { .. }
         | Decoded::SealedToReferee(_)
+        | Decoded::VyrdsDeviceKey(_)
+        | Decoded::VyrdsToReferee(_)
         | Decoded::Reaction(_)
         | Decoded::GameGroupRequest => None,
     }
+}
+
+/// Whether `user`'s stored profile says they play Vyrds.
+fn plays_vyrds(store: &Store, user: &UserId) -> bool {
+    store
+        .profile(&user.to_string())
+        .ok()
+        .flatten()
+        .is_some_and(|profile| {
+            crate::GameSettings::from_profile(
+                profile.games_off,
+                profile.pipopipette_off,
+                profile.vyrds_on,
+            )
+            .plays(crate::GameSwitch::Vyrds)
+        })
+}
+
+/// Whether the start entry of the Vyrds game `(chat, game_id)` shows its
+/// result: the game has ended and this device kept no other place for it.
+fn vyrds_result_at_start(store: &Store, chat: i64, game_id: &[u8; 16]) -> bool {
+    let ended = store
+        .vyrds_table(chat, game_id)
+        .ok()
+        .flatten()
+        .is_some_and(|table| crate::vyrds::view::has_ended(table.newest_view()));
+    ended && matches!(store.vyrds_result_seq(chat, game_id), Ok(None))
 }
 
 /// A card as the UI sees it; its tilt comes from the message's `msg_id`
@@ -1304,6 +1474,18 @@ pub(crate) fn to_message(
             Some((stored.chat, stored.server_seq)),
         )?
     };
+    // vyrds-games: A Vyrds game shows like any game and opens its own board.
+    // While this user has Vyrds off, a Vyrds game has no entry.
+    if matches!(
+        body,
+        MessageBody::Game {
+            kind: crate::games::GameKind::Vyrds,
+            ..
+        }
+    ) && !plays_vyrds(store, own_user)
+    {
+        return None;
+    }
     Some(Message {
         id: stored.id,
         chat: crate::events::ChatId(stored.chat),
@@ -1359,6 +1541,20 @@ pub(crate) enum Received {
         /// The game's result card, when this event finished the game
         /// (la-pipopipette: A finished game re-posts its result card).
         result: Option<Box<Message>>,
+    },
+    /// vyrds-games: The referee is the judge of a Vyrds game. The referee of
+    /// the game group `group_id` answered; the engine opens this device's part
+    /// and keeps the answer.
+    VyrdsAnswer {
+        /// The game group it arrived in.
+        group_id: Vec<u8>,
+        /// The answer.
+        answer: Box<crate::vyrds::seal::FromReferee>,
+        /// The stored row of the answer and the `server_seq` it was accepted
+        /// at: where the game's result stands if this answer ends it.
+        message: crate::events::MessageId,
+        /// See `message`.
+        seq: u64,
     },
     /// game-push: a game group's referee, its accepted push key or (on the
     /// referee's core) the inbox of sealed registrations changed; the engine
@@ -1496,7 +1692,10 @@ pub(crate) fn receive_application(
     let sender_class = store.pinned_class(&sender_user.to_string())?;
     if !rule::accepts_from(
         sender_class,
-        matches!(decoded.body, Decoded::RefereeHello { .. }),
+        matches!(
+            decoded.body,
+            Decoded::RefereeHello { .. } | Decoded::VyrdsFromReferee(_)
+        ),
     ) {
         tracing::info!(server_seq = seq, "dropped a message from a service account");
         return Ok(Received::Nothing);
@@ -1511,6 +1710,9 @@ pub(crate) fn receive_application(
             Decoded::RefereeHello { .. } | Decoded::SealedToReferee(_) => {
                 rule::HiddenContent::Referee
             }
+            Decoded::VyrdsDeviceKey(_)
+            | Decoded::VyrdsToReferee(_)
+            | Decoded::VyrdsFromReferee(_) => rule::HiddenContent::Vyrds,
             Decoded::GroupSettings { .. } => rule::HiddenContent::Settings,
             _ => rule::HiddenContent::Other,
         };
@@ -1689,8 +1891,11 @@ pub(crate) fn receive_application(
         }
         Decoded::Profile(mut profile) => {
             // message-content: User-owned profiles. Applied to the sending
-            // user only; its no-games value is as new as its `sent_at`.
-            profile.games_off_at = Some(crate::clock::unix_millis(sent_at.unwrap_or(now)));
+            // user only; its game settings are as new as its `sent_at`.
+            let sent_ms = crate::clock::unix_millis(sent_at.unwrap_or(now));
+            profile.games_off_at = Some(sent_ms);
+            profile.vyrds_on_at = Some(sent_ms);
+            profile.pipopipette_off_at = Some(sent_ms);
             let stored = store.profile(&sender_text)?.unwrap_or_default();
             store.set_profile(&sender_text, &profile, now)?;
             if store.profile(&sender_text)?.unwrap_or_default() == stored {
@@ -1855,6 +2060,62 @@ pub(crate) fn receive_application(
                 Received::GamePushChanged
             } else {
                 Received::Nothing
+            }
+        }
+        body @ (Decoded::VyrdsDeviceKey(_)
+        | Decoded::VyrdsToReferee(_)
+        | Decoded::VyrdsFromReferee(_)) => {
+            // message-content: Vyrds bodies. Never shown and never counted as
+            // unread, in a hidden game group or anywhere else.
+            store.hide_message(id)?;
+            let referee = store
+                .game_push_group(&envelope.group_id)?
+                .map(|row| row.referee);
+            let in_game_group = crate::mls::group::is_game(group.extensions());
+            let to_own_referee =
+                in_game_group && referee.as_deref() == Some(own_user.to_string().as_str());
+            let inbox = |body| crate::store::VyrdsInboxItem {
+                id: 0,
+                group_id: envelope.group_id.clone(),
+                sender_user: sender_text.clone(),
+                sender_device: sender_device.to_vec(),
+                body,
+            };
+            match body {
+                // game-referee: only the group's referee keeps what is sent
+                // to it, for its daemon.
+                Decoded::VyrdsDeviceKey(key) if to_own_referee => {
+                    store.push_vyrds_inbox(&inbox(crate::store::VyrdsInboxBody::DeviceKey(key)))?;
+                    Received::GamePushChanged
+                }
+                Decoded::VyrdsToReferee(sealed) if to_own_referee => {
+                    store
+                        .push_vyrds_inbox(&inbox(crate::store::VyrdsInboxBody::Request(sealed)))?;
+                    Received::GamePushChanged
+                }
+                // vyrds-games: The referee is the judge of a Vyrds game. An
+                // answer is believed only from the group's referee.
+                Decoded::VyrdsFromReferee(answer) => {
+                    if crate::engine::step::vyrds::answer_believed(
+                        in_game_group,
+                        referee.as_deref(),
+                        &sender_text,
+                    ) {
+                        Received::VyrdsAnswer {
+                            group_id: envelope.group_id.clone(),
+                            answer: Box::new(answer),
+                            message: id,
+                            seq,
+                        }
+                    } else {
+                        tracing::info!(
+                            server_seq = seq,
+                            "dropped a Vyrds answer not from the referee"
+                        );
+                        Received::Nothing
+                    }
+                }
+                _ => Received::Nothing,
             }
         }
     })
@@ -2045,21 +2306,28 @@ fn game_received(
     event: &crate::games::content::DecodedGameEvent,
     own_user: &UserId,
 ) -> Result<Received, EngineError> {
+    let vyrds = event.kind == crate::games::GameKind::Vyrds;
+    let start = matches!(
+        event.action,
+        crate::games::content::GameAction::Start { .. }
+    );
+    let changed = |result: Option<Message>| Received::GameUpdated {
+        chat: crate::events::ChatId(chat),
+        game_id: event.game_id,
+        result: result.map(Box::new),
+    };
+    if vyrds && !start {
+        return Ok(changed(None));
+    }
     let message = store
         .message(id)?
         .and_then(|stored| to_message(store, &stored, own_user));
-    Ok(
-        if matches!(
-            event.action,
-            crate::games::content::GameAction::Start { .. }
-        ) {
-            message.map_or(Received::Nothing, Received::Message)
-        } else {
-            Received::GameUpdated {
-                chat: crate::events::ChatId(chat),
-                game_id: event.game_id,
-                result: message.map(Box::new),
-            }
-        },
-    )
+    // The start of a Vyrds game is its entry in the history and a change of
+    // the game at once: the app lists Vyrds games by the latter. With Vyrds
+    // off it has no entry, and the engine still answers it.
+    Ok(if start && !vyrds {
+        message.map_or(Received::Nothing, Received::Message)
+    } else {
+        changed(message)
+    })
 }

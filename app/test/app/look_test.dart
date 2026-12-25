@@ -216,11 +216,13 @@ void main() {
     // (qa-fixes D6), the gallery picker (media-blobs) and the URL launcher (links); nothing for the
     // look.
     // (qa-fixes D6), the gallery picker (media-blobs) and the microphone and
-    // speaker (audio-messages); nothing for the look.
+    // speaker (audio-messages); nothing for the look. vyrds_ui is the Vyrds
+    // game widget (vyrds-games); it brings its own board and no font.
     expect(names, {
       'flutter',
       'bridge',
       'flutter_rust_bridge',
+      'vyrds_ui',
       'freezed_annotation',
       'connectivity_plus',
       'image_picker',

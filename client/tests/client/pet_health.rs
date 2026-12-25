@@ -270,6 +270,7 @@ fn the_profile_body_carries_the_pet_and_an_old_profile_carries_none() {
         pet_share: None,
         games_off: None,
         games_off_at: None,
+        ..ProfileRow::default()
     };
     let bytes = messaging::encode_profile(&with_pet, crate::support::start_time()).check("encode");
     let Decoded::Profile(decoded) = messaging::decode(&bytes).body else {
@@ -303,6 +304,7 @@ fn the_store_keeps_the_pet_when_an_older_clients_profile_edits_the_display_name(
         pet_share: None,
         games_off: None,
         games_off_at: None,
+        ..ProfileRow::default()
     };
     store.set_profile("alice@s", &picked, now).check("set");
     // The old tablet changes only the display name and carries no pet.
@@ -314,6 +316,7 @@ fn the_store_keeps_the_pet_when_an_older_clients_profile_edits_the_display_name(
         pet_share: None,
         games_off: None,
         games_off_at: None,
+        ..ProfileRow::default()
     };
     store.set_profile("alice@s", &old, now).check("set");
     let stored = store.profile("alice@s").check("get").check("some");

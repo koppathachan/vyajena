@@ -54,16 +54,20 @@ pub enum KeyName {
     /// restart resumes without the full handshake (client-runtime: Resume
     /// across restart). A bearer secret, so it lives here and nowhere else.
     SessionToken,
+    /// The secret this device's Vyrds key pair is derived from (vyrds-games: A
+    /// device announces its Vyrds key).
+    VyrdsDeviceKey,
 }
 
 impl KeyName {
     /// Every key name.
-    pub const ALL: [KeyName; 5] = [
+    pub const ALL: [KeyName; 6] = [
         KeyName::IdentityKey,
         KeyName::DeviceAuthKey,
         KeyName::MlsSignatureKey,
         KeyName::StorageKey,
         KeyName::SessionToken,
+        KeyName::VyrdsDeviceKey,
     ];
 
     /// The stable name used as the keychain account and in the key file.
@@ -74,6 +78,7 @@ impl KeyName {
             KeyName::MlsSignatureKey => "mls-signature-key",
             KeyName::StorageKey => "storage-key",
             KeyName::SessionToken => "session-token",
+            KeyName::VyrdsDeviceKey => "vyrds-device-key",
         }
     }
 

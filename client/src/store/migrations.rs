@@ -50,6 +50,9 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0039_channels_seen.sql"),
     include_str!("migrations/0040_channel_archives.sql"),
     include_str!("migrations/0041_reactions.sql"),
+    include_str!("migrations/0042_game_settings.sql"),
+    include_str!("migrations/0043_vyrds.sql"),
+    include_str!("migrations/0044_vyrds_results.sql"),
 ];
 
 /// The migration that adds `messages.quiet`, after which existing rows are
@@ -84,6 +87,10 @@ const SERVICE_CLASS_MIGRATION: usize = 36;
 /// The migration that adds `reactions`, after which the reactions stored
 /// before are read from their content (change `pet-reactions`).
 const REACTIONS_MIGRATION: usize = 41;
+
+/// The migration that adds `profiles.vyrds_on` and `profiles.pipopipette_off`
+/// (change `vyrds-games`).
+const GAME_SETTINGS_MIGRATION: usize = 42;
 
 /// The schema version this library writes.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -135,6 +142,11 @@ pub(super) fn apply(conn: &mut Connection) -> Result<(), StoreError> {
         } else if version == SERVICE_CLASS_MIGRATION {
             // Same re-apply guard as above.
             if !has_column(&tx, "identity_keys", "account_class")? {
+                tx.execute_batch(sql)?;
+            }
+        } else if version == GAME_SETTINGS_MIGRATION {
+            // Same re-apply guard as above.
+            if !has_column(&tx, "profiles", "vyrds_on")? {
                 tx.execute_batch(sql)?;
             }
         } else if version == START_QUIET_MIGRATION {

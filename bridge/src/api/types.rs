@@ -243,6 +243,9 @@ pub enum ChatBody {
         /// for the `GameStart` anchor (la-pipopipette: A finished game re-posts
         /// its result card).
         result: bool,
+        /// Which game it is (vyrds-games: A Vyrds game shows like any game
+        /// and opens its own board).
+        game: GameName,
     },
     /// A body this version does not know: shown as a placeholder saying the
     /// app needs an update (app-ui: Chat screen).
@@ -297,6 +300,75 @@ pub struct GameBoxView {
     pub col: u32,
     /// Who owns it.
     pub owner: UserRef,
+}
+
+/// no-games: Each game has its own switch. A game a user can turn on or off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameName {
+    /// Pipopipette: on until the user turns it off.
+    Pipopipette,
+    /// Vyrds: off until the user turns it on.
+    Vyrds,
+}
+
+/// vyrds-games: Seats are filled with the game events. Where the seats of a
+/// Vyrds game stand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VyrdsSeatPhase {
+    /// Invitees have not all answered.
+    Waiting,
+    /// The game is being played; the referee holds its state.
+    Active,
+    /// The game was cancelled before it began.
+    Cancelled,
+}
+
+/// vyrds-games: Seats are filled with the game events. The seats of one Vyrds
+/// game, for this device's user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VyrdsSeatsInfo {
+    /// The 16-byte game id.
+    pub game_id: Vec<u8>,
+    /// Where the seats stand.
+    pub phase: VyrdsSeatPhase,
+    /// The user who started the game.
+    pub starter: Option<UserRef>,
+    /// The players who have joined so far, in start order.
+    pub joined: Vec<UserRef>,
+    /// The invitees who have not answered yet.
+    pub waiting_for: Vec<UserRef>,
+    /// The invitees who declined.
+    pub declined: Vec<UserRef>,
+    /// The order of play once the game is active; empty until then.
+    pub order: Vec<UserRef>,
+    /// This user is an invitee who has not answered.
+    pub you_can_join: bool,
+    /// This user started the game and may begin it early.
+    pub you_can_begin: bool,
+    /// This user holds a seat of the active game.
+    pub you_are_player: bool,
+}
+
+/// vyrds-games: Vyrds payloads are bytes to vyajena. One Vyrds game as the
+/// referee last described it to this device. `view`, `ruleset` and `refusal`
+/// are `vyrds.v1` bytes for the game widget: the bridge passes them on
+/// untouched, and Dart draws them and keeps none of them.
+#[derive(Clone, PartialEq, Eq)]
+pub struct VyrdsTableInfo {
+    /// The number of accepted moves.
+    pub move_number: u32,
+    /// This device's own view, with its user's rack, when it holds a current
+    /// one; otherwise the table with no rack. Empty before the referee's first
+    /// answer.
+    pub view: Vec<u8>,
+    /// Whether `view` is this device's own view.
+    pub own: bool,
+    /// The game's ruleset; empty until the referee sent it.
+    pub ruleset: Vec<u8>,
+    /// The refusal of this device's last move; empty when there is none.
+    pub refusal: Vec<u8>,
+    /// A move of this device waits for the referee.
+    pub move_waiting: bool,
 }
 
 /// no-games: an unfinished game the user is in, which turning games off

@@ -29,6 +29,8 @@ import '../app/theme.dart';
 import '../shell/avatars.dart';
 import '../core/core_service.dart';
 import '../members/member_profile_screen.dart';
+import '../vyrds/vyrds_card.dart';
+import '../vyrds/vyrds_games.dart';
 import 'channel_screen.dart';
 import 'chat_model.dart';
 import 'composer.dart';
@@ -40,6 +42,7 @@ import 'message_tile.dart';
 import 'new_card_screen.dart';
 import 'polaroid.dart';
 import 'new_game_dialog.dart';
+import 'new_vyrds_dialog.dart';
 import 'notice_tile.dart';
 import 'open_chats.dart';
 import 'picture_picker.dart';
@@ -132,6 +135,22 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _gamesOff = false;
   bool _peerGamesOff = false;
 
+  /// vyrds-games: Only Vyrds players are offered and invited. Whether the
+  /// "Vyrds" entry is hidden here (the server's referee does not play it, this
+  /// user has it off, or the chat is a channel), and whether a DM's peer has
+  /// not turned Vyrds on.
+  bool _vyrdsOff = true;
+  bool _peerVyrdsOff = false;
+
+  /// vyrds-games: A Vyrds game shows like any game and opens its own board.
+  /// The chat's Vyrds games, for their cards and their chips in the pinned
+  /// bar; it holds none while [_vyrdsOff].
+  late final VyrdsGames _vyrds = VyrdsGames(
+    widget.core,
+    _model.chatId,
+    _model.names,
+  );
+
   /// The read mark as it stood when this screen opened: the "New messages"
   /// divider pins to it, so it stays put while the stored mark advances
   /// (app-ui: Unread divider). Null until [_snapshotLoaded].
@@ -212,18 +231,33 @@ class _ChatScreenState extends State<ChatScreen> {
   /// not invite an opted-out member.
   Future<void> _loadGamesOff() async {
     try {
-      final offered = _model.isChannel
-          ? await widget.core.channelGamesOffered()
-          : await widget.core.gamesOffered();
-      final off = await widget.core.gamesOff() || !offered;
+      final offered =
+          await widget.core.gameOffered(GameName.pipopipette) &&
+          (!_model.isChannel || await widget.core.channelGamesOffered());
+      final off = !offered || !await widget.core.plays(GameName.pipopipette);
       final peer = _model.peer;
-      final peerOff = peer != null && await widget.core.userGamesOff(peer);
-      if (mounted && (off != _gamesOff || peerOff != _peerGamesOff)) {
+      final peerOff =
+          peer != null &&
+          !await widget.core.userPlays(peer, GameName.pipopipette);
+      final vyrdsOff =
+          _model.isChannel ||
+          !await widget.core.gameOffered(GameName.vyrds) ||
+          !await widget.core.plays(GameName.vyrds);
+      final peerVyrdsOff =
+          peer != null && !await widget.core.userPlays(peer, GameName.vyrds);
+      if (mounted &&
+          (off != _gamesOff ||
+              peerOff != _peerGamesOff ||
+              vyrdsOff != _vyrdsOff ||
+              peerVyrdsOff != _peerVyrdsOff)) {
         setState(() {
           _gamesOff = off;
           _peerGamesOff = peerOff;
+          _vyrdsOff = vyrdsOff;
+          _peerVyrdsOff = peerVyrdsOff;
         });
       }
+      if (mounted) _vyrds.on = !vyrdsOff;
     } on Object {
       // Not readable yet: games stay shown.
     }
@@ -293,6 +327,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
     _playback?.dispose();
+    _vyrds.dispose();
     super.dispose();
   }
 
@@ -559,12 +594,12 @@ class _ChatScreenState extends State<ChatScreen> {
                   user.serverId != me.serverId)
                 user,
           ];
-    // no-games: the picker leaves out members with games off.
+    // no-games: the picker leaves out members who do not play Pipopipette.
     final candidates = <UserRef>[];
     for (final user in everyone) {
       bool off;
       try {
-        off = await widget.core.userGamesOff(user);
+        off = !await widget.core.userPlays(user, GameName.pipopipette);
       } on Object {
         off = false;
       }
@@ -593,6 +628,47 @@ class _ChatScreenState extends State<ChatScreen> {
         choice.openSeats,
         choice.moveTimeoutMs,
       );
+    } catch (error) {
+      messenger.showSnackBar(typedSnackBar(errorText(error)));
+    }
+  }
+
+  /// vyrds-games: Only Vyrds players are offered and invited. The "Vyrds"
+  /// entry point: in a DM the game starts with the peer; in a group or the
+  /// lobby the picker offers the members who play Vyrds.
+  Future<void> _startVyrds() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final me = widget.core.user.value;
+    final peer = _model.peer;
+    List<UserRef>? invitees;
+    if (peer != null) {
+      invitees = [peer];
+    } else {
+      final candidates = <UserRef>[];
+      for (final user in _model.memberUsers) {
+        if (me != null &&
+            user.username == me.username &&
+            user.serverId == me.serverId) {
+          continue;
+        }
+        try {
+          if (await widget.core.userPlays(user, GameName.vyrds)) {
+            candidates.add(user);
+          }
+        } on Object {
+          // Not readable: left out, as a member who does not play.
+        }
+      }
+      if (!mounted) return;
+      invitees = await showNewVyrdsDialog(
+        context,
+        candidates: candidates,
+        names: _model.names,
+      );
+    }
+    if (invitees == null) return;
+    try {
+      await widget.core.startVyrdsGame(_model.chatId, invitees);
     } catch (error) {
       messenger.showSnackBar(typedSnackBar(errorText(error)));
     }
@@ -639,6 +715,14 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// no-games: Each game has its own switch. Whether [message] is the entry
+  /// of a game this user does not play, which the chat leaves out.
+  bool _gameHidden(ChatMessage message) => switch (message.body) {
+    ChatBody_Game(:final game) =>
+      game == GameName.vyrds ? _vyrdsOff : _gamesOff,
+    _ => false,
+  };
+
   /// Whether [message] can be reacted to (pet-reactions: React with a pet
   /// pose); the core checks it again.
   bool _canReact(ChatMessage message) =>
@@ -654,6 +738,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// own message, a tombstone, or a report block itself.
   bool _canModerate(ChatMessage message) =>
       !message.ownUser &&
+      !isRefereeCard(message) &&
       message.body is! ChatBody_Deleted &&
       _reportText(message) == null;
 
@@ -792,7 +877,9 @@ class _ChatScreenState extends State<ChatScreen> {
       };
 
   bool _canDelete(ChatMessage message, bool isGroup) {
-    if (widget.core.removed.value || message.body is ChatBody_Deleted) {
+    if (widget.core.removed.value ||
+        message.body is ChatBody_Deleted ||
+        isRefereeCard(message)) {
       return false;
     }
     // A sender may always clear their own unsent message, even in a group
@@ -946,14 +1033,15 @@ class _ChatScreenState extends State<ChatScreen> {
   );
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => VyrdsGamesScope(
+    games: _vyrds,
+    child: ListenableBuilder(
     listenable: _model,
     builder: (context, _) {
-      final items = _gamesOff
+      final items = _gamesOff || _vyrdsOff
           ? [
               for (final item in _model.items)
-                if (item is! MessageItem || item.message.body is! ChatBody_Game)
-                  item,
+                if (item is! MessageItem || !_gameHidden(item.message)) item,
             ]
           : _model.items;
       final me = widget.core.user.value;
@@ -971,7 +1059,9 @@ class _ChatScreenState extends State<ChatScreen> {
         for (final item in items) {
           if (item is! MessageItem) continue;
           final message = item.message;
-          if (!message.ownUser && message.id > snapshot) {
+          if (!message.ownUser &&
+              !isRefereeCard(message) &&
+              message.id > snapshot) {
             firstUnreadId = message.id;
             if (sawMessage) dividerBeforeId = message.id;
             break;
@@ -1035,8 +1125,16 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         body: Column(
           children: [
-            if (!_gamesOff)
-              GamePinnedBar(core: widget.core, chatId: _model.chatId),
+            if (!_gamesOff || !_vyrdsOff)
+              ListenableBuilder(
+                listenable: _vyrds,
+                builder: (context, _) => GamePinnedBar(
+                  core: widget.core,
+                  chatId: _model.chatId,
+                  pipopipette: !_gamesOff,
+                  more: vyrdsChips(widget.core, _vyrds),
+                ),
+              ),
             Expanded(
               child: Stack(
                 children: [
@@ -1101,7 +1199,9 @@ class _ChatScreenState extends State<ChatScreen> {
                                     onResendVideo: () => _resendVideo(message),
                                     onRetryText: () => _retryText(message),
                                     playback: _playback,
-                                    onReply: widget.core.removed.value
+                                    onReply:
+                                        widget.core.removed.value ||
+                                            isRefereeCard(message)
                                         ? null
                                         : () => _startReply(message),
                                     onCopy: _copyText(message) != null
@@ -1289,6 +1389,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 gameDisabledReason: _peerGamesOff
                     ? '$peerName has games off'
                     : null,
+                onStartVyrds: _vyrdsOff ? null : _startVyrds,
+                vyrdsDisabledReason: _peerVyrdsOff
+                    ? '$peerName has not turned Vyrds on'
+                    : null,
                 onRecordingStarted: () => _playback?.stop(),
                 choices: _choices,
                 reply: _reply,
@@ -1300,6 +1404,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       );
     },
+    ),
   );
 }
 

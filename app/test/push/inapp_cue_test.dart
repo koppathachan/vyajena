@@ -106,6 +106,15 @@ void main() {
     await h.service.dispose();
   });
 
+  // spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
+  test('the referee\'s result of a Vyrds game gives no cue', () async {
+    final h = await start();
+    h.core.endVyrdsGame(7, _id);
+    await pause();
+    expect(h.cues, isEmpty);
+    await h.service.dispose();
+  });
+
   // spec: app-ui/in-app-message-cue
   test('no cue for the user\'s own message', () async {
     final h = await start();

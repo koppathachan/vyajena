@@ -203,6 +203,66 @@ async fn an_unknown_content_body_decodes_as_unset_and_shows_a_placeholder() {
     assert_eq!(history[0].body, MessageBody::Unsupported);
 }
 
+// spec: message-content/vyrds-bodies
+#[tokio::test(flavor = "multi_thread")]
+async fn a_vyrds_body_outside_a_game_group_shows_nothing_and_is_not_unread() {
+    use client::vyrds::seal::{FromReferee, SealedPart, SealedRequest};
+    let server = TestServer::start().await;
+    let (_admin, mut alice, mut bob) = chat(&server).await;
+    let at = alice.clock.now();
+    let bodies = [
+        messaging::encode_vyrds_device_key(&[8; 32], at).check("a device key"),
+        messaging::encode_vyrds_to_referee(
+            &SealedRequest {
+                key_id: vec![9; 8],
+                game_id: vec![7; 16],
+                enc: vec![1; 32],
+                ciphertext: vec![2; 528],
+            },
+            at,
+        )
+        .check("a request"),
+        messaging::encode_vyrds_from_referee(
+            &FromReferee {
+                game_id: vec![7; 16],
+                move_number: 1,
+                public_view: b"a board".to_vec(),
+                sealed: vec![SealedPart {
+                    device_id: bob.device_id().to_vec(),
+                    enc: vec![3; 32],
+                    ciphertext: vec![4; 1040],
+                }],
+                ruleset: Vec::new(),
+            },
+            at,
+        )
+        .check("an answer"),
+    ];
+    for body in &bodies {
+        store_raw_outgoing(&alice, body);
+    }
+    let id = alice.client.send_text("after").check("send");
+    wait_accepted(&mut alice, id).await;
+    wait_text(&mut bob, "after").await;
+
+    let history = bob.client.history(10).check("history");
+    assert_eq!(history.len(), 1, "only the text is a message: {history:?}");
+    assert!(
+        bob.events()
+            .iter()
+            .all(|e| !matches!(e, Event::Message(m) if m.body == MessageBody::Unsupported)),
+        "no placeholder",
+    );
+    let lobby = bob
+        .client
+        .chats()
+        .check("chats")
+        .into_iter()
+        .find(|chat| chat.id.is_main())
+        .expect("the lobby");
+    assert_eq!(lobby.unread, 1, "the three bodies count nothing as unread");
+}
+
 // spec: message-content/group-settings-travel-encrypted
 // spec: multi-group/the-system-lobby
 #[tokio::test(flavor = "multi_thread")]

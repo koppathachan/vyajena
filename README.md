@@ -150,7 +150,7 @@ App tests never touch your local server or its invite:
 
 ```bash
 cd app && flutter analyze && flutter test        # widget tests, a fake core
-app/integration_test/run.sh <device id> [chat|images]   # the real app on a device
+app/integration_test/run.sh <device id> [chat|images|closeddm|game|vyrds]   # the real app on a device
 ```
 
 `run.sh` starts its own temporary server on a free port in a temp folder (never
@@ -159,8 +159,10 @@ app/integration_test/run.sh <device id> [chat|images]   # the real app on a devi
 `app/integration_test/` on the device as Bob. `chat`: join, added
 automatically, "hi" ⏳ → ✓, "hey" received. `images`: send a picture, open the
 admin's (blur, download, viewer), send one while offline (it queues, uploads,
-then sends), "Resend picture". It stops the server and removes the folder when
-done.
+then sends), "Resend picture". `vyrds`: the script also starts a game server,
+a federation link and `refereed`; Bob turns Vyrds on, starts a game with the
+admin, moves twice and sees the result when the admin resigns. It stops what it
+started and removes the folder when done.
 
 **No screenshots, no tapping:** `make test-ios` and `make test-android` run the
 `images` scenario (`SCENARIO=chat` for the other) on scratch devices, a
@@ -171,6 +173,46 @@ app is built. The first run of a freshly built Mac-side peer can take about a
 minute: macOS scans every new binary on its first start (the script waits
 up to four minutes for it). `make test-bridge` runs the same pictures through
 the bridge without a device.
+
+## Games and the referee
+
+Games are played in a chat's hidden game group. A chat server offers its
+clients one referee, a service account on another server (the game server),
+and says which games that referee plays:
+
+```toml
+# chat server
+[game]
+referee = "referee@<game server id>"
+kinds = ["pipopipette", "vyrds"]   # absent: Pipopipette alone
+```
+
+- **Pipopipette** is judged by the phones; the referee only keeps results and
+  sends game pushes.
+- **Vyrds** is judged by the referee (change `vyrds-games`): it holds the bag
+  and the racks, and a move counts when it answers. List `"vyrds"` only when
+  the referee has its `[vyrds]` settings.
+
+To play locally you need a chat server, a game server, a federation link
+between them (`[[federation_link]]` on each side), and `refereed`:
+
+```bash
+cargo run -p refereed -- identity --config <refereed.toml>   # prints the referee's public key
+cargo run -p server -- --config <game.toml>                  # [referee_account] holds that key
+cargo run -p server -- --config <chat.toml>                  # [game] as above
+cargo run -p refereed -- --config <refereed.toml>
+```
+
+- `refereed/refereed.example.toml` and the comments at the end of
+  `server/local.toml` show every key. Use config files and data folders of
+  your own; `server/local.toml` is the owner's local server.
+- For Vyrds, `refereed.toml` needs `[vyrds]` with the ruleset and the word
+  lists. They are data files of the Vyrds repository (`data/classic.json`,
+  `data/words/*.vwl`), taken at the revision the workspace `Cargo.toml` pins.
+- The Vyrds crates and the `vyrds_ui` Flutter package come from the public
+  Vyrds repository at one pinned commit. On a machine whose git config
+  rewrites GitHub URLs to SSH, cargo must fetch with the git command line:
+  `export CARGO_NET_GIT_FETCH_WITH_CLI=true`.
 
 ## Deployment
 

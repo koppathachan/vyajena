@@ -42,6 +42,7 @@ mod read_state;
 mod run;
 pub mod step;
 mod uploads;
+mod vyrds;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -690,6 +691,8 @@ impl Engine {
             let referee = me.referee.as_ref().map(|r| UserId::from_pb(r).to_string());
             store.set_offered_referee(referee.as_deref())
         })
+        // vyrds-games: Vyrds is offered only when the referee plays it.
+        .and_then(|()| store.set_offered_game_kinds(&me.referee_game_kinds))
         .and_then(|()| {
             if me.channel_games {
                 store.set_flag(CHANNEL_GAMES_FLAG, self.now())
@@ -2242,11 +2245,21 @@ impl Engine {
                 self.on_game_group_request(group_id)?;
             }
             crate::messaging::Received::GameGroupLinked { .. } => sync_facts = true,
+            crate::messaging::Received::VyrdsAnswer {
+                group_id,
+                answer,
+                message,
+                seq,
+            } => {
+                self.on_vyrds_answer(group_id, answer, *message, *seq)?;
+            }
             _ => {}
         }
         let games_off_facts = sync_facts
             || match &received {
                 crate::messaging::Received::Profile { .. }
+                | crate::messaging::Received::GamePushChanged
+                | crate::messaging::Received::VyrdsAnswer { .. }
                 | crate::messaging::Received::GameUpdated { .. } => true,
                 crate::messaging::Received::Message(message) => {
                     matches!(message.body, crate::events::MessageBody::Game { .. })
@@ -2473,6 +2486,9 @@ impl Engine {
                 store.set_channels_group_joined(group.group_id().as_slice(), now, seq)?;
             } else if mls_group::is_game(group.extensions()) {
                 store.set_game_joined(group.group_id().as_slice(), now, seq)?;
+                // vyrds-games: A device announces its Vyrds key. Added (again):
+                // the key is due in this group.
+                store.clear_vyrds_key_posted(group.group_id().as_slice())?;
             } else {
                 store.set_named_joined(group.group_id().as_slice(), now, seq)?;
             }

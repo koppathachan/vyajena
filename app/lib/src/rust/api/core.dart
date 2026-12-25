@@ -116,6 +116,13 @@ abstract class Core implements RustOpaqueInterface {
     required List<int> gameId,
   });
 
+  /// Begins the Vyrds game `game_id` of `chat_id` early (starter only, once
+  /// at least two players have joined).
+  Future<void> beginVyrdsGame({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
+
   /// Blocks `user` on this device (moderation: Block a user): the display and
   /// notification paths skip their messages and DM. Local only — no RPC, no
   /// server marker, no sync to the user's other devices.
@@ -235,6 +242,14 @@ abstract class Core implements RustOpaqueInterface {
     required List<UserRef> members,
   });
 
+  /// Declines the Vyrds game `game_id` of `chat_id` while its seats fill: an
+  /// invitee leaves, the starter cancels. In an active game a resignation
+  /// is a move ([`Core::send_vyrds_move`]).
+  Future<void> declineVyrdsGame({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
+
   /// account-deletion: User deletes their own account. Calls the self-service
   /// delete RPC and, on an OK response, wipes this device — the local store
   /// and the keystore keys — so the core returns to a no-account state and the
@@ -312,6 +327,10 @@ abstract class Core implements RustOpaqueInterface {
   /// no-games: the names of the game groups this user administers; while
   /// there are any, games cannot be turned off.
   Future<List<String>> gameGroupsAdministered();
+
+  /// vyrds-games: whether the server offers `game`: it names a referee that
+  /// plays it. The Games screen lists only these.
+  Future<bool> gameOffered({required GameName game});
 
   /// This user's game push choice, as this device holds it.
   Future<GamePushSetting> gamePushSetting();
@@ -400,6 +419,12 @@ abstract class Core implements RustOpaqueInterface {
   /// Joins the game `game_id` in `chat_id`: confirms an invitation or claims an
   /// open seat first-come.
   Future<void> joinGame({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
+
+  /// Accepts the invitation to the Vyrds game `game_id` of `chat_id`.
+  Future<void> joinVyrdsGame({
     required PlatformInt64 chatId,
     required List<int> gameId,
   });
@@ -524,6 +549,10 @@ abstract class Core implements RustOpaqueInterface {
     required int col,
   });
 
+  /// no-games: whether this user plays `game`. Pipopipette is on until the
+  /// user turns it off; Vyrds is off until they turn it on.
+  Future<bool> plays({required GameName game});
+
   /// The manual presence flag this device last learned for `user`, or `Unknown`
   /// when it has learned none — the app then shows no dot (manual-presence:
   /// Presence indicator on avatars).
@@ -612,6 +641,14 @@ abstract class Core implements RustOpaqueInterface {
   /// id and is sent once a device able to re-add this one is online (app-ui:
   /// Out-of-sync re-sync affordance).
   Future<void> requestResync();
+
+  /// vyrds-games: A late device gets its view by asking. Asks the referee
+  /// for this device's view of the game. Returns false, sending nothing,
+  /// while an earlier request waits or the referee is not ready.
+  Future<bool> requestVyrdsSync({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
 
   /// Resends the clip of the own voice message `id` as a new message with a
   /// new blob, when the first one expired (client-runtime: Expired media);
@@ -812,6 +849,15 @@ abstract class Core implements RustOpaqueInterface {
     required List<MentionSpan> mentions,
   });
 
+  /// vyrds-games: Moves go sealed to the referee; The game waits for the
+  /// referee. Sends `vyrds_move`, a `vyrds.v1` move, sealed to the referee.
+  /// It counts only once the referee answers; no second move is sent before.
+  Future<void> sendVyrdsMove({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+    required List<int> vyrdsMove,
+  });
+
   /// The app-version advisory the server advertises on `ServerInfo`
   /// (app-ui: Update nudge), from an unauthenticated `GetServerInfo` against
   /// the stored relay. The app calls this before [`Core::start`] and decides
@@ -844,6 +890,12 @@ abstract class Core implements RustOpaqueInterface {
   /// with [`CoreErrorKind::VideoUnsupported`]. Receiving, downloading and
   /// playing video are unaffected, as are text and image send.
   void setDesktop({required bool desktop});
+
+  /// no-games: turns one game on or off and tells every member through the
+  /// lobby. Turning Pipopipette off resigns its unfinished games first;
+  /// turning the last game off is refused while the user administers a game
+  /// group.
+  Future<void> setGameOn({required GameName game, required bool on_});
 
   /// Sets the game push choice; every refereed game group gets a new
   /// registration. Never sent to the chat server.
@@ -904,6 +956,15 @@ abstract class Core implements RustOpaqueInterface {
     required int moveTimeoutMs,
   });
 
+  /// vyrds-games: Seats are filled with the game events. Starts a Vyrds game
+  /// in `chat_id` with one to three `invitees`; this device's user goes
+  /// first. Returns the new 16-byte game id. Refused in a channel and on a
+  /// server whose referee does not play Vyrds.
+  Future<Uint8List> startVyrdsGame({
+    required PlatformInt64 chatId,
+    required List<UserRef> invitees,
+  });
+
   /// Stops the engine and closes the connection.
   Future<void> stop();
 
@@ -913,6 +974,10 @@ abstract class Core implements RustOpaqueInterface {
   /// no-games: the unfinished games turning games off resigns, for the
   /// confirmation.
   Future<List<UnfinishedGameView>> unfinishedGames();
+
+  /// vyrds-games: Turning Vyrds off resigns unfinished games. The Vyrds
+  /// games turning Vyrds off resigns, for the confirmation.
+  Future<List<UnfinishedGameView>> unfinishedVyrdsGames();
 
   /// The local ids of messages whose mention of this user is not seen yet,
   /// in chat order (client-runtime: Unseen mentions).
@@ -928,6 +993,10 @@ abstract class Core implements RustOpaqueInterface {
   /// This device's user, once registered or linked.
   Future<UserRef?> userId();
 
+  /// no-games: whether `user` plays `game`, so the app offers only those
+  /// who do in that game's picker.
+  Future<bool> userPlays({required UserRef user, required GameName game});
+
   /// The verified-identity badge for `user`, re-derived now from the cached
   /// attestation and the current pinned keys.
   Future<VerifiedStatus> verifiedState({required UserRef user});
@@ -935,4 +1004,37 @@ abstract class Core implements RustOpaqueInterface {
   /// Admin: verifies `user`'s uploaded challenge proof against the agreed
   /// answer and, on success, mints the shared-secret badge.
   Future<ChallengeResult> verifyChallenge({required UserRef user});
+
+  /// The seats of the Vyrds game `game_id` of `chat_id`, or `None` if
+  /// unknown.
+  Future<VyrdsSeatsInfo?> vyrdsGame({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
+
+  /// The Vyrds games of `chat_id`, oldest first.
+  Future<List<VyrdsSeatsInfo>> vyrdsGames({required PlatformInt64 chatId});
+
+  /// What `vyrds_move`, a `vyrds.v1` placement, would score on the game as
+  /// this device last saw it: the bytes of a `vyrds.v1` move preview, by
+  /// the rules the referee judges with. The words are checked only by the
+  /// referee. `None` while the device holds no view or no ruleset.
+  Future<Uint8List?> vyrdsPreview({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+    required List<int> vyrdsMove,
+  });
+
+  /// Whether the referee of `chat_id`'s games has announced its key, so
+  /// that a Vyrds game there can be played.
+  Future<bool> vyrdsRefereeReady({required PlatformInt64 chatId});
+
+  /// vyrds-games: Racks stay in the core and on their owner's screen. The
+  /// Vyrds game `game_id` of `chat_id` as the referee last described it to
+  /// this device: its own view when it holds a current one, otherwise the
+  /// table with no rack. `None` if the game is unknown.
+  Future<VyrdsTableInfo?> vyrdsTable({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
 }

@@ -18,6 +18,11 @@
 //! the referee's HPKE key pairs, each device's registration, each user's
 //! setting and mute bits, the hellos sent and each game's push cursor.
 //!
+//! Since change `vyrds-games` it also keeps what the referee judges Vyrds games
+//! from: each device's Vyrds key, and per game the seed, the seat keys, the
+//! accepted moves and the requests already answered, as plain bytes it does
+//! not read.
+//!
 //! Writing a finished game is idempotent, keyed on the game id: re-folding and
 //! re-applying the same finished game (after a redelivery or a restart) never
 //! double-counts it.
@@ -28,5 +33,6 @@ mod store;
 
 pub use store::{
     FinishedGame, Outcome, PlayerResult, PlayerStats, PushRegistration, RefereeKeyRow,
-    SCHEMA_VERSION, SentHello, Store, StoreError, StoredResult,
+    SCHEMA_VERSION, SentHello, Store, StoreError, StoredResult, VyrdsAnswered, VyrdsDeviceKey,
+    VyrdsGameRow, VyrdsMoveRow, VyrdsSeatRow,
 };

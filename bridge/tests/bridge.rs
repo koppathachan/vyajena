@@ -54,3 +54,5 @@ mod stickers;
 mod text_forms;
 #[path = "bridge/video.rs"]
 mod video;
+#[path = "bridge/vyrds_manifests.rs"]
+mod vyrds_manifests;

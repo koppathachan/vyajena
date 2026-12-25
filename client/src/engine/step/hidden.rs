@@ -230,6 +230,8 @@ pub enum HiddenContent {
     Game,
     /// A `RefereeHello` or a `SealedToReferee`.
     Referee,
+    /// A `VyrdsDeviceKey`, a `VyrdsToReferee` or a `VyrdsFromReferee`.
+    Vyrds,
     /// `GroupSettings`: the parent link and the referee.
     Settings,
     /// Anything else: text, media, a profile, a delete, a request.
@@ -237,8 +239,9 @@ pub enum HiddenContent {
 }
 
 /// hidden-game-groups: Games in a chat are played in its hidden game group. A
-/// hidden game group carries game events, the referee's messages and the
-/// settings that link it and name its referee; anything else is dropped unseen.
+/// hidden game group carries game events, the referee's messages, the Vyrds
+/// bodies and the settings that link it and name its referee; anything else is
+/// dropped unseen.
 pub fn keeps(content: HiddenContent) -> bool {
     content != HiddenContent::Other
 }
@@ -289,9 +292,10 @@ pub fn dm_removes_allowed<'a>(
 
 /// service-accounts: Clients accept only referee messages from a service
 /// account. Whether a message from a sender of `class` is read: anything from a
-/// user, and only a `RefereeHello` from a service account.
-pub fn accepts_from(class: AccountClass, is_referee_hello: bool) -> bool {
-    !class.is_service() || is_referee_hello
+/// user, and only a referee's own body (a `RefereeHello` or a
+/// `VyrdsFromReferee`) from a service account.
+pub fn accepts_from(class: AccountClass, is_referee_body: bool) -> bool {
+    !class.is_service() || is_referee_body
 }
 
 /// service-accounts: Only a service referee can be named referee; The referee

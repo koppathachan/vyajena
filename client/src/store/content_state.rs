@@ -36,6 +36,34 @@ pub struct ProfileRow {
     /// an older profile never overrides a newer one (message-content: No-games
     /// setting travels in the profile). `None` on a local edit means now.
     pub games_off_at: Option<i64>,
+    /// Whether the user plays Vyrds (change `vyrds-games`). `None` is not
+    /// known, which means no; an incoming profile without it leaves the stored
+    /// value alone (message-content: Per-game settings travel in the profile).
+    pub vyrds_on: Option<bool>,
+    /// The `Content.sent_at` (Unix ms) of the profile that set `vyrds_on`.
+    /// `None` on a local edit means now.
+    pub vyrds_on_at: Option<i64>,
+    /// Whether the user does not play Pipopipette while another game is on
+    /// (change `vyrds-games`). `None` is not known, which means they play it;
+    /// an incoming profile without it leaves the stored value alone.
+    pub pipopipette_off: Option<bool>,
+    /// The `Content.sent_at` (Unix ms) of the profile that set
+    /// `pipopipette_off`. `None` on a local edit means now.
+    pub pipopipette_off_at: Option<i64>,
+}
+
+/// The setting to keep of a stored and an incoming one, each with the
+/// `sent_at` that set it: absent keeps the stored value, and the newest wins.
+fn newest_setting(
+    stored: Option<(bool, i64)>,
+    incoming: Option<(bool, i64)>,
+) -> (Option<bool>, Option<i64>) {
+    match (stored, incoming) {
+        (Some(stored), Some(incoming)) if incoming.1 < stored.1 => Some(stored),
+        (stored, None) => stored,
+        (_, incoming) => incoming,
+    }
+    .unzip()
 }
 
 impl ProfileRow {
@@ -66,18 +94,31 @@ impl Store {
             .or_else(|| stored.as_ref().and_then(|p| p.pet_share));
         // message-content: No-games setting travels in the profile. Absent
         // keeps the stored value; the newest `sent_at` wins.
-        let stored_games = stored
-            .as_ref()
-            .and_then(|p| p.games_off.zip(p.games_off_at));
-        let incoming_games = profile
-            .games_off
-            .map(|off| (off, profile.games_off_at.unwrap_or(unix_millis(now))));
-        let (games_off, games_off_at) = match (stored_games, incoming_games) {
-            (Some(stored), Some(incoming)) if incoming.1 < stored.1 => Some(stored),
-            (stored, None) => stored,
-            (_, incoming) => incoming,
-        }
-        .unzip();
+        let now_ms = unix_millis(now);
+        let (games_off, games_off_at) = newest_setting(
+            stored
+                .as_ref()
+                .and_then(|p| p.games_off.zip(p.games_off_at)),
+            profile
+                .games_off
+                .map(|off| (off, profile.games_off_at.unwrap_or(now_ms))),
+        );
+        // message-content: Per-game settings travel in the profile. The same
+        // rule, for each setting on its own.
+        let (vyrds_on, vyrds_on_at) = newest_setting(
+            stored.as_ref().and_then(|p| p.vyrds_on.zip(p.vyrds_on_at)),
+            profile
+                .vyrds_on
+                .map(|on| (on, profile.vyrds_on_at.unwrap_or(now_ms))),
+        );
+        let (pipopipette_off, pipopipette_off_at) = newest_setting(
+            stored
+                .as_ref()
+                .and_then(|p| p.pipopipette_off.zip(p.pipopipette_off_at)),
+            profile
+                .pipopipette_off
+                .map(|off| (off, profile.pipopipette_off_at.unwrap_or(now_ms))),
+        );
         let coarse = if same_pet {
             profile.pet_coarse.or(stored.and_then(|p| p.pet_coarse))
         } else {
@@ -100,8 +141,10 @@ impl Store {
                 "INSERT INTO profiles (user_id, display_name, about, updated_at,
                                        pet_species, pet_name, pet_born_at, pet_died_at,
                                        pet_death_cause, pet_coarse, pet_share, games_off,
-                                       games_off_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                                       games_off_at, vyrds_on, vyrds_on_at,
+                                       pipopipette_off, pipopipette_off_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+                         ?16, ?17)
                  ON CONFLICT (user_id) DO UPDATE
                  SET display_name = excluded.display_name, about = excluded.about,
                      updated_at = excluded.updated_at,
@@ -110,7 +153,10 @@ impl Store {
                      pet_death_cause = excluded.pet_death_cause,
                      pet_coarse = excluded.pet_coarse,
                      pet_share = excluded.pet_share,
-                     games_off = excluded.games_off, games_off_at = excluded.games_off_at",
+                     games_off = excluded.games_off, games_off_at = excluded.games_off_at,
+                     vyrds_on = excluded.vyrds_on, vyrds_on_at = excluded.vyrds_on_at,
+                     pipopipette_off = excluded.pipopipette_off,
+                     pipopipette_off_at = excluded.pipopipette_off_at",
                 params![
                     user_id,
                     profile.display_name,
@@ -125,6 +171,10 @@ impl Store {
                     share,
                     games_off,
                     games_off_at,
+                    vyrds_on,
+                    vyrds_on_at,
+                    pipopipette_off,
+                    pipopipette_off_at,
                 ],
             )
         })?;
@@ -188,7 +238,8 @@ impl Store {
             conn.query_row(
                 "SELECT display_name, about, pet_species, pet_name, pet_born_at,
                         pet_died_at, pet_death_cause, pet_coarse, pet_share, games_off,
-                        games_off_at
+                        games_off_at, vyrds_on, vyrds_on_at, pipopipette_off,
+                        pipopipette_off_at
                  FROM profiles WHERE user_id = ?1",
                 params![user_id],
                 |row| {
@@ -223,6 +274,10 @@ impl Store {
                         pet_share: share,
                         games_off: row.get(9)?,
                         games_off_at: row.get(10)?,
+                        vyrds_on: row.get(11)?,
+                        vyrds_on_at: row.get(12)?,
+                        pipopipette_off: row.get(13)?,
+                        pipopipette_off_at: row.get(14)?,
                     })
                 },
             )

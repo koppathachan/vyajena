@@ -11,6 +11,6 @@ pub mod engine;
 pub mod opt_out;
 pub mod view;
 
-pub use content::{DecodedGameEvent, GameAction};
+pub use content::{DecodedGameEvent, GameAction, GameKind};
 pub use engine::{BoardView, Edge, Event, EventKind, Game, GameResult, Orientation, Snapshot};
 pub use view::{GameLastMove, GameOutcome, GameScore, GameView};
