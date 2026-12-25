@@ -79,7 +79,9 @@ requirement: `// spec: <capability>/<title-slug>`.
       spec: vyrds-games/vyrds-turns-alert-through-the-game-push
 - [ ] 5.9 `refereed` wiring: Vyrds games take the judge's path, Pipopipette games
       the existing one; the referee sends only `RefereeHello` and
-      `VyrdsFromReferee`.
+      `VyrdsFromReferee`. It sends the hello in every game group when the
+      server lists Vyrds, with or without game push, and reads its Vyrds inbox
+      from the core (`Client::vyrds_inbox`, `send_vyrds_answer`).
       spec: game-referee/referee-is-additive-not-authoritative
       spec: game-referee/referee-sends-only-its-push-key-announcement
 
@@ -113,20 +115,23 @@ requirement: `// spec: <capability>/<title-slug>`.
       spec: vyrds-games/seats-are-filled-with-the-game-events
       spec: vyrds-games/only-vyrds-players-are-offered-and-invited
       spec: vyrds-games/vyrds-is-offered-only-when-the-referee-plays-it
-- [ ] 7.6 Sending a move or a sync, sealed; one pending move per turn.
+- [x] 7.6 Sending a move or a sync, sealed; one pending move per turn.
       spec: vyrds-games/moves-go-sealed-to-the-referee
       spec: vyrds-games/the-game-waits-for-the-referee
 - [ ] 7.7 Taking a `VyrdsFromReferee`: only from the group's referee; drop a public
       view with a rack; open only the own part; ask to sync when no view is held.
+      (Done: all but dropping a public view with a rack, which needs the
+      `vyrds.v1` view from the Vyrds crates, task 2.)
       spec: vyrds-games/the-referee-is-the-judge-of-a-vyrds-game
       spec: vyrds-games/the-public-view-carries-no-rack
       spec: vyrds-games/a-late-device-gets-its-view-by-asking
-- [ ] 7.8 Turning Vyrds off: resign unfinished games, then the profile.
+- [ ] 7.8 Turning Vyrds off: resign unfinished games, then the profile. (Needs the
+      Vyrds crates, task 2: a resignation is a `vyrds.v1` move, and whether a
+      game has ended is read from its view. Include the games still waiting
+      for players: the starter cancels, a joined invitee leaves.)
       spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
-- [ ] 7.9 Store migration: Vyrds games, the newest view, pending requests. Logs
-      hold ids and sizes only. (Done in migration 43: the seat events of each
-      game, the key posted in each game group, the game kinds the server
-      lists. Still to do: the newest view and the pending requests.)
+- [x] 7.9 Store migration: Vyrds games, the newest view, pending requests. Logs
+      hold ids and sizes only.
       spec: vyrds-games/racks-stay-in-the-core-and-on-their-owner-s-screen
 - [ ] 7.10 A test scans the sources: Vyrds crates are imported only in
       `client/src/vyrds/` and `refereed`'s Vyrds module; no new connection is

@@ -615,7 +615,7 @@ impl Client {
         self.shared.clock.now()
     }
 
-    fn account(&self) -> Result<AccountRow, ClientError> {
+    pub(crate) fn account(&self) -> Result<AccountRow, ClientError> {
         self.shared
             .store
             .account()?
@@ -2172,7 +2172,7 @@ impl Client {
         Ok(ChatId(chat.chat))
     }
 
-    fn named_group(&self, chat: ChatId) -> Result<crate::store::DmRow, ClientError> {
+    pub(crate) fn named_group(&self, chat: ChatId) -> Result<crate::store::DmRow, ClientError> {
         self.shared
             .store
             .dm_by_chat(chat.0)?
@@ -5333,7 +5333,19 @@ impl Client {
     }
 
     /// Stores an own message in chat `chat` as sending and wakes the engine.
-    fn queue_content(&self, chat: i64, content: &[u8]) -> Result<MessageId, ClientError> {
+    /// Tells the running engine that the outbox holds something new.
+    pub(crate) fn wake_outbox(&self) {
+        if let Some(running) = self.running.lock().as_ref() {
+            // A full queue means the engine is busy and flushes anyway.
+            let _ = running.commands.try_send(Command::Outbox);
+        }
+    }
+
+    pub(crate) fn queue_content(
+        &self,
+        chat: i64,
+        content: &[u8],
+    ) -> Result<MessageId, ClientError> {
         self.queue_content_with(chat, content, false)
     }
 

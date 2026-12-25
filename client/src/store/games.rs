@@ -125,6 +125,8 @@ impl Store {
     pub fn clear_game_events(&self, chat: i64) -> Result<(), StoreError> {
         self.db.with(|conn| {
             conn.execute("DELETE FROM game_events WHERE chat = ?1", params![chat])?;
+            conn.execute("DELETE FROM vyrds_tables WHERE chat = ?1", params![chat])?;
+            conn.execute("DELETE FROM vyrds_requests WHERE chat = ?1", params![chat])?;
             conn.execute(
                 "DELETE FROM vyrds_seat_events WHERE chat = ?1",
                 params![chat],

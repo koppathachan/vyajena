@@ -1444,6 +1444,15 @@ pub(crate) enum Received {
         /// (la-pipopipette: A finished game re-posts its result card).
         result: Option<Box<Message>>,
     },
+    /// vyrds-games: The referee is the judge of a Vyrds game. The referee of
+    /// the game group `group_id` answered; the engine opens this device's part
+    /// and keeps the answer.
+    VyrdsAnswer {
+        /// The game group it arrived in.
+        group_id: Vec<u8>,
+        /// The answer.
+        answer: Box<crate::vyrds::seal::FromReferee>,
+    },
     /// game-push: a game group's referee, its accepted push key or (on the
     /// referee's core) the inbox of sealed registrations changed; the engine
     /// re-checks this device's registrations.
@@ -1950,11 +1959,59 @@ pub(crate) fn receive_application(
                 Received::Nothing
             }
         }
-        Decoded::VyrdsDeviceKey(_) | Decoded::VyrdsToReferee(_) | Decoded::VyrdsFromReferee(_) => {
+        body @ (Decoded::VyrdsDeviceKey(_)
+        | Decoded::VyrdsToReferee(_)
+        | Decoded::VyrdsFromReferee(_)) => {
             // message-content: Vyrds bodies. Never shown and never counted as
             // unread, in a hidden game group or anywhere else.
             store.hide_message(id)?;
-            Received::Nothing
+            let referee = store
+                .game_push_group(&envelope.group_id)?
+                .map(|row| row.referee);
+            let in_game_group = crate::mls::group::is_game(group.extensions());
+            let to_own_referee =
+                in_game_group && referee.as_deref() == Some(own_user.to_string().as_str());
+            let inbox = |body| crate::store::VyrdsInboxItem {
+                id: 0,
+                group_id: envelope.group_id.clone(),
+                sender_user: sender_text.clone(),
+                sender_device: sender_device.to_vec(),
+                body,
+            };
+            match body {
+                // game-referee: only the group's referee keeps what is sent
+                // to it, for its daemon.
+                Decoded::VyrdsDeviceKey(key) if to_own_referee => {
+                    store.push_vyrds_inbox(&inbox(crate::store::VyrdsInboxBody::DeviceKey(key)))?;
+                    Received::GamePushChanged
+                }
+                Decoded::VyrdsToReferee(sealed) if to_own_referee => {
+                    store
+                        .push_vyrds_inbox(&inbox(crate::store::VyrdsInboxBody::Request(sealed)))?;
+                    Received::GamePushChanged
+                }
+                // vyrds-games: The referee is the judge of a Vyrds game. An
+                // answer is believed only from the group's referee.
+                Decoded::VyrdsFromReferee(answer) => {
+                    if crate::engine::step::vyrds::answer_believed(
+                        in_game_group,
+                        referee.as_deref(),
+                        &sender_text,
+                    ) {
+                        Received::VyrdsAnswer {
+                            group_id: envelope.group_id.clone(),
+                            answer: Box::new(answer),
+                        }
+                    } else {
+                        tracing::info!(
+                            server_seq = seq,
+                            "dropped a Vyrds answer not from the referee"
+                        );
+                        Received::Nothing
+                    }
+                }
+                _ => Received::Nothing,
+            }
         }
     })
 }

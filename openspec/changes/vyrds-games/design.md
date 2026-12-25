@@ -207,15 +207,39 @@ sequenceDiagram
   multiple of `VYRDS_VIEW_BUCKET_BYTES`. Sizes say little about the game.
 - **The device key** is one key pair per device. The key store keeps the
   32-byte secret the pair is derived from (`vyrds-device-key`), nothing else
-  holds the private half. A device posts the public key in a game group before
-  its user's first `GameJoin` there, and again after it is re-added or the key
-  changes. Two cases were found during the build (2026-12-25) and added to the
-  spec: a starter whose chat has no game group yet posts the key right after
-  the `GameStart` (the group does not exist before it), and a user's other
-  devices post theirs when they see their user take part. Both happen while
-  the seats fill, so the referee has every key before it deals.
+  holds the private half. A device posts the public key in a game group where
+  its user takes part in a Vyrds game.
+- **The key follows the referee's hello** (found during the build,
+  2026-12-25). The first text said "before the user's first game there". That
+  loses keys: a new chat has no game group before the `GameStart`, and the
+  referee is added to the group after it, so it cannot read anything sent
+  before it joined (MLS). A device therefore posts its key only once it holds
+  the group's `RefereeHello`, and again when a hello brings another `key_id`
+  (a referee that lost its store, or rotated its key). The requests it had
+  sealed to the old key are forgotten with it, since the referee cannot open
+  them. A user's other devices post theirs when they see their user take part.
+  A key can so arrive after the deal; that device gets the table without a
+  part and asks for its view (next point).
+- **The referee always says hello in a game group that may hold a Vyrds
+  game.** Today `refereed` sends `RefereeHello` only when game push is
+  configured. Vyrds needs the hello on every server that lists Vyrds in
+  `[game] kinds`, with or without push (task 5.9).
 - **A device that comes late** (a new tablet, a reinstall) posts its key and
   sends a sync request; the referee answers with a part sealed to it alone.
+  A device asks on its own in two cases only: right after it posted its key
+  while its user holds a seat in an active game, and when a referee's answer
+  came with no part for it. It never asks just because a game became active,
+  or every device would ask at every deal. One sync request waits at a time.
+- **What a device keeps** (store migration 43): per game the number of
+  accepted moves, the public view, its own view with the move number it was
+  made at, the ruleset and the refusal of its last move; and its unanswered
+  requests. An own view older than the table is kept but not shown: the app
+  gets the public view until the device's own part arrives. An answer with a
+  lower move number than the one held is dropped.
+- **The referee's core keeps an inbox** of the `VyrdsDeviceKey` and
+  `VyrdsToReferee` bodies sent in the groups that name it, each with its MLS
+  sender, in arrival order, for `refereed` to take. No other device keeps
+  them.
 - **Order:** the referee takes requests in `server_seq` order. A move is
   accepted only when its `move_number` equals the number of accepted moves and
   its sender's user holds the seat to move. A request it has already answered

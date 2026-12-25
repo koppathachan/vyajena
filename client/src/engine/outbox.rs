@@ -92,7 +92,9 @@ impl Engine {
                 accepted_at,
                 chat,
             }),
-            Received::GameGroupRequest { .. } | Received::Nothing => {}
+            Received::GameGroupRequest { .. }
+            | Received::VyrdsAnswer { .. }
+            | Received::Nothing => {}
             Received::GameGroupLinked { games } => {
                 for game in games {
                     self.emit_received(game);

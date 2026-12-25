@@ -1,12 +1,16 @@
 //! vyrds-games: what this device does on its own about Vyrds games (change
-//! `vyrds-games`): declining invites while its user has Vyrds off, and posting
-//! its device key in the game groups where its user plays.
+//! `vyrds-games`): declining invites while its user has Vyrds off, posting its
+//! device key in the game groups where its user plays, keeping the referee's
+//! answers and asking for its view when it holds none.
+
+use protocol::vyrds_games::SeatPhase;
 
 use super::step::switches::GameSwitch;
 use super::step::vyrds as rule;
 use super::{Engine, EngineError};
-use crate::games::content::GameKind;
+use crate::games::content::{GAME_ID_LEN, GameKind};
 use crate::store::MAIN_CHAT;
+use crate::vyrds::seal::{Ask, FromReferee, Party, open_reply};
 
 impl Engine {
     /// Acts on every Vyrds game this device holds. vyrds-games: Only Vyrds
@@ -27,6 +31,7 @@ impl Engine {
         }
         for chat in chats {
             let mut takes_part = false;
+            let mut seated = Vec::new();
             for game_id in self.store().vyrds_games_in_chat(chat)? {
                 let Some(seats) = self.store().vyrds_seats(chat, &game_id)? else {
                     continue;
@@ -38,46 +43,152 @@ impl Engine {
                     self.queue_resign(chat, game_id, GameKind::Vyrds, via_game_group, now)?;
                 }
                 takes_part |= rule::takes_part(&own, &seats);
+                if seats.phase() == SeatPhase::Active && seats.is_player(&own) {
+                    seated.push(game_id);
+                }
             }
-            if takes_part && plays {
-                self.post_vyrds_key(chat);
+            if !(takes_part && plays) {
+                continue;
+            }
+            let Some(group_id) = self.store().joined_game_group_of_chat(chat)? else {
+                continue;
+            };
+            let key_posted_now = self.post_vyrds_key(&group_id);
+            for game_id in seated {
+                self.sync_vyrds_view(chat, &group_id, &game_id, key_posted_now);
             }
         }
         Ok(())
     }
 
-    /// Posts this device's Vyrds key in the hidden game group of `chat`, if
-    /// this device is in one and the key is due there.
-    fn post_vyrds_key(&self, chat: i64) {
-        let posted = (|| -> Result<bool, crate::ClientError> {
+    /// vyrds-games: The referee is the judge of a Vyrds game. Keeps the answer
+    /// the referee of the game group `group_id` sent: the table with no rack,
+    /// and this device's own part when one is addressed to it and opens.
+    pub(super) fn on_vyrds_answer(
+        &mut self,
+        group_id: &[u8],
+        answer: &FromReferee,
+    ) -> Result<(), EngineError> {
+        let Ok(game_id) = <[u8; GAME_ID_LEN]>::try_from(answer.game_id.as_slice()) else {
+            return Ok(());
+        };
+        let Some(chat) = self.parent_facts(group_id).map(|facts| facts.chat) else {
+            return Ok(());
+        };
+        if self.store().vyrds_seats(chat, &game_id)?.is_none() {
+            tracing::info!(chat, "dropped a Vyrds answer for an unknown game");
+            return Ok(());
+        }
+        let own = self.user();
+        let device = self.account.device_id;
+        let reply = answer
+            .sealed
+            .iter()
+            .find(|part| part.device_id == device)
+            .and_then(|part| {
+                let key = crate::vyrds::device_key::device_key(self.shared.key_store.as_ref())
+                    .map_err(|error| tracing::warn!(%error, "no Vyrds device key"))
+                    .ok()?;
+                open_reply(
+                    &key.private_key,
+                    &Party {
+                        group_id,
+                        user: &own,
+                        device: &device,
+                    },
+                    &game_id,
+                    part,
+                )
+                .map_err(|error| tracing::info!(chat, %error, "a Vyrds part did not open"))
+                .ok()
+            });
+        let stored = self.store().vyrds_table(chat, &game_id)?;
+        let Some(table) = rule::merge_answer(
+            stored.as_ref(),
+            answer.move_number,
+            &answer.public_view,
+            reply.as_ref().map(|reply| rule::OwnPart {
+                view: &reply.view,
+                refusal: &reply.refusal,
+                ruleset: &reply.ruleset,
+            }),
+        ) else {
+            tracing::info!(chat, "dropped an old Vyrds answer");
+            return Ok(());
+        };
+        let answered = reply
+            .as_ref()
+            .map_or(&[][..], |reply| reply.request_id.as_slice());
+        let store = self.store();
+        store.transaction(|| -> Result<(), crate::store::StoreError> {
+            store.set_vyrds_table(chat, &game_id, &table)?;
+            store.settle_vyrds_requests(chat, &game_id, answered, table.move_number)
+        })?;
+        tracing::info!(
+            chat,
+            move_number = table.move_number,
+            public_view_bytes = answer.public_view.len(),
+            own_part = reply.is_some(),
+            "kept a Vyrds answer"
+        );
+        self.emit(crate::Event::GameChanged {
+            chat: crate::ChatId(chat),
+            game_id,
+        });
+        Ok(())
+    }
+
+    /// Posts this device's Vyrds key in the game group `group_id` when it is
+    /// due there. Returns whether it was posted now.
+    fn post_vyrds_key(&self, group_id: &[u8]) -> bool {
+        crate::vyrds::device_key::post_if_due(&self.shared, &self.account, group_id, self.now())
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "posting the Vyrds device key failed");
+                false
+            })
+    }
+
+    /// vyrds-games: A late device gets its view by asking. Sends a sync
+    /// request for the game `game_id` of `chat` when one is due.
+    fn sync_vyrds_view(
+        &self,
+        chat: i64,
+        group_id: &[u8],
+        game_id: &[u8; GAME_ID_LEN],
+        key_posted_now: bool,
+    ) {
+        let sent = (|| -> Result<bool, crate::ClientError> {
             let store = self.store();
-            let parent = if chat == MAIN_CHAT {
-                store.group()?.map(|group| group.group_id)
-            } else {
-                store.dm_by_chat(chat)?.map(|row| row.group_id)
+            let table = store.vyrds_table(chat, game_id)?;
+            let facts = rule::SyncFacts {
+                plays: true,
+                seated: true,
+                own_current: table.as_ref().is_some_and(rule::Table::own_is_current),
+                sync_waiting: store
+                    .vyrds_requests(chat, game_id)?
+                    .iter()
+                    .any(|request| !request.is_move),
+                key_posted_now,
+                referee_answered: table.is_some(),
             };
-            let Some(game_group) = parent
-                .map(|parent| store.game_group_of_parent(&parent))
-                .transpose()?
-                .flatten()
-            else {
-                return Ok(false);
-            };
-            if !store
-                .dm_by_group(&game_group)?
-                .is_some_and(|row| row.joined)
-            {
+            if !rule::sync_due(facts) {
                 return Ok(false);
             }
-            crate::vyrds::device_key::post_if_due(
+            crate::vyrds::play::queue_request(
                 &self.shared,
                 &self.account,
-                &game_group,
+                crate::vyrds::play::Game {
+                    chat,
+                    group_id,
+                    game_id,
+                },
+                table.map_or(0, |table| table.move_number),
+                Ask::Sync,
                 self.now(),
             )
         })();
-        if let Err(error) = posted {
-            tracing::warn!(%error, "posting the Vyrds device key failed");
+        if let Err(error) = sent {
+            tracing::warn!(%error, "asking the referee for the Vyrds view failed");
         }
     }
 }

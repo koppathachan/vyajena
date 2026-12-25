@@ -174,6 +174,8 @@ mod video_content;
 mod vyrds_bodies;
 #[path = "client/vyrds_games.rs"]
 mod vyrds_games;
+#[path = "client/vyrds_play.rs"]
+mod vyrds_play;
 #[path = "client/vyrds_profile.rs"]
 mod vyrds_profile;
 #[path = "client/vyrds_seal.rs"]

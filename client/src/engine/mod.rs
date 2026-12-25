@@ -2245,11 +2245,16 @@ impl Engine {
                 self.on_game_group_request(group_id)?;
             }
             crate::messaging::Received::GameGroupLinked { .. } => sync_facts = true,
+            crate::messaging::Received::VyrdsAnswer { group_id, answer } => {
+                self.on_vyrds_answer(group_id, answer)?;
+            }
             _ => {}
         }
         let games_off_facts = sync_facts
             || match &received {
                 crate::messaging::Received::Profile { .. }
+                | crate::messaging::Received::GamePushChanged
+                | crate::messaging::Received::VyrdsAnswer { .. }
                 | crate::messaging::Received::GameUpdated { .. } => true,
                 crate::messaging::Received::Message(message) => {
                     matches!(message.body, crate::events::MessageBody::Game { .. })

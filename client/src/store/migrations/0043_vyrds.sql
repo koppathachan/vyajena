@@ -15,11 +15,55 @@ CREATE TABLE IF NOT EXISTS vyrds_seat_events (
 ) WITHOUT ROWID;
 
 -- vyrds-games: A device announces its Vyrds key. The public key this device
--- last posted in each game group; the private half is only in the key store.
+-- last posted in each game group, and the referee key (`RefereeHello.key_id`)
+-- the group had then; the private half is only in the key store.
 CREATE TABLE IF NOT EXISTS vyrds_key_posts (
-    group_id   BLOB PRIMARY KEY,
-    public_key BLOB NOT NULL
+    group_id       BLOB PRIMARY KEY,
+    public_key     BLOB NOT NULL,
+    referee_key_id BLOB NOT NULL
 ) WITHOUT ROWID;
+
+-- vyrds-games: The referee is the judge of a Vyrds game. The referee's newest
+-- answer per game: the number of accepted moves, the table with no rack, this
+-- device's own view with the move number it was made at, the ruleset and the
+-- refusal of this device's last move. The views are `vyrds.v1` bytes.
+CREATE TABLE IF NOT EXISTS vyrds_tables (
+    chat            INTEGER NOT NULL,
+    game_id         BLOB    NOT NULL,
+    move_number     INTEGER NOT NULL,
+    public_view     BLOB    NOT NULL,
+    own_view        BLOB    NOT NULL,
+    own_move_number INTEGER NOT NULL,
+    ruleset         BLOB    NOT NULL,
+    refusal         BLOB    NOT NULL,
+    PRIMARY KEY (chat, game_id)
+) WITHOUT ROWID;
+
+-- vyrds-games: The game waits for the referee. The requests this device sent
+-- and the referee has not answered yet.
+CREATE TABLE IF NOT EXISTS vyrds_requests (
+    chat        INTEGER NOT NULL,
+    game_id     BLOB    NOT NULL,
+    request_id  BLOB    NOT NULL,
+    move_number INTEGER NOT NULL,
+    is_move     INTEGER NOT NULL,
+    PRIMARY KEY (chat, game_id, request_id)
+) WITHOUT ROWID;
+
+-- On a referee's core only: the device keys and the sealed requests sent to
+-- it, in the order they arrived, until the referee daemon takes them. A row
+-- is a device key (`device_key` set) or a request (the other four set).
+CREATE TABLE IF NOT EXISTS vyrds_referee_inbox (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id      BLOB NOT NULL,
+    sender_user   TEXT NOT NULL,
+    sender_device BLOB NOT NULL,
+    device_key    BLOB NOT NULL,
+    key_id        BLOB NOT NULL,
+    game_id       BLOB NOT NULL,
+    enc           BLOB NOT NULL,
+    ciphertext    BLOB NOT NULL
+);
 
 -- vyrds-games: Vyrds is offered only when the referee plays it. The game
 -- kinds `Devices.GetSelf` last listed in `referee_game_kinds`.

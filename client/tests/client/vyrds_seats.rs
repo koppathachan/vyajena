@@ -220,29 +220,38 @@ fn the_device_key_is_made_once_and_its_secret_lives_in_the_key_store() {
 
 // spec: vyrds-games/a-device-announces-its-vyrds-key
 #[test]
-fn the_key_is_due_until_posted_after_a_re_add_and_after_a_change() {
+fn the_key_is_due_after_the_referee_s_hello_a_re_add_and_a_change() {
     let (_dir, store) = store();
     let group = [3u8; 32];
     let key = [8u8; 32];
-    let posted = || store.vyrds_key_posted(&group).check("posted");
-    assert!(key_post_due(posted().as_deref(), &key), "never posted");
-
-    store.set_vyrds_key_posted(&group, &key).check("posted");
-    assert!(!key_post_due(posted().as_deref(), &key));
-    assert!(
-        key_post_due(posted().as_deref(), &[9u8; 32]),
-        "the key changed"
-    );
-    assert!(
+    let hello = [1u8; 8];
+    let due = |group: &[u8], key: &[u8], hello: Option<&[u8]>| {
+        let posted = store.vyrds_key_posted(group).check("posted");
         key_post_due(
-            store.vyrds_key_posted(&[4u8; 32]).check("other").as_deref(),
-            &key
-        ),
-        "another game group",
+            posted.as_ref().map(client::store::VyrdsKeyPost::as_parts),
+            key,
+            hello,
+        )
+    };
+    assert!(
+        !due(&group, &key, None),
+        "the referee could not read a key sent before its hello",
     );
+    assert!(due(&group, &key, Some(&hello)), "never posted");
+
+    store
+        .set_vyrds_key_posted(&group, &key, &hello)
+        .check("posted");
+    assert!(!due(&group, &key, Some(&hello)));
+    assert!(due(&group, &[9u8; 32], Some(&hello)), "the key changed");
+    assert!(
+        due(&group, &key, Some(&[2u8; 8])),
+        "the referee has a new key",
+    );
+    assert!(due(&[4u8; 32], &key, Some(&hello)), "another game group");
 
     store.clear_vyrds_key_posted(&group).check("added again");
-    assert!(key_post_due(posted().as_deref(), &key));
+    assert!(due(&group, &key, Some(&hello)));
 }
 
 // spec: vyrds-games/vyrds-is-offered-only-when-the-referee-plays-it

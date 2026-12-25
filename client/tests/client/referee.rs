@@ -66,7 +66,7 @@ impl Referee {
     }
 
     /// The referee's one game group, once it joined it.
-    async fn game_group(&self) -> ChatId {
+    pub(crate) async fn game_group(&self) -> ChatId {
         poll_until("the referee joins the game group", || {
             self.client
                 .game_group_chats()

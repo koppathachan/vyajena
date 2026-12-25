@@ -1,18 +1,25 @@
-//! vyrds-games: what the app calls for Vyrds seats: which games the server
-//! offers, and starting, joining, beginning and declining a game with the
-//! game events (vyrds-games: Seats are filled with the game events).
+//! vyrds-games: what the app calls for Vyrds: which games the server offers;
+//! starting, joining, beginning and declining a game with the game events
+//! (vyrds-games: Seats are filled with the game events); the game as the
+//! referee describes it, and moves and sync requests sealed to the referee.
+//! And what the referee daemon calls on its own core: its inbox and its
+//! answers.
 
 use protocol::vyrds_games::{
-    GAME_KIND_PIPOPIPETTE, GAME_KIND_VYRDS, VyrdsStart, offered_game_kinds, start_is_valid,
+    GAME_KIND_PIPOPIPETTE, GAME_KIND_VYRDS, SeatPhase, VyrdsStart, offered_game_kinds,
+    start_is_valid,
 };
 
+use super::seal::{Ask, FromReferee};
 use super::seats::VyrdsSeatsView;
+use super::table::VyrdsTableView;
 use crate::client::{Client, ClientError};
 use crate::engine::step::switches::GameSwitch;
 use crate::engine::step::vyrds as rule;
 use crate::events::{ChatId, UserId};
 use crate::games::content::{DecodedGameEvent, GameAction, GameKind};
 use crate::mls::MlsError;
+use crate::store::VyrdsInboxItem;
 
 impl Client {
     /// vyrds-games: Vyrds is offered only when the referee plays it. Whether
@@ -145,6 +152,172 @@ impl Client {
             }
         }
         Ok(games)
+    }
+
+    /// vyrds-games: The referee is the judge of a Vyrds game. The game
+    /// `game_id` of `chat` as the referee last described it to this device:
+    /// the device's own view when it holds a current one, otherwise the table
+    /// with no rack. `None` when no such game is known.
+    pub fn vyrds_table(
+        &self,
+        chat: ChatId,
+        game_id: [u8; 16],
+    ) -> Result<Option<VyrdsTableView>, ClientError> {
+        let store = &self.shared.store;
+        if store.vyrds_seats(chat.0, &game_id)?.is_none() {
+            return Ok(None);
+        }
+        Ok(Some(VyrdsTableView::new(
+            store.vyrds_table(chat.0, &game_id)?,
+            &store.vyrds_requests(chat.0, &game_id)?,
+        )))
+    }
+
+    /// vyrds-games: Moves go sealed to the referee; The game waits for the
+    /// referee. Sends `vyrds_move`, a `vyrds.v1` move (a placement, an
+    /// exchange, a pass or a resignation), sealed to the referee. The move
+    /// counts only once the referee answers; until then no second move is
+    /// sent.
+    pub fn send_vyrds_move(
+        &self,
+        chat: ChatId,
+        game_id: [u8; 16],
+        vyrds_move: &[u8],
+    ) -> Result<(), ClientError> {
+        if !self.plays(GameSwitch::Vyrds)? {
+            return Err(ClientError::GamesOff);
+        }
+        let me = self.own_user()?;
+        let seats = self.vyrds_seats_of(chat, game_id)?;
+        let store = &self.shared.store;
+        let table = store.vyrds_table(chat.0, &game_id)?.unwrap_or_default();
+        let move_waiting = store
+            .vyrds_requests(chat.0, &game_id)?
+            .iter()
+            .any(|request| request.is_move);
+        rule::may_send_move(
+            seats.phase() == SeatPhase::Active && seats.is_player(&me),
+            table.own_is_current(),
+            move_waiting,
+        )
+        .map_err(|refusal| {
+            ClientError::InvalidGame(match refusal {
+                rule::MoveRefusal::NotSeated => "you hold no seat in an active game",
+                rule::MoveRefusal::MoveWaiting => "a move is waiting for the referee",
+                rule::MoveRefusal::NoView => "the referee has not sent your tiles yet",
+            })
+        })?;
+        let sent = self.queue_vyrds_request(
+            chat,
+            &game_id,
+            table.move_number,
+            Ask::Move(vyrds_move.to_vec()),
+        )?;
+        if !sent {
+            return Err(ClientError::InvalidGame("the referee is not ready yet"));
+        }
+        Ok(())
+    }
+
+    /// vyrds-games: A late device gets its view by asking. Asks the referee
+    /// for this device's view of the game: its own view when its user holds a
+    /// seat, the table with no rack otherwise. Returns false, sending nothing,
+    /// while an earlier sync request waits or the referee is not ready.
+    pub fn request_vyrds_sync(&self, chat: ChatId, game_id: [u8; 16]) -> Result<bool, ClientError> {
+        if !self.plays(GameSwitch::Vyrds)? {
+            return Err(ClientError::GamesOff);
+        }
+        let seats = self.vyrds_seats_of(chat, game_id)?;
+        if seats.phase() != SeatPhase::Active {
+            return Err(ClientError::InvalidGame("the game is not being played"));
+        }
+        let store = &self.shared.store;
+        if store
+            .vyrds_requests(chat.0, &game_id)?
+            .iter()
+            .any(|request| !request.is_move)
+        {
+            return Ok(false);
+        }
+        let move_number = store
+            .vyrds_table(chat.0, &game_id)?
+            .map_or(0, |table| table.move_number);
+        self.queue_vyrds_request(chat, &game_id, move_number, Ask::Sync)
+    }
+
+    /// vyrds-games: Moves go sealed to the referee. Whether the referee of
+    /// `chat`'s hidden game group has announced its key, so that this device
+    /// can post its own key and send requests there.
+    pub fn vyrds_referee_ready(&self, chat: ChatId) -> Result<bool, ClientError> {
+        let store = &self.shared.store;
+        let Some(group_id) = store.joined_game_group_of_chat(chat.0)? else {
+            return Ok(false);
+        };
+        Ok(store
+            .game_push_group(&group_id)?
+            .is_some_and(|row| row.hello.is_some()))
+    }
+
+    fn queue_vyrds_request(
+        &self,
+        chat: ChatId,
+        game_id: &[u8; 16],
+        move_number: u32,
+        ask: Ask,
+    ) -> Result<bool, ClientError> {
+        let Some(group_id) = self.shared.store.joined_game_group_of_chat(chat.0)? else {
+            return Ok(false);
+        };
+        let account = self.account()?;
+        let now = self.now();
+        super::device_key::post_if_due(&self.shared, &account, &group_id, now)?;
+        let sent = super::play::queue_request(
+            &self.shared,
+            &account,
+            super::play::Game {
+                chat: chat.0,
+                group_id: &group_id,
+                game_id,
+            },
+            move_number,
+            ask,
+            now,
+        )?;
+        if sent {
+            self.wake_outbox();
+        }
+        Ok(sent)
+    }
+
+    /// game-referee: on a referee's own core, the oldest `limit` Vyrds device
+    /// keys and sealed requests sent to it, each with its MLS sender, for its
+    /// daemon; [`Client::take_vyrds_inbox`] removes them once handled.
+    pub fn vyrds_inbox(&self, limit: usize) -> Result<Vec<VyrdsInboxItem>, ClientError> {
+        Ok(self.shared.store.vyrds_inbox(limit)?)
+    }
+
+    /// Removes the Vyrds inbox rows up to and including `id`.
+    pub fn take_vyrds_inbox(&self, id: i64) -> Result<(), ClientError> {
+        Ok(self.shared.store.take_vyrds_inbox(id)?)
+    }
+
+    /// game-referee: on a referee's own core, sends `answer` as a
+    /// `VyrdsFromReferee` into the game group `chat`, only if this user is the
+    /// group's referee. Returns whether it was queued.
+    pub fn send_vyrds_answer(
+        &self,
+        chat: ChatId,
+        answer: &FromReferee,
+    ) -> Result<bool, ClientError> {
+        let row = self.named_group(chat)?;
+        let own = self.own_user()?;
+        if !row.game || row.closed_at.is_some() || self.group_referee(chat)? != Some(own) {
+            return Ok(false);
+        }
+        let content = crate::messaging::encode_vyrds_from_referee(answer, self.now())
+            .map_err(|e| ClientError::Vyrds(e.to_string()))?;
+        self.queue_content(chat.0, &content)?;
+        Ok(true)
     }
 
     fn vyrds_seats_of(

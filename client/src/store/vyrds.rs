@@ -7,9 +7,62 @@ use protocol::vyrds_games::{SeatEvent, Seats, VyrdsStart};
 use rusqlite::{OptionalExtension, params};
 
 use super::{Store, StoreError};
+use crate::engine::step::vyrds::Table;
 use crate::events::UserId;
 use crate::games::content::{self, DecodedGameEvent, GameAction};
 use crate::pb;
+use crate::vyrds::seal::SealedRequest;
+
+/// The Vyrds device key a device last posted in a game group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VyrdsKeyPost {
+    /// The public key it posted.
+    pub public_key: Vec<u8>,
+    /// The referee key id the group had then.
+    pub referee_key_id: Vec<u8>,
+}
+
+impl VyrdsKeyPost {
+    /// The posted key and the referee key id, as the key rule reads them.
+    pub fn as_parts(&self) -> (&[u8], &[u8]) {
+        (&self.public_key, &self.referee_key_id)
+    }
+}
+
+/// A request this device sent to the referee and has no answer to yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VyrdsRequestRow {
+    /// The request's random id.
+    pub request_id: Vec<u8>,
+    /// The number of accepted moves the game had when it was sent.
+    pub move_number: u32,
+    /// A move, as opposed to a sync request.
+    pub is_move: bool,
+}
+
+/// What a row of a referee's Vyrds inbox holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VyrdsInboxBody {
+    /// A `VyrdsDeviceKey`: the sender's HPKE public key.
+    DeviceKey(Vec<u8>),
+    /// A `VyrdsToReferee`.
+    Request(SealedRequest),
+}
+
+/// A Vyrds body a referee's core received, with its MLS sender.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VyrdsInboxItem {
+    /// The row id, to take it.
+    pub id: i64,
+    /// The game group's MLS group id.
+    pub group_id: Vec<u8>,
+    /// The MLS sender's user.
+    pub sender_user: String,
+    /// The MLS sender's device.
+    pub sender_device: Vec<u8>,
+    /// What was sent.
+    pub body: VyrdsInboxBody,
+}
 
 impl Store {
     /// Records one `GameEvent` of kind Vyrds for `(chat, event.game_id)` at
@@ -89,29 +142,39 @@ impl Store {
     }
 
     /// vyrds-games: A device announces its Vyrds key. The public key this
-    /// device last posted in the game group `group_id`, if any.
-    pub fn vyrds_key_posted(&self, group_id: &[u8]) -> Result<Option<Vec<u8>>, StoreError> {
+    /// device last posted in the game group `group_id` and the referee key id
+    /// the group had then, if any.
+    pub fn vyrds_key_posted(&self, group_id: &[u8]) -> Result<Option<VyrdsKeyPost>, StoreError> {
         Ok(self.db.with(|conn| {
             conn.query_row(
-                "SELECT public_key FROM vyrds_key_posts WHERE group_id = ?1",
+                "SELECT public_key, referee_key_id FROM vyrds_key_posts WHERE group_id = ?1",
                 params![group_id],
-                |row| row.get(0),
+                |row| {
+                    Ok(VyrdsKeyPost {
+                        public_key: row.get(0)?,
+                        referee_key_id: row.get(1)?,
+                    })
+                },
             )
             .optional()
         })?)
     }
 
-    /// Records that `public_key` was posted in the game group `group_id`.
+    /// Records that `public_key` was posted in the game group `group_id` while
+    /// its referee key was `referee_key_id`.
     pub fn set_vyrds_key_posted(
         &self,
         group_id: &[u8],
         public_key: &[u8],
+        referee_key_id: &[u8],
     ) -> Result<(), StoreError> {
         self.db.with(|conn| {
             conn.execute(
-                "INSERT INTO vyrds_key_posts (group_id, public_key) VALUES (?1, ?2)
-                 ON CONFLICT (group_id) DO UPDATE SET public_key = excluded.public_key",
-                params![group_id, public_key],
+                "INSERT INTO vyrds_key_posts (group_id, public_key, referee_key_id)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT (group_id) DO UPDATE SET public_key = excluded.public_key,
+                     referee_key_id = excluded.referee_key_id",
+                params![group_id, public_key, referee_key_id],
             )
         })?;
         Ok(())
@@ -124,6 +187,245 @@ impl Store {
             conn.execute(
                 "DELETE FROM vyrds_key_posts WHERE group_id = ?1",
                 params![group_id],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// The hidden game group of `chat` (the lobby or a DM), if this device is
+    /// in one.
+    pub fn joined_game_group_of_chat(&self, chat: i64) -> Result<Option<Vec<u8>>, StoreError> {
+        let parent = if chat == super::MAIN_CHAT {
+            self.group()?.map(|group| group.group_id)
+        } else {
+            self.dm_by_chat(chat)?.map(|row| row.group_id)
+        };
+        let Some(game_group) = parent
+            .map(|parent| self.game_group_of_parent(&parent))
+            .transpose()?
+            .flatten()
+        else {
+            return Ok(None);
+        };
+        Ok(self
+            .dm_by_group(&game_group)?
+            .is_some_and(|row| row.joined)
+            .then_some(game_group))
+    }
+
+    /// vyrds-games: The referee is the judge of a Vyrds game. What the referee
+    /// last said about the game `(chat, game_id)`, if anything.
+    pub fn vyrds_table(&self, chat: i64, game_id: &[u8]) -> Result<Option<Table>, StoreError> {
+        Ok(self.db.with(|conn| {
+            conn.query_row(
+                "SELECT move_number, public_view, own_view, own_move_number, ruleset, refusal
+                 FROM vyrds_tables WHERE chat = ?1 AND game_id = ?2",
+                params![chat, game_id],
+                |row| {
+                    Ok(Table {
+                        move_number: row.get(0)?,
+                        public_view: row.get(1)?,
+                        own_view: row.get(2)?,
+                        own_move_number: row.get(3)?,
+                        ruleset: row.get(4)?,
+                        refusal: row.get(5)?,
+                    })
+                },
+            )
+            .optional()
+        })?)
+    }
+
+    /// Keeps `table` as what the referee last said about `(chat, game_id)`.
+    pub fn set_vyrds_table(
+        &self,
+        chat: i64,
+        game_id: &[u8],
+        table: &Table,
+    ) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT INTO vyrds_tables (chat, game_id, move_number, public_view, own_view,
+                     own_move_number, ruleset, refusal)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT (chat, game_id) DO UPDATE SET move_number = excluded.move_number,
+                     public_view = excluded.public_view, own_view = excluded.own_view,
+                     own_move_number = excluded.own_move_number, ruleset = excluded.ruleset,
+                     refusal = excluded.refusal",
+                params![
+                    chat,
+                    game_id,
+                    table.move_number,
+                    table.public_view,
+                    table.own_view,
+                    table.own_move_number,
+                    table.ruleset,
+                    table.refusal
+                ],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// Forgets the refusal kept for `(chat, game_id)`: the player moves again.
+    pub fn clear_vyrds_refusal(&self, chat: i64, game_id: &[u8]) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "UPDATE vyrds_tables SET refusal = x'' WHERE chat = ?1 AND game_id = ?2",
+                params![chat, game_id],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// vyrds-games: The game waits for the referee. The requests of this
+    /// device for `(chat, game_id)` the referee has not answered.
+    pub fn vyrds_requests(
+        &self,
+        chat: i64,
+        game_id: &[u8],
+    ) -> Result<Vec<VyrdsRequestRow>, StoreError> {
+        Ok(self.db.with(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT request_id, move_number, is_move FROM vyrds_requests
+                 WHERE chat = ?1 AND game_id = ?2",
+            )?;
+            let rows = stmt.query_map(params![chat, game_id], |row| {
+                Ok(VyrdsRequestRow {
+                    request_id: row.get(0)?,
+                    move_number: row.get(1)?,
+                    is_move: row.get(2)?,
+                })
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })?)
+    }
+
+    /// Records a request this device sent for `(chat, game_id)`.
+    pub fn add_vyrds_request(
+        &self,
+        chat: i64,
+        game_id: &[u8],
+        request: &VyrdsRequestRow,
+    ) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT INTO vyrds_requests (chat, game_id, request_id, move_number, is_move)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT (chat, game_id, request_id) DO NOTHING",
+                params![
+                    chat,
+                    game_id,
+                    request.request_id,
+                    request.move_number,
+                    request.is_move
+                ],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// The referee answered: forgets the request `answered`, if any, and every
+    /// move made before the game had `move_number` accepted moves.
+    pub fn settle_vyrds_requests(
+        &self,
+        chat: i64,
+        game_id: &[u8],
+        answered: &[u8],
+        move_number: u32,
+    ) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "DELETE FROM vyrds_requests WHERE chat = ?1 AND game_id = ?2
+                 AND (request_id = ?3 OR (is_move = 1 AND move_number < ?4))",
+                params![chat, game_id, answered, move_number],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// Forgets every unanswered request of `chat`: the referee's key changed,
+    /// so it cannot open them.
+    pub fn clear_vyrds_requests(&self, chat: i64) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute("DELETE FROM vyrds_requests WHERE chat = ?1", params![chat])
+        })?;
+        Ok(())
+    }
+
+    /// On a referee's core: keeps a device key or a sealed request for the
+    /// referee daemon.
+    pub fn push_vyrds_inbox(&self, item: &VyrdsInboxItem) -> Result<(), StoreError> {
+        let empty = SealedRequest {
+            key_id: Vec::new(),
+            game_id: Vec::new(),
+            enc: Vec::new(),
+            ciphertext: Vec::new(),
+        };
+        let (device_key, request) = match &item.body {
+            VyrdsInboxBody::DeviceKey(key) => (key.as_slice(), &empty),
+            VyrdsInboxBody::Request(request) => (&[][..], request),
+        };
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT INTO vyrds_referee_inbox
+                     (group_id, sender_user, sender_device, device_key, key_id, game_id, enc,
+                      ciphertext)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    item.group_id,
+                    item.sender_user,
+                    item.sender_device,
+                    device_key,
+                    request.key_id,
+                    request.game_id,
+                    request.enc,
+                    request.ciphertext
+                ],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// On a referee's core: the oldest `limit` rows of the Vyrds inbox.
+    pub fn vyrds_inbox(&self, limit: usize) -> Result<Vec<VyrdsInboxItem>, StoreError> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        Ok(self.db.with(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, group_id, sender_user, sender_device, device_key, key_id, game_id,
+                        enc, ciphertext
+                 FROM vyrds_referee_inbox ORDER BY id LIMIT ?1",
+            )?;
+            let rows = stmt.query_map(params![limit], |row| {
+                let device_key: Vec<u8> = row.get(4)?;
+                let body = if device_key.is_empty() {
+                    VyrdsInboxBody::Request(SealedRequest {
+                        key_id: row.get(5)?,
+                        game_id: row.get(6)?,
+                        enc: row.get(7)?,
+                        ciphertext: row.get(8)?,
+                    })
+                } else {
+                    VyrdsInboxBody::DeviceKey(device_key)
+                };
+                Ok(VyrdsInboxItem {
+                    id: row.get(0)?,
+                    group_id: row.get(1)?,
+                    sender_user: row.get(2)?,
+                    sender_device: row.get(3)?,
+                    body,
+                })
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })?)
+    }
+
+    /// Removes the Vyrds inbox rows up to and including `up_to`.
+    pub fn take_vyrds_inbox(&self, up_to: i64) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "DELETE FROM vyrds_referee_inbox WHERE id <= ?1",
+                params![up_to],
             )
         })?;
         Ok(())

@@ -28,8 +28,10 @@ pub fn forget_device_key(keys: &dyn KeyStore) -> Result<(), ClientError> {
 }
 
 /// Queues this device's `VyrdsDeviceKey` into the game group `group_id` when
-/// it is due there ([`rule::key_post_due`]), and records it as posted. Returns
-/// whether one was queued.
+/// it is due there ([`rule::key_post_due`]), and records it as posted. The
+/// requests the chat's games still wait on are forgotten with it: they were
+/// sealed to a referee key the group no longer has, or sent before this
+/// device was added again. Returns whether one was queued.
 pub(crate) fn post_if_due(
     shared: &Shared,
     account: &AccountRow,
@@ -37,11 +39,23 @@ pub(crate) fn post_if_due(
     now: SystemTime,
 ) -> Result<bool, ClientError> {
     let store = &shared.store;
+    let Some((_, referee_key_id)) = store.game_push_group(group_id)?.and_then(|row| row.hello)
+    else {
+        return Ok(false);
+    };
     let key = device_key(shared.key_store.as_ref())?;
     let posted = store.vyrds_key_posted(group_id)?;
-    if !rule::key_post_due(posted.as_deref(), &key.public_key) {
+    if !rule::key_post_due(
+        posted.as_ref().map(crate::store::VyrdsKeyPost::as_parts),
+        &key.public_key,
+        Some(&referee_key_id),
+    ) {
         return Ok(false);
     }
+    let parent_chat = store
+        .game_group_parent(group_id)?
+        .map(|parent| store.chat_of(&parent))
+        .transpose()?;
     let content = crate::messaging::encode_vyrds_device_key(&key.public_key, now)
         .map_err(|e| ClientError::Vyrds(e.to_string()))?;
     let chat = store.chat_of(group_id)?;
@@ -59,7 +73,10 @@ pub(crate) fn post_if_due(
                 created_at: now,
             },
         )?;
-        store.set_vyrds_key_posted(group_id, &key.public_key)
+        if let Some(parent_chat) = parent_chat {
+            store.clear_vyrds_requests(parent_chat)?;
+        }
+        store.set_vyrds_key_posted(group_id, &key.public_key, &referee_key_id)
     })?;
     tracing::info!(chat, "queued the Vyrds device key");
     Ok(true)
