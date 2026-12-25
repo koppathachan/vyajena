@@ -404,8 +404,8 @@ board on the result card.
 - **The start entry** SHALL be the slim line of a game card, with the game's name
   and status. A tap SHALL open the game. It SHALL stay at the game's `GameStart`
   for as long as the chat keeps it.
-- **A waiting game**, opened, SHALL show how many joined and how many seats are
-  open, and the buttons the user may use: "Join game" and "Decline" for an
+- **A waiting game**, opened, SHALL show how many joined and how many invited
+  players have not answered, and the buttons the user may use: "Join game" and "Decline" for an
   invited seat, "Start now" and "Cancel" for the starter. The chat SHALL show
   none of these buttons outside the opened game.
 - **The result card** SHALL stand in the history where the game ended: at the
@@ -414,6 +414,12 @@ board on the result card.
   results of older games SHALL stay in the history. The core SHALL keep that
   place, so a restart keeps it. A game that ended on a device before it kept
   such a place SHALL show its result card at its start entry instead.
+- **A resignation is named.** When the result in the referee's view says that a
+  player resigned, the outcome text of the result card and of the start entry
+  SHALL name that player before the winner, for example "bob resigned, alice
+  wins". The app SHALL take this from the view's result only, never from the
+  scores, and SHALL write the names as the game's seats give them. A game that
+  ended another way, or was cancelled, SHALL NOT mention a resignation.
 - The chat SHALL show no Vyrds card outside its history and its pinned bar.
 
 Opening a game that is played or over SHALL show the full-screen game from the
@@ -449,6 +455,15 @@ app enforces the rest.
 - **WHEN** Bob resigns the game after ten more messages were sent in "Weekend"
 - **THEN** both phones show the result card below those ten messages, the start
   line stays where the game was started, and the chip leaves the bar
+
+#### Scenario: The card says who resigned
+- **WHEN** Bob resigns a game in which he has more points than Alice
+- **THEN** the result card and the start line on both phones read "bob resigned,
+  alice wins", and Alice's card still says "You win!"
+
+#### Scenario: A game played to its end names no resignation
+- **WHEN** Alice plays her last tile and wins
+- **THEN** the result card reads "alice wins" and mentions no resignation
 
 #### Scenario: An older result stays
 - **WHEN** Alice and Bob finish a second Vyrds game in "Weekend"

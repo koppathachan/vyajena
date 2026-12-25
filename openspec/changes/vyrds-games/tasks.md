@@ -185,6 +185,11 @@ requirement: `// spec: <capability>/<title-slug>`.
       waiting buttons into the opened game and drops the strip under the bar.
       spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
 
+- [x] 9.6 The outcome text of the result card and of the start line names the
+      player who resigned, from the view's result (the owner's review of the
+      second build).
+      spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
+
 ## 10. Full-path tests (real chat server and real `refereed`, in temp folders)
 
 - [x] 10.1 Alice and Bob play a game to its end; Carol, a member with no seat,

@@ -459,6 +459,15 @@ What the build found (2026-12-25):
   app lists Vyrds games by the latter. One difference from Pipopipette stays:
   a game cancelled while it waits for players gets no result card, because no
   answer of the referee ends it; its line reads "Game cancelled".
+- **The outcome names a resignation.** The owner's first game on the phones
+  ended by a resignation and its card read "bob wins" with bob at -10 and the
+  other player at 1: the winner had the lower score and nothing said why. The
+  view's result already carries the seat that resigned (`resigned`, set by
+  the referee), so the app's outcome text puts it first: "akhil resigned, bob
+  wins". The start line uses the same text. The bar's chip is not touched: an
+  ended game has no chip. No core, proto, server or database change; games
+  already stored show it, because their last view holds the result. The
+  scores and the Vyrds rules stay as they are.
 - **The app reads the end of a game from the view.** The bridge's seats stay
   "active" after the end, so `lib/vyrds/` lets `vyrds_ui` read the table and
   keeps only names, scores, whose turn it is and the outcome, never a tile.
