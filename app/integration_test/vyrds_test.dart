@@ -137,9 +137,13 @@ Future<bool> _playAWord(
 
 double _top(WidgetTester tester, Finder finder) => tester.getTopLeft(finder).dy;
 
-/// Leaves the screen as it is for a moment, for whoever watches the run.
-Future<void> _hold(WidgetTester tester) =>
-    tester.pump(const Duration(milliseconds: 1500));
+/// Lets a page transition finish and leaves the screen for a moment, for
+/// whoever watches the run.
+Future<void> _hold(WidgetTester tester) async {
+  for (var frame = 0; frame < 15; frame++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
 
 Future<void> _pass(WidgetTester tester) async {
   await tap(tester, find.byKey(const Key('pass-button')));
