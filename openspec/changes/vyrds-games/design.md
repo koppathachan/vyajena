@@ -412,8 +412,10 @@ Spike S3 tests this decision. **Result: half (2026-12-25): on the host the
 core builds a preview from view bytes with `vyrds-table` alone, no session and
 no transport (tests in `client/tests/client/vyrds_view.rs`); the bridge with
 the Vyrds crates type-checks for `aarch64-apple-ios` and
-`aarch64-linux-android` (`cargo check -p bridge --target …`); no device build
-was linked and the app's growth is not measured yet (task 3.3).** It must show
+`aarch64-linux-android` (`cargo check -p bridge --target …`); on an iOS
+simulator the linked app drew the board and a preview from view bytes (the
+run of task 10.3); no Android build was linked and the app's growth is not
+measured yet (task 3.3).** It must show
 that the core can build a snapshot and a preview from view bytes with
 `vyrds-client`'s `table` module alone, with no session and no transport, on iOS
 and Android, and what the app grows by.

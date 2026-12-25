@@ -40,8 +40,9 @@ requirement: `// spec: <capability>/<title-slug>`.
       late-game view, more than one message: answers are split. Design D6.)
 - [ ] 3.3 S3 (D8): the core builds a snapshot and a preview from view bytes on iOS
       and Android; measure the app's growth. (Half: it works on the host, in
-      the core's tests, and the bridge type-checks for both targets. No
-      device build linked yet; growth not measured.)
+      the core's tests, the bridge type-checks for both targets, and the app
+      linked for an iOS simulator drew the board and a preview. No Android
+      build linked yet; growth not measured.)
 - [ ] 3.4 S4 (D11): app 1.16 receives a Vyrds `GameEvent` and the three new bodies;
       decide on a minimum app version.
 
