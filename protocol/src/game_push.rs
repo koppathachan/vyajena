@@ -78,6 +78,26 @@ pub fn hello_resend_due(last: Option<SystemTime>, now: SystemTime) -> bool {
     })
 }
 
+/// The wait before each repeat of the referee's hello to a game group in which a
+/// member device has not registered (The referee announces its push key). A device
+/// added after the referee can get the hello before the settings that name the
+/// referee, and drops it; one without a push token never registers, so the
+/// repeats end.
+pub const REFEREE_HELLO_REPEAT_DELAYS: [Duration; 6] = [
+    Duration::from_secs(10),
+    Duration::from_secs(60),
+    Duration::from_secs(10 * 60),
+    Duration::from_secs(60 * 60),
+    Duration::from_secs(6 * 60 * 60),
+    Duration::from_secs(24 * 60 * 60),
+];
+
+/// How long after the last hello the next repeat goes out, once `repeats` went
+/// out already; `None` when there are no more.
+pub fn hello_repeat_after(repeats: usize) -> Option<Duration> {
+    REFEREE_HELLO_REPEAT_DELAYS.get(repeats).copied()
+}
+
 /// A user's game push setting (Each user chooses every move or my turn).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GamePushSetting {
