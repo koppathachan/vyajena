@@ -2,7 +2,7 @@
 
 from pixel import (
     Canvas, O, D, P, L, S, B, K, A, W, M, C, Y,
-    ellipse, blob, paint, fill, HEART,
+    ellipse, blob, paint, fill,
 )
 
 PALETTE = {
@@ -82,7 +82,6 @@ FOOT_TUCKED = (
 
 FX = {
     "sparkle": ("..Y..\n..Y..\nYY.YY\n..Y..\n..Y..", 26, 1),
-    "heart": (HEART, 25, 1),
     "sparkle_small": ("Y.Y\n.Y.\nY.Y", 27, 2),
     "sweat": (".C.\nCCC\nCWC\n.C.", 26, 3),
     "sweat_low": (".C.\nCCC\nCWC\n.C.", 26, 5),
@@ -289,8 +288,5 @@ def frames():
         "sleeping": [
             draw(**sleep, fx=("zz_small",)),
             draw(**sleep, fx=("zz_big",)),
-        ],
-        "love": [
-            draw(eyes="happy", beak="open", tuft="perk", wings="flap", fx=("heart",)),
         ],
     }

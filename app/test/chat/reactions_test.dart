@@ -25,12 +25,12 @@ ReactionView by(
 
 /// Six people, each with a pose of their own; alice came last.
 const sixPoses = [
-  ('bob', ReactionPose.love),
-  ('carol', ReactionPose.yay),
-  ('dan', ReactionPose.haha),
-  ('erin', ReactionPose.aww),
-  ('finn', ReactionPose.hmm),
-  ('alice', ReactionPose.argh),
+  ('bob', ReactionPose.heart),
+  ('carol', ReactionPose.thumbsUp),
+  ('dan', ReactionPose.laughing),
+  ('erin', ReactionPose.sad),
+  ('finn', ReactionPose.surprised),
+  ('alice', ReactionPose.angry),
 ];
 
 Finder strip(int id) => find.byKey(ValueKey('reactions-$id'));
@@ -40,7 +40,7 @@ Finder petsIn(int id) =>
 
 void main() {
   // spec: pet-reactions/picking-and-showing-reactions
-  testWidgets('picking Love shows her pet under the message, marked', (
+  testWidgets('picking the heart shows her pet under the message, marked', (
     tester,
   ) async {
     final core = actions.group();
@@ -60,14 +60,14 @@ void main() {
       expect(core.reactionSprites, contains((PetSpecies.canary, pose)));
     }
     expect(find.byIcon(Icons.pets), findsNothing);
-    await tap(tester, find.byKey(const ValueKey('react-love')));
+    await tap(tester, find.byKey(const ValueKey('react-heart')));
 
     expect(find.byType(ReactionPicker), findsNothing);
     expect(petsIn(message.id), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'Ali.*: Love')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'Ali.*: Heart')), findsOneWidget);
     expect(
       core.reactionSprites,
-      contains((PetSpecies.raccoon, ReactionPose.love)),
+      contains((PetSpecies.raccoon, ReactionPose.heart)),
     );
 
     // The current pose is marked in the sheet, and picking it again removes it.
@@ -75,9 +75,9 @@ void main() {
     await settle(tester);
     expect(
       tester.widget<ReactionPicker>(find.byType(ReactionPicker)).current,
-      ReactionPose.love,
+      ReactionPose.heart,
     );
-    await tap(tester, find.byKey(const ValueKey('react-love')));
+    await tap(tester, find.byKey(const ValueKey('react-heart')));
     expect(strip(message.id), findsNothing);
   });
 
@@ -90,25 +90,28 @@ void main() {
     await openApp(tester, core);
     final message = core.receive(bob, 'We got the tickets!');
     core.setReactions(message.id, [
-      by('bob', ReactionPose.yay, species: PetSpecies.raccoon),
-      by('carol', ReactionPose.yay),
-      by('dan', ReactionPose.haha, species: null),
-      by('erin', ReactionPose.yay, species: PetSpecies.raccoon),
-      by('finn', ReactionPose.zzz),
-      by('gita', ReactionPose.hmm),
-      by('hugo', ReactionPose.aww),
-      by('iris', ReactionPose.argh),
+      by('bob', ReactionPose.thumbsUp, species: PetSpecies.raccoon),
+      by('carol', ReactionPose.thumbsUp),
+      by('dan', ReactionPose.laughing, species: null),
+      by('erin', ReactionPose.thumbsUp, species: PetSpecies.raccoon),
+      by('finn', ReactionPose.prayingHands),
+      by('gita', ReactionPose.surprised),
+      by('hugo', ReactionPose.sad),
+      by('iris', ReactionPose.angry),
     ]);
     await settle(tester);
 
     expect(petsIn(message.id), findsNWidgets(5));
     expect(find.text('+2'), findsOneWidget);
-    expect(find.bySemanticsLabel('Bobby (bob), erin: Yay'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Bobby (bob), erin: Thumbs up'),
+      findsOneWidget,
+    );
     expect(
       core.reactionSprites,
       containsAll([
-        (PetSpecies.raccoon, ReactionPose.yay),
-        (PetSpecies.axolotl, ReactionPose.yay),
+        (PetSpecies.raccoon, ReactionPose.thumbsUp),
+        (PetSpecies.axolotl, ReactionPose.thumbsUp),
       ]),
     );
     // Dan's species is not known: a neutral mark.
@@ -120,12 +123,58 @@ void main() {
     await tap(tester, strip(message.id));
     expect(find.byType(ListTile), findsNWidgets(8));
     final bobs = find.byKey(const ValueKey('reactor-bob@chat'));
-    for (final text in ['Bobby (bob)', 'Raccoon', 'Yay']) {
+    for (final text in ['Bobby (bob)', 'Raccoon']) {
       expect(
         find.descendant(of: bobs, matching: find.text(text)),
         findsOneWidget,
       );
     }
+  });
+
+  // spec: pet-reactions/picking-and-showing-reactions
+  testWidgets('no pose is named in text, only for screen readers', (
+    tester,
+  ) async {
+    void expectNoNames() {
+      for (final pose in ReactionPose.values) {
+        expect(
+          find.textContaining(
+            RegExp(reactionLabel(pose), caseSensitive: false),
+            findRichText: true,
+          ),
+          findsNothing,
+        );
+      }
+    }
+
+    final semantics = tester.ensureSemantics();
+    final core = actions.group();
+    await openApp(tester, core);
+    final message = core.receive(bob, 'We got the tickets!');
+    core.setReactions(message.id, [
+      by('bob', ReactionPose.thumbsUp, species: PetSpecies.raccoon),
+    ]);
+    await settle(tester);
+    expectNoNames();
+
+    await tester.longPress(find.text('We got the tickets!'));
+    await settle(tester);
+    expectNoNames();
+    for (final pose in ReactionPose.values) {
+      final target = find.byKey(ValueKey('react-${pose.name}'));
+      expect(tester.getSize(target).height, greaterThanOrEqualTo(48));
+      expect(find.bySemanticsLabel(reactionLabel(pose)), findsOneWidget);
+    }
+    await tester.tapAt(const Offset(10, 10));
+    await settle(tester);
+
+    await tap(tester, strip(message.id));
+    expectNoNames();
+    final row = tester.getSemantics(
+      find.byKey(const ValueKey('reactor-bob@chat')),
+    );
+    expect(row.label, allOf(contains('Thumbs up'), contains('Bobby (bob)')));
+    semantics.dispose();
   });
 
   // spec: pet-reactions/picking-and-showing-reactions
@@ -136,9 +185,9 @@ void main() {
     await openApp(tester, core);
     final message = core.receive(bob, 'We got the tickets!');
     core.setReactions(message.id, [
-      by('bob', ReactionPose.yay, species: PetSpecies.raccoon),
-      by('carol', ReactionPose.yay, species: PetSpecies.canary),
-      by('alice', ReactionPose.yay, species: PetSpecies.raccoon),
+      by('bob', ReactionPose.thumbsUp, species: PetSpecies.raccoon),
+      by('carol', ReactionPose.thumbsUp, species: PetSpecies.canary),
+      by('alice', ReactionPose.thumbsUp, species: PetSpecies.raccoon),
     ]);
     await settle(tester);
 
@@ -181,8 +230,8 @@ void main() {
     await settle(tester);
     expect(petsIn(message.id), findsNWidgets(5));
     expect(find.text('+1'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'Ali.*: Argh')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('finn: Hmm')), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(r'Ali.*: Angry')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('finn: Surprised')), findsNothing);
   });
 
   // spec: pet-reactions/react-with-a-pet-pose
@@ -237,7 +286,7 @@ void main() {
 
       await tester.longPress(find.text('We got the tickets!'));
       await settle(tester);
-      expect(find.byKey(const ValueKey('react-zzz')), findsOneWidget);
+      expect(find.byKey(const ValueKey('react-prayingHands')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

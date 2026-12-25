@@ -11156,13 +11156,13 @@ impl SseDecode for crate::api::types::ReactionPose {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <i32>::sse_decode(deserializer);
         return match inner {
-            0 => crate::api::types::ReactionPose::Love,
-            1 => crate::api::types::ReactionPose::Yay,
-            2 => crate::api::types::ReactionPose::Haha,
-            3 => crate::api::types::ReactionPose::Aww,
-            4 => crate::api::types::ReactionPose::Hmm,
-            5 => crate::api::types::ReactionPose::Argh,
-            6 => crate::api::types::ReactionPose::Zzz,
+            0 => crate::api::types::ReactionPose::ThumbsUp,
+            1 => crate::api::types::ReactionPose::Heart,
+            2 => crate::api::types::ReactionPose::Laughing,
+            3 => crate::api::types::ReactionPose::Surprised,
+            4 => crate::api::types::ReactionPose::Sad,
+            5 => crate::api::types::ReactionPose::PrayingHands,
+            6 => crate::api::types::ReactionPose::Angry,
             _ => unreachable!("Invalid variant for ReactionPose: {}", inner),
         };
     }
@@ -13254,13 +13254,13 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::PushPlatform>
 impl flutter_rust_bridge::IntoDart for crate::api::types::ReactionPose {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
-            Self::Love => 0.into_dart(),
-            Self::Yay => 1.into_dart(),
-            Self::Haha => 2.into_dart(),
-            Self::Aww => 3.into_dart(),
-            Self::Hmm => 4.into_dart(),
-            Self::Argh => 5.into_dart(),
-            Self::Zzz => 6.into_dart(),
+            Self::ThumbsUp => 0.into_dart(),
+            Self::Heart => 1.into_dart(),
+            Self::Laughing => 2.into_dart(),
+            Self::Surprised => 3.into_dart(),
+            Self::Sad => 4.into_dart(),
+            Self::PrayingHands => 5.into_dart(),
+            Self::Angry => 6.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -15118,13 +15118,13 @@ impl SseEncode for crate::api::types::ReactionPose {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(
             match self {
-                crate::api::types::ReactionPose::Love => 0,
-                crate::api::types::ReactionPose::Yay => 1,
-                crate::api::types::ReactionPose::Haha => 2,
-                crate::api::types::ReactionPose::Aww => 3,
-                crate::api::types::ReactionPose::Hmm => 4,
-                crate::api::types::ReactionPose::Argh => 5,
-                crate::api::types::ReactionPose::Zzz => 6,
+                crate::api::types::ReactionPose::ThumbsUp => 0,
+                crate::api::types::ReactionPose::Heart => 1,
+                crate::api::types::ReactionPose::Laughing => 2,
+                crate::api::types::ReactionPose::Surprised => 3,
+                crate::api::types::ReactionPose::Sad => 4,
+                crate::api::types::ReactionPose::PrayingHands => 5,
+                crate::api::types::ReactionPose::Angry => 6,
                 _ => {
                     unimplemented!("");
                 }

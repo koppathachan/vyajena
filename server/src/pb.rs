@@ -5770,19 +5770,31 @@ pub struct SealedReadState {
     pub sender_signature: ::prost::alloc::vec::Vec<u8>,
 }
 /// pet-reactions: Reaction art comes from the core. A pose the user picks, never
-/// the pet's live state.
+/// the pet's live state. A deprecated value left the set (classic-reactions D1):
+/// it is never sent, and one already stored is kept and not shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]
 pub enum ReactionPose {
     /// No reaction: removes the sender's reaction.
     Unspecified = 0,
+    /// Heart.
     Love = 1,
+    #[deprecated]
     Yay = 2,
+    /// Laughing.
     Haha = 3,
+    /// Sad.
     Aww = 4,
+    #[deprecated]
     Hmm = 5,
+    #[deprecated]
     Argh = 6,
+    #[deprecated]
     Zzz = 7,
+    ThumbsUp = 8,
+    Surprised = 9,
+    PrayingHands = 10,
+    Angry = 11,
 }
 impl ReactionPose {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -5793,12 +5805,20 @@ impl ReactionPose {
         match self {
             Self::Unspecified => "REACTION_POSE_UNSPECIFIED",
             Self::Love => "REACTION_POSE_LOVE",
+            #[allow(deprecated)]
             Self::Yay => "REACTION_POSE_YAY",
             Self::Haha => "REACTION_POSE_HAHA",
             Self::Aww => "REACTION_POSE_AWW",
+            #[allow(deprecated)]
             Self::Hmm => "REACTION_POSE_HMM",
+            #[allow(deprecated)]
             Self::Argh => "REACTION_POSE_ARGH",
+            #[allow(deprecated)]
             Self::Zzz => "REACTION_POSE_ZZZ",
+            Self::ThumbsUp => "REACTION_POSE_THUMBS_UP",
+            Self::Surprised => "REACTION_POSE_SURPRISED",
+            Self::PrayingHands => "REACTION_POSE_PRAYING_HANDS",
+            Self::Angry => "REACTION_POSE_ANGRY",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -5806,12 +5826,16 @@ impl ReactionPose {
         match value {
             "REACTION_POSE_UNSPECIFIED" => Some(Self::Unspecified),
             "REACTION_POSE_LOVE" => Some(Self::Love),
-            "REACTION_POSE_YAY" => Some(Self::Yay),
+            "REACTION_POSE_YAY" => Some(#[allow(deprecated)] Self::Yay),
             "REACTION_POSE_HAHA" => Some(Self::Haha),
             "REACTION_POSE_AWW" => Some(Self::Aww),
-            "REACTION_POSE_HMM" => Some(Self::Hmm),
-            "REACTION_POSE_ARGH" => Some(Self::Argh),
-            "REACTION_POSE_ZZZ" => Some(Self::Zzz),
+            "REACTION_POSE_HMM" => Some(#[allow(deprecated)] Self::Hmm),
+            "REACTION_POSE_ARGH" => Some(#[allow(deprecated)] Self::Argh),
+            "REACTION_POSE_ZZZ" => Some(#[allow(deprecated)] Self::Zzz),
+            "REACTION_POSE_THUMBS_UP" => Some(Self::ThumbsUp),
+            "REACTION_POSE_SURPRISED" => Some(Self::Surprised),
+            "REACTION_POSE_PRAYING_HANDS" => Some(Self::PrayingHands),
+            "REACTION_POSE_ANGRY" => Some(Self::Angry),
             _ => None,
         }
     }

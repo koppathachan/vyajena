@@ -8,7 +8,10 @@ The plaintext of every MLS application message SHALL be a serialized
 `vyajena.v1.Content` message: a client send time and exactly one of `Text`,
 `GroupSettings`, `Profile`, `Image`, `Audio` (change `audio-messages`), `Video`
 (change `video-messages`), `Delete` (change `delete-messages`) or `GameEvent`
-(change `la-pipopipette`). Only the Rust core SHALL serialize or parse it; the
+(change `la-pipopipette`). A `Content` MAY also carry `reaction` (change
+`pet-reactions`) beside the body; the sender SHALL then set the body to an empty
+`ChannelDirectory`, and a client that knows the field SHALL read the `Content` as a
+reaction only and ignore its body. Only the Rust core SHALL serialize or parse it; the
 server SHALL never see it. The `Content` oneof field numbers SHALL be coordinated
 across these pending changes so no two bodies share a number.
 
@@ -28,6 +31,11 @@ across these pending changes so no two bodies share a number.
 - **WHEN** a client decrypts a `Content` with a body type it does not know
 - **THEN** it shows a placeholder saying the message needs a newer app version,
   and does not fail
+
+#### Scenario: Reaction from an admin in the channels group
+- **WHEN** the admin's phone sends a `Content` with `reaction` and an empty
+  `ChannelDirectory` in the channels group
+- **THEN** Bob's client applies the reaction and leaves its channel list unchanged
 
 ### Requirement: Text only
 `Text` SHALL hold UTF-8 text and nothing else: no attachments, link previews or
