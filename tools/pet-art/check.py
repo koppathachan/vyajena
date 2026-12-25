@@ -3,7 +3,8 @@
 Checks every sheet against the shared contract: 32x32 frames, known glyphs only,
 the full 12-colour palette, the same animations and frame counts for every
 species, the .bin matching the .txt byte for byte, the feet on one baseline
-(row 30) in every standing frame, and a transparent bottom row.
+(row 30) in every frame of the live pet, and a transparent bottom row there.
+Reaction frames are close-up faces with no feet.
 """
 
 import os
@@ -13,7 +14,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from build import ANIMATIONS, ASSETS, SPECIES  # noqa: E402
+from build import ASSETS, FRAMES, REACTIONS, SPECIES  # noqa: E402
 from pixel import INDEX, SIZE, SLOTS  # noqa: E402
 
 BASELINE = 30
@@ -51,7 +52,7 @@ def main():
                 errors.append(f"{species}: palette {idx} glyph {g!r}, want {glyph!r}")
             if idx and not re.fullmatch(r"#[0-9A-F]{6}", colour or ""):
                 errors.append(f"{species}: palette {idx} colour {colour!r}")
-        want = [(n, i) for n, c in ANIMATIONS for i in range(c)]
+        want = [(n, i) for n, c in FRAMES for i in range(c)]
         got = [(n, i) for n, i, _ in frames]
         if got != want:
             errors.append(f"{species}: frames {got}, want {want}")
@@ -67,6 +68,8 @@ def main():
                 continue
             px = [[INDEX[ch] for ch in r] for r in rows]
             blob += bytes(v for r in px for v in r)
+            if name in REACTIONS:
+                continue
             if any(px[SIZE - 1]):
                 errors.append(f"{tag}: bottom row not transparent")
             body_rows = [y for y in range(SIZE) if any(v and v not in FX for v in px[y])]

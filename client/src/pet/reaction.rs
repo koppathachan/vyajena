@@ -1,57 +1,58 @@
 //! The poses of a reaction (pet-reactions: React with a pet pose; Reaction art
-//! comes from the core). A pose is what a user picked, never the pet's live
-//! state, so it is not a [`PetAnimation`].
+//! comes from the core): the classic chat reactions as the pet's face. A pose
+//! is what a user picked, never the pet's live state, so it is not a
+//! [`super::PetAnimation`].
 
-use super::{PetAnimation, PetSpecies, PetSprite, sheet_frames};
+use super::{PetSpecies, PetSprite, sheet_frames};
 use crate::pb;
 
 /// A pose a user reacts with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReactionPose {
-    /// The happy pet with a heart.
-    Love,
-    /// Cheerful.
-    Yay,
-    /// Laughing until the belly hurts.
-    Haha,
-    /// Sad for you.
-    Aww,
-    /// Not convinced.
-    Hmm,
-    /// Eyes squeezed shut.
-    Argh,
-    /// Asleep.
-    Zzz,
+    /// A raised thumb.
+    ThumbsUp,
+    /// A heart.
+    Heart,
+    /// Laughing with tears of joy.
+    Laughing,
+    /// Wide eyes and an open mouth.
+    Surprised,
+    /// A tear and a frown.
+    Sad,
+    /// Praying hands.
+    PrayingHands,
+    /// Lowered brows and a frown.
+    Angry,
 }
 
 impl ReactionPose {
     /// Every pose, in the order the picker shows them.
     pub const ALL: [ReactionPose; 7] = [
-        ReactionPose::Love,
-        ReactionPose::Yay,
-        ReactionPose::Haha,
-        ReactionPose::Aww,
-        ReactionPose::Hmm,
-        ReactionPose::Argh,
-        ReactionPose::Zzz,
+        ReactionPose::ThumbsUp,
+        ReactionPose::Heart,
+        ReactionPose::Laughing,
+        ReactionPose::Surprised,
+        ReactionPose::Sad,
+        ReactionPose::PrayingHands,
+        ReactionPose::Angry,
     ];
 
     /// The `ReactionPose` value on the wire.
     pub fn to_wire(self) -> i32 {
         let pose = match self {
-            ReactionPose::Love => pb::ReactionPose::Love,
-            ReactionPose::Yay => pb::ReactionPose::Yay,
-            ReactionPose::Haha => pb::ReactionPose::Haha,
-            ReactionPose::Aww => pb::ReactionPose::Aww,
-            ReactionPose::Hmm => pb::ReactionPose::Hmm,
-            ReactionPose::Argh => pb::ReactionPose::Argh,
-            ReactionPose::Zzz => pb::ReactionPose::Zzz,
+            ReactionPose::ThumbsUp => pb::ReactionPose::ThumbsUp,
+            ReactionPose::Heart => pb::ReactionPose::Love,
+            ReactionPose::Laughing => pb::ReactionPose::Haha,
+            ReactionPose::Surprised => pb::ReactionPose::Surprised,
+            ReactionPose::Sad => pb::ReactionPose::Aww,
+            ReactionPose::PrayingHands => pb::ReactionPose::PrayingHands,
+            ReactionPose::Angry => pb::ReactionPose::Angry,
         };
         pose as i32
     }
 
-    /// The pose a wire value names; `None` for unspecified and for a pose this
-    /// version does not know.
+    /// The pose a wire value names; `None` for unspecified, for a pose this
+    /// version does not know and for one that left the set.
     pub fn from_wire(value: i32) -> Option<ReactionPose> {
         ReactionPose::ALL
             .into_iter()
@@ -60,20 +61,18 @@ impl ReactionPose {
 
     fn sheet_name(self) -> &'static str {
         match self {
-            ReactionPose::Love => "love",
-            ReactionPose::Yay => PetAnimation::Happy.sheet_name(),
-            ReactionPose::Haha => PetAnimation::Overfed.sheet_name(),
-            ReactionPose::Aww => PetAnimation::Hungry.sheet_name(),
-            ReactionPose::Hmm => PetAnimation::Weak.sheet_name(),
-            ReactionPose::Argh => PetAnimation::Critical.sheet_name(),
-            ReactionPose::Zzz => PetAnimation::Sleeping.sheet_name(),
+            ReactionPose::ThumbsUp => "react-thumbs-up",
+            ReactionPose::Heart => "react-heart",
+            ReactionPose::Laughing => "react-laughing",
+            ReactionPose::Surprised => "react-surprised",
+            ReactionPose::Sad => "react-sad",
+            ReactionPose::PrayingHands => "react-praying-hands",
+            ReactionPose::Angry => "react-angry",
         }
     }
 }
 
 /// The still picture of `species` in `pose`: one frame.
 pub fn reaction_sprite(species: PetSpecies, pose: ReactionPose) -> PetSprite {
-    let mut sprite = sheet_frames(species, pose.sheet_name(), 1000);
-    sprite.frames.truncate(1);
-    sprite
+    sheet_frames(species, pose.sheet_name(), 1000)
 }

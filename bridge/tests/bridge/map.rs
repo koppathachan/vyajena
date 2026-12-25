@@ -448,22 +448,22 @@ fn reactions_carry_who_which_pose_and_which_pet() {
         client::Reaction {
             user: core_user("bob"),
             own: false,
-            pose: client::pet::ReactionPose::Yay,
+            pose: client::pet::ReactionPose::ThumbsUp,
             species: Some(client::pet::PetSpecies::Raccoon),
         },
         client::Reaction {
             user: core_user("alice"),
             own: true,
-            pose: client::pet::ReactionPose::Love,
+            pose: client::pet::ReactionPose::Heart,
             species: None,
         },
     ];
     let shown = map::message(message).reactions;
     assert_eq!(shown[0].user.username, "bob");
-    assert_eq!(shown[0].pose, ReactionPose::Yay);
+    assert_eq!(shown[0].pose, ReactionPose::ThumbsUp);
     assert_eq!(shown[0].species, Some(PetSpecies::Raccoon));
     assert!(!shown[0].own);
-    assert_eq!(shown[1].pose, ReactionPose::Love);
+    assert_eq!(shown[1].pose, ReactionPose::Heart);
     assert_eq!(shown[1].species, None);
     assert!(shown[1].own);
 }

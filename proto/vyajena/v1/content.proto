@@ -79,17 +79,25 @@ message Reaction {
 }
 
 // pet-reactions: Reaction art comes from the core. A pose the user picks, never
-// the pet's live state.
+// the pet's live state. A deprecated value left the set (classic-reactions D1):
+// it is never sent, and one already stored is kept and not shown.
 enum ReactionPose {
   // No reaction: removes the sender's reaction.
   REACTION_POSE_UNSPECIFIED = 0;
+  // Heart.
   REACTION_POSE_LOVE = 1;
-  REACTION_POSE_YAY = 2;
+  REACTION_POSE_YAY = 2 [deprecated = true];
+  // Laughing.
   REACTION_POSE_HAHA = 3;
+  // Sad.
   REACTION_POSE_AWW = 4;
-  REACTION_POSE_HMM = 5;
-  REACTION_POSE_ARGH = 6;
-  REACTION_POSE_ZZZ = 7;
+  REACTION_POSE_HMM = 5 [deprecated = true];
+  REACTION_POSE_ARGH = 6 [deprecated = true];
+  REACTION_POSE_ZZZ = 7 [deprecated = true];
+  REACTION_POSE_THUMBS_UP = 8;
+  REACTION_POSE_SURPRISED = 9;
+  REACTION_POSE_PRAYING_HANDS = 10;
+  REACTION_POSE_ANGRY = 11;
 }
 
 // channels: The channel directory. The admin's full list of channels, sent
