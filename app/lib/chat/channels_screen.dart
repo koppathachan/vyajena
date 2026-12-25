@@ -151,11 +151,11 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   }
 
   Future<void> _actions(ChannelInfo channel) async {
-    final entries = [
-      if (!channel.joined && !channel.archived) ChannelMenuEntry.join,
-      if (channel.joined) ChannelMenuEntry.leave,
-      if (widget.admin && !channel.archived) ChannelMenuEntry.archive,
-    ];
+    final entries = ChannelMenuEntry.of(
+      joined: channel.joined,
+      archived: channel.archived,
+      admin: widget.admin,
+    );
     final picked = await showModalBottomSheet<ChannelMenuEntry>(
       context: context,
       builder: (sheet) => SafeArea(
@@ -165,11 +165,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
             for (final entry in entries)
               ListTile(
                 key: Key('channel-${entry.name}-${channel.chatId}'),
-                title: Text(switch (entry) {
-                  ChannelMenuEntry.join => 'Join channel',
-                  ChannelMenuEntry.leave => 'Leave channel',
-                  ChannelMenuEntry.archive => 'Archive channel',
-                }),
+                title: Text(entry.label),
                 onTap: () => Navigator.of(sheet).pop(entry),
               ),
           ],
@@ -177,19 +173,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       ),
     );
     if (picked == null || !mounted) return;
-    switch (picked) {
-      case ChannelMenuEntry.join:
-        await setChannelJoined(context, widget.core, channel.chatId, true);
-      case ChannelMenuEntry.leave:
-        await setChannelJoined(context, widget.core, channel.chatId, false);
-      case ChannelMenuEntry.archive:
-        await confirmArchiveChannel(
-          context,
-          widget.core,
-          channel.chatId,
-          channel.name,
-        );
-    }
+    await picked.run(context, widget.core, channel.chatId, channel.name);
     await _load();
   }
 

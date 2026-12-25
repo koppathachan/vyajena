@@ -6,8 +6,10 @@ import 'package:flutter/material.dart';
 import '../app/errors.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
+import '../shell/desktop_pane.dart';
 import 'chat_model.dart';
 import 'chat_screen.dart';
+import 'share_mention.dart';
 
 /// The banner of an archived channel.
 const channelArchivedText = 'This channel was archived';
@@ -64,8 +66,56 @@ Future<void> showChannel(
   ),
 );
 
+/// Opens the channel [chatId] from inside a chat: in the desktop shell's detail
+/// pane, else as a screen.
+Future<void> openChannel(
+  BuildContext context,
+  CoreService core,
+  int chatId,
+) async {
+  final pane = DesktopPane.maybeOf(context);
+  if (pane != null) return pane.openChannel(chatId);
+  final admin = await core.isAdmin();
+  if (!context.mounted) return;
+  await showChannel(context, core, chatId, admin: admin);
+}
+
 /// The entries of a channel's menu.
-enum ChannelMenuEntry { join, leave, archive }
+enum ChannelMenuEntry {
+  join('Join channel'),
+  leave('Leave channel'),
+  share('Share channel'),
+  archive('Archive channel');
+
+  const ChannelMenuEntry(this.label);
+
+  final String label;
+
+  /// The entries for a channel in this state; the admin also archives.
+  static List<ChannelMenuEntry> of({
+    required bool joined,
+    required bool archived,
+    required bool admin,
+  }) => [
+    if (!joined && !archived) join,
+    if (joined) leave,
+    if (!archived) share,
+    if (admin && !archived) archive,
+  ];
+
+  /// Does this to the channel [chatId], called [title].
+  Future<void> run(
+    BuildContext context,
+    CoreService core,
+    int chatId,
+    String title,
+  ) => switch (this) {
+    join => setChannelJoined(context, core, chatId, true),
+    leave => setChannelJoined(context, core, chatId, false),
+    share => shareChannel(context, core, chatId),
+    archive => confirmArchiveChannel(context, core, chatId, title),
+  };
+}
 
 /// Joins or leaves the channel [chatId], telling the user if it failed. Leaving
 /// one the user is playing in asks first (channels: Leaving a channel resigns
@@ -157,7 +207,8 @@ Future<void> confirmArchiveChannel(
   }
 }
 
-/// The menu of the channel [chatId]: join or leave; the admin also archives.
+/// The menu of the channel [chatId]: join or leave, and share; the admin also
+/// archives.
 class ChannelMenu extends StatelessWidget {
   const ChannelMenu({
     super.key,
@@ -178,40 +229,22 @@ class ChannelMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final entries = [
-      if (!joined && !archived) ChannelMenuEntry.join,
-      if (joined) ChannelMenuEntry.leave,
-      if (admin && !archived) ChannelMenuEntry.archive,
-    ];
+    final entries = ChannelMenuEntry.of(
+      joined: joined,
+      archived: archived,
+      admin: admin,
+    );
     if (entries.isEmpty) return const SizedBox.shrink();
     return PopupMenuButton<ChannelMenuEntry>(
       key: const Key('channel-menu'),
       tooltip: 'Menu',
-      onSelected: (entry) => switch (entry) {
-        ChannelMenuEntry.join => setChannelJoined(context, core, chatId, true),
-        ChannelMenuEntry.leave => setChannelJoined(
-          context,
-          core,
-          chatId,
-          false,
-        ),
-        ChannelMenuEntry.archive => confirmArchiveChannel(
-          context,
-          core,
-          chatId,
-          title,
-        ),
-      },
+      onSelected: (entry) => entry.run(context, core, chatId, title),
       itemBuilder: (context) => [
         for (final entry in entries)
           PopupMenuItem(
             key: Key('channel-${entry.name}'),
             value: entry,
-            child: Text(switch (entry) {
-              ChannelMenuEntry.join => 'Join channel',
-              ChannelMenuEntry.leave => 'Leave channel',
-              ChannelMenuEntry.archive => 'Archive channel',
-            }),
+            child: Text(entry.label),
           ),
       ],
     );

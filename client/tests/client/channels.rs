@@ -9,8 +9,8 @@ use crate::support::device::{self, Device, member};
 use crate::support::server::TestServer;
 use client::games::{GameOutcome, GameView};
 use client::{
-    Channel, ChatId, ChatKind, ClientError, Event, GameSetup, MessageBody, MessageId, MuteTarget,
-    SendStatus,
+    Channel, ChatId, ChatKind, ClientError, Event, GameSetup, Mention, MentionTarget, MessageBody,
+    MessageId, MuteTarget, PushPlatform, PushToken, SendStatus,
 };
 
 async fn lobby(server: &TestServer) -> (Device, Device, Device) {
@@ -208,6 +208,74 @@ async fn only_the_admin_creates_valid_channels() {
     );
 }
 
+// spec: channels/a-new-channel-is-announced-in-lobby
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_channel_is_announced_in_the_lobby_and_wakes_who_did_not_mute_it() {
+    const ANNOUNCEMENT: &str = "New channel #music";
+    let server = TestServer::start().await;
+    let (admin, mut alice, bob) = lobby(&server).await;
+    for (device, token) in [(&alice, "alice-token"), (&bob, "bob-token")] {
+        device
+            .client
+            .set_push_token(Some(PushToken {
+                platform: PushPlatform::Fcm,
+                token: token.into(),
+            }))
+            .await
+            .check("token");
+    }
+    alice
+        .client
+        .set_mute_pref(MuteTarget::Conversation(ChatId::MAIN), true)
+        .await
+        .check("mute the lobby");
+    for device in [&alice, &bob] {
+        device.client.stop();
+        server.wait_offline_recorded(&device.device_id()).await;
+    }
+
+    admin.client.create_channel("music").await.check("create");
+    let again = admin.client.create_channel("music").await;
+    assert!(
+        matches!(again, Err(ClientError::ChannelExists)),
+        "{again:?}"
+    );
+
+    let bob_id = bob.device_id();
+    let deadline = tokio::time::Instant::now() + crate::support::server::WAIT;
+    while server.pushes.count(&bob_id) == 0 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "no wake ping for Bob"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    alice.client.start().await.check("start alice");
+    let message = wait_text(&mut alice, ANNOUNCEMENT).await;
+    assert_eq!(message.chat, ChatId::MAIN);
+    assert_eq!(message.sender, admin.user());
+    assert!(!message.mentions_me);
+    let music = wait_channel(&alice, "music").await;
+    assert_eq!(
+        message.mentions,
+        [Mention {
+            target: MentionTarget::Channel(music.channel_id),
+            start: 12,
+            len: 6,
+        }]
+    );
+    assert_eq!(server.pushes.count(&alice.device_id()), 0, "she muted it");
+    let announcements = admin
+        .client
+        .history(50)
+        .check("history")
+        .into_iter()
+        .filter(|m| m.body == MessageBody::Text(ANNOUNCEMENT.to_owned()))
+        .count();
+    assert_eq!(announcements, 1, "the refused create announced nothing");
+}
+
 // spec: channels/browse-and-read-without-joining
 // spec: channels/channel-posts-carry-the-channel-id
 // spec: channels/unjoined-channels-never-count
@@ -245,7 +313,9 @@ async fn read_without_joining_post_to_join_then_leave() {
             .chats()
             .check("chats")
             .iter()
-            .all(|c| c.unread == 0)
+            .filter(|c| c.id != ChatId::MAIN)
+            .all(|c| c.unread == 0),
+        "only the lobby's announcement counts"
     );
 
     // Posting joins her.
@@ -393,6 +463,7 @@ async fn a_game_in_a_channel_from_its_open_seat_to_the_archive() {
             .chats()
             .check("chats")
             .iter()
+            .filter(|c| c.id != ChatId::MAIN)
             .all(|c| c.unread == 0),
         "a game in an unjoined channel counts nowhere"
     );

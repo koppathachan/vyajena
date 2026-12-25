@@ -1,4 +1,6 @@
-// app-ui: Mention picker; Mentions of me (change `mentions`, design D1, D2).
+// app-ui: Mention picker; Mentions of me (change `mentions`, design D1, D2);
+// Channel picker; Names in messages open what they name (change
+// `channel-sharing`).
 // Ranges are Dart string indices (UTF-16 code units), as the bridge's
 // MentionSpan; the core converts them to UTF-8 bytes. Nothing here stores
 // or logs text.
@@ -11,40 +13,48 @@ import 'links.dart';
 /// What "everyone" is called in the picker and in a drawn mention.
 const everyoneLabel = 'everyone';
 
-/// One thing the picker offers: a member, or everyone.
+/// The picker's second line for a member who is not in the chat.
+const notInChatText = 'Not in this chat';
+
+/// The character a mention of [target] starts with.
+String mentionSigil(MentionTarget target) =>
+    target is MentionTarget_Channel ? '#' : '@';
+
+/// One thing the picker offers: a member, everyone, or a channel.
 class MentionChoice {
-  const MentionChoice.user(UserRef this.user, this.label, this.detail);
+  MentionChoice.user(UserRef user, this.label, this.detail)
+    : target = MentionTarget.user(user: user);
   const MentionChoice.everyone()
-    : user = null,
+    : target = const MentionTarget.everyone(),
       label = everyoneLabel,
       detail = 'Everyone in the group';
+  MentionChoice.channel(ChannelInfo channel)
+    : target = MentionTarget.channel(channelId: channel.channelId),
+      label = channel.name,
+      detail = null;
 
-  /// The member; null for everyone.
-  final UserRef? user;
+  final MentionTarget target;
 
-  /// What is inserted after the "@": the display name, or the username.
+  /// What is inserted after the "@" or "#": the display name, the username or
+  /// the channel's name.
   final String label;
 
-  /// The second line: "Ali (alice)", or what everyone means.
-  final String detail;
-
-  MentionTarget get target => switch (user) {
-    final UserRef user => MentionTarget.user(user: user),
-    null => const MentionTarget.everyone(),
-  };
+  /// The second line: "Ali (alice)", what everyone means, or
+  /// [notInChatText]; none for a channel.
+  final String? detail;
 }
 
-/// The `@` query being typed at [cursor] in [text]: the text after an "@"
-/// at the start or after whitespace, up to the cursor, with no whitespace
+/// The `@` or `#` query being typed at [cursor] in [text]: the text after a
+/// sigil at the start or after whitespace, up to the cursor, with no whitespace
 /// in it. Null when the cursor is not in one.
-({int at, String query})? mentionQuery(String text, int cursor) {
+({int at, String sigil, String query})? mentionQuery(String text, int cursor) {
   if (cursor < 0 || cursor > text.length) return null;
   for (var i = cursor - 1; i >= 0; i--) {
     final ch = text[i];
     if (ch.trim().isEmpty) return null;
-    if (ch == '@') {
+    if (ch == '@' || ch == '#') {
       if (i == 0 || text[i - 1].trim().isEmpty) {
-        return (at: i, query: text.substring(i + 1, cursor));
+        return (at: i, sigil: ch, query: text.substring(i + 1, cursor));
       }
       return null;
     }
@@ -52,17 +62,26 @@ class MentionChoice {
   return null;
 }
 
-/// The choices whose label or username starts with [query] (case
-/// insensitive), members first, then everyone.
-List<MentionChoice> filterChoices(List<MentionChoice> all, String query) {
+/// The choices of [sigil] whose label or username starts with [query] (case
+/// insensitive), in the order given.
+List<MentionChoice> filterChoices(
+  List<MentionChoice> all,
+  String sigil,
+  String query,
+) {
   final q = query.toLowerCase();
   bool fits(MentionChoice c) =>
       c.label.toLowerCase().startsWith(q) ||
-      (c.user?.username.toLowerCase().startsWith(q) ?? false) ||
+      switch (c.target) {
+        MentionTarget_User(:final user) => user.username
+            .toLowerCase()
+            .startsWith(q),
+        _ => false,
+      } ||
       c.label.toLowerCase().split(' ').any((w) => w.startsWith(q));
   return [
     for (final c in all)
-      if (fits(c)) c,
+      if (mentionSigil(c.target) == sigil && fits(c)) c,
   ];
 }
 
@@ -124,7 +143,7 @@ class ComposerMentions {
     int cursor,
     MentionChoice choice,
   ) {
-    final name = '@${choice.label}';
+    final name = '${mentionSigil(choice.target)}${choice.label}';
     final newText = '${text.substring(0, at)}$name ${text.substring(cursor)}';
     _text = text;
     edited(newText);
@@ -144,13 +163,18 @@ class ComposerMentions {
 /// Whether [target] names [me] or everyone.
 bool namesMe(MentionTarget target, UserRef? me) => switch (target) {
   MentionTarget_Everyone() => true,
+  MentionTarget_Channel() => false,
   MentionTarget_User(:final user) =>
     me != null && user.username == me.username && user.serverId == me.serverId,
 };
 
-/// [text] with each of [mentions] drawn as "@" + [label] of its target
+/// [text] with each of [mentions] drawn as "@" or "#" + [label] of its target
 /// (the reader's name for it, design D2), mentions of [me] and everyone
-/// highlighted more strongly. Ranges that do not fit are drawn as text.
+/// highlighted more strongly. Ranges that do not fit, and targets with no
+/// [label] (a channel this device does not know), are drawn as text.
+///
+/// When [onMention] is given, tapping a mention of a user or a channel calls
+/// it.
 ///
 /// When [onLink] is given, `http(s)` URLs in the rest of the text are drawn
 /// as tappable links (app-ui: Links in messages); a URL that overlaps a
@@ -160,9 +184,10 @@ TextSpan mentionSpans(
   BuildContext context,
   String text,
   List<MentionSpan> mentions, {
-  required String Function(MentionTarget target) label,
+  required String? Function(MentionTarget target) label,
   required UserRef? me,
   bool own = false,
+  void Function(MentionTarget target)? onMention,
   void Function(String url)? onLink,
   List<GestureRecognizer>? recognizers,
 }) {
@@ -174,6 +199,7 @@ TextSpan mentionSpans(
   for (final m in sorted) {
     final end = m.start + m.length;
     if (m.start < at || end > text.length || m.length <= 0) continue;
+    if (label(m.target) == null) continue;
     drawn.add(m);
     at = end;
   }
@@ -222,9 +248,15 @@ TextSpan mentionSpans(
     // whole and the mention keeps the text.
     plain(at, m.start);
     final mine = !own && namesMe(m.target, me);
+    TapGestureRecognizer? tap;
+    if (onMention != null && m.target is! MentionTarget_Everyone) {
+      tap = TapGestureRecognizer()..onTap = () => onMention(m.target);
+      recognizers?.add(tap);
+    }
     children.add(
       TextSpan(
-        text: '@${label(m.target)}',
+        text: '${mentionSigil(m.target)}${label(m.target)}',
+        recognizer: tap,
         style: mine
             ? TextStyle(
                 color: scheme.onTertiaryContainer,

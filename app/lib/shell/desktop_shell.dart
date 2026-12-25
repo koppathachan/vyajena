@@ -214,6 +214,7 @@ class _DesktopShellState extends State<DesktopShell> {
     return DesktopPane(
       openMember: (member) => setState(() => _open = _Member(member)),
       openDm: (chatId, peer) => setState(() => _open = _Dm(chatId, peer)),
+      openChannel: (chatId) => setState(() => _open = _Channel(chatId)),
       child: ListenableBuilder(
         listenable: _channels,
         builder: (context, _) => _body(),

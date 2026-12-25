@@ -247,6 +247,8 @@ pub enum MentionTarget {
     User(UserId),
     /// Every member; any member may send it.
     Everyone,
+    /// The channel with this id; it mentions no user.
+    Channel([u8; 16]),
 }
 
 /// One mention in a text: its target and the UTF-8 byte range of the text
@@ -267,6 +269,7 @@ impl Mention {
         match &self.target {
             MentionTarget::User(target) => target == user,
             MentionTarget::Everyone => true,
+            MentionTarget::Channel(_) => false,
         }
     }
 }
@@ -406,6 +409,8 @@ impl Chat {
 pub struct Channel {
     /// Its chat; readable whether joined or not.
     pub id: ChatId,
+    /// Its id, the same on every device, which a mention names.
+    pub channel_id: [u8; 16],
     /// Its name without `#`.
     pub name: String,
     /// The user joined it.

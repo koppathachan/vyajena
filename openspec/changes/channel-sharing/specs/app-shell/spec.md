@@ -6,7 +6,8 @@
 The app SHALL offer Share in the menu of every channel that is not archived, joined or not,
 and on another member's profile. Share SHALL open the chat picker and send one message
 holding only the mention: "#" and the channel's name, or "@" and the member's name. The
-picker SHALL offer the user's open chats and every channel that is not archived. `#lobby`
+picker SHALL offer the user's open chats and every channel that is not archived, except the
+channel being shared. `#lobby`
 SHALL offer no Share, because everyone is in it. Dismissing the picker SHALL send nothing.
 The client enforces this.
 

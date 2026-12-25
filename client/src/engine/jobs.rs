@@ -1721,17 +1721,23 @@ impl Engine {
         }
         self.ensure_channels_group().await?;
         let now = self.now();
-        self.store().merge_channel_directory(
-            &[crate::store::DirectoryEntry {
-                channel_id,
-                name: name.to_owned(),
-                archived: false,
-            }],
-            now,
-        )?;
-        if let Some(group) = self.store().channels_group()? {
-            self.resend_channel_directory(&group.group_id)?;
-        }
+        let announcement = crate::messaging::encode_channel_announcement(channel_id, name, now)
+            .map_err(crate::client::too_long)?;
+        self.store().transaction(|| -> Result<(), ClientError> {
+            self.store().merge_channel_directory(
+                &[crate::store::DirectoryEntry {
+                    channel_id,
+                    name: name.to_owned(),
+                    archived: false,
+                }],
+                now,
+            )?;
+            if let Some(group) = self.store().channels_group()? {
+                self.resend_channel_directory(&group.group_id)?;
+            }
+            self.queue_own(crate::store::MAIN_CHAT, &announcement)?;
+            Ok(())
+        })?;
         tracing::info!("created a channel");
         self.emit(crate::events::Event::ChatsChanged);
         if let Err(error) = self.set_channel_subscription(channel_id, true).await {

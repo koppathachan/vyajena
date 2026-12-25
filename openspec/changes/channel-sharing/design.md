@@ -42,6 +42,14 @@ needs no wire change.
 
 **D6. Share reuses the forward picker** and sends one message holding only the name.
 
+**D7. The dot stays.** The dot itself still changes no count; the lobby message does. The
+dot's scenario in `channels-tab-and-cards` (not archived yet) said Bob's unread count does
+not change when a channel is created. It now says the channel adds nothing to it.
+
+**D8. The app reads every named channel, archived ones too,** through one new core call,
+`known_channels`. The Channels list leaves out archived channels the user never joined, and
+a tapped name must still open those read-only.
+
 ## Risks
 
 - The announcement counts as unread in `#lobby` for everyone, by design.

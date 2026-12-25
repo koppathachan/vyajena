@@ -212,9 +212,10 @@ async fn a_new_channel_shows_a_dot_until_the_list_was_in_view() {
         .chats()
         .check("chats")
         .iter()
+        .filter(|chat| chat.id != ChatId::MAIN)
         .map(|chat| chat.unread)
         .sum();
-    assert_eq!(unread, 0);
+    assert_eq!(unread, 0, "only the lobby's announcement counts");
     alice.client.mark_channels_seen().check("the list in view");
     assert!(!dot(&alice));
     admin

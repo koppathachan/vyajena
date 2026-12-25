@@ -3394,12 +3394,13 @@ extension MentionTargetPatterns on MentionTarget {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( MentionTarget_User value)?  user,TResult Function( MentionTarget_Everyone value)?  everyone,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( MentionTarget_User value)?  user,TResult Function( MentionTarget_Everyone value)?  everyone,TResult Function( MentionTarget_Channel value)?  channel,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case MentionTarget_User() when user != null:
 return user(_that);case MentionTarget_Everyone() when everyone != null:
-return everyone(_that);case _:
+return everyone(_that);case MentionTarget_Channel() when channel != null:
+return channel(_that);case _:
   return orElse();
 
 }
@@ -3417,12 +3418,13 @@ return everyone(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( MentionTarget_User value)  user,required TResult Function( MentionTarget_Everyone value)  everyone,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( MentionTarget_User value)  user,required TResult Function( MentionTarget_Everyone value)  everyone,required TResult Function( MentionTarget_Channel value)  channel,}){
 final _that = this;
 switch (_that) {
 case MentionTarget_User():
 return user(_that);case MentionTarget_Everyone():
-return everyone(_that);}
+return everyone(_that);case MentionTarget_Channel():
+return channel(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -3436,12 +3438,13 @@ return everyone(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( MentionTarget_User value)?  user,TResult? Function( MentionTarget_Everyone value)?  everyone,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( MentionTarget_User value)?  user,TResult? Function( MentionTarget_Everyone value)?  everyone,TResult? Function( MentionTarget_Channel value)?  channel,}){
 final _that = this;
 switch (_that) {
 case MentionTarget_User() when user != null:
 return user(_that);case MentionTarget_Everyone() when everyone != null:
-return everyone(_that);case _:
+return everyone(_that);case MentionTarget_Channel() when channel != null:
+return channel(_that);case _:
   return null;
 
 }
@@ -3458,11 +3461,12 @@ return everyone(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( UserRef user)?  user,TResult Function()?  everyone,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( UserRef user)?  user,TResult Function()?  everyone,TResult Function( String channelId)?  channel,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case MentionTarget_User() when user != null:
 return user(_that.user);case MentionTarget_Everyone() when everyone != null:
-return everyone();case _:
+return everyone();case MentionTarget_Channel() when channel != null:
+return channel(_that.channelId);case _:
   return orElse();
 
 }
@@ -3480,11 +3484,12 @@ return everyone();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( UserRef user)  user,required TResult Function()  everyone,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( UserRef user)  user,required TResult Function()  everyone,required TResult Function( String channelId)  channel,}) {final _that = this;
 switch (_that) {
 case MentionTarget_User():
 return user(_that.user);case MentionTarget_Everyone():
-return everyone();}
+return everyone();case MentionTarget_Channel():
+return channel(_that.channelId);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -3498,11 +3503,12 @@ return everyone();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( UserRef user)?  user,TResult? Function()?  everyone,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( UserRef user)?  user,TResult? Function()?  everyone,TResult? Function( String channelId)?  channel,}) {final _that = this;
 switch (_that) {
 case MentionTarget_User() when user != null:
 return user(_that.user);case MentionTarget_Everyone() when everyone != null:
-return everyone();case _:
+return everyone();case MentionTarget_Channel() when channel != null:
+return channel(_that.channelId);case _:
   return null;
 
 }
@@ -3608,6 +3614,73 @@ String toString() {
 
 
 
+
+/// @nodoc
+
+
+class MentionTarget_Channel extends MentionTarget {
+  const MentionTarget_Channel({required this.channelId}): super._();
+  
+
+/// Its id (hex), as `ChannelInfo.channel_id`.
+ final  String channelId;
+
+/// Create a copy of MentionTarget
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$MentionTarget_ChannelCopyWith<MentionTarget_Channel> get copyWith => _$MentionTarget_ChannelCopyWithImpl<MentionTarget_Channel>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is MentionTarget_Channel&&(identical(other.channelId, channelId) || other.channelId == channelId));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,channelId);
+
+@override
+String toString() {
+  return 'MentionTarget.channel(channelId: $channelId)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $MentionTarget_ChannelCopyWith<$Res> implements $MentionTargetCopyWith<$Res> {
+  factory $MentionTarget_ChannelCopyWith(MentionTarget_Channel value, $Res Function(MentionTarget_Channel) _then) = _$MentionTarget_ChannelCopyWithImpl;
+@useResult
+$Res call({
+ String channelId
+});
+
+
+
+
+}
+/// @nodoc
+class _$MentionTarget_ChannelCopyWithImpl<$Res>
+    implements $MentionTarget_ChannelCopyWith<$Res> {
+  _$MentionTarget_ChannelCopyWithImpl(this._self, this._then);
+
+  final MentionTarget_Channel _self;
+  final $Res Function(MentionTarget_Channel) _then;
+
+/// Create a copy of MentionTarget
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? channelId = null,}) {
+  return _then(MentionTarget_Channel(
+channelId: null == channelId ? _self.channelId : channelId // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
 
 /// @nodoc
 mixin _$ReportKindInfo {

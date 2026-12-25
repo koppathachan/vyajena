@@ -456,13 +456,13 @@ message Text {
   ReplyTo reply_to = 3;
 }
 
-// message-content: Mentions. One mention of a user, or of everyone, over a
-// range of `Text.text`. `start` and `length` are UTF-8 byte offsets; the range
+// message-content: Mentions. One mention of a user, of everyone or of a channel
+// (change `channel-sharing`), over a range of `Text.text`. `start` and `length` are UTF-8 byte offsets; the range
 // is not empty, lies inside the text and on character boundaries, and does
 // not overlap another mention. The sending client refuses a bad range; a
 // receiving client drops it and still shows the text. Any member may mention
 // `everyone`. Whether a message mentions a user is read from these targets,
-// never from the text.
+// never from the text; a channel mentions nobody.
 message Mention {
   // Mentions every member of the group.
   message Everyone {}
@@ -471,6 +471,9 @@ message Mention {
     // A user mentioned by id.
     UserId user = 1;
     Everyone everyone = 2;
+    // A channel named by its 16-byte id. A client that predates it drops the
+    // mention and shows the text.
+    bytes channel_id = 5;
   }
   // UTF-8 byte offset of the range in `Text.text`.
   uint32 start = 3;

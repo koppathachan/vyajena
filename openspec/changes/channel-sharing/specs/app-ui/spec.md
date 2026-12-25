@@ -20,7 +20,7 @@ picker on a device that is not in the channels group. The client enforces this.
 
 ### Requirement: Names in messages open what they name
 Tapping a mention SHALL open what it names: a channel's screen, joined or not; another
-member's profile; or the Profile tab for the user's own name. `everyone` SHALL NOT be
+member's profile; or the user's own profile for their own name. `everyone` SHALL NOT be
 tappable. A channel mention SHALL be drawn as "#" and this device's name for the channel. If
 this device does not know the channel, the app SHALL draw the sender's text, not tappable,
 until the directory names it. An archived channel SHALL open read-only. A mention of a user
