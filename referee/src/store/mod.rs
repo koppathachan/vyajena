@@ -21,9 +21,11 @@ use rusqlite::{Connection, params};
 
 mod migrations;
 mod push;
+mod vyrds;
 
 pub use migrations::SCHEMA_VERSION;
 pub use push::{PushRegistration, RefereeKeyRow, SentHello};
+pub use vyrds::{VyrdsAnswered, VyrdsDeviceKey, VyrdsGameRow, VyrdsMoveRow, VyrdsSeatRow};
 
 /// Mode of the database file on Unix (SQLite gives its `-wal` and `-shm` files
 /// the same mode).

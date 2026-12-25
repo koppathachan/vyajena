@@ -1265,16 +1265,68 @@ class FakeCoreService extends CoreService {
   @override
   Future<void> setPetSharing(bool on) async => petSharingOn = on;
 
-  /// no-games: this user's switch, the users with games off, the unfinished
-  /// games turning it off resigns, and the game groups this user administers.
+  /// no-games: whether this user has every game off, the users who do, the
+  /// unfinished games turning Pipopipette off resigns, and the game groups this
+  /// user administers.
   bool gamesOffOn = false;
   final Set<String> gamesOffUsers = {};
   List<UnfinishedGameView> unfinished = [];
   List<String> administeredGameGroups = [];
   int gamesResigned = 0;
 
+  /// no-games: Each game has its own switch. Whether this user has
+  /// Pipopipette off and Vyrds on, the users who do, the games the server's
+  /// referee plays, and how often a switch was set.
+  bool pipopipetteOffOn = false;
+  bool vyrdsOn = false;
+  final Set<String> pipopipetteOffUsers = {};
+  final Set<String> vyrdsUsers = {};
+  Set<GameName> offeredGames = {GameName.pipopipette};
+  int gameSwitchesSet = 0;
+
   @override
-  Future<bool> gamesOff() async => gamesOffOn;
+  Future<bool> gameOffered(GameName game) async =>
+      gamesOfferedOn && offeredGames.contains(game);
+
+  @override
+  Future<bool> plays(GameName game) async =>
+      !gamesOffOn &&
+      switch (game) {
+        GameName.pipopipette => !pipopipetteOffOn,
+        GameName.vyrds => vyrdsOn,
+      };
+
+  @override
+  Future<bool> userPlays(UserRef user, GameName game) async =>
+      !gamesOffUsers.contains(user.username) &&
+      switch (game) {
+        GameName.pipopipette => !pipopipetteOffUsers.contains(user.username),
+        GameName.vyrds => vyrdsUsers.contains(user.username),
+      };
+
+  @override
+  Future<void> setGameOn(GameName game, bool on) async {
+    gameSwitchesSet += 1;
+    final pipopipette = game == GameName.pipopipette
+        ? on
+        : await plays(GameName.pipopipette);
+    final vyrds = game == GameName.vyrds ? on : await plays(GameName.vyrds);
+    final allOff = !pipopipette && !vyrds;
+    if (allOff && !gamesOffOn && administeredGameGroups.isNotEmpty) {
+      throw StateError('a game group admin');
+    }
+    if (!pipopipette && await plays(GameName.pipopipette)) {
+      gamesResigned += unfinished.length;
+      unfinished = [];
+    }
+    if (!vyrds && await plays(GameName.vyrds)) {
+      vyrdsResigned += unfinishedVyrds.length;
+      unfinishedVyrds = [];
+    }
+    gamesOffOn = allOff;
+    pipopipetteOffOn = !pipopipette;
+    vyrdsOn = vyrds;
+  }
 
   /// Whether the server offers games (names a referee).
   bool gamesOfferedOn = true;
@@ -1290,26 +1342,19 @@ class FakeCoreService extends CoreService {
       gamesOfferedOn && channelGamesOfferedOn;
 
   @override
-  Future<bool> userGamesOff(UserRef user) async =>
-      gamesOffUsers.contains(user.username);
+  Future<List<UnfinishedGameView>> unfinishedGames() async => unfinished;
+
+  /// vyrds-games: the unfinished Vyrds games turning Vyrds off resigns, and
+  /// how many it resigned.
+  List<UnfinishedGameView> unfinishedVyrds = [];
+  int vyrdsResigned = 0;
 
   @override
-  Future<List<UnfinishedGameView>> unfinishedGames() async => unfinished;
+  Future<List<UnfinishedGameView>> unfinishedVyrdsGames() async =>
+      unfinishedVyrds;
 
   @override
   Future<List<String>> gameGroupsAdministered() async => administeredGameGroups;
-
-  @override
-  Future<void> setGamesOff(bool off) async {
-    if (off && administeredGameGroups.isNotEmpty) {
-      throw StateError('a game group admin');
-    }
-    if (off) {
-      gamesResigned += unfinished.length;
-      unfinished = [];
-    }
-    gamesOffOn = off;
-  }
 
   @override
   Future<DateTime?> petHungryAt() async => petHungry;
@@ -2325,7 +2370,11 @@ class FakeCoreService extends CoreService {
       senderDevice: 'cd34',
       outgoing: false,
       ownUser: false,
-      body: ChatBody.game(gameId: view.gameId, result: false),
+      body: ChatBody.game(
+        gameId: view.gameId,
+        result: false,
+        game: GameName.pipopipette,
+      ),
       mentions: const [],
       mentionsMe: false,
       acceptedAtMs: 1,
@@ -2335,6 +2384,222 @@ class FakeCoreService extends CoreService {
     emit(CoreEvent.message(message: message));
     return message;
   }
+
+  /// vyrds-games: the Vyrds games started, as (chat, invitees).
+  final List<(int, List<UserRef>)> vyrdsStarted = [];
+
+  @override
+  Future<Uint8List> startVyrdsGame(int chatId, List<UserRef> invitees) async {
+    _call('startVyrdsGame', (chatId: chatId, invitees: invitees));
+    vyrdsStarted.add((chatId, invitees));
+    return _newGameId();
+  }
+
+  /// vyrds-games: the seats of the Vyrds games by chat id, oldest first, and
+  /// each game's table by game id (hex). Widget tests install them with
+  /// [setVyrdsGame] and [setVyrdsTable].
+  final Map<int, List<VyrdsSeatsInfo>> vyrdsSeats = {};
+  final Map<String, VyrdsTableInfo> vyrdsTables = {};
+
+  /// The moves [sendVyrdsMove] was given, in order.
+  final List<Uint8List> vyrdsMoves = [];
+
+  /// What [vyrdsPreview] answers.
+  Uint8List? vyrdsPreviewAnswer;
+
+  /// Builds a [VyrdsSeatsInfo] for a test: by default a game of [starter] and
+  /// the [joined] players that is being played, seen by one of its players.
+  VyrdsSeatsInfo vyrdsSeatsInfo({
+    Uint8List? gameId,
+    VyrdsSeatPhase phase = VyrdsSeatPhase.active,
+    required UserRef starter,
+    List<UserRef>? joined,
+    List<UserRef> waitingFor = const [],
+    List<UserRef> declined = const [],
+    bool youCanJoin = false,
+    bool youCanBegin = false,
+    bool youArePlayer = true,
+  }) {
+    final seated = joined ?? [starter];
+    return VyrdsSeatsInfo(
+      gameId: gameId ?? _newGameId(),
+      phase: phase,
+      starter: starter,
+      joined: seated,
+      waitingFor: waitingFor,
+      declined: declined,
+      order: phase == VyrdsSeatPhase.active ? seated : const [],
+      youCanJoin: youCanJoin,
+      youCanBegin: youCanBegin,
+      youArePlayer: youArePlayer,
+    );
+  }
+
+  /// Installs [seats] as a Vyrds game of [chatId], replacing the game with
+  /// its id, with [table] as what the referee last said, and emits the
+  /// change as the core does.
+  ///
+  /// A new game gets its start entry in the chat's history, as the core gives
+  /// it one at its `GameStart`; with [resultAtStart] that entry is the
+  /// game's result card too, as for a game that ended before the device kept
+  /// the place of its result.
+  void setVyrdsGame(
+    int chatId,
+    VyrdsSeatsInfo seats, {
+    VyrdsTableInfo? table,
+    bool resultAtStart = false,
+  }) {
+    final games = vyrdsSeats[chatId] ??= [];
+    final at = games.indexWhere((g) => _bytesEqual(g.gameId, seats.gameId));
+    if (at < 0) {
+      games.add(seats);
+      final starter = seats.starter ?? user.value!;
+      final own = starter == user.value;
+      _vyrdsEntry(
+        chatId,
+        seats.gameId,
+        sender: starter,
+        own: own,
+        result: resultAtStart,
+      );
+    } else {
+      games[at] = seats;
+    }
+    if (table != null) vyrdsTables[_gameKey(seats.gameId)] = table;
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: seats.gameId));
+  }
+
+  /// The referee of the fake server's games.
+  static const referee = UserRef(username: 'referee', serverId: 'game');
+
+  /// The result entry of the Vyrds game [gameId] of [chatId], which the core
+  /// places where the referee's answer ended the game.
+  ChatMessage endVyrdsGame(int chatId, Uint8List gameId) =>
+      _vyrdsEntry(chatId, gameId, sender: referee, own: false, result: true);
+
+  ChatMessage _vyrdsEntry(
+    int chatId,
+    Uint8List gameId, {
+    required UserRef sender,
+    required bool own,
+    required bool result,
+  }) {
+    final message = ChatMessage(
+      id: _newId(),
+      chatId: chatId,
+      sender: sender,
+      senderDevice: 'cd34',
+      outgoing: false,
+      ownUser: own,
+      body: ChatBody.game(
+        gameId: gameId,
+        result: result,
+        game: GameName.vyrds,
+      ),
+      mentions: const [],
+      mentionsMe: false,
+      acceptedAtMs: 1,
+    );
+    messages.add(message);
+    emit(CoreEvent.message(message: message));
+    return message;
+  }
+
+  /// What the referee last said of the Vyrds game [gameId] of [chatId]: by
+  /// default its answer to a waiting move, accepted unless [refusal] is given.
+  void setVyrdsTable(
+    int chatId,
+    Uint8List gameId, {
+    int moveNumber = 0,
+    Uint8List? view,
+    bool own = true,
+    Uint8List? ruleset,
+    Uint8List? refusal,
+    bool moveWaiting = false,
+  }) {
+    vyrdsTables[_gameKey(gameId)] = VyrdsTableInfo(
+      moveNumber: moveNumber,
+      view: view ?? Uint8List(0),
+      own: own,
+      ruleset: ruleset ?? Uint8List(0),
+      refusal: refusal ?? Uint8List(0),
+      moveWaiting: moveWaiting,
+    );
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<void> joinVyrdsGame(int chatId, Uint8List gameId) async {
+    _call('joinVyrdsGame', (chatId: chatId, gameId: _gameKey(gameId)));
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<void> beginVyrdsGame(int chatId, Uint8List gameId) async {
+    _call('beginVyrdsGame', (chatId: chatId, gameId: _gameKey(gameId)));
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<void> declineVyrdsGame(int chatId, Uint8List gameId) async {
+    _call('declineVyrdsGame', (chatId: chatId, gameId: _gameKey(gameId)));
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<List<VyrdsSeatsInfo>> vyrdsGames(int chatId) async =>
+      List.of(vyrdsSeats[chatId] ?? const []);
+
+  @override
+  Future<VyrdsSeatsInfo?> vyrdsGame(int chatId, Uint8List gameId) async {
+    for (final seats in vyrdsSeats[chatId] ?? const <VyrdsSeatsInfo>[]) {
+      if (_bytesEqual(seats.gameId, gameId)) return seats;
+    }
+    return null;
+  }
+
+  @override
+  Future<VyrdsTableInfo?> vyrdsTable(int chatId, Uint8List gameId) async {
+    if (await vyrdsGame(chatId, gameId) == null) return null;
+    return vyrdsTables[_gameKey(gameId)] ??
+        VyrdsTableInfo(
+          moveNumber: 0,
+          view: Uint8List(0),
+          own: false,
+          ruleset: Uint8List(0),
+          refusal: Uint8List(0),
+          moveWaiting: false,
+        );
+  }
+
+  /// Queues the move as the core does: it waits for the referee until a test
+  /// answers with [setVyrdsTable].
+  @override
+  Future<void> sendVyrdsMove(
+    int chatId,
+    Uint8List gameId,
+    Uint8List move,
+  ) async {
+    _call('sendVyrdsMove', (chatId: chatId, gameId: _gameKey(gameId)));
+    vyrdsMoves.add(move);
+    final table = (await vyrdsTable(chatId, gameId))!;
+    vyrdsTables[_gameKey(gameId)] = VyrdsTableInfo(
+      moveNumber: table.moveNumber,
+      view: table.view,
+      own: table.own,
+      ruleset: table.ruleset,
+      refusal: Uint8List(0),
+      moveWaiting: true,
+    );
+    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
+  }
+
+  @override
+  Future<Uint8List?> vyrdsPreview(
+    int chatId,
+    Uint8List gameId,
+    Uint8List move,
+  ) async => vyrdsPreviewAnswer;
 
   @override
   Future<Uint8List> startGame(
@@ -2380,7 +2645,11 @@ class FakeCoreService extends CoreService {
       senderDevice: 'ab12',
       outgoing: true,
       ownUser: true,
-      body: ChatBody.game(gameId: id, result: false),
+      body: ChatBody.game(
+        gameId: id,
+        result: false,
+        game: GameName.pipopipette,
+      ),
       mentions: const [],
       mentionsMe: false,
       sentAtMs: 1,

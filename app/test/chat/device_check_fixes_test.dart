@@ -126,7 +126,11 @@ void main() {
       ..messages = [
         message(
           1,
-          ChatBody.game(gameId: _gameId, result: false),
+          ChatBody.game(
+            gameId: _gameId,
+            result: false,
+            game: GameName.pipopipette,
+          ),
           sent: ms(today(10, 5)),
           accepted: ms(today(10, 5)),
         ),
@@ -161,7 +165,11 @@ void main() {
       ..messages = [
         message(
           1,
-          ChatBody.game(gameId: _gameId, result: true),
+          ChatBody.game(
+            gameId: _gameId,
+            result: true,
+            game: GameName.pipopipette,
+          ),
           sent: ms(today(0, 0).subtract(const Duration(hours: 30))),
           accepted: ms(today(0, 1)),
         ),

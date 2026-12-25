@@ -221,7 +221,10 @@ impl GamePush {
     }
 
     /// Sends a hello when the group has none for this key and these member
-    /// devices (and the gate is open; the core checks it).
+    /// devices (and the gate is open; the core checks it). With game push
+    /// switched off it still goes to a group that holds a Vyrds game, whose
+    /// players seal their moves to the key it carries (game-referee: Referee
+    /// sends only its push key announcement).
     fn announce(
         &self,
         client: &Client,
@@ -229,7 +232,7 @@ impl GamePush {
         group: &Group,
         key: &RefereeKeyRow,
     ) -> Result<(), GamePushError> {
-        if !self.config.enabled {
+        if !self.config.enabled && client.vyrds_games(group.chat)?.is_empty() {
             return Ok(());
         }
         let members = member_digest(client, group.chat)?;
@@ -356,6 +359,10 @@ impl GamePush {
                 info!(device = %redact(&item.sender_device), "a device unregistered");
                 continue;
             }
+            if !self.config.enabled {
+                info!(device = %redact(&item.sender_device), "ignored a registration: game push is off");
+                continue;
+            }
             if !self.config.app_ids.contains(&registration.app_id) {
                 info!(device = %redact(&item.sender_device), "ignored a registration for another app");
                 continue;
@@ -444,46 +451,91 @@ impl GamePush {
                             .unwrap_or(false)
                     },
                 );
-                for (user, kind) in wanted {
-                    let body = push_open::pb::GamePushBody {
-                        kind: kind_value(kind),
-                        group_id: group.group_id.clone(),
-                        room_name: group.room.clone(),
-                        game_id: game_id.to_vec(),
-                        sent_at: Some(timestamp(now)),
-                    };
-                    let user_text = user.to_string();
-                    for reg in store
-                        .registrations_in(&group.group_id)?
-                        .into_iter()
-                        .filter(|reg| reg.user == user_text)
-                    {
-                        let device = DeviceKey {
-                            group_id: group.group_id.clone(),
-                            user: reg.user.clone(),
-                            device: reg.device.clone(),
-                        };
-                        let waiting = Waiting {
-                            due: now,
-                            kind,
-                            body: body.clone(),
-                            first_try: now,
-                            attempt: 0,
-                        };
-                        if kind.coalesced() {
-                            match coalesce(self.last_move.get(&device).copied(), now) {
-                                Coalesce::SendNow => {}
-                                Coalesce::HoldUntil(due) => {
-                                    self.held.insert(device, Waiting { due, ..waiting });
-                                    continue;
-                                }
-                            }
-                        }
-                        self.deliver(store, device, waiting, now).await?;
-                    }
-                }
+                self.queue(store, group, &game_id, wanted, now).await?;
             }
             store.set_push_cursor(&group.group_id, &game_id, last)?;
+        }
+        Ok(())
+    }
+
+    /// vyrds-games: Vyrds turns alert through the game push. Pushes for one
+    /// move the referee accepted in a Vyrds game, by the rule every game push
+    /// follows; nothing while game push is switched off.
+    pub async fn push_turn(
+        &mut self,
+        store: &Store,
+        group_id: &[u8],
+        game_id: &[u8],
+        event: &FoldedEvent<'_, UserId>,
+        now: SystemTime,
+    ) -> Result<(), GamePushError> {
+        if !self.config.enabled {
+            return Ok(());
+        }
+        let wanted = recipients(
+            event,
+            |user| setting_of(store, user),
+            |user| {
+                store
+                    .push_muted(group_id, &user.to_string())
+                    .unwrap_or(false)
+            },
+        );
+        let group = Group {
+            chat: ChatId(0),
+            group_id: group_id.to_vec(),
+            room: String::new(),
+        };
+        self.queue(store, &group, game_id, wanted, now).await
+    }
+
+    /// Sends, holds or coalesces one push per registered device of each user
+    /// in `wanted`.
+    async fn queue(
+        &mut self,
+        store: &Store,
+        group: &Group,
+        game_id: &[u8],
+        wanted: Vec<(UserId, GamePushKind)>,
+        now: SystemTime,
+    ) -> Result<(), GamePushError> {
+        for (user, kind) in wanted {
+            let body = push_open::pb::GamePushBody {
+                kind: kind_value(kind),
+                group_id: group.group_id.clone(),
+                room_name: group.room.clone(),
+                game_id: game_id.to_vec(),
+                sent_at: Some(timestamp(now)),
+            };
+            let user_text = user.to_string();
+            for reg in store
+                .registrations_in(&group.group_id)?
+                .into_iter()
+                .filter(|reg| reg.user == user_text)
+            {
+                let device = DeviceKey {
+                    group_id: group.group_id.clone(),
+                    user: reg.user.clone(),
+                    device: reg.device.clone(),
+                };
+                let waiting = Waiting {
+                    due: now,
+                    kind,
+                    body: body.clone(),
+                    first_try: now,
+                    attempt: 0,
+                };
+                if kind.coalesced() {
+                    match coalesce(self.last_move.get(&device).copied(), now) {
+                        Coalesce::SendNow => {}
+                        Coalesce::HoldUntil(due) => {
+                            self.held.insert(device, Waiting { due, ..waiting });
+                            continue;
+                        }
+                    }
+                }
+                self.deliver(store, device, waiting, now).await?;
+            }
         }
         Ok(())
     }
@@ -654,7 +706,7 @@ pub fn redact(device: &[u8]) -> String {
     digest.iter().take(3).map(|b| format!("{b:02x}")).collect()
 }
 
-fn ms(at: SystemTime) -> i64 {
+pub(crate) fn ms(at: SystemTime) -> i64 {
     at.duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }

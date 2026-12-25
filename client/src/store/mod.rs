@@ -51,6 +51,8 @@ mod presence;
 mod reactions;
 mod sticker_library;
 mod verified_identity;
+mod vyrds;
+pub use vyrds::{VyrdsInboxBody, VyrdsInboxItem, VyrdsKeyPost, VyrdsRequestRow};
 
 pub use channels::{ChannelRow, DirectoryEntry};
 pub use content_state::ProfileRow;

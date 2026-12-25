@@ -26,6 +26,16 @@ protocol = { path = "../protocol" }
 push = { path = "../push" }
 push-open = { path = "../push-open" }
 prost-types = "0.14"
+# vyrds-games: the judge of a Vyrds game (design D5). Used only in src/vyrds/.
+vyrds-lexicon = { workspace = true }
+vyrds-proto = { workspace = true }
+vyrds-referee = { workspace = true }
+vyrds-ruleset-file = { workspace = true }
+# The seat keys the judge signs each request with.
+ed25519-dalek = "3"
+getrandom = "0.4"
+vyrds-rules = { workspace = true }
+zeroize = "1"
 sha2 = "0.10"
 thiserror = "2"
 

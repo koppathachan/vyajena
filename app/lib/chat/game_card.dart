@@ -39,6 +39,16 @@ const gameSetupFailedText = "Couldn't set up the game. Tap to retry.";
 /// avatar (service-accounts: Service accounts are never listed).
 const refereeMark = Icons.gavel;
 
+/// Whether [message] is a game's result as the referee sent it: the result
+/// card of a Vyrds game. It is the referee's row, so it takes no reply, no
+/// delete, no report and no block (vyrds-games: A Vyrds game shows like any
+/// game and opens its own board).
+bool isRefereeCard(ChatMessage message) => switch (message.body) {
+  ChatBody_Game(:final result, :final game) =>
+    result && game == GameName.vyrds && !message.ownUser,
+  _ => false,
+};
+
 /// Whether two game ids are the same game.
 bool sameGame(Uint8List a, Uint8List b) {
   if (a.length != b.length) return false;
@@ -267,10 +277,25 @@ String gameChipStatus(GameView view) {
 /// tapping a chip opens the full-screen board. A finished game leaves the bar.
 /// The bar updates in place as games start, advance and finish — no reposting.
 class GamePinnedBar extends StatefulWidget {
-  const GamePinnedBar({super.key, required this.core, required this.chatId});
+  const GamePinnedBar({
+    super.key,
+    required this.core,
+    required this.chatId,
+    this.pipopipette = true,
+    this.more = const [],
+  });
 
   final CoreService core;
   final int chatId;
+
+  /// Whether the chat's Pipopipette games show here: false while this user
+  /// has that game off and the bar carries another game's chips alone
+  /// (no-games: Each game has its own switch).
+  final bool pipopipette;
+
+  /// The chips of another game of the chat, after the bar's own (vyrds-games:
+  /// A Vyrds game shows like any game and opens its own board).
+  final List<Widget> more;
 
   @override
   State<GamePinnedBar> createState() => _GamePinnedBarState();
@@ -296,6 +321,12 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
   }
 
   @override
+  void didUpdateWidget(GamePinnedBar old) {
+    super.didUpdateWidget(old);
+    if (old.pipopipette != widget.pipopipette) _reload();
+  }
+
+  @override
   void dispose() {
     _sub.cancel();
     super.dispose();
@@ -315,7 +346,9 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
   }
 
   Future<void> _reload() async {
-    final ids = await widget.core.gamesInChat(widget.chatId);
+    final ids = widget.pipopipette
+        ? await widget.core.gamesInChat(widget.chatId)
+        : const <Uint8List>[];
     final views = <String, GameView>{};
     for (final id in ids) {
       final view = await widget.core.gameState(widget.chatId, id);
@@ -350,7 +383,7 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
         if (_views[gameHex(id)] case final view?)
           if (!view.finished || _justFinished.contains(gameHex(id))) (id, view),
     ];
-    if (show.isEmpty && _setup == GameSetupView.none) {
+    if (show.isEmpty && _setup == GameSetupView.none && widget.more.isEmpty) {
       return const SizedBox.shrink();
     }
     return Container(
@@ -404,6 +437,7 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
               ),
               const SizedBox(width: 6),
             ],
+            for (final chip in widget.more) ...[chip, const SizedBox(width: 6)],
           ],
         ),
       ),

@@ -390,6 +390,45 @@ abstract class CoreService {
     int moveTimeoutMs,
   );
 
+  /// vyrds-games: Seats are filled with the game events. Starts a Vyrds game
+  /// in [chatId] with one to three [invitees]; returns its 16-byte id.
+  Future<Uint8List> startVyrdsGame(int chatId, List<UserRef> invitees);
+
+  /// vyrds-games: Seats are filled with the game events. Takes this user's
+  /// seat in the Vyrds game [gameId] of [chatId].
+  Future<void> joinVyrdsGame(int chatId, Uint8List gameId);
+
+  /// vyrds-games: Seats are filled with the game events. The starter begins
+  /// the Vyrds game early, once at least two players have joined.
+  Future<void> beginVyrdsGame(int chatId, Uint8List gameId);
+
+  /// vyrds-games: Seats are filled with the game events. While the seats of
+  /// the Vyrds game fill, an invitee declines it and the starter cancels it.
+  Future<void> declineVyrdsGame(int chatId, Uint8List gameId);
+
+  /// vyrds-games: the seats of the Vyrds games of [chatId], oldest first.
+  Future<List<VyrdsSeatsInfo>> vyrdsGames(int chatId);
+
+  /// vyrds-games: the seats of one Vyrds game, or null if unknown.
+  Future<VyrdsSeatsInfo?> vyrdsGame(int chatId, Uint8List gameId);
+
+  /// vyrds-games: Racks stay in the core and on their owner's screen. The
+  /// Vyrds game as the referee last described it to this device, or null if
+  /// unknown. Its view, ruleset and refusal are `vyrds.v1` bytes for the game
+  /// widget alone: Dart draws them and never stores, logs or sends them.
+  Future<VyrdsTableInfo?> vyrdsTable(int chatId, Uint8List gameId);
+
+  /// vyrds-games: The game waits for the referee. Sends [move], the bytes of
+  /// a `vyrds.v1` move, sealed to the referee. It returns once the move is
+  /// queued and counts only when the referee answers: [vyrdsTable] then says
+  /// no move waits. Fails when the move cannot be sent.
+  Future<void> sendVyrdsMove(int chatId, Uint8List gameId, Uint8List move);
+
+  /// vyrds-games: what [move], a `vyrds.v1` placement, would score on the
+  /// game as this device last saw it, as the bytes of a `vyrds.v1` move
+  /// preview; null while the device holds no view or no ruleset.
+  Future<Uint8List?> vyrdsPreview(int chatId, Uint8List gameId, Uint8List move);
+
   /// la-pipopipette: take a named invite or an open seat in a game.
   Future<void> joinGame(int chatId, Uint8List gameId);
 
@@ -704,8 +743,22 @@ abstract class CoreService {
   /// Turns pet sharing on or off for every member.
   Future<void> setPetSharing(bool on);
 
-  /// no-games: whether this user turned games off; on by default.
-  Future<bool> gamesOff();
+  /// vyrds-games: whether the server's referee plays [game]; the Games screen
+  /// lists only these.
+  Future<bool> gameOffered(GameName game);
+
+  /// no-games: whether this user plays [game]. Pipopipette is on until they
+  /// turn it off; Vyrds is off until they turn it on.
+  Future<bool> plays(GameName game);
+
+  /// no-games: whether [user] plays [game], so that game's pickers leave out
+  /// those who do not and a DM with them offers no such game.
+  Future<bool> userPlays(UserRef user, GameName game);
+
+  /// no-games: turns [game] on or off. Turning a game off resigns its
+  /// unfinished games first; turning the last game off fails while this user
+  /// administers a game group.
+  Future<void> setGameOn(GameName game, bool on);
 
   /// hidden-game-groups: Games need the server's referee. Whether the server
   /// offers games; with none, the app shows no game surface.
@@ -715,19 +768,16 @@ abstract class CoreService {
   /// them in channels too; with false, a channel offers no "Game" item.
   Future<bool> channelGamesOffered();
 
-  /// no-games: whether [user] has games off, so pickers leave them out and a
-  /// DM with them offers no game.
-  Future<bool> userGamesOff(UserRef user);
-
-  /// no-games: the unfinished games turning games off resigns.
+  /// no-games: the unfinished games turning Pipopipette off resigns.
   Future<List<UnfinishedGameView>> unfinishedGames();
 
-  /// no-games: the game groups this user administers; while there are any,
-  /// games cannot be turned off.
-  Future<List<String>> gameGroupsAdministered();
+  /// vyrds-games: Turning Vyrds off resigns unfinished games. The unfinished
+  /// Vyrds games turning Vyrds off resigns.
+  Future<List<UnfinishedGameView>> unfinishedVyrdsGames();
 
-  /// no-games: turns games off (resigning unfinished games first) or back on.
-  Future<void> setGamesOff(bool off);
+  /// no-games: the game groups this user administers; while there are any,
+  /// the last game cannot be turned off.
+  Future<List<String>> gameGroupsAdministered();
 
   /// When the pet will start reading hungry from inactivity, for scheduling a
   /// local nudge; null before the first connect.

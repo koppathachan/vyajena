@@ -123,5 +123,7 @@ mod snapshot;
 mod test_inputs;
 #[path = "server/tls_rotation.rs"]
 mod tls_rotation;
+#[path = "server/vyrds_games.rs"]
+mod vyrds_games;
 #[path = "server/wake_pings.rs"]
 mod wake_pings;

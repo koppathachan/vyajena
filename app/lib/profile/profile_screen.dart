@@ -22,6 +22,7 @@ import '../pet/pet_card.dart';
 import '../shell/avatars.dart';
 import '../shell/ball_tab_bar.dart';
 import 'appearance_screen.dart';
+import 'games_screen.dart';
 import 'safety_screen.dart';
 
 /// The server as the Profile tab shows it: "Family (chat.example.org)", or the
@@ -34,12 +35,6 @@ String serverLabel(String displayName, String serverId) {
 }
 
 /// Edit this user's profile.
-/// What the games switch says while games are on (hidden-game-groups: The
-/// games switch is the only consent).
-const gamesRefereedText =
-    'Games in a chat are refereed: the referee sees the game moves and who is '
-    'in the chat.';
-
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
@@ -79,13 +74,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// Guards the presence switch while a toggle is in flight.
   bool _presenceBusy = false;
 
-  /// no-games: whether this user turned games off, and whether a toggle is in
-  /// flight.
-  bool _gamesOff = false;
-  bool _gamesBusy = false;
-
   /// hidden-game-groups: Games need the server's referee. Whether the server
-  /// offers games; the Games switch shows only when it does.
+  /// offers games; the Games entry shows only when it does.
   bool _gamesOffered = false;
 
   /// desktop-macos-shell: the macOS launch-at-login setting. [_launchSupported]
@@ -113,12 +103,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // Keep the mute switch in step with changes from this or another device.
     _subscription = widget.core.events.listen((event) {
       if (event is CoreEvent_MutePrefsChanged) _loadMuted();
-      if (event is CoreEvent_ProfileChanged) _loadGamesOff();
     });
     _load();
     _loadMuted();
     _loadGamePush();
-    _loadGamesOff();
+    _loadGamesOffered();
     _loadHoldsIdentity();
     _loadChallenge();
     if (isDesktop) _loadLaunchAtLogin();
@@ -252,90 +241,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<void> _loadGamesOff() async {
+  Future<void> _loadGamesOffered() async {
     try {
-      final off = await widget.core.gamesOff();
       final offered = await widget.core.gamesOffered();
-      if (mounted && (off != _gamesOff || offered != _gamesOffered)) {
-        setState(() {
-          _gamesOff = off;
-          _gamesOffered = offered;
-        });
+      if (mounted && offered != _gamesOffered) {
+        setState(() => _gamesOffered = offered);
       }
     } on Object {
-      // Not readable yet: the switch shows games on.
-    }
-  }
-
-  /// no-games: A user can turn games off. Turning them off is refused while
-  /// the user administers a game group, and otherwise confirms first, naming
-  /// the unfinished games it resigns; turning them back on needs no
-  /// confirmation.
-  Future<void> _setGamesOn(bool on) async {
-    final messenger = ScaffoldMessenger.of(context);
-    setState(() => _gamesBusy = true);
-    try {
-      if (!on) {
-        final groups = await widget.core.gameGroupsAdministered();
-        if (!mounted) return;
-        if (groups.isNotEmpty) {
-          await showDialog<void>(
-            context: context,
-            builder: (context) => AlertDialog(
-              key: const Key('games-off-admin'),
-              title: const Text('Games stay on'),
-              content: Text(
-                'You are an admin of ${groups.join(', ')}. Close '
-                '${groups.length == 1 ? 'it' : 'them'} or hand admin to a '
-                'co-admin first.',
-                style: asTyped(context),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('OK'),
-                ),
-              ],
-            ),
-          );
-          return;
-        }
-        final unfinished = await widget.core.unfinishedGames();
-        if (!mounted) return;
-        final count = unfinished.length;
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            key: const Key('games-off-confirm'),
-            title: const Text('Turn games off?'),
-            content: Text(
-              count == 0
-                  ? 'Other members will see that you do not play games.'
-                  : 'You will resign $count unfinished '
-                        '${count == 1 ? 'game' : 'games'}. Other members '
-                        'will see that you do not play games.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                key: const Key('games-off-confirm-button'),
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Turn off'),
-              ),
-            ],
-          ),
-        );
-        if (confirmed != true) return;
-      }
-      await widget.core.setGamesOff(!on);
-      if (mounted) setState(() => _gamesOff = !on);
-    } catch (error) {
-      messenger.showSnackBar(typedSnackBar(errorText(error)));
-    } finally {
-      if (mounted) setState(() => _gamesBusy = false);
+      // Not readable yet: no Games entry.
     }
   }
 
@@ -555,23 +468,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // hidden-game-groups: Games need the server's referee.
     if (_gamesOffered) ...[
       const SizedBox(height: 8),
-      Text('Games', style: Theme.of(context).textTheme.titleSmall),
-      // no-games: A user can turn games off. On by default; others see the
-      // setting. hidden-game-groups: The games switch is the only consent, so it
-      // says that games in a chat are refereed.
-      SwitchListTile(
-        key: const Key('games-toggle'),
+      // no-games: A user can turn games off. One switch per game, on the
+      // Games screen.
+      ListTile(
+        key: const Key('games-entry'),
         contentPadding: EdgeInsets.zero,
-        secondary: const Icon(Icons.grid_4x4_outlined),
+        leading: const Icon(Icons.grid_4x4_outlined),
         title: const Text('Games'),
-        subtitle: Text(
-          _gamesOff
-              ? 'Games are hidden. Other members see that you do not play games.'
-              : '$gamesRefereedText Turning games off shows other members that '
-                    'you do not play games.',
+        subtitle: const Text('Choose the games you play.'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => GamesScreen(core: widget.core),
+          ),
         ),
-        value: !_gamesOff,
-        onChanged: _gamesBusy ? null : _setGamesOn,
       ),
     ],
     const SizedBox(height: 8),

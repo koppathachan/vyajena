@@ -35,8 +35,8 @@ const DOTS_AND_BOXES: i64 = 1;
 /// A headless referee: a device core on a file-backed keystore (so its
 /// identity persists across a restart), plus the temp homes of its data
 /// directory, its keystore file and its own score store.
-struct Referee {
-    client: Client,
+pub(crate) struct Referee {
+    pub(crate) client: Client,
     data_dir: tempfile::TempDir,
     key_dir: tempfile::TempDir,
     store_dir: tempfile::TempDir,
@@ -66,7 +66,7 @@ impl Referee {
     }
 
     /// The referee's one game group, once it joined it.
-    async fn game_group(&self) -> ChatId {
+    pub(crate) async fn game_group(&self) -> ChatId {
         poll_until("the referee joins the game group", || {
             self.client
                 .game_group_chats()
@@ -158,13 +158,20 @@ async fn world() -> World {
 /// The two servers, then Akira and Bob in the lobby with no DM yet, and the
 /// connected referee.
 async fn players() -> (TestServer, TestServer, Device, Device, Referee) {
+    players_on_a_server_playing(&[]).await
+}
+
+/// [`players`] on a chat server whose referee plays the game `kinds`.
+pub(crate) async fn players_on_a_server_playing(
+    kinds: &[&str],
+) -> (TestServer, TestServer, Device, Device, Referee) {
     let key_dir = crate::support::temp_dir();
     let identity = {
         let keys = FileKeyStore::open(&KeyFileOptIn::new(key_file(&key_dir)))
             .check("open referee keystore");
         service::identity_public(&keys)
     };
-    let (chat, game) = TestServer::start_game_pair(&identity).await;
+    let (chat, game) = TestServer::start_game_pair_playing(&identity, kinds).await;
 
     let clock = manual_clock();
     let data_dir = crate::support::temp_dir();
@@ -201,7 +208,7 @@ async fn players() -> (TestServer, TestServer, Device, Device, Referee) {
 async fn wait_game_start(device: &mut Device, game_id: [u8; 16]) {
     device
         .wait_event("the game start tile", |e| {
-            matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Game { game_id: id, result: false } if id == game_id))
+            matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Game { game_id: id, result: false, .. } if id == game_id))
         })
         .await;
 }

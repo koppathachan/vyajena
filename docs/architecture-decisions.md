@@ -526,6 +526,70 @@ sequenceDiagram
     Ref->>Ref: on finish → write result + player_stats
 ```
 
+### The referee is the judge of Vyrds (change `vyrds-games`, owner 2026-12-25)
+
+Vyrds is a tile word game with hidden racks, so a phone cannot judge it: whoever
+folds the moves knows every tile. For this one game the referee is the judge. It
+draws the seed, holds the bag and the racks in its own store, and a move counts
+only when it accepts it. Pipopipette is untouched: phones still judge it and the
+referee stays additive there.
+
+Nothing new carries the game. Seats are filled with the game events every game
+uses; three `silent` bodies in the chat's hidden game group carry the rest.
+
+```mermaid
+sequenceDiagram
+    participant B as Bob's phone
+    participant G as hidden game group (MLS)
+    participant R as referee (refereed)
+    participant A as Akira's phone
+    participant C as Carol's phone (no seat)
+    R->>G: RefereeHello (its key)
+    B->>G: VyrdsDeviceKey (Bob's phone key)
+    A->>G: VyrdsDeviceKey (Akira's phone key)
+    B->>G: VyrdsToReferee (a move, sealed to the referee's key)
+    Note over R: opens it, bound to the group and to the MLS sender;<br/>judges with the Vyrds library; stores the move
+    R->>G: VyrdsFromReferee (public view + one sealed part per player device)
+    G-->>B: opens his part: his rack
+    G-->>A: opens her part: her rack
+    G-->>C: reads the public view: no rack, no part
+```
+
+- **Sealed parts.** HPKE (X25519, HKDF-SHA256, ChaCha20-Poly1305), bound to the
+  group id, the game id and the user and device it is for. A request is padded
+  to one size; a view to a size bucket.
+- **Who gets a part.** Only a device of a seated player that is a member of the
+  group now and has announced a key. A refusal goes to its player's devices
+  alone, with no public view. A device that holds no current view asks (a sync
+  request) and is answered alone.
+- **The public view carries no rack**, also after the game has ended. A device
+  drops an answer whose public view holds a rack or cannot be read.
+- **Bytes in, bytes out.** Moves, views, refusals and the ruleset are `vyrds.v1`
+  bytes that vyajena passes on. The Vyrds crates are named in two folders only
+  (`client/src/vyrds/`, `refereed/src/vyrds/`), all at one pinned revision, the
+  same one the app takes the `vyrds_ui` game widget from.
+- **`refereed` in three layers.** `judge` (pure: request + stored game → what to
+  store, send and push), `parts` (pure: who gets a part, how an answer is split
+  over messages), `serve` (the inbox, the store, sealing, sending). The store
+  keeps the seed, one seat key per seat and the accepted moves; a game is their
+  fold, so a restart loses nothing.
+- **Alerts** are the existing sealed game pushes: the referee pushes the next
+  player after it accepts a move, and nobody for a refusal or a sync.
+
+What is **not** hidden:
+
+- The chat server sees that silent messages move in a game group, their size
+  and timing, and who sent each; it cannot tell a move from a sync request, and
+  reads no tile.
+- Every member of the game group, seated or not, sees the public view: the
+  board, the scores, whose turn it is, the bag count, and that a tile exchange
+  happened (a count, never the tiles).
+- The referee sees everything about a Vyrds game: every rack, the bag and the
+  seed. Its host must be trusted for this game, which it is not for
+  Pipopipette or for chat.
+- A game needs the referee up: a move waits, and the board says so, until the
+  referee answers.
+
 ### The referee is a service account (change `service-class-referee`, owner 2026-12-20)
 
 The referee is not a user. It is the game server's one **service account**: no

@@ -52,6 +52,7 @@ fn start(players: &[&str], open_seats: u32) -> (&'static str, EventKind) {
 fn event(action: GameAction) -> DecodedGameEvent {
     DecodedGameEvent {
         game_id: [7; 16],
+        kind: client::games::GameKind::Pipopipette,
         action,
     }
 }

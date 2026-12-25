@@ -134,7 +134,7 @@ return unsupported(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String text)?  text,TResult Function( ImageView image)?  image,TResult Function( AudioView audio)?  audio,TResult Function( VideoView video)?  video,TResult Function( bool byAdmin)?  deleted,TResult Function( Uint8List gameId,  bool result)?  game,TResult Function()?  unsupported,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String text)?  text,TResult Function( ImageView image)?  image,TResult Function( AudioView audio)?  audio,TResult Function( VideoView video)?  video,TResult Function( bool byAdmin)?  deleted,TResult Function( Uint8List gameId,  bool result,  GameName game)?  game,TResult Function()?  unsupported,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case ChatBody_Text() when text != null:
 return text(_that.text);case ChatBody_Image() when image != null:
@@ -142,7 +142,7 @@ return image(_that.image);case ChatBody_Audio() when audio != null:
 return audio(_that.audio);case ChatBody_Video() when video != null:
 return video(_that.video);case ChatBody_Deleted() when deleted != null:
 return deleted(_that.byAdmin);case ChatBody_Game() when game != null:
-return game(_that.gameId,_that.result);case ChatBody_Unsupported() when unsupported != null:
+return game(_that.gameId,_that.result,_that.game);case ChatBody_Unsupported() when unsupported != null:
 return unsupported();case _:
   return orElse();
 
@@ -161,7 +161,7 @@ return unsupported();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String text)  text,required TResult Function( ImageView image)  image,required TResult Function( AudioView audio)  audio,required TResult Function( VideoView video)  video,required TResult Function( bool byAdmin)  deleted,required TResult Function( Uint8List gameId,  bool result)  game,required TResult Function()  unsupported,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String text)  text,required TResult Function( ImageView image)  image,required TResult Function( AudioView audio)  audio,required TResult Function( VideoView video)  video,required TResult Function( bool byAdmin)  deleted,required TResult Function( Uint8List gameId,  bool result,  GameName game)  game,required TResult Function()  unsupported,}) {final _that = this;
 switch (_that) {
 case ChatBody_Text():
 return text(_that.text);case ChatBody_Image():
@@ -169,7 +169,7 @@ return image(_that.image);case ChatBody_Audio():
 return audio(_that.audio);case ChatBody_Video():
 return video(_that.video);case ChatBody_Deleted():
 return deleted(_that.byAdmin);case ChatBody_Game():
-return game(_that.gameId,_that.result);case ChatBody_Unsupported():
+return game(_that.gameId,_that.result,_that.game);case ChatBody_Unsupported():
 return unsupported();}
 }
 /// A variant of `when` that fallback to returning `null`
@@ -184,7 +184,7 @@ return unsupported();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String text)?  text,TResult? Function( ImageView image)?  image,TResult? Function( AudioView audio)?  audio,TResult? Function( VideoView video)?  video,TResult? Function( bool byAdmin)?  deleted,TResult? Function( Uint8List gameId,  bool result)?  game,TResult? Function()?  unsupported,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String text)?  text,TResult? Function( ImageView image)?  image,TResult? Function( AudioView audio)?  audio,TResult? Function( VideoView video)?  video,TResult? Function( bool byAdmin)?  deleted,TResult? Function( Uint8List gameId,  bool result,  GameName game)?  game,TResult? Function()?  unsupported,}) {final _that = this;
 switch (_that) {
 case ChatBody_Text() when text != null:
 return text(_that.text);case ChatBody_Image() when image != null:
@@ -192,7 +192,7 @@ return image(_that.image);case ChatBody_Audio() when audio != null:
 return audio(_that.audio);case ChatBody_Video() when video != null:
 return video(_that.video);case ChatBody_Deleted() when deleted != null:
 return deleted(_that.byAdmin);case ChatBody_Game() when game != null:
-return game(_that.gameId,_that.result);case ChatBody_Unsupported() when unsupported != null:
+return game(_that.gameId,_that.result,_that.game);case ChatBody_Unsupported() when unsupported != null:
 return unsupported();case _:
   return null;
 
@@ -542,7 +542,7 @@ as bool,
 
 
 class ChatBody_Game extends ChatBody {
-  const ChatBody_Game({required this.gameId, required this.result}): super._();
+  const ChatBody_Game({required this.gameId, required this.result, required this.game}): super._();
   
 
 /// The 16-byte game id.
@@ -551,6 +551,9 @@ class ChatBody_Game extends ChatBody {
 /// for the `GameStart` anchor (la-pipopipette: A finished game re-posts
 /// its result card).
  final  bool result;
+/// Which game it is (vyrds-games: A Vyrds game shows like any game
+/// and opens its own board).
+ final  GameName game;
 
 /// Create a copy of ChatBody
 /// with the given fields replaced by the non-null parameter values.
@@ -562,16 +565,16 @@ $ChatBody_GameCopyWith<ChatBody_Game> get copyWith => _$ChatBody_GameCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatBody_Game&&const DeepCollectionEquality().equals(other.gameId, gameId)&&(identical(other.result, result) || other.result == result));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatBody_Game&&const DeepCollectionEquality().equals(other.gameId, gameId)&&(identical(other.result, result) || other.result == result)&&(identical(other.game, game) || other.game == game));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(gameId),result);
+int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(gameId),result,game);
 
 @override
 String toString() {
-  return 'ChatBody.game(gameId: $gameId, result: $result)';
+  return 'ChatBody.game(gameId: $gameId, result: $result, game: $game)';
 }
 
 
@@ -582,7 +585,7 @@ abstract mixin class $ChatBody_GameCopyWith<$Res> implements $ChatBodyCopyWith<$
   factory $ChatBody_GameCopyWith(ChatBody_Game value, $Res Function(ChatBody_Game) _then) = _$ChatBody_GameCopyWithImpl;
 @useResult
 $Res call({
- Uint8List gameId, bool result
+ Uint8List gameId, bool result, GameName game
 });
 
 
@@ -599,11 +602,12 @@ class _$ChatBody_GameCopyWithImpl<$Res>
 
 /// Create a copy of ChatBody
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? gameId = null,Object? result = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? gameId = null,Object? result = null,Object? game = null,}) {
   return _then(ChatBody_Game(
 gameId: null == gameId ? _self.gameId : gameId // ignore: cast_nullable_to_non_nullable
 as Uint8List,result: null == result ? _self.result : result // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,game: null == game ? _self.game : game // ignore: cast_nullable_to_non_nullable
+as GameName,
   ));
 }
 

@@ -22,6 +22,7 @@ use protocol::wire_transport::{SUPPORTED_PROTOCOL_VERSIONS, negotiate_protocol_v
 use tokio::sync::{mpsc, oneshot};
 
 use crate::clock::{Clock, SystemClock};
+use crate::engine::step::switches::{GameSettings, GameSwitch};
 use crate::engine::{Command, Engine, Job, Shared};
 use crate::events::{
     self, Channel, Chat, ChatId, ChatKind, DeviceId, Event, EventStream, InviteInfo, Member,
@@ -86,6 +87,8 @@ pub const DATABASE_FILE: &str = "vyajena2.sqlite";
 
 /// The quote a reply to a game card carries: the game's name.
 const GAME_QUOTE: &str = "Dots and Boxes";
+/// What a reply to the start entry of a Vyrds game quotes.
+const VYRDS_QUOTE: &str = "Vyrds";
 
 /// How long logout waits for its game push unregisters to go out.
 const GAME_PUSH_UNREGISTER_WAIT: Duration = Duration::from_secs(5);
@@ -344,6 +347,9 @@ pub enum ClientError {
     /// game-push: sealing or storing a game push registration or key failed.
     #[error("game push: {0}")]
     GamePush(String),
+    /// vyrds-games: making, posting or sealing with a Vyrds key failed.
+    #[error("vyrds: {0}")]
+    Vyrds(String),
     /// A pet name is empty, too long or has a control character (activity-pet:
     /// Pick a pet once).
     #[error("the pet's name is not valid")]
@@ -467,7 +473,7 @@ struct Running {
 
 /// The device core: one per device and data directory.
 pub struct Client {
-    shared: Arc<Shared>,
+    pub(crate) shared: Arc<Shared>,
     /// The data folder: one running engine per folder (client-runtime: One
     /// running core per database).
     data_dir: PathBuf,
@@ -611,7 +617,7 @@ impl Client {
         self.shared.clock.now()
     }
 
-    fn account(&self) -> Result<AccountRow, ClientError> {
+    pub(crate) fn account(&self) -> Result<AccountRow, ClientError> {
         self.shared
             .store
             .account()?
@@ -1747,6 +1753,9 @@ impl Client {
                 KeyName::DeviceAuthKey,
                 KeyName::MlsSignatureKey,
                 KeyName::SessionToken,
+                // vyrds-games: A device announces its Vyrds key. Logout
+                // deletes the private key.
+                KeyName::VyrdsDeviceKey,
             ] {
                 key_store.delete(name)?;
             }
@@ -1930,24 +1939,26 @@ impl Client {
                 Decoded::ChannelDirectory(_)
                 | Decoded::RefereeHello { .. }
                 | Decoded::SealedToReferee(_)
+                | Decoded::VyrdsDeviceKey(_)
+                | Decoded::VyrdsToReferee(_)
+                | Decoded::VyrdsFromReferee(_)
                 | Decoded::Reaction(_)
                 | Decoded::GameGroupRequest => return Err(ClientError::NoSuchMessage),
                 // A game card (its `GameStart` anchor or its result card) is a
                 // chat message like any other: the quote names the game, as text
                 // every receiver can render (la-pipopipette: A game card can be
                 // replied to). A move or join shows no tile, so it has no reply.
-                Decoded::GameEvent(_) => {
+                Decoded::GameEvent(event) => {
                     if crate::messaging::to_message(&self.shared.store, &stored, &self.own_user()?)
                         .is_none()
                     {
                         return Err(ClientError::NoSuchMessage);
                     }
-                    (
-                        GAME_QUOTE.to_owned(),
-                        ReplyOriginalKind::Text,
-                        0,
-                        Vec::new(),
-                    )
+                    let quote = match event.kind {
+                        crate::games::GameKind::Vyrds => VYRDS_QUOTE,
+                        _ => GAME_QUOTE,
+                    };
+                    (quote.to_owned(), ReplyOriginalKind::Text, 0, Vec::new())
                 }
                 Decoded::Profile(_) | Decoded::GroupSettings { .. } | Decoded::Delete(_) => {
                     return Err(ClientError::NoSuchMessage);
@@ -2007,10 +2018,11 @@ impl Client {
         let store = &self.shared.store;
         let me = self.own_user()?;
         // no-games: Games are hidden from an opted-out user; invite cards do
-        // not count as unread, and game groups are not listed.
-        let games_off = self.games_off()?;
+        // not count as unread, and game groups are not listed. Every game the
+        // store folds is a Pipopipette game.
+        let games_hidden = !self.plays(GameSwitch::Pipopipette)?;
         let summary = |id: ChatId, kind: ChatKind, group_id: &[u8]| -> Result<Chat, ClientError> {
-            let games_waiting = if games_off {
+            let games_waiting = if games_hidden {
                 0
             } else {
                 store.games_waiting_in(id.0, &me)?
@@ -2161,7 +2173,7 @@ impl Client {
         Ok(ChatId(chat.chat))
     }
 
-    fn named_group(&self, chat: ChatId) -> Result<crate::store::DmRow, ClientError> {
+    pub(crate) fn named_group(&self, chat: ChatId) -> Result<crate::store::DmRow, ClientError> {
         self.shared
             .store
             .dm_by_chat(chat.0)?
@@ -2326,6 +2338,7 @@ impl Client {
             if message.chat == chat.0
                 && let crate::messaging::Decoded::GameEvent(event) =
                     crate::messaging::decode(&message.content).body
+                && event.kind == crate::games::GameKind::Pipopipette
                 && matches!(event.action, GameAction::Start { .. } | GameAction::Join)
                 && !games.contains(&event.game_id)
             {
@@ -2587,7 +2600,7 @@ impl Client {
         let Some(me) = self.user_id()? else {
             return Ok(Vec::new());
         };
-        if self.games_off()? {
+        if !self.plays(GameSwitch::Pipopipette)? {
             return Ok(Vec::new());
         }
         let mut pending = Vec::new();
@@ -4274,6 +4287,10 @@ impl Client {
             pet_share: stored.pet_share,
             games_off: stored.games_off,
             games_off_at: stored.games_off_at,
+            vyrds_on: stored.vyrds_on,
+            vyrds_on_at: stored.vyrds_on_at,
+            pipopipette_off: stored.pipopipette_off,
+            pipopipette_off_at: stored.pipopipette_off_at,
         };
         let now = self.now();
         let content = crate::messaging::encode_profile(&profile, now).map_err(too_long)?;
@@ -4527,6 +4544,37 @@ impl Client {
             .unwrap_or(false))
     }
 
+    /// no-games: Each game has its own switch. This user's game settings, as
+    /// their profile carries them.
+    pub fn game_settings(&self) -> Result<GameSettings, ClientError> {
+        let Some(own) = self.user_id()? else {
+            return Ok(GameSettings::default());
+        };
+        self.user_game_settings(&own)
+    }
+
+    /// The game settings `user`'s latest profile carries.
+    pub fn user_game_settings(&self, user: &UserId) -> Result<GameSettings, ClientError> {
+        Ok(self
+            .shared
+            .store
+            .profile(&user.to_string())?
+            .map_or_else(GameSettings::default, |p| {
+                GameSettings::from_profile(p.games_off, p.pipopipette_off, p.vyrds_on)
+            }))
+    }
+
+    /// Whether this user plays `game`.
+    pub fn plays(&self, game: GameSwitch) -> Result<bool, ClientError> {
+        Ok(self.game_settings()?.plays(game))
+    }
+
+    /// Whether `user`'s latest profile says they play `game`: the player
+    /// pickers offer only those who do.
+    pub fn user_plays(&self, user: &UserId, game: GameSwitch) -> Result<bool, ClientError> {
+        Ok(self.user_game_settings(user)?.plays(game))
+    }
+
     /// The unfinished games this user is in, across every conversation, oldest
     /// first per chat: the ones turning games off resigns (no-games: Turning
     /// games off resigns unfinished games).
@@ -4574,30 +4622,75 @@ impl Client {
         Ok(names)
     }
 
-    /// Turns games off or back on for this user and tells every member through
-    /// the lobby (no-games: A user can turn games off). Turning them off is
-    /// refused with [`ClientError::GameGroupAdmin`] while the user administers a
-    /// game group; otherwise it first resigns every game in
-    /// [`Client::unfinished_games`], then sends the `Profile`.
+    /// Turns every game off, or Pipopipette back on, for this user (no-games: A
+    /// user can turn games off): the one switch of an app that offers
+    /// Pipopipette alone. See [`Client::set_game_on`].
     pub fn set_games_off(&self, off: bool) -> Result<(), ClientError> {
+        let current = self.game_settings()?;
+        let next = if off {
+            current
+                .with(GameSwitch::Pipopipette, false)
+                .with(GameSwitch::Vyrds, false)
+        } else {
+            current.with(GameSwitch::Pipopipette, true)
+        };
+        self.apply_game_settings(current, next)
+    }
+
+    /// Turns one game on or off for this user and tells every member through
+    /// the lobby (no-games: Each game has its own switch). That switch changes
+    /// that game only, and `games_off` is true exactly while every game is off.
+    /// Turning the last game off is refused with
+    /// [`ClientError::GameGroupAdmin`] while the user administers a game group.
+    /// Turning Pipopipette off first resigns every game in
+    /// [`Client::unfinished_games`], and turning Vyrds off every game in
+    /// [`Client::unfinished_vyrds_games`], then sends the `Profile`. While a
+    /// Vyrds game is played and its referee has not announced its key, Vyrds
+    /// cannot be turned off ([`ClientError::InvalidGame`]): nothing is sent.
+    pub fn set_game_on(&self, game: GameSwitch, on: bool) -> Result<(), ClientError> {
+        let current = self.game_settings()?;
+        self.apply_game_settings(current, current.with(game, on))
+    }
+
+    fn apply_game_settings(
+        &self,
+        current: GameSettings,
+        next: GameSettings,
+    ) -> Result<(), ClientError> {
         let store = &self.shared.store;
         let own = self.own_user()?.to_string();
         if store.group()?.is_none() {
             return Err(ClientError::NoGroup);
         }
-        if off {
+        if next.games_off && !current.games_off {
             let admin_of = self.game_groups_administered()?;
             if !admin_of.is_empty() {
                 return Err(ClientError::GameGroupAdmin(admin_of));
             }
+        }
+        if current.plays(GameSwitch::Pipopipette) && !next.plays(GameSwitch::Pipopipette) {
             for (chat, game_id) in self.unfinished_games()? {
                 self.resign_game(chat, game_id)?;
             }
         }
+        // vyrds-games: Turning Vyrds off resigns unfinished games.
+        if current.plays(GameSwitch::Vyrds) && !next.plays(GameSwitch::Vyrds) {
+            let games = self.unfinished_vyrds_games()?;
+            if !self.can_leave_vyrds_games(&games)? {
+                return Err(ClientError::InvalidGame("the referee is not ready"));
+            }
+            for (chat, game_id) in games {
+                self.leave_vyrds_game(chat, game_id)?;
+            }
+        }
         let now = self.now();
         let mut row = store.profile(&own)?.unwrap_or_default();
-        row.games_off = Some(off);
+        row.games_off = Some(next.games_off);
         row.games_off_at = Some(ms(now));
+        row.pipopipette_off = Some(next.pipopipette_off);
+        row.pipopipette_off_at = Some(ms(now));
+        row.vyrds_on = Some(next.vyrds_on);
+        row.vyrds_on_at = Some(ms(now));
         store.set_profile(&own, &row, now)?;
         let content = crate::messaging::encode_profile(&row, now).map_err(too_long)?;
         self.send_content(&content)?;
@@ -4687,6 +4780,7 @@ impl Client {
             .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
         let event = DecodedGameEvent {
             game_id,
+            kind: crate::games::GameKind::Pipopipette,
             action: GameAction::Start {
                 box_rows,
                 box_cols,
@@ -4705,7 +4799,7 @@ impl Client {
     /// first), never into the chat itself, or into a game group's own log. An
     /// event of a game that started in the chat itself before hidden game
     /// groups is refused: that game is void.
-    fn queue_game(
+    pub(crate) fn queue_game(
         &self,
         chat: ChatId,
         event: &crate::games::content::DecodedGameEvent,
@@ -4730,10 +4824,26 @@ impl Client {
             Route::Refused => return Err(ClientError::InvalidGame("the game was cancelled")),
             Route::HiddenGroup => {}
         }
-        if self.games_off()? && !matches!(event.action, GameAction::Resign) {
+        let game = match event.kind {
+            crate::games::GameKind::Pipopipette => GameSwitch::Pipopipette,
+            crate::games::GameKind::Vyrds => GameSwitch::Vyrds,
+        };
+        if !self.plays(game)? && !matches!(event.action, GameAction::Resign) {
             return Err(ClientError::GamesOff);
         }
         let account = self.account()?;
+        // vyrds-games: A device announces its Vyrds key, before its user's
+        // first Vyrds game in the game group. In a chat with no game group
+        // yet the key follows the start (the engine's Vyrds pass).
+        if event.kind == crate::games::GameKind::Vyrds
+            && matches!(event.action, GameAction::Start { .. } | GameAction::Join)
+            && let Some(game_group) = store.game_group_of_parent(&self.group_id_of(chat)?)?
+            && store
+                .dm_by_group(&game_group)?
+                .is_some_and(|row| row.joined)
+        {
+            crate::vyrds::device_key::post_if_due(&self.shared, &account, &game_group, self.now())?;
+        }
         let mut msg_id = [0u8; 16];
         getrandom::fill(&mut msg_id)
             .map_err(|e| ClientError::Mls(MlsError::new("randomness", e)))?;
@@ -4974,7 +5084,11 @@ impl Client {
         game_id: [u8; 16],
         action: crate::games::content::GameAction,
     ) -> Result<(), ClientError> {
-        let event = crate::games::content::DecodedGameEvent { game_id, action };
+        let event = crate::games::content::DecodedGameEvent {
+            game_id,
+            kind: crate::games::GameKind::Pipopipette,
+            action,
+        };
         self.queue_game(chat, &event)?;
         Ok(())
     }
@@ -5019,6 +5133,7 @@ impl Client {
         }
         let event = DecodedGameEvent {
             game_id,
+            kind: crate::games::GameKind::Pipopipette,
             action: GameAction::Move {
                 move_number,
                 edge,
@@ -5238,7 +5353,19 @@ impl Client {
     }
 
     /// Stores an own message in chat `chat` as sending and wakes the engine.
-    fn queue_content(&self, chat: i64, content: &[u8]) -> Result<MessageId, ClientError> {
+    /// Tells the running engine that the outbox holds something new.
+    pub(crate) fn wake_outbox(&self) {
+        if let Some(running) = self.running.lock().as_ref() {
+            // A full queue means the engine is busy and flushes anyway.
+            let _ = running.commands.try_send(Command::Outbox);
+        }
+    }
+
+    pub(crate) fn queue_content(
+        &self,
+        chat: i64,
+        content: &[u8],
+    ) -> Result<MessageId, ClientError> {
         self.queue_content_with(chat, content, false)
     }
 
@@ -5254,13 +5381,18 @@ impl Client {
         let account = self.account()?;
         // no-games: An opted-out device stays silent in a game group, and sends
         // no game event but a resign anywhere.
-        if self.games_off()? {
+        let settings = self.game_settings()?;
+        if !settings.plays(GameSwitch::Pipopipette) {
             let game_event = match crate::messaging::decode(content).body {
                 crate::messaging::Decoded::GameEvent(event) => Some(event),
                 _ => None,
             };
             let in_game_group = self.is_game_chat(ChatId(chat))?;
-            if !crate::games::opt_out::may_send(true, in_game_group, game_event.as_ref()) {
+            if !crate::games::opt_out::may_send(
+                settings.games_off,
+                in_game_group,
+                game_event.as_ref(),
+            ) {
                 return Err(ClientError::GamesOff);
             }
         }
@@ -5371,7 +5503,7 @@ impl Client {
 
     /// This device's user, or one that matches no sender before it is
     /// registered (then there are no messages anyway).
-    fn own_user(&self) -> Result<UserId, ClientError> {
+    pub(crate) fn own_user(&self) -> Result<UserId, ClientError> {
         Ok(self.user_id()?.unwrap_or_else(|| UserId::new("", "")))
     }
 

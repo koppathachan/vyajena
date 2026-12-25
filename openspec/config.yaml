@@ -98,6 +98,15 @@ context: |
     only from the host config, has no users row, is never listed in any list,
     picker, DM, invite or admin list, and lives only on its own game server,
     never on a chat server (change `service-class-referee`, owner 2026-12-20).
+  - The referee is additive for Pipopipette (phones judge, an offline referee
+    blocks nothing) and the judge for Vyrds (change `vyrds-games`, owner
+    2026-12-25): it holds the seed, the bag and every rack in its own store,
+    and a Vyrds move counts only when it accepts it. Vyrds is a chat-carried
+    game: every message is a `silent` application message in the hidden game
+    group, moves are sealed to the referee and racks to their player's
+    devices, and the public view carries no rack. Vyrds payloads are opaque
+    `vyrds.v1` bytes to vyajena; the Vyrds crates are named only in
+    `client/src/vyrds/` and `refereed/src/vyrds/`, at one pinned revision.
   - Game groups are hidden plumbing: each chat has at most one, created and
     kept in sync by the system. The server knows which group is a chat's game
     group (an explicit parent link), and nothing more of its content (change

@@ -33,6 +33,14 @@ dependencies:
   bridge:
     path: rust_builder
   flutter_rust_bridge: 2.12.0
+  # vyrds-games: the Vyrds game widget, from the same revision of the Vyrds
+  # repository as the Vyrds crates in the workspace `Cargo.toml`; a test in
+  # bridge/tests reads both manifests.
+  vyrds_ui:
+    git:
+      url: https://github.com/koppathachan/vyrds.git
+      ref: 8ae82d32dc24af909222f814be0165eaf1c14504
+      path: flutter/vyrds_ui
   freezed_annotation: ^3.1.0
   connectivity_plus: ^7.3.2
   image_picker: ^1.2.4

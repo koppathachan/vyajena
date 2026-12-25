@@ -126,6 +126,12 @@ const pickerFiles = {
   'lib/chat/video_plugins.dart',
 };
 
+/// What only the Vyrds folder may import: the Vyrds game widget (vyrds-games:
+/// A Vyrds game shows like any game and opens its own board). It is pure Dart
+/// and Flutter with no dependency of its own: it draws the bytes the core
+/// hands it and opens no connection.
+const vyrdsOnly = {'package:vyrds_ui/vyrds_ui.dart'};
+
 /// What only the generated bindings may import: FFI to the Rust core.
 const bindingOnly = {
   'dart:ffi',
@@ -155,6 +161,8 @@ void main() {
                 file.path.replaceAll(r'\', '/') ==
                     'lib/core/rust_core_service.dart',
           _ when bindingOnly.contains(uri) => generated(file),
+          _ when vyrdsOnly.contains(uri) =>
+            file.path.replaceAll(r'\', '/').startsWith('lib/vyrds/'),
           _ when mainOnly.contains(uri) =>
             file.path.replaceAll(r'\', '/') == 'lib/main.dart',
           // url_launcher hands a tapped URL (links.dart) or the update nudge's
@@ -241,10 +249,13 @@ void main() {
     // audio_session only sets the iOS audio-session category to playback so a
     // video is heard through the silent switch (video-audio-playback); a
     // platform-channel config, no network.
+    // vyrds_ui only draws a Vyrds game from the bytes the core hands it
+    // (vyrds-games); it depends on the Flutter SDK alone.
     expect(names, {
       'flutter',
       'bridge',
       'flutter_rust_bridge',
+      'vyrds_ui',
       'freezed_annotation',
       'connectivity_plus',
       'image_picker',

@@ -450,6 +450,7 @@ fn a_dm_user_removes_the_other_only_after_they_turned_games_off() {
 fn game_event(action: client::games::GameAction) -> client::games::content::DecodedGameEvent {
     client::games::content::DecodedGameEvent {
         game_id: GAME,
+        kind: client::games::GameKind::Pipopipette,
         action,
     }
 }

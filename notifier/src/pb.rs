@@ -426,6 +426,15 @@ pub struct GetSelfResponse {
     /// offers no game in a channel.
     #[prost(bool, tag = "7")]
     pub channel_games: bool,
+    /// vyrds-games: Vyrds is offered only when the referee plays it (change
+    /// `vyrds-games`). The game kinds the referee plays, from the server's
+    /// `\[game\] kinds`. Empty from a server that names a referee means
+    /// `GAME_KIND_DOTS_AND_BOXES` alone, which is what an older server offers.
+    /// Each value is a `GameKind` number (content.proto); this file cannot import
+    /// that enum, because content.proto imports this file through
+    /// game_push.proto. A client skips a number it does not know.
+    #[prost(uint32, repeated, tag = "8")]
+    pub referee_game_kinds: ::prost::alloc::vec::Vec<u32>,
 }
 /// device-identity: Device revocation. Any authenticated device of a user may
 /// revoke another device of the same user. A revoked device fails authentication

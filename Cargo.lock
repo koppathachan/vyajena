@@ -84,6 +84,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "alloc-no-stdlib"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2fb6cfd47bf496ff64095c20eaba0c201404ee38714d4142fcfa1dc334fcc7a"
+
+[[package]]
+name = "alloc-stdlib"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b5c1865780388bfa186411ab5f247819487fc4864c6e9c3106611fa347586e1"
+dependencies = [
+ "alloc-no-stdlib",
+]
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -432,7 +447,7 @@ dependencies = [
  "bitflags",
  "cexpr",
  "clang-sys",
- "itertools 0.13.0",
+ "itertools",
  "log",
  "prettyplease",
  "proc-macro2",
@@ -547,6 +562,27 @@ dependencies = [
  "tonic",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "brotli"
+version = "9.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f0a0059e8bade81e72d4f7f1c4a13f23b8463f325e2c847b0eb144fd795d8d2"
+dependencies = [
+ "alloc-no-stdlib",
+ "alloc-stdlib",
+ "brotli-decompressor",
+]
+
+[[package]]
+name = "brotli-decompressor"
+version = "6.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "968e28b51837a735d00f25c8d10cca6ab376cec4813a65bb8eab1bbce97502c2"
+dependencies = [
+ "alloc-no-stdlib",
+ "alloc-stdlib",
 ]
 
 [[package]]
@@ -723,7 +759,7 @@ dependencies = [
  "apple-native-keyring-store",
  "base64 0.22.1",
  "chacha20poly1305",
- "ed25519-dalek",
+ "ed25519-dalek 2.2.0",
  "games-engine",
  "getrandom 0.3.4",
  "hmac 0.12.1",
@@ -764,6 +800,8 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "vyrds-proto",
+ "vyrds-table",
  "webp",
  "webpki-roots",
  "zeroize",
@@ -1034,9 +1072,11 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
  "curve25519-dalek-derive",
+ "digest 0.11.3",
  "fiat-crypto 0.3.0",
  "rustc_version",
  "subtle",
+ "zeroize",
 ]
 
 [[package]]
@@ -1224,16 +1264,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "ed25519"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
+dependencies = [
+ "signature 3.0.0",
+]
+
+[[package]]
 name = "ed25519-dalek"
 version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
 dependencies = [
  "curve25519-dalek 4.1.3",
- "ed25519",
+ "ed25519 2.2.3",
  "rand_core 0.6.4",
  "serde",
  "sha2 0.10.9",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "ed25519-dalek"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
+dependencies = [
+ "curve25519-dalek 5.0.0",
+ "ed25519 3.0.0",
+ "sha2 0.11.1",
  "subtle",
  "zeroize",
 ]
@@ -2220,15 +2282,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "itertools"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2b192c782037fadd9cfa75548310488aabdbf3d2da73885b31bd0abd03351285"
-dependencies = [
- "either",
-]
-
-[[package]]
 name = "itoa"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3090,7 +3143,7 @@ version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dbd3f0c3422e7c7a8496f042b547b0c28d0793f8ba97feb401966e58196a1e40"
 dependencies = [
- "ed25519-dalek",
+ "ed25519-dalek 2.2.0",
  "ml-dsa",
  "openmls_traits",
  "p256",
@@ -3122,7 +3175,7 @@ checksum = "36bf3fe824ead6e81d22f49a9cd7feffca3494979fac14c1248e19516e3625f1"
 dependencies = [
  "aes-gcm",
  "chacha20poly1305",
- "ed25519-dalek",
+ "ed25519-dalek 2.2.0",
  "hkdf 0.13.0",
  "hmac 0.13.0",
  "hpke-rs",
@@ -3542,7 +3595,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "03da047801ff44bb6a4d407d4860c05fd70bb81714e6b2f3812603d5b145b042"
 dependencies = [
  "heck",
- "itertools 0.14.0",
+ "itertools",
  "log",
  "multimap",
  "petgraph",
@@ -3563,7 +3616,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b570b25f7617e43d59005d0990ccb79e950a423952cea19671b7a876da390adf"
 dependencies = [
  "anyhow",
- "itertools 0.14.0",
+ "itertools",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -3596,7 +3649,7 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "data-encoding",
- "ed25519-dalek",
+ "ed25519-dalek 2.2.0",
  "hmac 0.12.1",
  "rcgen",
  "sha2 0.10.9",
@@ -3863,7 +3916,7 @@ dependencies = [
  "crossterm",
  "indoc",
  "instability",
- "itertools 0.13.0",
+ "itertools",
  "lru",
  "paste",
  "strum",
@@ -3933,7 +3986,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "client",
+ "ed25519-dalek 3.0.0",
  "games-engine",
+ "getrandom 0.4.3",
  "parking_lot",
  "prost",
  "prost-types",
@@ -3952,6 +4007,12 @@ dependencies = [
  "tonic",
  "tracing",
  "tracing-subscriber",
+ "vyrds-lexicon",
+ "vyrds-proto",
+ "vyrds-referee",
+ "vyrds-rules",
+ "vyrds-ruleset-file",
+ "zeroize",
 ]
 
 [[package]]
@@ -4352,7 +4413,7 @@ version = "0.14.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
- "ed25519-dalek",
+ "ed25519-dalek 2.2.0",
  "getrandom 0.3.4",
  "http-body-util",
  "hyper",
@@ -4671,7 +4732,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.61.2",
@@ -5170,7 +5231,7 @@ version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b3644627a5af5fa321c95b9b235a72fd24cd29c648c2c379431e6628655627bf"
 dependencies = [
- "itertools 0.13.0",
+ "itertools",
  "unicode-segmentation",
  "unicode-width 0.1.14",
 ]
@@ -5259,6 +5320,69 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "vyrds-lexicon"
+version = "0.1.0"
+source = "git+https://github.com/koppathachan/vyrds.git?rev=8ae82d32dc24af909222f814be0165eaf1c14504#8ae82d32dc24af909222f814be0165eaf1c14504"
+dependencies = [
+ "brotli",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "vyrds-rules",
+]
+
+[[package]]
+name = "vyrds-proto"
+version = "0.1.0"
+source = "git+https://github.com/koppathachan/vyrds.git?rev=8ae82d32dc24af909222f814be0165eaf1c14504#8ae82d32dc24af909222f814be0165eaf1c14504"
+dependencies = [
+ "prost",
+ "thiserror 2.0.21",
+ "vyrds-lexicon",
+ "vyrds-rules",
+]
+
+[[package]]
+name = "vyrds-referee"
+version = "0.1.0"
+source = "git+https://github.com/koppathachan/vyrds.git?rev=8ae82d32dc24af909222f814be0165eaf1c14504#8ae82d32dc24af909222f814be0165eaf1c14504"
+dependencies = [
+ "ed25519-dalek 3.0.0",
+ "prost",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "vyrds-lexicon",
+ "vyrds-proto",
+ "vyrds-rules",
+]
+
+[[package]]
+name = "vyrds-rules"
+version = "0.1.0"
+source = "git+https://github.com/koppathachan/vyrds.git?rev=8ae82d32dc24af909222f814be0165eaf1c14504#8ae82d32dc24af909222f814be0165eaf1c14504"
+
+[[package]]
+name = "vyrds-ruleset-file"
+version = "0.1.0"
+source = "git+https://github.com/koppathachan/vyrds.git?rev=8ae82d32dc24af909222f814be0165eaf1c14504#8ae82d32dc24af909222f814be0165eaf1c14504"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "vyrds-rules",
+]
+
+[[package]]
+name = "vyrds-table"
+version = "0.1.0"
+source = "git+https://github.com/koppathachan/vyrds.git?rev=8ae82d32dc24af909222f814be0165eaf1c14504#8ae82d32dc24af909222f814be0165eaf1c14504"
+dependencies = [
+ "thiserror 2.0.21",
+ "vyrds-lexicon",
+ "vyrds-proto",
+ "vyrds-rules",
+]
 
 [[package]]
 name = "walkdir"

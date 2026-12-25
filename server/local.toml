@@ -79,3 +79,5 @@ key_dir = ".server-local/keys"
 # Only on a chat server:
 # [game]
 # referee = "referee@<game server id>"   # the one referee its game groups may add.
+# kinds = ["pipopipette", "vyrds"]       # the games that referee plays (change
+#                                        # `vyrds-games`). Absent: Pipopipette alone.

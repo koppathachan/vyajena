@@ -17,11 +17,12 @@ use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
     AccountClassView, CardDefaultsView, ChallengeResult, ChannelInfo, ChatMessage, ChatSummary,
-    CoreEvent, GameBoardMax, GameNotificationRef, GameOrientation, GamePushSetting, GamePushView,
-    GameSetupView, GameView, InviteInfo, MemberDevice, MentionSpan, NotificationSummaryView,
-    PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo,
-    PushPlatform, ReactionPose, ReportView, SavedStickerView, ServerAdminsInfo, StickerSource,
-    UnfinishedGameView, UpdateAdvisory, UserRef, VerifiedStatus,
+    CoreEvent, GameBoardMax, GameName, GameNotificationRef, GameOrientation, GamePushSetting,
+    GamePushView, GameSetupView, GameView, InviteInfo, MemberDevice, MentionSpan,
+    NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView,
+    PresenceStatus, ProfileInfo, PushPlatform, ReactionPose, ReportView, SavedStickerView,
+    ServerAdminsInfo, StickerSource, UnfinishedGameView, UpdateAdvisory, UserRef, VerifiedStatus,
+    VyrdsSeatsInfo, VyrdsTableInfo,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -409,6 +410,145 @@ impl Core {
         Ok(forward(self.client.games_in_chat(ChatId(chat_id)))?
             .into_iter()
             .map(|id| id.to_vec())
+            .collect())
+    }
+
+    // --- Vyrds (change `vyrds-games`) ---
+
+    /// vyrds-games: Seats are filled with the game events. Starts a Vyrds game
+    /// in `chat_id` with one to three `invitees`; this device's user goes
+    /// first. Returns the new 16-byte game id. Refused in a channel and on a
+    /// server whose referee does not play Vyrds.
+    pub fn start_vyrds_game(
+        &self,
+        chat_id: i64,
+        invitees: Vec<UserRef>,
+    ) -> Result<Vec<u8>, CoreError> {
+        let invitees: Vec<UserId> = invitees.iter().map(map::user_id).collect();
+        Ok(forward(self.client.start_vyrds_game(ChatId(chat_id), &invitees))?.to_vec())
+    }
+
+    /// Accepts the invitation to the Vyrds game `game_id` of `chat_id`.
+    pub fn join_vyrds_game(&self, chat_id: i64, game_id: Vec<u8>) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .join_vyrds_game(ChatId(chat_id), map::game_id(&game_id)?),
+        )
+    }
+
+    /// Begins the Vyrds game `game_id` of `chat_id` early (starter only, once
+    /// at least two players have joined).
+    pub fn begin_vyrds_game(&self, chat_id: i64, game_id: Vec<u8>) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .begin_vyrds_game(ChatId(chat_id), map::game_id(&game_id)?),
+        )
+    }
+
+    /// Declines the Vyrds game `game_id` of `chat_id` while its seats fill: an
+    /// invitee leaves, the starter cancels. In an active game a resignation
+    /// is a move ([`Core::send_vyrds_move`]).
+    pub fn decline_vyrds_game(&self, chat_id: i64, game_id: Vec<u8>) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .decline_vyrds_game(ChatId(chat_id), map::game_id(&game_id)?),
+        )
+    }
+
+    /// The seats of the Vyrds game `game_id` of `chat_id`, or `None` if
+    /// unknown.
+    pub fn vyrds_game(
+        &self,
+        chat_id: i64,
+        game_id: Vec<u8>,
+    ) -> Result<Option<VyrdsSeatsInfo>, CoreError> {
+        Ok(forward(
+            self.client
+                .vyrds_game(ChatId(chat_id), map::game_id(&game_id)?),
+        )?
+        .map(map::vyrds_seats))
+    }
+
+    /// The Vyrds games of `chat_id`, oldest first.
+    pub fn vyrds_games(&self, chat_id: i64) -> Result<Vec<VyrdsSeatsInfo>, CoreError> {
+        Ok(forward(self.client.vyrds_games(ChatId(chat_id)))?
+            .into_iter()
+            .map(map::vyrds_seats)
+            .collect())
+    }
+
+    /// vyrds-games: Racks stay in the core and on their owner's screen. The
+    /// Vyrds game `game_id` of `chat_id` as the referee last described it to
+    /// this device: its own view when it holds a current one, otherwise the
+    /// table with no rack. `None` if the game is unknown.
+    pub fn vyrds_table(
+        &self,
+        chat_id: i64,
+        game_id: Vec<u8>,
+    ) -> Result<Option<VyrdsTableInfo>, CoreError> {
+        Ok(forward(
+            self.client
+                .vyrds_table(ChatId(chat_id), map::game_id(&game_id)?),
+        )?
+        .map(map::vyrds_table))
+    }
+
+    /// vyrds-games: Moves go sealed to the referee; The game waits for the
+    /// referee. Sends `vyrds_move`, a `vyrds.v1` move, sealed to the referee.
+    /// It counts only once the referee answers; no second move is sent before.
+    pub fn send_vyrds_move(
+        &self,
+        chat_id: i64,
+        game_id: Vec<u8>,
+        vyrds_move: Vec<u8>,
+    ) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .send_vyrds_move(ChatId(chat_id), map::game_id(&game_id)?, &vyrds_move),
+        )
+    }
+
+    /// vyrds-games: A late device gets its view by asking. Asks the referee
+    /// for this device's view of the game. Returns false, sending nothing,
+    /// while an earlier request waits or the referee is not ready.
+    pub fn request_vyrds_sync(&self, chat_id: i64, game_id: Vec<u8>) -> Result<bool, CoreError> {
+        forward(
+            self.client
+                .request_vyrds_sync(ChatId(chat_id), map::game_id(&game_id)?),
+        )
+    }
+
+    /// Whether the referee of `chat_id`'s games has announced its key, so
+    /// that a Vyrds game there can be played.
+    pub fn vyrds_referee_ready(&self, chat_id: i64) -> Result<bool, CoreError> {
+        forward(self.client.vyrds_referee_ready(ChatId(chat_id)))
+    }
+
+    /// What `vyrds_move`, a `vyrds.v1` placement, would score on the game as
+    /// this device last saw it: the bytes of a `vyrds.v1` move preview, by
+    /// the rules the referee judges with. The words are checked only by the
+    /// referee. `None` while the device holds no view or no ruleset.
+    pub fn vyrds_preview(
+        &self,
+        chat_id: i64,
+        game_id: Vec<u8>,
+        vyrds_move: Vec<u8>,
+    ) -> Result<Option<Vec<u8>>, CoreError> {
+        forward(
+            self.client
+                .vyrds_preview(ChatId(chat_id), map::game_id(&game_id)?, &vyrds_move),
+        )
+    }
+
+    /// vyrds-games: Turning Vyrds off resigns unfinished games. The Vyrds
+    /// games turning Vyrds off resigns, for the confirmation.
+    pub fn unfinished_vyrds_games(&self) -> Result<Vec<UnfinishedGameView>, CoreError> {
+        Ok(forward(self.client.unfinished_vyrds_games())?
+            .into_iter()
+            .map(|(chat, game_id)| UnfinishedGameView {
+                chat_id: chat.0,
+                game_id: game_id.to_vec(),
+            })
             .collect())
     }
 
@@ -1058,6 +1198,35 @@ impl Core {
     /// game pickers and disables "start a game" in a DM with them.
     pub fn user_games_off(&self, user: UserRef) -> Result<bool, CoreError> {
         forward(self.client.user_games_off(&map::user_id(&user)))
+    }
+
+    /// vyrds-games: whether the server offers `game`: it names a referee that
+    /// plays it. The Games screen lists only these.
+    pub fn game_offered(&self, game: GameName) -> Result<bool, CoreError> {
+        forward(self.client.game_offered(map::game_switch(game)))
+    }
+
+    /// no-games: whether this user plays `game`. Pipopipette is on until the
+    /// user turns it off; Vyrds is off until they turn it on.
+    pub fn plays(&self, game: GameName) -> Result<bool, CoreError> {
+        forward(self.client.plays(map::game_switch(game)))
+    }
+
+    /// no-games: whether `user` plays `game`, so the app offers only those
+    /// who do in that game's picker.
+    pub fn user_plays(&self, user: UserRef, game: GameName) -> Result<bool, CoreError> {
+        forward(
+            self.client
+                .user_plays(&map::user_id(&user), map::game_switch(game)),
+        )
+    }
+
+    /// no-games: turns one game on or off and tells every member through the
+    /// lobby. Turning Pipopipette off resigns its unfinished games first;
+    /// turning the last game off is refused while the user administers a game
+    /// group.
+    pub fn set_game_on(&self, game: GameName, on: bool) -> Result<(), CoreError> {
+        forward(self.client.set_game_on(map::game_switch(game), on))
     }
 
     /// no-games: the unfinished games turning games off resigns, for the

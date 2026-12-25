@@ -5,7 +5,7 @@
 use client::UserId;
 use client::engine::step::hidden::{ChannelEventFacts, channel_start_allowed, keeps_channel_event};
 use client::games::GameAction;
-use client::games::content::DecodedGameEvent;
+use client::games::content::{DecodedGameEvent, GameKind};
 use client::games::engine::GameResult;
 use client::keystore::MemoryKeyStore;
 use client::store::{DirectoryEntry, Store};
@@ -71,7 +71,11 @@ impl Fixture {
                 seq,
                 &u(from).to_string(),
                 0,
-                &DecodedGameEvent { game_id, action },
+                &DecodedGameEvent {
+                    game_id,
+                    kind: GameKind::Pipopipette,
+                    action,
+                },
             )
             .expect("record");
     }
