@@ -35,10 +35,9 @@ requirement: `// spec: <capability>/<title-slug>`.
 - [x] 3.1 S1 (D5): `refereed` drives the Vyrds referee in-process, with one seat key
       per player that it holds itself. (Answered by the build itself, on Vyrds
       `8ae82d32`; no spike folder was kept. Result in design D5.)
-- [ ] 3.2 S2 (D6): size of `VyrdsFromReferee` late in a four-player game with three
-      devices per player; decide on splitting. (Decided without the
-      measurement: the referee always splits a large answer, design D6. The
-      size itself is still not measured.)
+- [x] 3.2 S2 (D6): size of `VyrdsFromReferee` late in a four-player game with three
+      devices per player; decide on splitting. (About 66 KB on a constructed
+      late-game view, more than one message: answers are split. Design D6.)
 - [ ] 3.3 S3 (D8): the core builds a snapshot and a preview from view bytes on iOS
       and Android; measure the app's growth. (Half: it works on the host, in
       the core's tests. Not built for iOS or Android yet; growth not measured.)

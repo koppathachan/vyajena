@@ -280,9 +280,14 @@ sequenceDiagram
   asks for the table when it holds no table or no ruleset of an active game.
   It gets no part, so no request id comes back: the answer's public view
   settles its sync requests.
-- **An answer is split when it is large** (spike S2 was to decide this by
-  measuring; the build splits instead, so the size no longer decides
-  anything). The referee packs the public view, the ruleset and the sealed
+- **An answer is split when it is large.** Spike S2 (2026-12-25, a
+  throwaway test on the real `vyrds.v1` types, deleted): a view built to
+  look like a late four-player game (100 tiles on the board, 60 moves in the
+  history, long seat names) is 4,309 bytes, 5,120 padded, 5,184 as a sealed
+  part; the table and twelve parts (four players, three devices each) are
+  66,482 bytes, more than one application message (65,536). Mid-game (50
+  tiles, 25 moves) the same answer is 39,602 bytes. So an answer must be
+  split late in a large game, and it is: the referee packs the public view, the ruleset and the sealed
   parts into bodies of at most `VYRDS_ANSWER_MAX_BYTES`, three quarters of an
   application message; the table goes in the first. A device takes each body
   on its own; one that sees the table before its part may ask to sync once,
@@ -482,8 +487,9 @@ open either rack; a second device of a player getting its view by sync.
 - **A blocked game** (D10) → a resignation by any player ends it; no clock in
   this change.
 - **Vyrds library not yet offered as one** (D5) → task 2.2, before any code.
-- **Message size late in a game** (D6) → answers are split over bodies; the
-  size late in a real four-player game is still not measured (task 3.2).
+- **Message size late in a game** (D6) → measured on a constructed view
+  (spike S2): about 66 KB for four players with three devices each, so
+  answers are split over bodies.
 - **A device added to a game group by another device's commit learned no
   referee** (found by the full-path test, 2026-12-25; a fault on `main`, not
   of this change): the admin device re-sends the group's settings while the
