@@ -497,20 +497,29 @@ What the build found (2026-12-25):
 - A `GameStart` of a kind an older app does not know reaches the older apps of
   members in the game group.
 
-Spike S4 tests this decision. **Result: not run yet (task 3.4).** It must show
-what app 1.16 does with a `GameEvent` of `GAME_KIND_VYRDS` and with the three
-new bodies: nothing shown, no crash, no unread count. If it shows something
-wrong, Vyrds waits for a minimum app version.
+**Result of spike S4 (task 3.4, run 2026-12-26):** the core of `app-v1.16.0+29`
+beside Vyrds games, against a local chat server, game server and `refereed` of
+this release. The 1.16 user was a member of the hidden game group. App 1.16 is
+safe beside Vyrds, but it shows something it should not:
 
-Read so far, not run (2026-12-25, tag `app-v1.16.0+29`):
+| Asked | App 1.16 |
+|---|---|
+| Crash | None; chat and Pipopipette go on, and a Pipopipette game is scored |
+| Unread count | Unchanged by a Vyrds game |
+| Wake push with the app closed | None sent for a Vyrds game |
+| The three new bodies | Dropped in the hidden game group, never shown |
+| `GameStart` of `GAME_KIND_VYRDS` | **Shown:** one game card per Vyrds game stays in the chat |
 
-- App 1.16 does not look at `GameEvent.kind`: it folds every game event with
-  the Pipopipette engine. A Vyrds `GameStart` has no board size, so that engine
-  ignores it and defines no game; the joins that follow are then ignored too.
-  This holds only because a Vyrds start must carry `box_rows = 0` and
-  `box_cols = 0` (D4).
-- The three new bodies decode as an unknown body there. Whether a hidden game
-  group then counts one as unread is what the run must show.
+- The card cannot open a board: the core has no game for it, and for that case
+  the 1.16 app draws "This game is unavailable." The chat list previews it as
+  "Game". This wording is read from the 1.16 app's code, not seen on a screen.
+- Reason: 1.16 does not look at `GameEvent.kind`. The Pipopipette engine
+  defines no game, because a Vyrds start carries `box_rows = 0` and
+  `box_cols = 0` (D4), but the history anchors a card at any `GameStart`.
+- So Vyrds waits for a minimum app version, as this decision said it would.
+  Recommended: do not offer Vyrds (`[game] kinds`) before `min_app_version`
+  is the first app release with Vyrds. A server that does not offer Vyrds is
+  not affected. The value and the day are the owner's.
 - An app with this change must branch on the kind before it folds (task 7.5).
 
 ### D12. Where each rule is tested (test pyramid)
@@ -566,7 +575,8 @@ the debug core alone takes 5 to 15 minutes on this Mac.
 - **With game push off, the hello is not repeated** → a device that dropped
   the first hello waits for the next membership change. Not fixed here;
   the deployment runs with game push on.
-- **Older apps** (D11) → spike S4 decides on a minimum version.
+- **Older apps** (D11) → spike S4: app 1.16 shows a dead card per Vyrds game;
+  Vyrds is offered only once the minimum app version has Vyrds.
 - **Builds must be able to read the Vyrds repository** → it is public since
   2026-12-25 (owner); task 2.4.
 
