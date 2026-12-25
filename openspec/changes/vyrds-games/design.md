@@ -501,6 +501,16 @@ Slow tests, one per flow: a two-player game to its end through a real chat
 server and a real `refereed`, with a third member's device that must fail to
 open either rack; a second device of a player getting its view by sync.
 
+One run of the real app (task 10.3): `app/integration_test/run.sh <device>
+vyrds` starts a chat server, a game server, the federation link and `refereed`
+in a temp folder, and the app plays the admin's device on the host
+(`bridge/tests/app_peer_vyrds.rs`). Passed on an iOS simulator: the notice,
+the invitation, "Waiting for the referee", a placed word the referee scored, a
+pass, and the result after the admin resigned. Two things the run showed: a
+blank tile shows no letter, so the test counts rack tiles, not letters; and
+the host peer waits 45 minutes for the app, because Xcode's `lipo` step over
+the debug core alone takes 5 to 15 minutes on this Mac.
+
 ## Risks / Trade-offs
 
 - **The referee must be up for a move to land** → messages queue; the board
