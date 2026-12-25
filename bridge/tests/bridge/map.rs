@@ -451,3 +451,97 @@ fn each_game_maps_to_its_own_switch() {
     );
     assert_eq!(map::game_switch(GameName::Vyrds), GameSwitch::Vyrds);
 }
+
+// spec: vyrds-games/vyrds-payloads-are-bytes-to-vyajena
+#[test]
+fn a_vyrds_table_crosses_the_bridge_byte_for_byte() {
+    use client::vyrds::table::VyrdsTableView;
+    let view: Vec<u8> = (0..=255).collect();
+    let table = map::vyrds_table(VyrdsTableView {
+        move_number: 7,
+        view: view.clone(),
+        own: true,
+        ruleset: vec![0, 255, 0],
+        refusal: vec![9; 3],
+        move_waiting: true,
+    });
+    assert_eq!(table.move_number, 7);
+    assert_eq!(table.view, view);
+    assert!(table.own);
+    assert_eq!(table.ruleset, [0, 255, 0]);
+    assert_eq!(table.refusal, [9; 3]);
+    assert!(table.move_waiting);
+}
+
+// spec: vyrds-games/seats-are-filled-with-the-game-events
+#[test]
+fn vyrds_seats_cross_the_bridge_with_their_users_in_order() {
+    use bridge::api::types::VyrdsSeatPhase;
+    use client::vyrds::seats::{SeatPhase, VyrdsSeatsView};
+    let empty = |phase| VyrdsSeatsView {
+        game_id: [5; 16],
+        phase,
+        starter: None,
+        joined: Vec::new(),
+        waiting_for: Vec::new(),
+        declined: Vec::new(),
+        order: Vec::new(),
+        you_can_join: false,
+        you_can_begin: false,
+        you_are_player: false,
+    };
+    let seats = map::vyrds_seats(VyrdsSeatsView {
+        starter: Some(core_user("alice")),
+        joined: vec![core_user("alice"), core_user("bob")],
+        waiting_for: vec![core_user("carol")],
+        declined: vec![core_user("dave")],
+        you_can_begin: true,
+        ..empty(SeatPhase::Waiting)
+    });
+    assert_eq!(seats.game_id, [5; 16]);
+    assert_eq!(seats.phase, VyrdsSeatPhase::Waiting);
+    assert_eq!(seats.starter, Some(user("alice")));
+    assert_eq!(seats.joined, [user("alice"), user("bob")]);
+    assert_eq!(seats.waiting_for, [user("carol")]);
+    assert_eq!(seats.declined, [user("dave")]);
+    assert!(seats.order.is_empty());
+    assert!(seats.you_can_begin);
+    assert!(!seats.you_can_join);
+    assert_eq!(
+        map::vyrds_seats(empty(SeatPhase::Active)).phase,
+        VyrdsSeatPhase::Active
+    );
+    assert_eq!(
+        map::vyrds_seats(empty(SeatPhase::Cancelled)).phase,
+        VyrdsSeatPhase::Cancelled
+    );
+}
+
+// spec: vyrds-games/racks-stay-in-the-core-and-on-their-owner-s-screen
+#[test]
+fn the_bridge_s_api_hands_out_no_key_and_no_referee_call() {
+    let api = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/api");
+    let mut read = 0;
+    for entry in std::fs::read_dir(&api).expect("the api folder") {
+        let path = entry.expect("an entry").path();
+        if path.extension().is_none_or(|ext| ext != "rs") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).expect("a source file");
+        for forbidden in [
+            "private_key",
+            "DeviceKeyPair",
+            "device_key",
+            "vyrds_inbox",
+            "send_vyrds_answer",
+        ] {
+            assert!(
+                !source.contains(forbidden),
+                "{} names `{forbidden}`",
+                path.display()
+            );
+        }
+        read += 1;
+    }
+    assert!(read > 0, "no api source was read");
+}

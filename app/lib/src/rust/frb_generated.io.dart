@@ -127,6 +127,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UserRef dco_decode_box_autoadd_user_ref(dynamic raw);
 
   @protected
+  VyrdsSeatsInfo dco_decode_box_autoadd_vyrds_seats_info(dynamic raw);
+
+  @protected
+  VyrdsTableInfo dco_decode_box_autoadd_vyrds_table_info(dynamic raw);
+
+  @protected
   ImageView dco_decode_box_image_view(dynamic raw);
 
   @protected
@@ -314,6 +320,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<UserRef> dco_decode_list_user_ref(dynamic raw);
 
   @protected
+  List<VyrdsSeatsInfo> dco_decode_list_vyrds_seats_info(dynamic raw);
+
+  @protected
   MediaStatus dco_decode_media_status(dynamic raw);
 
   @protected
@@ -395,6 +404,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UserRef? dco_decode_opt_box_autoadd_user_ref(dynamic raw);
+
+  @protected
+  VyrdsSeatsInfo? dco_decode_opt_box_autoadd_vyrds_seats_info(dynamic raw);
+
+  @protected
+  VyrdsTableInfo? dco_decode_opt_box_autoadd_vyrds_table_info(dynamic raw);
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
@@ -494,6 +509,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoView dco_decode_video_view(dynamic raw);
+
+  @protected
+  VyrdsSeatPhase dco_decode_vyrds_seat_phase(dynamic raw);
+
+  @protected
+  VyrdsSeatsInfo dco_decode_vyrds_seats_info(dynamic raw);
+
+  @protected
+  VyrdsTableInfo dco_decode_vyrds_table_info(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -614,6 +638,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UserRef sse_decode_box_autoadd_user_ref(SseDeserializer deserializer);
+
+  @protected
+  VyrdsSeatsInfo sse_decode_box_autoadd_vyrds_seats_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VyrdsTableInfo sse_decode_box_autoadd_vyrds_table_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ImageView sse_decode_box_image_view(SseDeserializer deserializer);
@@ -827,6 +861,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<UserRef> sse_decode_list_user_ref(SseDeserializer deserializer);
 
   @protected
+  List<VyrdsSeatsInfo> sse_decode_list_vyrds_seats_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   MediaStatus sse_decode_media_status(SseDeserializer deserializer);
 
   @protected
@@ -936,6 +975,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UserRef? sse_decode_opt_box_autoadd_user_ref(SseDeserializer deserializer);
 
   @protected
+  VyrdsSeatsInfo? sse_decode_opt_box_autoadd_vyrds_seats_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VyrdsTableInfo? sse_decode_opt_box_autoadd_vyrds_table_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
@@ -1035,6 +1084,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoView sse_decode_video_view(SseDeserializer deserializer);
+
+  @protected
+  VyrdsSeatPhase sse_decode_vyrds_seat_phase(SseDeserializer deserializer);
+
+  @protected
+  VyrdsSeatsInfo sse_decode_vyrds_seats_info(SseDeserializer deserializer);
+
+  @protected
+  VyrdsTableInfo sse_decode_vyrds_table_info(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
@@ -1200,6 +1258,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_user_ref(UserRef self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_vyrds_seats_info(
+    VyrdsSeatsInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_vyrds_table_info(
+    VyrdsTableInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_image_view(ImageView self, SseSerializer serializer);
@@ -1478,6 +1548,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_user_ref(List<UserRef> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_vyrds_seats_info(
+    List<VyrdsSeatsInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_media_status(MediaStatus self, SseSerializer serializer);
 
   @protected
@@ -1616,6 +1692,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_vyrds_seats_info(
+    VyrdsSeatsInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_vyrds_table_info(
+    VyrdsTableInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
@@ -1737,6 +1825,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_video_view(VideoView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_vyrds_seat_phase(
+    VyrdsSeatPhase self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_vyrds_seats_info(
+    VyrdsSeatsInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_vyrds_table_info(
+    VyrdsTableInfo self,
+    SseSerializer serializer,
+  );
 }
 
 // Section: wire_class

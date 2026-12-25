@@ -141,12 +141,10 @@ requirement: `// spec: <capability>/<title-slug>`.
 
 ## 8. Bridge
 
-- [ ] 8.1 API in `bridge/src/api/`: the games the server offers, the switches, start
+- [x] 8.1 API in `bridge/src/api/`: the games the server offers, the switches, start
       and join, the game as bytes (own view or public view), a move as bytes, the
       pending state. `bridge::map` round-trip test. Then
-      `cd app && flutter_rust_bridge_codegen generate`. (Done: the games the
-      server offers and the switches. Still to do: start and join, the game and
-      a move as bytes, the pending state.)
+      `cd app && flutter_rust_bridge_codegen generate`.
       spec: vyrds-games/vyrds-payloads-are-bytes-to-vyajena
       spec: vyrds-games/racks-stay-in-the-core-and-on-their-owner-s-screen
 - [ ] 8.2 A test reads the manifests: one tag for every Vyrds dependency.

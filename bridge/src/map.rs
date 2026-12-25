@@ -22,7 +22,8 @@ use crate::api::types::{
     GameOverOutcomeView, GameScoreView, GameView, ImageView, InviteInfo, MediaStatus, MemberDevice,
     MentionSpan, MentionTarget, NotificationConversationKind, NotificationSummaryView, PaperInvite,
     PresenceStatus, ReactionPose, ReactionView, ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo,
-    ReportView, SendState, UserRef, VerifiedStatus, VideoView,
+    ReportView, SendState, UserRef, VerifiedStatus, VideoView, VyrdsSeatPhase, VyrdsSeatsInfo,
+    VyrdsTableInfo,
 };
 
 /// A core user id as the app's user reference.
@@ -352,6 +353,41 @@ fn reaction_pose_to_bridge(pose: client::pet::ReactionPose) -> ReactionPose {
         C::Hmm => ReactionPose::Hmm,
         C::Argh => ReactionPose::Argh,
         C::Zzz => ReactionPose::Zzz,
+    }
+}
+
+/// The seats of a Vyrds game as Dart holds them.
+pub fn vyrds_seats(seats: client::vyrds::seats::VyrdsSeatsView) -> VyrdsSeatsInfo {
+    use client::vyrds::seats::SeatPhase;
+    let users = |users: Vec<UserId>| users.iter().map(user).collect();
+    VyrdsSeatsInfo {
+        game_id: seats.game_id.to_vec(),
+        phase: match seats.phase {
+            SeatPhase::Waiting => VyrdsSeatPhase::Waiting,
+            SeatPhase::Active => VyrdsSeatPhase::Active,
+            SeatPhase::Cancelled => VyrdsSeatPhase::Cancelled,
+        },
+        starter: seats.starter.as_ref().map(user),
+        joined: users(seats.joined),
+        waiting_for: users(seats.waiting_for),
+        declined: users(seats.declined),
+        order: users(seats.order),
+        you_can_join: seats.you_can_join,
+        you_can_begin: seats.you_can_begin,
+        you_are_player: seats.you_are_player,
+    }
+}
+
+/// vyrds-games: Vyrds payloads are bytes to vyajena. A Vyrds game's state as
+/// Dart holds it: every `vyrds.v1` payload byte for byte.
+pub fn vyrds_table(table: client::vyrds::table::VyrdsTableView) -> VyrdsTableInfo {
+    VyrdsTableInfo {
+        move_number: table.move_number,
+        view: table.view,
+        own: table.own,
+        ruleset: table.ruleset,
+        refusal: table.refusal,
+        move_waiting: table.move_waiting,
     }
 }
 

@@ -1,7 +1,8 @@
 //! vyrds-games: Seats are filled with the game events. What the UI reads of
 //! the seats of one Vyrds game.
 
-use protocol::vyrds_games::{SeatPhase, Seats};
+pub use protocol::vyrds_games::SeatPhase;
+use protocol::vyrds_games::Seats;
 
 use crate::events::UserId;
 

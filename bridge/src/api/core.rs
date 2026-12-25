@@ -22,6 +22,7 @@ use super::types::{
     NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView,
     PresenceStatus, ProfileInfo, PushPlatform, ReactionPose, ReportView, SavedStickerView,
     ServerAdminsInfo, StickerSource, UnfinishedGameView, UpdateAdvisory, UserRef, VerifiedStatus,
+    VyrdsSeatsInfo, VyrdsTableInfo,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -410,6 +411,117 @@ impl Core {
             .into_iter()
             .map(|id| id.to_vec())
             .collect())
+    }
+
+    // --- Vyrds (change `vyrds-games`) ---
+
+    /// vyrds-games: Seats are filled with the game events. Starts a Vyrds game
+    /// in `chat_id` with one to three `invitees`; this device's user goes
+    /// first. Returns the new 16-byte game id. Refused in a channel and on a
+    /// server whose referee does not play Vyrds.
+    pub fn start_vyrds_game(
+        &self,
+        chat_id: i64,
+        invitees: Vec<UserRef>,
+    ) -> Result<Vec<u8>, CoreError> {
+        let invitees: Vec<UserId> = invitees.iter().map(map::user_id).collect();
+        Ok(forward(self.client.start_vyrds_game(ChatId(chat_id), &invitees))?.to_vec())
+    }
+
+    /// Accepts the invitation to the Vyrds game `game_id` of `chat_id`.
+    pub fn join_vyrds_game(&self, chat_id: i64, game_id: Vec<u8>) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .join_vyrds_game(ChatId(chat_id), map::game_id(&game_id)?),
+        )
+    }
+
+    /// Begins the Vyrds game `game_id` of `chat_id` early (starter only, once
+    /// at least two players have joined).
+    pub fn begin_vyrds_game(&self, chat_id: i64, game_id: Vec<u8>) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .begin_vyrds_game(ChatId(chat_id), map::game_id(&game_id)?),
+        )
+    }
+
+    /// Declines the Vyrds game `game_id` of `chat_id` while its seats fill: an
+    /// invitee leaves, the starter cancels. In an active game a resignation
+    /// is a move ([`Core::send_vyrds_move`]).
+    pub fn decline_vyrds_game(&self, chat_id: i64, game_id: Vec<u8>) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .decline_vyrds_game(ChatId(chat_id), map::game_id(&game_id)?),
+        )
+    }
+
+    /// The seats of the Vyrds game `game_id` of `chat_id`, or `None` if
+    /// unknown.
+    pub fn vyrds_game(
+        &self,
+        chat_id: i64,
+        game_id: Vec<u8>,
+    ) -> Result<Option<VyrdsSeatsInfo>, CoreError> {
+        Ok(forward(
+            self.client
+                .vyrds_game(ChatId(chat_id), map::game_id(&game_id)?),
+        )?
+        .map(map::vyrds_seats))
+    }
+
+    /// The Vyrds games of `chat_id`, oldest first.
+    pub fn vyrds_games(&self, chat_id: i64) -> Result<Vec<VyrdsSeatsInfo>, CoreError> {
+        Ok(forward(self.client.vyrds_games(ChatId(chat_id)))?
+            .into_iter()
+            .map(map::vyrds_seats)
+            .collect())
+    }
+
+    /// vyrds-games: Racks stay in the core and on their owner's screen. The
+    /// Vyrds game `game_id` of `chat_id` as the referee last described it to
+    /// this device: its own view when it holds a current one, otherwise the
+    /// table with no rack. `None` if the game is unknown.
+    pub fn vyrds_table(
+        &self,
+        chat_id: i64,
+        game_id: Vec<u8>,
+    ) -> Result<Option<VyrdsTableInfo>, CoreError> {
+        Ok(forward(
+            self.client
+                .vyrds_table(ChatId(chat_id), map::game_id(&game_id)?),
+        )?
+        .map(map::vyrds_table))
+    }
+
+    /// vyrds-games: Moves go sealed to the referee; The game waits for the
+    /// referee. Sends `vyrds_move`, a `vyrds.v1` move, sealed to the referee.
+    /// It counts only once the referee answers; no second move is sent before.
+    pub fn send_vyrds_move(
+        &self,
+        chat_id: i64,
+        game_id: Vec<u8>,
+        vyrds_move: Vec<u8>,
+    ) -> Result<(), CoreError> {
+        forward(
+            self.client
+                .send_vyrds_move(ChatId(chat_id), map::game_id(&game_id)?, &vyrds_move),
+        )
+    }
+
+    /// vyrds-games: A late device gets its view by asking. Asks the referee
+    /// for this device's view of the game. Returns false, sending nothing,
+    /// while an earlier request waits or the referee is not ready.
+    pub fn request_vyrds_sync(&self, chat_id: i64, game_id: Vec<u8>) -> Result<bool, CoreError> {
+        forward(
+            self.client
+                .request_vyrds_sync(ChatId(chat_id), map::game_id(&game_id)?),
+        )
+    }
+
+    /// Whether the referee of `chat_id`'s games has announced its key, so
+    /// that a Vyrds game there can be played.
+    pub fn vyrds_referee_ready(&self, chat_id: i64) -> Result<bool, CoreError> {
+        forward(self.client.vyrds_referee_ready(ChatId(chat_id)))
     }
 
     /// The largest board a game may use on each side: the server-advertised

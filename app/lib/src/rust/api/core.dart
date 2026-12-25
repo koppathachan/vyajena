@@ -116,6 +116,13 @@ abstract class Core implements RustOpaqueInterface {
     required List<int> gameId,
   });
 
+  /// Begins the Vyrds game `game_id` of `chat_id` early (starter only, once
+  /// at least two players have joined).
+  Future<void> beginVyrdsGame({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
+
   /// Blocks `user` on this device (moderation: Block a user): the display and
   /// notification paths skip their messages and DM. Local only — no RPC, no
   /// server marker, no sync to the user's other devices.
@@ -233,6 +240,14 @@ abstract class Core implements RustOpaqueInterface {
   Future<PlatformInt64> createNamedGroup({
     String? name,
     required List<UserRef> members,
+  });
+
+  /// Declines the Vyrds game `game_id` of `chat_id` while its seats fill: an
+  /// invitee leaves, the starter cancels. In an active game a resignation
+  /// is a move ([`Core::send_vyrds_move`]).
+  Future<void> declineVyrdsGame({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
   });
 
   /// account-deletion: User deletes their own account. Calls the self-service
@@ -404,6 +419,12 @@ abstract class Core implements RustOpaqueInterface {
   /// Joins the game `game_id` in `chat_id`: confirms an invitation or claims an
   /// open seat first-come.
   Future<void> joinGame({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
+
+  /// Accepts the invitation to the Vyrds game `game_id` of `chat_id`.
+  Future<void> joinVyrdsGame({
     required PlatformInt64 chatId,
     required List<int> gameId,
   });
@@ -617,6 +638,14 @@ abstract class Core implements RustOpaqueInterface {
   /// Out-of-sync re-sync affordance).
   Future<void> requestResync();
 
+  /// vyrds-games: A late device gets its view by asking. Asks the referee
+  /// for this device's view of the game. Returns false, sending nothing,
+  /// while an earlier request waits or the referee is not ready.
+  Future<bool> requestVyrdsSync({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
+
   /// Resends the clip of the own voice message `id` as a new message with a
   /// new blob, when the first one expired (client-runtime: Expired media);
   /// returns the new message's local id.
@@ -816,6 +845,15 @@ abstract class Core implements RustOpaqueInterface {
     required List<MentionSpan> mentions,
   });
 
+  /// vyrds-games: Moves go sealed to the referee; The game waits for the
+  /// referee. Sends `vyrds_move`, a `vyrds.v1` move, sealed to the referee.
+  /// It counts only once the referee answers; no second move is sent before.
+  Future<void> sendVyrdsMove({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+    required List<int> vyrdsMove,
+  });
+
   /// The app-version advisory the server advertises on `ServerInfo`
   /// (app-ui: Update nudge), from an unauthenticated `GetServerInfo` against
   /// the stored relay. The app calls this before [`Core::start`] and decides
@@ -914,6 +952,15 @@ abstract class Core implements RustOpaqueInterface {
     required int moveTimeoutMs,
   });
 
+  /// vyrds-games: Seats are filled with the game events. Starts a Vyrds game
+  /// in `chat_id` with one to three `invitees`; this device's user goes
+  /// first. Returns the new 16-byte game id. Refused in a channel and on a
+  /// server whose referee does not play Vyrds.
+  Future<Uint8List> startVyrdsGame({
+    required PlatformInt64 chatId,
+    required List<UserRef> invitees,
+  });
+
   /// Stops the engine and closes the connection.
   Future<void> stop();
 
@@ -949,4 +996,27 @@ abstract class Core implements RustOpaqueInterface {
   /// Admin: verifies `user`'s uploaded challenge proof against the agreed
   /// answer and, on success, mints the shared-secret badge.
   Future<ChallengeResult> verifyChallenge({required UserRef user});
+
+  /// The seats of the Vyrds game `game_id` of `chat_id`, or `None` if
+  /// unknown.
+  Future<VyrdsSeatsInfo?> vyrdsGame({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
+
+  /// The Vyrds games of `chat_id`, oldest first.
+  Future<List<VyrdsSeatsInfo>> vyrdsGames({required PlatformInt64 chatId});
+
+  /// Whether the referee of `chat_id`'s games has announced its key, so
+  /// that a Vyrds game there can be played.
+  Future<bool> vyrdsRefereeReady({required PlatformInt64 chatId});
+
+  /// vyrds-games: Racks stay in the core and on their owner's screen. The
+  /// Vyrds game `game_id` of `chat_id` as the referee last described it to
+  /// this device: its own view when it holds a current one, otherwise the
+  /// table with no rack. `None` if the game is unknown.
+  Future<VyrdsTableInfo?> vyrdsTable({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
 }
