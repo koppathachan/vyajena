@@ -537,20 +537,20 @@ pub struct ReactionView {
 /// a pet pose).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReactionPose {
-    /// The happy pet with a heart.
-    Love,
-    /// Cheerful.
-    Yay,
-    /// Laughing until the belly hurts.
-    Haha,
-    /// Sad for you.
-    Aww,
-    /// Not convinced.
-    Hmm,
-    /// Eyes squeezed shut.
-    Argh,
-    /// Asleep.
-    Zzz,
+    /// A raised thumb.
+    ThumbsUp,
+    /// A heart.
+    Heart,
+    /// Laughing with tears of joy.
+    Laughing,
+    /// Wide eyes and an open mouth.
+    Surprised,
+    /// A tear and a frown.
+    Sad,
+    /// Praying hands.
+    PrayingHands,
+    /// Lowered brows and a frown.
+    Angry,
 }
 
 /// What a chat is (app-ui: Chat list, changes `dms`, `lobby-multi-group`).

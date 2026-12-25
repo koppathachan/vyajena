@@ -87,24 +87,47 @@ fn every_species_has_one_still_frame_for_every_pose() {
             assert_eq!(art.frames.len(), 1, "{species:?} {pose:?}");
             assert_eq!(art.frames[0].len(), FRAME_BYTES, "{species:?} {pose:?}");
         }
-        let frame = |pose| reaction_sprite(species, pose).frames[0].clone();
-        let live = |animation| sprite(species, animation).frames[0].clone();
-        assert_eq!(frame(ReactionPose::Yay), live(PetAnimation::Happy));
-        assert_eq!(frame(ReactionPose::Haha), live(PetAnimation::Overfed));
-        assert_eq!(frame(ReactionPose::Aww), live(PetAnimation::Hungry));
-        assert_eq!(frame(ReactionPose::Hmm), live(PetAnimation::Weak));
-        assert_eq!(frame(ReactionPose::Argh), live(PetAnimation::Critical));
-        assert_eq!(frame(ReactionPose::Zzz), live(PetAnimation::Sleeping));
-        assert_ne!(frame(ReactionPose::Love), live(PetAnimation::Happy));
+        let mut seen: Vec<Vec<u8>> = PetAnimation::ALL
+            .into_iter()
+            .flat_map(|animation| sprite(species, animation).frames)
+            .collect();
+        for pose in ReactionPose::ALL {
+            let frame = reaction_sprite(species, pose).frames[0].clone();
+            assert!(!seen.contains(&frame), "{species:?} {pose:?}");
+            seen.push(frame);
+        }
     }
     assert_eq!(PetAnimation::ALL.len(), 7);
+}
+
+// spec: pet-reactions/react-with-a-pet-pose
+// spec: pet-reactions/order-and-deletion
+#[test]
+fn a_wire_number_never_changes_its_meaning() {
+    let wire = ReactionPose::ALL.map(|pose| (pose, pose.to_wire()));
+    assert_eq!(
+        wire,
+        [
+            (ReactionPose::ThumbsUp, 8),
+            (ReactionPose::Heart, 1),
+            (ReactionPose::Laughing, 3),
+            (ReactionPose::Surprised, 9),
+            (ReactionPose::Sad, 4),
+            (ReactionPose::PrayingHands, 10),
+            (ReactionPose::Angry, 11),
+        ]
+    );
+    // Yay, Hmm, Argh and Zzz left the set.
+    for retired in [2, 5, 6, 7] {
+        assert_eq!(ReactionPose::from_wire(retired), None);
+    }
 }
 
 // spec: message-content/inner-content-format
 // spec: pet-reactions/older-apps-show-nothing
 #[test]
 fn a_reaction_travels_beside_an_empty_directory() {
-    let bytes = to_tickets(ReactionPose::Yay.to_wire());
+    let bytes = to_tickets(ReactionPose::ThumbsUp.to_wire());
     let Decoded::Reaction(Some(reaction)) = decode(&bytes).body else {
         panic!("not a reaction");
     };
@@ -112,7 +135,7 @@ fn a_reaction_travels_beside_an_empty_directory() {
     assert_eq!(reaction.target_msg_id, TICKETS);
     assert_eq!(
         ReactionPose::from_wire(reaction.pose),
-        Some(ReactionPose::Yay)
+        Some(ReactionPose::ThumbsUp)
     );
 
     // What an app that predates the field reads: a directory naming nothing.
@@ -145,6 +168,17 @@ fn a_malformed_reaction_is_ignored_and_an_unknown_pose_is_kept() {
     assert_eq!(poses(&store), [(BOB.to_owned(), 99)]);
     assert_eq!(ReactionPose::from_wire(99), None);
     assert!(store.history(10).check("history").is_empty());
+
+    // So is a pose that left the set, until Bob picks another.
+    store
+        .insert_incoming(&incoming(3, [3; 16], BOB, &to_tickets(7)))
+        .check("retired pose");
+    assert_eq!(poses(&store), [(BOB.to_owned(), 7)]);
+    let heart = ReactionPose::Heart.to_wire();
+    store
+        .insert_incoming(&incoming(4, [4; 16], BOB, &to_tickets(heart)))
+        .check("heart");
+    assert_eq!(poses(&store), [(BOB.to_owned(), heart)]);
 }
 
 // spec: pet-reactions/one-reaction-per-person
@@ -152,20 +186,20 @@ fn a_malformed_reaction_is_ignored_and_an_unknown_pose_is_kept() {
 fn the_newest_reaction_counts_and_a_failed_one_does_not() {
     let dir = crate::support::temp_dir();
     let store = crate::support::open_store(dir.path(), &MemoryKeyStore::new());
-    let (yay, love, none) = (
-        to_tickets(ReactionPose::Yay.to_wire()),
-        to_tickets(ReactionPose::Love.to_wire()),
+    let (thumb, heart, none) = (
+        to_tickets(ReactionPose::ThumbsUp.to_wire()),
+        to_tickets(ReactionPose::Heart.to_wire()),
         to_tickets(0),
     );
     // Out of order: the higher server_seq counts, not the later arrival.
     store
-        .insert_incoming(&incoming(9, [9; 16], BOB, &love))
-        .check("love");
+        .insert_incoming(&incoming(9, [9; 16], BOB, &heart))
+        .check("heart");
     store
-        .insert_incoming(&incoming(5, [5; 16], BOB, &yay))
-        .check("yay");
-    let love = ReactionPose::Love.to_wire();
-    assert_eq!(poses(&store), [(BOB.to_owned(), love)]);
+        .insert_incoming(&incoming(5, [5; 16], BOB, &thumb))
+        .check("thumb");
+    let heart = ReactionPose::Heart.to_wire();
+    assert_eq!(poses(&store), [(BOB.to_owned(), heart)]);
 
     // An own one shows while it is sent and goes back when that fails.
     let own = |msg_id, content| OutgoingMessage {
@@ -178,7 +212,7 @@ fn the_newest_reaction_counts_and_a_failed_one_does_not() {
     let id = store.insert_outgoing(&own(20, &none)).check("remove");
     assert!(poses(&store).is_empty());
     store.mark_failed(id, "refused").check("fail");
-    assert_eq!(poses(&store), [(BOB.to_owned(), love)]);
+    assert_eq!(poses(&store), [(BOB.to_owned(), heart)]);
 
     let id = store.insert_outgoing(&own(21, &none)).check("remove");
     store
@@ -220,9 +254,9 @@ fn a_change_keeps_the_reactors_place_and_reacting_again_goes_last() {
 fn a_reaction_waits_for_its_message_and_goes_with_it() {
     let dir = crate::support::temp_dir();
     let store = crate::support::open_store(dir.path(), &MemoryKeyStore::new());
-    let yay = to_tickets(ReactionPose::Yay.to_wire());
+    let thumb = to_tickets(ReactionPose::ThumbsUp.to_wire());
     store
-        .insert_incoming(&incoming(5, [5; 16], BOB, &yay))
+        .insert_incoming(&incoming(5, [5; 16], BOB, &thumb))
         .check("reaction first");
     let text = encode_text("We got the tickets!", crate::support::start_time()).check("encode");
     let outcome = store
@@ -246,9 +280,9 @@ fn the_update_shows_the_reactions_stored_before_it() {
     let path = dir.path().join("local.sqlite");
     {
         let store = crate::support::open_store(dir.path(), &keys);
-        let yay = to_tickets(ReactionPose::Yay.to_wire());
+        let thumb = to_tickets(ReactionPose::ThumbsUp.to_wire());
         store
-            .insert_incoming(&incoming(5, [5; 16], BOB, &yay))
+            .insert_incoming(&incoming(5, [5; 16], BOB, &thumb))
             .check("reaction");
     }
     {
@@ -261,7 +295,7 @@ fn the_update_shows_the_reactions_stored_before_it() {
     let store = crate::support::open_store(dir.path(), &keys);
     assert_eq!(
         poses(&store),
-        [(BOB.to_owned(), ReactionPose::Yay.to_wire())]
+        [(BOB.to_owned(), ReactionPose::ThumbsUp.to_wire())]
     );
     const { assert!(SCHEMA_VERSION >= REACTIONS_MIGRATION) };
 }
@@ -394,18 +428,19 @@ async fn bob_reacts_in_a_dm_and_alices_new_laptop_sees_it() {
 
     // A wrong chat names no message.
     assert!(matches!(
-        bob.client.react(ChatId::MAIN, got.id, ReactionPose::Yay),
+        bob.client
+            .react(ChatId::MAIN, got.id, ReactionPose::ThumbsUp),
         Err(ClientError::NoSuchMessage)
     ));
     bob.client
-        .react(bob_dm, got.id, ReactionPose::Yay)
+        .react(bob_dm, got.id, ReactionPose::ThumbsUp)
         .check("react");
     // Shown at once, before the server answers.
     assert_eq!(
         shown(&bob.client, bob_dm, text),
-        [("bob".to_owned(), ReactionPose::Yay)]
+        [("bob".to_owned(), ReactionPose::ThumbsUp)]
     );
-    wait_shown(&alice, alice_dm, text, &[("bob", ReactionPose::Yay)]).await;
+    wait_shown(&alice, alice_dm, text, &[("bob", ReactionPose::ThumbsUp)]).await;
     let seen = alice
         .client
         .message(id)
@@ -425,11 +460,11 @@ async fn bob_reacts_in_a_dm_and_alices_new_laptop_sees_it() {
 
     // Changed, then removed by the same pose.
     bob.client
-        .react(bob_dm, got.id, ReactionPose::Love)
+        .react(bob_dm, got.id, ReactionPose::Heart)
         .check("change");
-    wait_shown(&alice, alice_dm, text, &[("bob", ReactionPose::Love)]).await;
+    wait_shown(&alice, alice_dm, text, &[("bob", ReactionPose::Heart)]).await;
     bob.client
-        .react(bob_dm, got.id, ReactionPose::Love)
+        .react(bob_dm, got.id, ReactionPose::Heart)
         .check("remove");
     wait_shown(&alice, alice_dm, text, &[]).await;
 
@@ -447,7 +482,7 @@ async fn bob_reacts_in_a_dm_and_alices_new_laptop_sees_it() {
     alice.client.stop();
     server.wait_offline_recorded(&alice_device).await;
     bob.client
-        .react(bob_dm, got.id, ReactionPose::Hmm)
+        .react(bob_dm, got.id, ReactionPose::Surprised)
         .check("again");
     let reaction = wait_envelopes(&server, 1).await[0];
     assert!(reaction.0 && !reaction.1, "{reaction:?}");
@@ -470,12 +505,15 @@ async fn bob_reacts_in_a_dm_and_alices_new_laptop_sees_it() {
     assert_eq!(server.pushes.count(&alice_device), 1);
 
     alice.client.start().await.check("start alice");
-    wait_shown(&alice, alice_dm, text, &[("bob", ReactionPose::Hmm)]).await;
+    wait_shown(&alice, alice_dm, text, &[("bob", ReactionPose::Surprised)]).await;
     alice
         .client
-        .react(alice_dm, id, ReactionPose::Zzz)
+        .react(alice_dm, id, ReactionPose::PrayingHands)
         .check("own message");
-    let both = [("bob", ReactionPose::Hmm), ("alice", ReactionPose::Zzz)];
+    let both = [
+        ("bob", ReactionPose::Surprised),
+        ("alice", ReactionPose::PrayingHands),
+    ];
     wait_shown(&alice, alice_dm, text, &both).await;
     wait_shown(&bob, bob_dm, text, &both).await;
 
@@ -520,7 +558,7 @@ async fn bob_reacts_in_a_dm_and_alices_new_laptop_sees_it() {
     })
     .await;
     assert!(matches!(
-        bob.client.react(bob_dm, got.id, ReactionPose::Yay),
+        bob.client.react(bob_dm, got.id, ReactionPose::ThumbsUp),
         Err(ClientError::NoSuchMessage)
     ));
 }
@@ -556,9 +594,15 @@ async fn a_reaction_in_a_channel_names_no_channel_and_joins_nobody() {
 
     alice
         .client
-        .react(got.chat, got.id, ReactionPose::Haha)
+        .react(got.chat, got.id, ReactionPose::Laughing)
         .check("react");
-    wait_shown(&admin, admin_chat, text, &[("alice", ReactionPose::Haha)]).await;
+    wait_shown(
+        &admin,
+        admin_chat,
+        text,
+        &[("alice", ReactionPose::Laughing)],
+    )
+    .await;
     assert!(!channel(&alice.client).check("channel").joined);
     // The post may still be stored too; the reaction is the silent one.
     let stored = envelopes(&server).await;
@@ -566,7 +610,7 @@ async fn a_reaction_in_a_channel_names_no_channel_and_joins_nobody() {
     assert_eq!(silent.len(), 1, "{stored:?}");
     assert!(!silent[0].1, "{stored:?}");
     bob.client.start().await.check("start bob");
-    wait_shown(&bob, bob_chat, text, &[("alice", ReactionPose::Haha)]).await;
+    wait_shown(&bob, bob_chat, text, &[("alice", ReactionPose::Laughing)]).await;
 
     admin
         .client
@@ -580,7 +624,9 @@ async fn a_reaction_in_a_channel_names_no_channel_and_joins_nobody() {
         .find(|m| matches!(m.body, MessageBody::Game { .. }))
         .check("the game card");
     assert!(matches!(
-        admin.client.react(admin_chat, card.id, ReactionPose::Yay),
+        admin
+            .client
+            .react(admin_chat, card.id, ReactionPose::ThumbsUp),
         Err(ClientError::NoSuchMessage)
     ));
 
@@ -590,7 +636,7 @@ async fn a_reaction_in_a_channel_names_no_channel_and_joins_nobody() {
         .await
         .check("archive");
     assert!(matches!(
-        admin.client.react(admin_chat, id, ReactionPose::Yay),
+        admin.client.react(admin_chat, id, ReactionPose::ThumbsUp),
         Err(ClientError::ChatClosed)
     ));
 }

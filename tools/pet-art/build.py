@@ -16,6 +16,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import reactions  # noqa: E402
 from pixel import SIZE, SLOTS, render_rows, write_png  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -31,8 +32,17 @@ ANIMATIONS = (
     ("critical", 2),
     ("overfed", 2),
     ("sleeping", 2),
-    ("love", 1),
 )
+REACTIONS = (
+    "react-thumbs-up",
+    "react-heart",
+    "react-laughing",
+    "react-surprised",
+    "react-sad",
+    "react-praying-hands",
+    "react-angry",
+)
+FRAMES = ANIMATIONS + tuple((name, 1) for name in REACTIONS)
 
 
 def sheet_text(species, mod, anims):
@@ -45,7 +55,7 @@ def sheet_text(species, mod, anims):
     for idx, glyph, role in SLOTS:
         colour = "transparent" if idx == 0 else mod.PALETTE[idx]
         out.append(f"palette {idx:>2} {glyph} {colour:<11} {role}")
-    for name, _ in ANIMATIONS:
+    for name, _ in FRAMES:
         for i, fr in enumerate(anims[name]):
             out += ["", f"frame {name} {i}", fr.text()]
     return "\n".join(out) + "\n"
@@ -56,12 +66,12 @@ def main():
     os.makedirs(os.path.join(DOCS, "frames"), exist_ok=True)
     for species in SPECIES:
         mod = importlib.import_module(species)
-        anims = mod.frames()
+        anims = mod.frames() | reactions.frames(species)
         with open(os.path.join(ASSETS, f"{species}.txt"), "w") as f:
             f.write(sheet_text(species, mod, anims))
         blob = bytearray()
         cells = []
-        for name, count in ANIMATIONS:
+        for name, _ in FRAMES:
             frs = anims[name]
             for i, fr in enumerate(frs):
                 blob += bytes(v for row in fr.px for v in row)
@@ -69,7 +79,7 @@ def main():
                     os.path.join(DOCS, "frames", f"{species}-{name}-{i}.png"),
                     render_rows([fr], mod.PALETTE, 8, cols=1, gap=0, pad=0),
                 )
-            cells += frs + [None] * (4 - len(frs))
+            cells += frs if name in REACTIONS else frs + [None] * (4 - len(frs))
         with open(os.path.join(ASSETS, f"{species}.bin"), "wb") as f:
             f.write(blob)
         write_png(

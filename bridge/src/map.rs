@@ -357,26 +357,26 @@ fn reaction(reaction: &client::Reaction) -> ReactionView {
 fn reaction_pose_to_bridge(pose: client::pet::ReactionPose) -> ReactionPose {
     use client::pet::ReactionPose as C;
     match pose {
-        C::Love => ReactionPose::Love,
-        C::Yay => ReactionPose::Yay,
-        C::Haha => ReactionPose::Haha,
-        C::Aww => ReactionPose::Aww,
-        C::Hmm => ReactionPose::Hmm,
-        C::Argh => ReactionPose::Argh,
-        C::Zzz => ReactionPose::Zzz,
+        C::ThumbsUp => ReactionPose::ThumbsUp,
+        C::Heart => ReactionPose::Heart,
+        C::Laughing => ReactionPose::Laughing,
+        C::Surprised => ReactionPose::Surprised,
+        C::Sad => ReactionPose::Sad,
+        C::PrayingHands => ReactionPose::PrayingHands,
+        C::Angry => ReactionPose::Angry,
     }
 }
 
 pub(crate) fn reaction_pose(pose: ReactionPose) -> client::pet::ReactionPose {
     use client::pet::ReactionPose as C;
     match pose {
-        ReactionPose::Love => C::Love,
-        ReactionPose::Yay => C::Yay,
-        ReactionPose::Haha => C::Haha,
-        ReactionPose::Aww => C::Aww,
-        ReactionPose::Hmm => C::Hmm,
-        ReactionPose::Argh => C::Argh,
-        ReactionPose::Zzz => C::Zzz,
+        ReactionPose::ThumbsUp => C::ThumbsUp,
+        ReactionPose::Heart => C::Heart,
+        ReactionPose::Laughing => C::Laughing,
+        ReactionPose::Surprised => C::Surprised,
+        ReactionPose::Sad => C::Sad,
+        ReactionPose::PrayingHands => C::PrayingHands,
+        ReactionPose::Angry => C::Angry,
     }
 }
 
