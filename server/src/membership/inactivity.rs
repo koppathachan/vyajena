@@ -161,7 +161,41 @@ pub fn mark_returned(
     Ok(())
 }
 
-/// A commit added `device_id` again: it is active from `now`.
+/// A commit added `device_id` again: it is active from `now`. If it has not
+/// connected since it was marked inactive, its next connect still owes it the
+/// notice ([`take_missed_notice`]).
+pub fn re_added(
+    conn: &Connection,
+    device_id: &DeviceId,
+    now: SystemTime,
+) -> Result<(), StoreError> {
+    conn.execute(
+        "INSERT INTO missed_notices (device_id, missed_since)
+         SELECT device_id, missed_since FROM inactive_devices
+         WHERE device_id = ?1 AND returned_at IS NULL
+         ON CONFLICT (device_id) DO NOTHING",
+        params![device_id.as_slice()],
+    )?;
+    clear(conn, device_id, now)
+}
+
+/// Takes the `missed_since` still owed to a `device_id` that was re-added while
+/// it was away, so it is told once.
+pub fn take_missed_notice(
+    conn: &Connection,
+    device_id: &DeviceId,
+) -> Result<Option<SystemTime>, StoreError> {
+    Ok(conn
+        .query_row(
+            "DELETE FROM missed_notices WHERE device_id = ?1 RETURNING missed_since",
+            params![device_id.as_slice()],
+            |row| row.get(0),
+        )
+        .optional()?
+        .map(from_unix_millis))
+}
+
+/// `device_id` is no longer inactive: it is active from `now`.
 pub fn clear(conn: &Connection, device_id: &DeviceId, now: SystemTime) -> Result<(), StoreError> {
     conn.execute(
         "DELETE FROM inactive_devices WHERE device_id = ?1",

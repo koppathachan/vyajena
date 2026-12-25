@@ -503,7 +503,7 @@ pub(crate) fn submit(
                     // the device, so clear it or `dm_needing` re-announces it for
                     // good (change `dm-welcome-recovery`).
                     if *state.kind() == GroupKind::System {
-                        inactivity::clear(conn, &added.device_id, ctx.now)?;
+                        inactivity::re_added(conn, &added.device_id, ctx.now)?;
                     } else {
                         inactivity::clear_proposed(conn, &added.device_id, &group_id)?;
                     }
