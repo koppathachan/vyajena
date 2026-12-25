@@ -715,6 +715,14 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// no-games: Each game has its own switch. Whether [message] is the entry
+  /// of a game this user does not play, which the chat leaves out.
+  bool _gameHidden(ChatMessage message) => switch (message.body) {
+    ChatBody_Game(:final game) =>
+      game == GameName.vyrds ? _vyrdsOff : _gamesOff,
+    _ => false,
+  };
+
   /// Whether [message] can be reacted to (pet-reactions: React with a pet
   /// pose); the core checks it again.
   bool _canReact(ChatMessage message) =>
@@ -730,6 +738,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// own message, a tombstone, or a report block itself.
   bool _canModerate(ChatMessage message) =>
       !message.ownUser &&
+      !isRefereeCard(message) &&
       message.body is! ChatBody_Deleted &&
       _reportText(message) == null;
 
@@ -868,7 +877,9 @@ class _ChatScreenState extends State<ChatScreen> {
       };
 
   bool _canDelete(ChatMessage message, bool isGroup) {
-    if (widget.core.removed.value || message.body is ChatBody_Deleted) {
+    if (widget.core.removed.value ||
+        message.body is ChatBody_Deleted ||
+        isRefereeCard(message)) {
       return false;
     }
     // A sender may always clear their own unsent message, even in a group
@@ -1022,14 +1033,15 @@ class _ChatScreenState extends State<ChatScreen> {
   );
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => VyrdsGamesScope(
+    games: _vyrds,
+    child: ListenableBuilder(
     listenable: _model,
     builder: (context, _) {
-      final items = _gamesOff
+      final items = _gamesOff || _vyrdsOff
           ? [
               for (final item in _model.items)
-                if (item is! MessageItem || item.message.body is! ChatBody_Game)
-                  item,
+                if (item is! MessageItem || !_gameHidden(item.message)) item,
             ]
           : _model.items;
       final me = widget.core.user.value;
@@ -1047,7 +1059,9 @@ class _ChatScreenState extends State<ChatScreen> {
         for (final item in items) {
           if (item is! MessageItem) continue;
           final message = item.message;
-          if (!message.ownUser && message.id > snapshot) {
+          if (!message.ownUser &&
+              !isRefereeCard(message) &&
+              message.id > snapshot) {
             firstUnreadId = message.id;
             if (sawMessage) dividerBeforeId = message.id;
             break;
@@ -1121,7 +1135,6 @@ class _ChatScreenState extends State<ChatScreen> {
                   more: vyrdsChips(widget.core, _vyrds),
                 ),
               ),
-            VyrdsCards(core: widget.core, games: _vyrds),
             Expanded(
               child: Stack(
                 children: [
@@ -1186,7 +1199,9 @@ class _ChatScreenState extends State<ChatScreen> {
                                     onResendVideo: () => _resendVideo(message),
                                     onRetryText: () => _retryText(message),
                                     playback: _playback,
-                                    onReply: widget.core.removed.value
+                                    onReply:
+                                        widget.core.removed.value ||
+                                            isRefereeCard(message)
                                         ? null
                                         : () => _startReply(message),
                                     onCopy: _copyText(message) != null
@@ -1389,6 +1404,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       );
     },
+    ),
   );
 }
 

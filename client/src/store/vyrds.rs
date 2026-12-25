@@ -267,6 +267,49 @@ impl Store {
         Ok(())
     }
 
+    /// vyrds-games: A Vyrds game shows like any game and opens its own board.
+    /// The `server_seq` of the referee's answer that ended `(chat, game_id)` on
+    /// this device: where its result stands in the chat's history.
+    pub fn vyrds_result_seq(&self, chat: i64, game_id: &[u8]) -> Result<Option<u64>, StoreError> {
+        Ok(self.db.with(|conn| {
+            conn.query_row(
+                "SELECT server_seq FROM vyrds_results WHERE chat = ?1 AND game_id = ?2",
+                params![chat, game_id],
+                |row| row.get(0),
+            )
+            .optional()
+        })?)
+    }
+
+    /// Keeps the stored answer `message`, accepted at `server_seq`, as the
+    /// place of the result of `(chat, game_id)`: files that row under `chat`,
+    /// as a game event of a hidden game group is, and shows it again as a row
+    /// that never counts as unread. Returns false, changing nothing, when the
+    /// game has its place already.
+    pub fn place_vyrds_result(
+        &self,
+        chat: i64,
+        game_id: &[u8],
+        server_seq: u64,
+        message: crate::events::MessageId,
+    ) -> Result<bool, StoreError> {
+        Ok(self.db.with(|conn| {
+            let placed = conn.execute(
+                "INSERT OR IGNORE INTO vyrds_results (chat, game_id, server_seq)
+                 VALUES (?1, ?2, ?3)",
+                params![chat, game_id, server_seq],
+            )? == 1;
+            if placed {
+                conn.execute(
+                    "UPDATE messages SET hidden = 0, quiet = 1, chat_id = ?2
+                     WHERE local_id = ?1",
+                    params![message.0, chat],
+                )?;
+            }
+            Ok::<_, rusqlite::Error>(placed)
+        })?)
+    }
+
     /// Forgets the refusal kept for `(chat, game_id)`: the player moves again.
     pub fn clear_vyrds_refusal(&self, chat: i64, game_id: &[u8]) -> Result<(), StoreError> {
         self.db.with(|conn| {

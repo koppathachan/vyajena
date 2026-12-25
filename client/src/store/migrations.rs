@@ -52,6 +52,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0041_reactions.sql"),
     include_str!("migrations/0042_game_settings.sql"),
     include_str!("migrations/0043_vyrds.sql"),
+    include_str!("migrations/0044_vyrds_results.sql"),
 ];
 
 /// The migration that adds `messages.quiet`, after which existing rows are

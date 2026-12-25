@@ -27,6 +27,9 @@ use support::server::ADMIN;
 /// Long enough for a cold simulator build of the app, which starts after
 /// this peer.
 const APP_WAIT: Duration = Duration::from_secs(45 * 60);
+
+/// How long the admin leaves bob's invitation unanswered.
+const INVITED_FOR: Duration = Duration::from_secs(10);
 const LOBBY: i64 = 0;
 
 /// `vyrds.v1.Move { pass {} }`: field 3, length 0.
@@ -131,6 +134,9 @@ async fn app_peer_vyrds() {
                 .is_ok_and(|s| s.is_some_and(|s| s.you_can_join))
         })
         .await;
+    // The app checks the waiting game first: its line in the history and its
+    // opened screen.
+    tokio::time::sleep(INVITED_FOR).await;
     admin
         .core
         .join_vyrds_game(LOBBY, game.clone())

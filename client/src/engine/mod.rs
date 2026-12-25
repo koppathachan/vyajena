@@ -2245,8 +2245,13 @@ impl Engine {
                 self.on_game_group_request(group_id)?;
             }
             crate::messaging::Received::GameGroupLinked { .. } => sync_facts = true,
-            crate::messaging::Received::VyrdsAnswer { group_id, answer } => {
-                self.on_vyrds_answer(group_id, answer)?;
+            crate::messaging::Received::VyrdsAnswer {
+                group_id,
+                answer,
+                message,
+                seq,
+            } => {
+                self.on_vyrds_answer(group_id, answer, *message, *seq)?;
             }
             _ => {}
         }

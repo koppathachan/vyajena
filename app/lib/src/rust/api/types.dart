@@ -332,6 +332,10 @@ sealed class ChatBody with _$ChatBody {
     /// for the `GameStart` anchor (la-pipopipette: A finished game re-posts
     /// its result card).
     required bool result,
+
+    /// Which game it is (vyrds-games: A Vyrds game shows like any game
+    /// and opens its own board).
+    required GameName game,
   }) = ChatBody_Game;
 
   /// A body this version does not know: shown as a placeholder saying the

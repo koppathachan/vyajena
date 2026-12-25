@@ -208,7 +208,7 @@ pub(crate) async fn players_on_a_server_playing(
 async fn wait_game_start(device: &mut Device, game_id: [u8; 16]) {
     device
         .wait_event("the game start tile", |e| {
-            matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Game { game_id: id, result: false } if id == game_id))
+            matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Game { game_id: id, result: false, .. } if id == game_id))
         })
         .await;
 }

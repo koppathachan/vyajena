@@ -87,6 +87,8 @@ pub const DATABASE_FILE: &str = "vyajena2.sqlite";
 
 /// The quote a reply to a game card carries: the game's name.
 const GAME_QUOTE: &str = "Dots and Boxes";
+/// What a reply to the start entry of a Vyrds game quotes.
+const VYRDS_QUOTE: &str = "Vyrds";
 
 /// How long logout waits for its game push unregisters to go out.
 const GAME_PUSH_UNREGISTER_WAIT: Duration = Duration::from_secs(5);
@@ -1946,18 +1948,17 @@ impl Client {
                 // chat message like any other: the quote names the game, as text
                 // every receiver can render (la-pipopipette: A game card can be
                 // replied to). A move or join shows no tile, so it has no reply.
-                Decoded::GameEvent(_) => {
+                Decoded::GameEvent(event) => {
                     if crate::messaging::to_message(&self.shared.store, &stored, &self.own_user()?)
                         .is_none()
                     {
                         return Err(ClientError::NoSuchMessage);
                     }
-                    (
-                        GAME_QUOTE.to_owned(),
-                        ReplyOriginalKind::Text,
-                        0,
-                        Vec::new(),
-                    )
+                    let quote = match event.kind {
+                        crate::games::GameKind::Vyrds => VYRDS_QUOTE,
+                        _ => GAME_QUOTE,
+                    };
+                    (quote.to_owned(), ReplyOriginalKind::Text, 0, Vec::new())
                 }
                 Decoded::Profile(_) | Decoded::GroupSettings { .. } | Decoded::Delete(_) => {
                     return Err(ClientError::NoSuchMessage);

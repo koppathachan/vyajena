@@ -333,9 +333,17 @@ pub fn message(message: Message) -> ChatMessage {
                 }
             }
             MessageBody::Deleted { by_admin } => ChatBody::Deleted { by_admin },
-            MessageBody::Game { game_id, result } => ChatBody::Game {
+            MessageBody::Game {
+                game_id,
+                result,
+                kind,
+            } => ChatBody::Game {
                 game_id: game_id.to_vec(),
                 result,
+                game: match kind {
+                    client::games::GameKind::Vyrds => GameName::Vyrds,
+                    _ => GameName::Pipopipette,
+                },
             },
             _ => ChatBody::Unsupported,
         },

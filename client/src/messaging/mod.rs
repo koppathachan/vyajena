@@ -1249,9 +1249,30 @@ fn chat_parts(
         // rather than adding tiles, so they render no message of their own,
         // except the event that finished the game, which re-posts the card as
         // the result where the game ended.
-        // vyrds-games: Seats are filled with the game events. A Vyrds seat
-        // event is no message of its own.
-        Decoded::GameEvent(ev) if ev.kind == crate::games::GameKind::Vyrds => None,
+        // vyrds-games: A Vyrds game shows like any game and opens its own
+        // board. A Vyrds game is anchored at its `GameStart` too; its other
+        // seat events are no message, and its result stands at the referee's
+        // answer that ended it. A game that ended before this device kept
+        // that place shows its result at its start.
+        Decoded::GameEvent(ev) if ev.kind == crate::games::GameKind::Vyrds => {
+            let chat = at?.0;
+            if !matches!(ev.action, crate::games::content::GameAction::Start { .. })
+                || !store
+                    .vyrds_seats(chat, &ev.game_id)
+                    .is_ok_and(|s| s.is_some())
+            {
+                return None;
+            }
+            Some((
+                MessageBody::Game {
+                    game_id: ev.game_id,
+                    result: vyrds_result_at_start(store, chat, &ev.game_id),
+                    kind: ev.kind,
+                },
+                Vec::new(),
+                None,
+            ))
+        }
         Decoded::GameEvent(ev) => {
             let result = match ev.action {
                 crate::games::content::GameAction::Start { .. } => false,
@@ -1262,10 +1283,27 @@ fn chat_parts(
                 MessageBody::Game {
                     game_id: ev.game_id,
                     result,
+                    kind: ev.kind,
                 },
                 Vec::new(),
                 None,
             ))
+        }
+        Decoded::VyrdsFromReferee(answer) => {
+            let (chat, seq) = at?;
+            let game_id = <[u8; 16]>::try_from(answer.game_id.as_slice()).ok()?;
+            let placed = store.vyrds_result_seq(chat, &game_id).ok()?;
+            (seq.is_some() && placed == seq).then(|| {
+                (
+                    MessageBody::Game {
+                        game_id,
+                        result: true,
+                        kind: crate::games::GameKind::Vyrds,
+                    },
+                    Vec::new(),
+                    None,
+                )
+            })
         }
         Decoded::Unsupported => Some((MessageBody::Unsupported, Vec::new(), None)),
         Decoded::Profile(_)
@@ -1275,10 +1313,36 @@ fn chat_parts(
         | Decoded::SealedToReferee(_)
         | Decoded::VyrdsDeviceKey(_)
         | Decoded::VyrdsToReferee(_)
-        | Decoded::VyrdsFromReferee(_)
         | Decoded::Reaction(_)
         | Decoded::GameGroupRequest => None,
     }
+}
+
+/// Whether `user`'s stored profile says they play Vyrds.
+fn plays_vyrds(store: &Store, user: &UserId) -> bool {
+    store
+        .profile(&user.to_string())
+        .ok()
+        .flatten()
+        .is_some_and(|profile| {
+            crate::GameSettings::from_profile(
+                profile.games_off,
+                profile.pipopipette_off,
+                profile.vyrds_on,
+            )
+            .plays(crate::GameSwitch::Vyrds)
+        })
+}
+
+/// Whether the start entry of the Vyrds game `(chat, game_id)` shows its
+/// result: the game has ended and this device kept no other place for it.
+fn vyrds_result_at_start(store: &Store, chat: i64, game_id: &[u8; 16]) -> bool {
+    let ended = store
+        .vyrds_table(chat, game_id)
+        .ok()
+        .flatten()
+        .is_some_and(|table| crate::vyrds::view::has_ended(table.newest_view()));
+    ended && matches!(store.vyrds_result_seq(chat, game_id), Ok(None))
 }
 
 /// A card as the UI sees it; its tilt comes from the message's `msg_id`
@@ -1410,6 +1474,18 @@ pub(crate) fn to_message(
             Some((stored.chat, stored.server_seq)),
         )?
     };
+    // vyrds-games: A Vyrds game shows like any game and opens its own board.
+    // While this user has Vyrds off, a Vyrds game has no entry.
+    if matches!(
+        body,
+        MessageBody::Game {
+            kind: crate::games::GameKind::Vyrds,
+            ..
+        }
+    ) && !plays_vyrds(store, own_user)
+    {
+        return None;
+    }
     Some(Message {
         id: stored.id,
         chat: crate::events::ChatId(stored.chat),
@@ -1474,6 +1550,11 @@ pub(crate) enum Received {
         group_id: Vec<u8>,
         /// The answer.
         answer: Box<crate::vyrds::seal::FromReferee>,
+        /// The stored row of the answer and the `server_seq` it was accepted
+        /// at: where the game's result stands if this answer ends it.
+        message: crate::events::MessageId,
+        /// See `message`.
+        seq: u64,
     },
     /// game-push: a game group's referee, its accepted push key or (on the
     /// referee's core) the inbox of sealed registrations changed; the engine
@@ -2023,6 +2104,8 @@ pub(crate) fn receive_application(
                         Received::VyrdsAnswer {
                             group_id: envelope.group_id.clone(),
                             answer: Box::new(answer),
+                            message: id,
+                            seq,
                         }
                     } else {
                         tracing::info!(
@@ -2223,28 +2306,28 @@ fn game_received(
     event: &crate::games::content::DecodedGameEvent,
     own_user: &UserId,
 ) -> Result<Received, EngineError> {
-    if event.kind == crate::games::GameKind::Vyrds {
-        return Ok(Received::GameUpdated {
-            chat: crate::events::ChatId(chat),
-            game_id: event.game_id,
-            result: None,
-        });
+    let vyrds = event.kind == crate::games::GameKind::Vyrds;
+    let start = matches!(
+        event.action,
+        crate::games::content::GameAction::Start { .. }
+    );
+    let changed = |result: Option<Message>| Received::GameUpdated {
+        chat: crate::events::ChatId(chat),
+        game_id: event.game_id,
+        result: result.map(Box::new),
+    };
+    if vyrds && !start {
+        return Ok(changed(None));
     }
     let message = store
         .message(id)?
         .and_then(|stored| to_message(store, &stored, own_user));
-    Ok(
-        if matches!(
-            event.action,
-            crate::games::content::GameAction::Start { .. }
-        ) {
-            message.map_or(Received::Nothing, Received::Message)
-        } else {
-            Received::GameUpdated {
-                chat: crate::events::ChatId(chat),
-                game_id: event.game_id,
-                result: message.map(Box::new),
-            }
-        },
-    )
+    // The start of a Vyrds game is its entry in the history and a change of
+    // the game at once: the app lists Vyrds games by the latter. With Vyrds
+    // off it has no entry, and the engine still answers it.
+    Ok(if start && !vyrds {
+        message.map_or(Received::Nothing, Received::Message)
+    } else {
+        changed(message)
+    })
 }

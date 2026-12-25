@@ -11,7 +11,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use client::{ChatId, Client, ClientError, Event, GameSwitch, PushPlatform, PushToken};
+use client::games::GameKind;
+use client::{
+    ChatId, Client, ClientError, Event, GameSwitch, MessageBody, PushPlatform, PushToken,
+};
 use parking_lot::Mutex;
 use protocol::game_push::{GamePushKind, REFEREE_HELLO_REPEAT_DELAYS};
 use protocol::vyrds_games::SeatPhase;
@@ -301,6 +304,41 @@ async fn play(
         .await;
 }
 
+/// What the lobby's history on `device` shows of the game `game_id` and of the
+/// text "tea?", in order: "start", "tea?" and "result".
+fn lobby_entries(device: &Device, game_id: [u8; 16]) -> Vec<&'static str> {
+    device
+        .client
+        .history_in(ChatId::MAIN, 500)
+        .check("history")
+        .into_iter()
+        .filter_map(|message| match message.body {
+            MessageBody::Game {
+                game_id: id,
+                result,
+                kind,
+            } if id == game_id => {
+                assert_eq!(kind, GameKind::Vyrds);
+                Some(if result { "result" } else { "start" })
+            }
+            MessageBody::Text(text) if text == "tea?" => Some("tea?"),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The lobby's unread count on `device`.
+fn lobby_unread(device: &Device) -> u32 {
+    device
+        .client
+        .chats()
+        .check("chats")
+        .into_iter()
+        .find(|chat| chat.id == ChatId::MAIN)
+        .check("the lobby")
+        .unread
+}
+
 fn apns(token: &str) -> PushToken {
     PushToken {
         platform: PushPlatform::Apns,
@@ -468,7 +506,7 @@ async fn with_game_push_off_a_vyrds_game_gets_the_hello_and_the_referee_keeps_th
 async fn two_players_play_to_the_end_and_a_member_with_no_seat_sees_no_rack() {
     let Lobby {
         akira,
-        bob,
+        mut bob,
         carol,
         game_id,
         group_id: _,
@@ -505,6 +543,18 @@ async fn two_players_play_to_the_end_and_a_member_with_no_seat_sees_no_rack() {
         Err(ClientError::InvalidGame(_))
     ));
     referee.notifier.take();
+
+    // The game is a line in the lobby's history, where it was started; what
+    // is said later stands below it.
+    akira.client.send_text("tea?").check("send");
+    for device in all {
+        device
+            .wait_until("the start line, then the text", |_| {
+                lobby_entries(device, game_id) == ["start", "tea?"]
+            })
+            .await;
+    }
+    let unread_before = [&bob, &carol].map(lobby_unread);
 
     // Akira's first word: everyone sees it, Bob alone is pushed.
     let first = place(&[(CENTRE, CENTRE), (CENTRE, CENTRE + 1)]);
@@ -632,16 +682,55 @@ async fn two_players_play_to_the_end_and_a_member_with_no_seat_sees_no_rack() {
         "an ended game is not resigned when Vyrds is turned off"
     );
 
-    // The referee shows nothing in the lobby.
+    // The result stands where the game ended, once, on every phone alike; it
+    // is the only row of the referee the lobby shows, and it counts as unread
+    // for nobody.
     let referee_user = referee.device.user();
-    let shown = akira
-        .client
-        .history_in(ChatId::MAIN, 500)
-        .check("lobby messages")
-        .into_iter()
-        .filter(|m| m.sender == referee_user)
-        .count();
-    assert_eq!(shown, 0);
+    for device in all {
+        assert_eq!(
+            lobby_entries(device, game_id),
+            ["start", "tea?", "result"],
+            "the start line stays and the result is the newest entry"
+        );
+        let shown = device
+            .client
+            .history_in(ChatId::MAIN, 500)
+            .check("lobby messages")
+            .into_iter()
+            .filter(|m| m.sender == referee_user)
+            .count();
+        assert_eq!(shown, 1, "the referee shows the result and nothing else");
+    }
+    assert_eq!([&bob, &carol].map(lobby_unread), unread_before);
+    assert!(bob.events().iter().any(|event| matches!(
+        event,
+        Event::Message(message)
+            if matches!(message.body, MessageBody::Game { result: true, .. })
+    )));
+
+    // A restart keeps both places.
+    bob.restart().await;
+    assert_eq!(lobby_entries(&bob, game_id), ["start", "tea?", "result"]);
+
+    // A game that ended on a build that kept no place for its result (the
+    // answer's row hidden, no row in `vyrds_results`) is not lost: its start
+    // entry is its result card.
+    let database = rusqlite::Connection::open(bob.data_dir().join(client::DATABASE_FILE))
+        .check("bob's database");
+    let hidden = database
+        .execute(
+            "UPDATE messages SET hidden = 1
+             WHERE server_seq IN (SELECT server_seq FROM vyrds_results)",
+            [],
+        )
+        .check("hide the answer");
+    assert_eq!(hidden, 1);
+    database
+        .execute("DELETE FROM vyrds_results", [])
+        .check("forget the place");
+    drop(database);
+    bob.restart().await;
+    assert_eq!(lobby_entries(&bob, game_id), ["result", "tea?"]);
 }
 
 /// A second device of `identity`'s user, linked, started and in the lobby.

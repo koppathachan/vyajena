@@ -2370,7 +2370,11 @@ class FakeCoreService extends CoreService {
       senderDevice: 'cd34',
       outgoing: false,
       ownUser: false,
-      body: ChatBody.game(gameId: view.gameId, result: false),
+      body: ChatBody.game(
+        gameId: view.gameId,
+        result: false,
+        game: GameName.pipopipette,
+      ),
       mentions: const [],
       mentionsMe: false,
       acceptedAtMs: 1,
@@ -2434,16 +2438,71 @@ class FakeCoreService extends CoreService {
   /// Installs [seats] as a Vyrds game of [chatId], replacing the game with
   /// its id, with [table] as what the referee last said, and emits the
   /// change as the core does.
-  void setVyrdsGame(int chatId, VyrdsSeatsInfo seats, {VyrdsTableInfo? table}) {
+  ///
+  /// A new game gets its start entry in the chat's history, as the core gives
+  /// it one at its `GameStart`; with [resultAtStart] that entry is the
+  /// game's result card too, as for a game that ended before the device kept
+  /// the place of its result.
+  void setVyrdsGame(
+    int chatId,
+    VyrdsSeatsInfo seats, {
+    VyrdsTableInfo? table,
+    bool resultAtStart = false,
+  }) {
     final games = vyrdsSeats[chatId] ??= [];
     final at = games.indexWhere((g) => _bytesEqual(g.gameId, seats.gameId));
     if (at < 0) {
       games.add(seats);
+      final starter = seats.starter ?? user.value!;
+      final own = starter == user.value;
+      _vyrdsEntry(
+        chatId,
+        seats.gameId,
+        sender: starter,
+        own: own,
+        result: resultAtStart,
+      );
     } else {
       games[at] = seats;
     }
     if (table != null) vyrdsTables[_gameKey(seats.gameId)] = table;
     emit(CoreEvent.gameChanged(chatId: chatId, gameId: seats.gameId));
+  }
+
+  /// The referee of the fake server's games.
+  static const referee = UserRef(username: 'referee', serverId: 'game');
+
+  /// The result entry of the Vyrds game [gameId] of [chatId], which the core
+  /// places where the referee's answer ended the game.
+  ChatMessage endVyrdsGame(int chatId, Uint8List gameId) =>
+      _vyrdsEntry(chatId, gameId, sender: referee, own: false, result: true);
+
+  ChatMessage _vyrdsEntry(
+    int chatId,
+    Uint8List gameId, {
+    required UserRef sender,
+    required bool own,
+    required bool result,
+  }) {
+    final message = ChatMessage(
+      id: _newId(),
+      chatId: chatId,
+      sender: sender,
+      senderDevice: 'cd34',
+      outgoing: false,
+      ownUser: own,
+      body: ChatBody.game(
+        gameId: gameId,
+        result: result,
+        game: GameName.vyrds,
+      ),
+      mentions: const [],
+      mentionsMe: false,
+      acceptedAtMs: 1,
+    );
+    messages.add(message);
+    emit(CoreEvent.message(message: message));
+    return message;
   }
 
   /// What the referee last said of the Vyrds game [gameId] of [chatId]: by
@@ -2586,7 +2645,11 @@ class FakeCoreService extends CoreService {
       senderDevice: 'ab12',
       outgoing: true,
       ownUser: true,
-      body: ChatBody.game(gameId: id, result: false),
+      body: ChatBody.game(
+        gameId: id,
+        result: false,
+        game: GameName.pipopipette,
+      ),
       mentions: const [],
       mentionsMe: false,
       sentAtMs: 1,

@@ -78,6 +78,8 @@ impl Engine {
         &mut self,
         group_id: &[u8],
         answer: &FromReferee,
+        message: crate::events::MessageId,
+        seq: u64,
     ) -> Result<(), EngineError> {
         let Ok(game_id) = <[u8; GAME_ID_LEN]>::try_from(answer.game_id.as_slice()) else {
             return Ok(());
@@ -158,6 +160,16 @@ impl Engine {
             own_part = reply.is_some(),
             "kept a Vyrds answer"
         );
+        // vyrds-games: A Vyrds game shows like any game and opens its own
+        // board. The answer that ends the game is where its result stands.
+        if crate::vyrds::view::has_ended(table.newest_view())
+            && store.place_vyrds_result(chat, &game_id, seq, message)?
+            && let Some(result) = store
+                .message(message)?
+                .and_then(|stored| crate::messaging::to_message(store, &stored, &own))
+        {
+            self.emit(crate::Event::Message(result));
+        }
         self.emit(crate::Event::GameChanged {
             chat: crate::ChatId(chat),
             game_id,

@@ -1,18 +1,18 @@
 // vyrds-games: A Vyrds game shows like any game and opens its own board; The
 // game waits for the referee (change `vyrds-games`). The Vyrds games of one
-// chat as its cards and its bar chips show them. A Vyrds game is no chat
-// message, so the chat lists its games from the core and reads them again on
-// every `GameChanged`. What a table shows is read by the `vyrds_ui` package
-// from the core's bytes; only whose turn it is, the scores and the outcome
-// are kept here, never a tile (vyrds-games: Racks stay in the core and on
-// their owner's screen).
+// chat as its history entries and its bar chips show them. The core gives a
+// game its places in the history; what stands there is read here, from the
+// core, and again on every `GameChanged`. What a table shows is read by the
+// `vyrds_ui` package from the core's bytes; only whose turn it is, the
+// scores and the outcome are kept here, never a tile (vyrds-games: Racks
+// stay in the core and on their owner's screen).
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:vyrds_ui/vyrds_ui.dart';
 
 import '../app/names.dart';
-import '../chat/game_card.dart' show gameHex;
+import '../chat/game_card.dart' show gameHex, sameGame;
 import '../core/core_service.dart';
 import 'vyrds_channel.dart';
 
@@ -136,7 +136,28 @@ String? vyrdsOutcomeFirstPerson(VyrdsStanding standing) {
   return winners.length == 1 ? 'You win!' : "It's a tie";
 }
 
-/// The one line a card and a chip say about [game].
+/// How many joined a waiting game and how many invited players have not
+/// answered, in the words of a waiting Pipopipette game. A Vyrds game has no
+/// open seat, so it counts the invited instead.
+String vyrdsSeatsText(VyrdsSeatsInfo seats) {
+  final invited = seats.waitingFor.length;
+  final left = invited == 0 ? '' : ' · $invited invited';
+  return '${seats.joined.length} joined$left';
+}
+
+/// The one line the history entry of [game] says, as a Pipopipette entry
+/// does: the outcome for everyone once it is over.
+String vyrdsShortStatus(VyrdsGame game) {
+  if (game.cancelled) return 'Game cancelled';
+  final standing = game.standing;
+  if (standing != null && standing.ended) return vyrdsOutcomeText(standing);
+  if (game.seats.phase == VyrdsSeatPhase.waiting) {
+    return 'Waiting — ${vyrdsSeatsText(game.seats)}';
+  }
+  return vyrdsStatus(game);
+}
+
+/// The one line a chip says about [game].
 String vyrdsStatus(VyrdsGame game) {
   if (game.cancelled) return 'Game cancelled';
   final standing = game.standing;
@@ -218,6 +239,7 @@ class VyrdsGames extends ChangeNotifier {
   final Map<String, VyrdsGame> _ended = {};
   List<VyrdsGame> _games = const [];
   bool _on = false;
+  bool _loaded = false;
   bool _disposed = false;
   int _reads = 0;
 
@@ -236,21 +258,25 @@ class VyrdsGames extends ChangeNotifier {
     _reads++;
     _ended.clear();
     _games = const [];
+    _loaded = false;
     notifyListeners();
+  }
+
+  /// Whether the games were read at least once since the chat shows them.
+  bool get loaded => _loaded;
+
+  /// The game [id] of the chat, or null when the chat holds none such.
+  VyrdsGame? game(Uint8List id) {
+    for (final game in _games) {
+      if (sameGame(game.id, id)) return game;
+    }
+    return null;
   }
 
   /// The games still going, oldest first: each has a chip in the pinned bar.
   List<VyrdsGame> get going => [
     for (final game in _games)
       if (game.going) game,
-  ];
-
-  /// The games that show a card, oldest first: every game still going, and
-  /// the chat's newest game once it is over. The core gives a Vyrds game no
-  /// place in the chat's history, so older results are not listed.
-  List<VyrdsGame> get cards => [
-    for (final game in _games)
-      if (game.going || identical(game, _games.last)) game,
   ];
 
   @override
@@ -282,6 +308,7 @@ class VyrdsGames extends ChangeNotifier {
       if (game.ended) _ended[gameHex(game.id)] = game;
     }
     _games = games;
+    _loaded = true;
     notifyListeners();
   }
 

@@ -378,7 +378,8 @@ class NotificationService {
       if (onCue != null &&
           live &&
           !isChatOpen(chat) &&
-          event.message.body is! ChatBody_Deleted) {
+          event.message.body is! ChatBody_Deleted &&
+          !_fromReferee(event.message)) {
         unawaited(
           _cue(event.message).then((cued) {
             if (cued) _recent.remove(entry);
@@ -387,6 +388,15 @@ class NotificationService {
       }
     }
   }
+
+  /// Whether [message] is the result of a Vyrds game, which the referee
+  /// sends: a cue would name the referee as its sender (service-accounts:
+  /// Service accounts are never listed), so it has none.
+  static bool _fromReferee(ChatMessage message) => switch (message.body) {
+    ChatBody_Game(:final result, :final game) =>
+      result && game == GameName.vyrds && !message.ownUser,
+    _ => false,
+  };
 
   /// The in-app cue for [message]: true when one was shown, so the background
   /// announcement skips it. Muted and closed chats are not in the summary.

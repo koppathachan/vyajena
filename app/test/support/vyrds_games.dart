@@ -95,8 +95,26 @@ void phone(WidgetTester tester) {
 Finder vyrdsChip(Uint8List gameId) =>
     find.byKey(Key('vyrds-chip-${gameHex(gameId)}'));
 
+/// The start entry of a game in the chat's history.
 Finder vyrdsCard(Uint8List gameId) =>
     find.byKey(ValueKey('vyrds-card-${gameHex(gameId)}'));
+
+/// The result card of a game in the chat's history.
+Finder vyrdsResult(Uint8List gameId) =>
+    find.byKey(ValueKey('vyrds-result-${gameHex(gameId)}'));
+
+/// A table of Bob (31) and Alice (44) that Alice won.
+VyrdsTableInfo alicesWin() => vyrdsTable(
+  view: vyrdsView(
+    seats: [(seatOf(bob), 31), (seatOf(alice), 44)],
+    seat: 1,
+    board: bobsWord,
+    rack: 'Q',
+    moveNumber: 9,
+    winners: const [1],
+  ),
+  moveNumber: 9,
+);
 
 /// The text of the `Text` with [key].
 String textOf(WidgetTester tester, String key) =>

@@ -1,21 +1,19 @@
 // vyrds-games: A Vyrds game shows like any game and opens its own board; The
 // game waits for the referee (change `vyrds-games`). A Vyrds game in its
-// chat: a chip in the pinned game bar while its seats fill or it is played,
-// and a card that is the invite while the seats fill, a slim line while the
-// game is played, and the result once it has ended. The card and the chip of
-// a game that is played open its full-screen board. A Vyrds game is no chat
-// message, so its cards sit under the pinned bar, not in the history.
+// chat, where a Pipopipette game is: a chip in the pinned game bar while its
+// seats fill or it is played, a slim line in the history where it was
+// started, and a result card in the history where it ended. Each opens the
+// game. The core gives the game its two places in the history; the chat's
+// [VyrdsGames] say what stands there.
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
-import '../app/arcade/arcade_border.dart';
-import '../app/arcade/sketch.dart';
-import '../app/arcade/tokens.dart';
 import '../app/theme.dart';
 import '../chat/game_card.dart' show gameHex, playerColor;
 import '../core/core_service.dart';
 import 'vyrds_board_screen.dart';
 import 'vyrds_games.dart';
-import 'vyrds_seats.dart';
 
 /// The mark of Vyrds wherever a game of it shows.
 const vyrdsMark = Icons.abc_outlined;
@@ -68,158 +66,112 @@ class VyrdsChip extends StatelessWidget {
   }
 }
 
-/// The cards of a chat's Vyrds games, under its pinned game bar; nothing
-/// while there is none to show.
-class VyrdsCards extends StatelessWidget {
-  const VyrdsCards({super.key, required this.core, required this.games});
+/// The Vyrds games of the chat whose history is drawn below.
+class VyrdsGamesScope extends InheritedNotifier<VyrdsGames> {
+  const VyrdsGamesScope({
+    super.key,
+    required VyrdsGames games,
+    required super.child,
+  }) : super(notifier: games);
 
-  final CoreService core;
-  final VyrdsGames games;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: games,
-    builder: (context, _) {
-      final cards = games.cards;
-      if (cards.isEmpty) return const SizedBox.shrink();
-      return ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.4,
-        ),
-        child: SingleChildScrollView(
-          key: const Key('vyrds-cards'),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final game in cards)
-                VyrdsCard(
-                  key: ValueKey('vyrds-card-${gameHex(game.id)}'),
-                  core: core,
-                  games: games,
-                  game: game,
-                ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
+  /// The games of the chat around [context], or null outside a chat.
+  static VyrdsGames? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<VyrdsGamesScope>()?.notifier;
 }
 
-/// One Vyrds game's card, in the frame of a received bubble.
-class VyrdsCard extends StatelessWidget {
-  const VyrdsCard({
+/// A Vyrds game's entry in the chat history, inside the bubble of its
+/// message. At its start it is a slim line that opens the game and, once the
+/// game is over, names the outcome. With [result] it is the result card where
+/// the game ended: this user's result, the final scores and the outcome.
+class VyrdsHistoryCard extends StatelessWidget {
+  const VyrdsHistoryCard({
     super.key,
     required this.core,
-    required this.games,
-    required this.game,
+    required this.gameId,
+    this.result = false,
   });
 
   final CoreService core;
-  final VyrdsGames games;
-  final VyrdsGame game;
+  final Uint8List gameId;
 
-  void _open(BuildContext context) =>
-      openVyrdsBoard(context, core, games.chatId, game.id, games.names);
+  /// This is the game's result card, not its start entry.
+  final bool result;
 
   @override
   Widget build(BuildContext context) {
-    final arcade = context.arcade;
-    final shadow = bubbleShadow * arcade.shadowScale;
-    final standing = game.standing;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Card(
-          color: arcade.bubbleTheirs,
-          elevation: 0,
-          shape: ArcadeBorder(
-            color: arcade.border,
-            shadow: shadow,
-            shadowColor: arcade.shadow,
-            seed: sketchSeed('vyrds-${gameHex(game.id)}'),
-            rough: arcade.rough,
-            radius: arcade.radius,
-          ),
-          margin: EdgeInsets.fromLTRB(10, 4, 12, 2 + shadow),
-          child: Padding(
-            padding: arcade.bouncy
-                ? const EdgeInsets.fromLTRB(13, 7, 13, 6)
-                : const EdgeInsets.fromLTRB(10, 6, 10, 5),
-            child: switch (game.seats.phase) {
-              VyrdsSeatPhase.waiting => _invite(context),
-              VyrdsSeatPhase.cancelled => _line(context),
-              VyrdsSeatPhase.active =>
-                standing != null && standing.ended
-                    ? _result(context, standing)
-                    : _line(context, onTap: () => _open(context)),
-            },
-          ),
+    final scheme = Theme.of(context).colorScheme;
+    final games = VyrdsGamesScope.maybeOf(context);
+    if (games == null || !games.on) {
+      return Text('Vyrds', style: TextStyle(color: scheme.onSurfaceVariant));
+    }
+    if (!games.loaded) {
+      return const SizedBox(
+        key: Key('vyrds-card-loading'),
+        height: 40,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final game = games.game(gameId);
+    if (game == null) {
+      return Text(
+        'This game is unavailable.',
+        key: const Key('vyrds-card-missing'),
+        style: TextStyle(
+          fontStyle: FontStyle.italic,
+          color: scheme.onSurfaceVariant,
         ),
-      ),
-    );
+      );
+    }
+    void open() =>
+        openVyrdsBoard(context, core, games.chatId, game.id, games.names);
+    final standing = game.standing;
+    final hex = gameHex(game.id);
+    return result && standing != null && standing.ended
+        ? KeyedSubtree(
+            key: ValueKey('vyrds-result-$hex'),
+            child: _summary(context, standing, open),
+          )
+        : KeyedSubtree(
+            key: ValueKey('vyrds-card-$hex'),
+            child: _line(context, game, open),
+          );
   }
 
-  Widget _title(BuildContext context) => Row(
-    children: [
-      Icon(vyrdsMark, size: 18, color: Theme.of(context).colorScheme.primary),
-      const SizedBox(width: 6),
-      Text('Vyrds', style: Theme.of(context).textTheme.labelLarge),
-    ],
-  );
-
-  /// The invite: the seats as they fill, with this user's buttons.
-  Widget _invite(BuildContext context) => Column(
-    key: const Key('vyrds-invite'),
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      _title(context),
-      const SizedBox(height: 4),
-      VyrdsSeats(
-        core: core,
-        chatId: games.chatId,
-        seats: game.seats,
-        names: games.names,
-      ),
-    ],
-  );
-
-  /// A slim line: the game's name and where it stands. With [onTap] it opens
-  /// the board.
-  Widget _line(BuildContext context, {VoidCallback? onTap}) {
+  /// A slim history line: the game's name and where it stands. A tap opens
+  /// the game.
+  Widget _line(BuildContext context, VyrdsGame game, VoidCallback open) {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final line = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Icon(vyrdsMark, size: 18, color: scheme.primary),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              'Vyrds · ${vyrdsStatus(game)}',
-              key: const Key('vyrds-status'),
-              style: asTyped(context, text.bodyMedium),
-            ),
-          ),
-          if (onTap != null)
-            Icon(Icons.open_in_full, size: 16, color: scheme.onSurfaceVariant),
-        ],
-      ),
-    );
-    if (onTap == null) return line;
     return InkWell(
       key: const Key('vyrds-card-open'),
-      onTap: onTap,
-      child: line,
+      onTap: open,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Icon(vyrdsMark, size: 18, color: scheme.primary),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Vyrds · ${vyrdsShortStatus(game)}',
+                key: const Key('vyrds-status'),
+                style: asTyped(context, text.bodyMedium),
+              ),
+            ),
+            Icon(Icons.open_in_full, size: 16, color: scheme.onSurfaceVariant),
+          ],
+        ),
+      ),
     );
   }
 
   /// The result of an ended game: who won and every final score. A tap opens
   /// the final board.
-  Widget _result(BuildContext context, VyrdsStanding standing) {
+  Widget _summary(
+    BuildContext context,
+    VyrdsStanding standing,
+    VoidCallback open,
+  ) {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final outcome = standing.outcome;
@@ -228,13 +180,19 @@ class VyrdsCard extends StatelessWidget {
     final scores = outcome?.finalScores ?? standing.scores;
     return InkWell(
       key: const Key('vyrds-card-open'),
-      onTap: () => _open(context),
+      onTap: open,
       child: Column(
         key: const Key('vyrds-summary'),
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          _title(context),
+          Row(
+            children: [
+              Icon(vyrdsMark, size: 18, color: scheme.primary),
+              const SizedBox(width: 6),
+              Text('Vyrds', style: text.labelLarge),
+            ],
+          ),
           if (yours != null) ...[
             const SizedBox(height: 6),
             Text(
@@ -246,7 +204,7 @@ class VyrdsCard extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Wrap(
             key: const Key('vyrds-scores'),
             spacing: 12,

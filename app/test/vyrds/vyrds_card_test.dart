@@ -1,7 +1,8 @@
 // vyrds-games: a Vyrds game in its chat (change `vyrds-games`), on the fake
-// core: the invite card with its join, decline and begin, the chip in the
-// pinned game bar, "Waiting for the referee", the result, and nothing at all
-// while the user has Vyrds off.
+// core. It shows where a Pipopipette game does: a slim line in the history
+// where it was started, a chip in the pinned game bar, the join, decline and
+// begin buttons in the opened game, and the result card in the history where
+// it ended. Nothing at all shows while the user has Vyrds off.
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -33,34 +34,68 @@ Uint8List bobInvitesAlice(FakeCoreService core) {
 Finder _within(Finder of, String text) =>
     find.descendant(of: of, matching: find.text(text));
 
+/// Opens the game of the history entry [entry].
+Future<void> _open(WidgetTester tester, Finder entry) => tap(
+  tester,
+  find.descendant(
+    of: entry,
+    matching: find.byKey(const Key('vyrds-card-open')),
+  ),
+);
+
+double _top(WidgetTester tester, Finder finder) => tester.getTopLeft(finder).dy;
+
 void main() {
   // spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
   // spec: vyrds-games/seats-are-filled-with-the-game-events
-  testWidgets('an invitee sees the invite card and joins or declines', (
-    tester,
-  ) async {
-    final core = vyrdsPlayer();
-    final id = bobInvitesAlice(core);
-    await openApp(tester, core);
+  testWidgets(
+    'an invitation is a line in the history, and the opened game offers '
+    'join and decline',
+    (tester) async {
+      final core = vyrdsPlayer();
+      core.receive(bob, 'tea?');
+      final id = bobInvitesAlice(core);
+      await openApp(tester, core);
 
-    expect(find.byKey(const Key('vyrds-invite')), findsOneWidget);
-    expect(find.text('bob invites you to play'), findsOneWidget);
-    expect(textOf(tester, 'vyrds-joined'), 'Joined: bob');
-    expect(textOf(tester, 'vyrds-awaited'), 'Waiting for: alice');
-    expect(find.byKey(const Key('vyrds-begin')), findsNothing);
-    expect(find.byKey(const Key('vyrds-cancel')), findsNothing);
-    expect(_within(vyrdsChip(id), '1/2 waiting'), findsOneWidget);
+      expect(
+        _within(vyrdsCard(id), 'Vyrds · Waiting — 1 joined · 1 invited'),
+        findsOneWidget,
+      );
+      expect(
+        _top(tester, vyrdsCard(id)),
+        greaterThan(_top(tester, find.text('tea?'))),
+        reason: 'the line stands in the history, below what was said before',
+      );
+      expect(_within(vyrdsChip(id), '1/2 waiting'), findsOneWidget);
+      expect(find.byKey(const Key('vyrds-join')), findsNothing);
+      expect(find.byKey(const Key('vyrds-decline')), findsNothing);
 
-    await tap(tester, find.byKey(const Key('vyrds-join')));
-    expect(core.args['joinVyrdsGame'], (chatId: 0, gameId: gameHex(id)));
+      await _open(tester, vyrdsCard(id));
 
-    await tap(tester, find.byKey(const Key('vyrds-decline')));
-    expect(core.args['declineVyrdsGame'], (chatId: 0, gameId: gameHex(id)));
-    expect(
-      core.calls,
-      containsAllInOrder(['joinVyrdsGame', 'declineVyrdsGame']),
-    );
-  });
+      expect(find.byKey(const Key('vyrds-screen')), findsOneWidget);
+      expect(
+        _within(
+          find.byKey(const Key('vyrds-waiting')),
+          'Waiting for players — 1 joined · 1 invited',
+        ),
+        findsOneWidget,
+      );
+      expect(textOf(tester, 'vyrds-joined'), 'Joined: bob');
+      expect(textOf(tester, 'vyrds-awaited'), 'Waiting for: alice');
+      expect(find.byKey(const Key('vyrds-begin')), findsNothing);
+      expect(find.byKey(const Key('vyrds-cancel')), findsNothing);
+
+      await tap(tester, find.byKey(const Key('vyrds-join')));
+      expect(core.args['joinVyrdsGame'], (chatId: 0, gameId: gameHex(id)));
+
+      await tap(tester, find.byKey(const Key('vyrds-decline')));
+      expect(core.args['declineVyrdsGame'], (chatId: 0, gameId: gameHex(id)));
+      expect(
+        core.calls,
+        containsAllInOrder(['joinVyrdsGame', 'declineVyrdsGame']),
+      );
+    },
+  );
 
   // spec: vyrds-games/seats-are-filled-with-the-game-events
   testWidgets('the starter begins the game early, or cancels it', (
@@ -78,10 +113,20 @@ void main() {
     core.setVyrdsGame(0, seats);
     await openApp(tester, core);
 
-    expect(find.text('Waiting for players'), findsOneWidget);
+    expect(
+      textOf(tester, 'vyrds-status'),
+      'Vyrds · Waiting — 2 joined · 1 invited',
+    );
+    await _open(tester, vyrdsCard(seats.gameId));
+
+    expect(
+      find.text('Waiting for players — 2 joined · 1 invited'),
+      findsOneWidget,
+    );
     expect(textOf(tester, 'vyrds-joined'), 'Joined: alice, bob');
     expect(textOf(tester, 'vyrds-awaited'), 'Waiting for: akira');
     expect(find.byKey(const Key('vyrds-join')), findsNothing);
+    expect(find.byKey(const Key('vyrds-decline')), findsNothing);
     expect(find.byKey(const Key('vyrds-cancel')), findsOneWidget);
 
     await tap(tester, find.byKey(const Key('vyrds-begin')));
@@ -92,11 +137,11 @@ void main() {
   });
 
   // spec: vyrds-games/seats-are-filled-with-the-game-events
-  testWidgets('the card follows the seats as they change', (tester) async {
+  testWidgets('the line follows the seats as they change', (tester) async {
     final core = vyrdsPlayer();
     final id = bobInvitesAlice(core);
     await openApp(tester, core);
-    expect(find.byKey(const Key('vyrds-join')), findsOneWidget);
+    expect(vyrdsChip(id), findsOneWidget);
 
     core.setVyrdsGame(
       0,
@@ -110,7 +155,7 @@ void main() {
     );
     await settle(tester);
 
-    expect(find.byKey(const Key('vyrds-invite')), findsNothing);
+    expect(vyrdsCard(id), findsOneWidget);
     expect(textOf(tester, 'vyrds-status'), 'Vyrds · Game cancelled');
     expect(vyrdsChip(id), findsNothing);
   });
@@ -151,13 +196,7 @@ void main() {
     final id = playBobAnd(core, table: vyrdsTable(view: alicesView()));
     await openApp(tester, core);
 
-    await tap(
-      tester,
-      find.descendant(
-        of: vyrdsCard(id),
-        matching: find.byKey(const Key('vyrds-card-open')),
-      ),
-    );
+    await _open(tester, vyrdsCard(id));
 
     expect(find.byKey(const Key('vyrds-screen')), findsOneWidget);
     expect(find.byKey(const Key('board')), findsOneWidget);
@@ -222,33 +261,111 @@ void main() {
   );
 
   // spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
-  testWidgets('an ended game shows its result and leaves the bar', (
+  testWidgets(
+    'an ended game shows its result card where it ended and leaves the bar',
+    (tester) async {
+      final core = vyrdsPlayer();
+      final id = playBobAnd(core, table: alicesWin());
+      core.receive(bob, 'good game');
+      core.endVyrdsGame(0, id);
+      await openApp(tester, core);
+
+      expect(find.byKey(const Key('vyrds-summary')), findsOneWidget);
+      expect(textOf(tester, 'vyrds-you-result'), 'You win!');
+      expect(textOf(tester, 'vyrds-result'), 'alice wins');
+      expect(find.text('bob: 31'), findsOneWidget);
+      expect(find.text('alice: 44'), findsOneWidget);
+      expect(textOf(tester, 'vyrds-status'), 'Vyrds · alice wins');
+      final said = _top(tester, find.text('good game'));
+      expect(_top(tester, vyrdsCard(id)), lessThan(said));
+      expect(
+        _top(tester, vyrdsResult(id)),
+        greaterThan(said),
+        reason: 'the result is the newest entry, the start line stays',
+      );
+      expect(find.text('referee'), findsNothing);
+      expect(vyrdsChip(id), findsNothing);
+      expect(find.byKey(const Key('game-pinned-bar')), findsNothing);
+
+      await _open(tester, vyrdsResult(id));
+      expect(find.byKey(const Key('vyrds-screen')), findsOneWidget);
+    },
+  );
+
+  // spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
+  testWidgets('a result that arrives in the open chat is not a new message', (
     tester,
   ) async {
     final core = vyrdsPlayer();
-    final id = playBobAnd(
-      core,
-      table: vyrdsTable(
-        view: vyrdsView(
-          seats: [(seatOf(bob), 31), (seatOf(alice), 44)],
-          seat: 1,
-          board: bobsWord,
-          rack: 'Q',
-          moveNumber: 9,
-          winners: const [1],
-        ),
-        moveNumber: 9,
-      ),
-    );
+    final id = playBobAnd(core, table: alicesWin());
+    core.readMarks[0] = core.messages.last.id;
+    await openApp(tester, core);
+    final divider = find.byKey(const Key('unread-divider'));
+
+    core.endVyrdsGame(0, id);
+    await settle(tester);
+    expect(vyrdsResult(id), findsOneWidget);
+    expect(divider, findsNothing);
+
+    core.receive(bob, 'good game');
+    await settle(tester);
+    expect(_top(tester, divider), greaterThan(_top(tester, vyrdsResult(id))));
+  });
+
+  // spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
+  testWidgets('the result of an older game stays in the history', (
+    tester,
+  ) async {
+    final core = vyrdsPlayer();
+    final first = playBobAnd(core, table: alicesWin());
+    core.endVyrdsGame(0, first);
+    final second = playBobAnd(core, table: alicesWin());
+    core.endVyrdsGame(0, second);
     await openApp(tester, core);
 
-    expect(find.byKey(const Key('vyrds-summary')), findsOneWidget);
-    expect(textOf(tester, 'vyrds-you-result'), 'You win!');
-    expect(textOf(tester, 'vyrds-result'), 'alice wins');
-    expect(find.text('bob: 31'), findsOneWidget);
-    expect(find.text('alice: 44'), findsOneWidget);
-    expect(vyrdsChip(id), findsNothing);
-    expect(find.byKey(const Key('game-pinned-bar')), findsNothing);
+    expect(vyrdsResult(first), findsOneWidget);
+    expect(vyrdsResult(second), findsOneWidget);
+    expect(
+      _top(tester, vyrdsResult(first)),
+      lessThan(_top(tester, vyrdsResult(second))),
+    );
+  });
+
+  // spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
+  testWidgets(
+    'a game that ended before its result had a place shows it at its start',
+    (tester) async {
+      final core = vyrdsPlayer();
+      final seats = core.vyrdsSeatsInfo(
+        starter: bob,
+        joined: const [bob, alice],
+      );
+      core.setVyrdsGame(0, seats, table: alicesWin(), resultAtStart: true);
+      await openApp(tester, core);
+
+      expect(vyrdsResult(seats.gameId), findsOneWidget);
+      expect(vyrdsCard(seats.gameId), findsNothing);
+      expect(textOf(tester, 'vyrds-you-result'), 'You win!');
+    },
+  );
+
+  // spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
+  // spec: service-accounts/service-accounts-are-never-listed
+  testWidgets('the referee\'s result card offers no reply, report or block', (
+    tester,
+  ) async {
+    final core = vyrdsPlayer();
+    final id = playBobAnd(core, table: alicesWin());
+    core.endVyrdsGame(0, id);
+    await openApp(tester, core);
+
+    await tester.longPress(find.byKey(const Key('vyrds-result')));
+    await settle(tester);
+
+    expect(find.text('Reply'), findsNothing);
+    expect(find.text('Report'), findsNothing);
+    expect(find.textContaining('Block'), findsNothing);
+    expect(find.text('Delete'), findsNothing);
   });
 
   // spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
@@ -261,10 +378,11 @@ void main() {
 
     expect(find.byKey(const Key('game-pinned-bar')), findsOneWidget);
     expect(vyrdsChip(id), findsOneWidget);
+    expect(vyrdsCard(id), findsOneWidget);
   });
 
   // spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
-  testWidgets('with Vyrds off the chat shows no Vyrds card and no chip', (
+  testWidgets('with Vyrds off the chat shows no Vyrds entry and no chip', (
     tester,
   ) async {
     final core = vyrdsPlayer()..vyrdsOn = false;
@@ -276,8 +394,8 @@ void main() {
     );
     await openApp(tester, core);
 
-    expect(find.byKey(const Key('vyrds-cards')), findsNothing);
-    expect(find.byKey(const Key('vyrds-invite')), findsNothing);
+    expect(find.byKey(const Key('vyrds-status')), findsNothing);
+    expect(find.text('Vyrds'), findsNothing);
     expect(vyrdsCard(invite), findsNothing);
     expect(vyrdsCard(played), findsNothing);
     expect(vyrdsChip(invite), findsNothing);

@@ -127,6 +127,7 @@ impl Store {
             conn.execute("DELETE FROM game_events WHERE chat = ?1", params![chat])?;
             conn.execute("DELETE FROM vyrds_tables WHERE chat = ?1", params![chat])?;
             conn.execute("DELETE FROM vyrds_requests WHERE chat = ?1", params![chat])?;
+            conn.execute("DELETE FROM vyrds_results WHERE chat = ?1", params![chat])?;
             conn.execute(
                 "DELETE FROM vyrds_seat_events WHERE chat = ?1",
                 params![chat],

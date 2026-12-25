@@ -135,6 +135,12 @@ Future<bool> _playAWord(
   return false;
 }
 
+double _top(WidgetTester tester, Finder finder) => tester.getTopLeft(finder).dy;
+
+/// Leaves the screen as it is for a moment, for whoever watches the run.
+Future<void> _hold(WidgetTester tester) =>
+    tester.pump(const Duration(milliseconds: 1500));
+
 Future<void> _pass(WidgetTester tester) async {
   await tap(tester, find.byKey(const Key('pass-button')));
   await tap(tester, find.byKey(const Key('confirm-button')));
@@ -193,6 +199,19 @@ void main() {
     );
 
     // He starts a game with the admin from the attachment sheet.
+    // A Pipopipette game first: the Vyrds game must stand where it does.
+    await tap(tester, find.byKey(const Key('attach-image')));
+    await tap(tester, find.byKey(const Key('attach-game')));
+    await waitFor(tester, find.byKey(const Key('new-game-dialog')));
+    await tap(tester, find.byKey(const Key('invite-akira')));
+    await tap(tester, find.byKey(const Key('new-game-start')));
+    final dots = await _until(tester, 'the Pipopipette game', () async {
+      final games = await core.gamesInChat(_lobby);
+      return games.isEmpty ? null : games.first;
+    });
+    final dotsChip = find.byKey(Key('game-chip-${gameHex(dots)}'));
+    await waitFor(tester, dotsChip);
+
     await tap(tester, find.byKey(const Key('attach-image')));
     await tap(tester, find.byKey(const Key('attach-vyrds')));
     await tap(tester, find.byKey(const Key('vyrds-invite-akira')));
@@ -203,6 +222,27 @@ void main() {
     });
     final chip = find.byKey(Key('vyrds-chip-${gameHex(game)}'));
     await waitFor(tester, chip);
+
+    // Both games are a slim line in the history, in the order they were
+    // started, and a chip in the bar.
+    final line = find.byKey(ValueKey('vyrds-card-${gameHex(game)}'));
+    final dotsLine = find.byKey(const Key('game-card'));
+    await waitFor(tester, line);
+    expect(dotsLine, findsOneWidget);
+    expect(_top(tester, line), greaterThan(_top(tester, dotsLine)));
+    await waitFor(tester, find.text('Vyrds · Waiting — 1 joined · 1 invited'));
+    await _hold(tester);
+    await tap(tester, line);
+    await waitFor(tester, find.byKey(const Key('vyrds-waiting')));
+    expect(find.byKey(const Key('vyrds-cancel')), findsOneWidget);
+    await _hold(tester);
+    await tester.pageBack();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tap(tester, dotsChip);
+    await waitFor(tester, find.byKey(const Key('game-waiting')));
+    await _hold(tester);
+    await tester.pageBack();
+    await tester.pump(const Duration(milliseconds: 500));
 
     // The admin joins from the host, and the referee deals.
     await _until(tester, 'the admin to join', () async {
@@ -250,14 +290,30 @@ void main() {
       isNotEmpty,
     );
 
-    // Back in the chat the game has left the bar and its card says who won.
+    // Back in the chat the game has left the bar; its result card stands in
+    // the history below its start line and says who won.
     await tester.pageBack();
-    await waitFor(tester, find.byKey(const Key('vyrds-you-result')));
+    final result = find.byKey(ValueKey('vyrds-result-${gameHex(game)}'));
+    await waitFor(tester, result);
     expect(
       tester.widget<Text>(find.byKey(const Key('vyrds-you-result'))).data,
       'You win!',
     );
+    expect(line, findsOneWidget);
+    expect(_top(tester, result), greaterThan(_top(tester, line)));
     await waitForCount(tester, chip, 0);
+
+    // The Pipopipette game is cancelled: its result card stands below, in the
+    // same place of the chat.
+    await tap(tester, dotsChip);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tap(tester, find.byKey(const Key('game-resign')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pageBack();
+    final dotsResult = find.byKey(const Key('game-summary'));
+    await waitFor(tester, dotsResult);
+    expect(_top(tester, dotsResult), greaterThan(_top(tester, result)));
+    await _hold(tester);
 
     await core.stop();
   });

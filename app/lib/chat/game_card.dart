@@ -39,6 +39,16 @@ const gameSetupFailedText = "Couldn't set up the game. Tap to retry.";
 /// avatar (service-accounts: Service accounts are never listed).
 const refereeMark = Icons.gavel;
 
+/// Whether [message] is a game's result as the referee sent it: the result
+/// card of a Vyrds game. It is the referee's row, so it takes no reply, no
+/// delete, no report and no block (vyrds-games: A Vyrds game shows like any
+/// game and opens its own board).
+bool isRefereeCard(ChatMessage message) => switch (message.body) {
+  ChatBody_Game(:final result, :final game) =>
+    result && game == GameName.vyrds && !message.ownUser,
+  _ => false,
+};
+
 /// Whether two game ids are the same game.
 bool sameGame(Uint8List a, Uint8List b) {
   if (a.length != b.length) return false;

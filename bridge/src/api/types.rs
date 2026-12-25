@@ -243,6 +243,9 @@ pub enum ChatBody {
         /// for the `GameStart` anchor (la-pipopipette: A finished game re-posts
         /// its result card).
         result: bool,
+        /// Which game it is (vyrds-games: A Vyrds game shows like any game
+        /// and opens its own board).
+        game: GameName,
     },
     /// A body this version does not know: shown as a placeholder saying the
     /// app needs an update (app-ui: Chat screen).

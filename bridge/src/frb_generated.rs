@@ -10481,9 +10481,11 @@ impl SseDecode for crate::api::types::ChatBody {
             5 => {
                 let mut var_gameId = <Vec<u8>>::sse_decode(deserializer);
                 let mut var_result = <bool>::sse_decode(deserializer);
+                let mut var_game = <crate::api::types::GameName>::sse_decode(deserializer);
                 return crate::api::types::ChatBody::Game {
                     game_id: var_gameId,
                     result: var_result,
+                    game: var_game,
                 };
             }
             6 => {
@@ -13028,10 +13030,15 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::ChatBody {
             crate::api::types::ChatBody::Deleted { by_admin } => {
                 [4.into_dart(), by_admin.into_into_dart().into_dart()].into_dart()
             }
-            crate::api::types::ChatBody::Game { game_id, result } => [
+            crate::api::types::ChatBody::Game {
+                game_id,
+                result,
+                game,
+            } => [
                 5.into_dart(),
                 game_id.into_into_dart().into_dart(),
                 result.into_into_dart().into_dart(),
+                game.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::types::ChatBody::Unsupported => [6.into_dart()].into_dart(),
@@ -14912,10 +14919,15 @@ impl SseEncode for crate::api::types::ChatBody {
                 <i32>::sse_encode(4, serializer);
                 <bool>::sse_encode(by_admin, serializer);
             }
-            crate::api::types::ChatBody::Game { game_id, result } => {
+            crate::api::types::ChatBody::Game {
+                game_id,
+                result,
+                game,
+            } => {
                 <i32>::sse_encode(5, serializer);
                 <Vec<u8>>::sse_encode(game_id, serializer);
                 <bool>::sse_encode(result, serializer);
+                <crate::api::types::GameName>::sse_encode(game, serializer);
             }
             crate::api::types::ChatBody::Unsupported => {
                 <i32>::sse_encode(6, serializer);

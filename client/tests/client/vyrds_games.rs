@@ -382,15 +382,43 @@ async fn a_vyrds_game_fills_its_seats_and_each_device_posts_its_key() {
         ),
         "after activation a resignation is a sealed move",
     );
-    for device in [&akira, &bob] {
-        assert!(
-            device.events().iter().all(|event| !matches!(
-                event,
-                Event::Message(message) if matches!(message.body, MessageBody::Game { .. })
-            )),
-            "a Vyrds seat event is no Pipopipette card",
+    // vyrds-games: A Vyrds game shows like any game and opens its own board.
+    // The start is the game's one entry in the chat; a join or a begin is none.
+    for (device, chat) in [(&akira, akira_dm), (&bob, bob_dm)] {
+        let cards: Vec<_> = device
+            .client
+            .history_in(chat, 50)
+            .check("history")
+            .into_iter()
+            .filter_map(|message| match message.body {
+                MessageBody::Game {
+                    game_id: id,
+                    result,
+                    kind,
+                } => Some((id, result, kind)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            cards,
+            [(game_id, false, client::games::GameKind::Vyrds)],
+            "one start entry and nothing for the other seat events",
         );
     }
+    // The start reached the invited device as that entry and as a change of
+    // the game, which is what the app lists its Vyrds games by.
+    let events = bob.events();
+    assert!(events.iter().any(|event| matches!(
+        event,
+        Event::Message(message) if matches!(
+            message.body,
+            MessageBody::Game { game_id: id, result: false, .. } if id == game_id
+        )
+    )));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        Event::GameChanged { game_id: id, .. } if *id == game_id
+    )));
 
     // Bob's phone knew the referee's key when he joined: its key went first.
     wait_outbox_empty(&bob).await;
@@ -884,6 +912,7 @@ async fn turning_vyrds_off_sends_a_sealed_resignation_and_then_the_profile() {
 }
 
 // spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
+// spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
 #[tokio::test(flavor = "multi_thread")]
 async fn turning_vyrds_off_cancels_a_game_still_waiting_for_players() {
     let (_chat, _game, akira, bob, _referee) = players_on_a_server_playing(BOTH_GAMES).await;
@@ -936,6 +965,20 @@ async fn turning_vyrds_off_cancels_a_game_still_waiting_for_players() {
             .check("unfinished")
             .is_empty()
     );
+
+    // With Vyrds off the game has no entry in akira's history; bob, who
+    // plays, keeps the line of the cancelled game.
+    let entries = |device: &Device, dm: ChatId| {
+        device
+            .client
+            .history_in(dm, 50)
+            .check("history")
+            .into_iter()
+            .filter(|message| matches!(message.body, MessageBody::Game { .. }))
+            .count()
+    };
+    assert_eq!(entries(&akira, akira_dm), 0);
+    assert_eq!(entries(&bob, bob_dm), 1);
 }
 
 // spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
