@@ -4642,7 +4642,10 @@ impl Client {
     /// Turning the last game off is refused with
     /// [`ClientError::GameGroupAdmin`] while the user administers a game group.
     /// Turning Pipopipette off first resigns every game in
-    /// [`Client::unfinished_games`], then sends the `Profile`.
+    /// [`Client::unfinished_games`], and turning Vyrds off every game in
+    /// [`Client::unfinished_vyrds_games`], then sends the `Profile`. While a
+    /// Vyrds game is played and its referee has not announced its key, Vyrds
+    /// cannot be turned off ([`ClientError::InvalidGame`]): nothing is sent.
     pub fn set_game_on(&self, game: GameSwitch, on: bool) -> Result<(), ClientError> {
         let current = self.game_settings()?;
         self.apply_game_settings(current, current.with(game, on))
@@ -4667,6 +4670,16 @@ impl Client {
         if current.plays(GameSwitch::Pipopipette) && !next.plays(GameSwitch::Pipopipette) {
             for (chat, game_id) in self.unfinished_games()? {
                 self.resign_game(chat, game_id)?;
+            }
+        }
+        // vyrds-games: Turning Vyrds off resigns unfinished games.
+        if current.plays(GameSwitch::Vyrds) && !next.plays(GameSwitch::Vyrds) {
+            let games = self.unfinished_vyrds_games()?;
+            if !self.can_leave_vyrds_games(&games)? {
+                return Err(ClientError::InvalidGame("the referee is not ready"));
+            }
+            for (chat, game_id) in games {
+                self.leave_vyrds_game(chat, game_id)?;
             }
         }
         let now = self.now();

@@ -197,6 +197,10 @@ pub struct FromReferee {
     pub public_view: Vec<u8>,
     /// One part per device of each player the answer is for.
     pub sealed: Vec<SealedPart>,
+    /// The game's ruleset, a `vyrds.v1` ruleset, for a device that gets no
+    /// part: sent with the deal and with the answer to a sync request of a
+    /// device whose user holds no seat. Empty otherwise.
+    pub ruleset: Vec<u8>,
 }
 
 /// A device's HPKE key pair for sealed Vyrds replies (vyrds-games: A device

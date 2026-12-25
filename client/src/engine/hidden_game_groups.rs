@@ -348,13 +348,9 @@ impl Engine {
         let Some(row) = self.store().dm_by_group(group_id)? else {
             return Ok(());
         };
-        let referee = self.offered_referee().filter(|referee| {
-            UserId::parse(referee).is_some_and(|user| {
-                self.groups.get(group_id).is_some_and(|group| {
-                    !crate::membership::leaves_of_user(group, &user).is_empty()
-                })
-            })
-        });
+        let referee = self
+            .offered_referee()
+            .filter(|referee| self.referee_in_group(group_id, referee));
         let now = self.now();
         let content =
             match crate::messaging::encode_hidden_settings(&parent, referee.as_deref(), now) {
@@ -370,6 +366,22 @@ impl Engine {
             self.mark_game_push_dirty();
         }
         self.queue_own(row.chat, &content)
+    }
+
+    /// Whether `referee` is a member of the game group `group_id`. A group is
+    /// out of the map while a commit of it is merged; then the referee the
+    /// group already names answers, which was a member when it was named.
+    fn referee_in_group(&self, group_id: &[u8], referee: &str) -> bool {
+        match self.groups.get(group_id) {
+            Some(group) => UserId::parse(referee)
+                .is_some_and(|user| !crate::membership::leaves_of_user(group, &user).is_empty()),
+            None => self
+                .store()
+                .game_push_group(group_id)
+                .ok()
+                .flatten()
+                .is_some_and(|row| row.referee == referee),
+        }
     }
 
     /// Stores own `content` in chat `chat` to send.

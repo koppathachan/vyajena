@@ -322,6 +322,7 @@ pub fn decode(content: &[u8]) -> DecodedContent {
                         ciphertext: part.ciphertext,
                     })
                     .collect(),
+                ruleset: answer.ruleset,
             })
         }
         Some(Body::Profile(profile)) => Decoded::Profile(decode_profile_body(profile)),
@@ -1077,6 +1078,7 @@ pub fn encode_vyrds_from_referee(
                     ciphertext: part.ciphertext.clone(),
                 })
                 .collect(),
+            ruleset: answer.ruleset.clone(),
         }),
         sent_at,
     )

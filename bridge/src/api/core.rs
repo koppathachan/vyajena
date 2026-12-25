@@ -524,6 +524,34 @@ impl Core {
         forward(self.client.vyrds_referee_ready(ChatId(chat_id)))
     }
 
+    /// What `vyrds_move`, a `vyrds.v1` placement, would score on the game as
+    /// this device last saw it: the bytes of a `vyrds.v1` move preview, by
+    /// the rules the referee judges with. The words are checked only by the
+    /// referee. `None` while the device holds no view or no ruleset.
+    pub fn vyrds_preview(
+        &self,
+        chat_id: i64,
+        game_id: Vec<u8>,
+        vyrds_move: Vec<u8>,
+    ) -> Result<Option<Vec<u8>>, CoreError> {
+        forward(
+            self.client
+                .vyrds_preview(ChatId(chat_id), map::game_id(&game_id)?, &vyrds_move),
+        )
+    }
+
+    /// vyrds-games: Turning Vyrds off resigns unfinished games. The Vyrds
+    /// games turning Vyrds off resigns, for the confirmation.
+    pub fn unfinished_vyrds_games(&self) -> Result<Vec<UnfinishedGameView>, CoreError> {
+        Ok(forward(self.client.unfinished_vyrds_games())?
+            .into_iter()
+            .map(|(chat, game_id)| UnfinishedGameView {
+                chat_id: chat.0,
+                game_id: game_id.to_vec(),
+            })
+            .collect())
+    }
+
     /// The largest board a game may use on each side: the server-advertised
     /// maximum (`ServerInfo.Limits`), or the protocol hard ceiling before the
     /// first connect. The new-game picker bounds its width and height by this.

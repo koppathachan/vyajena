@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1785607611;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1579416117;
 
 // Section: executor
 
@@ -9263,6 +9263,56 @@ fn wire__crate__api__core__Core_unfinished_games_impl(
         },
     )
 }
+fn wire__crate__api__core__Core_unfinished_vyrds_games_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Core_unfinished_vyrds_games",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::error::CoreError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok =
+                        crate::api::core::Core::unfinished_vyrds_games(&*api_that_guard)?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__core__Core_unseen_mentions_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -9724,6 +9774,63 @@ fn wire__crate__api__core__Core_vyrds_games_impl(
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok =
                         crate::api::core::Core::vyrds_games(&*api_that_guard, api_chat_id)?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__core__Core_vyrds_preview_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Core_vyrds_preview",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>,
+            >>::sse_decode(&mut deserializer);
+            let api_chat_id = <i64>::sse_decode(&mut deserializer);
+            let api_game_id = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_vyrds_move = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::error::CoreError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::core::Core::vyrds_preview(
+                        &*api_that_guard,
+                        api_chat_id,
+                        api_game_id,
+                        api_vyrds_move,
+                    )?;
                     Ok(output_ok)
                 })())
             }
@@ -12630,28 +12737,35 @@ fn pde_ffi_dispatcher_primary_impl(
         168 => {
             wire__crate__api__core__Core_unfinished_games_impl(port, ptr, rust_vec_len, data_len)
         }
-        169 => wire__crate__api__core__Core_unseen_mentions_impl(port, ptr, rust_vec_len, data_len),
-        170 => {
+        169 => wire__crate__api__core__Core_unfinished_vyrds_games_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        170 => wire__crate__api__core__Core_unseen_mentions_impl(port, ptr, rust_vec_len, data_len),
+        171 => {
             wire__crate__api__core__Core_unseen_mentions_in_impl(port, ptr, rust_vec_len, data_len)
         }
-        171 => wire__crate__api__core__Core_user_games_off_impl(port, ptr, rust_vec_len, data_len),
-        172 => wire__crate__api__core__Core_user_id_impl(port, ptr, rust_vec_len, data_len),
-        173 => wire__crate__api__core__Core_user_plays_impl(port, ptr, rust_vec_len, data_len),
-        174 => wire__crate__api__core__Core_verified_state_impl(port, ptr, rust_vec_len, data_len),
-        175 => {
+        172 => wire__crate__api__core__Core_user_games_off_impl(port, ptr, rust_vec_len, data_len),
+        173 => wire__crate__api__core__Core_user_id_impl(port, ptr, rust_vec_len, data_len),
+        174 => wire__crate__api__core__Core_user_plays_impl(port, ptr, rust_vec_len, data_len),
+        175 => wire__crate__api__core__Core_verified_state_impl(port, ptr, rust_vec_len, data_len),
+        176 => {
             wire__crate__api__core__Core_verify_challenge_impl(port, ptr, rust_vec_len, data_len)
         }
-        176 => wire__crate__api__core__Core_vyrds_game_impl(port, ptr, rust_vec_len, data_len),
-        177 => wire__crate__api__core__Core_vyrds_games_impl(port, ptr, rust_vec_len, data_len),
-        178 => {
+        177 => wire__crate__api__core__Core_vyrds_game_impl(port, ptr, rust_vec_len, data_len),
+        178 => wire__crate__api__core__Core_vyrds_games_impl(port, ptr, rust_vec_len, data_len),
+        179 => wire__crate__api__core__Core_vyrds_preview_impl(port, ptr, rust_vec_len, data_len),
+        180 => {
             wire__crate__api__core__Core_vyrds_referee_ready_impl(port, ptr, rust_vec_len, data_len)
         }
-        179 => wire__crate__api__core__Core_vyrds_table_impl(port, ptr, rust_vec_len, data_len),
-        180 => wire__crate__api__core__open_game_push_impl(port, ptr, rust_vec_len, data_len),
-        183 => {
+        181 => wire__crate__api__core__Core_vyrds_table_impl(port, ptr, rust_vec_len, data_len),
+        182 => wire__crate__api__core__open_game_push_impl(port, ptr, rust_vec_len, data_len),
+        185 => {
             wire__crate__api__types__profile_info_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        188 => {
+        190 => {
             wire__crate__api__types__update_advisory_default_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -12668,12 +12782,12 @@ fn pde_ffi_dispatcher_sync_impl(
     match func_id {
         73 => wire__crate__api__core__Core_is_desktop_impl(ptr, rust_vec_len, data_len),
         152 => wire__crate__api__core__Core_set_desktop_impl(ptr, rust_vec_len, data_len),
-        181 => wire__crate__api__text__parse_invite_impl(ptr, rust_vec_len, data_len),
-        182 => wire__crate__api__core__pet_sprite_impl(ptr, rust_vec_len, data_len),
-        184 => wire__crate__api__core__reaction_sprite_impl(ptr, rust_vec_len, data_len),
-        185 => wire__crate__api__core__text_fits_impl(ptr, rust_vec_len, data_len),
-        186 => wire__crate__api__core__thumbhash_is_transparent_impl(ptr, rust_vec_len, data_len),
-        187 => wire__crate__api__core__thumbhash_preview_impl(ptr, rust_vec_len, data_len),
+        183 => wire__crate__api__text__parse_invite_impl(ptr, rust_vec_len, data_len),
+        184 => wire__crate__api__core__pet_sprite_impl(ptr, rust_vec_len, data_len),
+        186 => wire__crate__api__core__reaction_sprite_impl(ptr, rust_vec_len, data_len),
+        187 => wire__crate__api__core__text_fits_impl(ptr, rust_vec_len, data_len),
+        188 => wire__crate__api__core__thumbhash_is_transparent_impl(ptr, rust_vec_len, data_len),
+        189 => wire__crate__api__core__thumbhash_preview_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

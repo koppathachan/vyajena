@@ -32,6 +32,12 @@ pub const VYRDS_VIEW_BUCKET_BYTES: usize = 1024;
 /// part always fits beside the public view.
 pub const VYRDS_VIEW_MAX_PADDED_BYTES: usize = MAX_APPLICATION_CIPHERTEXT_BYTES / 2;
 
+/// The most bytes one `VyrdsFromReferee` holds in its public view, its ruleset
+/// and its sealed parts together. An answer with more is sent as several
+/// bodies, so that each stays under the size of an application message with
+/// room for its envelope.
+pub const VYRDS_ANSWER_MAX_BYTES: usize = MAX_APPLICATION_CIPHERTEXT_BYTES * 3 / 4;
+
 /// The length of a `VyrdsRequest.request_id`: 16 random bytes.
 pub const VYRDS_REQUEST_ID_BYTES: usize = 16;
 

@@ -32,6 +32,7 @@ impl Engine {
         for chat in chats {
             let mut takes_part = false;
             let mut seated = Vec::new();
+            let mut watched = Vec::new();
             for game_id in self.store().vyrds_games_in_chat(chat)? {
                 let Some(seats) = self.store().vyrds_seats(chat, &game_id)? else {
                     continue;
@@ -43,19 +44,28 @@ impl Engine {
                     self.queue_resign(chat, game_id, GameKind::Vyrds, via_game_group, now)?;
                 }
                 takes_part |= rule::takes_part(&own, &seats);
-                if seats.phase() == SeatPhase::Active && seats.is_player(&own) {
-                    seated.push(game_id);
+                if seats.phase() == SeatPhase::Active {
+                    if seats.is_player(&own) {
+                        seated.push(game_id);
+                    } else {
+                        watched.push(game_id);
+                    }
                 }
             }
-            if !(takes_part && plays) {
+            if !plays || !(takes_part || !watched.is_empty()) {
                 continue;
             }
             let Some(group_id) = self.store().joined_game_group_of_chat(chat)? else {
                 continue;
             };
-            let key_posted_now = self.post_vyrds_key(&group_id);
-            for game_id in seated {
-                self.sync_vyrds_view(chat, &group_id, &game_id, key_posted_now);
+            if takes_part {
+                let key_posted_now = self.post_vyrds_key(&group_id);
+                for game_id in seated {
+                    self.sync_vyrds_view(chat, &group_id, &game_id, key_posted_now);
+                }
+            }
+            for game_id in watched {
+                self.sync_watched_table(chat, &group_id, &game_id);
             }
         }
         Ok(())
@@ -75,8 +85,19 @@ impl Engine {
         let Some(chat) = self.parent_facts(group_id).map(|facts| facts.chat) else {
             return Ok(());
         };
-        if self.store().vyrds_seats(chat, &game_id)?.is_none() {
+        let Some(seats) = self.store().vyrds_seats(chat, &game_id)? else {
             tracing::info!(chat, "dropped a Vyrds answer for an unknown game");
+            return Ok(());
+        };
+        // vyrds-games: The public view carries no rack.
+        if !answer.public_view.is_empty()
+            && !crate::vyrds::view::public_view_is_clean(&answer.public_view)
+        {
+            tracing::warn!(
+                chat,
+                public_view_bytes = answer.public_view.len(),
+                "dropped a Vyrds answer whose public view holds a rack or cannot be read"
+            );
             return Ok(());
         }
         let own = self.user();
@@ -103,7 +124,7 @@ impl Engine {
                 .ok()
             });
         let stored = self.store().vyrds_table(chat, &game_id)?;
-        let Some(table) = rule::merge_answer(
+        let Some(mut table) = rule::merge_answer(
             stored.as_ref(),
             answer.move_number,
             &answer.public_view,
@@ -116,12 +137,18 @@ impl Engine {
             tracing::info!(chat, "dropped an old Vyrds answer");
             return Ok(());
         };
+        table.take_public_ruleset(&answer.ruleset);
         let answered = reply
             .as_ref()
             .map_or(&[][..], |reply| reply.request_id.as_slice());
+        let watcher_answered =
+            rule::watcher_sync_answered(seats.is_player(&own), !answer.public_view.is_empty());
         let store = self.store();
         store.transaction(|| -> Result<(), crate::store::StoreError> {
             store.set_vyrds_table(chat, &game_id, &table)?;
+            if watcher_answered {
+                store.settle_vyrds_syncs(chat, &game_id)?;
+            }
             store.settle_vyrds_requests(chat, &game_id, answered, table.move_number)
         })?;
         tracing::info!(
@@ -189,6 +216,41 @@ impl Engine {
         })();
         if let Err(error) = sent {
             tracing::warn!(%error, "asking the referee for the Vyrds view failed");
+        }
+    }
+
+    /// vyrds-games: A late device gets its view by asking. Asks for the table
+    /// and the ruleset of a game this device's user watches, when it holds
+    /// neither.
+    fn sync_watched_table(&self, chat: i64, group_id: &[u8], game_id: &[u8; GAME_ID_LEN]) {
+        let sent = (|| -> Result<bool, crate::ClientError> {
+            let store = self.store();
+            let table = store.vyrds_table(chat, game_id)?;
+            let held = table
+                .as_ref()
+                .is_some_and(|table| !table.public_view.is_empty() && !table.ruleset.is_empty());
+            let sync_waiting = store
+                .vyrds_requests(chat, game_id)?
+                .iter()
+                .any(|request| !request.is_move);
+            if !rule::watcher_sync_due(true, held, sync_waiting) {
+                return Ok(false);
+            }
+            crate::vyrds::play::queue_request(
+                &self.shared,
+                &self.account,
+                crate::vyrds::play::Game {
+                    chat,
+                    group_id,
+                    game_id,
+                },
+                table.map_or(0, |table| table.move_number),
+                Ask::Sync,
+                self.now(),
+            )
+        })();
+        if let Err(error) = sent {
+            tracing::warn!(%error, "asking the referee for the Vyrds table failed");
         }
     }
 }

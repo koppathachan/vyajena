@@ -1123,6 +1123,15 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "15.4.0"
+  vyrds_ui:
+    dependency: "direct main"
+    description:
+      path: "flutter/vyrds_ui"
+      ref: "8ae82d32dc24af909222f814be0165eaf1c14504"
+      resolved-ref: "8ae82d32dc24af909222f814be0165eaf1c14504"
+      url: "https://github.com/koppathachan/vyrds.git"
+    source: git
+    version: "0.1.0"
   watcher:
     dependency: transitive
     description:

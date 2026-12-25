@@ -344,6 +344,18 @@ impl Store {
         Ok(())
     }
 
+    /// Forgets the sync requests of `(chat, game_id)`: the referee answered a
+    /// device whose user holds no seat with the table.
+    pub fn settle_vyrds_syncs(&self, chat: i64, game_id: &[u8]) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "DELETE FROM vyrds_requests WHERE chat = ?1 AND game_id = ?2 AND is_move = 0",
+                params![chat, game_id],
+            )
+        })?;
+        Ok(())
+    }
+
     /// Forgets every unanswered request of `chat`: the referee's key changed,
     /// so it cannot open them.
     pub fn clear_vyrds_requests(&self, chat: i64) -> Result<(), StoreError> {

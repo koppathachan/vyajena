@@ -55,6 +55,11 @@ keyring-core = "1"
 zeroize = "1"
 getrandom = "0.3"
 
+# vyrds-games: the Vyrds wire contract and table, used only in src/vyrds/
+# (whether a table holds a rack, the preview of a move, a resignation).
+vyrds-proto = { workspace = true }
+vyrds-table = { workspace = true }
+
 # Local store: SQLite, OpenMLS values sealed under the storage key (design D3).
 rusqlite = { version = "0.37", features = ["bundled"] }
 parking_lot = "0.12"

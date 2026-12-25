@@ -4,6 +4,18 @@ members = ["bot", "bridge", "client", "games-engine", "notifier", "pbgen", "prot
 # Throwaway spikes (git-ignored) build on their own, outside the workspace.
 exclude = ["spikes"]
 
+# vyrds-games: every Vyrds crate comes from one revision of the Vyrds
+# repository, the same one `app/pubspec.yaml` names for `vyrds_ui`; a test
+# reads both manifests (bridge/tests). Only `refereed`'s Vyrds module and
+# `client/src/vyrds/` use them.
+[workspace.dependencies]
+vyrds-lexicon = { git = "https://github.com/koppathachan/vyrds.git", rev = "8ae82d32dc24af909222f814be0165eaf1c14504" }
+vyrds-proto = { git = "https://github.com/koppathachan/vyrds.git", rev = "8ae82d32dc24af909222f814be0165eaf1c14504" }
+vyrds-referee = { git = "https://github.com/koppathachan/vyrds.git", rev = "8ae82d32dc24af909222f814be0165eaf1c14504" }
+vyrds-rules = { git = "https://github.com/koppathachan/vyrds.git", rev = "8ae82d32dc24af909222f814be0165eaf1c14504" }
+vyrds-ruleset-file = { git = "https://github.com/koppathachan/vyrds.git", rev = "8ae82d32dc24af909222f814be0165eaf1c14504" }
+vyrds-table = { git = "https://github.com/koppathachan/vyrds.git", rev = "8ae82d32dc24af909222f814be0165eaf1c14504" }
+
 [workspace.package]
 edition = "2024"
 rust-version = "1.89"

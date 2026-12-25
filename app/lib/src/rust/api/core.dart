@@ -975,6 +975,10 @@ abstract class Core implements RustOpaqueInterface {
   /// confirmation.
   Future<List<UnfinishedGameView>> unfinishedGames();
 
+  /// vyrds-games: Turning Vyrds off resigns unfinished games. The Vyrds
+  /// games turning Vyrds off resigns, for the confirmation.
+  Future<List<UnfinishedGameView>> unfinishedVyrdsGames();
+
   /// The local ids of messages whose mention of this user is not seen yet,
   /// in chat order (client-runtime: Unseen mentions).
   Future<Int64List> unseenMentions();
@@ -1010,6 +1014,16 @@ abstract class Core implements RustOpaqueInterface {
 
   /// The Vyrds games of `chat_id`, oldest first.
   Future<List<VyrdsSeatsInfo>> vyrdsGames({required PlatformInt64 chatId});
+
+  /// What `vyrds_move`, a `vyrds.v1` placement, would score on the game as
+  /// this device last saw it: the bytes of a `vyrds.v1` move preview, by
+  /// the rules the referee judges with. The words are checked only by the
+  /// referee. `None` while the device holds no view or no ruleset.
+  Future<Uint8List?> vyrdsPreview({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+    required List<int> vyrdsMove,
+  });
 
   /// Whether the referee of `chat_id`'s games has announced its key, so
   /// that a Vyrds game there can be played.

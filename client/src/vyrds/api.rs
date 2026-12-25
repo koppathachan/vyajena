@@ -173,6 +173,106 @@ impl Client {
         )))
     }
 
+    /// What `vyrds_move`, a `vyrds.v1` placement, would score on the game as
+    /// this device last saw it: the bytes of a `vyrds.v1` move preview, for
+    /// the board to show before the move is sent. The referee still judges the
+    /// move; the words are checked only there. `None` when the device holds no
+    /// view or no ruleset of the game yet.
+    pub fn vyrds_preview(
+        &self,
+        chat: ChatId,
+        game_id: [u8; 16],
+        vyrds_move: &[u8],
+    ) -> Result<Option<Vec<u8>>, ClientError> {
+        let Some(table) = self.shared.store.vyrds_table(chat.0, &game_id)? else {
+            return Ok(None);
+        };
+        Ok(super::view::preview(
+            &game_id,
+            table.newest_view(),
+            &table.ruleset,
+            vyrds_move,
+        ))
+    }
+
+    /// vyrds-games: Turning Vyrds off resigns unfinished games. The Vyrds
+    /// games this user takes part in that have not ended, across every
+    /// conversation, oldest first per chat: the ones turning Vyrds off
+    /// resigns.
+    pub fn unfinished_vyrds_games(&self) -> Result<Vec<(ChatId, [u8; 16])>, ClientError> {
+        let own = self.own_user()?;
+        let store = &self.shared.store;
+        let mut chats = vec![ChatId::MAIN];
+        for dm in store.dms()? {
+            if !dm.game && !dm.channels_group && dm.closed_at.is_none() {
+                chats.push(ChatId(dm.chat));
+            }
+        }
+        let mut games = Vec::new();
+        for chat in chats {
+            for game_id in store.vyrds_games_in_chat(chat.0)? {
+                let Some(seats) = store.vyrds_seats(chat.0, &game_id)? else {
+                    continue;
+                };
+                let ended = store
+                    .vyrds_table(chat.0, &game_id)?
+                    .is_some_and(|table| super::view::has_ended(table.newest_view()));
+                if rule::unfinished(&own, &seats, ended) {
+                    games.push((chat, game_id));
+                }
+            }
+        }
+        Ok(games)
+    }
+
+    /// vyrds-games: Turning Vyrds off resigns unfinished games. Whether every
+    /// game in `games` can be left now: a game that is played needs the
+    /// referee's key to seal the resignation to. Checked before anything is
+    /// sent, so that turning Vyrds off sends every resignation or nothing.
+    pub(crate) fn can_leave_vyrds_games(
+        &self,
+        games: &[(ChatId, [u8; 16])],
+    ) -> Result<bool, ClientError> {
+        for (chat, game_id) in games {
+            let played = self.vyrds_seats_of(*chat, *game_id)?.phase() == SeatPhase::Active;
+            if played && !self.vyrds_referee_ready(*chat)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// vyrds-games: Turning Vyrds off resigns unfinished games. Leaves one
+    /// unfinished game: while its seats fill, a `GameResign` (the starter
+    /// cancels, an invitee leaves); once it is played, a resignation sealed to
+    /// the referee, whoever's turn it is and whatever else waits.
+    pub(crate) fn leave_vyrds_game(
+        &self,
+        chat: ChatId,
+        game_id: [u8; 16],
+    ) -> Result<(), ClientError> {
+        let seats = self.vyrds_seats_of(chat, game_id)?;
+        if seats.phase() == SeatPhase::Waiting {
+            return self.send_vyrds_seat_action(chat, game_id, GameAction::Resign);
+        }
+        let move_number = self
+            .shared
+            .store
+            .vyrds_table(chat.0, &game_id)?
+            .map_or(0, |table| table.move_number);
+        let queued = self.queue_vyrds_request(
+            chat,
+            &game_id,
+            move_number,
+            Ask::Move(super::view::resignation()),
+        )?;
+        if queued {
+            Ok(())
+        } else {
+            Err(ClientError::InvalidGame("the referee is not ready"))
+        }
+    }
+
     /// vyrds-games: Moves go sealed to the referee; The game waits for the
     /// referee. Sends `vyrds_move`, a `vyrds.v1` move (a placement, an
     /// exchange, a pass or a resignation), sealed to the referee. The move

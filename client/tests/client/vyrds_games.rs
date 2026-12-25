@@ -18,6 +18,7 @@ use client::vyrds::seal::{
 };
 use client::{ChatId, ClientError, Event, GameSwitch, MessageBody, UserId};
 use protocol::vyrds_games::{SeatPhase, VYRDS_REQUEST_PADDED_BYTES};
+use vyrds_proto::{Message as _, v1};
 use zeroize::Zeroizing;
 
 const BOTH_GAMES: &[&str] = &["pipopipette", "vyrds"];
@@ -164,6 +165,7 @@ impl<'a> Judge<'a> {
             move_number,
             public_view: public_view.to_vec(),
             sealed,
+            ruleset: Vec::new(),
         };
         assert!(
             self.referee
@@ -172,6 +174,32 @@ impl<'a> Judge<'a> {
                 .check("answer")
         );
     }
+}
+
+/// A `vyrds.v1` view of a two-seat game with `moves` accepted moves and
+/// `rack` as its rack: the table for everyone when `rack` is empty.
+fn table(game_id: [u8; 16], moves: u32, rack: &[&str]) -> Vec<u8> {
+    v1::GameView {
+        game_id: game_id.to_vec(),
+        state: v1::GameState::Active.into(),
+        seats: vec![
+            v1::Seat {
+                joined: true,
+                ..Default::default()
+            };
+            2
+        ],
+        rack: rack
+            .iter()
+            .map(|letter| v1::Tile {
+                letter: (*letter).to_owned(),
+                blank: false,
+            })
+            .collect(),
+        move_number: moves,
+        ..Default::default()
+    }
+    .encode_to_vec()
 }
 
 fn reply(request_id: &[u8], view: &[u8], refusal: &[u8], ruleset: &[u8]) -> Reply {
@@ -577,7 +605,7 @@ async fn a_move_counts_only_after_the_referee_answers() {
     judge.answer(
         game,
         0,
-        b"table-0",
+        &table(game, 0, &[]),
         &[
             (&akira, reply(b"", b"akira-rack-0", b"", b"rules")),
             (&bob, reply(b"", b"bob-rack-0", b"", b"rules")),
@@ -655,7 +683,7 @@ async fn a_move_counts_only_after_the_referee_answers() {
     judge.answer(
         game,
         1,
-        b"table-1",
+        &table(game, 1, &[]),
         &[
             (
                 &akira,
@@ -733,4 +761,232 @@ async fn a_move_counts_only_after_the_referee_answers() {
     assert_eq!(sync_sizes.len(), 1);
     assert_eq!(move_sizes, sync_sizes);
     assert!(move_sizes[0] > VYRDS_REQUEST_PADDED_BYTES);
+}
+
+/// Akira and Bob with Vyrds on, Akira's game with Bob active, and the referee
+/// in its game group with both device keys.
+async fn an_active_game<'a>(
+    akira: &Device,
+    bob: &Device,
+    referee: &'a Referee,
+) -> (ChatId, ChatId, [u8; 16], Judge<'a>) {
+    wait_vyrds_offered(akira).await;
+    wait_vyrds_offered(bob).await;
+    let akira_dm = akira.client.open_dm(&bob.user()).await.check("open dm");
+    let bob_dm = bob.client.open_dm(&akira.user()).await.check("bob's dm");
+    for device in [akira, bob] {
+        device
+            .client
+            .set_game_on(GameSwitch::Vyrds, true)
+            .check("Vyrds on");
+    }
+    let game = akira
+        .client
+        .start_vyrds_game(akira_dm, &[bob.user()])
+        .check("start");
+    let mut judge = Judge::seated(referee).await;
+    bob.wait_until("the invite reaches bob", |c| {
+        c.vyrds_game(bob_dm, game)
+            .ok()
+            .flatten()
+            .is_some_and(|seats| seats.you_can_join)
+    })
+    .await;
+    wait_referee_ready(bob, bob_dm).await;
+    bob.client.join_vyrds_game(bob_dm, game).check("join");
+    akira
+        .wait_until("the game is active", |c| {
+            c.vyrds_game(akira_dm, game)
+                .ok()
+                .flatten()
+                .is_some_and(|seats| seats.phase == SeatPhase::Active)
+        })
+        .await;
+    judge.wait_keys(2).await;
+    (akira_dm, bob_dm, game, judge)
+}
+
+// spec: vyrds-games/the-public-view-carries-no-rack
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_whose_public_view_holds_a_rack_is_dropped_whole() {
+    let (_chat, _game, akira, bob, referee) = players_on_a_server_playing(BOTH_GAMES).await;
+    let (akira_dm, _bob_dm, game, judge) = an_active_game(&akira, &bob, &referee).await;
+
+    // A later move number, a rack in the table for everyone, and a part for
+    // Akira: had any of it been kept, the honest answer below would be older
+    // and dropped.
+    judge.answer(
+        game,
+        5,
+        &table(game, 5, &["Q", "Z"]),
+        &[(&akira, reply(b"", b"akira-rack-5", b"", b"rules"))],
+    );
+    judge.answer(
+        game,
+        5,
+        b"not a view at all",
+        &[(&akira, reply(b"", b"akira-rack-5", b"", b"rules"))],
+    );
+    judge.answer(
+        game,
+        0,
+        &table(game, 0, &[]),
+        &[(&akira, reply(b"", b"akira-rack-0", b"", b"rules"))],
+    );
+    wait_view(&akira, akira_dm, game, 0, b"akira-rack-0").await;
+    let kept = akira
+        .client
+        .vyrds_table(akira_dm, game)
+        .check("table")
+        .expect("the game");
+    assert_eq!(kept.move_number, 0, "nothing of the bad answers was kept");
+}
+
+// spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
+#[tokio::test(flavor = "multi_thread")]
+async fn turning_vyrds_off_sends_a_sealed_resignation_and_then_the_profile() {
+    let (_chat, _game, akira, bob, referee) = players_on_a_server_playing(BOTH_GAMES).await;
+    let (_akira_dm, bob_dm, game, mut judge) = an_active_game(&akira, &bob, &referee).await;
+    judge.answer(
+        game,
+        3,
+        &table(game, 3, &[]),
+        &[
+            (&akira, reply(b"", b"akira-rack-3", b"", b"rules")),
+            (&bob, reply(b"", b"bob-rack-3", b"", b"rules")),
+        ],
+    );
+    wait_view(&bob, bob_dm, game, 3, b"bob-rack-3").await;
+    assert_eq!(
+        bob.client.unfinished_vyrds_games().check("unfinished"),
+        [(bob_dm, game)]
+    );
+
+    bob.client
+        .set_game_on(GameSwitch::Vyrds, false)
+        .check("Vyrds off");
+    let (sender, _device, request) = judge.next_request().await;
+    assert_eq!(sender, bob.user());
+    assert_eq!(request.move_number, 3, "made at the newest move he saw");
+    let Ask::Move(sent) = &request.ask else {
+        panic!("a move, not a sync request");
+    };
+    assert_eq!(
+        v1::Move::decode(sent.as_slice()).check("a move").kind,
+        Some(v1::r#move::Kind::Resign(v1::ResignMove {}))
+    );
+    akira
+        .wait_until("bob's profile says Vyrds is off", |c| {
+            !c.user_plays(&bob.user(), GameSwitch::Vyrds).unwrap_or(true)
+        })
+        .await;
+    assert!(!bob.client.plays(GameSwitch::Vyrds).check("plays"));
+}
+
+// spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
+#[tokio::test(flavor = "multi_thread")]
+async fn turning_vyrds_off_cancels_a_game_still_waiting_for_players() {
+    let (_chat, _game, akira, bob, _referee) = players_on_a_server_playing(BOTH_GAMES).await;
+    wait_vyrds_offered(&akira).await;
+    wait_vyrds_offered(&bob).await;
+    let akira_dm = akira.client.open_dm(&bob.user()).await.check("open dm");
+    let bob_dm = bob.client.open_dm(&akira.user()).await.check("bob's dm");
+    for device in [&akira, &bob] {
+        device
+            .client
+            .set_game_on(GameSwitch::Vyrds, true)
+            .check("Vyrds on");
+    }
+    let game = akira
+        .client
+        .start_vyrds_game(akira_dm, &[bob.user()])
+        .check("start");
+    bob.wait_until("the invite reaches bob", |c| {
+        c.vyrds_game(bob_dm, game).ok().flatten().is_some()
+    })
+    .await;
+    akira
+        .wait_until("akira's own start comes back", |c| {
+            c.vyrds_game(akira_dm, game).ok().flatten().is_some()
+        })
+        .await;
+    assert_eq!(
+        akira.client.unfinished_vyrds_games().check("unfinished"),
+        [(akira_dm, game)]
+    );
+
+    akira
+        .client
+        .set_game_on(GameSwitch::Vyrds, false)
+        .check("Vyrds off");
+    for (device, dm) in [(&akira, akira_dm), (&bob, bob_dm)] {
+        device
+            .wait_until("the game is cancelled", |c| {
+                c.vyrds_game(dm, game)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|seats| seats.phase == SeatPhase::Cancelled)
+            })
+            .await;
+    }
+    assert!(
+        akira
+            .client
+            .unfinished_vyrds_games()
+            .check("unfinished")
+            .is_empty()
+    );
+}
+
+// spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
+#[tokio::test(flavor = "multi_thread")]
+async fn vyrds_stays_on_while_a_resignation_cannot_be_sealed() {
+    let (_chat, _game, akira, bob, _referee) = players_on_a_server_playing(BOTH_GAMES).await;
+    wait_vyrds_offered(&akira).await;
+    wait_vyrds_offered(&bob).await;
+    let akira_dm = akira.client.open_dm(&bob.user()).await.check("open dm");
+    let bob_dm = bob.client.open_dm(&akira.user()).await.check("bob's dm");
+    for device in [&akira, &bob] {
+        device
+            .client
+            .set_game_on(GameSwitch::Vyrds, true)
+            .check("Vyrds on");
+    }
+    let game = akira
+        .client
+        .start_vyrds_game(akira_dm, &[bob.user()])
+        .check("start");
+    bob.wait_until("the invite reaches bob", |c| {
+        c.vyrds_game(bob_dm, game)
+            .ok()
+            .flatten()
+            .is_some_and(|seats| seats.you_can_join)
+    })
+    .await;
+    bob.client.join_vyrds_game(bob_dm, game).check("join");
+    bob.wait_until("the game is active", |c| {
+        c.vyrds_game(bob_dm, game)
+            .ok()
+            .flatten()
+            .is_some_and(|seats| seats.phase == SeatPhase::Active)
+    })
+    .await;
+    assert!(
+        !bob.client.vyrds_referee_ready(bob_dm).check("ready"),
+        "the referee has said no hello"
+    );
+
+    assert!(matches!(
+        bob.client.set_game_on(GameSwitch::Vyrds, false),
+        Err(ClientError::InvalidGame(_))
+    ));
+    assert!(bob.client.plays(GameSwitch::Vyrds).check("plays"));
+    wait_outbox_empty(&bob).await;
+    assert!(
+        akira
+            .client
+            .user_plays(&bob.user(), GameSwitch::Vyrds)
+            .check("bob's profile"),
+        "no profile went out"
+    );
 }

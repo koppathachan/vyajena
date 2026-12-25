@@ -232,6 +232,7 @@ async fn a_vyrds_body_outside_a_game_group_shows_nothing_and_is_not_unread() {
                     enc: vec![3; 32],
                     ciphertext: vec![4; 1040],
                 }],
+                ruleset: Vec::new(),
             },
             at,
         )

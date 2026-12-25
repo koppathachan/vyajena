@@ -182,5 +182,9 @@ mod vyrds_profile;
 mod vyrds_seal;
 #[path = "client/vyrds_seats.rs"]
 mod vyrds_seats;
+#[path = "client/vyrds_sources.rs"]
+mod vyrds_sources;
+#[path = "client/vyrds_view.rs"]
+mod vyrds_view;
 #[path = "client/welcome_recovery.rs"]
 mod welcome_recovery;

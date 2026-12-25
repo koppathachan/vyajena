@@ -38,6 +38,7 @@ fn answer() -> FromReferee {
                 ciphertext: vec![6; 1040],
             },
         ],
+        ruleset: b"board and tiles".to_vec(),
     }
 }
 

@@ -5009,6 +5009,11 @@ pub struct VyrdsFromReferee {
     /// One part per device of each player the answer is for.
     #[prost(message, repeated, tag = "4")]
     pub sealed: ::prost::alloc::vec::Vec<VyrdsSealedPart>,
+    /// The ruleset of the game: a `vyrds.v1` ruleset. It holds no tile of any
+    /// player. Sent with the deal and with the answer to a sync request of a
+    /// device whose user holds no seat, so that such a device can draw the board.
+    #[prost(bytes = "vec", tag = "5")]
+    pub ruleset: ::prost::alloc::vec::Vec<u8>,
 }
 /// vyrds-games: A rack reaches only its player's devices. An HPKE ciphertext of a
 /// padded `VyrdsReply`, sealed to the `VyrdsDeviceKey` of `device_id`, with `info`

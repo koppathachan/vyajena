@@ -41,6 +41,7 @@ use games_engine::GameResult;
 use push::NotifierConfig;
 use referee::{FinishedGame, Store};
 use refereed::game_push::{GamePush, GamePushConfig};
+use refereed::vyrds::Rules;
 use serde::Deserialize;
 use tracing::{info, warn};
 
@@ -84,6 +85,20 @@ struct Config {
     /// game-push: `[game_push] enabled` and `app_ids` (design D15, D16).
     #[serde(default)]
     game_push: GamePushSection,
+    /// vyrds-games: `[vyrds]`, the files the referee judges Vyrds games by;
+    /// without it the referee plays no Vyrds.
+    #[serde(default)]
+    vyrds: Option<VyrdsSection>,
+}
+
+/// `[vyrds]` in `refereed.toml`. Relative paths are read from the folder of
+/// the config file.
+#[derive(Debug, Deserialize)]
+struct VyrdsSection {
+    /// The ruleset file a new game is pinned to.
+    ruleset: PathBuf,
+    /// The compiled word lists; a new game is pinned to the newest.
+    word_lists: Vec<PathBuf>,
 }
 
 /// `[game_push]` in `refereed.toml`.
@@ -169,8 +184,27 @@ async fn run() -> Result<()> {
         notifier,
     );
 
+    let rules = config
+        .vyrds
+        .as_ref()
+        .map(|vyrds| {
+            let word_lists: Vec<PathBuf> = vyrds
+                .word_lists
+                .iter()
+                .map(|path| base.join(path))
+                .collect();
+            Rules::load(&base.join(&vyrds.ruleset), &word_lists)
+        })
+        .transpose()
+        .context("reading [vyrds]")?;
+    match &rules {
+        Some(rules) => info!(?rules, "the referee plays Vyrds"),
+        None => info!("no [vyrds] settings: the referee plays no Vyrds"),
+    }
+    let rules = rules.as_ref();
+
     sweep(&client, &mut store, &config.store_path);
-    push_sweep(&mut game_push, &client, &store).await;
+    push_sweep(&mut game_push, &client, &store, rules).await;
 
     loop {
         let due = game_push.next_due().map_or(Duration::from_secs(60), |at| {
@@ -180,14 +214,14 @@ async fn run() -> Result<()> {
             event = events.next() => match event {
                 Some(_) => {
                     sweep(&client, &mut store, &config.store_path);
-                    push_sweep(&mut game_push, &client, &store).await;
+                    push_sweep(&mut game_push, &client, &store, rules).await;
                 }
                 None => {
                     warn!("event stream ended");
                     break;
                 }
             },
-            () = tokio::time::sleep(due) => push_sweep(&mut game_push, &client, &store).await,
+            () = tokio::time::sleep(due) => push_sweep(&mut game_push, &client, &store, rules).await,
             () = shutdown_signal() => {
                 info!("shutdown signal received");
                 break;
@@ -202,13 +236,24 @@ async fn run() -> Result<()> {
 
 /// game-push: one pass of the push policy; a failure is logged and the next
 /// event retries.
-async fn push_sweep(game_push: &mut GamePush, client: &Client, store: &Store) {
-    if let Err(error) = game_push.sweep(client, store, SystemTime::now()).await {
+async fn push_sweep(
+    game_push: &mut GamePush,
+    client: &Client,
+    store: &Store,
+    rules: Option<&Rules>,
+) {
+    let now = SystemTime::now();
+    if let Err(error) = game_push.sweep(client, store, now).await {
         warn!(%error, "game push sweep failed");
     }
-    if let Err(error) = refereed::vyrds::sweep(client, store, SystemTime::now()) {
-        warn!(%error, "Vyrds sweep failed");
-    }
+    let turned = match refereed::vyrds::sweep(client, store, rules, now) {
+        Ok(turned) => turned,
+        Err(error) => {
+            warn!(%error, "Vyrds sweep failed");
+            return;
+        }
+    };
+    refereed::vyrds::push_turns(game_push, store, &turned, now).await;
 }
 
 /// The directory relative paths in the config are read from.

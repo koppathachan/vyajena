@@ -88,6 +88,44 @@ impl Table {
     pub fn own_is_current(&self) -> bool {
         !self.own_view.is_empty() && self.own_move_number == self.move_number
     }
+
+    /// The newest view the device holds: its own when that is current,
+    /// otherwise the table with no rack.
+    pub fn newest_view(&self) -> &[u8] {
+        if self.own_is_current() {
+            &self.own_view
+        } else {
+            &self.public_view
+        }
+    }
+
+    /// Keeps the ruleset an answer carried for everyone, when it carried one.
+    pub fn take_public_ruleset(&mut self, ruleset: &[u8]) {
+        if !ruleset.is_empty() {
+            self.ruleset = ruleset.to_vec();
+        }
+    }
+}
+
+/// vyrds-games: A late device gets its view by asking. Whether the device of
+/// a user who plays Vyrds and holds no seat in an active game asks for the
+/// table: it holds no table or no ruleset of the game, and no sync request of
+/// it is waiting.
+pub fn watcher_sync_due(plays: bool, table_and_ruleset_held: bool, sync_waiting: bool) -> bool {
+    plays && !table_and_ruleset_held && !sync_waiting
+}
+
+/// vyrds-games: A late device gets its view by asking. Whether an answer
+/// settles the sync requests of a device whose user holds no seat: such a
+/// device is answered with the table and no part, so the table is its answer.
+pub fn watcher_sync_answered(seated: bool, public_view_present: bool) -> bool {
+    !seated && public_view_present
+}
+
+/// vyrds-games: Turning Vyrds off resigns unfinished games. Whether a game is
+/// unfinished for `own`: they take part in it, and it has not ended.
+pub fn unfinished<U: Clone + PartialEq>(own: &U, seats: &Seats<U>, ended: bool) -> bool {
+    takes_part(own, seats) && !(seats.phase() == SeatPhase::Active && ended)
 }
 
 /// The part of an answer this device opened.

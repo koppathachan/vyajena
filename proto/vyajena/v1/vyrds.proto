@@ -71,6 +71,10 @@ message VyrdsFromReferee {
   bytes public_view = 3;
   // One part per device of each player the answer is for.
   repeated VyrdsSealedPart sealed = 4;
+  // The ruleset of the game: a `vyrds.v1` ruleset. It holds no tile of any
+  // player. Sent with the deal and with the answer to a sync request of a
+  // device whose user holds no seat, so that such a device can draw the board.
+  bytes ruleset = 5;
 }
 
 // vyrds-games: A rack reaches only its player's devices. An HPKE ciphertext of a

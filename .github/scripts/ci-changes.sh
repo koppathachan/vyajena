@@ -29,7 +29,8 @@ set -euo pipefail
 # reader depends on. One line per crate: "<crate> <path prefix>...".
 INPUTS='
 server openspec/specs/ proto/ .gitignore .github/scripts/
-client bridge/src/api
+client bridge/src/api refereed/
+bridge app/pubspec.yaml
 '
 
 root="$(git rev-parse --show-toplevel)"

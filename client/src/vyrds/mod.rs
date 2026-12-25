@@ -8,3 +8,4 @@ pub(crate) mod play;
 pub mod seal;
 pub mod seats;
 pub mod table;
+pub mod view;
