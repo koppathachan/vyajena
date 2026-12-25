@@ -16,6 +16,8 @@ String eventLabel(CoreEvent event) => switch (event) {
     'profile-changed ${user.username}@${user.serverId}',
   CoreEvent_Unreadable() => 'unreadable',
   CoreEvent_Gap() => 'gap',
+  CoreEvent_ReactionsChanged(:final chatId) =>
+    'reactions-changed chat=$chatId',
   CoreEvent_ChatsChanged() => 'chats changed',
   CoreEvent_ChatRead(:final chatId) => 'chat-read chat=$chatId',
   CoreEvent_MutePrefsChanged() => 'mute-prefs-changed',

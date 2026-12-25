@@ -49,6 +49,7 @@ Every species uses the same index meaning; only the colours differ.
 | critical | 2 | 8 | gaunt, hunched, `><` eyes, 1px shiver + shiver marks |
 | overfed | 2 | 1.5 | wide body, belly button, panting, sweat |
 | sleeping | 2 | 1 | lowered head, closed eyes, tail wrapped, zzz |
+| love | 1 | still | the happy pose with a heart; a reaction only, never a live state |
 
 Frame rates are suggestions for the core's animation clock; the art does not
 depend on them.

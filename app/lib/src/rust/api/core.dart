@@ -43,6 +43,16 @@ PetSprite petSprite({
   animation: animation,
 );
 
+/// The still picture of `species` in the reaction `pose` (pet-reactions:
+/// Reaction art comes from the core).
+PetSprite reactionSprite({
+  required PetSpecies species,
+  required ReactionPose pose,
+}) => RustLib.instance.api.crateApiCoreReactionSprite(
+  species: species,
+  pose: pose,
+);
+
 /// Opens a game push with this device's game push key, with no core open and
 /// no connection (game-push: Android opens a game push without catching up).
 /// `kid` and `ciphertext` are the push's base64url `k` and `g` fields. `None`
@@ -520,6 +530,14 @@ abstract class Core implements RustOpaqueInterface {
 
   /// The owner makes `user` a server-admin; no group changes.
   Future<void> promoteServerAdmin({required UserRef user});
+
+  /// pet-reactions: React with a pet pose. Reacts to message `id` of chat
+  /// `chat_id`; the pose the user already has there removes it.
+  Future<void> react({
+    required PlatformInt64 chatId,
+    required PlatformInt64 id,
+    required ReactionPose pose,
+  });
 
   /// The network is back (a connectivity change): connect now instead of
   /// waiting out the backoff; does nothing while connected or after

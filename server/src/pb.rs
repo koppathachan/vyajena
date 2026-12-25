@@ -4936,6 +4936,13 @@ pub struct Content {
     /// id. Empty everywhere else.
     #[prost(bytes = "vec", tag = "20")]
     pub channel_id: ::prost::alloc::vec::Vec<u8>,
+    /// pet-reactions: React with a pet pose (change `pet-reactions`). Set beside an
+    /// empty `channel_directory` body, never beside another one: a client that
+    /// predates this field then ignores the message instead of showing the "needs a
+    /// newer app version" placeholder. A client that knows it reads the content as a
+    /// reaction only and ignores the body. Always `silent`.
+    #[prost(message, optional, tag = "21")]
+    pub reaction: ::core::option::Option<Reaction>,
     #[prost(oneof = "content::Body", tags = "2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14")]
     pub body: ::core::option::Option<content::Body>,
 }
@@ -4987,6 +4994,24 @@ pub mod content {
         #[prost(message, tag = "14")]
         GameGroupRequest(super::GameGroupRequest),
     }
+}
+/// pet-reactions: React with a pet pose; One reaction per person. The sending
+/// user's reaction to one message of the same chat, named as `Delete` names its
+/// target. The one with the highest `server_seq` counts for each user and target.
+/// It carries no pet state: a receiver draws the pose with the species in the
+/// sender's stored `Profile`. The server never sees it.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct Reaction {
+    /// The device that sent the target, as its envelope's `sender` named it.
+    #[prost(message, optional, tag = "1")]
+    pub target_sender: ::core::option::Option<DeviceRef>,
+    /// The target's `msg_id` (16 bytes).
+    #[prost(bytes = "vec", tag = "2")]
+    pub target_msg_id: ::prost::alloc::vec::Vec<u8>,
+    /// The pose; unspecified removes the user's reaction. A value the client does
+    /// not know is kept and not shown.
+    #[prost(enumeration = "ReactionPose", tag = "3")]
+    pub pose: i32,
 }
 /// channels: The channel directory. The admin's full list of channels, sent
 /// `silent` in the channels group after each create or archive and after devices
@@ -5739,6 +5764,53 @@ pub struct SealedReadState {
     /// seal to the recipient key so it cannot be redirected.
     #[prost(bytes = "vec", tag = "3")]
     pub sender_signature: ::prost::alloc::vec::Vec<u8>,
+}
+/// pet-reactions: Reaction art comes from the core. A pose the user picks, never
+/// the pet's live state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum ReactionPose {
+    /// No reaction: removes the sender's reaction.
+    Unspecified = 0,
+    Love = 1,
+    Yay = 2,
+    Haha = 3,
+    Aww = 4,
+    Hmm = 5,
+    Argh = 6,
+    Zzz = 7,
+}
+impl ReactionPose {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "REACTION_POSE_UNSPECIFIED",
+            Self::Love => "REACTION_POSE_LOVE",
+            Self::Yay => "REACTION_POSE_YAY",
+            Self::Haha => "REACTION_POSE_HAHA",
+            Self::Aww => "REACTION_POSE_AWW",
+            Self::Hmm => "REACTION_POSE_HMM",
+            Self::Argh => "REACTION_POSE_ARGH",
+            Self::Zzz => "REACTION_POSE_ZZZ",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "REACTION_POSE_UNSPECIFIED" => Some(Self::Unspecified),
+            "REACTION_POSE_LOVE" => Some(Self::Love),
+            "REACTION_POSE_YAY" => Some(Self::Yay),
+            "REACTION_POSE_HAHA" => Some(Self::Haha),
+            "REACTION_POSE_AWW" => Some(Self::Aww),
+            "REACTION_POSE_HMM" => Some(Self::Hmm),
+            "REACTION_POSE_ARGH" => Some(Self::Argh),
+            "REACTION_POSE_ZZZ" => Some(Self::Zzz),
+            _ => None,
+        }
+    }
 }
 /// la-pipopipette: The game kind inside a `GameEvent` (change `la-pipopipette`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]

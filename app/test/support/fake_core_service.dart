@@ -509,6 +509,66 @@ class FakeCoreService extends CoreService {
     return null;
   }
 
+  /// The user's own species, which [react] puts on an own reaction.
+  PetSpecies? ownSpecies = PetSpecies.raccoon;
+
+  /// Puts [reactions] on message [id], as others' reactions arrive.
+  void setReactions(int id, List<ReactionView> reactions) {
+    final index = messages.indexWhere((m) => m.id == id);
+    final m = messages[index];
+    messages[index] = ChatMessage(
+      id: m.id,
+      chatId: m.chatId,
+      sender: m.sender,
+      senderDevice: m.senderDevice,
+      outgoing: m.outgoing,
+      ownUser: m.ownUser,
+      body: m.body,
+      mentions: m.mentions,
+      mentionsMe: m.mentionsMe,
+      reply: m.reply,
+      sentAtMs: m.sentAtMs,
+      acceptedAtMs: m.acceptedAtMs,
+      status: m.status,
+      reactions: reactions,
+    );
+    emit(CoreEvent.reactionsChanged(chatId: m.chatId));
+  }
+
+  @override
+  Future<void> react(int chatId, int id, ReactionPose pose) async {
+    _call('react', (chatId: chatId, id: id, pose: pose));
+    final before = messages.firstWhere((m) => m.id == id).reactions;
+    final same = before.any((r) => r.own && r.pose == pose);
+    setReactions(id, [
+      for (final r in before)
+        if (!r.own) r,
+      if (!same)
+        ReactionView(
+          user: storedUser!,
+          own: true,
+          pose: pose,
+          species: ownSpecies,
+        ),
+    ]);
+  }
+
+  /// Every [reactionSprite] request, in order.
+  final List<(PetSpecies, ReactionPose)> reactionSprites = [];
+
+  @override
+  PetSprite reactionSprite(PetSpecies species, ReactionPose pose) {
+    reactionSprites.add((species, pose));
+    return PetSprite(
+      size: 2,
+      palette: Uint32List.fromList([0, 0xFF17112E]),
+      frames: [
+        Uint8List.fromList([1, 0, 0, 0]),
+      ],
+      frameMs: 1000,
+    );
+  }
+
   /// Whether a [deleteMessage] marks the tombstone "by the admin"; tests set it
   /// for an admin deleting another user's message in a group.
   bool deleteByAdmin = false;

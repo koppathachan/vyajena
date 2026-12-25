@@ -402,6 +402,10 @@ class RustCoreService extends CoreService {
       rust.petSprite(species: species, animation: animation);
 
   @override
+  PetSprite reactionSprite(PetSpecies species, ReactionPose pose) =>
+      rust.reactionSprite(species: species, pose: pose);
+
+  @override
   Future<PetView> petState(bool appActive) => _c.petState(appActive: appActive);
 
   @override
@@ -476,6 +480,10 @@ class RustCoreService extends CoreService {
   @override
   Future<int> deleteMessage(int chatId, int id) =>
       _c.deleteMessage(chatId: chatId, id: id);
+
+  @override
+  Future<void> react(int chatId, int id, ReactionPose pose) =>
+      _c.react(chatId: chatId, id: id, pose: pose);
 
   @override
   Future<List<int>> unseenMentionsIn(int chatId) async => [

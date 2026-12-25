@@ -486,6 +486,24 @@ pub struct Message {
     pub accepted_at: Option<SystemTime>,
     /// For own messages, where it stands; `None` for received ones.
     pub status: Option<SendStatus>,
+    /// The reactions to it, oldest reactor first (pet-reactions: One reaction
+    /// per person). Filled in the history and `Client::message`; empty in an
+    /// [`Event::Message`], and always for a game card and a deleted message.
+    pub reactions: Vec<Reaction>,
+}
+
+/// One user's reaction to a message (pet-reactions: The reactor's own pet).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reaction {
+    /// Who reacted.
+    pub user: UserId,
+    /// Whether that is this device's user.
+    pub own: bool,
+    /// The pose they picked.
+    pub pose: crate::pet::ReactionPose,
+    /// The species of their own pet, from their stored profile; `None` while
+    /// it is not known.
+    pub species: Option<crate::pet::PetSpecies>,
 }
 
 /// The connection to the server, as the UI shows it (client-runtime: Connection
@@ -544,6 +562,12 @@ pub enum Event {
         /// `accepted_at` of the newest expired message.
         newest_expired_at: SystemTime,
         /// The chat they were for.
+        chat: ChatId,
+    },
+    /// The reactions in a chat changed (pet-reactions: React with a pet pose):
+    /// the app re-reads its history.
+    ReactionsChanged {
+        /// The chat.
         chat: ChatId,
     },
     /// The chat list changed (change `dms`): a DM was opened or joined, the
