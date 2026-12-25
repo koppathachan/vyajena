@@ -91,19 +91,15 @@ requirement: `// spec: <capability>/<title-slug>`.
 
 ## 7. Core (`client/`, rules in `client::engine::step`)
 
-- [ ] 7.1 Decode and encode the three bodies; accept them only in a hidden game
+- [x] 7.1 Decode and encode the three bodies; accept them only in a hidden game
       group; never a placeholder or an unread count; read a `VyrdsFromReferee`
-      from a service account. (Done with fast tests, because the proto change
-      does not compile without it: decode, encode, always silent, kept in a
-      game group, hidden on receipt. Still to do before the tick: a test on the
-      receive path that a body outside a game group shows nothing and counts
-      nothing as unread.)
+      from a service account.
       spec: message-content/vyrds-bodies
       spec: service-accounts/clients-accept-only-referee-messages-from-a-service-account
-- [ ] 7.2 Profile fields: send, receive, adopt on own devices, keep on an older
+- [x] 7.2 Profile fields: send, receive, adopt on own devices, keep on an older
       client's edit, backfill.
       spec: message-content/per-game-settings-travel-in-the-profile
-- [ ] 7.3 Switches to profile fields and `games_off`; membership of game groups
+- [x] 7.3 Switches to profile fields and `games_off`; membership of game groups
       follows `games_off` alone; Pipopipette hidden and declined under
       `pipopipette_off`.
       spec: no-games/a-user-can-turn-games-off

@@ -31,6 +31,7 @@ pub mod hidden;
 mod order;
 mod read_state;
 mod recovery;
+pub mod switches;
 mod tick;
 mod unread;
 mod uploads;

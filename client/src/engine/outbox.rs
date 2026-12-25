@@ -211,7 +211,9 @@ impl Engine {
             && (profile.display_name.is_some()
                 || profile.about.is_some()
                 || profile.pet.is_some()
-                || profile.games_off.is_some())
+                || profile.games_off.is_some()
+                || profile.vyrds_on.is_some()
+                || profile.pipopipette_off.is_some())
         {
             match crate::messaging::encode_profile(&profile, now) {
                 Ok(content) => contents.push(content),
@@ -610,7 +612,7 @@ impl Engine {
                 let user = self.user();
                 if self.store().profile(&user.to_string())?.is_none() {
                     self.store().set_profile(&user.to_string(), &profile, now)?;
-                    if profile.games_off.is_some() {
+                    if profile.games_off.is_some() || profile.pipopipette_off.is_some() {
                         self.games_off_pass()?;
                     }
                     self.emit(Event::ProfileChanged {

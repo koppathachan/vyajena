@@ -887,6 +887,10 @@ pub(crate) fn decode_profile_body(profile: pb::Profile) -> ProfileRow {
         pet_share: profile.pet_share,
         games_off: profile.games_off,
         games_off_at: None,
+        vyrds_on: profile.vyrds_on,
+        vyrds_on_at: None,
+        pipopipette_off: profile.pipopipette_off,
+        pipopipette_off_at: None,
         display_name: profile.display_name,
         about: profile.about,
     }
@@ -910,8 +914,8 @@ pub(crate) fn encode_profile_body(profile: &ProfileRow) -> pb::Profile {
             .map(crate::pet::PetBand::to_wire),
         pet_share: profile.pet_share,
         games_off: profile.games_off,
-        vyrds_on: None,
-        pipopipette_off: None,
+        vyrds_on: profile.vyrds_on,
+        pipopipette_off: profile.pipopipette_off,
     }
 }
 
@@ -1770,8 +1774,11 @@ pub(crate) fn receive_application(
         }
         Decoded::Profile(mut profile) => {
             // message-content: User-owned profiles. Applied to the sending
-            // user only; its no-games value is as new as its `sent_at`.
-            profile.games_off_at = Some(crate::clock::unix_millis(sent_at.unwrap_or(now)));
+            // user only; its game settings are as new as its `sent_at`.
+            let sent_ms = crate::clock::unix_millis(sent_at.unwrap_or(now));
+            profile.games_off_at = Some(sent_ms);
+            profile.vyrds_on_at = Some(sent_ms);
+            profile.pipopipette_off_at = Some(sent_ms);
             let stored = store.profile(&sender_text)?.unwrap_or_default();
             store.set_profile(&sender_text, &profile, now)?;
             if store.profile(&sender_text)?.unwrap_or_default() == stored {

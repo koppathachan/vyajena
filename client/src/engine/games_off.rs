@@ -7,6 +7,7 @@ use std::time::SystemTime;
 
 use protocol::hidden_game_groups::SyncAction;
 
+use super::step::switches::{GameSettings, GameSwitch};
 use super::{Engine, EngineError, Job};
 use crate::events::{ChatId, Event, UserId};
 use crate::games::content::{DecodedGameEvent, GameAction};
@@ -20,6 +21,15 @@ impl Engine {
         Ok(profile
             .filter(|p| p.games_off == Some(true))
             .map(|p| p.games_off_at.unwrap_or(0)))
+    }
+
+    /// The game settings of this device's user (no-games: Each game has its
+    /// own switch).
+    pub(super) fn own_game_settings(&self) -> Result<GameSettings, EngineError> {
+        let profile = self.store().profile(&self.user().to_string())?;
+        Ok(profile.map_or_else(GameSettings::default, |p| {
+            GameSettings::from_profile(p.games_off, p.pipopipette_off, p.vyrds_on)
+        }))
     }
 
     /// Whether the outbox holds back `message` (no-games: An opted-out device
@@ -40,16 +50,17 @@ impl Engine {
         Ok(in_game_group && crate::clock::unix_millis(message.created_at) > off_at)
     }
 
-    /// Acts on every games-off setting this device holds: declines the own
-    /// user's open invites while their games are off, and removes opted-out
-    /// members from the game groups this device administers.
+    /// Acts on every game setting this device holds: declines the own user's
+    /// open invites while they do not play Pipopipette, and removes the members
+    /// who have every game off from the game groups this device administers.
     /// The hidden game groups are kept in sync here too (hidden-game-groups:
     /// The games switch is the only consent), and the chats whose queued games
     /// wait for one get it.
     pub(super) fn games_off_pass(&mut self) -> Result<(), EngineError> {
         self.retry_game_group_links()?;
-        if self.own_games_off_at()?.is_some() {
-            self.decline_invites()?;
+        let settings = self.own_game_settings()?;
+        if !settings.plays(GameSwitch::Pipopipette) {
+            self.decline_invites(settings)?;
         }
         self.remove_opted_out()?;
         self.game_sync_pass()?;
@@ -58,8 +69,12 @@ impl Engine {
 
     /// no-games: An opted-out device declines invites. One `GameResign` per
     /// game that names this user and that they have neither joined nor
-    /// declined; none into a game group, where the device stays silent.
-    fn decline_invites(&mut self) -> Result<(), EngineError> {
+    /// declined. With every game off none goes into a game group, where the
+    /// device stays silent; with Pipopipette alone off (no-games: Each game has
+    /// its own switch) the device is still in the hidden game groups, and a
+    /// game played there is declined there. Every game the store folds is a
+    /// Pipopipette game.
+    fn decline_invites(&mut self, settings: GameSettings) -> Result<(), EngineError> {
         let own = self.user();
         let mut chats = vec![MAIN_CHAT];
         for row in self.store().dms()? {
@@ -78,7 +93,9 @@ impl Engine {
                 };
                 let sending = self.store().own_game_resign_sending(chat, &game_id)?;
                 if opt_out::declines(true, &own, &game, sending) {
-                    self.queue_resign(chat, game_id, now)?;
+                    let via_game_group =
+                        !settings.games_off && self.store().is_hidden_game(chat, &game_id)?;
+                    self.queue_resign(chat, game_id, via_game_group, now)?;
                 }
             }
         }
@@ -89,6 +106,7 @@ impl Engine {
         &self,
         chat: i64,
         game_id: [u8; 16],
+        via_game_group: bool,
         now: SystemTime,
     ) -> Result<(), EngineError> {
         let event = DecodedGameEvent {
@@ -103,17 +121,24 @@ impl Engine {
             }
         };
         let user = self.user().to_string();
-        self.store().insert_outgoing_in(
+        let message = OutgoingMessage {
+            msg_id: super::random_msg_id()?,
+            sender_user: &user,
+            sender_device: self.account.device_id,
+            content: &content,
+            created_at: now,
+        };
+        if via_game_group {
+            self.store()
+                .insert_outgoing_via_game_group(chat, &message)?;
+        } else {
+            self.store().insert_outgoing_in(chat, &message)?;
+        }
+        tracing::info!(
             chat,
-            &OutgoingMessage {
-                msg_id: super::random_msg_id()?,
-                sender_user: &user,
-                sender_device: self.account.device_id,
-                content: &content,
-                created_at: now,
-            },
-        )?;
-        tracing::info!(chat, "declined a game invite: games are off");
+            via_game_group,
+            "declined a game invite: the game is off"
+        );
         Ok(())
     }
 

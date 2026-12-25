@@ -22,6 +22,7 @@ use protocol::wire_transport::{SUPPORTED_PROTOCOL_VERSIONS, negotiate_protocol_v
 use tokio::sync::{mpsc, oneshot};
 
 use crate::clock::{Clock, SystemClock};
+use crate::engine::step::switches::{GameSettings, GameSwitch};
 use crate::engine::{Command, Engine, Job, Shared};
 use crate::events::{
     self, Channel, Chat, ChatId, ChatKind, DeviceId, Event, EventStream, InviteInfo, Member,
@@ -2010,10 +2011,11 @@ impl Client {
         let store = &self.shared.store;
         let me = self.own_user()?;
         // no-games: Games are hidden from an opted-out user; invite cards do
-        // not count as unread, and game groups are not listed.
-        let games_off = self.games_off()?;
+        // not count as unread, and game groups are not listed. Every game the
+        // store folds is a Pipopipette game.
+        let games_hidden = !self.plays(GameSwitch::Pipopipette)?;
         let summary = |id: ChatId, kind: ChatKind, group_id: &[u8]| -> Result<Chat, ClientError> {
-            let games_waiting = if games_off {
+            let games_waiting = if games_hidden {
                 0
             } else {
                 store.games_waiting_in(id.0, &me)?
@@ -2584,7 +2586,7 @@ impl Client {
         let Some(me) = self.user_id()? else {
             return Ok(Vec::new());
         };
-        if self.games_off()? {
+        if !self.plays(GameSwitch::Pipopipette)? {
             return Ok(Vec::new());
         }
         let mut pending = Vec::new();
@@ -4271,6 +4273,10 @@ impl Client {
             pet_share: stored.pet_share,
             games_off: stored.games_off,
             games_off_at: stored.games_off_at,
+            vyrds_on: stored.vyrds_on,
+            vyrds_on_at: stored.vyrds_on_at,
+            pipopipette_off: stored.pipopipette_off,
+            pipopipette_off_at: stored.pipopipette_off_at,
         };
         let now = self.now();
         let content = crate::messaging::encode_profile(&profile, now).map_err(too_long)?;
@@ -4524,6 +4530,37 @@ impl Client {
             .unwrap_or(false))
     }
 
+    /// no-games: Each game has its own switch. This user's game settings, as
+    /// their profile carries them.
+    pub fn game_settings(&self) -> Result<GameSettings, ClientError> {
+        let Some(own) = self.user_id()? else {
+            return Ok(GameSettings::default());
+        };
+        self.user_game_settings(&own)
+    }
+
+    /// The game settings `user`'s latest profile carries.
+    pub fn user_game_settings(&self, user: &UserId) -> Result<GameSettings, ClientError> {
+        Ok(self
+            .shared
+            .store
+            .profile(&user.to_string())?
+            .map_or_else(GameSettings::default, |p| {
+                GameSettings::from_profile(p.games_off, p.pipopipette_off, p.vyrds_on)
+            }))
+    }
+
+    /// Whether this user plays `game`.
+    pub fn plays(&self, game: GameSwitch) -> Result<bool, ClientError> {
+        Ok(self.game_settings()?.plays(game))
+    }
+
+    /// Whether `user`'s latest profile says they play `game`: the player
+    /// pickers offer only those who do.
+    pub fn user_plays(&self, user: &UserId, game: GameSwitch) -> Result<bool, ClientError> {
+        Ok(self.user_game_settings(user)?.plays(game))
+    }
+
     /// The unfinished games this user is in, across every conversation, oldest
     /// first per chat: the ones turning games off resigns (no-games: Turning
     /// games off resigns unfinished games).
@@ -4571,30 +4608,62 @@ impl Client {
         Ok(names)
     }
 
-    /// Turns games off or back on for this user and tells every member through
-    /// the lobby (no-games: A user can turn games off). Turning them off is
-    /// refused with [`ClientError::GameGroupAdmin`] while the user administers a
-    /// game group; otherwise it first resigns every game in
-    /// [`Client::unfinished_games`], then sends the `Profile`.
+    /// Turns every game off, or Pipopipette back on, for this user (no-games: A
+    /// user can turn games off): the one switch of an app that offers
+    /// Pipopipette alone. See [`Client::set_game_on`].
     pub fn set_games_off(&self, off: bool) -> Result<(), ClientError> {
+        let current = self.game_settings()?;
+        let next = if off {
+            current
+                .with(GameSwitch::Pipopipette, false)
+                .with(GameSwitch::Vyrds, false)
+        } else {
+            current.with(GameSwitch::Pipopipette, true)
+        };
+        self.apply_game_settings(current, next)
+    }
+
+    /// Turns one game on or off for this user and tells every member through
+    /// the lobby (no-games: Each game has its own switch). That switch changes
+    /// that game only, and `games_off` is true exactly while every game is off.
+    /// Turning the last game off is refused with
+    /// [`ClientError::GameGroupAdmin`] while the user administers a game group.
+    /// Turning Pipopipette off first resigns every game in
+    /// [`Client::unfinished_games`], then sends the `Profile`.
+    pub fn set_game_on(&self, game: GameSwitch, on: bool) -> Result<(), ClientError> {
+        let current = self.game_settings()?;
+        self.apply_game_settings(current, current.with(game, on))
+    }
+
+    fn apply_game_settings(
+        &self,
+        current: GameSettings,
+        next: GameSettings,
+    ) -> Result<(), ClientError> {
         let store = &self.shared.store;
         let own = self.own_user()?.to_string();
         if store.group()?.is_none() {
             return Err(ClientError::NoGroup);
         }
-        if off {
+        if next.games_off && !current.games_off {
             let admin_of = self.game_groups_administered()?;
             if !admin_of.is_empty() {
                 return Err(ClientError::GameGroupAdmin(admin_of));
             }
+        }
+        if current.plays(GameSwitch::Pipopipette) && !next.plays(GameSwitch::Pipopipette) {
             for (chat, game_id) in self.unfinished_games()? {
                 self.resign_game(chat, game_id)?;
             }
         }
         let now = self.now();
         let mut row = store.profile(&own)?.unwrap_or_default();
-        row.games_off = Some(off);
+        row.games_off = Some(next.games_off);
         row.games_off_at = Some(ms(now));
+        row.pipopipette_off = Some(next.pipopipette_off);
+        row.pipopipette_off_at = Some(ms(now));
+        row.vyrds_on = Some(next.vyrds_on);
+        row.vyrds_on_at = Some(ms(now));
         store.set_profile(&own, &row, now)?;
         let content = crate::messaging::encode_profile(&row, now).map_err(too_long)?;
         self.send_content(&content)?;
@@ -4727,7 +4796,7 @@ impl Client {
             Route::Refused => return Err(ClientError::InvalidGame("the game was cancelled")),
             Route::HiddenGroup => {}
         }
-        if self.games_off()? && !matches!(event.action, GameAction::Resign) {
+        if !self.plays(GameSwitch::Pipopipette)? && !matches!(event.action, GameAction::Resign) {
             return Err(ClientError::GamesOff);
         }
         let account = self.account()?;
@@ -5251,13 +5320,18 @@ impl Client {
         let account = self.account()?;
         // no-games: An opted-out device stays silent in a game group, and sends
         // no game event but a resign anywhere.
-        if self.games_off()? {
+        let settings = self.game_settings()?;
+        if !settings.plays(GameSwitch::Pipopipette) {
             let game_event = match crate::messaging::decode(content).body {
                 crate::messaging::Decoded::GameEvent(event) => Some(event),
                 _ => None,
             };
             let in_game_group = self.is_game_chat(ChatId(chat))?;
-            if !crate::games::opt_out::may_send(true, in_game_group, game_event.as_ref()) {
+            if !crate::games::opt_out::may_send(
+                settings.games_off,
+                in_game_group,
+                game_event.as_ref(),
+            ) {
                 return Err(ClientError::GamesOff);
             }
         }
