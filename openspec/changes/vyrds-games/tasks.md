@@ -174,10 +174,16 @@ requirement: `// spec: <capability>/<title-slug>`.
       spec: vyrds-games/only-vyrds-players-are-offered-and-invited
 - [x] 9.4 The card, the bar chip, the full-screen board from `vyrds_ui`, the
       read-only view for a watcher, "Waiting for the referee", nothing shown with
-      Vyrds off. (The cards sit under the pinned bar, not in the history:
-      design D9.)
+      Vyrds off. (First built as cards under the pinned bar; task 9.5 moved
+      them into the history.)
       spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
       spec: vyrds-games/the-game-waits-for-the-referee
+
+- [x] 9.5 A Vyrds game in the history, like a Pipopipette game (the owner's
+      review of the first build): the core gives it a start row and a result
+      row; the app draws the slim line and the result card there, moves the
+      waiting buttons into the opened game and drops the strip under the bar.
+      spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
 
 ## 10. Full-path tests (real chat server and real `refereed`, in temp folders)
 

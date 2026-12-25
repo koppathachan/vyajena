@@ -17,7 +17,9 @@ the value `GAME_KIND_VYRDS = 2`:
 
 All three SHALL be sent only into a hidden game group and always `silent`. A client
 SHALL never show a placeholder for any of them and SHALL never count one as
-unread. Only the Rust core and the referee SHALL serialize or parse them, and the
+unread. The result card of a Vyrds game stands in the history where the
+`VyrdsFromReferee` that ended the game arrived (vyrds-games); it shows the game,
+not the body. Only the Rust core and the referee SHALL serialize or parse them, and the
 server SHALL never see them. What they mean is stated in vyrds-games. The client
 enforces this.
 

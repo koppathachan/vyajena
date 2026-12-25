@@ -425,20 +425,40 @@ and Android, and what the app grows by.
 - **Push:** after accepting a move the referee sends the existing sealed game
   push: `YOUR_TURN` to the next player, `GAME_OVER` to all players, `MOVE` to
   those who chose every move. Same keys, same texts, same mute rule.
-- **Chat:** the invite card, the pinned game bar and the result card are
-  today's. Opening a Vyrds game shows the board from `vyrds_ui`.
+- **Chat:** the start entry in the history, the pinned game bar and the result
+  card are today's. Opening a Vyrds game shows the board from `vyrds_ui`.
 - **Members who do not play** get the public table. The app shows it read-only,
   as it does for Pipopipette (open decision Q3).
 
 What the build found (2026-12-25):
 
-- **The cards sit under the pinned bar, not in the history.** A Pipopipette
-  card is a chat message; a Vyrds game is none, and the core gives it no time
-  and no place among the messages. So the chat shows a strip under the pinned
-  bar: one card per game that waits or is played, and the chat's newest game
-  once it is over. An older result is not shown anywhere. Giving a game a
-  place in the history needs a time or a message anchor from the core; that
-  is not built.
+- **A Vyrds game has its place in the history, like a Pipopipette game.** The
+  first build put its cards in a strip under the pinned bar, because a Vyrds
+  seat event was no chat message. The owner played it on two phones and
+  rejected that: the invite and the result sat at the top and did not look
+  like a game card. Now the core gives a game two message rows in its chat,
+  the way it does for Pipopipette. The `GameStart` row of kind Vyrds is the
+  start entry. The `VyrdsFromReferee` row whose answer ended the game on this
+  device is the result entry: the core keeps its `server_seq` per game
+  (`vyrds_results`, a new migration, because phones already ran the one
+  before), shows that one row again and marks it as never unread. Both are
+  `Game` messages with a new `kind`, so the app's game code (neutral bubble,
+  preview "Game" and "Game over", reply, time) treats them like any game. A
+  game that ended before a device kept such a row shows its result at its
+  start entry; that covers the games played on the first build. A device that
+  learns of the end later, by sync, places the result where it learned it, so
+  two devices can differ there; devices that were online agree. No server
+  change. The buttons of a waiting game moved to the opened game, where
+  Pipopipette has them. Two rules follow from the rows being messages. While
+  the user has Vyrds off the core gives no entry at all, so nothing can cue,
+  preview or count it. And the result row is the referee's, so the app names
+  no sender on it, offers no reply, delete, report or block there, and gives
+  it no in-app cue and no "New messages" line: either would present the
+  referee as a person who wrote. The start of a Vyrds
+  game reaches the app as its entry and as a change of the game, because the
+  app lists Vyrds games by the latter. One difference from Pipopipette stays:
+  a game cancelled while it waits for players gets no result card, because no
+  answer of the referee ends it; its line reads "Game cancelled".
 - **The app reads the end of a game from the view.** The bridge's seats stay
   "active" after the end, so `lib/vyrds/` lets `vyrds_ui` read the table and
   keeps only names, scores, whose turn it is and the outcome, never a tile.

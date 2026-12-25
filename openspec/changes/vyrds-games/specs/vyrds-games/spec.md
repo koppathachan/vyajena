@@ -393,12 +393,39 @@ SHALL be judged when the referee is back. The client enforces this.
 - **THEN** his board offers no way to send another move for that turn
 
 ### Requirement: A Vyrds game shows like any game and opens its own board
-A Vyrds game SHALL use the chat's existing game surfaces: the "Vyrds" tile in the
-attachment sheet wherever a game can be started, the invite card, the pinned game
-bar and the result card. Opening it SHALL show the full-screen game from the
+A Vyrds game SHALL use the chat's existing game surfaces, in the same places and
+with the same widgets and wording as a Pipopipette game: the "Vyrds" tile in the
+attachment sheet wherever a game can be started, an entry in the chat's history
+at its `GameStart`, a chip in the pinned game bar while it waits or is played,
+and a result card in the history. The differences SHALL be only Vyrds' own: its
+name and mark, the Decline button of an invited seat, its scores, and no small
+board on the result card.
+
+- **The start entry** SHALL be the slim line of a game card, with the game's name
+  and status. A tap SHALL open the game. It SHALL stay at the game's `GameStart`
+  for as long as the chat keeps it.
+- **A waiting game**, opened, SHALL show how many joined and how many seats are
+  open, and the buttons the user may use: "Join game" and "Decline" for an
+  invited seat, "Start now" and "Cancel" for the starter. The chat SHALL show
+  none of these buttons outside the opened game.
+- **The result card** SHALL stand in the history where the game ended: at the
+  referee's answer that ended it, as this device received it. It SHALL show the
+  user's own result, every final score and the outcome, once per game, and the
+  results of older games SHALL stay in the history. The core SHALL keep that
+  place, so a restart keeps it. A game that ended on a device before it kept
+  such a place SHALL show its result card at its start entry instead.
+- The chat SHALL show no Vyrds card outside its history and its pinned bar.
+
+Opening a game that is played or over SHALL show the full-screen game from the
 `vyrds_ui` package, fed only through the bridge. A member who holds no seat SHALL
 see the public table read-only. While the user has Vyrds off, the app SHALL show
-no Vyrds tile, card, bar chip or board. The app enforces this.
+no Vyrds tile, history entry, card, bar chip or board, and the core SHALL give
+the app no entry for a Vyrds game. A Vyrds entry in the history SHALL never count
+as unread. The result card is the referee's row: it SHALL name no sender, SHALL
+offer no reply, delete, report or block, and SHALL raise no in-app cue and no
+"New messages" line. A game cancelled before the referee dealt has no result
+card: its start entry says that it was cancelled. The core keeps the places; the
+app enforces the rest.
 
 #### Scenario: Bob opens the game on his turn
 - **WHEN** Bob taps the game's chip in the pinned bar after Alice's first move
@@ -410,7 +437,27 @@ no Vyrds tile, card, bar chip or board. The app enforces this.
 
 #### Scenario: Dave has Vyrds off
 - **WHEN** Alice and Bob play in "Weekend" and Dave has Vyrds off
-- **THEN** Dave's app shows no card, no chip and no unread count for that game
+- **THEN** Dave's app shows no entry, no card, no chip and no unread count for that
+  game
+
+#### Scenario: An invitation is a line in the history
+- **WHEN** Alice starts a Vyrds game with Bob in "Weekend" after the message "tea?"
+- **THEN** Bob's chat shows the line "Vyrds" with its waiting status below "tea?",
+  and a chip in the pinned bar; opening it offers "Join game" and "Decline"
+
+#### Scenario: The result is at the bottom
+- **WHEN** Bob resigns the game after ten more messages were sent in "Weekend"
+- **THEN** both phones show the result card below those ten messages, the start
+  line stays where the game was started, and the chip leaves the bar
+
+#### Scenario: An older result stays
+- **WHEN** Alice and Bob finish a second Vyrds game in "Weekend"
+- **THEN** the history holds the result cards of both games, each where its game
+  ended
+
+#### Scenario: After a restart
+- **WHEN** Bob closes and opens the app after the game ended
+- **THEN** the start line and the result card are where they were
 
 ### Requirement: Vyrds payloads are bytes to vyajena
 The move, the view, the refusal and the ruleset inside the Vyrds bodies SHALL be
