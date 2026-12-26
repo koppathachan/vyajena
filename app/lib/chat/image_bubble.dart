@@ -7,18 +7,21 @@
 // never larger than its own pixels and does not open full screen (app-ui: Play a
 // video sticker). Every sticker is drawn smaller than a photo (app-ui: Sticker size
 // in the chat). One with sound is heard on a tap (app-ui: Hear a video sticker).
+// Under Calm a video sticker plays only when it is tapped (app-ui: Calm stillness).
 //
 // The caption and its mentions are drawn by the message tile under this.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app/arcade/tokens.dart';
 import '../app/errors.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'gallery.dart';
 import 'sticker_sound.dart';
 import 'sticker_text.dart' show stickerSide;
+import 'tapped_sticker.dart';
 import 'video_plugins.dart' show videoStickerEdge;
 
 /// What an image that is gone from the server says.
@@ -299,6 +302,21 @@ class _ImageBubbleState extends State<ImageBubble> {
     final plays = _picture != null && _videoSticker;
     final kind = plays ? 'Video sticker' : 'Sticker';
     final sounds = widget.sounds;
+    if (plays && context.arcade.calm != null) {
+      return SizedBox.fromSize(
+        size: size,
+        child: TappedSticker(
+          key: ValueKey(widget.messageId),
+          id: widget.messageId,
+          webp: _picture!,
+          label: _words == null ? kind : '$kind: $_words',
+          placeholder: _backdrop(context, size),
+          sounds: _heard ? sounds : null,
+          path: () => widget.core.stickerSound(widget.messageId),
+          onDoubleTap: widget.onDoubleTap,
+        ),
+      );
+    }
     if (plays && _heard && sounds != null) {
       return SizedBox.fromSize(
         size: size,

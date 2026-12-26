@@ -27,6 +27,14 @@ Decoration presenceDotDecoration(
   required int seed,
 }) {
   final scheme = Theme.of(context).colorScheme;
+  final calm = context.arcade.calm;
+  if (calm != null) {
+    // Calm states without lines: a round dot or a flat dash, not only a colour.
+    return ShapeDecoration(
+      shape: online ? const CircleBorder() : const FlatDashBorder(),
+      color: online ? calm.online : scheme.error,
+    );
+  }
   final fill = online ? presenceOnlineColor : scheme.error;
   if (context.arcade.bouncy) {
     return BoxDecoration(
@@ -42,6 +50,37 @@ Decoration presenceDotDecoration(
     width: 1.5,
     seed: seed,
   );
+}
+
+/// A flat dash across the middle of its box.
+class FlatDashBorder extends ShapeBorder {
+  const FlatDashBorder();
+
+  Path _dash(Rect rect) {
+    final dash = Rect.fromCenter(
+      center: rect.center,
+      width: rect.width,
+      height: rect.height * 0.45,
+    );
+    return Path()..addRRect(
+      RRect.fromRectAndRadius(dash, Radius.circular(dash.height / 2)),
+    );
+  }
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => _dash(rect);
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => _dash(rect);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
+
+  @override
+  ShapeBorder scale(double t) => this;
 }
 
 /// The monogram letter of [name]: its first letter or digit, upper-cased;
@@ -99,6 +138,22 @@ class NameAvatar extends StatelessWidget {
         icon != null
             ? Icon(icon, size: radius, color: muted ? foreground : ballInk)
             : _letter(context, muted ? foreground : ballInk),
+      );
+    }
+    final calm = context.arcade.calm;
+    if (calm != null) {
+      final ink = muted ? scheme.onSurfaceVariant : context.arcade.text;
+      return Container(
+        width: radius * 2,
+        height: radius * 2,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: muted ? scheme.surfaceContainerHighest : calm.avatar,
+        ),
+        child: icon != null
+            ? Icon(icon, size: radius, color: ink)
+            : _letter(context, ink),
       );
     }
     // Arcade look: a hand-drawn square, not a circle.
@@ -172,6 +227,17 @@ class GroupAvatar extends StatelessWidget {
     final back = muted
         ? scheme.surfaceContainerHighest
         : HSLColor.fromAHSL(1, (hue + 120) % 360, 0.35, 0.5).toColor();
+    // Calm: two fills of one colour would run together, so one circle; the
+    // people glyph sets it apart from a person's letter.
+    if (context.arcade.calm != null) {
+      return NameAvatar(
+        key: const Key('group-avatar'),
+        name: name,
+        radius: radius,
+        icon: Icons.groups,
+        muted: muted,
+      );
+    }
     final size = radius * 2;
     final inner = size - 7;
     return SizedBox(

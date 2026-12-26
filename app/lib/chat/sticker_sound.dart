@@ -202,11 +202,11 @@ class _StickerWithSoundState extends State<StickerWithSound> {
   );
 }
 
-/// The speaker on a sticker with sound.
-class SoundMark extends StatelessWidget {
-  const SoundMark({super.key, required this.on});
+/// A white [icon] on a dark disc, in a sticker's corner.
+class StickerMark extends StatelessWidget {
+  const StickerMark(this.icon, {super.key});
 
-  final bool on;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -216,10 +216,17 @@ class SoundMark extends StatelessWidget {
       color: Color(0x99000000),
       shape: BoxShape.circle,
     ),
-    child: Icon(
-      on ? Icons.volume_up : Icons.volume_off,
-      color: Colors.white,
-      size: 16,
-    ),
+    child: Icon(icon, color: Colors.white, size: 16),
   );
+}
+
+/// The speaker on a sticker with sound.
+class SoundMark extends StatelessWidget {
+  const SoundMark({super.key, required this.on});
+
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) =>
+      StickerMark(on ? Icons.volume_up : Icons.volume_off);
 }

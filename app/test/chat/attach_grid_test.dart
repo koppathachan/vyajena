@@ -1,5 +1,7 @@
 // app-shell: Attachment grid. The tiles in every theme, at a narrow phone's
 // width with the largest text, on a wide window, and for a screen reader.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,6 +72,14 @@ void main() {
       ..addFont(rootBundle.load('assets/fonts/BallCaps-Regular.ttf'))
       ..addFont(rootBundle.load('assets/fonts/BallCaps-Medium.ttf'));
     await caps.load();
+    // Calm writes in the phone's own font.
+    final sdk = Platform.environment['FLUTTER_ROOT'];
+    final roboto = File(
+      '$sdk/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf',
+    );
+    await (FontLoader('Roboto')
+          ..addFont(roboto.readAsBytes().then(ByteData.sublistView)))
+        .load();
   });
 
   // spec: app-shell/attachment-grid

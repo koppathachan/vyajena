@@ -372,7 +372,11 @@ class _ContactsTabState extends State<ContactsTab> {
             user: m.user,
             name: name,
             seed: m.user.username,
-            radius: context.arcade.bouncy ? ballRowRadius : compactAvatarRadius,
+            radius: context.arcade.bouncy
+                ? ballRowRadius
+                : context.arcade.calm != null
+                ? calmRowAvatarRadius
+                : compactAvatarRadius,
             dotOnTop: true,
           ),
         ),

@@ -43,10 +43,15 @@ SnackBar typedSnackBar(String text) => SnackBar(
 );
 
 /// The font of small text a widget styles by hand (a letter on an avatar).
-String plainFont(ArcadeTokens t) => t.bouncy ? ballFont : bodyFont;
+/// Null under Calm: the phone's own.
+String? plainFont(ArcadeTokens t) => t.bouncy
+    ? ballFont
+    : t.calm != null
+    ? null
+    : bodyFont;
 
 /// The font of a small label a widget styles by hand (an avatar's tag).
-String labelFont(ArcadeTokens t) => t.pixelHeadings ? pixelFont : plainFont(t);
+String? labelFont(ArcadeTokens t) => t.pixelHeadings ? pixelFont : plainFont(t);
 
 TextStyle _ball(double size, Color color, {bool strong = false}) => TextStyle(
   fontFamily: ballFont,
@@ -56,6 +61,29 @@ TextStyle _ball(double size, Color color, {bool strong = false}) => TextStyle(
   color: color,
   fontWeight: strong ? FontWeight.w500 : FontWeight.w400,
 );
+
+/// The phone's own font (app-ui: Calm look).
+TextStyle _sans(double size, Color color, {bool strong = false}) => TextStyle(
+  fontSize: size,
+  height: 1.4,
+  color: color,
+  fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
+);
+
+/// Text of a theme without lines, in its own font.
+TextStyle _round(
+  ArcadeTokens t,
+  double size,
+  Color color, {
+  bool strong = false,
+}) => t.calm != null
+    ? _sans(size, color, strong: strong)
+    : _ball(size, color, strong: strong);
+
+/// [style] for a list row, which animates from the default row's when the theme
+/// changes: the two must both inherit nothing.
+TextStyle _row(TextStyle style) =>
+    style.copyWith(inherit: false, textBaseline: TextBaseline.alphabetic);
 
 TextStyle _pixel(double size, Color color, {List<Shadow>? shadows}) =>
     TextStyle(
@@ -106,6 +134,7 @@ List<Shadow> headingShadows(ArcadeTokens t, [double offset = headingShadow]) =>
 /// body.
 TextTheme textThemeFor(ArcadeTokens t) {
   if (t.bouncy) return _ballTextTheme(t);
+  if (t.calm != null) return _calmTextTheme(t);
   final heading = headingShadows(t);
   return TextTheme(
     displayLarge: _head(t, 32, t.heading, shadows: heading),
@@ -146,6 +175,24 @@ TextTheme _ballTextTheme(ArcadeTokens t) => TextTheme(
   bodySmall: _ball(14, t.muted),
 );
 
+TextTheme _calmTextTheme(ArcadeTokens t) => TextTheme(
+  displayLarge: _sans(34, t.heading, strong: true),
+  displayMedium: _sans(30, t.heading, strong: true),
+  displaySmall: _sans(26, t.heading, strong: true),
+  headlineLarge: _sans(24, t.heading, strong: true),
+  headlineMedium: _sans(22, t.heading, strong: true),
+  headlineSmall: _sans(20, t.heading, strong: true),
+  titleLarge: _sans(20, t.heading, strong: true),
+  titleMedium: _sans(16, t.text, strong: true),
+  titleSmall: _sans(16, t.text, strong: true),
+  labelLarge: _sans(14, t.text, strong: true),
+  labelMedium: _sans(14, t.text, strong: true),
+  labelSmall: _sans(12, t.muted),
+  bodyLarge: _sans(16, t.text),
+  bodyMedium: _sans(16, t.text),
+  bodySmall: _sans(14, t.muted),
+);
+
 ArcadeBorder _box(
   ArcadeTokens t, {
   double shadow = 0,
@@ -173,7 +220,40 @@ const double _pill = 100;
 
 /// The shape of a control with no line of its own.
 OutlinedBorder _plainShape(ArcadeTokens t) =>
-    t.bouncy ? const StadiumBorder() : const RoundedRectangleBorder();
+    t.lineless ? const StadiumBorder() : const RoundedRectangleBorder();
+
+/// Whether a button swaps its fill and its label's colour: under Calm, with no
+/// line to draw round it, that is how keyboard focus shows (app-ui: Calm states
+/// without lines).
+bool _swapped(ArcadeTokens t, Set<WidgetState> states) =>
+    t.calm != null && states.contains(WidgetState.focused);
+
+/// The colours of a focused control under Calm that is otherwise filled with
+/// [fill]. The dark fill is too near the accent to be seen to change, so what
+/// is filled with the accent turns light and warm instead.
+({Color fill, Color ink}) calmFocusColors(ArcadeTokens t, Color? fill) =>
+    fill == t.button
+    ? (fill: t.calm!.mention, ink: t.text)
+    : (fill: t.text, ink: t.bg);
+
+/// The colours of an icon button filled with [fill], or bare when it is null.
+({WidgetStateProperty<Color?> fill, WidgetStateProperty<Color?> icon})
+iconButtonColors(ArcadeTokens t, {Color? fill, required Color icon}) => (
+  fill: WidgetStateProperty.resolveWith(
+    (s) => _swapped(t, s)
+        ? calmFocusColors(t, fill).fill
+        : s.contains(WidgetState.disabled)
+        ? fill?.withValues(alpha: 0.5)
+        : fill,
+  ),
+  icon: WidgetStateProperty.resolveWith(
+    (s) => _swapped(t, s)
+        ? calmFocusColors(t, fill).ink
+        : s.contains(WidgetState.disabled)
+        ? icon.withValues(alpha: 0.7)
+        : icon,
+  ),
+);
 
 ButtonStyle _buttonStyle(
   ArcadeTokens t, {
@@ -182,13 +262,23 @@ ButtonStyle _buttonStyle(
   bool border = true,
 }) => ButtonStyle(
   backgroundColor: WidgetStateProperty.resolveWith(
-    (s) => s.contains(WidgetState.disabled) ? t.disabled : fill,
+    (s) => s.contains(WidgetState.disabled)
+        ? t.disabled
+        : _swapped(t, s)
+        ? calmFocusColors(t, fill).fill
+        : fill,
   ),
   foregroundColor: WidgetStateProperty.resolveWith(
-    (s) => s.contains(WidgetState.disabled) ? t.bg : onFill,
+    (s) => s.contains(WidgetState.disabled)
+        ? t.bg
+        : _swapped(t, s)
+        ? calmFocusColors(t, fill).ink
+        : onFill,
   ),
   overlayColor: WidgetStateProperty.resolveWith(
-    (s) => s.contains(WidgetState.focused)
+    (s) => _swapped(t, s)
+        ? Colors.transparent
+        : s.contains(WidgetState.focused)
         ? t.focus.withValues(alpha: 0.35)
         : s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered)
         ? onFill.withValues(alpha: 0.15)
@@ -202,7 +292,7 @@ ButtonStyle _buttonStyle(
     (s) => border
         ? _box(
             t,
-            radius: t.bouncy ? _pill : null,
+            radius: t.lineless ? _pill : null,
             shadow:
                 s.contains(WidgetState.pressed) ||
                     s.contains(WidgetState.hovered) ||
@@ -213,7 +303,7 @@ ButtonStyle _buttonStyle(
         : _plainShape(t),
   ),
   textStyle: WidgetStatePropertyAll(
-    t.bouncy ? _ball(15, t.text, strong: true) : _head(t, 10, t.text),
+    t.lineless ? _round(t, 15, t.text, strong: true) : _head(t, 10, t.text),
   ),
   minimumSize: const WidgetStatePropertyAll(Size(64, 44)),
   padding: const WidgetStatePropertyAll(
@@ -234,7 +324,7 @@ ThemeData arcadeTheme(ArcadeTokens t) {
   final text = textThemeFor(t);
   final scheme = t.scheme;
   // Under a theme without lines nothing is ruled.
-  final line = t.bouncy ? Colors.transparent : t.border;
+  final line = t.lineless ? Colors.transparent : t.border;
   return ThemeData(
     useMaterial3: true,
     brightness: t.brightness,
@@ -245,26 +335,26 @@ ThemeData arcadeTheme(ArcadeTokens t) {
     canvasColor: t.bouncy ? t.card : t.bg,
     fontFamily: t.bouncy ? ballFont : null,
     pageTransitionsTheme: t.bouncy ? BallPageTransitions.theme : null,
-    badgeTheme: t.bouncy
+    badgeTheme: t.lineless
         ? BadgeThemeData(
             backgroundColor: t.button,
             textColor: t.onButton,
             largeSize: 22,
             padding: const EdgeInsets.symmetric(horizontal: 7),
-            textStyle: _ball(13, t.onButton, strong: true),
+            textStyle: _round(t, 13, t.onButton, strong: true),
           )
         : null,
-    navigationRailTheme: t.bouncy
+    navigationRailTheme: t.lineless
         ? NavigationRailThemeData(
-            backgroundColor: Colors.transparent,
+            backgroundColor: t.calm?.row ?? Colors.transparent,
             indicatorColor: t.button,
             selectedIconTheme: IconThemeData(color: t.onButton),
             unselectedIconTheme: IconThemeData(color: t.text),
-            selectedLabelTextStyle: _ball(13, t.text, strong: true),
-            unselectedLabelTextStyle: _ball(13, t.text),
+            selectedLabelTextStyle: _round(t, 13, t.text, strong: true),
+            unselectedLabelTextStyle: _round(t, 13, t.text),
           )
         : null,
-    bannerTheme: t.bouncy
+    bannerTheme: t.lineless
         ? MaterialBannerThemeData(
             backgroundColor: t.glass,
             dividerColor: Colors.transparent,
@@ -275,7 +365,7 @@ ThemeData arcadeTheme(ArcadeTokens t) {
     primaryTextTheme: text,
     splashFactory: NoSplash.splashFactory,
     highlightColor: t.focus.withValues(alpha: 0.2),
-    focusColor: t.focus.withValues(alpha: 0.35),
+    focusColor: t.calm?.fieldFocus ?? t.focus.withValues(alpha: 0.35),
     hoverColor: Colors.transparent,
     dividerColor: line,
     dividerTheme: DividerThemeData(
@@ -292,7 +382,11 @@ ThemeData arcadeTheme(ArcadeTokens t) {
           : t.brightness == Brightness.dark
           ? SystemUiOverlayStyle.light
           : SystemUiOverlayStyle.dark,
-      backgroundColor: t.bouncy ? Colors.transparent : t.card,
+      backgroundColor: t.bouncy
+          ? Colors.transparent
+          : t.calm != null
+          ? t.bg
+          : t.card,
       foregroundColor: t.text,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
@@ -343,8 +437,8 @@ ThemeData arcadeTheme(ArcadeTokens t) {
             border: false,
           ).copyWith(
             textStyle: WidgetStatePropertyAll(
-              t.bouncy
-                  ? _ball(15, t.text, strong: true)
+              t.lineless
+                  ? _round(t, 15, t.text, strong: true)
                   : _mono(13, t.text, weight: FontWeight.bold),
             ),
           ),
@@ -352,13 +446,21 @@ ThemeData arcadeTheme(ArcadeTokens t) {
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
         shape: WidgetStatePropertyAll(_plainShape(t)),
-        foregroundColor: WidgetStatePropertyAll(t.text),
+        backgroundColor: iconButtonColors(t, icon: t.text).fill,
+        foregroundColor: t.calm == null
+            ? WidgetStatePropertyAll(t.text)
+            : iconButtonColors(t, icon: t.text).icon,
         splashFactory: NoSplash.splashFactory,
       ),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: t.button,
-      foregroundColor: t.onButton,
+      foregroundColor: t.calm == null
+          ? t.onButton
+          : WidgetStateColor.resolveWith(
+              (s) => s.contains(WidgetState.focused) ? t.text : t.onButton,
+            ),
+      focusColor: t.calm?.mention,
       elevation: 0,
       focusElevation: 0,
       hoverElevation: 0,
@@ -367,24 +469,42 @@ ThemeData arcadeTheme(ArcadeTokens t) {
         t,
         shadow: buttonShadow,
         seed: 5,
-        radius: t.bouncy ? _pill : null,
+        radius: t.lineless ? _pill : null,
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: t.glass,
+      fillColor: switch (t.calm) {
+        final CalmFills calm => WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.focused) ? calm.fieldFocus : t.glass,
+        ),
+        null => t.glass,
+      },
       border: _field(t, t.border),
       enabledBorder: _field(t, t.border),
       focusedBorder: _field(t, t.focus),
       errorBorder: _field(t, t.error),
       focusedErrorBorder: _field(t, t.error),
       disabledBorder: _field(t, t.disabled),
-      labelStyle: t.bouncy ? _ball(15, t.muted) : _mono(14, t.muted),
-      hintStyle: t.bouncy ? _ball(15, t.muted) : _mono(14, t.muted),
-      helperStyle: t.bouncy ? _ball(14, t.muted) : null,
+      labelStyle: t.lineless ? _round(t, 15, t.muted) : _mono(14, t.muted),
+      floatingLabelStyle: t.calm == null
+          ? null
+          : WidgetStateTextStyle.resolveWith(
+              (s) => _sans(
+                15,
+                s.contains(WidgetState.error) ? t.error : t.text,
+                strong: s.contains(WidgetState.focused),
+              ),
+            ),
+      hintStyle: t.lineless
+          ? _round(t, t.calm != null ? 16 : 15, t.muted)
+          : _mono(14, t.muted),
+      helperStyle: t.lineless ? _round(t, 14, t.muted) : null,
       // The core's errors may name a person.
       errorStyle: t.bouncy
           ? _ball(14, t.error).copyWith(fontFamily: ballTextFont)
+          : t.calm != null
+          ? _sans(14, t.error, strong: true)
           : _mono(12, t.error),
     ),
     textSelectionTheme: TextSelectionThemeData(
@@ -394,7 +514,7 @@ ThemeData arcadeTheme(ArcadeTokens t) {
     ),
     dialogTheme: DialogThemeData(
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      backgroundColor: t.card,
+      backgroundColor: t.calm != null ? t.bg : t.card,
       elevation: 0,
       surfaceTintColor: Colors.transparent,
       shape: _box(t, shadow: cardShadow, seed: 7),
@@ -402,8 +522,10 @@ ThemeData arcadeTheme(ArcadeTokens t) {
       contentTextStyle: text.bodyMedium,
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: t.card,
-      modalBackgroundColor: t.card,
+      // Dimmed pages lie behind sheets and dialogs, so under Calm they are
+      // page-coloured and the fields in them keep a fill of their own.
+      backgroundColor: t.calm != null ? t.bg : t.card,
+      modalBackgroundColor: t.calm != null ? t.bg : t.card,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: _box(t),
@@ -431,11 +553,14 @@ ThemeData arcadeTheme(ArcadeTokens t) {
     listTileTheme: ListTileThemeData(
       textColor: t.text,
       iconColor: t.text,
-      titleTextStyle: t.bouncy ? _ball(15, t.text) : null,
-      subtitleTextStyle: t.bouncy ? _ball(14, t.muted) : null,
-      shape: t.bouncy
-          ? const RoundedRectangleBorder(
-              borderRadius: BorderRadius.all(Radius.circular(ballRadius)),
+      titleTextStyle: t.lineless
+          ? _row(_round(t, t.calm != null ? 16 : 15, t.text))
+          : null,
+      subtitleTextStyle: t.lineless ? _row(_round(t, 14, t.muted)) : null,
+      minVerticalPadding: t.calm != null ? 8 : null,
+      shape: t.lineless
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(t.radius!),
             )
           : const RoundedRectangleBorder(),
     ),
@@ -469,7 +594,7 @@ ThemeData arcadeTheme(ArcadeTokens t) {
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
         shape: WidgetStatePropertyAll(
-          _box(t, radius: t.bouncy ? _pill : null),
+          _box(t, radius: t.lineless ? _pill : null),
         ),
         side: WidgetStatePropertyAll(
           BorderSide(color: line, width: arcadeBorderWidth),
@@ -481,21 +606,33 @@ ThemeData arcadeTheme(ArcadeTokens t) {
           (s) => s.contains(WidgetState.selected) ? t.onButton : t.text,
         ),
         textStyle: WidgetStatePropertyAll(
-          t.bouncy ? _ball(14, t.text, strong: true) : _head(t, 8, t.text),
+          t.lineless ? _round(t, 14, t.text, strong: true) : _head(t, 8, t.text),
         ),
         splashFactory: NoSplash.splashFactory,
       ),
     ),
     switchTheme: SwitchThemeData(
       trackOutlineColor: WidgetStatePropertyAll(line),
+      // Never by colour alone: a tick, and the thumb's place.
+      thumbIcon: t.calm == null
+          ? null
+          : WidgetStateProperty.resolveWith(
+              (s) => s.contains(WidgetState.selected)
+                  ? Icon(Icons.check, color: t.button)
+                  : null,
+            ),
       thumbColor: WidgetStateProperty.resolveWith(
-        (s) => t.bouncy && s.contains(WidgetState.selected)
+        (s) => t.calm != null && !s.contains(WidgetState.selected)
+            ? t.bg
+            : t.lineless && s.contains(WidgetState.selected)
             ? t.onButton
             : t.heading,
       ),
       trackColor: WidgetStateProperty.resolveWith(
         (s) => s.contains(WidgetState.selected) 
             ? t.button
+            : t.calm != null
+            ? t.calm!.off
             : t.bouncy
             // Glass alone would vanish on the plain page.
             ? t.muted.withValues(alpha: 0.28)

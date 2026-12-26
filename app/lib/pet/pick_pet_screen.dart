@@ -3,6 +3,7 @@
 // and keeps the choice until the pet dies.
 import 'package:flutter/material.dart';
 
+import '../app/arcade/tokens.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'pet_model.dart';
@@ -107,15 +108,23 @@ class _PickPetScreenState extends State<PickPetScreen> {
                       key: Key('pick-species-${species.name}'),
                       onTap: () => setState(() => _species = species),
                       child: Card(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          side: BorderSide(
-                            width: species == _species ? 3 : 1,
-                            color: species == _species
-                                ? Theme.of(context).colorScheme.primary
-                                : Theme.of(context).colorScheme.outline,
-                          ),
-                        ),
+                        color:
+                            context.arcade.calm != null && species == _species
+                            ? Theme.of(context).colorScheme.primary
+                            : null,
+                        shape: context.arcade.calm != null
+                            ? RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(calmRadius),
+                              )
+                            : RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                side: BorderSide(
+                                  width: species == _species ? 3 : 1,
+                                  color: species == _species
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Theme.of(context).colorScheme.outline,
+                                ),
+                              ),
                         child: Padding(
                           padding: const EdgeInsets.all(8),
                           child: Column(

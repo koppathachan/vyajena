@@ -420,10 +420,10 @@ class _ComposerState extends State<Composer> {
       key: const Key('reply-bar'),
       margin: const EdgeInsets.fromLTRB(12, 4, 8, 0),
       padding: const EdgeInsets.only(left: 8),
-      decoration: context.arcade.bouncy
+      decoration: context.arcade.lineless
           ? BoxDecoration(
               color: context.arcade.bar,
-              borderRadius: BorderRadius.circular(ballRadius),
+              borderRadius: BorderRadius.circular(context.arcade.radius!),
             )
           : ShapeDecoration(
               shape: SketchEdgeBorder(
@@ -1221,7 +1221,12 @@ class _ComposerState extends State<Composer> {
         child: Container(
           width: 56,
           height: 56,
-          decoration: BoxDecoration(border: Border.all(color: scheme.outline)),
+          decoration: context.arcade.calm != null
+              ? BoxDecoration(
+                  color: context.arcade.glass,
+                  borderRadius: BorderRadius.circular(calmRadius),
+                )
+              : BoxDecoration(border: Border.all(color: scheme.outline)),
           child: const Center(child: Icon(Icons.add)),
         ),
       ),
@@ -1414,7 +1419,7 @@ class _ComposerState extends State<Composer> {
                       : 'Message',
                   border: const OutlineInputBorder(),
                   fillColor: context.arcade.bouncy ? context.arcade.bar : null,
-                  contentPadding: context.arcade.bouncy
+                  contentPadding: context.arcade.lineless
                       ? const EdgeInsets.symmetric(horizontal: 17, vertical: 13)
                       : null,
                   isDense: true,
@@ -1481,7 +1486,7 @@ class _ComposerState extends State<Composer> {
               : EdgeInsets.zero,
           decoration: sketchBox(
             rough: context.arcade.rough,
-            radius: context.arcade.bouncy ? composerButtonBallSize / 2 : null,
+            radius: context.arcade.lineless ? composerButtonBallSize / 2 : null,
             border: scheme.outline,
             fill: active
                 ? (_willCancel ? scheme.error : scheme.primary)
@@ -1620,17 +1625,12 @@ class _ComposerState extends State<Composer> {
   }
 }
 
-/// The send and mic buttons' size under a calm theme: the field's height.
-const double composerButtonCalmSize = 44;
-
-/// The send and mic buttons' size under Bouncy Balls: the field's height.
+/// The send and mic buttons' size under a theme without lines: the field's
+/// height.
 const double composerButtonBallSize = 46;
 
-double _composerButtonSize(ArcadeTokens t) => t.lively
-    ? 36
-    : t.bouncy
-    ? composerButtonBallSize
-    : composerButtonCalmSize;
+double _composerButtonSize(ArcadeTokens t) =>
+    t.lively ? 36 : composerButtonBallSize;
 
 /// The send button's look: the accent fill with the accent's own text colour
 /// (navy on yellow in dark mode, never the white of plain icons), a
@@ -1639,7 +1639,7 @@ double _composerButtonSize(ArcadeTokens t) => t.lively
 ButtonStyle sendButtonStyle(BuildContext context, {int seed = 0}) {
   final scheme = Theme.of(context).colorScheme;
   final size = _composerButtonSize(context.arcade);
-  return IconButton.styleFrom(
+  final style = IconButton.styleFrom(
     backgroundColor: scheme.primary,
     foregroundColor: scheme.onPrimary,
     disabledBackgroundColor: scheme.primary.withValues(alpha: 0.5),
@@ -1654,7 +1654,17 @@ ButtonStyle sendButtonStyle(BuildContext context, {int seed = 0}) {
       shadowColor: scheme.shadow,
       seed: seed,
       rough: context.arcade.rough,
-      radius: context.arcade.bouncy ? composerButtonBallSize / 2 : null,
+      radius: context.arcade.lineless ? composerButtonBallSize / 2 : null,
     ),
+  );
+  if (context.arcade.calm == null) return style;
+  final colors = iconButtonColors(
+    context.arcade,
+    fill: scheme.primary,
+    icon: scheme.onPrimary,
+  );
+  return style.copyWith(
+    backgroundColor: colors.fill,
+    foregroundColor: colors.icon,
   );
 }
