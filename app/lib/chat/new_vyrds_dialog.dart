@@ -55,8 +55,9 @@ class _NewVyrdsDialogState extends State<_NewVyrdsDialog> {
             Text(
               widget.candidates.isEmpty
                   ? 'Nobody else here has turned Vyrds on.'
-                  : 'Pick one to three players. The game referee draws the '
-                        'tiles and checks every move.',
+                  : 'A word game: make words with letter tiles. Pick one to '
+                        'three players. The game referee draws the tiles and '
+                        'checks every move.',
             ),
             for (final user in widget.candidates)
               CheckboxListTile(

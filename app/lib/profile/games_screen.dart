@@ -31,6 +31,17 @@ String gameLabel(GameName game) => switch (game) {
   GameName.vyrds => 'Vyrds',
 };
 
+/// What [game] is, for someone who does not know its name.
+String gameDescription(GameName game) => switch (game) {
+  GameName.pipopipette => 'Dots and boxes. Draw lines and close boxes.',
+  GameName.vyrds => 'A word game. Make words with letter tiles.',
+};
+
+IconData gameIcon(GameName game) => switch (game) {
+  GameName.pipopipette => Icons.grid_4x4_outlined,
+  GameName.vyrds => Icons.abc_outlined,
+};
+
 /// One row and switch per game the server offers.
 class GamesScreen extends StatefulWidget {
   const GamesScreen({super.key, required this.core});
@@ -208,15 +219,11 @@ class _GamesScreenState extends State<GamesScreen> {
             SwitchListTile(
               key: Key('game-toggle-${game.name}'),
               contentPadding: EdgeInsets.zero,
-              secondary: Icon(switch (game) {
-                GameName.pipopipette => Icons.grid_4x4_outlined,
-                GameName.vyrds => Icons.abc_outlined,
-              }),
+              secondary: Icon(gameIcon(game)),
               title: Text(gameLabel(game)),
               subtitle: Text(
-                on
-                    ? 'On. Other members can invite you.'
-                    : 'Off. ${gameLabel(game)} is hidden for you.',
+                '${gameDescription(game)}\n'
+                '${on ? 'On. Other members can invite you.' : 'Off. ${gameLabel(game)} is hidden for you.'}',
               ),
               value: on,
               onChanged: _busy ? null : (value) => _set(game, value),
