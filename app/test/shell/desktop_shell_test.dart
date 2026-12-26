@@ -8,6 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:vyajena/app/app.dart';
+import 'package:vyajena/app/arcade/app_theme.dart';
+import 'package:vyajena/app/arcade/tokens.dart';
+import 'package:vyajena/app/theme_mode.dart';
 import 'package:vyajena/chat/dm_screen.dart';
 import 'package:vyajena/core/core_service.dart';
 import 'package:vyajena/members/member_profile_screen.dart';
@@ -256,5 +259,33 @@ void main() {
     expect(find.byKey(const Key('composer')), findsOneWidget);
     expect(find.byKey(const Key('desktop-rail')), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-100')), findsOneWidget);
+  });
+
+  // spec: app-ui/calm-look
+  desktopTest('under Calm the panes stand apart without a line', (
+    tester,
+  ) async {
+    final core = aliceWithEverything();
+    await tester.pumpWidget(
+      VyajenaApp(
+        core: core,
+        themeStore: MemoryThemeModeStore(ThemeMode.light, AppTheme.calm),
+      ),
+    );
+    await core.open();
+    await settle(tester);
+    final rail = tester.element(find.byKey(const Key('desktop-rail')));
+    expect(
+      NavigationRailTheme.of(rail).backgroundColor,
+      ArcadeTokens.calmLight.calm!.row,
+    );
+    expect(DividerTheme.of(rail).color!.a, 0);
+    expect(
+      tester
+          .widgetList<VerticalDivider>(find.byType(VerticalDivider))
+          .last
+          .width,
+      24,
+    );
   });
 }

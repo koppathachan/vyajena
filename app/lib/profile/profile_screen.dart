@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 
 import '../app/connection_indicator.dart';
 import '../app/arcade/motion.dart';
+import '../app/arcade/tokens.dart';
 import '../app/desktop_settings.dart';
 import '../app/errors.dart';
 import '../app/platform.dart';
@@ -332,6 +333,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               initialValue: user == null ? '' : userText(user),
               readOnly: true,
               enabled: false,
+              style: context.arcade.calm != null
+                  ? TextStyle(color: context.arcade.disabled)
+                  : null,
               decoration: const InputDecoration(
                 labelText: 'Username',
                 helperText: 'Chosen by the admin; it cannot be changed.',

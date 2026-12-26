@@ -10,6 +10,7 @@
 // Desktop UI preserves the view-only invariant).
 import 'package:flutter/material.dart';
 
+import '../app/arcade/tokens.dart';
 import '../chat/channels_screen.dart';
 import '../chat/chat_list_screen.dart';
 import '../chat/chat_model.dart';
@@ -262,7 +263,8 @@ class _DesktopShellState extends State<DesktopShell> {
           const VerticalDivider(width: 1),
           // The list pane: a fixed-width column that stays visible.
           SizedBox(width: 340, child: _list(rail)),
-          const VerticalDivider(width: 1),
+          // Calm draws no line, so the two panes stand apart by a wider gap.
+          VerticalDivider(width: context.arcade.calm != null ? 24 : 1),
           // The detail pane: the open conversation, updated in place.
           Expanded(child: _detail()),
         ],

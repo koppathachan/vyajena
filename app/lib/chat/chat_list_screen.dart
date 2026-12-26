@@ -540,6 +540,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
       _ => null,
     };
     if (about == null) return previewLine;
+    // Calm stillness: the line does not change by turns.
+    if (previewLine != null && context.arcade.calm != null) return previewLine;
     final aboutLine = Text(
       about,
       key: ValueKey('chat-about-${chat.chatId}'),
@@ -557,10 +559,24 @@ class _ChatListScreenState extends State<ChatListScreen> {
     );
   }
 
+  /// Calm: an unread chat's name is bold, the others are plain; the other
+  /// themes keep their own weight.
+  static FontWeight? _nameWeight(CalmFills? calm, bool unread) => calm == null
+      ? null
+      : unread
+      ? FontWeight.w700
+      : FontWeight.w500;
+
   /// One row. Closed chats are greyed; a closed DM can be swiped away.
   Widget _row(ChatSummary chat) {
     final bouncy = context.arcade.bouncy;
-    final rowRadius = bouncy ? ballRowRadius : compactAvatarRadius;
+    final calm = context.arcade.calm;
+    final unread = calm != null && chat.unread > 0;
+    final rowRadius = bouncy
+        ? ballRowRadius
+        : calm != null
+        ? calmRowAvatarRadius
+        : compactAvatarRadius;
     final disabled = Theme.of(context).disabledColor;
     final (
       Key key,
@@ -634,9 +650,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
       hopping: chat.unread > 0,
       child: Askew(seed: chat.chatId + 1, degrees: 3, child: avatar),
     );
-    final tile = ListTile(
+    final row = ListTile(
       key: key,
       leading: leading,
+      tileColor: unread ? calm.row : null,
+      contentPadding: calm != null
+          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6)
+          : null,
       enabled: true,
       dense: true,
       visualDensity: compactRowDensity,
@@ -647,8 +667,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
         nameStyle: closed
             ? TextStyle(color: disabled)
             : lobby
-            ? const TextStyle(fontStyle: FontStyle.italic)
-            : null,
+            ? TextStyle(
+                fontStyle: FontStyle.italic,
+                fontWeight: _nameWeight(calm, unread),
+              )
+            : TextStyle(fontWeight: _nameWeight(calm, unread)),
         leading: [
           if (showMuteMarker) ...[
             Icon(
@@ -668,6 +691,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
           ? _leaveSheet(chat)
           : _muteSheet(chat),
     );
+    final tile = calm == null
+        ? row
+        : Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            child: row,
+          );
     if (!_removable(chat)) return tile;
     // message-deletion: Remove a closed DM; Remove a closed group. The swipe
     // never deletes by itself: it asks first (a delete is never a bare swipe).

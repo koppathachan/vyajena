@@ -1723,7 +1723,9 @@ class ShrinkingTitle extends StatelessWidget {
         // The narrow fallback keeps the heading's offset shadow, at half the
         // offset so it does not smear the thinner letters.
         final body = base.copyWith(
-          fontFamily: context.arcade.bouncy ? ballTextFont : bodyFont,
+          fontFamily: context.arcade.bouncy
+              ? ballTextFont
+              : plainFont(context.arcade),
           fontFamilyFallback: bodyFontFallback,
           fontWeight: FontWeight.w700,
           letterSpacing: 0,

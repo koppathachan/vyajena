@@ -23,6 +23,7 @@ import '../pet/pet_picture.dart';
 import '../profile/profile_screen.dart';
 import 'avatars.dart';
 import 'ball_tab_bar.dart';
+import 'calm_tab_bar.dart';
 import 'channels_tab.dart';
 
 /// The tabs, in bar order.
@@ -100,7 +101,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final me = widget.core.user.value;
     final avatarName = _ownName.isEmpty ? (me?.username ?? '?') : _ownName;
-    Widget avatar({required bool selected}) => Stack(
+    Widget picture({required bool selected}) => Stack(
       clipBehavior: Clip.none,
       children: [
         DecoratedBox(
@@ -155,6 +156,21 @@ class _HomeShellState extends State<HomeShell> {
         ),
       ],
     );
+    // Calm: the chosen tab's fill is the accent, on which neither the pet nor
+    // the red dash shows, so they keep a disc of the page behind them.
+    Widget avatar({required bool selected}) =>
+        selected && context.arcade.calm != null
+        ? DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: const CircleBorder(),
+              color: context.arcade.bg,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: picture(selected: false),
+            ),
+          )
+        : picture(selected: selected);
     return RemovePromptHost(
       core: widget.core,
       child: ReaddPromptHost(
@@ -200,6 +216,17 @@ class _HomeShellState extends State<HomeShell> {
           ProfileScreen(core: widget.core, embedded: true, admin: widget.admin),
     ];
     if (context.arcade.bouncy) return _ballShell(tabs, tab, pages, avatar);
+    if (context.arcade.calm != null) {
+      return Scaffold(
+        body: IndexedStack(index: tab.index, children: pages),
+        bottomNavigationBar: CalmTabBar(
+          key: const Key('bottom-nav'),
+          chosen: tabs.indexOf(tab),
+          onChosen: (i) => _choose(tabs[i]),
+          tabs: _roundTabs(tabs, avatar),
+        ),
+      );
+    }
     return Scaffold(
       body: IndexedStack(index: tab.index, children: pages),
       bottomNavigationBar: DecoratedBox(
@@ -277,7 +304,15 @@ class _HomeShellState extends State<HomeShell> {
       key: const Key('bottom-nav'),
       chosen: tabs.indexOf(tab),
       onChosen: (i) => _choose(tabs[i]),
-      tabs: [
+      tabs: _roundTabs(tabs, avatar),
+    ),
+  );
+
+  /// The tabs of a bar that names only the chosen one.
+  List<BallTab> _roundTabs(
+    List<ShellTab> tabs,
+    Widget Function({required bool selected}) avatar,
+  ) => [
         for (final t in tabs)
           switch (t) {
             ShellTab.chats => const BallTab(
@@ -305,7 +340,5 @@ class _HomeShellState extends State<HomeShell> {
               chosenIcon: avatar(selected: true),
             ),
           },
-      ],
-    ),
-  );
+      ];
 }

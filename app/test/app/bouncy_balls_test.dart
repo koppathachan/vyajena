@@ -162,7 +162,7 @@ void main() {
     }
     for (final other in [AppTheme.arcade, AppTheme.calm]) {
       final t = other.light;
-      expect(t.radius, isNull);
+      expect(t.radius, other == AppTheme.calm ? calmRadius : isNull);
       expect(t.glass, t.card);
       expect(themeFor(other, Brightness.light).cardTheme.color, t.card);
     }
