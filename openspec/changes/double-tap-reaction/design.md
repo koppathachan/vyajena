@@ -16,8 +16,7 @@ flowchart LR
 ```
 
 ## D1. One constant
-`doubleTapReaction` in `reactions.dart` names the pose. Heart is recommended; the owner
-decides.
+`doubleTapReaction` in `reactions.dart` names the pose: the heart (owner, 2026-12-26).
 
 ## D2. Two single taps, not a double-tap recognizer
 Flutter's `onDoubleTap` holds the gesture arena for 300 ms after the first tap, so every link,

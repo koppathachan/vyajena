@@ -6,7 +6,7 @@ tapping a message with a thumbs up. or a 'love'" (2026-12-26).
 ## What Changes
 
 - **Double tap reacts.** Double-tapping a message puts one reaction on it, drawn with your own
-  pet: the heart (open decision below).
+  pet: the heart.
 - **Again takes it off.** Double-tapping when you already have that reaction removes it. If you
   had another one, the heart replaces it, as picking it in the row does.
 - **Same messages as the row.** It works exactly where the long-press sheet shows the reaction
@@ -18,10 +18,11 @@ tapping a message with a thumbs up. or a 'love'" (2026-12-26).
 
 No `.proto`, core, bridge, server, relay or notifier change.
 
-## Open decision for the owner
+## Decision by the owner (2026-12-26)
 
-Heart or thumbs up. Recommended: heart, which most chat apps use for a double tap. It is one
-constant in the app.
+- The heart, not the thumbs up, with the rules above. It is one constant in the app.
+
+No open decision is left.
 
 ## Capabilities
 

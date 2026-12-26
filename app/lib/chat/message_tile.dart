@@ -964,7 +964,7 @@ class MessageTile extends StatelessWidget {
         ),
       ),
     };
-    final bubble = message.reactions.isEmpty || core == null
+    final withReactions = message.reactions.isEmpty || core == null
         ? row
         : Column(
             mainAxisSize: MainAxisSize.min,
@@ -987,6 +987,7 @@ class MessageTile extends StatelessWidget {
               ),
             ],
           );
+    final bubble = DoubleTapToReact(onReact: onReact, child: withReactions);
     final startReply = onReply;
     // Tapping a failed send opens the same sheet: Delete is one tap away.
     final failed = message.outgoing && message.status is SendState_Failed;
