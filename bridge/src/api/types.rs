@@ -123,6 +123,16 @@ pub struct CardDefaultsView {
     pub link: Option<CardLinkView>,
 }
 
+/// A picture as a file for the phone's gallery (client-runtime: Gallery copy of
+/// a picture).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GalleryImageView {
+    /// The file's bytes.
+    pub bytes: Vec<u8>,
+    /// Whether it is a PNG, which keeps transparency; else it is a JPEG.
+    pub png: bool,
+}
+
 /// Which on-device engine produced a subject cutout (photo-sticker:
 /// Segmentation seam and RGBA contract). The app passes the source its platform
 /// plugin used; the core encodes every source identically, so this only names

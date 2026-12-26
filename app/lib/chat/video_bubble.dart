@@ -17,6 +17,7 @@ import '../app/errors.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'audio_bubble.dart' show clipLengthText;
+import 'gallery.dart';
 import 'image_bubble.dart' show sizeText;
 import 'video_audio.dart';
 
@@ -43,7 +44,14 @@ class VideoBubble extends StatefulWidget {
     required this.video,
     this.openViewer,
     this.firstFrame,
+    this.onForward,
+    this.onSave,
   });
+
+  /// Forward the clip, or save it to the phone's gallery, from the full-screen
+  /// player; no button when unset.
+  final void Function(BuildContext context)? onForward;
+  final void Function(BuildContext context)? onSave;
 
   final CoreService core;
 
@@ -125,7 +133,15 @@ class _VideoBubbleState extends State<VideoBubble> {
 
   Future<void> _defaultOpen(BuildContext context, String path) => Navigator.of(
     context,
-  ).push(MaterialPageRoute<void>(builder: (_) => VideoViewer(path: path)));
+  ).push(
+    MaterialPageRoute<void>(
+      builder: (_) => VideoViewer(
+        path: path,
+        onForward: widget.onForward,
+        onSave: widget.onSave,
+      ),
+    ),
+  );
 
   /// The size the bubble is drawn at: the clip's own shape, within the limits.
   Size _size() {
@@ -355,7 +371,13 @@ class VideoViewer extends StatefulWidget {
     required this.path,
     this.configureAudio = configureVideoPlaybackSession,
     this.releaseAudio = releaseVideoPlaybackSession,
+    this.onForward,
+    this.onSave,
   });
+
+  /// See [VideoBubble.onForward] and [VideoBubble.onSave].
+  final void Function(BuildContext context)? onForward;
+  final void Function(BuildContext context)? onSave;
 
   final String path;
 
@@ -422,6 +444,11 @@ class _VideoViewerState extends State<VideoViewer> {
       backgroundColor: Colors.black,
       foregroundColor: Colors.white,
       elevation: 0,
+      actions: mediaActions(
+        context,
+        onForward: widget.onForward,
+        onSave: widget.onSave,
+      ),
     ),
     body: Center(
       child: _ready

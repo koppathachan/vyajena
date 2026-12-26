@@ -17,13 +17,13 @@ use crate::api::error::{CoreError, CoreErrorKind};
 use crate::api::types::{
     AccountClassView, AdminEventNotification, AdminEventType, AudioView, CardDefaultsView,
     CardLinkView, CardView, ChallengeResult, ChannelInfo, ChatBody, ChatKindInfo, ChatMessage,
-    ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent, GameBoxView, GameEdgeView,
-    GameLastMoveView, GameName, GameNotification, GameOrientation, GameOutcomeView,
-    GameOverOutcomeView, GameScoreView, GameView, ImageView, InviteInfo, MediaStatus, MemberDevice,
-    MentionSpan, MentionTarget, NotificationConversationKind, NotificationSummaryView, PaperInvite,
-    PresenceStatus, ReactionPose, ReactionView, ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo,
-    ReportView, SendState, UserRef, VerifiedStatus, VideoView, VyrdsSeatPhase, VyrdsSeatsInfo,
-    VyrdsTableInfo,
+    ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent, GalleryImageView,
+    GameBoxView, GameEdgeView, GameLastMoveView, GameName, GameNotification, GameOrientation,
+    GameOutcomeView, GameOverOutcomeView, GameScoreView, GameView, ImageView, InviteInfo,
+    MediaStatus, MemberDevice, MentionSpan, MentionTarget, NotificationConversationKind,
+    NotificationSummaryView, PaperInvite, PresenceStatus, ReactionPose, ReactionView, ReaddAnswer,
+    ReplyKind, ReplyQuote, ReportKindInfo, ReportView, SendState, UserRef, VerifiedStatus,
+    VideoView, VyrdsSeatPhase, VyrdsSeatsInfo, VyrdsTableInfo,
 };
 
 /// A core user id as the app's user reference.
@@ -454,6 +454,14 @@ pub fn card_defaults(link: &str, found: client::CardDefaults) -> CardDefaultsVie
         caption: found.caption,
         picture: found.picture,
         link: client::CardLink::from_url(link).map(card_link),
+    }
+}
+
+/// A picture for the phone's gallery.
+pub fn gallery_image(image: client::media::GalleryImage) -> GalleryImageView {
+    match image {
+        client::media::GalleryImage::Jpeg(bytes) => GalleryImageView { bytes, png: false },
+        client::media::GalleryImage::Png(bytes) => GalleryImageView { bytes, png: true },
     }
 }
 

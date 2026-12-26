@@ -12,6 +12,7 @@ import 'package:vyajena/core/core_service.dart';
 
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
+import '../support/fake_gallery.dart';
 import '../support/fake_video.dart';
 
 /// Bob's device in a group with akira and alice, where alice shows as "Ali".
@@ -56,7 +57,7 @@ Future<FakeCoreService> openWithMedia(
   required VideoSource video,
 }) async {
   await tester.pumpWidget(
-    VyajenaApp(core: core, pictures: pictures, video: video),
+    VyajenaApp(core: core, pictures: pictures, video: video, gallery: FakeGallery()),
   );
   await core.open();
   await settle(tester);
@@ -77,7 +78,9 @@ class SlowVideoSource implements VideoSource {
   void finish(NormalizedVideo clip) => _gate.complete(clip);
 
   @override
-  Future<NormalizedVideo?> record() => _gate.future;
+  Future<NormalizedVideo?> record({
+    Future<void> Function(String path)? onTaken,
+  }) => _gate.future;
 
   @override
   Future<NormalizedVideo?> pick() => _gate.future;

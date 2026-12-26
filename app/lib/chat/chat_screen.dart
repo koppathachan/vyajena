@@ -35,6 +35,7 @@ import 'channel_screen.dart';
 import 'chat_model.dart';
 import 'composer.dart';
 import 'forward_picker.dart';
+import 'gallery.dart';
 import 'group_menu.dart';
 import 'mentions.dart';
 import 'game_card.dart';
@@ -507,13 +508,21 @@ class _ChatScreenState extends State<ChatScreen> {
     return (text != null && text.isNotEmpty) ? text : null;
   }
 
-  /// The text Forward sends, or null when [message] is not forwardable
-  /// (message-actions: Forward a message): only a text body this version; a
-  /// forward of an attachment needs a core call this change does not add.
+  /// The text Forward sends, or null when [message] is not a text.
   String? _forwardText(ChatMessage message) {
     final body = message.body;
     return body is ChatBody_Text && body.text.isNotEmpty ? body.text : null;
   }
+
+  /// Whether [message] is a photo, sticker or video that can still be had: a
+  /// card stays in its channel, and expired media is gone (app-ui: Save a photo
+  /// or video; Forward a message).
+  static bool _hasMedia(ChatMessage message) => switch (message.body) {
+    ChatBody_Image(:final image) =>
+      image.card == null && image.state != MediaStatus.expired,
+    ChatBody_Video(:final video) => video.state != MediaStatus.expired,
+    _ => false,
+  };
 
   /// Copies [message]'s text to the clipboard and confirms (message-actions:
   /// Copy a message). Nothing leaves the device.
@@ -525,12 +534,14 @@ class _ChatScreenState extends State<ChatScreen> {
     messenger.showSnackBar(const SnackBar(content: Text('Copied')));
   }
 
-  /// Forwards [message]'s text into a chat the user picks (message-actions:
-  /// Forward a message): a new standalone message, carrying neither the
-  /// original's mentions nor its reply quote.
-  Future<void> _forwardMessage(ChatMessage message) async {
+  /// Forwards [message]'s text, photo or video into a chat the user picks over
+  /// [context] (app-ui: Forward a message): a new standalone message, carrying
+  /// neither the original's mentions nor its reply quote.
+  Future<void> _forwardMessage(
+    BuildContext context,
+    ChatMessage message,
+  ) async {
     final text = _forwardText(message);
-    if (text == null) return;
     final messenger = ScaffoldMessenger.of(context);
     final target = await ForwardPicker.pick(
       context,
@@ -539,17 +550,99 @@ class _ChatScreenState extends State<ChatScreen> {
     );
     if (target == null) return;
     try {
-      if (target.chatId == 0) {
+      if (text == null) {
+        _tellDownloading(messenger, message);
+        await widget.core.forwardMedia(message.id, target.chatId);
+      } else if (target.chatId == 0) {
         await widget.core.sendText(text);
       } else {
         await widget.core.sendMessageIn(target.chatId, text);
       }
-      messenger.showSnackBar(
-        typedSnackBar('Forwarded to ${target.title}'),
-      );
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(typedSnackBar('Forwarded to ${target.title}'));
     } catch (error) {
-      messenger.showSnackBar(typedSnackBar(errorText(error)));
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(typedSnackBar(errorText(error)));
+      await _refreshExpired(error);
     }
+  }
+
+  /// Saves [message]'s photo or video to the phone's gallery (app-ui: Save a
+  /// photo or video), downloading it first when it is not on this device.
+  Future<void> _saveMedia(
+    BuildContext context,
+    PhoneGallery gallery,
+    ChatMessage message,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    _tellDownloading(messenger, message);
+    try {
+      await saveAndTell(messenger, gallery, () async {
+        if (message.body is ChatBody_Video) {
+          await gallery.saveVideo(await widget.core.downloadVideo(message.id));
+        } else {
+          final image = await widget.core.galleryImage(message.id);
+          await gallery.saveImage(image.bytes, png: image.png);
+        }
+      });
+    } catch (error) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(typedSnackBar(errorText(error)));
+      await _refreshExpired(error);
+    }
+  }
+
+  /// Says that [message]'s photo or video is on its way, when it has to be
+  /// downloaded before it can be forwarded or saved.
+  void _tellDownloading(ScaffoldMessengerState messenger, ChatMessage message) {
+    final state = switch (message.body) {
+      ChatBody_Image(:final image) => image.state,
+      ChatBody_Video(:final video) => video.state,
+      _ => MediaStatus.available,
+    };
+    if (state == MediaStatus.available) return;
+    messenger.showSnackBar(const SnackBar(content: Text('Downloading…')));
+  }
+
+  /// Shows a message as expired once the core found out that its media is.
+  Future<void> _refreshExpired(Object error) async {
+    if (mounted &&
+        error is CoreError &&
+        error.kind == CoreErrorKind.mediaExpired) {
+      await _model.refresh();
+    }
+  }
+
+  /// Saves what the chat's camera just took when the user turned that on
+  /// (app-ui: Save camera photos and videos). A failure is said and never stops
+  /// the photo or video from being sent.
+  Future<void> _keepTaken(
+    Future<void> Function(PhoneGallery gallery) save,
+  ) async {
+    final gallery = GalleryScope.of(context);
+    if (gallery == null || !await gallery.savesCamera() || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await save(gallery);
+    } on GalleryDenied {
+      tellDenied(messenger, gallery);
+    } on Exception {
+      messenger.showSnackBar(const SnackBar(content: Text(galleryFailedText)));
+    }
+  }
+
+  /// Takes a photo with the camera for the compose tray.
+  Future<Uint8List?> _takePhoto() async {
+    final photo = await PicturePickerScope.of(context).capture();
+    if (photo != null && mounted) {
+      await _keepTaken(
+        (gallery) => gallery.saveImage(photo, png: photo.firstOrNull == 0x89),
+      );
+    }
+    return photo;
   }
 
   Future<void> _send(String text, List<MentionSpan> mentions) async {
@@ -833,7 +926,12 @@ class _ChatScreenState extends State<ChatScreen> {
     // before it lands in the tray. Errors propagate to the composer, which shows
     // them (app-ui: Compose tray).
     return choice == 'record'
-        ? [await source.record()].whereType<NormalizedVideo>().toList()
+        ? [
+            await source.record(
+              onTaken: (path) =>
+                  _keepTaken((gallery) => gallery.saveVideo(path)),
+            ),
+          ].whereType<NormalizedVideo>().toList()
         : await source.pickMultiple();
   }
 
@@ -1207,9 +1305,21 @@ class _ChatScreenState extends State<ChatScreen> {
                                     onCopy: _copyText(message) != null
                                         ? () => _copyMessage(message)
                                         : null,
-                                    onForward: _forwardText(message) != null
-                                        ? () => _forwardMessage(message)
+                                    onForward:
+                                        _forwardText(message) != null ||
+                                            _hasMedia(message)
+                                        ? (context) =>
+                                              _forwardMessage(context, message)
                                         : null,
+                                    onSave: switch (GalleryScope.of(context)) {
+                                      final gallery? when _hasMedia(message) =>
+                                        (context) => _saveMedia(
+                                          context,
+                                          gallery,
+                                          message,
+                                        ),
+                                      _ => null,
+                                    },
                                     onReact: _canReact(message)
                                         ? (pose) => _react(message, pose)
                                         : null,
@@ -1369,7 +1479,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 send: _send,
                 chatId: _model.chatId,
                 pickImage: PicturePickerScope.of(context).pick,
-                captureImage: PicturePickerScope.of(context).capture,
+                captureImage: _takePhoto,
                 pickImages: PicturePickerScope.of(context).pickMultiple,
                 sendImage: _sendImage,
                 // desktop-macos: the macOS client withholds the capture-only

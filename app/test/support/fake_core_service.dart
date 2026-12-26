@@ -1197,6 +1197,22 @@ class FakeCoreService extends CoreService {
   Future<String?> cachedVideo(int id) async => cachedVideoClips[id];
 
   @override
+  Future<int> forwardMedia(int id, int chatId) async {
+    _call('forwardMedia', (id: id, chatId: chatId));
+    final message = messages.firstWhere((m) => m.id == id);
+    message.body is ChatBody_Video
+        ? await downloadVideo(id)
+        : await downloadImage(id);
+    return _newId();
+  }
+
+  @override
+  Future<GalleryImageView> galleryImage(int id) async {
+    _call('galleryImage', id);
+    return GalleryImageView(bytes: await downloadImage(id), png: false);
+  }
+
+  @override
   Future<int> resendVideo(int id) async {
     _call('resendVideo', id);
     if (cachedVideoClips[id] == null) {

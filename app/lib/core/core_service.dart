@@ -574,6 +574,18 @@ abstract class CoreService {
   /// the new message's local id.
   Future<int> resendImage(int id);
 
+  /// Sends the picture or clip of message [id] into chat [chatId] as a new
+  /// message, whoever sent it, with its caption and no mention; returns the new
+  /// message's local id (client-runtime: Forward media). Downloaded first when
+  /// it is not on this device. Throws [CoreError] with
+  /// [CoreErrorKind.mediaExpired] when it is gone.
+  Future<int> forwardMedia(int id, int chatId);
+
+  /// The picture of image message [id] as a file for the phone's gallery
+  /// (client-runtime: Gallery copy of a picture). Downloads and throws like
+  /// [downloadImage].
+  Future<GalleryImageView> galleryImage(int id);
+
   // --- Stickers (photo-sticker: Sticker is an image; app-ui: Create a
   // sticker). A sticker is a transparent-background image. The native plugin
   // cuts the subject out on the device and hands the app the RGBA; the core

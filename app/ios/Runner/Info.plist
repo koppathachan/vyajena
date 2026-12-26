@@ -64,6 +64,8 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Vyajena adds the photos and videos you choose to save to your library. It never reads your photos.</string>
 	<key>NSCameraUsageDescription</key>
 		<string>Vyajena uses the camera for the photos and videos you record and send.</string>
 		<key>NSMicrophoneUsageDescription</key>

@@ -17,8 +17,8 @@ use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
     AccountClassView, CardDefaultsView, ChallengeResult, ChannelInfo, ChatMessage, ChatSummary,
-    CoreEvent, GameBoardMax, GameName, GameNotificationRef, GameOrientation, GamePushSetting,
-    GamePushView, GameSetupView, GameView, InviteInfo, MemberDevice, MentionSpan,
+    CoreEvent, GalleryImageView, GameBoardMax, GameName, GameNotificationRef, GameOrientation,
+    GamePushSetting, GamePushView, GameSetupView, GameView, InviteInfo, MemberDevice, MentionSpan,
     NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView,
     PresenceStatus, ProfileInfo, PushPlatform, ReactionPose, ReportView, SavedStickerView,
     ServerAdminsInfo, StickerSource, UnfinishedGameView, UpdateAdvisory, UserRef, VerifiedStatus,
@@ -897,6 +897,28 @@ impl Core {
     /// media); returns the new message's local id.
     pub async fn resend_image(&self, id: i64) -> Result<i64, CoreError> {
         Ok(forward(self.client.resend_image(MessageId(id)).await)?.0)
+    }
+
+    /// Sends the picture or clip of message `id` into chat `chat_id` as a new
+    /// message, whoever sent it (client-runtime: Forward media): downloaded first
+    /// when it is not on this device, with its caption and no mention; returns
+    /// the new message's local id.
+    pub async fn forward_media(&self, id: i64, chat_id: i64) -> Result<i64, CoreError> {
+        Ok(forward(
+            self.client
+                .forward_media(MessageId(id), ChatId(chat_id))
+                .await,
+        )?
+        .0)
+    }
+
+    /// The picture of image message `id` as a file for the phone's gallery
+    /// (client-runtime: Gallery copy of a picture), downloaded first when it is
+    /// not on this device.
+    pub async fn gallery_image(&self, id: i64) -> Result<GalleryImageView, CoreError> {
+        Ok(map::gallery_image(forward(
+            self.client.gallery_image(MessageId(id)).await,
+        )?))
     }
 
     // --- Sticker library (sticker-library). A device-local store of saved

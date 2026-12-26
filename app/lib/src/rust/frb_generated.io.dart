@@ -184,6 +184,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_32(dynamic raw);
 
   @protected
+  GalleryImageView dco_decode_gallery_image_view(dynamic raw);
+
+  @protected
   GameBoardMax dco_decode_game_board_max(dynamic raw);
 
   @protected
@@ -701,6 +704,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double sse_decode_f_32(SseDeserializer deserializer);
+
+  @protected
+  GalleryImageView sse_decode_gallery_image_view(SseDeserializer deserializer);
 
   @protected
   GameBoardMax sse_decode_game_board_max(SseDeserializer deserializer);
@@ -1333,6 +1339,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_gallery_image_view(
+    GalleryImageView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_game_board_max(GameBoardMax self, SseSerializer serializer);

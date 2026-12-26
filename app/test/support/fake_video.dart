@@ -23,8 +23,11 @@ class FakeVideoSource implements VideoSource {
   List<NormalizedVideo>? many;
 
   @override
-  Future<NormalizedVideo?> record() async {
+  Future<NormalizedVideo?> record({
+    Future<void> Function(String path)? onTaken,
+  }) async {
     recordCalls++;
+    if (_clip != null) await onTaken?.call('/camera/clip.mov');
     return _clip;
   }
 

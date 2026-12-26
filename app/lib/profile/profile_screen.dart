@@ -17,6 +17,7 @@ import '../app/theme_mode.dart';
 import '../app/routes.dart';
 import '../app/shell_app_bar.dart';
 import '../app/theme.dart';
+import '../chat/gallery.dart';
 import '../core/core_service.dart';
 import '../pet/pet_card.dart';
 import '../shell/avatars.dart';
@@ -436,6 +437,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     const SizedBox(height: 24),
     ..._appearance(context),
     if (isDesktop) ..._desktopSettings(context),
+    const SaveCameraSetting(),
     Text('Presence', style: Theme.of(context).textTheme.titleSmall),
     // manual-presence: Toggle your status on the Profile screen. A sliding
     // toggle the user flips on to appear Online (green) and off to appear

@@ -54,6 +54,8 @@ mod engine_recovery;
 mod engine_tick;
 #[path = "client/federation.rs"]
 mod federation;
+#[path = "client/forward_media.rs"]
+mod forward_media;
 #[path = "client/game_push.rs"]
 mod game_push;
 #[path = "client/game_settings.rs"]

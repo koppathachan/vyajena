@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import '../app/errors.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
+import 'gallery.dart';
 
 /// What an image that is gone from the server says.
 const mediaExpiredText = 'Media expired — resend';
@@ -43,6 +44,8 @@ class ImageBubble extends StatefulWidget {
     required this.core,
     required this.messageId,
     required this.image,
+    this.onForward,
+    this.onSave,
   });
 
   final CoreService core;
@@ -51,6 +54,11 @@ class ImageBubble extends StatefulWidget {
   final int messageId;
 
   final ImageView image;
+
+  /// Forward the picture, or save it to the phone's gallery, from the
+  /// full-screen viewer; no button when unset.
+  final void Function(BuildContext context)? onForward;
+  final void Function(BuildContext context)? onSave;
 
   @override
   State<ImageBubble> createState() => _ImageBubbleState();
@@ -89,7 +97,13 @@ class _ImageBubbleState extends State<ImageBubble> {
     final picture = _picture;
     if (picture != null) {
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => ImageViewer(picture: picture)),
+        MaterialPageRoute<void>(
+          builder: (_) => ImageViewer(
+            picture: picture,
+            onForward: widget.onForward,
+            onSave: widget.onSave,
+          ),
+        ),
       );
       return;
     }
@@ -245,9 +259,18 @@ class _ImageBubbleState extends State<ImageBubble> {
 /// so no drag recognizer competes with zoom and pan (app-ui: A zoomed picture
 /// pans freely).
 class ImageViewer extends StatefulWidget {
-  const ImageViewer({super.key, required this.picture});
+  const ImageViewer({
+    super.key,
+    required this.picture,
+    this.onForward,
+    this.onSave,
+  });
 
   final Uint8List picture;
+
+  /// See [ImageBubble.onForward] and [ImageBubble.onSave].
+  final void Function(BuildContext context)? onForward;
+  final void Function(BuildContext context)? onSave;
 
   @override
   State<ImageViewer> createState() => _ImageViewerState();
@@ -327,6 +350,11 @@ class _ImageViewerState extends State<ImageViewer>
       // The theme draws a sketched border under every bar: here it would cut
       // a line across the picture.
       shape: const RoundedRectangleBorder(),
+      actions: mediaActions(
+        context,
+        onForward: widget.onForward,
+        onSave: widget.onSave,
+      ),
     ),
     body: GestureDetector(
       behavior: HitTestBehavior.opaque,

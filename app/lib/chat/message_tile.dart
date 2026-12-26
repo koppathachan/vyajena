@@ -27,6 +27,7 @@ import '../core/core_service.dart';
 import '../vyrds/vyrds_card.dart';
 import 'audio_bubble.dart';
 import 'emoji.dart';
+import 'gallery.dart';
 import 'game_card.dart';
 import 'image_bubble.dart';
 import 'links.dart';
@@ -150,6 +151,7 @@ class MessageTile extends StatelessWidget {
     this.onReply,
     this.onCopy,
     this.onForward,
+    this.onSave,
     this.onQuoteTap,
     this.core,
     this.onResendImage,
@@ -204,10 +206,15 @@ class MessageTile extends StatelessWidget {
   /// captioned image (message-actions: Copy a message).
   final VoidCallback? onCopy;
 
-  /// Forwards this message's text to another chat (long-press → Forward). The
-  /// sheet shows Forward only when this is set: the owner sets it for a text
-  /// body (message-actions: Forward a message).
-  final VoidCallback? onForward;
+  /// Forwards this message's text, photo or video to another chat (long-press →
+  /// Forward, or the full-screen viewer, whose context it is given). The sheet
+  /// shows Forward only when this is set (app-ui: Forward a message).
+  final void Function(BuildContext context)? onForward;
+
+  /// Saves this message's photo or video to the phone's gallery (long-press →
+  /// "Save to gallery", or the full-screen viewer), shown only when this is set
+  /// (app-ui: Save a photo or video).
+  final void Function(BuildContext context)? onSave;
 
   /// The reply's quote was tapped.
   final VoidCallback? onQuoteTap;
@@ -337,6 +344,13 @@ class MessageTile extends StatelessWidget {
                   title: const Text(forwardLabel),
                   onTap: () => Navigator.of(context).pop('forward'),
                 ),
+              if (onSave != null)
+                ListTile(
+                  key: const Key('save-to-gallery'),
+                  leading: const Icon(Icons.save_alt),
+                  title: const Text(saveToGalleryLabel),
+                  onTap: () => Navigator.of(context).pop('save'),
+                ),
               if (resend != null)
                 ListTile(
                   key: const Key('resend-picture'),
@@ -406,7 +420,9 @@ class MessageTile extends StatelessWidget {
       case 'copy':
         onCopy?.call();
       case 'forward':
-        onForward?.call();
+        if (context.mounted) onForward?.call(context);
+      case 'save':
+        if (context.mounted) onSave?.call(context);
       case 'resend':
         resend?.call();
       case 'resend-voice':
@@ -509,6 +525,8 @@ class MessageTile extends StatelessWidget {
             core: core,
             messageId: message.id,
             image: image,
+            onForward: onForward,
+            onSave: onSave,
           ),
         if (caption != null && caption.isNotEmpty) ...[
           const SizedBox(height: 6),
@@ -544,6 +562,8 @@ class MessageTile extends StatelessWidget {
           core: core,
           messageId: message.id,
           video: video,
+          onForward: onForward,
+          onSave: onSave,
         ),
         if (caption != null && caption.isNotEmpty) ...[
           const SizedBox(height: 6),
@@ -998,6 +1018,7 @@ class MessageTile extends StatelessWidget {
         onReact != null ||
         onCopy != null ||
         onForward != null ||
+        onSave != null ||
         onDelete != null ||
         onReport != null ||
         onBlock != null ||

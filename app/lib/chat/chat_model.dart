@@ -926,6 +926,8 @@ class ChatModel extends ChangeNotifier {
   }
 
   /// Sends the picture of own message [id] again, as a new message.
+  Future<void> refresh() => _reload();
+
   Future<void> resendImage(int id) async {
     _lastId = await core.resendImage(id);
     await _reload();

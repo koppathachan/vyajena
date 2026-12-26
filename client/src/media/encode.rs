@@ -29,6 +29,10 @@ const SHRINK_STEP: f32 = 0.8;
 /// The smallest long edge the size steps go down to before giving up.
 const MIN_EDGE: u32 = 256;
 
+/// The JPEG quality of a gallery copy: high, since the picture was already
+/// compressed once.
+const GALLERY_JPEG_QUALITY: u8 = 92;
+
 /// Why an image cannot be sent.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -217,6 +221,34 @@ fn thumbhash_of(image: &DynamicImage) -> Vec<u8> {
     );
     debug_assert!(hash.len() <= MAX_THUMBHASH_BYTES);
     hash
+}
+
+/// A picture as a file any gallery app opens (client-runtime: Gallery copy of a
+/// picture).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GalleryImage {
+    /// An opaque picture.
+    Jpeg(Vec<u8>),
+    /// A picture with transparency, such as a sticker.
+    Png(Vec<u8>),
+}
+
+/// The gallery copy of `webp`, built from its pixels only: the same size and no
+/// metadata.
+pub fn gallery_copy(webp: &[u8]) -> Result<GalleryImage, ImageError> {
+    let image = image::load_from_memory_with_format(webp, image::ImageFormat::WebP)
+        .map_err(|_| ImageError::Unsupported)?;
+    let mut out = Vec::new();
+    if image.color().has_alpha() && image.to_rgba8().pixels().any(|px| px[3] < u8::MAX) {
+        image
+            .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
+            .map_err(|_| ImageError::Unsupported)?;
+        return Ok(GalleryImage::Png(out));
+    }
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, GALLERY_JPEG_QUALITY)
+        .encode_image(&image.to_rgb8())
+        .map_err(|_| ImageError::Unsupported)?;
+    Ok(GalleryImage::Jpeg(out))
 }
 
 /// The pixel size of a WebP, for checking what a download holds.
