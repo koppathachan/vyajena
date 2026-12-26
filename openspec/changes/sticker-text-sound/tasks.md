@@ -8,11 +8,11 @@
 - [x] 1.4 Bridge and bindings
 - [x] 1.5 App: draw stickers at most 180 points; label with the text
 - [x] 1.6 App: the text editor, for one photo, a batch and a video
-- [ ] 1.7 `docs/architecture-decisions.md`; checks; iOS simulator and Android emulator with Malayalam; pictures
+- [x] 1.7 `docs/architecture-decisions.md`; checks; iOS simulator and Android emulator with Malayalam; pictures
 
 ## 2. Sound (second pull request)
 
-- [ ] 2.1 iOS and Android: read the sound of the chosen 3 seconds
-- [ ] 2.2 Core: encode it into the sound block within the cap; read it into the media cache; hostile blocks
-- [ ] 2.3 App: "Keep sound", speaker mark, tap to hear once, one at a time with voice messages
-- [ ] 2.4 Docs; checks; both devices: with music playing, silent switch, older app version; pictures
+- [x] 2.1 iOS and Android: read the sound of the chosen 3 seconds
+- [x] 2.2 Core: encode it into the sound block within the cap; read it into the media cache; hostile blocks
+- [x] 2.3 App: "Keep sound", speaker mark, tap to hear once, one at a time with voice messages
+- [x] 2.4 Docs; checks; both devices: with music playing, silent switch, older app version; pictures

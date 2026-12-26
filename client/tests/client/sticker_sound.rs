@@ -5,7 +5,7 @@ use crate::audio_pipeline::wav;
 use crate::support::Check;
 use crate::support::device::{self, member};
 use crate::support::server::TestServer;
-use client::media::audio::{encode, is_ogg_opus, ogg_opus_ms};
+use client::media::audio::{encode, encode_part, is_ogg_opus, ogg_opus_ms};
 use client::media::encode::webp_size;
 use client::media::sticker::{sound_of, text_of};
 use client::media::video_sticker::encode_frames;
@@ -66,6 +66,38 @@ fn sound_travels_in_the_file_beside_the_text() {
 
     let silent = encode_frames(&noise(edge, 4), None, None).expect("encode");
     assert_eq!(sound_of(&silent.webp), None);
+}
+
+// spec: video-sticker/sound-in-a-video-sticker
+#[test]
+fn a_part_of_a_clip_does_not_click_at_its_ends() {
+    // A constant level: the hardest possible cut at both ends.
+    let mut loud = wav(1_000, 48_000, 1);
+    for sample in loud[44..].chunks_exact_mut(2) {
+        sample.copy_from_slice(&20_000i16.to_le_bytes());
+    }
+    let steps = |ogg: &[u8]| {
+        let mut reader = opus_pure::OggOpusReader::new(std::io::Cursor::new(ogg)).expect("ogg");
+        let mut decoder = opus_pure::OpusDecoder::new(48_000, 1).expect("decoder");
+        let mut heard = vec![0.0f32];
+        let mut frame = vec![0.0f32; 5_760];
+        for packet in reader.packets() {
+            let n = decoder
+                .decode(&packet.expect("packet").data, 5_760, &mut frame)
+                .expect("decode");
+            heard.extend(&frame[..n]);
+        }
+        heard
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).abs())
+            .fold(0.0f32, f32::max)
+    };
+    let part = steps(&encode_part(&loud).expect("encode").ogg);
+    let whole = steps(&encode(&loud).expect("encode").ogg);
+    assert!(
+        part < whole / 3.0,
+        "a step of {part}, {whole} without the fade"
+    );
 }
 
 // spec: video-sticker/video-sticker-limits

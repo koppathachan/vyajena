@@ -181,7 +181,27 @@ fn waveform(samples: &[f32]) -> Vec<u8> {
 
 /// Runs the whole pipeline on the WAV a recorder wrote.
 pub fn encode(wav: &[u8]) -> Result<EncodedAudio, AudioError> {
+    encode_pcm(read_wav(wav)?)
+}
+
+/// [`encode`] for a part cut out of a longer recording: its ends fade, since a sound
+/// that starts or stops in the middle of a wave clicks.
+pub fn encode_part(wav: &[u8]) -> Result<EncodedAudio, AudioError> {
     let mut pcm = read_wav(wav)?;
+    let fade = (pcm.rate as usize / FADES_PER_SECOND).min(pcm.samples.len() / 2);
+    let last = pcm.samples.len().saturating_sub(1);
+    for i in 0..fade {
+        let gain = i as f32 / fade as f32;
+        pcm.samples[i] *= gain;
+        pcm.samples[last - i] *= gain;
+    }
+    encode_pcm(pcm)
+}
+
+/// A fade lasts 10 ms.
+const FADES_PER_SECOND: usize = 100;
+
+fn encode_pcm(mut pcm: Pcm) -> Result<EncodedAudio, AudioError> {
     if !OPUS_RATES.contains(&pcm.rate) {
         pcm = resample(pcm, AUDIO_SAMPLE_RATE_HZ);
     }

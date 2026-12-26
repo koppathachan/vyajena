@@ -103,7 +103,7 @@ pub fn sound_of(webp: &[u8]) -> Option<&[u8]> {
 
 /// Encodes the `wav` of a clip for a video sticker.
 pub(super) fn encode_sound(wav: &[u8]) -> Result<Vec<u8>, ImageError> {
-    let sound = audio::encode(wav).map_err(|_| ImageError::BadSound)?;
+    let sound = audio::encode_part(wav).map_err(|_| ImageError::BadSound)?;
     if sound.duration_ms > MAX_DURATION_MS || sound.ogg.len() > MAX_SOUND_BYTES {
         return Err(ImageError::BadSound);
     }

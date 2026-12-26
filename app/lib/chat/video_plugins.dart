@@ -318,12 +318,23 @@ class DeviceStickerClips extends StickerClips {
 
   static String _soundPath(String path) => '$path.sound.wav';
 
+  /// The sound being written, which [discard] waits for so that it leaves nothing.
+  static Future<File>? _writing;
+
   @override
-  Future<String> soundFile(String path, Uint8List sound) async =>
-      (await File(_soundPath(path)).writeAsBytes(sound, flush: true)).path;
+  Future<String> soundFile(String path, Uint8List sound) async {
+    final writing = File(_soundPath(path)).writeAsBytes(sound, flush: true);
+    _writing = writing;
+    return (await writing).path;
+  }
 
   @override
   Future<void> discard(String path) async {
+    try {
+      await _writing;
+    } on FileSystemException {
+      // It is deleted below, whatever was written.
+    }
     await _delete(path);
     await _delete(_soundPath(path));
   }
