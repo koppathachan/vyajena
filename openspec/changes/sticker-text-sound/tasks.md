@@ -1,0 +1,18 @@
+# Tasks
+
+## 1. Sizes and text (first pull request)
+
+- [ ] 1.1 `protocol/`: sticker limits (512 px, 512 KB, text length, block sizes), video 384 px, tests
+- [ ] 1.2 Core: sticker limits for cutouts, imports and copies saved from a message; round an opaque import
+- [ ] 1.3 Core: blend a text layer over a cutout and over frames; write and read the text block; hostile blocks
+- [ ] 1.4 Bridge and bindings
+- [ ] 1.5 App: draw stickers at most 180 points; label with the text
+- [ ] 1.6 App: the text editor, for one photo, a batch and a video
+- [ ] 1.7 `docs/architecture-decisions.md`; checks; iOS simulator and Android emulator with Malayalam; pictures
+
+## 2. Sound (second pull request)
+
+- [ ] 2.1 iOS and Android: read the sound of the chosen 3 seconds
+- [ ] 2.2 Core: encode it into the sound block within the cap; read it into the media cache; hostile blocks
+- [ ] 2.3 App: "Keep sound", speaker mark, tap to hear once, one at a time with voice messages
+- [ ] 2.4 Docs; checks; both devices: with music playing, silent switch, older app version; pictures
