@@ -176,6 +176,19 @@ void main() {
   });
 
   // spec: app-ui/save-a-photo-or-video
+  testWidgets('a photo that was just saved opens with one tap', (tester) async {
+    final core = await openLobby(tester, FakeGallery());
+    core.receiveImage(bob);
+    await settle(tester);
+    await longPress(tester, image);
+    await tap(tester, save);
+
+    await tap(tester, image);
+
+    expect(find.byKey(const Key('image-viewer')), findsOneWidget);
+  });
+
+  // spec: app-ui/save-a-photo-or-video
   testWidgets('the viewer saves the photo it shows', (tester) async {
     final gallery = FakeGallery();
     final core = await openLobby(tester, gallery);
