@@ -165,8 +165,11 @@ void main() {
     await tap(tester, find.byKey(const Key('forward-to-1')));
     expect(core.args['forwardMedia'], (id: sticker.id, chatId: 1));
     await longPress(tester, heard);
+    expect(find.text(saveStillLabel), findsOneWidget);
+    expect(find.text(saveToGalleryLabel), findsNothing);
     await tap(tester, save);
     expect(gallery.images, hasLength(1));
+    expect(find.text(savedStillText), findsOneWidget);
     expect(voice.mixing, isEmpty, reason: 'the menu does not play it');
 
     await tester.tap(heard);

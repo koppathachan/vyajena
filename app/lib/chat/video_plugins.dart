@@ -9,19 +9,20 @@
 // MethodChannel, which transcodes it to the 480p/~1 Mbps H.264/MP4 target, trims
 // it to ≤ 30 s and extracts the first frame as RGBA. The result — the normalized
 // MP4 bytes, its dimensions and duration, and the first frame — goes to the core,
-// which encrypts and uploads it (CoreService.sendVideo). The plaintext MP4 lives
-// only in the app's private temp until the core has it, then is removed.
+// which encrypts and uploads it (CoreService.sendVideo). The picked or recorded file
+// and the normalized MP4 live in the app's private temp only until the bytes are
+// read, and are removed then, also when something fails.
 //
 // This is the one file that imports `image_picker` and talks to the native
 // plugin; widget tests give the screens a fake (test/support/fake_video.dart)
 // through [VideoScope].
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../app/temp_media.dart';
 import '../core/core_service.dart' show StickerText;
 
 /// The 30-second cap the app records and trims to (protocol::video's
@@ -117,10 +118,16 @@ class DeviceVideoSource implements VideoSource {
     // images go through the Photo attachment). Each kept clip is normalized.
     final picked = await ImagePicker().pickMultipleMedia();
     final clips = <NormalizedVideo>[];
-    for (final file in picked) {
-      if (!_isVideoPath(file.path)) continue;
-      final clip = await normalize(file.path);
-      if (clip != null) clips.add(clip);
+    try {
+      for (final file in picked) {
+        if (!_isVideoPath(file.path)) continue;
+        final clip = await normalize(file.path);
+        if (clip != null) clips.add(clip);
+      }
+    } finally {
+      for (final file in picked) {
+        await deleteTemp(file.path);
+      }
     }
     return clips;
   }
@@ -138,21 +145,29 @@ class DeviceVideoSource implements VideoSource {
     ImageSource source, [
     Future<void> Function(String path)? onTaken,
   ]) async {
-    final picked = await ImagePicker().pickVideo(
-      source: source,
-      // The camera bounds the recording at capture; a gallery clip is trimmed by
-      // the native plugin.
-      maxDuration: source == ImageSource.camera ? videoMaxDuration : null,
-    );
-    if (picked == null) return null;
-    await onTaken?.call(picked.path);
-    return normalize(picked.path);
+    try {
+      final picked = await ImagePicker().pickVideo(
+        source: source,
+        // The camera bounds the recording at capture; a gallery clip is trimmed by
+        // the native plugin.
+        maxDuration: source == ImageSource.camera ? videoMaxDuration : null,
+      );
+      if (picked == null) return null;
+      try {
+        await onTaken?.call(picked.path);
+        return await normalize(picked.path);
+      } finally {
+        await deleteTemp(picked.path);
+      }
+    } finally {
+      if (source == ImageSource.camera) await deleteCameraFiles();
+    }
   }
 
-  /// Runs the native normalize plugin on the clip at [inputPath] and reads the
-  /// result. The native side writes the normalized MP4 to a private temp file
-  /// and returns its path; this reads the bytes and deletes both temp files once
-  /// the core has them (the plaintext never lingers in the clear).
+  /// Runs the native normalize plugin on the clip at [inputPath], which the
+  /// caller deletes, and reads the result. The native side writes the normalized
+  /// MP4 to a private temp file and returns its path; this reads the bytes and
+  /// deletes that file.
   Future<NormalizedVideo?> normalize(String inputPath) async {
     final result = await _channel.invokeMapMethod<String, Object?>('normalize', {
       'path': inputPath,
@@ -188,19 +203,8 @@ class DeviceVideoSource implements VideoSource {
         frameHeight: (result['frameHeight'] as num?)?.toInt() ?? 0,
       );
     } finally {
-      // The normalized plaintext is removed once its bytes are in hand; the
-      // picked original is the OS's to clean up.
-      unawaited(_delete(outPath));
-      unawaited(_delete(inputPath));
+      await deleteTemp(outPath);
     }
-  }
-}
-
-Future<void> _delete(String path) async {
-  try {
-    await File(path).delete();
-  } on FileSystemException {
-    // Already gone.
   }
 }
 
@@ -344,7 +348,7 @@ class DeviceStickerClips extends StickerClips {
     } on FileSystemException {
       // It is deleted below, whatever was written.
     }
-    await _delete(path);
-    await _delete(_soundPath(path));
+    await deleteTemp(path);
+    await deleteTemp(_soundPath(path));
   }
 }

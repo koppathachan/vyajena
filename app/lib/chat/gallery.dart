@@ -14,8 +14,14 @@ import '../app/platform.dart';
 /// What the long-press sheet and the full-screen viewer call saving.
 const saveToGalleryLabel = 'Save to gallery';
 
+/// What saving a video sticker is called: the gallery gets its first frame.
+const saveStillLabel = 'Save as a still picture';
+
 /// Confirms a saved photo or video.
 const savedToGalleryText = 'Saved to gallery';
+
+/// Confirms a saved video sticker.
+const savedStillText = 'Saved to gallery as a still picture';
 
 /// Says the user refused, next to a button that opens the phone's settings.
 const galleryDeniedText = 'Allow photo access in Settings to save';
@@ -102,13 +108,14 @@ class DevicePhoneGallery extends PhoneGallery {
 Future<void> saveAndTell(
   ScaffoldMessengerState messenger,
   PhoneGallery gallery,
-  Future<void> Function() save,
-) async {
+  Future<void> Function() save, {
+  String saved = savedToGalleryText,
+}) async {
   try {
     await save();
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text(savedToGalleryText)));
+      ..showSnackBar(SnackBar(content: Text(saved)));
   } on GalleryDenied {
     tellDenied(messenger, gallery);
   } on PlatformException {

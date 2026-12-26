@@ -19,6 +19,7 @@ use std::time::SystemTime;
 use protocol::blob_store::BLOB_TTL;
 
 use super::{BlobId, MediaError};
+use crate::events::MessageId;
 use crate::store::Store;
 
 /// The default cap on the cache's total size.
@@ -123,6 +124,31 @@ impl MediaCache {
         self.write(id, &self.path(id, kind), webp)?;
         store.media_put(id, webp.len() as u64, own, now)?;
         self.evict(store, id, now)
+    }
+
+    /// Caches a blob just downloaded for `message`, and answers whether the message
+    /// still holds it. One deleted while the blob was on its way leaves nothing
+    /// (client-runtime: Deleted media is wiped from the cache).
+    pub fn put_downloaded(
+        &self,
+        store: &Store,
+        kind: MediaKind,
+        message: MessageId,
+        id: &BlobId,
+        bytes: &[u8],
+        now: SystemTime,
+    ) -> Result<bool, MediaError> {
+        self.put_as(store, kind, id, bytes, false, now)?;
+        // A delete first replaces the message, then wipes the cache. So either it
+        // is seen here, or its wipe comes later and finds the file.
+        let held = store
+            .message(message)?
+            .and_then(|stored| crate::messaging::blob_of(&stored.content))
+            .is_some_and(|blob| blob == id);
+        if !held {
+            self.remove(store, id)?;
+        }
+        Ok(held)
     }
 
     /// The cached image, marked as just shown; `None` if there is none (or its

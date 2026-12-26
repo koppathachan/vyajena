@@ -113,9 +113,10 @@ const audioSessionOnly = {'package:audio_session/audio_session.dart'};
 const videoFiles = {'lib/chat/video_plugins.dart', 'lib/chat/video_bubble.dart'};
 
 /// The files that may read local media files via `dart:io` (a temporary
-/// recording, a picked clip, the core's cached MP4): the voice and video
-/// plugins and the video bubble. None holds network code.
+/// recording, a picked clip, the core's cached MP4) or delete them: the voice and
+/// video plugins, the video bubble and the clean-up. None holds network code.
 const ioFiles = {
+  'lib/app/temp_media.dart',
   'lib/chat/voice_plugins.dart',
   'lib/chat/video_plugins.dart',
   'lib/chat/video_bubble.dart',
@@ -221,10 +222,9 @@ void main() {
     );
     final bad = [
       for (final file in libFiles())
-        // The voice plugins' temporary recording and the video files' cached
-        // MP4 are the files this app touches; they hold no network code.
-        if (file.path.replaceAll(r'\', '/') != 'lib/chat/voice_plugins.dart' &&
-            !videoFiles.contains(file.path.replaceAll(r'\', '/')))
+        // The voice plugins' temporary recording, the video files' cached MP4
+        // and the clean-up's leftovers are the files this app touches.
+        if (!ioFiles.contains(file.path.replaceAll(r'\', '/')))
           for (final m in api.allMatches(file.readAsStringSync()))
             '${file.path}: ${m.group(0)}',
     ];

@@ -110,7 +110,13 @@ object VideoNormalize {
         // Simulator), so a portrait clip left tagged plays sideways.
         val transcoder =
             Transcoder(inputPath, outFile.absolutePath, dispWidth, dispHeight, rotation, maxDurationMs)
-        val durationMs = transcoder.run()
+        val durationMs =
+            try {
+                transcoder.run()
+            } catch (error: Throwable) {
+                outFile.delete()
+                throw error
+            }
 
         // The first frame must be upright too (the core turns it into the poster
         // ThumbHash). Whether getFrameAtTime already applied the capture rotation

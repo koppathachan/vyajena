@@ -35,6 +35,11 @@ const _maxHeight = 320.0;
 /// to this so its download button and notices fit and it can be tapped.
 const _minLongEdge = 120.0;
 
+/// Whether [image], a transparent picture without a caption, has the shape of a
+/// video sticker. A small square photo sticker has it too.
+bool isVideoStickerShape(ImageView image) =>
+    image.width == image.height && image.width <= videoStickerEdge;
+
 /// Whether [picture] is an animated WebP: the flag in its extended header.
 bool isAnimatedWebp(Uint8List picture) =>
     picture.length > 20 &&
@@ -130,10 +135,7 @@ class _ImageBubbleState extends State<ImageBubble> {
   bool get _videoSticker {
     final picture = _picture;
     if (picture != null) return isAnimatedWebp(picture);
-    final image = widget.image;
-    return _sticker &&
-        image.width == image.height &&
-        image.width <= videoStickerEdge;
+    return _sticker && isVideoStickerShape(widget.image);
   }
 
   late final bool _sticker = isStickerImage(widget.core, widget.image);
