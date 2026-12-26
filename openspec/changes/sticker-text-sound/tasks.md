@@ -15,4 +15,5 @@
 - [x] 2.1 iOS and Android: read the sound of the chosen 3 seconds
 - [x] 2.2 Core: encode it into the sound block within the cap; read it into the media cache; hostile blocks
 - [x] 2.3 App: "Keep sound", speaker mark, tap to hear once, one at a time with voice messages
-- [x] 2.4 Docs; checks; both devices: with music playing, silent switch, older app version; pictures
+- [x] 2.4 Docs; checks; both devices; pictures
+- [ ] 2.5 On a real phone: listen to it, with music playing, silent switch, older app version

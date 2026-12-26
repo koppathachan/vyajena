@@ -73,8 +73,8 @@ fn sound_travels_in_the_file_beside_the_text() {
 fn a_part_of_a_clip_does_not_click_at_its_ends() {
     // A constant level: the hardest possible cut at both ends.
     let mut loud = wav(1_000, 48_000, 1);
-    for sample in loud[44..].chunks_exact_mut(2) {
-        sample.copy_from_slice(&20_000i16.to_le_bytes());
+    for sample in loud[44..].as_chunks_mut::<2>().0 {
+        *sample = 20_000i16.to_le_bytes();
     }
     let steps = |ogg: &[u8]| {
         let mut reader = opus_pure::OggOpusReader::new(std::io::Cursor::new(ogg)).expect("ogg");
