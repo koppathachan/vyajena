@@ -592,6 +592,15 @@ abstract class CoreService {
     int chatId = 0,
   });
 
+  /// Sends a video sticker to chat [chatId]; returns its local id. [rgba] is its
+  /// square pictures of [edge] pixels, back to back; the core encodes them into
+  /// one animated image (video-sticker: Video sticker is an animated image).
+  Future<int> sendVideoSticker(
+    Uint8List rgba, {
+    required int edge,
+    int chatId = 0,
+  });
+
   /// Whether a ThumbHash encodes a transparent image: the app renders such an
   /// image — a sticker — without an opaque bubble fill so its transparency
   /// reads (photo-sticker: Sticker is an image). Decoded by the core; false
@@ -613,6 +622,10 @@ abstract class CoreService {
     required int width,
     required int height,
   });
+
+  /// Saves a video sticker to the library, from pictures as in
+  /// [sendVideoSticker]. Same cap and dedup as [saveStickerCutout].
+  Future<int> saveVideoSticker(Uint8List rgba, {required int edge});
 
   /// Saves an imported image file ([image] = its encoded JPEG/PNG/GIF/WebP
   /// bytes) to the library as-is and returns its library id; not run through

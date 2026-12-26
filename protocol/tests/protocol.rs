@@ -64,6 +64,8 @@ mod sticker_library;
 mod tls_key_rotation;
 #[path = "protocol/video.rs"]
 mod video;
+#[path = "protocol/video_sticker.rs"]
+mod video_sticker;
 #[path = "protocol/vyrds_games.rs"]
 mod vyrds_games;
 #[path = "protocol/wire_transport.rs"]

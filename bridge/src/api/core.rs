@@ -878,6 +878,25 @@ impl Core {
         Ok(forward(self.client.send_sticker_in(ChatId(chat_id), cutout).await)?.0)
     }
 
+    /// Sends the frames of a clip as a video sticker to chat `chat_id`
+    /// (video-sticker: Video sticker is an animated image): square, upright RGBA
+    /// frames of `edge` pixels, back to back. The core encodes one animated WebP
+    /// and sends it as an image. Returns its local id.
+    pub async fn send_video_sticker_in(
+        &self,
+        chat_id: i64,
+        rgba: Vec<u8>,
+        edge: u32,
+    ) -> Result<i64, CoreError> {
+        let frames = client::media::RgbaFrames { edge, pixels: rgba };
+        Ok(forward(
+            self.client
+                .send_video_sticker_in(ChatId(chat_id), frames)
+                .await,
+        )?
+        .0)
+    }
+
     /// The picture of image message `id` as WebP bytes: from this device's
     /// cache, else downloaded, decrypted and cached (client-runtime: Image
     /// download and cache). Fails with [`CoreErrorKind::MediaExpired`] when
@@ -923,6 +942,13 @@ impl Core {
             pixels: rgba,
         };
         forward(self.client.save_sticker_cutout(cutout).await)
+    }
+
+    /// Saves the frames of a clip to the sticker library, as for
+    /// [`Core::send_video_sticker_in`]. Returns its library id.
+    pub async fn save_video_sticker(&self, rgba: Vec<u8>, edge: u32) -> Result<i64, CoreError> {
+        let frames = client::media::RgbaFrames { edge, pixels: rgba };
+        forward(self.client.save_video_sticker(frames).await)
     }
 
     /// Saves an image imported from the phone (JPEG, PNG, GIF or WebP file bytes)

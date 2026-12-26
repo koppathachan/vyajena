@@ -24,6 +24,8 @@ enum VideoNormalize {
       }
       let maxDurationMs = (args["maxDurationMs"] as? NSNumber)?.int64Value ?? 30_000
       normalize(path: path, maxDurationMs: maxDurationMs, result: result)
+    case "frames":
+      VideoFrames.handle(call, result)
     default:
       result(FlutterMethodNotImplemented)
     }

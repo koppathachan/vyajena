@@ -1381,6 +1381,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 // Text and image send stay; received video still renders.
                 segmenter: isDesktop ? null : SegmenterScope.of(context),
                 sendSticker: _sendSticker,
+                stickerClips: isDesktop ? null : VideoScope.stickerClipsOf(context),
+                sendVideoSticker: _model.sendVideoSticker,
                 sendAudio: _sendAudio,
                 pickVideos: isDesktop ? null : _pickVideos,
                 sendVideo: _sendStagedVideo,

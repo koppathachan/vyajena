@@ -11,11 +11,13 @@ pub mod cache;
 pub mod crypto;
 pub mod encode;
 pub mod video;
+pub mod video_sticker;
 
 pub use audio::{AudioError, EncodedAudio};
 pub use cache::{DEFAULT_CACHE_BYTES, MediaCache, MediaKind};
 pub use crypto::{BlobId, BlobKey, CryptoError};
 pub use encode::{EncodedImage, ImageError, RgbaCutout, SegmentationSource};
+pub use video_sticker::RgbaFrames;
 
 use crate::store::StoreError;
 

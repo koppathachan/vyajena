@@ -3,7 +3,9 @@
 // user taps it, the downloaded picture. A tap on the loaded picture opens it
 // full screen. When the server no longer has the picture the blur stays with
 // "Media expired — resend" (the sender can send it again from the message's
-// long-press menu); a failed download can be tried again.
+// long-press menu); a failed download can be tried again. A video sticker is
+// never larger than its own pixels and does not open full screen (app-ui: Play a
+// video sticker).
 //
 // The caption and its mentions are drawn by the message tile under this.
 
@@ -13,6 +15,7 @@ import 'package:flutter/services.dart';
 import '../app/errors.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
+import 'video_plugins.dart' show videoStickerEdge;
 
 /// What an image that is gone from the server says.
 const mediaExpiredText = 'Media expired — resend';
@@ -27,6 +30,12 @@ const _maxHeight = 320.0;
 /// The shortest long edge a bubble is drawn at: a tiny picture is scaled up
 /// to this so its download button and notices fit and it can be tapped.
 const _minLongEdge = 120.0;
+
+/// Whether [picture] is an animated WebP: the flag in its extended header.
+bool isAnimatedWebp(Uint8List picture) =>
+    picture.length > 20 &&
+    String.fromCharCodes(picture, 8, 16) == 'WEBPVP8X' &&
+    picture[20] & 0x02 != 0;
 
 /// The label under a download button: "1.2 MB", "340 KB".
 String sizeText(BigInt bytes) {
@@ -85,6 +94,17 @@ class _ImageBubbleState extends State<ImageBubble> {
     if (mounted && cached != null) setState(() => _picture = cached);
   }
 
+  /// Whether this is a video sticker. Before the download it goes by the shape,
+  /// so the bubble keeps its size when the picture arrives.
+  bool get _videoSticker {
+    final picture = _picture;
+    if (picture != null) return isAnimatedWebp(picture);
+    final image = widget.image;
+    return image.width == image.height &&
+        image.width <= videoStickerEdge &&
+        widget.core.thumbhashIsTransparent(Uint8List.fromList(image.thumbhash));
+  }
+
   Future<void> _tap() async {
     final picture = _picture;
     if (picture != null) {
@@ -114,12 +134,15 @@ class _ImageBubbleState extends State<ImageBubble> {
   }
 
   /// The size the picture is drawn at: its own shape, within the limits.
-  Size _size() {
+  Size _size(BuildContext context) {
     final w = widget.image.width.toDouble();
     final h = widget.image.height.toDouble();
     final longEdge = w > h ? w : h;
     final scale = [
-      1.0 < _minLongEdge / longEdge ? _minLongEdge / longEdge : 1.0,
+      if (_videoSticker)
+        1 / MediaQuery.devicePixelRatioOf(context)
+      else
+        1.0 < _minLongEdge / longEdge ? _minLongEdge / longEdge : 1.0,
       _maxWidth / w,
       _maxHeight / h,
     ].reduce((a, b) => a < b ? a : b);
@@ -202,13 +225,16 @@ class _ImageBubbleState extends State<ImageBubble> {
           color: scheme.scrim.withValues(alpha: 0.55),
           borderRadius: BorderRadius.zero,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.download, color: Colors.white, size: 18),
-            const SizedBox(width: 6),
-            Text(sizeText(widget.image.size), style: onScrim),
-          ],
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.download, color: Colors.white, size: 18),
+              const SizedBox(width: 6),
+              Text(sizeText(widget.image.size), style: onScrim),
+            ],
+          ),
         ),
       ),
     );
@@ -216,13 +242,18 @@ class _ImageBubbleState extends State<ImageBubble> {
 
   @override
   Widget build(BuildContext context) {
-    final size = _size();
+    final size = _size(context);
+    final plays = _picture != null && _videoSticker;
     return Semantics(
-      label: _picture == null ? 'Picture, tap to load' : 'Picture',
-      button: true,
+      label: switch (_picture) {
+        null => 'Picture, tap to load',
+        _ when plays => 'Video sticker',
+        _ => 'Picture',
+      },
+      button: !plays,
       child: InkWell(
         key: const Key('image-bubble'),
-        onTap: _tap,
+        onTap: plays ? null : _tap,
         child: ClipRRect(
           borderRadius: BorderRadius.zero,
           child: SizedBox(

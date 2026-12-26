@@ -3,7 +3,9 @@
 // transparency read. This only displays the pixels the native plugin produced;
 // it does not transform them for the wire (the core encodes). A received
 // sticker is drawn by the image bubble, not here.
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -189,4 +191,120 @@ class _StickerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_StickerPainter old) => old.image != image;
+}
+
+/// Plays the square RGBA pictures in [rgba] over and over, with the round corners
+/// the core gives a video sticker (app-ui: Make a video sticker). With reduced
+/// motion it shows the first one.
+class StickerLoop extends StatefulWidget {
+  const StickerLoop({
+    super.key,
+    required this.rgba,
+    required this.edge,
+    required this.count,
+    required this.fps,
+  });
+
+  final Uint8List rgba;
+  final int edge;
+  final int count;
+  final int fps;
+
+  @override
+  State<StickerLoop> createState() => _StickerLoopState();
+}
+
+class _StickerLoopState extends State<StickerLoop>
+    with SingleTickerProviderStateMixin {
+  late final _at = AnimationController(vsync: this);
+  List<ui.Image> _pictures = const [];
+  bool _still = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_decode());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _play();
+  }
+
+  @override
+  void didUpdateWidget(StickerLoop old) {
+    super.didUpdateWidget(old);
+    if (old.rgba != widget.rgba) unawaited(_decode());
+  }
+
+  Future<void> _decode() async {
+    final rgba = widget.rgba;
+    final size = widget.edge * widget.edge * 4;
+    final pictures = <ui.Image>[];
+    for (var i = 0; i < widget.count; i++) {
+      final picture = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+        Uint8List.sublistView(rgba, i * size, (i + 1) * size),
+        widget.edge,
+        widget.edge,
+        ui.PixelFormat.rgba8888,
+        picture.complete,
+      );
+      pictures.add(await picture.future);
+      if (!mounted || rgba != widget.rgba) return _drop(pictures);
+    }
+    _drop(_pictures);
+    setState(() => _pictures = pictures);
+    _play();
+  }
+
+  void _play() {
+    if (_still || _pictures.length < 2) {
+      _at
+        ..stop()
+        ..value = 0;
+      return;
+    }
+    _at
+      ..duration = Duration(milliseconds: _pictures.length * 1000 ~/ widget.fps)
+      ..repeat();
+  }
+
+  static void _drop(List<ui.Image> pictures) {
+    for (final picture in pictures) {
+      picture.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    _at.dispose();
+    _drop(_pictures);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: 1,
+    child: LayoutBuilder(
+      builder: (context, box) => ClipRRect(
+        borderRadius: BorderRadius.circular(box.maxWidth / 4),
+        child: AnimatedBuilder(
+          animation: _at,
+          builder: (context, _) => _pictures.isEmpty
+              ? const SizedBox.expand()
+              : RawImage(
+                  image:
+                      _pictures[(_at.value * _pictures.length).floor().clamp(
+                        0,
+                        _pictures.length - 1,
+                      )],
+                  fit: BoxFit.cover,
+                ),
+        ),
+      ),
+    ),
+  );
 }

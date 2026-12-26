@@ -485,6 +485,16 @@ several. Several are cut out one at a time on a review screen, which keeps a sma
 each and at most 64 MB of full cutouts, and makes the others again on save. What was saved,
 already there or refused at the cap comes from the core's answers, so the app holds no limits.
 
+### Video stickers (change `video-stickers`, owner 2026-12-26)
+
+A silent loop of at most 3 seconds, made from a clip. It is an animated WebP in the same
+`Image` body, so there is no proto or server change and older versions play it. The phone
+reads square frames (`AVAssetImageGenerator`, `MediaCodec`) and only the core encodes
+(`client/src/media/video_sticker.rs`), within `protocol::video_sticker`: 12 frames a second,
+320 px, 512 KB. The round corners are what marks it as a sticker, through the ThumbHash, so
+their radius cannot go under about 0.22 of the side. It plays in the chat only, at its own
+pixels and never full screen; the tray, "Your stickers" and reduced motion show it still.
+
 ## Game referee (change `game-referee`)
 
 A game in vyajena is an ordered `GameEvent` log; the board, turn and result are the
