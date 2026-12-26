@@ -142,6 +142,29 @@ bool sameRun(ChatMessage a, ChatMessage b) {
   return (tb - ta).abs() <= runGapMs;
 }
 
+/// Whether [message] is a transparent image — a sticker — with no caption and no
+/// reply, which is drawn without an opaque bubble fill, so its transparency reads
+/// against the chat (photo-sticker: Sticker is an image; app-ui: Create a
+/// sticker). A sticker is indistinguishable on the wire from any transparent
+/// image, so this keys off the ThumbHash the core decodes, not a wire flag.
+bool isSticker(ChatMessage message, CoreService? core) =>
+    switch (message.body) {
+      ChatBody_Image(:final image) =>
+        message.reply == null &&
+            (image.caption?.isEmpty ?? true) &&
+            (core?.thumbhashIsTransparent(image.thumbhash) ?? false),
+      _ => false,
+    };
+
+/// Whether saving [message] gives a still picture of what may be a video sticker
+/// (app-ui: Save a photo or video).
+bool savesStill(ChatMessage message, CoreService? core) =>
+    isSticker(message, core) &&
+    switch (message.body) {
+      ChatBody_Image(:final image) => isVideoStickerShape(image),
+      _ => false,
+    };
+
 /// One message row.
 class MessageTile extends StatelessWidget {
   const MessageTile({
@@ -364,7 +387,11 @@ class MessageTile extends StatelessWidget {
                 ListTile(
                   key: const Key('save-to-gallery'),
                   leading: const Icon(Icons.save_alt),
-                  title: const Text(saveToGalleryLabel),
+                  title: Text(
+                    savesStill(message, core)
+                        ? saveStillLabel
+                        : saveToGalleryLabel,
+                  ),
                   onTap: () => Navigator.of(context).pop('save'),
                 ),
               if (resend != null)
@@ -737,8 +764,12 @@ class MessageTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A card has no bubble, so nothing is recoloured for one.
-    if (_card != null) return Builder(builder: _bubble);
+    // A card and a sticker have no bubble: what is around them lies on the page,
+    // in the page's own colours.
+    final sticker = isSticker(message, core);
+    if (_card != null || sticker) {
+      return Builder(builder: (context) => _bubble(context, sticker: sticker));
+    }
     // Inside a bubble the scheme's text colours follow the bubble's fill, so
     // quotes, labels and media controls read on yellow, purple or card.
     final theme = Theme.of(context);
@@ -769,22 +800,30 @@ class MessageTile extends StatelessWidget {
               : arcade.glass,
         ),
       ),
-      child: Builder(builder: _bubble),
+      child: Builder(builder: (context) => _bubble(context, sticker: false)),
     );
   }
 
-  /// The time and tick, faded; not under Bouncy Balls, where a ball may be
-  /// behind them.
-  static Color _metaColor(BuildContext context) {
+  /// The time and tick: faded in a bubble; not on the page, nor under Bouncy
+  /// Balls, where a ball may be behind them.
+  static Color _metaColor(BuildContext context, {required bool onPage}) {
     final color = Theme.of(context).colorScheme.onSurfaceVariant;
-    return context.arcade.lineless ? color : color.withValues(alpha: 0.6);
+    return onPage || context.arcade.lineless
+        ? color
+        : color.withValues(alpha: 0.6);
   }
 
   // The time and the delivery tick sit on one right-aligned line below the
   // body. A MainAxisSize.max Row forwards its intrinsic width, so the bubble
   // widens to keep both on the line; the status is Flexible so a long failure
   // reason wraps rather than overflowing the bubble.
-  Widget _meta(BuildContext context, int? sentMs, SendState? status) {
+  Widget _meta(
+    BuildContext context,
+    int? sentMs,
+    SendState? status, {
+    required bool onPage,
+  }) {
+    final color = _metaColor(context, onPage: onPage);
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     return Row(
@@ -795,7 +834,7 @@ class MessageTile extends StatelessWidget {
           Text(
             clockText(context, sentMs),
             key: ValueKey('time-${message.id}'),
-            style: text.labelSmall?.copyWith(color: _metaColor(context)),
+            style: text.labelSmall?.copyWith(color: color),
           ),
         if (sentMs != null && lastInRun && status != null)
           const SizedBox(width: 6),
@@ -816,7 +855,7 @@ class MessageTile extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     )
-                  : text.labelSmall?.copyWith(color: _metaColor(context)),
+                  : text.labelSmall?.copyWith(color: color),
             ),
           ),
       ],
@@ -904,7 +943,7 @@ class MessageTile extends StatelessWidget {
                         DateTime.fromMillisecondsSinceEpoch(sentMs),
                       ),
               ),
-              _meta(context, sentMs, status),
+              _meta(context, sentMs, status, onPage: true),
             ],
           ),
         ),
@@ -912,7 +951,7 @@ class MessageTile extends StatelessWidget {
     );
   }
 
-  Widget _bubble(BuildContext context) {
+  Widget _bubble(BuildContext context, {required bool sticker}) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final own = message.ownUser;
@@ -932,18 +971,7 @@ class MessageTile extends StatelessWidget {
     // The referee sends the result of a Vyrds game, and it is never named
     // (service-accounts: Service accounts are never listed).
     final fromReferee = isRefereeCard(message);
-    // A transparent image — a sticker — with no caption and no reply is drawn
-    // without an opaque bubble fill, so its transparency reads against the
-    // chat (photo-sticker: Sticker is an image; app-ui: Create a sticker). A
-    // sticker is indistinguishable on the wire from any transparent image, so
-    // this keys off the ThumbHash the core decodes, not a wire flag.
     final core = this.core;
-    final sticker =
-        core != null &&
-        message.reply == null &&
-        displayBody is ChatBody_Image &&
-        (displayBody.image.caption?.isEmpty ?? true) &&
-        core.thumbhashIsTransparent(displayBody.image.thumbhash);
     final textBody = switch (displayBody) {
       ChatBody_Text(:final text) => _text(context, text),
       ChatBody_Image(:final image) => _image(context, image),
@@ -1061,7 +1089,7 @@ class MessageTile extends StatelessWidget {
                       content,
                       if (showMeta) ...[
                         const SizedBox(height: 2),
-                        _meta(context, sentMs, status),
+                        _meta(context, sentMs, status, onPage: sticker),
                       ],
                     ],
                   ),

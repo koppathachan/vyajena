@@ -17,6 +17,8 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart' as gallery;
 
+import '../app/temp_media.dart';
+
 /// Gives the user a way to choose a picture.
 abstract class PicturePicker {
   const PicturePicker();
@@ -76,23 +78,32 @@ class GalleryPicker extends PicturePicker {
 
   @override
   Future<List<Uint8List>> pickMultiple() async => Future.wait([
-    for (final read in await _pickMany()) read(),
+    for (final photo in await _pickMany()) _take(photo),
   ]);
 
   @override
-  Future<List<PhotoReader>> pickPhotos({required int limit}) =>
-      _pickMany(limit: limit);
+  Future<List<PhotoReader>> pickPhotos({required int limit}) async => [
+    for (final photo in await _pickMany(limit: limit)) photo.readAsBytes,
+  ];
 
   /// The gallery's native multi-select; each picked image is downscaled by the
   /// platform the same way a single pick is.
-  Future<List<PhotoReader>> _pickMany({int? limit}) async {
-    final picked = await gallery.ImagePicker().pickMultiImage(
-      maxWidth: _longestEdge,
-      maxHeight: _longestEdge,
-      imageQuality: _quality,
-      limit: limit,
-    );
-    return [for (final photo in picked) photo.readAsBytes];
+  Future<List<gallery.XFile>> _pickMany({int? limit}) =>
+      gallery.ImagePicker().pickMultiImage(
+        maxWidth: _longestEdge,
+        maxHeight: _longestEdge,
+        imageQuality: _quality,
+        limit: limit,
+      );
+
+  /// Reads [picked] and deletes the picker's plain copy of it, whatever becomes
+  /// of the picture (app-ui: No unencrypted copy is left behind).
+  Future<Uint8List> _take(gallery.XFile picked) async {
+    try {
+      return await picked.readAsBytes();
+    } finally {
+      await deleteTemp(picked.path);
+    }
   }
 
   /// Reads a picture from [source] — the gallery or the in-app camera — asking
@@ -110,7 +121,7 @@ class GalleryPicker extends PicturePicker {
       maxHeight: _longestEdge,
       imageQuality: _quality,
     );
-    return picked?.readAsBytes();
+    return picked == null ? null : _take(picked);
   }
 }
 

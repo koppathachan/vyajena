@@ -585,6 +585,9 @@ class _ChatScreenState extends State<ChatScreen> {
     ChatMessage message,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
+    final saved = savesStill(message, widget.core)
+        ? savedStillText
+        : savedToGalleryText;
     _tellDownloading(messenger, message);
     try {
       await saveAndTell(messenger, gallery, () async {
@@ -594,7 +597,7 @@ class _ChatScreenState extends State<ChatScreen> {
           final image = await widget.core.galleryImage(message.id);
           await gallery.saveImage(image.bytes, png: image.png);
         }
-      });
+      }, saved: saved);
     } catch (error) {
       messenger
         ..hideCurrentSnackBar()

@@ -1,12 +1,15 @@
 // The app's entry point: load the Rust bridge, open the core, show the app
 // (with the phone's network changes from connectivity_plus and its push
 // service).
+import 'dart:async';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 
 import 'app/app.dart';
 import 'app/theme_mode.dart';
 import 'app/background_task.dart';
+import 'app/temp_media.dart';
 import 'core/rust_core_service.dart';
 import 'push/game_push.dart' as game_push;
 import 'push/push_platform.dart';
@@ -15,6 +18,7 @@ import 'src/rust/frb_generated.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(sweepTempMedia());
   await RustLib.init();
   final core = RustCoreService();
   final network = Connectivity().onConnectivityChanged.map(
