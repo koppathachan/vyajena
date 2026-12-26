@@ -1,8 +1,13 @@
 // What the app says when a core call fails.
+import 'package:flutter/services.dart' show PlatformException;
+
 import '../core/core_service.dart';
 
 /// A short, user-facing description of [error].
 String errorText(Object error) {
+  if (error is PlatformException && error.code == 'unsupportedVideo') {
+    return error.message ?? '$error';
+  }
   if (error is! CoreError) return '$error';
   return switch (error.kind) {
     CoreErrorKind.serverIdentity =>
