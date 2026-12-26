@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => 1161368042;
+  int get rustContentHash => -703735531;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -663,6 +663,7 @@ abstract class RustLibApi extends BaseApi {
     required List<int> rgba,
     required int edge,
     StickerText? text,
+    Uint8List? sound,
   });
 
   Future<Uint8List> crateApiCoreCoreSavedStickerImage({
@@ -780,6 +781,7 @@ abstract class RustLibApi extends BaseApi {
     required List<int> rgba,
     required int edge,
     StickerText? text,
+    Uint8List? sound,
   });
 
   Future<void> crateApiCoreCoreSendVyrdsMove({
@@ -871,6 +873,11 @@ abstract class RustLibApi extends BaseApi {
     required Core that,
     required PlatformInt64 chatId,
     required List<UserRef> invitees,
+  });
+
+  Future<String?> crateApiCoreCoreStickerSound({
+    required Core that,
+    required PlatformInt64 id,
   });
 
   Future<void> crateApiCoreCoreStop({required Core that});
@@ -965,6 +972,8 @@ abstract class RustLibApi extends BaseApi {
     required PetSpecies species,
     required ReactionPose pose,
   });
+
+  bool crateApiCoreStickerHasSound({required List<int> webp});
 
   String? crateApiCoreStickerText({required List<int> webp});
 
@@ -5849,6 +5858,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required List<int> rgba,
     required int edge,
     StickerText? text,
+    Uint8List? sound,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -5861,6 +5871,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(rgba, serializer);
           sse_encode_u_32(edge, serializer);
           sse_encode_opt_box_autoadd_sticker_text(text, serializer);
+          sse_encode_opt_list_prim_u_8_strict(sound, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -5873,7 +5884,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_core_error,
         ),
         constMeta: kCrateApiCoreCoreSaveVideoStickerConstMeta,
-        argValues: [that, rgba, edge, text],
+        argValues: [that, rgba, edge, text, sound],
         apiImpl: this,
       ),
     );
@@ -5882,7 +5893,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiCoreCoreSaveVideoStickerConstMeta =>
       const TaskConstMeta(
         debugName: "Core_save_video_sticker",
-        argNames: ["that", "rgba", "edge", "text"],
+        argNames: ["that", "rgba", "edge", "text", "sound"],
       );
 
   @override
@@ -6548,6 +6559,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required List<int> rgba,
     required int edge,
     StickerText? text,
+    Uint8List? sound,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -6561,6 +6573,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(rgba, serializer);
           sse_encode_u_32(edge, serializer);
           sse_encode_opt_box_autoadd_sticker_text(text, serializer);
+          sse_encode_opt_list_prim_u_8_strict(sound, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -6573,7 +6586,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_core_error,
         ),
         constMeta: kCrateApiCoreCoreSendVideoStickerInConstMeta,
-        argValues: [that, chatId, rgba, edge, text],
+        argValues: [that, chatId, rgba, edge, text, sound],
         apiImpl: this,
       ),
     );
@@ -6582,7 +6595,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiCoreCoreSendVideoStickerInConstMeta =>
       const TaskConstMeta(
         debugName: "Core_send_video_sticker_in",
-        argNames: ["that", "chatId", "rgba", "edge", "text"],
+        argNames: ["that", "chatId", "rgba", "edge", "text", "sound"],
       );
 
   @override
@@ -7286,6 +7299,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<String?> crateApiCoreCoreStickerSound({
+    required Core that,
+    required PlatformInt64 id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCore(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 168,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreCoreStickerSoundConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreCoreStickerSoundConstMeta =>
+      const TaskConstMeta(
+        debugName: "Core_sticker_sound",
+        argNames: ["that", "id"],
+      );
+
+  @override
   Future<void> crateApiCoreCoreStop({required Core that}) {
     return handler.executeNormal(
       NormalTask(
@@ -7298,7 +7349,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 168,
+            funcId: 169,
             port: port_,
           );
         },
@@ -7333,7 +7384,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 169,
+            funcId: 170,
             port: port_,
           );
         },
@@ -7369,7 +7420,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 170,
+            funcId: 171,
             port: port_,
           );
         },
@@ -7405,7 +7456,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 171,
+            funcId: 172,
             port: port_,
           );
         },
@@ -7439,7 +7490,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 172,
+            funcId: 173,
             port: port_,
           );
         },
@@ -7477,7 +7528,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 173,
+            funcId: 174,
             port: port_,
           );
         },
@@ -7515,7 +7566,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 174,
+            funcId: 175,
             port: port_,
           );
         },
@@ -7549,7 +7600,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 175,
+            funcId: 176,
             port: port_,
           );
         },
@@ -7586,7 +7637,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 176,
+            funcId: 177,
             port: port_,
           );
         },
@@ -7623,7 +7674,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 177,
+            funcId: 178,
             port: port_,
           );
         },
@@ -7661,7 +7712,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 178,
+            funcId: 179,
             port: port_,
           );
         },
@@ -7701,7 +7752,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 179,
+            funcId: 180,
             port: port_,
           );
         },
@@ -7738,7 +7789,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 180,
+            funcId: 181,
             port: port_,
           );
         },
@@ -7779,7 +7830,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 181,
+            funcId: 182,
             port: port_,
           );
         },
@@ -7817,7 +7868,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 182,
+            funcId: 183,
             port: port_,
           );
         },
@@ -7857,7 +7908,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 183,
+            funcId: 184,
             port: port_,
           );
         },
@@ -7891,7 +7942,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 184,
+            funcId: 185,
             port: port_,
           );
         },
@@ -7921,7 +7972,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 185,
+            funcId: 186,
           )!;
         },
         codec: SseCodec(
@@ -7952,7 +8003,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 186,
+            funcId: 187,
           )!;
         },
         codec: SseCodec(
@@ -7980,7 +8031,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 187,
+            funcId: 188,
             port: port_,
           );
         },
@@ -8012,7 +8063,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 188,
+            funcId: 189,
           )!;
         },
         codec: SseCodec(
@@ -8032,6 +8083,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  bool crateApiCoreStickerHasSound({required List<int> webp}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(webp, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 190,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiCoreStickerHasSoundConstMeta,
+        argValues: [webp],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreStickerHasSoundConstMeta =>
+      const TaskConstMeta(debugName: "sticker_has_sound", argNames: ["webp"]);
+
+  @override
   String? crateApiCoreStickerText({required List<int> webp}) {
     return handler.executeSync(
       SyncTask(
@@ -8041,7 +8119,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 189,
+            funcId: 191,
           )!;
         },
         codec: SseCodec(
@@ -8068,7 +8146,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 190,
+            funcId: 192,
           )!;
         },
         codec: SseCodec(
@@ -8095,7 +8173,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 191,
+            funcId: 193,
           )!;
         },
         codec: SseCodec(
@@ -8125,7 +8203,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 192,
+            funcId: 194,
           )!;
         },
         codec: SseCodec(
@@ -8154,7 +8232,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 193,
+            funcId: 195,
             port: port_,
           );
         },
@@ -14491,11 +14569,13 @@ class CoreImpl extends RustOpaque implements Core {
     required List<int> rgba,
     required int edge,
     StickerText? text,
+    Uint8List? sound,
   }) => RustLib.instance.api.crateApiCoreCoreSaveVideoSticker(
     that: this,
     rgba: rgba,
     edge: edge,
     text: text,
+    sound: sound,
   );
 
   /// The encoded transparent WebP of saved sticker `id`, for display or export
@@ -14722,18 +14802,21 @@ class CoreImpl extends RustOpaque implements Core {
   /// Sends the frames of a clip as a video sticker to chat `chat_id`
   /// (video-sticker: Video sticker is an animated image): square, upright RGBA
   /// frames of `edge` pixels, back to back. The core encodes one animated WebP
-  /// and sends it as an image. Returns its local id.
+  /// and sends it as an image. `sound` is the 16-bit WAV of the same part of the
+  /// clip, when the user keeps it. Returns its local id.
   Future<PlatformInt64> sendVideoStickerIn({
     required PlatformInt64 chatId,
     required List<int> rgba,
     required int edge,
     StickerText? text,
+    Uint8List? sound,
   }) => RustLib.instance.api.crateApiCoreCoreSendVideoStickerIn(
     that: this,
     chatId: chatId,
     rgba: rgba,
     edge: edge,
     text: text,
+    sound: sound,
   );
 
   /// vyrds-games: Moves go sealed to the referee; The game waits for the
@@ -14900,6 +14983,12 @@ class CoreImpl extends RustOpaque implements Core {
     chatId: chatId,
     invitees: invitees,
   );
+
+  /// The sound of video sticker message `id` as the path of a file for a player to
+  /// open, or `None` when it has none on this device. The file stays in the core's
+  /// media cache and is removed with the picture.
+  Future<String?> stickerSound({required PlatformInt64 id}) =>
+      RustLib.instance.api.crateApiCoreCoreStickerSound(that: this, id: id);
 
   /// Stops the engine and closes the connection.
   Future<void> stop() => RustLib.instance.api.crateApiCoreCoreStop(that: this);

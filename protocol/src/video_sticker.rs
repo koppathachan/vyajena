@@ -19,5 +19,12 @@ pub const MAX_EDGE: u32 = 384;
 /// The sides a clip that compresses badly is reduced to, one after the other.
 pub const SMALLER_EDGES: [u32; 2] = [320, 256];
 
-/// The most bytes of the encoded sticker.
+/// The most bytes of the encoded sticker, with its sound.
 pub const MAX_BYTES: usize = 512 * 1024;
+
+/// The name of the WebP block with the sound of a sticker, mono OGG/Opus (Sound in a
+/// video sticker). Readers skip blocks they do not know.
+pub const SOUND_BLOCK: [u8; 4] = *b"vySN";
+
+/// The most bytes of the sound.
+pub const MAX_SOUND_BYTES: usize = 32 * 1024;

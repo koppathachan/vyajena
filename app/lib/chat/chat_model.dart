@@ -953,6 +953,7 @@ class ChatModel extends ChangeNotifier {
       frames.rgba,
       edge: frames.edge,
       text: frames.text,
+      sound: frames.sound,
       chatId: chatId,
     );
     await _reload();

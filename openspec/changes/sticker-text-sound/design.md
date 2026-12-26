@@ -88,13 +88,17 @@ mentions are lost. Older versions say "Picture".
   started over. Muted ones stay a plain `Image`.
 - The player needs a file. The core writes the sound to the media cache, as it does for a
   voice message, and it leaves with the picture.
+- A receiver counts the audio in the packets, because the positions in the file can claim
+  less than it plays.
 - The tap still opens nothing full screen. Double tap to react keeps working, so the sound
   starts after the short double-tap wait.
 
 ### D4. Making it with sound
 
 The switch is off at first, so nobody sends a voice by mistake. It is hidden when the clip
-has no sound. Phones read the 3 seconds as 16-bit WAV (AVFoundation, `MediaCodec`), and the
+has no sound, so the phone reads the sound together with the frames and the app drops it
+unless the switch is on. Turning it on plays the result once; a tap plays it again. Phones
+read the 3 seconds as 16-bit WAV (AVFoundation, `MediaCodec`), and the
 core encodes them as a voice message. Sound counts inside the 512 KB: the core encodes it
 first and fits the picture into what is left.
 

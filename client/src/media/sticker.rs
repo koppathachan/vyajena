@@ -7,7 +7,9 @@ use image::{DynamicImage, ImageFormat, RgbaImage};
 use protocol::photo_sticker::{
     MAX_BYTES, MAX_EDGE, MAX_TEXT_BYTES, TEXT_BLOCK, rgba_buffer_len, valid_text,
 };
+use protocol::video_sticker::{MAX_DURATION_MS, MAX_SOUND_BYTES, SOUND_BLOCK};
 
+use super::audio;
 use super::encode::{EncodedImage, ImageError, encode_within, scale_to, thumbhash_is_transparent};
 
 /// The radius of the round corners of a square, as a part of its side. Below 0.22 the
@@ -88,6 +90,34 @@ pub fn text_of(webp: &[u8]) -> Option<String> {
     let text = block(webp, TEXT_BLOCK).filter(|text| text.len() <= MAX_TEXT_BYTES)?;
     let text = std::str::from_utf8(text).ok()?;
     valid_text(text).then(|| text.to_owned())
+}
+
+/// The sound of the video sticker `webp` as OGG/Opus, if its file carries one within
+/// the limits (video-sticker: Sound in a video sticker).
+pub fn sound_of(webp: &[u8]) -> Option<&[u8]> {
+    let sound = block(webp, SOUND_BLOCK)?;
+    let fits = sound.len() <= MAX_SOUND_BYTES
+        && audio::ogg_opus_ms(sound).is_some_and(|ms| (1..=MAX_DURATION_MS).contains(&ms));
+    (is_animated(webp) && fits).then_some(sound)
+}
+
+/// Encodes the `wav` of a clip for a video sticker.
+pub(super) fn encode_sound(wav: &[u8]) -> Result<Vec<u8>, ImageError> {
+    let sound = audio::encode_part(wav).map_err(|_| ImageError::BadSound)?;
+    if sound.duration_ms > MAX_DURATION_MS || sound.ogg.len() > MAX_SOUND_BYTES {
+        return Err(ImageError::BadSound);
+    }
+    Ok(sound.ogg)
+}
+
+/// `sticker` with `sound` in its file, which adds at most [`sound_room`].
+pub(super) fn add_sound(sticker: &mut EncodedImage, sound: &[u8]) {
+    append_block(sticker, SOUND_BLOCK, sound);
+}
+
+/// The bytes `sound` adds to a file.
+pub(super) fn sound_room(sound: &[u8]) -> usize {
+    EXTENDED_HEADER + BLOCK_HEADER + sound.len() + sound.len() % 2
 }
 
 /// Encodes an imported picture as a sticker (photo-sticker: Sticker limits): small, and

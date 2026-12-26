@@ -37,8 +37,8 @@ client enforces this.
 ### Requirement: Frames are read on the device
 The app SHALL read the frames of the picked clip on the device with the platform's own
 media framework, as upright, centre-cropped, square RGBA frames, and SHALL hand them to the
-core, which alone encodes. It SHALL read the clip's sound only when the user chose to keep
-it. The clip SHALL NOT be uploaded, and the app's private copy of it SHALL be deleted when
+core, which alone encodes. It SHALL hand the core the clip's sound only when the user chose
+to keep it. The clip SHALL NOT be uploaded, and the app's private copy of it SHALL be deleted when
 the user is done. The client enforces this.
 
 #### Scenario: Portrait clip

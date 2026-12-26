@@ -5,14 +5,17 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Uint8List;
 
 import '../app/errors.dart';
 import '../app/theme.dart';
 import 'sticker_library.dart';
 import 'sticker_preview.dart';
 import 'sticker_screens.dart';
+import 'sticker_sound.dart';
 import 'sticker_text.dart';
 import 'video_plugins.dart';
+import 'voice_plugins.dart' show VoiceScope;
 
 const unreadableClipText = 'That clip could not be read. Try another one.';
 
@@ -63,6 +66,12 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
   bool _busy = false;
   bool _saved = false;
   StickerWords? _words;
+
+  /// Off at first, so nobody sends a voice by mistake (app-ui: Keep the sound of a
+  /// clip).
+  bool _keepSound = false;
+  int _restarts = 0;
+  StickerSound? _sounds;
   String? _error;
 
   /// Counts the reads, so an older one that ends late is dropped.
@@ -74,8 +83,46 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
     unawaited(_readFrames());
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sounds ??= StickerSound(VoiceScope.of(context).newMixingPlayer)
+      ..addListener(_soundChanged);
+  }
+
+  @override
+  void dispose() {
+    _sounds?.dispose();
+    super.dispose();
+  }
+
+  /// The pictures start over with the sound.
+  void _soundChanged() => setState(() {
+    if (_sounds?.current != null) _restarts++;
+  });
+
+  Future<void> _hear(Uint8List sound) async {
+    try {
+      await _sounds?.toggle(
+        0,
+        () => widget.clips.soundFile(widget.path, sound),
+      );
+    } catch (_) {
+      if (mounted) setState(() => _error = "Couldn't play the sound.");
+    }
+  }
+
+  void _keep(bool keep, Uint8List sound) {
+    setState(() {
+      _keepSound = keep;
+      _saved = false;
+    });
+    unawaited(keep ? _hear(sound) : _sounds?.stop());
+  }
+
   Future<void> _readFrames() async {
     final read = ++_read;
+    unawaited(_sounds?.stop());
     setState(() {
       _reading = true;
       _error = null;
@@ -104,7 +151,9 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
       _error = null;
     });
     try {
-      await action(frames.withText(await _words?.layer(frames.edge)));
+      await _sounds?.stop();
+      final text = await _words?.layer(frames.edge);
+      await action(frames.finished(text: text, sound: _keepSound));
     } on StickerSaveException catch (error) {
       _error = error.reason == StickerSaveError.full
           ? fullLibraryText
@@ -132,9 +181,12 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
     edge: frames.edge,
     count: frames.count,
     fps: videoStickerFps,
+    restarts: _restarts,
   );
 
   Future<void> _write(ClipFrames frames) async {
+    await _sounds?.stop();
+    if (!mounted) return;
     final words = await editStickerText(
       context,
       preview: _loop(frames),
@@ -156,6 +208,8 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
     final part = '${_time(_start)} to ${_time(_start + videoStickerDuration)}';
     final frames = _frames;
     final ready = frames != null && !_reading && !_busy;
+    final sound = frames?.sound;
+    final heard = _keepSound && ready ? sound : null;
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
@@ -195,10 +249,23 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
                               child: Semantics(
                                 image: true,
                                 label: 'Preview of the sticker',
-                                child: StickerWordsOver(
-                                  key: const Key('video-sticker-preview'),
-                                  words: _words,
-                                  child: _loop(frames),
+                                onTapHint: heard == null ? null : 'hear it',
+                                child: GestureDetector(
+                                  onTap: heard == null
+                                      ? null
+                                      : () => _hear(heard),
+                                  child: Stack(
+                                    alignment: Alignment.bottomRight,
+                                    children: [
+                                      StickerWordsOver(
+                                        key: const Key('video-sticker-preview'),
+                                        words: _words,
+                                        child: _loop(frames),
+                                      ),
+                                      if (sound != null && _keepSound)
+                                        SoundMark(on: _sounds?.current != null),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -245,6 +312,14 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
                     onChangeEnd: (_) => _readFrames(),
                   ),
                 ],
+                if (sound != null)
+                  SwitchListTile(
+                    key: const Key('video-sticker-sound'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Keep sound'),
+                    value: _keepSound,
+                    onChanged: ready ? (keep) => _keep(keep, sound) : null,
+                  ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   key: const Key('write-on-video-sticker'),

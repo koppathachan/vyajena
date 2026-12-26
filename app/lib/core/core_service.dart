@@ -596,13 +596,23 @@ abstract class CoreService {
 
   /// Sends a video sticker to chat [chatId]; returns its local id. [rgba] is its
   /// square pictures of [edge] pixels, back to back; the core encodes them into
-  /// one animated image (video-sticker: Video sticker is an animated image).
+  /// one animated image (video-sticker: Video sticker is an animated image). [sound]
+  /// is the WAV of the same part of the clip, when the user keeps it.
   Future<int> sendVideoSticker(
     Uint8List rgba, {
     required int edge,
     StickerText? text,
+    Uint8List? sound,
     int chatId = 0,
   });
+
+  /// Whether the video sticker [webp] carries a sound (video-sticker: Sound in a
+  /// video sticker).
+  bool stickerHasSound(Uint8List webp);
+
+  /// The path of a file with the sound of video sticker message [id], in the core's
+  /// media cache, or null when it has none on this device.
+  Future<String?> stickerSound(int id);
 
   /// The text drawn into the sticker [webp], for reading aloud, or null.
   String? stickerText(Uint8List webp);
@@ -636,6 +646,7 @@ abstract class CoreService {
     Uint8List rgba, {
     required int edge,
     StickerText? text,
+    Uint8List? sound,
   });
 
   /// Saves an imported image file ([image] = its encoded JPEG/PNG/GIF/WebP

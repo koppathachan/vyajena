@@ -15,8 +15,8 @@ import java.util.concurrent.Executors
 
 /**
  * video-sticker: Frames are read on the device. Reads part of a clip as upright,
- * centre-cropped square RGBA frames, back to back, which the core encodes. The
- * clip's sound is never read and nothing is written.
+ * centre-cropped square RGBA frames, back to back, and its sound ([VideoSound]). The
+ * core encodes them; nothing is written.
  */
 object VideoFrames {
     private const val TIMEOUT_US = 10_000L
@@ -68,7 +68,7 @@ object VideoFrames {
         }
     }
 
-    private fun read(path: String, startMs: Long, most: Int, fps: Int, edge: Int): Map<String, Any> {
+    private fun read(path: String, startMs: Long, most: Int, fps: Int, edge: Int): Map<String, Any?> {
         val clip = clip(path)
         val count = ((clip.durationMs - startMs) * fps / 1000).coerceIn(1L, most.toLong()).toInt()
         val target = ImageReader.newInstance(edge, edge, PixelFormat.RGBA_8888, 1)
@@ -89,6 +89,7 @@ object VideoFrames {
                         "edge" to edge,
                         "count" to count,
                         "clipMs" to clip.durationMs,
+                        "wav" to sound(path, startMs * 1000, count * US_PER_SECOND / fps),
                     )
                 } finally {
                     texture.release()
@@ -99,6 +100,13 @@ object VideoFrames {
         } finally {
             target.close()
         }
+    }
+
+    /** A sound this phone cannot read makes a silent sticker, not none. */
+    private fun sound(path: String, startUs: Long, lengthUs: Long): ByteArray? = try {
+        VideoSound.read(path, startUs, lengthUs)
+    } catch (e: Exception) {
+        null
     }
 
     /**

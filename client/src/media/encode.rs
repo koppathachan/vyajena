@@ -55,6 +55,10 @@ pub enum ImageError {
     /// the limits (photo-sticker: Text drawn into a sticker).
     #[error("the text cannot be drawn into the sticker")]
     BadText,
+    /// The sound of a video sticker is not a recording the core reads, or is over
+    /// the limits (video-sticker: Sound in a video sticker).
+    #[error("the sound cannot be put into the sticker")]
+    BadSound,
 }
 
 /// A straight-alpha subject cutout from a [`SegmentationSource`]

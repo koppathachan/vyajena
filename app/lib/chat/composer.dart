@@ -161,7 +161,7 @@ class Composer extends StatefulWidget {
     this.gameDisabledReason,
     this.onStartVyrds,
     this.vyrdsDisabledReason,
-    this.onRecordingStarted,
+    this.onOtherSound,
     this.playSend,
     this.enterSends,
   });
@@ -256,8 +256,8 @@ class Composer extends StatefulWidget {
   /// on); the entry shows this instead of starting a game.
   final String? vyrdsDisabledReason;
 
-  /// A recording began: the chat stops any clip that is playing.
-  final VoidCallback? onRecordingStarted;
+  /// A recording began or a clip is about to be cut: the chat stops what is playing.
+  final VoidCallback? onOtherSound;
 
   /// arcade-sounds: plays the outgoing send sound (already gated on the toggle
   /// and the Arcade theme). Fired once per successful send; unset = silent.
@@ -603,7 +603,7 @@ class _ComposerState extends State<Composer> {
       _starting = false;
     }
     if (!mounted) return;
-    widget.onRecordingStarted?.call();
+    widget.onOtherSound?.call();
     setState(() {
       _recording = true;
       _slide = 0;
@@ -920,6 +920,7 @@ class _ComposerState extends State<Composer> {
     if (clips == null || send == null || !mounted || _sending) return;
     setState(() => _error = null);
     try {
+      widget.onOtherSound?.call();
       await makeVideoSticker(context, clips, send);
     } catch (error) {
       if (mounted) setState(() => _error = errorText(error));

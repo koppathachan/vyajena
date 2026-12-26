@@ -37,6 +37,11 @@ bool thumbhashIsTransparent({required List<int> thumbhash}) => RustLib
 String? stickerText({required List<int> webp}) =>
     RustLib.instance.api.crateApiCoreStickerText(webp: webp);
 
+/// Whether the video sticker `webp` carries a sound the app can play (video-sticker:
+/// Sound in a video sticker).
+bool stickerHasSound({required List<int> webp}) =>
+    RustLib.instance.api.crateApiCoreStickerHasSound(webp: webp);
+
 /// The activity pet's sprite for `species` showing `animation` (change
 /// `activity-pet-sprites`): the core owns the art and its timing; the app
 /// only paints the pixels.
@@ -721,6 +726,7 @@ abstract class Core implements RustOpaqueInterface {
     required List<int> rgba,
     required int edge,
     StickerText? text,
+    Uint8List? sound,
   });
 
   /// The encoded transparent WebP of saved sticker `id`, for display or export
@@ -869,12 +875,14 @@ abstract class Core implements RustOpaqueInterface {
   /// Sends the frames of a clip as a video sticker to chat `chat_id`
   /// (video-sticker: Video sticker is an animated image): square, upright RGBA
   /// frames of `edge` pixels, back to back. The core encodes one animated WebP
-  /// and sends it as an image. Returns its local id.
+  /// and sends it as an image. `sound` is the 16-bit WAV of the same part of the
+  /// clip, when the user keeps it. Returns its local id.
   Future<PlatformInt64> sendVideoStickerIn({
     required PlatformInt64 chatId,
     required List<int> rgba,
     required int edge,
     StickerText? text,
+    Uint8List? sound,
   });
 
   /// vyrds-games: Moves go sealed to the referee; The game waits for the
@@ -992,6 +1000,11 @@ abstract class Core implements RustOpaqueInterface {
     required PlatformInt64 chatId,
     required List<UserRef> invitees,
   });
+
+  /// The sound of video sticker message `id` as the path of a file for a player to
+  /// open, or `None` when it has none on this device. The file stays in the core's
+  /// media cache and is removed with the picture.
+  Future<String?> stickerSound({required PlatformInt64 id});
 
   /// Stops the engine and closes the connection.
   Future<void> stop();

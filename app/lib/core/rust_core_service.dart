@@ -344,13 +344,21 @@ class RustCoreService extends CoreService {
     Uint8List rgba, {
     required int edge,
     StickerText? text,
+    Uint8List? sound,
     int chatId = 0,
   }) async => (await _c.sendVideoStickerIn(
     chatId: chatId,
     rgba: rgba,
     edge: edge,
     text: text,
+    sound: sound,
   )).toInt();
+
+  @override
+  bool stickerHasSound(Uint8List webp) => rust.stickerHasSound(webp: webp);
+
+  @override
+  Future<String?> stickerSound(int id) => _c.stickerSound(id: id);
 
   @override
   String? stickerText(Uint8List webp) => rust.stickerText(webp: webp);
@@ -379,10 +387,12 @@ class RustCoreService extends CoreService {
     Uint8List rgba, {
     required int edge,
     StickerText? text,
+    Uint8List? sound,
   }) async => (await _c.saveVideoSticker(
     rgba: rgba,
     edge: edge,
     text: text,
+    sound: sound,
   )).toInt();
 
   @override

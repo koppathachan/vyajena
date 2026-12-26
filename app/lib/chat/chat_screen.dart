@@ -52,6 +52,7 @@ import 'time_text.dart';
 import 'sticker_library.dart';
 import 'sticker_plugins.dart';
 import 'video_plugins.dart';
+import 'sticker_sound.dart';
 import 'voice_playback.dart';
 import 'voice_plugins.dart';
 
@@ -115,6 +116,10 @@ class _ChatScreenState extends State<ChatScreen> {
   /// The chat's one voice player: one clip plays at a time, and it stops when
   /// the chat closes (app-ui: Play a voice message).
   VoicePlayback? _playback;
+
+  /// The sound of the chat's video stickers, which takes turns with [_playback]
+  /// (app-ui: Hear a video sticker).
+  StickerSound? _stickerSound;
   bool _checkQueued = false;
 
   /// While the chat scrolls on its own (to a quote's original or the
@@ -317,7 +322,9 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _playback ??= VoicePlayback(VoiceScope.of(context).newPlayer);
+    final voice = VoiceScope.of(context);
+    final playback = _playback ??= VoicePlayback(voice.newPlayer);
+    _stickerSound ??= StickerSound(voice.newMixingPlayer, voice: playback);
   }
 
   @override
@@ -326,6 +333,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _muteSub?.cancel();
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
+    _stickerSound?.dispose();
     _playback?.dispose();
     _vyrds.dispose();
     super.dispose();
@@ -1199,6 +1207,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                     onResendVideo: () => _resendVideo(message),
                                     onRetryText: () => _retryText(message),
                                     playback: _playback,
+                                    stickerSound: _stickerSound,
                                     onReply:
                                         widget.core.removed.value ||
                                             isRefereeCard(message)
@@ -1395,7 +1404,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 vyrdsDisabledReason: _peerVyrdsOff
                     ? '$peerName has not turned Vyrds on'
                     : null,
-                onRecordingStarted: () => _playback?.stop(),
+                onOtherSound: () {
+                  _playback?.stop();
+                  _stickerSound?.stop();
+                },
                 choices: _choices,
                 reply: _reply,
                 onCancelReply: () => setState(() => _reply = null),
