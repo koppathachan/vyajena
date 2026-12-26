@@ -10,6 +10,11 @@ import 'tokens.dart';
 bool reducedMotion(BuildContext context) =>
     MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
+/// Whether the phone itself asks for reduced motion, also under Calm, where
+/// [reducedMotion] is always on.
+bool phoneReducesMotion(BuildContext context) =>
+    MediaQueryData.fromView(View.of(context)).disableAnimations;
+
 /// What has already entered this run, so a row scrolled back into view (or a
 /// list rebuilt by an event) does not slide in a second time.
 final Set<Object> _entered = <Object>{};

@@ -10,6 +10,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../app/arcade/motion.dart';
+import '../app/arcade/tokens.dart';
 import 'sticker_plugins.dart';
 
 /// Draws [cutout]'s RGBA over a checkerboard. Decoding the raw RGBA to a
@@ -284,7 +286,10 @@ class _StickerLoopState extends State<StickerLoop>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    // Calm stops what moves by itself, not the preview the user is making.
+    _still = context.arcade.calm != null
+        ? phoneReducesMotion(context)
+        : reducedMotion(context);
     _play();
   }
 
@@ -365,10 +370,25 @@ class _StickerLoopState extends State<StickerLoop>
   );
 }
 
+/// How much of a sticker [StickerOnce] plays: over and over, once, or only its
+/// first picture.
+enum StickerPass { loop, once, first }
+
 /// Plays the animated [webp] from its first picture, which `Image` cannot do again;
 /// [placeholder] shows until that is decoded.
 class StickerOnce extends StatefulWidget {
-  const StickerOnce({super.key, required this.webp, required this.placeholder});
+  const StickerOnce({
+    super.key,
+    required this.webp,
+    required this.placeholder,
+    this.pass = StickerPass.loop,
+    this.onEnd,
+  });
+
+  final StickerPass pass;
+
+  /// Called when [StickerPass.once] has shown its last picture for its time.
+  final VoidCallback? onEnd;
 
   final Uint8List webp;
   final Widget placeholder;
@@ -391,12 +411,19 @@ class _StickerOnceState extends State<StickerOnce> {
     try {
       codec = await ui.instantiateImageCodec(widget.webp);
     } catch (_) {
+      if (widget.pass == StickerPass.once) widget.onEnd?.call();
       return;
     }
+    final once = widget.pass == StickerPass.once;
     final clock = Stopwatch()..start();
     var due = Duration.zero;
     try {
-      while (mounted) {
+      for (var shown = 0; mounted; shown++) {
+        if (once && shown == codec.frameCount) {
+          await Future<void>.delayed(due - clock.elapsed);
+          if (mounted) widget.onEnd?.call();
+          return;
+        }
         final frame = await codec.getNextFrame();
         final wait = due - clock.elapsed;
         if (wait > Duration.zero) await Future<void>.delayed(wait);
@@ -407,10 +434,12 @@ class _StickerOnceState extends State<StickerOnce> {
         due += frame.duration;
         _picture?.dispose();
         setState(() => _picture = frame.image);
-        if (codec.frameCount < 2) return;
+        if (widget.pass == StickerPass.first) return;
+        if (codec.frameCount < 2 && !once) return;
       }
     } catch (_) {
       // The last picture stays.
+      if (once && mounted) widget.onEnd?.call();
     } finally {
       codec.dispose();
     }

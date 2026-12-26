@@ -80,6 +80,11 @@ TextStyle _round(
     ? _sans(size, color, strong: strong)
     : _ball(size, color, strong: strong);
 
+/// [style] for a list row, which animates from the default row's when the theme
+/// changes: the two must both inherit nothing.
+TextStyle _row(TextStyle style) =>
+    style.copyWith(inherit: false, textBaseline: TextBaseline.alphabetic);
+
 TextStyle _pixel(double size, Color color, {List<Shadow>? shadows}) =>
     TextStyle(
       letterSpacing: 1,
@@ -549,9 +554,9 @@ ThemeData arcadeTheme(ArcadeTokens t) {
       textColor: t.text,
       iconColor: t.text,
       titleTextStyle: t.lineless
-          ? _round(t, t.calm != null ? 16 : 15, t.text)
+          ? _row(_round(t, t.calm != null ? 16 : 15, t.text))
           : null,
-      subtitleTextStyle: t.lineless ? _round(t, 14, t.muted) : null,
+      subtitleTextStyle: t.lineless ? _row(_round(t, 14, t.muted)) : null,
       minVerticalPadding: t.calm != null ? 8 : null,
       shape: t.lineless
           ? RoundedRectangleBorder(

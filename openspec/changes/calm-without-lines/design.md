@@ -109,5 +109,5 @@ times and small labels 12; line height 1.4. No text is smaller than 12. The app'
 ## D8. Other work in flight
 - `about-chat-list` would show a DM's `about` in place of the last message. Under Calm the line
   never swaps; if that change is built, Calm shows whatever line it settles on.
-- "Fix four media and sticker problems" edits the media and sticker files. Tasks 3.3 and 3.4 start
+- "Fix four media and sticker problems" edited the media and sticker files. Tasks 3.3 and 3.4 start
   from `main` after it has merged.

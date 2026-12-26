@@ -15,13 +15,13 @@
 ## 3. Stillness
 - [x] 3.1 Calm sets reduced motion for the whole app; the connection icon follows it.
 - [x] 3.2 A DM's row stays on the last message.
-- [ ] 3.3 A video sticker is still with a play mark. Starts after the media and sticker fixes merged.
-- [ ] 3.4 A tap plays it once, with its sound; under the phone's reduce-motion setting only the sound.
+- [x] 3.3 A video sticker is still with a play mark. Starts after the media and sticker fixes merged.
+- [x] 3.4 A tap plays it once, with its sound; under the phone's reduce-motion setting only the sound.
   A single tap does not wait for a second one, and a double tap still reacts.
 
 ## 4. Checks
 - [x] 4.1 The Appearance screen's words and colour sample for Calm.
-- [ ] 4.2 Tests that Arcade and Bouncy Balls are unchanged; `flutter analyze` and `flutter test`.
+- [x] 4.2 Tests that Arcade and Bouncy Balls are unchanged; `flutter analyze` and `flutter test`.
 - [ ] 4.3 Every tab, a chat, a sheet, a dialog, a menu and onboarding on a simulator, light and dark,
   at the largest text size too.
 - [ ] 4.4 The owner's look at it on a phone.
