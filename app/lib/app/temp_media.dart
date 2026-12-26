@@ -28,6 +28,11 @@ final _camera = RegExp(
   caseSensitive: false,
 );
 
+/// How image_picker names a picture it scaled on Android. The full-size one has
+/// the rest of the name, in a folder of its own.
+const _scaled = 'scaled_';
+final _pickedFolder = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
+
 /// Stands in for the app's temporary folders in a test.
 @visibleForTesting
 List<Directory>? tempFoldersInTest;
@@ -42,14 +47,27 @@ List<Directory> _folders() {
   return [temp, if (Platform.isAndroid) Directory('${temp.parent.path}/cache')];
 }
 
-/// Deletes the plain copy at [path]. Does nothing on the Mac, where a picker
+/// Deletes the plain copy at [path], and with a picture that image_picker scaled
+/// on Android the full-size one it keeps. Does nothing on the Mac, where a picker
 /// hands over the user's own file.
 Future<void> deleteTemp(String path) async {
   if (isDesktop) return;
-  try {
-    await File(path).delete();
-  } on FileSystemException {
-    // Already gone.
+  await _remove(File(path));
+  final name = path.split('/').last;
+  if (!name.startsWith(_scaled)) return;
+  final original = name.substring(_scaled.length);
+  for (final folder in _folders()) {
+    try {
+      await for (final entry in folder.list(followLinks: false)) {
+        if (entry is Directory &&
+            _pickedFolder.hasMatch(_name(entry)) &&
+            await File('${entry.path}/$original').exists()) {
+          await _remove(entry);
+        }
+      }
+    } on FileSystemException {
+      // The next start tries again.
+    }
   }
 }
 
@@ -66,7 +84,7 @@ Future<void> _sweep(bool Function(String name) matches) async {
   for (final folder in _folders()) {
     try {
       await for (final entry in folder.list(followLinks: false)) {
-        if (matches(entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty))) {
+        if (matches(_name(entry))) {
           await _remove(entry);
         }
       }
@@ -75,6 +93,9 @@ Future<void> _sweep(bool Function(String name) matches) async {
     }
   }
 }
+
+String _name(FileSystemEntity entry) =>
+    entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
 
 Future<void> _remove(FileSystemEntity entry) async {
   try {

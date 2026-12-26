@@ -888,8 +888,10 @@ class _ComposerState extends State<Composer> {
       _segmenting = true;
     });
     String? saved;
+    PickedPhotos? picked;
     try {
-      final photos = await picker.pickPhotos(limit: maxStickerPhotos);
+      picked = await picker.pickPhotos(limit: maxStickerPhotos);
+      final photos = picked.readers;
       if (photos.isEmpty || !mounted) return;
       if (photos.length == 1) {
         final cutout = await segmenter.cutout(await photos.single());
@@ -908,6 +910,7 @@ class _ComposerState extends State<Composer> {
     } catch (error) {
       if (mounted) setState(() => _error = errorText(error));
     } finally {
+      await picked?.discard();
       if (mounted) setState(() => _segmenting = false);
     }
     if (saved != null && mounted) await _openStickers(note: saved);

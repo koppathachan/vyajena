@@ -43,14 +43,27 @@ abstract class PicturePicker {
 
   /// Picks up to [limit] photos and gives a reader for each, so a caller that
   /// works through many holds one at a time (app-ui: Make several stickers at
-  /// once). A system picker that knows no limit may give more.
-  Future<List<PhotoReader>> pickPhotos({required int limit}) async => [
-    for (final photo in await pickMultiple()) () async => photo,
-  ];
+  /// once). A system picker that knows no limit may give more. The caller
+  /// discards them when it is done.
+  Future<PickedPhotos> pickPhotos({required int limit}) async =>
+      PickedPhotos([
+        for (final photo in await pickMultiple()) () async => photo,
+      ], () async {});
 }
 
-/// Reads one picked photo's file bytes; it can be called again.
+/// Reads one picked photo's file bytes; it can be called again until the photos
+/// are discarded.
 typedef PhotoReader = Future<Uint8List> Function();
+
+/// Photos picked together, still in the picker's plain files.
+class PickedPhotos {
+  const PickedPhotos(this.readers, this.discard);
+
+  final List<PhotoReader> readers;
+
+  /// Deletes the plain files (app-ui: No unencrypted copy is left behind).
+  final Future<void> Function() discard;
+}
 
 /// The phone's gallery (iOS photo picker, Android photo picker) for [pick] —
 /// no permission is asked, the system shows only what the user selects — and
@@ -77,14 +90,16 @@ class GalleryPicker extends PicturePicker {
   Future<Uint8List?> capture() => _fromSource(gallery.ImageSource.camera);
 
   @override
-  Future<List<Uint8List>> pickMultiple() async => Future.wait([
-    for (final photo in await _pickMany()) _take(photo),
-  ]);
+  Future<List<Uint8List>> pickMultiple() async => _take(await _pickMany());
 
   @override
-  Future<List<PhotoReader>> pickPhotos({required int limit}) async => [
-    for (final photo in await _pickMany(limit: limit)) photo.readAsBytes,
-  ];
+  Future<PickedPhotos> pickPhotos({required int limit}) async {
+    final picked = await _pickMany(limit: limit);
+    return PickedPhotos(
+      [for (final photo in picked) photo.readAsBytes],
+      () => _discard(picked),
+    );
+  }
 
   /// The gallery's native multi-select; each picked image is downscaled by the
   /// platform the same way a single pick is.
@@ -96,13 +111,19 @@ class GalleryPicker extends PicturePicker {
         limit: limit,
       );
 
-  /// Reads [picked] and deletes the picker's plain copy of it, whatever becomes
-  /// of the picture (app-ui: No unencrypted copy is left behind).
-  Future<Uint8List> _take(gallery.XFile picked) async {
+  /// Reads [picked] and deletes the picker's plain copies, whatever becomes of
+  /// the pictures (app-ui: No unencrypted copy is left behind).
+  Future<List<Uint8List>> _take(List<gallery.XFile> picked) async {
     try {
-      return await picked.readAsBytes();
+      return await Future.wait([for (final photo in picked) photo.readAsBytes()]);
     } finally {
-      await deleteTemp(picked.path);
+      await _discard(picked);
+    }
+  }
+
+  Future<void> _discard(List<gallery.XFile> picked) async {
+    for (final photo in picked) {
+      await deleteTemp(photo.path);
     }
   }
 
@@ -122,7 +143,7 @@ class GalleryPicker extends PicturePicker {
         maxHeight: _longestEdge,
         imageQuality: _quality,
       );
-      return picked == null ? null : await _take(picked);
+      return picked == null ? null : (await _take([picked])).single;
     } finally {
       if (source == gallery.ImageSource.camera) await deleteCameraFiles();
     }
