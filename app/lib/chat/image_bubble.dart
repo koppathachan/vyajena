@@ -137,12 +137,12 @@ class _ImageBubbleState extends State<ImageBubble> {
   Size _size(BuildContext context) {
     final w = widget.image.width.toDouble();
     final h = widget.image.height.toDouble();
-    if (_videoSticker) {
-      return Size(w, h) / MediaQuery.devicePixelRatioOf(context);
-    }
     final longEdge = w > h ? w : h;
     final scale = [
-      1.0 < _minLongEdge / longEdge ? _minLongEdge / longEdge : 1.0,
+      if (_videoSticker)
+        1 / MediaQuery.devicePixelRatioOf(context)
+      else
+        1.0 < _minLongEdge / longEdge ? _minLongEdge / longEdge : 1.0,
       _maxWidth / w,
       _maxHeight / h,
     ].reduce((a, b) => a < b ? a : b);

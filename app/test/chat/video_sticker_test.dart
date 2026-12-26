@@ -207,7 +207,7 @@ void main() {
   });
 
   /// A bubble of a received video sticker of 320 pixels, already on the device.
-  Widget bubble({bool still = false}) {
+  Widget bubble({bool still = false, int edge = 320}) {
     final core = FakeCoreService(storedUser: bob);
     core.cachedPictures[1] = animated;
     return MaterialApp(
@@ -220,8 +220,8 @@ void main() {
                 core: core,
                 messageId: 1,
                 image: ImageView(
-                  width: 320,
-                  height: 320,
+                  width: edge,
+                  height: edge,
                   thumbhash: FakeCoreService.stickerThumbhash,
                   size: BigInt.from(animated.length),
                   state: MediaStatus.available,
@@ -267,6 +267,15 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(ImageViewer), findsNothing);
+  });
+
+  // spec: app-ui/play-a-video-sticker
+  testWidgets('a larger animated picture stays within the bubble', (
+    tester,
+  ) async {
+    await tester.pumpWidget(bubble(edge: 2048));
+    await tester.pump();
+    expect(tester.getSize(find.byType(ImageBubble)), const Size(260, 260));
   });
 
   // spec: app-ui/play-a-video-sticker
