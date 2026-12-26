@@ -4,6 +4,8 @@
 // start what a crash or an earlier version left.
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'platform.dart';
 
 /// The names under which the pickers, the video plugin and the recorder keep
@@ -17,13 +19,24 @@ final _media = RegExp(
   r'|^vyajena-video-.*\.mp4$|^voice-\d+\.wav$',
 );
 
-/// The iPhone camera's own recording, which image_picker copies and leaves.
-final _recording = RegExp(r'^(?!image_picker_).*\.mov$', caseSensitive: false);
+/// What the camera itself writes. On the iPhone its own recording, which
+/// image_picker copies and leaves; on Android the file the camera app fills,
+/// which image_picker leaves when the user backs out.
+final _camera = RegExp(
+  r'^(?!image_picker_).*\.mov$'
+  r'|^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}-?\d+\.(jpg|mp4)$',
+  caseSensitive: false,
+);
+
+/// Stands in for the app's temporary folders in a test.
+@visibleForTesting
+List<Directory>? tempFoldersInTest;
 
 /// The app's own temporary folders; none on a computer, where that folder is
 /// shared. On Android Dart's is `code_cache`, while the plugins write to `cache`
 /// beside it.
 List<Directory> _folders() {
+  if (tempFoldersInTest case final folders?) return folders;
   if (!Platform.isAndroid && !Platform.isIOS) return const [];
   final temp = Directory.systemTemp;
   return [temp, if (Platform.isAndroid) Directory('${temp.parent.path}/cache')];
@@ -42,20 +55,15 @@ Future<void> deleteTemp(String path) async {
 
 /// Deletes the plain media left in the temporary folders. Run it only at start,
 /// when none of it is in use.
-Future<void> sweepTempMedia({List<Directory>? folders}) => _sweep(
-  folders,
-  (name) => _media.hasMatch(name) || _recording.hasMatch(name),
-);
+Future<void> sweepTempMedia() =>
+    _sweep((name) => _media.hasMatch(name) || _camera.hasMatch(name));
 
-/// Deletes the iPhone camera's own file once a recording is done with.
-Future<void> deleteRecording({List<Directory>? folders}) =>
-    _sweep(folders, _recording.hasMatch);
+/// Deletes what the camera itself left. Run it when the camera has closed and
+/// its photo or clip is read, or the user backed out.
+Future<void> deleteCameraFiles() => _sweep(_camera.hasMatch);
 
-Future<void> _sweep(
-  List<Directory>? folders,
-  bool Function(String name) matches,
-) async {
-  for (final folder in folders ?? _folders()) {
+Future<void> _sweep(bool Function(String name) matches) async {
+  for (final folder in _folders()) {
     try {
       await for (final entry in folder.list(followLinks: false)) {
         if (matches(entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty))) {

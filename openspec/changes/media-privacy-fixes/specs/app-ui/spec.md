@@ -3,9 +3,14 @@
 ### Requirement: No unencrypted copy is left behind
 The app SHALL delete the file of a photo or video taken with its camera, or picked for a chat,
 as soon as its bytes are read, whether the photo or video is then sent, cancelled or fails, and
-also when reading or preparing it fails. When it starts it SHALL delete such files that an
+also when reading or preparing it fails. It SHALL do the same with what the camera wrote when
+the user backs out of it. When it starts it SHALL delete such files that an
 earlier version or a crash left in its temporary folders, and no other file. It SHALL NOT
 delete a file outside its own storage. The app enforces this.
+
+#### Scenario: Backing out of the camera
+- **WHEN** Bob records a clip and leaves the camera without using it
+- **THEN** no file of the clip is in the app's storage
 
 #### Scenario: Photo taken and cancelled
 - **WHEN** Alice takes a photo in a chat and removes it from the tray without sending it

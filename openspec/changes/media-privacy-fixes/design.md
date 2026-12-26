@@ -21,7 +21,8 @@ What is deleted, and when:
 |---|---|
 | Photo from the camera; photo picked for a chat | after reading it |
 | Recorded or picked clip | after the native plugin is done or failed |
-| The iPhone camera's own `.MOV`, which `image_picker` copies and leaves | after the recording |
+| The iPhone camera's own `.MOV`, which `image_picker` copies and leaves | when the camera closes |
+| The file an Android camera fills, which `image_picker` leaves when the user backs out | when the camera closes |
 | The normalized clip | after reading it; the native side deletes it when it fails |
 | Photos for several stickers, which may be read twice | at the next start |
 | Anything an older version or a crash left | at the next start |
