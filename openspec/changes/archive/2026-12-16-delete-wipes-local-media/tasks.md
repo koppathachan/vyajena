@@ -41,7 +41,7 @@
   restoring a pre-delete snapshot (the database row returns, the blob file does not) still
   answers `NOT_FOUND`.
 - [x] 3.3 `cargo test --workspace --locked` green; fmt + clippy clean; `cd app &&
-  flutter analyze` and `flutter test` clean; `shellcheck deploy/server/*.sh`.
+  flutter analyze` and `flutter test` clean; `shellcheck`.
 - [x] 3.4 `openspec validate delete-wipes-local-media --strict` passes.
 
 ## 4. Docs

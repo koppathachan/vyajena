@@ -144,17 +144,17 @@ The referee's own vyajena instance (`vyajena@game`, reusing `multi-server-instan
 #149) and the `refereed` daemon are co-located on the host with the chat server.
 Its only clients are co-located — `refereed` and the chat server's federation
 dialer — so the game instance is **loopback-only**: its `public_address` is its own
-loopback, it is never exposed on the relay/GCP, and the chat⇄game federation link
+loopback, it is never exposed on the relay, and the chat⇄game federation link
 runs over 127.0.0.1 (`dial = true` on chat, `false` on game, D2). This keeps
 `refereed.service` strictly loopback-sandboxed (mirroring `vyajena.service`), since
 the referee's invite then dials loopback. The daemon's systemd unit, rendered
 config and data dirs are installed ADDITIVELY and gated on `REFEREE=yes`, so a host
 without a referee is untouched. Proven live as real processes (tasks 9.1–9.5), not
-only by the in-process e2e. The one rough edge is that stock `provision.sh` defaults
+only by the in-process e2e. The one rough edge is that stock private deploy tooling defaults
 `public_address` to the relay; a `--loopback-only` flag that bakes in the loopback
-address is a small follow-up, documented in `deploy/network.conf.example`.
+address is a small follow-up, documented in private deploy tooling.
 Alternative rejected: routing `refereed`→game and chat⇄game over the relay —
-needless public exposure of a co-located instance plus GCP wiring, for no gain.
+needless public exposure of a co-located instance plus relay wiring, for no gain.
 
 ## Changed flows
 
@@ -219,9 +219,9 @@ chat are unaffected.
 - Snapshot-size ceiling (exploration G3) — not needed for v1 (dots board is tiny);
   revisit when the generic envelope lands.
 - Referee own-instance deployment: RESOLVED (D8, tasks 9.1–9.5). The game instance
-  reuses `multi-server-instances` `provision.sh` and the `[[federation_link]]`
+  reuses `multi-server-instances` private deploy tooling and the `[[federation_link]]`
   config, loopback-only and co-located; the `refereed` daemon ships as an additive,
-  `REFEREE`-gated systemd unit + rendered config + data dirs in `deploy/server/`.
+  `REFEREE`-gated systemd unit + rendered config + data dirs in private deploy tooling.
   The host/box steps stay owner-run (the production host is off-limits to automated sessions);
   proven live against local instances. A `--loopback-only` provision flag is a
   noted follow-up.

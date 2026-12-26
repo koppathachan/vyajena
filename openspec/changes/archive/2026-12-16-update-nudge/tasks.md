@@ -25,7 +25,7 @@
       `latest_app_version` / `min_app_version` from config, advertising the empty
       string when unset; tests `wire-transport/protocol-version-negotiation`.
 - [x] 2.3 Document the `[app]` table (keys, meaning, defaults) in the example
-      config and `deploy/server/config.toml` / `server/local.toml` doc comments.
+      config and private deploy tooling / `server/local.toml` doc comments.
 
 ## 3. App
 

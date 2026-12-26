@@ -83,7 +83,7 @@ when absent).
 - **Server (`server/`):** `server/src/runtime/config.rs` (parse + validate the
   `[app]` table; add to the startup effective-config log), `server/src/devices/mod.rs`
   (`get_server_info` fills the two fields from config), example config +
-  `deploy/server/config.toml` doc comment.
+  private deploy tooling doc comment.
 - **App (`app/`):** a version-advisory check that runs on the `GetServerInfo`
   result (before `Connect`), the store-URL constants, a dismissible banner widget
   and a blocking screen; one small place in the connect/startup flow consumes the

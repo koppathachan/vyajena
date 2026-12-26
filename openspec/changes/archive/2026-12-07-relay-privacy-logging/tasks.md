@@ -11,7 +11,7 @@
       instead of `hex(...)`.
 - [x] 2.2 `server/src/devices/mod.rs` (link/revoke): same.
 - [x] 2.3 `server/src/push/mod.rs` (wake ping): redact `%device_id`.
-- [x] 2.4 Quick audit of `client/` and `deploy/`: redact any raw id a log prints
+- [x] 2.4 Quick audit of `client/` and private deploy tooling: redact any raw id a log prints
       (none logs a body/token/invite — keep it that way).
 
 ## 3. Connection metrics

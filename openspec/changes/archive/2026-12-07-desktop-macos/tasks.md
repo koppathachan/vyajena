@@ -35,8 +35,8 @@
 
 ## 7. Packaging and signing
 
-- [x] 7.1 Add a macOS release step: Developer ID signing (team `XMVHK3YASX`), no App Sandbox — `deploy/desktop/package-macos.sh` (shellcheck-clean) does release build → Developer ID codesign (hardened runtime, `Release.entitlements`, no sandbox); `Release.entitlements` has no App Sandbox key
-- [ ] 7.2 Notarize and staple, package a `.dmg`; verify `stapler validate` passes (spec: desktop-macos-runtime/signed-notarized-distribution) — the script's dmg + notarytool + stapler steps are written, but running them is OWNER-BLOCKED: no "Developer ID Application" certificate exists for team `XMVHK3YASX` (only Apple Development/Distribution). Owner creates the cert + a notarytool keychain profile, then runs `deploy/desktop/package-macos.sh`
+- [x] 7.1 Add a macOS release step: Developer ID signing (team `XMVHK3YASX`), no App Sandbox — `tools/desktop/package-macos.sh` (shellcheck-clean) does release build → Developer ID codesign (hardened runtime, `Release.entitlements`, no sandbox); `Release.entitlements` has no App Sandbox key
+- [ ] 7.2 Notarize and staple, package a `.dmg`; verify `stapler validate` passes (spec: desktop-macos-runtime/signed-notarized-distribution) — the script's dmg + notarytool + stapler steps are written, but running them is OWNER-BLOCKED: no "Developer ID Application" certificate exists for team `XMVHK3YASX` (only Apple Development/Distribution). Owner creates the cert + a notarytool keychain profile, then runs `tools/desktop/package-macos.sh`
 
 ## 8. Tests and validation
 

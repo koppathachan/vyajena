@@ -34,7 +34,7 @@ member device could fill the blob drive or exhaust memory (owner, 2026-11-20:
 
 - Code: `protocol/src/blob_store.rs` (constants), `server/src/blobs/mod.rs`
   (limits), `server/src/blobs/meta.rs` (two queries), `server/src/runtime/mod.rs`
-  (decode caps), `deploy/server/vyajena.service`, `deploy/server/check.sh`.
+  (decode caps), private deploy tooling, private deploy tooling.
 - Tests: `server/tests/blobs.rs`, `server/tests/deploy_files.rs`.
 - The numbers are policy defaults (design D1); the owner can change them in one
   place, `protocol/`.

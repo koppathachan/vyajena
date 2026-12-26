@@ -10,7 +10,7 @@
 - [x] 2.2 `ShareIntake`: a share that launches the app waits for the core.
 
 ## 3. Release
-- [x] 3.1 Third profile in `ios-ipa.sh`, `release-app.yml`, `release-check.sh` and `docs/ci-release.md`.
+- [x] 3.1 Third profile in `ios-ipa.sh`, `release-app.yml`, `release-check.sh` and the owner's runbook.
 - [x] 3.2 Owner: app id and App Store profile, stored as `IOS_SHARE_PROFILE_B64`.
 
 ## 4. Checks

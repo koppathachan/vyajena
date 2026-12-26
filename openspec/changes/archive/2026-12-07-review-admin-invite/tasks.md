@@ -54,14 +54,14 @@
 
 ## 6. Deploy
 
-- [x] 6.1 `deploy/server/review.toml` sets `[review] reusable_admin_invite = true`;
+- [x] 6.1 private deploy tooling sets `[review] reusable_admin_invite = true`;
   `server/tests/deploy_files.rs` asserts it, and that `config.toml` has no
   `[review]`
-- [x] 6.2 `deploy/server/deploy.sh --review-invite` (0600 file, path printed,
-  payload never printed); `deploy.sh` stops saving a review bootstrap invite
-- [x] 6.3 `deploy/server/check.sh` fails `real review flag` if
-  `/etc/vyajena/config.toml` has `[review]`
-- [x] 6.4 `shellcheck deploy/server/*.sh` clean
+- [x] 6.2 private deploy tooling (0600 file, path printed,
+  payload never printed); private deploy tooling stops saving a review bootstrap invite
+- [x] 6.3 private deploy tooling fails `real review flag` if
+  the host has `[review]`
+- [x] 6.4 `shellcheck` clean
 
 ## 7. Docs
 
@@ -80,6 +80,6 @@
 - [x] 8.2 Open the PR; close koppathachan/vyajena#71 with a comment linking it
   (owner chose this, 2026-11-27)
 - [ ] 8.3 Owner's yes, then redeploy the review server with the flag on
-  (`deploy/server/build.sh && deploy/server/deploy.sh --no-build`), run
-  `deploy.sh --review-invite`, `check.sh` passes; owner pastes the invite into
+  (private deploy tooling), run
+  private deploy tooling, private deploy tooling passes; owner pastes the invite into
   Play and App Store once

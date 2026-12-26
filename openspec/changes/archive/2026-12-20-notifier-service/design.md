@@ -100,7 +100,7 @@ units sandboxed as specified (`ProtectSystem=strict`, `PrivateUsers=yes`, the
 2. `refereed` can connect to `game.sock` but not `chat.sock`;
 3. what `SO_PEERCRED` reports inside the notifier.
 
-Result (2026-12-19, Debian trixie, systemd 257.13, all three units with the
+Result (2026-12-19, all three units with the
 full `vyajena.service` sandbox; the spike is deleted):
 
 - **The notifier cannot give its own socket a group.** Bound by the notifier

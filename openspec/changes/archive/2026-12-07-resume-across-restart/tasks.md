@@ -50,5 +50,5 @@
 - [ ] 6.2 `buf lint`, `buf breaking --against '.git#branch=main'`, `cd app &&
       flutter analyze && flutter test`, `openspec validate resume-across-restart --strict`
 - [ ] 6.3 Report the commit list to the tracker/owner; do not push (standing rule)
-- [ ] 6.4 Owner: deploy the server (`deploy/server/build.sh && deploy/server/deploy.sh --no-build`,
-      `check.sh` 0 failed) and ship an app build; archive after both
+- [ ] 6.4 Owner: deploy the server (private deploy tooling,
+      private deploy tooling 0 failed) and ship an app build; archive after both

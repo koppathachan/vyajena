@@ -10,7 +10,7 @@
 
 ## 3. Migration and release notes (G, H)
 
-- [x] 3.1 `docs/release.md`: the old referee's closed DM in the migration steps
+- [x] 3.1 the owner's runbook: the old referee's closed DM in the migration steps
 
 ## 4. Failed registration (I)
 

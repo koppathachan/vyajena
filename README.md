@@ -224,7 +224,7 @@ in a container (`target/server/`).
 
 A closed app is woken by a notification with one fixed text, "New message":
 no content, sender, group or count reaches Google or Apple (change `push`).
-Android: FCM HTTP v1 (Firebase in the owner's project); iOS: APNs with a
+Android: FCM HTTP v1; iOS: APNs with a
 `.p8` key, no Firebase on iOS. The review server only logs pings.
 
 The push keys live in one process: `vyajena-notify`, a loopback notifier (change
@@ -307,7 +307,7 @@ example. The fields an operator sets:
 
 The app ships privately for now: Play internal testing, and TestFlight
 internal testing once the Apple account exists (change `app-release`).
-[`docs/release.md`](docs/release.md) lists every owner step. In short:
+The owner's runbook is private. In short:
 
 ```bash
 app/store/build-aab.sh                      # signed bundle, upload key from the Keychain

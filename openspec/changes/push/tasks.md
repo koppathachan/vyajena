@@ -24,7 +24,7 @@
 
 ## 4. Docs and hand-offs
 
-- [x] 4.1 README, `docs/architecture-decisions.md`, `docs/release.md` (push section only)
+- [x] 4.1 README, `docs/architecture-decisions.md`, the owner's runbook
 - [x] 4.2 Tell app-release + owner: Android permissions, iOS Push capability, Play Data safety / App Store privacy, `google-services.json` on the build Mac
 - [x] 4.3 `openspec validate push --strict`, `cargo test --workspace`, clippy, fmt
 

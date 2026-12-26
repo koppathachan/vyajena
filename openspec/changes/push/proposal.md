@@ -9,7 +9,7 @@ internal testing, so real push is next in the build order (owner, 2026-11-15).
 ## What Changes
 
 - **Server providers:** real FCM HTTP v1 (Android) and direct APNs (iOS) behind the
-  existing `PushProvider` trait. FCM signs in with a service account of the the owner's project (Firebase added to it, no separate project). APNs uses a
+  existing `PushProvider` trait. FCM signs in with a service account of the owner's project (Firebase added to it, no separate project). APNs uses a
   token-based `.p8` key; the server signs its own ES256 JWT. No Firebase SDK on iOS.
 - **Fixed text:** every ping shows one generic notification, "New message":
   a visible alert on iOS, a notification on Android. Still no content, sender,
@@ -43,7 +43,7 @@ exist.
 
 ## Open decisions resolved
 
-- Push provider: FCM HTTP v1 in the owner's project + direct APNs (owner).
+- Push provider: FCM HTTP v1 + direct APNs (owner).
 - Notification text: fixed "New message", previews later (owner).
 - Review server push: no (owner, 2026-11-16).
 - `google-services.json`: kept out of the public repo (owner, 2026-11-16).
@@ -74,7 +74,7 @@ None.
 - `app/lib/push/`, `app/lib/app/lifecycle.dart`, Android (Gradle, manifest,
   Kotlin service), iOS (AppDelegate, entitlements).
 - The owner's private deploy tooling (`push.toml`, the egress proxy service),
-  README, `docs/architecture-decisions.md`, `docs/release.md` (push section).
+  README, `docs/architecture-decisions.md`, the owner's runbook.
 - app-release (owner + its session): Android permissions now include
   `POST_NOTIFICATIONS` and Firebase's; iOS gains Push Notifications; Play Data
   safety / App Store privacy answers may change.

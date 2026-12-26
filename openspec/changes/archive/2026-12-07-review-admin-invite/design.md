@@ -22,11 +22,11 @@ config sets `[review] reusable_admin_invite = true`, startup ensures exactly one
 row with `reusable = 1`, `username = admin_username`, a random code from
 `invites::new_invite_code()`, `expires_at` far in the future (ignored for
 reusable rows) and `used_at` never set. It survives restarts and upgrades;
-`deploy.sh --reset-review` wipes it along with the TLS key, so the payload
+private deploy tooling wipes it along with the TLS key, so the payload
 changes only then.
 
 Rejected: the code as a secret in `review.toml`. It needs a new secret in
-`~/.vyajena-relay/`, `secrets.sh` and `render.sh` plumbing, and puts the code in
+private tooling, and puts the code in
 a file outside the database for no gain.
 
 ### D2 — Using it takes over the admin seat (last join wins)
@@ -76,7 +76,7 @@ sequenceDiagram
 
 `server review-invite --config <toml>` opens the database and the key dir,
 builds the `InvitePayload` (public address, TLS pin, code, admin user id) and
-prints it. `deploy.sh --review-invite` runs it as `vyajena-review` over SSH and
+prints it. private deploy tooling runs it as `vyajena-review` over SSH and
 writes the output straight to an owner-only 0600 file.
 The owner can fetch it again at any time, so losing the file is harmless. The
 server logs only "review admin invite ready", never the code.
@@ -86,10 +86,10 @@ line would mean a reset.
 
 ### D5 — Guard rails for the real server
 
-- The flag defaults to false; `deploy/server/config.toml` has no `[review]`
+- The flag defaults to false; private deploy tooling has no `[review]`
   table. `server/tests/deploy_files.rs` asserts that, and that `review.toml`
   sets it.
-- `check.sh` fails `real review flag` if `/etc/vyajena/config.toml` contains
+- private deploy tooling fails `real review flag` if the host contains
   `[review]`.
 - A startup `WARN` on every start with the flag on.
 

@@ -65,7 +65,7 @@ ciphertext only.
 - Server storage: blobs through a pluggable `BlobStore` backend; the MVP backend is
   the local filesystem at a stable path (the owner's auto-mounted drive); DB +
   keys on main storage (owner). Backend deployment goes through
-  `deploy/server/` only.
+  private deploy tooling only.
 - Blob-store API: a new `Blobs` gRPC service, unary with a 2 MB cap, group-bound
   authorization with per-blob ack-delete (owner, 2026-11-19). Design D4.
 - Storage backend: pluggable `BlobStore` trait, filesystem backend only for the
@@ -107,7 +107,7 @@ ciphertext only.
   MVP backend); the server degrades gracefully when the backend is absent.
 - `server-deployment`: the filesystem backend's stable path (owned by `vyajena`,
   mode 0700, on the owner's auto-mounted drive), a writable path for it on the
-  service and `check.sh` verifying it.
+  service and private deploy tooling verifying it.
 
 ## Impact
 
@@ -126,6 +126,6 @@ ciphertext only.
   (`flutter_rust_bridge_codegen generate`).
 - `app/`: image picker, the image bubble and viewer, caption composer with
   mentions, the fake core.
-- `deploy/server/`: the filesystem backend's stable path (directory, ownership,
+- private deploy tooling: the filesystem backend's stable path (directory, ownership,
   mode), a writable path for it on the service, `config.toml` `[blob_store]`,
-  `check.sh`.
+  private deploy tooling.

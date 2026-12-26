@@ -64,7 +64,7 @@ and this session worked out, and lists what's still open.
 ## 1. Baseline: "single-everything" today (unchanged facts)
 
 ```
-                 ONE relay VM                          ONE server box (home)
+                 ONE relay VM                          ONE server box
             ┌──────────────────────────┐        ┌────────────────────────────┐
  devices─443▶│ rathole (dumb TCP)       │        │ ONE server process (tonic)  │
  (TLS pinned)│  svc "vyajena" :443 ─────┼──tnl──▶│  loopback :SERVER_PORT      │
@@ -556,8 +556,7 @@ A self-host / federation operator checklist (generic; "host" = the owner's box o
   start; changing it = re-key + re-join everyone; must be **globally unique** for
   federation; use a domain you control. Two operators picking the same name only find
   out when a federation pin clashes.
-- **The relay is a second box with secrets:** its own VM + static IP + DNS A-record
-  (≈ $11/mo Mumbai-class) or direct IPv6; holds the Noise key + tunnel token (0600,
+- **The relay is a second box with secrets:** its own VM + static IP + DNS A-record or direct IPv6; holds the Noise key + tunnel token (0600,
   never in the repo); firewall = 443 + tunnel port only, SSH keys/IAP, logs off;
   address by DNS so the relay can move with just an A-record change.
 - **Keys + DB = the server's whole identity:**

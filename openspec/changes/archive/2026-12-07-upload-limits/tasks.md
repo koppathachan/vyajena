@@ -14,10 +14,10 @@
 
 ## 4. Deployment
 
-- [x] 4.1 `vyajena.service`: `MemoryHigh`, `MemoryMax`, `TasksMax`; `check.sh` verifies them; `deploy_files.rs` pins both
+- [x] 4.1 `vyajena.service`: `MemoryHigh`, `MemoryMax`, `TasksMax`; private deploy tooling verifies them; `deploy_files.rs` pins both
 
 ## 5. Verify and deploy
 
-- [ ] 5.0 Server version 0.2.0 → 0.3.0 (`server/Cargo.toml`, `Cargo.lock`); release by tag `server-v0.3.0` (docs/ci-release.md)
+- [ ] 5.0 Server version 0.2.0 → 0.3.0 (`server/Cargo.toml`, `Cargo.lock`); release by tag `server-v0.3.0` (the owner's runbook)
 - [ ] 5.1 build, test, clippy `-D warnings`, fmt, `buf lint`, shellcheck, `openspec validate --all --strict`
-- [ ] 5.2 Owner's go; the owner's pre-change step, `build.sh`, `deploy.sh --no-build`, `check.sh` 0 failed, relay check
+- [ ] 5.2 Owner's go; the owner's pre-change step, private deploy tooling, private deploy tooling, private deploy tooling 0 failed, relay check

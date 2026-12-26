@@ -326,7 +326,7 @@ chooses.
 
 ### D14 — The referee's push store
 
-- `refereed`'s SQLite store (`/var/lib/refereed`, 0600) gains:
+- `refereed`'s SQLite store (the host, 0600) gains:
   - `push_registrations(user, device, platform, token, app_id, kid, key,
     updated_at)`;
   - `push_settings(user, setting, set_at)`;

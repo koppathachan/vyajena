@@ -76,7 +76,7 @@ names the server (option A2). So the change is:
 ## Open questions (for the owner)
 
 - **D5 — relay topology:** does each operator run their **own** relay, or do
-  operators **share** one relay (as the owner's friends share the Mumbai relay
+  operators **share** one relay (as the owner's friends share the relay
   today)? This is surfaced, not decided — it affects what an operator must stand
   up, but not the invite model (the invite names whatever relay address the
   operator uses either way). See design D5.

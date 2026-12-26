@@ -33,7 +33,7 @@
       `video-messages/config-driven-limit`
 - [x] 3.2 Advertise it in `ServerInfo.Limits.max_video_blob_bytes`; tests
       `wire-transport/size-limits`
-- [x] 3.3 Document the config key in `deploy/server/config.toml` and
+- [x] 3.3 Document the config key in private deploy tooling and
       `server/local.toml`
 
 ## 4. Core

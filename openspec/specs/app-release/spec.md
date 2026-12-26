@@ -128,7 +128,7 @@ this on the merged manifest and the built `Info.plist`.
 ### Requirement: Encryption export declaration
 The iOS app SHALL declare `ITSAppUsesNonExemptEncryption` in `Info.plist` with the
 value the owner chose (design D8), so no upload stops at the export question, and
-`docs/release.md` SHALL record the matching App Store Connect answers: the app
+the owner SHALL give the matching App Store Connect answers: the app
 implements end-to-end encryption with standard published algorithms (MLS RFC
 9420, TLS 1.3, Ed25519, X25519, AES-GCM, ChaCha20-Poly1305) and no proprietary
 cryptography. The release check enforces the key.
@@ -198,8 +198,8 @@ the admin runs on the built bundle and archive before every upload, and that
 fails on any rule of this capability it can check from the files: architectures
 and alignment, signer, key files tracked by git, version, permissions, plist
 keys, privacy manifest, name and icons. It SHALL be `shellcheck` clean and
-SHALL never upload anything. `docs/release.md` lists the manual steps that
-the check cannot do.
+SHALL never upload anything. The manual steps that the check cannot
+do are in the owner's private runbook.
 
 #### Scenario: All good
 - **WHEN** the admin runs `app/store/release-check.sh` on a bundle and an archive

@@ -2,7 +2,7 @@
 
 Store reviewers (Apple, Google) join the review server as its admin with the
 bootstrap invite, which works once and expires in 7 days. Every new review, a
-reinstall or a second reviewer needs the owner to run `deploy.sh --reset-review`
+reinstall or a second reviewer needs the owner to run private deploy tooling
 and paste a fresh invite into the store forms. The owner wants to provision the
 review admin once, hand off one invite, and let reviewers join and re-join as
 often as they like (owner, 2026-11-27).
@@ -25,11 +25,11 @@ That PR is closed in favour of this change.
   before is revoked and sees "removed".
 - **No bootstrap invite** on such a server: the reusable invite replaces it.
 - **Hand-off command.** `server review-invite --config <file>` (host access
-  only) prints the reusable invite. `deploy/server/deploy.sh --review-invite`
+  only) prints the reusable invite. private deploy tooling
   runs it on the review server and saves it to the owner-only
   `INVITE_DIR/review-admin-invite-<UTC>.txt`.
 - **Guard rails.** The real server's config never sets `[review]`;
-  `deploy/server/check.sh` fails if it does. The server logs a startup `WARN`
+  private deploy tooling fails if it does. The server logs a startup `WARN`
   when the flag is on.
 - **Spec carve-out (owner-approved, 2026-11-27):** `admin-recovery` says no
   network path may re-seat the admin. A server with the review flag on is the
@@ -64,8 +64,8 @@ None.
   `server/src/runtime/review_invite.rs`, new tests `server/tests/review_admin_invite.rs`.
 - **client / bridge:** an end-to-end test only (`bridge/tests/review_admin_invite.rs`)
   and a `start_review()` helper in `client/tests/support/server.rs`.
-- **deploy:** `deploy/server/review.toml`, `deploy/server/deploy.sh`,
-  `deploy/server/check.sh`, `server/tests/deploy_files.rs`.
+- **deploy:** private deploy tooling, private deploy tooling,
+  private deploy tooling, `server/tests/deploy_files.rs`.
 - **docs:** README "Review server", `app/store/listing.md`,
   `docs/architecture-decisions.md`.
 - **Review server:** redeploy with the flag on (owner's yes first); the old

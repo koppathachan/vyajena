@@ -1,4 +1,4 @@
-//! A dumb TCP relay in front of the test server, as the GCP relay is in front of
+//! A dumb TCP relay in front of the test server, as the real relay is in front of
 //! the real one. Tests cut it to simulate a network drop (or the server's tunnel
 //! being down): it still accepts connections but closes them at once, and open
 //! ones break, until it is restored. It can freeze the open connections (they
