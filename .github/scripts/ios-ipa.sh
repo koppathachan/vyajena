@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Builds, checks and uploads the iOS app on a macOS runner (ci-release design
-# D8, D9). Mirrors app/store/build-ipa.sh, with manual signing from the
-# `release` environment instead of Xcode's account.
+# D8, D9). Like app/store/build-ipa.sh, with manual signing from the `release`
+# environment instead of Xcode's account; both sign and check with ios-sign.sh.
 #
-#   ios-ipa.sh dry-run        unsigned archive + release check; nothing signed
-#   ios-ipa.sh release        signed App Store export, push entitlement check,
+#   ios-ipa.sh dry-run        unsigned archive + release check; ios-sign.sh signs
+#                             a throwaway copy ad hoc
+#   ios-ipa.sh release        signed App Store export, entitlement check,
 #                             release check; leaves app/build/ios/ipa/*.ipa
 #   ios-ipa.sh upload <ipa>   uploads that IPA to App Store Connect (TestFlight)
 #
@@ -35,7 +36,6 @@ readonly BUNDLE_ID="com.purplechaamba.vyajena"
 readonly NSE_BUNDLE_ID="com.purplechaamba.vyajena.NotificationService"
 readonly SHARE_BUNDLE_ID="com.purplechaamba.vyajena.ShareExtension"
 readonly APP_GROUP="group.com.purplechaamba.vyajena"
-readonly KEYCHAIN_GROUP_SUFFIX="com.purplechaamba.vyajena.gamepush"
 
 mode="${1:-}"
 case "$mode" in dry-run | release | upload) ;; *) echo "usage: ios-ipa.sh dry-run|release|upload <ipa>" >&2; exit 2 ;; esac
@@ -45,6 +45,7 @@ app="$repo/app"
 archive="$app/build/ios/archive/Runner.xcarchive"
 out="$app/build/ios/ipa"
 pb=/usr/libexec/PlistBuddy
+ios_sign="$repo/.github/scripts/ios-sign.sh"
 
 # The unsigned archive. Flutter shows only Xcode's `error:` lines, so a rustc
 # error (`error[E0463]: ...`) from a cargo build phase is hidden behind "could
@@ -93,7 +94,11 @@ if [ "$mode" = dry-run ]; then
   cd "$app"
   rm -rf "$archive" "$out"
   build_archive
-  "$app/store/release-check.sh" --ios-only --xcarchive "$archive"
+  "$app/store/release-check.sh" --ios-only --allow-tagged-build --xcarchive "$archive"
+  work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ios-dry-run.XXXXXX")"
+  trap 'rm -rf "$work"' EXIT
+  ditto "$archive/Products/Applications/Runner.app" "$work/Runner.app"
+  "$ios_sign" sign "$work/Runner.app" "$("$pb" -c 'Print :teamID' ios/ExportOptions.plist)" -
   echo "archive (unsigned, dry run): $archive"
   exit 0
 fi
@@ -179,27 +184,7 @@ share_uuid="$OUT_UUID"
 cd "$app"
 rm -rf "$archive" "$out"
 build_archive
-# As in build-ipa.sh: the archived app carries its entitlements so the export
-# keeps aps-environment (set to production from the profile) and the App Group.
-# Sign inside out — the embedded extensions first, then the app that seals them —
-# so each extension keeps its App Group across the export.
-plugins="$archive/Products/Applications/Runner.app/PlugIns"
-for name in NotificationService ShareExtension; do
-  [ -d "$plugins/$name.appex" ] || { echo "ios-ipa.sh: no $name.appex in the archive" >&2; exit 1; }
-done
-# The keychain groups (referee-game-push D10) name $(AppIdentifierPrefix), which
-# only Xcode's signing expands; codesign gets copies with the team id filled in.
-for name in Runner NotificationService ShareExtension; do
-  sed "s/\$(AppIdentifierPrefix)/$team./g" "ios/$name/$name.entitlements" >"$work/$name.entitlements"
-done
-for name in NotificationService ShareExtension; do
-  codesign --force --sign "$identity" --keychain "$keychain" \
-    --entitlements "$work/$name.entitlements" \
-    "$plugins/$name.appex"
-done
-codesign --force --sign "$identity" --keychain "$keychain" \
-  --entitlements "$work/Runner.entitlements" \
-  "$archive/Products/Applications/Runner.app"
+"$ios_sign" sign "$archive/Products/Applications/Runner.app" "$team" "$identity" "$keychain"
 
 # ExportOptions.plist stays automatic for the owner's local build-ipa.sh; the CI
 # export overrides a copy to manual, one provisioning profile per built target.
@@ -215,44 +200,7 @@ xcodebuild -exportArchive -archivePath "$archive" \
   -exportOptionsPlist "$work/export.plist" -exportPath "$out"
 
 ipa="$(ls "$out"/*.ipa)"
-mkdir "$work/ipa"
-unzip -q "$ipa" -d "$work/ipa"
-codesign --verify --deep --strict "$work"/ipa/Payload/*.app
-codesign -dvv "$work"/ipa/Payload/*.app 2>&1 | grep -E '^(Authority=Apple Distribution|TeamIdentifier)'
-entitlements="$(codesign -d --entitlements :- "$work"/ipa/Payload/*.app 2>/dev/null)"
-if [[ "$entitlements" != *"<key>aps-environment</key><string>production</string>"* ]]; then
-  echo "ios-ipa.sh: the exported app has no aps-environment = production: push would not arrive" >&2
-  exit 1
-fi
-echo "push: aps-environment = production"
-# The app and its extensions must keep the shared App Group, or the notification
-# extension cannot read the metadata the app leaves for it
-# (smarter-notifications) and the app cannot take what was shared to it.
-appex_out="$(ls -d "$work"/ipa/Payload/*.app/PlugIns/NotificationService.appex)"
-share_out="$(ls -d "$work"/ipa/Payload/*.app/PlugIns/ShareExtension.appex)"
-for bundle in "$work"/ipa/Payload/*.app "$appex_out" "$share_out"; do
-  ent="$(codesign -d --entitlements :- "$bundle" 2>/dev/null)"
-  if [[ "$ent" != *"$APP_GROUP"* ]]; then
-    echo "ios-ipa.sh: ${bundle##*/} is missing the App Group $APP_GROUP after export" >&2
-    exit 1
-  fi
-done
-echo "app group: $APP_GROUP on the app and both extensions"
-# The app and the notification extension keep the shared keychain group, or the extension cannot read the game
-# push keys the app stores (referee-game-push D10).
-for bundle in "$work"/ipa/Payload/*.app "$appex_out"; do
-  ent="$(codesign -d --entitlements :- "$bundle" 2>/dev/null)"
-  if [[ "$ent" != *"$team.$KEYCHAIN_GROUP_SUFFIX"* ]]; then
-    echo "ios-ipa.sh: ${bundle##*/} is missing the keychain group $team.$KEYCHAIN_GROUP_SUFFIX after export" >&2
-    exit 1
-  fi
-done
-echo "keychain group: $team.$KEYCHAIN_GROUP_SUFFIX on the app and the notification extension"
-# The share extension holds no key (ios-share-extension D1).
-if [[ "$(codesign -d --entitlements :- "$share_out" 2>/dev/null)" == *"$KEYCHAIN_GROUP_SUFFIX"* ]]; then
-  echo "ios-ipa.sh: ShareExtension.appex has the game push keychain group" >&2
-  exit 1
-fi
+"$ios_sign" check "$ipa" "$team"
 
 # --- Release check -------------------------------------------------------------
 git -C "$repo" tag -d "$RELEASE_TAG" >/dev/null

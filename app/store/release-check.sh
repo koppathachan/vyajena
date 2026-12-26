@@ -5,6 +5,11 @@
 #
 #   app/store/release-check.sh [--aab <app-release.aab>] [--xcarchive <Runner.xcarchive>]
 #                              [--signing <signing.md>] [--pubspec <pubspec.yaml>]
+#                              [--allow-tagged-build]
+#
+# --allow-tagged-build accepts a build number equal to the last app-v* tag, for
+# a dry run or a local rebuild of a build that is already tagged. A release
+# never passes it.
 #
 # Defaults: the bundle and archive `flutter build appbundle` / `flutter build
 # ipa` write under app/build, app/store/signing.md and app/pubspec.yaml. A
@@ -24,6 +29,7 @@ signing="$here/signing.md"
 pubspec="$app/pubspec.yaml"
 check_android=1
 check_ios=1
+allow_tagged=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -33,7 +39,8 @@ while [ $# -gt 0 ]; do
     --pubspec) pubspec="$2"; shift 2 ;;
     --android-only) check_ios=0; shift ;;
     --ios-only) check_android=0; shift ;;
-    -h | --help) sed -n '2,15p' "$0"; exit 0 ;;
+    --allow-tagged-build) allow_tagged=1; shift ;;
+    -h | --help) sed -n '2,19p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -69,6 +76,8 @@ else
   done < <(git -C "$repo" tag -l 'app-v*')
   if [ "$build_number" -gt "$last" ]; then
     pass version "$version (last released build: ${last/#0/none})"
+  elif [ "$allow_tagged" = 1 ] && [ "$build_number" -eq "$last" ]; then
+    pass version "$version (already tagged; allowed by --allow-tagged-build)"
   else
     fail version "build $build_number is not above the last released build $last: raise the build number in pubspec.yaml"
   fi
