@@ -10,10 +10,11 @@
 # An unsigned archive carries no entitlements, and the export keeps only what
 # the archived app's signature holds: without the step below the IPA loses
 # aps-environment and iPhone push never arrives (push, 2026-11-16). So the
-# archived app is signed once with the Apple Development identity and
-# ios/Runner/Runner.entitlements; the export then re-signs it for the App
-# Store, sets aps-environment to production and adds Push to the App ID and
-# profile. The script stops if the exported app lacks it.
+# archived app and its extensions are signed once with the Apple Development
+# identity and their entitlements; the export then re-signs them for the App
+# Store, sets aps-environment to production and adds the capabilities to the
+# App IDs and profiles. The script stops if the exported app lacks any of them.
+# .github/scripts/ios-sign.sh does both, as in the release job.
 #
 #   app/store/build-ipa.sh            # then: app/store/release-check.sh --ios-only
 #   app/store/build-ipa.sh --upload   # after the check passes: sends the archive
@@ -44,16 +45,13 @@ fi
 app="$(cd "$(dirname "$0")/.." && pwd)"
 archive="$app/build/ios/archive/Runner.xcarchive"
 out="$app/build/ios/ipa"
+ios_sign="$app/../.github/scripts/ios-sign.sh"
+team="$(plutil -extract teamID raw -o - "$app/ios/ExportOptions.plist")"
 
 cd "$app"
 rm -rf "$archive" "$out"
 flutter build ipa --release --no-codesign "$@"
-codesign --force --sign "Apple Development" \
-  --entitlements ios/ShareExtension/ShareExtension.entitlements \
-  "$archive/Products/Applications/Runner.app/PlugIns/ShareExtension.appex"
-codesign --force --sign "Apple Development" \
-  --entitlements ios/Runner/Runner.entitlements \
-  "$archive/Products/Applications/Runner.app"
+"$ios_sign" sign "$archive/Products/Applications/Runner.app" "$team" "Apple Development"
 # The export talks to Apple (certificate, profile); retry a dropped connection.
 for try in 1 2 3; do
   if xcodebuild -exportArchive \
@@ -69,15 +67,5 @@ for try in 1 2 3; do
   sleep 10
 done
 ipa="$(ls "$out"/*.ipa)"
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-unzip -q "$ipa" -d "$tmp"
-codesign --verify --deep --strict "$tmp"/Payload/*.app
-codesign -dvv "$tmp"/Payload/*.app 2>&1 | grep -E '^(Authority=Apple Distribution|TeamIdentifier)'
-entitlements="$(codesign -d --entitlements :- "$tmp"/Payload/*.app 2>/dev/null)"
-if [[ "$entitlements" != *"<key>aps-environment</key><string>production</string>"* ]]; then
-  echo "the exported app has no aps-environment = production: push would not arrive" >&2
-  exit 1
-fi
-echo "push: aps-environment = production"
+"$ios_sign" check "$ipa" "$team"
 echo "ipa: $ipa"

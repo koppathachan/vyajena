@@ -214,6 +214,75 @@ expect_fail "play upload needs a token" "PLAY_ACCESS_TOKEN is not set" \
 if grep -q 'release-check.sh" --android-only' "$here/android-aab.sh"; then ok "android runs the release check"; else bad "android skips the release check"; fi
 if grep -q 'release-check.sh" --ios-only' "$here/ios-ipa.sh"; then ok "ios runs the release check"; else bad "ios skips the release check"; fi
 
+# --- ios-sign.sh, with a codesign that keeps each bundle's entitlements in a file
+if grep -q 'ios_sign" check' "$here/ios-ipa.sh" && grep -q 'ios_sign" check' "$repo/app/store/build-ipa.sh"; then
+  ok "release job and local build share the signing check"
+else
+  bad "release job or local build skips ios-sign.sh check"
+fi
+fake="$tmp/ios-sign"
+mkdir -p "$fake/bin"
+cat >"$fake/bin/codesign" <<'SH'
+#!/usr/bin/env bash
+bundle="${!#}"
+case " $* " in
+  *" --verify "*) ;;
+  *" -dvv "*) printf 'Authority=%s\nTeamIdentifier=ABCDE12345\n' "${FAKE_AUTHORITY:-Apple Distribution: x}" >&2 ;;
+  *" -d "*) cat "$bundle/signed" ;;
+  *)
+    while [ "$1" != --entitlements ]; do shift; done
+    cp "$2" "$bundle/signed"
+    echo "signed ${bundle##*/}"
+    ;;
+esac
+SH
+chmod +x "$fake/bin/codesign"
+ios_sign() { PATH="$fake/bin:$PATH" "$here/ios-sign.sh" "$@"; }
+new_app() {
+  rm -rf "$fake/Payload"
+  mkdir -p "$fake/Payload/Runner.app/PlugIns/NotificationService.appex" "$fake/Payload/Runner.app/PlugIns/ShareExtension.appex"
+}
+exported() { # exported [<sed script> <bundle>]: an IPA as the export leaves it, one bundle altered
+  new_app
+  ios_sign sign "$fake/Payload/Runner.app" ABCDE12345 - >/dev/null
+  sed 's/>development</>production</' "$fake/Payload/Runner.app/signed" >"$fake/ent" && mv "$fake/ent" "$fake/Payload/Runner.app/signed"
+  if [ "$#" = 2 ]; then
+    sed "$1" "$fake/Payload/$2/signed" >"$fake/ent" && mv "$fake/ent" "$fake/Payload/$2/signed"
+  fi
+  rm -f "$fake/app.ipa"
+  (cd "$fake" && zip -qr app.ipa Payload)
+}
+# spec: release-automation/ios-release-to-testflight
+new_app
+expect_pass "ios-sign signs the app and both extensions" ios_sign sign "$fake/Payload/Runner.app" ABCDE12345 -
+if [ "$(grep '^signed' <<<"$out" | tr '\n' ' ')" = "signed NotificationService.appex signed ShareExtension.appex signed Runner.app " ]; then
+  ok "ios-sign signs the extensions before the app"
+else
+  bad "ios-sign signing order (got: $out)"
+fi
+if grep -rq 'AppIdentifierPrefix' "$fake/Payload"; then bad "ios-sign leaves AppIdentifierPrefix"; else ok "ios-sign expands AppIdentifierPrefix"; fi
+exported
+expect_pass "ios-sign accepts a complete IPA" ios_sign check "$fake/app.ipa" ABCDE12345
+expect_fail "ios-sign refuses a development signature" "not signed by Apple Distribution" \
+  env FAKE_AUTHORITY="Apple Development: x" PATH="$fake/bin:$PATH" "$here/ios-sign.sh" check "$fake/app.ipa" ABCDE12345
+expect_fail "ios-sign refuses another team" "not signed by team" ios_sign check "$fake/app.ipa" ZZZZZ99999
+exported 's/>production</>development</' Runner.app
+expect_fail "ios-sign refuses an IPA without production push" "no aps-environment = production" ios_sign check "$fake/app.ipa" ABCDE12345
+for bundle in Runner.app Runner.app/PlugIns/NotificationService.appex Runner.app/PlugIns/ShareExtension.appex; do
+  exported 's/>group\./>other./' "$bundle"
+  expect_fail "ios-sign refuses ${bundle##*/} without the App Group" "missing the App Group" ios_sign check "$fake/app.ipa" ABCDE12345
+done
+for bundle in Runner.app Runner.app/PlugIns/NotificationService.appex; do
+  exported 's/gamepush/other/' "$bundle"
+  expect_fail "ios-sign refuses ${bundle##*/} without the keychain group" "missing the keychain group" ios_sign check "$fake/app.ipa" ABCDE12345
+done
+exported 's/>group\.\(.*\)</>group.\1<\/string><string>ABCDE12345.com.purplechaamba.vyajena.gamepush</' Runner.app/PlugIns/ShareExtension.appex
+expect_fail "ios-sign refuses a share extension that can read keys" "has the game push keychain group" ios_sign check "$fake/app.ipa" ABCDE12345
+new_app
+rmdir "$fake/Payload/Runner.app/PlugIns/NotificationService.appex"
+expect_fail "ios-sign refuses an archive without the notification extension" "no NotificationService.appex" \
+  ios_sign sign "$fake/Payload/Runner.app" ABCDE12345 -
+
 # --- release-automation/dry-run-builds-without-secrets ------------------------
 # spec: release-automation/dry-run-builds-without-secrets
 if ruby -ryaml -e '

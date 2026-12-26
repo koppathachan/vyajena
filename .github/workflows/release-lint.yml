@@ -6,12 +6,14 @@ on:
   pull_request:
     paths:
       - ".github/**"
-      - "app/store/release-check.sh"
+      - "app/store/*.sh"
+      - "app/ios/**/*.entitlements"
   push:
     branches: [main]
     paths:
       - ".github/**"
-      - "app/store/release-check.sh"
+      - "app/store/*.sh"
+      - "app/ios/**/*.entitlements"
 
 permissions:
   contents: read
@@ -26,7 +28,7 @@ jobs:
           persist-credentials: false
 
       - name: shellcheck
-        run: shellcheck .github/scripts/*.sh
+        run: shellcheck .github/scripts/*.sh app/store/*.sh
 
       - name: workflow rules
         run: .github/scripts/release-workflows-check.sh
