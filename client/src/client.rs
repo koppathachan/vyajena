@@ -3113,7 +3113,9 @@ impl Client {
                 Some(SendStatus::Sending) | Some(SendStatus::Failed { .. })
             )
         {
-            self.shared.store.delete_unsent_own(id)?;
+            if self.shared.store.delete_unsent_own(id)? {
+                self.wipe_media_of(&stored.content)?;
+            }
             return Ok(id);
         }
         let own_user = UserId::new(account.username.clone(), account.server_id.clone());
@@ -3352,7 +3354,9 @@ impl Client {
         };
         // Drop the old failed message so its bubble does not linger beside the
         // resend (local only; it was never accepted).
-        self.shared.store.delete_failed_own(id)?;
+        if self.shared.store.delete_failed_own(id)? {
+            self.wipe_media_of(&stored.content)?;
+        }
         self.queue_encoded(
             chat,
             encoded,
@@ -3743,7 +3747,9 @@ impl Client {
         // Drop the old failed message so its bubble does not linger beside the
         // resend (it was never accepted; local only). A sending/accepted one is
         // left untouched.
-        self.shared.store.delete_failed_own(id)?;
+        if self.shared.store.delete_failed_own(id)? {
+            self.wipe_media_of(&stored.content)?;
+        }
         // A resent voice message keeps what the original answered, if anything.
         self.queue_encoded_audio(chat, encoded, reply).await
     }
@@ -4050,7 +4056,7 @@ impl Client {
             Ok(mp4)
         })
         .await?;
-        self.cache_blob(crate::media::MediaKind::Video, &blob_id, mp4, false)
+        self.keep_downloaded(crate::media::MediaKind::Video, id, &blob_id, mp4)
             .await?;
         self.ack_blob(ChatId(stored.chat), &blob_id).await;
         self.cached_video_path(&blob_id)
@@ -4119,7 +4125,7 @@ impl Client {
             Ok(ogg)
         })
         .await?;
-        self.cache_blob(crate::media::MediaKind::Audio, &blob_id, ogg, false)
+        self.keep_downloaded(crate::media::MediaKind::Audio, id, &blob_id, ogg)
             .await?;
         self.ack_blob(ChatId(stored.chat), &blob_id).await;
         self.cached_audio_path(&blob_id)
@@ -4164,6 +4170,39 @@ impl Client {
         let cache = self.shared.media.clone();
         let (blob_id, now) = (*blob_id, self.now());
         blocking(move || Ok(cache.put_as(&store, kind, &blob_id, &bytes, own, now)?)).await
+    }
+
+    /// Caches what was just downloaded for message `id`. Fails with
+    /// [`ClientError::NoSuchMessage`], and keeps nothing, when the message was
+    /// deleted meanwhile.
+    async fn keep_downloaded(
+        &self,
+        kind: crate::media::MediaKind,
+        id: MessageId,
+        blob_id: &crate::media::BlobId,
+        bytes: Vec<u8>,
+    ) -> Result<(), ClientError> {
+        let store = Arc::clone(&self.shared.store);
+        let cache = self.shared.media.clone();
+        let (blob_id, now) = (*blob_id, self.now());
+        blocking(
+            move || match cache.put_downloaded(&store, kind, id, &blob_id, &bytes, now)? {
+                true => Ok(()),
+                false => Err(ClientError::NoSuchMessage),
+            },
+        )
+        .await
+    }
+
+    /// Forgets the plain copy of the media in `content`, whose message is gone
+    /// from this device (client-runtime: Deleted media is wiped from the cache).
+    fn wipe_media_of(&self, content: &[u8]) -> Result<(), ClientError> {
+        let blob_id = crate::messaging::blob_of(content)
+            .and_then(|id| crate::media::BlobId::try_from(id.as_slice()).ok());
+        if let Some(blob_id) = blob_id {
+            self.shared.media.remove(&self.shared.store, &blob_id)?;
+        }
+        Ok(())
     }
 
     /// Whether chat `chat` takes a message now, as text does: the main group
@@ -4220,7 +4259,8 @@ impl Client {
             Ok(webp)
         })
         .await?;
-        self.cache_webp(&blob_id, webp.clone(), false).await?;
+        self.keep_downloaded(crate::media::MediaKind::Image, id, &blob_id, webp.clone())
+            .await?;
         self.ack_blob(ChatId(stored.chat), &blob_id).await;
         Ok(webp)
     }

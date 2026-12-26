@@ -85,6 +85,7 @@ enum VideoNormalize {
     export.shouldOptimizeForNetworkUse = true
     export.exportAsynchronously {
       if export.status != .completed {
+        try? FileManager.default.removeItem(at: outURL)
         let message = export.error?.localizedDescription ?? "export failed"
         DispatchQueue.main.async {
           result(FlutterError(code: "normalize", message: message, details: nil))

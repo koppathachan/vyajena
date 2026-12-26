@@ -7,11 +7,12 @@
 
 use std::io::Cursor;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use crate::support::Check;
 use crate::support::device::{self, Device, member, user};
 use crate::support::server::TestServer;
-use client::{ChatId, Event, Message, MessageBody, MessageId};
+use client::{ChatId, ClientError, Event, Message, MessageBody, MessageId, SendStatus};
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 
 /// The admin, Alice and Bob, all in the group and seeing each other.
@@ -187,4 +188,130 @@ async fn a_dm_delete_erases_the_image_with_no_reveal() {
             .is_none(),
         "no plaintext to re-show after a DM delete"
     );
+}
+
+/// Every file in the media cache of `device`, whatever it holds.
+fn cached_files(device: &Device) -> Vec<PathBuf> {
+    match std::fs::read_dir(device.data_dir().join("media")) {
+        Ok(entries) => entries.map(|e| e.check("entry").path()).collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// Bytes the core takes for a normalized MP4, too many for one HTTP/2 window.
+fn long_clip() -> Vec<u8> {
+    let mut out = vec![0, 0, 0, 0x18];
+    out.extend_from_slice(b"ftypisomiso2avc1mp41");
+    out.resize(4_500_000, 0xAB);
+    out
+}
+
+async fn wait_video(device: &mut Device) -> Message {
+    match device
+        .wait_event(
+            "a video",
+            |e| matches!(e, Event::Message(m) if matches!(m.body, MessageBody::Video(_))),
+        )
+        .await
+    {
+        Event::Message(message) => message,
+        _ => unreachable!(),
+    }
+}
+
+/// When `device` first shows message `id` as deleted.
+async fn deleted_at(device: &Device, id: MessageId) -> Instant {
+    loop {
+        let shown = device.client.history(50).check("history");
+        if shown
+            .iter()
+            .any(|m| m.id == id && matches!(m.body, MessageBody::Deleted { .. }))
+        {
+            return Instant::now();
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+// spec: client-runtime/deleted-media-is-wiped-from-the-cache
+// spec: client-runtime/forward-media
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delete_that_arrives_during_a_download_leaves_no_plaintext() {
+    let server = TestServer::start().await;
+    let (mut admin, alice, mut bob) = group(&server).await;
+    let dm = bob.client.open_dm(&user("alice")).await.check("open DM");
+
+    for forward in [false, true] {
+        alice
+            .client
+            .send_video(&long_clip(), 7_000, 640, 360, &[], 0, 0, None, &[])
+            .await
+            .check("send_video");
+        let at_admin = wait_video(&mut admin).await;
+        let at_bob = wait_video(&mut bob).await;
+
+        // The clip takes several round trips, the delete only one, so the delete
+        // overtakes it.
+        server.relay.delay(Duration::from_millis(500));
+        admin
+            .client
+            .delete_message(ChatId::MAIN, at_admin.id)
+            .check("admin delete");
+        let download = async {
+            let ended = if forward {
+                bob.client.forward_media(at_bob.id, dm).await.map(|_| ())
+            } else {
+                bob.client.download_video(at_bob.id).await.map(|_| ())
+            };
+            (ended, Instant::now())
+        };
+        let ((ended, finished), deleted) = tokio::join!(download, deleted_at(&bob, at_bob.id));
+        assert!(deleted < finished, "deleted while it downloads");
+        server.relay.delay(Duration::ZERO);
+        wait_tombstone(&mut bob, at_bob.id).await;
+        assert_eq!(cached_files(&bob), Vec::<PathBuf>::new());
+        assert!(
+            matches!(ended, Err(ClientError::NoSuchMessage)),
+            "{ended:?}"
+        );
+    }
+}
+
+// spec: client-runtime/deleted-media-is-wiped-from-the-cache
+#[tokio::test(flavor = "multi_thread")]
+async fn clearing_or_resending_an_unsent_picture_leaves_no_old_copy() {
+    let server = TestServer::start().await;
+    let (_admin, mut alice, _bob) = group(&server).await;
+    server.relay.cut();
+
+    let unsent = alice
+        .client
+        .send_image(&picture(64, 64), None, &[])
+        .await
+        .check("send image");
+    assert_eq!(cached_files(&alice).len(), 1);
+    alice
+        .client
+        .delete_message(ChatId::MAIN, unsent)
+        .check("clear");
+    assert_eq!(cached_files(&alice), Vec::<PathBuf>::new());
+
+    // One that could not go out in time is sent again as a new message.
+    let failed = alice
+        .client
+        .send_image(&picture(64, 64), None, &[])
+        .await
+        .check("send image");
+    alice
+        .clock
+        .advance(protocol::blob_store::BLOB_TTL + Duration::from_secs(1));
+    server.relay.restore();
+    alice
+        .wait_event("the failure", |e| {
+            matches!(e, Event::SendStatus { id, status: SendStatus::Failed { .. } } if *id == failed)
+        })
+        .await;
+    server.relay.cut();
+    alice.client.resend_image(failed).await.check("resend");
+    assert_eq!(cached_files(&alice).len(), 1, "only the new blob's copy");
 }

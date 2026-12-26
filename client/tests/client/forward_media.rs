@@ -247,4 +247,6 @@ async fn a_text_a_card_and_deleted_or_expired_media_go_nowhere() {
         matches!(expired, Err(ClientError::MediaExpired)),
         "{expired:?}"
     );
+    let state = bob.client.cached_image(late.id).await.check("cached");
+    assert_eq!(state, None, "nothing is kept of expired media");
 }

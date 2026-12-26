@@ -5,8 +5,10 @@
 use std::time::{Duration, SystemTime};
 
 use crate::support::Check;
+use client::MessageId;
 use client::keystore::MemoryKeyStore;
 use client::media::MediaCache;
+use client::media::cache::MediaKind;
 use client::store::Store;
 use protocol::blob_store::BLOB_TTL;
 
@@ -169,4 +171,19 @@ fn putting_again_replaces_the_picture() {
     let entry = f.store.media_entry(&id(1)).check("entry").check("some");
     assert_eq!(entry.size, 7);
     assert!(entry.own, "once own, always own");
+}
+
+// spec: client-runtime/deleted-media-is-wiped-from-the-cache
+#[test]
+fn a_download_whose_message_is_gone_leaves_nothing() {
+    let f = fixture(1_000);
+    for kind in [MediaKind::Image, MediaKind::Audio, MediaKind::Video] {
+        let kept = f
+            .cache
+            .put_downloaded(&f.store, kind, MessageId(7), &id(1), b"plain", at(0))
+            .check("put");
+        assert!(!kept, "{kind:?}");
+        assert_eq!(files(&f), 0, "{kind:?}");
+        assert!(f.store.media_entry(&id(1)).check("entry").is_none());
+    }
 }
