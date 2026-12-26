@@ -4,10 +4,13 @@
 
 use std::io::Cursor;
 
+use crate::audio_pipeline::wav;
+use crate::sticker_sound::noise;
 use crate::support::Check;
 use crate::support::device::{self, Device, member, user};
 use crate::support::server::TestServer;
-use client::media::GalleryImage;
+use client::media::sticker::{sound_of, text_of};
+use client::media::{GalleryImage, TextLayer};
 use client::{
     CardDraft, ChatId, ClientError, Event, ImageBody, Mention, MentionTarget, Message, MessageBody,
     MessageId, VideoBody,
@@ -130,6 +133,52 @@ async fn a_photo_and_a_clip_go_on_to_a_dm_as_new_messages() {
     assert_eq!(video.caption.as_deref(), Some("hi"));
     let path = bob.client.download_video(got.id).await.check("download");
     assert_eq!(std::fs::read(path).check("read"), mp4(90_000));
+}
+
+// spec: client-runtime/forward-media
+// spec: client-runtime/gallery-copy-of-a-picture
+// spec: video-sticker/sound-in-a-video-sticker
+#[tokio::test(flavor = "multi_thread")]
+async fn a_video_sticker_goes_on_with_its_text_and_sound() {
+    let server = TestServer::start().await;
+    let (_admin, mut alice, mut bob) = chat(&server).await;
+    let dm = bob.client.open_dm(&user("alice")).await.check("open DM");
+    let text = TextLayer {
+        edge: 64,
+        pixels: vec![0; 64 * 64 * 4],
+        words: "Good night".to_owned(),
+    };
+    let sent = alice
+        .client
+        .send_video_sticker_in(
+            ChatId::MAIN,
+            noise(64, 6),
+            Some(text),
+            Some(wav(500, 48_000, 1)),
+        )
+        .await
+        .check("send_video_sticker_in");
+
+    // Bob forwards it without having opened it.
+    let received = wait_media(&mut bob, true).await;
+    bob.client
+        .forward_media(received.id, dm)
+        .await
+        .check("forward");
+    let got = wait_media(&mut alice, false).await;
+    let copy = alice.client.download_image(got.id).await.check("download");
+    let original = alice.client.download_image(sent).await.check("own");
+    assert_eq!(copy, original, "the same file");
+    assert_eq!(text_of(&copy).as_deref(), Some("Good night"));
+    assert!(sound_of(&copy).is_some());
+    let heard = alice.client.sticker_sound(got.id).await.check("sound");
+    assert!(heard.is_some_and(|path| path.exists()));
+
+    // The gallery gets a still picture of the same size.
+    let saved = bob.client.gallery_image(received.id).await.check("gallery");
+    let (GalleryImage::Png(bytes) | GalleryImage::Jpeg(bytes)) = saved;
+    let still = image::load_from_memory(&bytes).check("a picture");
+    assert_eq!((still.width(), still.height()), (64, 64));
 }
 
 // spec: client-runtime/forward-media

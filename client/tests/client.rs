@@ -156,6 +156,10 @@ mod step_purity;
 mod sticker_library;
 #[path = "client/sticker_pipeline.rs"]
 mod sticker_pipeline;
+#[path = "client/sticker_sound.rs"]
+mod sticker_sound;
+#[path = "client/sticker_text.rs"]
+mod sticker_text;
 #[path = "client/stickers.rs"]
 mod stickers;
 #[path = "client/tls_key_rotation.rs"]
@@ -172,6 +176,8 @@ mod user_id;
 mod video;
 #[path = "client/video_content.rs"]
 mod video_content;
+#[path = "client/video_sticker.rs"]
+mod video_sticker;
 #[path = "client/vyrds_bodies.rs"]
 mod vyrds_bodies;
 #[path = "client/vyrds_games.rs"]

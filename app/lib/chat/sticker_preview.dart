@@ -3,7 +3,9 @@
 // transparency read. This only displays the pixels the native plugin produced;
 // it does not transform them for the wire (the core encodes). A received
 // sticker is drawn by the image bubble, not here.
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -26,6 +28,7 @@ class StickerPreview extends StatefulWidget {
 
 class _StickerPreviewState extends State<StickerPreview> {
   ui.Image? _image;
+  late Rect _subject;
 
   @override
   void initState() {
@@ -44,6 +47,7 @@ class _StickerPreviewState extends State<StickerPreview> {
   }
 
   void _decode() {
+    _subject = _subjectOf(widget.cutout);
     ui.decodeImageFromPixels(
       widget.cutout.pixels,
       widget.cutout.width,
@@ -68,14 +72,60 @@ class _StickerPreviewState extends State<StickerPreview> {
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: widget.size,
-    child: _onChecker(context, _image),
+    child: _onChecker(context, _image, _subject),
   );
 }
 
-Widget _onChecker(BuildContext context, ui.Image? image) => ClipRect(
+/// The part of [cutout] with anything in it, as fractions of its size: the core cuts
+/// the empty margins away, so the previews leave them out.
+Rect _subjectOf(Cutout cutout) {
+  final Cutout(:pixels, :width, :height) = cutout;
+  bool empty(int x, int y) => pixels[(y * width + x) * 4 + 3] == 0;
+  bool emptyRow(int y) {
+    for (var x = 0; x < width; x++) {
+      if (!empty(x, y)) return false;
+    }
+    return true;
+  }
+
+  var top = 0;
+  var bottom = height;
+  while (top < bottom && emptyRow(top)) {
+    top++;
+  }
+  while (bottom > top && emptyRow(bottom - 1)) {
+    bottom--;
+  }
+  if (top == bottom) return const Rect.fromLTWH(0, 0, 1, 1);
+  bool emptyColumn(int x) {
+    for (var y = top; y < bottom; y++) {
+      if (!empty(x, y)) return false;
+    }
+    return true;
+  }
+
+  var left = 0;
+  var right = width;
+  while (emptyColumn(left)) {
+    left++;
+  }
+  while (emptyColumn(right - 1)) {
+    right--;
+  }
+  return Rect.fromLTRB(
+    left / width,
+    top / height,
+    right / width,
+    bottom / height,
+  );
+}
+
+Widget _onChecker(BuildContext context, ui.Image? image, Rect subject) => ClipRect(
   child: CustomPaint(
     painter: _CheckerPainter(Theme.of(context).brightness),
-    foregroundPainter: image == null ? null : _StickerPainter(image),
+    foregroundPainter: image == null
+        ? null
+        : _StickerPainter(image, subject),
     child: const SizedBox.expand(),
   ),
 );
@@ -84,9 +134,14 @@ Widget _onChecker(BuildContext context, ui.Image? image) => ClipRect(
 /// (app-ui: Make several stickers at once). It notifies when it can be drawn.
 class StickerThumb extends ChangeNotifier {
   StickerThumb(Cutout cutout) {
+    _subject = _subjectOf(cutout);
     final scale = math.min(
       1.0,
-      _edge / math.max(cutout.width, cutout.height),
+      _edge /
+          math.max(
+            cutout.width * _subject.width,
+            cutout.height * _subject.height,
+          ),
     );
     int scaled(int side) => math.max(1, (side * scale).round());
     ui.decodeImageFromPixels(
@@ -109,6 +164,8 @@ class StickerThumb extends ChangeNotifier {
 
   static const _edge = 320;
 
+  late final Rect _subject;
+
   ui.Image? _image;
   bool _disposed = false;
 
@@ -129,7 +186,7 @@ class StickerThumbView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: thumb,
-    builder: (context, _) => _onChecker(context, thumb._image),
+    builder: (context, _) => _onChecker(context, thumb._image, thumb._subject),
   );
 }
 
@@ -159,34 +216,219 @@ class _CheckerPainter extends CustomPainter {
   bool shouldRepaint(_CheckerPainter old) => old.brightness != brightness;
 }
 
-/// The cutout, scaled to fit the box, keeping its aspect ratio.
+/// The [subject] of the cutout, scaled to fit the box, keeping its aspect ratio.
 class _StickerPainter extends CustomPainter {
-  _StickerPainter(this.image);
+  _StickerPainter(this.image, this.subject);
 
   final ui.Image image;
+  final Rect subject;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final src = Rect.fromLTWH(
-      0,
-      0,
-      image.width.toDouble(),
-      image.height.toDouble(),
+    final from = Rect.fromLTRB(
+      subject.left * image.width,
+      subject.top * image.height,
+      subject.right * image.width,
+      subject.bottom * image.height,
     );
-    final scale = (size.width / image.width) < (size.height / image.height)
-        ? size.width / image.width
-        : size.height / image.height;
-    final w = image.width * scale;
-    final h = image.height * scale;
-    final dst = Rect.fromLTWH(
-      (size.width - w) / 2,
-      (size.height - h) / 2,
-      w,
-      h,
+    final to = applyBoxFit(BoxFit.contain, from.size, size).destination;
+    canvas.drawImageRect(
+      image,
+      from,
+      Alignment.center.inscribe(to, Offset.zero & size),
+      Paint(),
     );
-    canvas.drawImageRect(image, src, dst, Paint());
   }
 
   @override
   bool shouldRepaint(_StickerPainter old) => old.image != image;
+}
+
+/// Plays the square RGBA pictures in [rgba] over and over, with the round corners
+/// the core gives a video sticker (app-ui: Make a video sticker). With reduced
+/// motion it shows the first one.
+class StickerLoop extends StatefulWidget {
+  const StickerLoop({
+    super.key,
+    required this.rgba,
+    required this.edge,
+    required this.count,
+    required this.fps,
+    this.restarts = 0,
+  });
+
+  /// Starts over whenever this changes.
+  final int restarts;
+
+  final Uint8List rgba;
+  final int edge;
+  final int count;
+  final int fps;
+
+  @override
+  State<StickerLoop> createState() => _StickerLoopState();
+}
+
+class _StickerLoopState extends State<StickerLoop>
+    with SingleTickerProviderStateMixin {
+  late final _at = AnimationController(vsync: this);
+  List<ui.Image> _pictures = const [];
+  bool _still = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_decode());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _play();
+  }
+
+  @override
+  void didUpdateWidget(StickerLoop old) {
+    super.didUpdateWidget(old);
+    if (old.rgba != widget.rgba) unawaited(_decode());
+    if (old.restarts != widget.restarts) _play();
+  }
+
+  Future<void> _decode() async {
+    final rgba = widget.rgba;
+    final size = widget.edge * widget.edge * 4;
+    final pictures = <ui.Image>[];
+    for (var i = 0; i < widget.count; i++) {
+      final picture = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+        Uint8List.sublistView(rgba, i * size, (i + 1) * size),
+        widget.edge,
+        widget.edge,
+        ui.PixelFormat.rgba8888,
+        picture.complete,
+      );
+      pictures.add(await picture.future);
+      if (!mounted || rgba != widget.rgba) return _drop(pictures);
+    }
+    _drop(_pictures);
+    setState(() => _pictures = pictures);
+    _play();
+  }
+
+  void _play() {
+    if (_still || _pictures.length < 2) {
+      _at
+        ..stop()
+        ..value = 0;
+      return;
+    }
+    _at
+      ..duration = Duration(milliseconds: _pictures.length * 1000 ~/ widget.fps)
+      ..repeat();
+  }
+
+  static void _drop(List<ui.Image> pictures) {
+    for (final picture in pictures) {
+      picture.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    _at.dispose();
+    _drop(_pictures);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: 1,
+    child: LayoutBuilder(
+      builder: (context, box) => ClipRRect(
+        borderRadius: BorderRadius.circular(box.maxWidth / 4),
+        child: AnimatedBuilder(
+          animation: _at,
+          builder: (context, _) => _pictures.isEmpty
+              ? const SizedBox.expand()
+              : RawImage(
+                  image:
+                      _pictures[(_at.value * _pictures.length).floor().clamp(
+                        0,
+                        _pictures.length - 1,
+                      )],
+                  fit: BoxFit.cover,
+                ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Plays the animated [webp] from its first picture, which `Image` cannot do again;
+/// [placeholder] shows until that is decoded.
+class StickerOnce extends StatefulWidget {
+  const StickerOnce({super.key, required this.webp, required this.placeholder});
+
+  final Uint8List webp;
+  final Widget placeholder;
+
+  @override
+  State<StickerOnce> createState() => _StickerOnceState();
+}
+
+class _StickerOnceState extends State<StickerOnce> {
+  ui.Image? _picture;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_play());
+  }
+
+  Future<void> _play() async {
+    final ui.Codec codec;
+    try {
+      codec = await ui.instantiateImageCodec(widget.webp);
+    } catch (_) {
+      return;
+    }
+    final clock = Stopwatch()..start();
+    var due = Duration.zero;
+    try {
+      while (mounted) {
+        final frame = await codec.getNextFrame();
+        final wait = due - clock.elapsed;
+        if (wait > Duration.zero) await Future<void>.delayed(wait);
+        if (!mounted) {
+          frame.image.dispose();
+          return;
+        }
+        due += frame.duration;
+        _picture?.dispose();
+        setState(() => _picture = frame.image);
+        if (codec.frameCount < 2) return;
+      }
+    } catch (_) {
+      // The last picture stays.
+    } finally {
+      codec.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    _picture?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_picture) {
+    null => widget.placeholder,
+    final picture => RawImage(
+      image: picture,
+      fit: BoxFit.cover,
+      filterQuality: FilterQuality.medium,
+    ),
+  };
 }

@@ -153,10 +153,19 @@ Future<FakeCoreService> openAppWithStickers(
   WidgetTester tester,
   FakeCoreService core,
   PicturePicker pictures,
-  Segmenter segmenter,
-) async {
+  Segmenter segmenter, {
+  StickerClips clips = const DeviceStickerClips(),
+  VoicePlugins? voice,
+}) async {
   await tester.pumpWidget(
-    VyajenaApp(core: core, pictures: pictures, segmenter: segmenter, gallery: FakeGallery()),
+    VyajenaApp(
+      core: core,
+      pictures: pictures,
+      segmenter: segmenter,
+      gallery: FakeGallery(),
+      stickerClips: clips,
+      voice: voice ?? const DeviceVoicePlugins(),
+    ),
   );
   await core.open();
   await settle(tester);

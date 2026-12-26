@@ -93,6 +93,40 @@ void main() {
     expect(find.text('Waiting'), findsNWidgets(3));
   });
 
+  // spec: app-ui/add-text-to-a-sticker
+  testWidgets('each sticker can have its own text', (tester) async {
+    final (:core, picker: _) = await openReview(
+      tester,
+      FakeSegmenter(),
+      photos: 3,
+    );
+    final field = find.byKey(const Key('sticker-text-field'));
+    Future<void> write(int number, String text) async {
+      await tap(tester, find.byKey(Key('batch-text-$number')));
+      await tester.enterText(field, text);
+      await tap(tester, find.byKey(const Key('sticker-text-done')));
+    }
+
+    await write(1, 'One');
+    await write(3, 'Three');
+    await write(1, '');
+    expect(find.byTooltip('Add text, sticker 1'), findsOneWidget);
+    expect(find.byTooltip('Change text, sticker 3'), findsOneWidget);
+    expect(find.text('Save 3'), findsOneWidget, reason: 'the ticks stay');
+
+    await tester.tap(save);
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await settle(tester);
+    }
+    expect(
+      core.stickerTexts.map((t) => t?.words),
+      unorderedEquals([null, null, 'Three']),
+    );
+  });
+
   // spec: app-ui/make-several-stickers-at-once
   testWidgets('closing saves nothing', (tester) async {
     final (:core, picker: _) = await openReview(tester, FakeSegmenter());

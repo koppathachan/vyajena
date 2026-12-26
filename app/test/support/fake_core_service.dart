@@ -153,6 +153,7 @@ class FakeCoreService extends CoreService {
     int height = 480,
     int chatId = 0,
     CardView? card,
+    Uint8List? thumbhash,
   }) {
     final id = _newId();
     final message = ChatMessage(
@@ -166,7 +167,7 @@ class FakeCoreService extends CoreService {
         image: ImageView(
           width: width,
           height: height,
-          thumbhash: Uint8List.fromList([1, 2, 3]),
+          thumbhash: thumbhash ?? Uint8List.fromList([1, 2, 3]),
           size: BigInt.from(1200 * 1024),
           caption: caption,
           state: expired ? MediaStatus.expired : MediaStatus.notDownloaded,
@@ -856,14 +857,39 @@ class FakeCoreService extends CoreService {
   final List<({StickerSource source, int width, int height, Uint8List rgba})>
   sentStickers = [];
 
+  /// The text of every sticker sent or saved, in order; null for none.
+  final List<StickerText?> stickerTexts = [];
+
+  /// The sound of every video sticker sent or saved, in order; null for none.
+  final List<Uint8List?> stickerSounds = [];
+
+  /// The sound files of video sticker messages, by id. While it is empty no sticker
+  /// has sound.
+  final Map<int, String> soundFiles = {};
+
+  @override
+  bool stickerHasSound(Uint8List webp) => soundFiles.isNotEmpty;
+
+  @override
+  Future<String?> stickerSound(int id) async => soundFiles[id];
+
+  /// What [stickerText] finds, by the first byte of the picture.
+  final Map<int, String> writtenOn = {};
+
+  @override
+  String? stickerText(Uint8List webp) =>
+      webp.isEmpty ? null : writtenOn[webp.first];
+
   @override
   Future<int> sendSticker(
     Uint8List rgba, {
     required StickerSource source,
     required int width,
     required int height,
+    StickerText? text,
     int chatId = 0,
   }) async {
+    stickerTexts.add(text);
     _call('sendSticker', (chatId: chatId, source: source, w: width, h: height));
     sentStickers.add((
       source: source,
@@ -897,6 +923,24 @@ class FakeCoreService extends CoreService {
       ),
     );
     return id;
+  }
+
+  /// The pictures [sendVideoSticker] was given, in order.
+  final List<({int chatId, int edge, Uint8List rgba})> sentVideoStickers = [];
+
+  @override
+  Future<int> sendVideoSticker(
+    Uint8List rgba, {
+    required int edge,
+    StickerText? text,
+    Uint8List? sound,
+    int chatId = 0,
+  }) async {
+    stickerTexts.add(text);
+    stickerSounds.add(sound);
+    _call('sendVideoSticker', (chatId: chatId, edge: edge));
+    sentVideoStickers.add((chatId: chatId, edge: edge, rgba: rgba));
+    return _newId();
   }
 
   /// A received sticker (a transparent image) from [sender].
@@ -954,9 +998,24 @@ class FakeCoreService extends CoreService {
     required StickerSource source,
     required int width,
     required int height,
+    StickerText? text,
   }) async {
+    stickerTexts.add(text);
     _call('saveStickerCutout', (source: source, w: width, h: height));
     return _addSaved(width, height, rgba);
+  }
+
+  @override
+  Future<int> saveVideoSticker(
+    Uint8List rgba, {
+    required int edge,
+    StickerText? text,
+    Uint8List? sound,
+  }) async {
+    stickerTexts.add(text);
+    stickerSounds.add(sound);
+    _call('saveVideoSticker', edge);
+    return _addSaved(edge, edge, rgba);
   }
 
   @override

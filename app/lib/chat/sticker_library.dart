@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 
 import '../core/core_service.dart';
 import 'sticker_plugins.dart' show Cutout;
+import 'video_plugins.dart' show ClipFrames;
 
 /// One saved sticker, as the library lists it for display: the core holds the
 /// encoded transparent WebP; the app shows a thumbnail and keeps only the id.
@@ -74,9 +75,16 @@ abstract class StickerLibrary {
   /// device-local store, for display and for export through the OS.
   Future<Uint8List> image(int id);
 
+  /// The text drawn into the sticker [webp], for reading aloud, or null.
+  String? textOn(Uint8List webp) => null;
+
   /// Saves a fresh cutout to the library and returns its library id. Throws
   /// [StickerSaveException] with [StickerSaveError.full] when the cap is hit.
   Future<int> saveCutout(Cutout cutout);
+
+  /// Saves a video sticker made of [frames] and returns its library id. Throws
+  /// as [saveCutout] does.
+  Future<int> saveVideo(ClipFrames frames);
 
   /// Saves a copy of the received image message [messageId] to the library and
   /// returns its library id, so the saved sticker survives the message's expiry
@@ -129,12 +137,26 @@ class CoreStickerLibrary extends StickerLibrary {
   Future<Uint8List> image(int id) => _core.savedStickerImage(id);
 
   @override
+  String? textOn(Uint8List webp) => _core.stickerText(webp);
+
+  @override
   Future<int> saveCutout(Cutout cutout) => _saving(
     () => _core.saveStickerCutout(
       cutout.pixels,
       source: cutout.source,
       width: cutout.width,
       height: cutout.height,
+      text: cutout.text,
+    ),
+  );
+
+  @override
+  Future<int> saveVideo(ClipFrames frames) => _saving(
+    () => _core.saveVideoSticker(
+      frames.rgba,
+      edge: frames.edge,
+      text: frames.text,
+      sound: frames.sound,
     ),
   );
 

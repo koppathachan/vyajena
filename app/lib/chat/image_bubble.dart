@@ -3,7 +3,10 @@
 // user taps it, the downloaded picture. A tap on the loaded picture opens it
 // full screen. When the server no longer has the picture the blur stays with
 // "Media expired — resend" (the sender can send it again from the message's
-// long-press menu); a failed download can be tried again.
+// long-press menu); a failed download can be tried again. A video sticker is
+// never larger than its own pixels and does not open full screen (app-ui: Play a
+// video sticker). Every sticker is drawn smaller than a photo (app-ui: Sticker size
+// in the chat). One with sound is heard on a tap (app-ui: Hear a video sticker).
 //
 // The caption and its mentions are drawn by the message tile under this.
 
@@ -14,6 +17,9 @@ import '../app/errors.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'gallery.dart';
+import 'sticker_sound.dart';
+import 'sticker_text.dart' show stickerSide;
+import 'video_plugins.dart' show videoStickerEdge;
 
 /// What an image that is gone from the server says.
 const mediaExpiredText = 'Media expired — resend';
@@ -28,6 +34,12 @@ const _maxHeight = 320.0;
 /// The shortest long edge a bubble is drawn at: a tiny picture is scaled up
 /// to this so its download button and notices fit and it can be tapped.
 const _minLongEdge = 120.0;
+
+/// Whether [picture] is an animated WebP: the flag in its extended header.
+bool isAnimatedWebp(Uint8List picture) =>
+    picture.length > 20 &&
+    String.fromCharCodes(picture, 8, 16) == 'WEBPVP8X' &&
+    picture[20] & 0x02 != 0;
 
 /// The label under a download button: "1.2 MB", "340 KB".
 String sizeText(BigInt bytes) {
@@ -46,7 +58,15 @@ class ImageBubble extends StatefulWidget {
     required this.image,
     this.onForward,
     this.onSave,
+    this.sounds,
+    this.onDoubleTap,
   });
+
+  /// Plays the sound of video stickers; without it they are silent.
+  final StickerSound? sounds;
+
+  /// What a double tap on a sticker that can be heard does, since that takes the taps.
+  final VoidCallback? onDoubleTap;
 
   final CoreService core;
 
@@ -95,7 +115,39 @@ class _ImageBubbleState extends State<ImageBubble> {
 
   Future<void> _showCached() async {
     final cached = await widget.core.cachedImage(widget.messageId);
-    if (mounted && cached != null) setState(() => _picture = cached);
+    if (mounted && cached != null) setState(() => _setPicture(cached));
+  }
+
+  /// Whether this is a video sticker. Before the download it goes by the shape,
+  /// so the bubble keeps its size when the picture arrives.
+  bool get _videoSticker {
+    final picture = _picture;
+    if (picture != null) return isAnimatedWebp(picture);
+    final image = widget.image;
+    return _sticker &&
+        image.width == image.height &&
+        image.width <= videoStickerEdge;
+  }
+
+  /// Whether this counts as a sticker: transparent and without a caption (app-ui:
+  /// Sticker size in the chat).
+  late final bool _sticker =
+      (widget.image.caption?.isEmpty ?? true) &&
+      widget.image.card == null &&
+      widget.core.thumbhashIsTransparent(
+        Uint8List.fromList(widget.image.thumbhash),
+      );
+
+  /// The text drawn into the loaded sticker, for reading aloud.
+  String? _words;
+
+  /// Whether the loaded video sticker has sound.
+  bool _heard = false;
+
+  void _setPicture(Uint8List picture) {
+    _picture = picture;
+    _heard = _videoSticker && widget.core.stickerHasSound(picture);
+    _words = _sticker ? widget.core.stickerText(picture) : null;
   }
 
   Future<void> _tap() async {
@@ -119,7 +171,7 @@ class _ImageBubbleState extends State<ImageBubble> {
     });
     try {
       final downloaded = await widget.core.downloadImage(widget.messageId);
-      if (mounted) setState(() => _picture = downloaded);
+      if (mounted) setState(() => _setPicture(downloaded));
     } catch (error) {
       if (!mounted) return;
       if (error is CoreError && error.kind == CoreErrorKind.mediaExpired) {
@@ -133,14 +185,17 @@ class _ImageBubbleState extends State<ImageBubble> {
   }
 
   /// The size the picture is drawn at: its own shape, within the limits.
-  Size _size() {
+  Size _size(BuildContext context) {
     final w = widget.image.width.toDouble();
     final h = widget.image.height.toDouble();
     final longEdge = w > h ? w : h;
     final scale = [
-      1.0 < _minLongEdge / longEdge ? _minLongEdge / longEdge : 1.0,
-      _maxWidth / w,
-      _maxHeight / h,
+      if (_videoSticker)
+        1 / MediaQuery.devicePixelRatioOf(context)
+      else
+        1.0 < _minLongEdge / longEdge ? _minLongEdge / longEdge : 1.0,
+      (_sticker ? stickerSide : _maxWidth) / w,
+      (_sticker ? stickerSide : _maxHeight) / h,
     ].reduce((a, b) => a < b ? a : b);
     return Size(w * scale, h * scale);
   }
@@ -221,13 +276,16 @@ class _ImageBubbleState extends State<ImageBubble> {
           color: scheme.scrim.withValues(alpha: 0.55),
           borderRadius: BorderRadius.zero,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.download, color: Colors.white, size: 18),
-            const SizedBox(width: 6),
-            Text(sizeText(widget.image.size), style: onScrim),
-          ],
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.download, color: Colors.white, size: 18),
+              const SizedBox(width: 6),
+              Text(sizeText(widget.image.size), style: onScrim),
+            ],
+          ),
         ),
       ),
     );
@@ -235,13 +293,35 @@ class _ImageBubbleState extends State<ImageBubble> {
 
   @override
   Widget build(BuildContext context) {
-    final size = _size();
+    final size = _size(context);
+    final plays = _picture != null && _videoSticker;
+    final kind = plays ? 'Video sticker' : 'Sticker';
+    final sounds = widget.sounds;
+    if (plays && _heard && sounds != null) {
+      return SizedBox.fromSize(
+        size: size,
+        child: StickerWithSound(
+          sounds: sounds,
+          id: widget.messageId,
+          webp: _picture!,
+          path: () => widget.core.stickerSound(widget.messageId),
+          label: _words == null ? kind : '$kind: $_words',
+          onDoubleTap: widget.onDoubleTap,
+          child: _backdrop(context, size),
+        ),
+      );
+    }
     return Semantics(
-      label: _picture == null ? 'Picture, tap to load' : 'Picture',
-      button: true,
+      label: switch (_words) {
+        _ when _picture == null => 'Picture, tap to load',
+        final words? => '$kind: $words',
+        null when plays => kind,
+        null => 'Picture',
+      },
+      button: !plays,
       child: InkWell(
         key: const Key('image-bubble'),
-        onTap: _tap,
+        onTap: plays ? null : _tap,
         child: ClipRRect(
           borderRadius: BorderRadius.zero,
           child: SizedBox(

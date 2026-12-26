@@ -48,6 +48,10 @@ object VideoNormalize {
     private val worker = Executors.newSingleThreadExecutor()
 
     fun handle(method: String, args: Map<*, *>?, result: MethodChannel.Result) {
+        if (method == "frames") {
+            VideoFrames.handle(args, result)
+            return
+        }
         if (method != "normalize") {
             result.notImplemented()
             return

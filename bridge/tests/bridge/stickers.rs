@@ -74,7 +74,7 @@ async fn a_cutout_from_dart_is_sent_as_a_transparent_image() {
     let edge = 400;
     let id = alice
         .core
-        .send_sticker_in(0, StickerSource::IosVision, cutout(edge), edge, edge)
+        .send_sticker_in(0, StickerSource::IosVision, cutout(edge), edge, edge, None)
         .await
         .check("send_sticker_in");
     alice

@@ -222,7 +222,7 @@ fn a_sticker_becomes_a_png_that_keeps_its_transparency() {
         height: 100,
         pixels,
     };
-    let webp = encode_cutout(&cutout).expect("encode").webp;
+    let webp = encode_cutout(&cutout, None).expect("encode").webp;
 
     let GalleryImage::Png(png) = gallery_copy(&webp).expect("copy") else {
         panic!("a transparent picture is a PNG");

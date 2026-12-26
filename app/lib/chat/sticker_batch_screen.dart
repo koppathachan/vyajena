@@ -16,6 +16,7 @@ import 'sticker_library.dart';
 import 'sticker_plugins.dart';
 import 'sticker_preview.dart';
 import 'sticker_screens.dart';
+import 'sticker_text.dart';
 
 /// Opens the review screen on [photos] and returns what was saved there, in
 /// words; null if the user left without saving.
@@ -94,6 +95,17 @@ class _StickerBatchScreenState extends State<StickerBatchScreen> {
           item.state == BatchState.saved || item.state == BatchState.duplicate,
     );
     if (allSaved) navigator.pop();
+  }
+
+  Future<void> _write(BatchItem item) async {
+    final thumb = item.thumb;
+    if (thumb == null) return;
+    final words = await editStickerText(
+      context,
+      preview: StickerThumbView(thumb: thumb),
+      words: item.words,
+    );
+    if (words != null && mounted) _batch.write(item, words);
   }
 
   void _makeRoom() => Navigator.of(
@@ -198,6 +210,9 @@ class _StickerBatchScreenState extends State<StickerBatchScreen> {
                       item: _batch.items[index],
                       number: index + 1,
                       onTap: () => _batch.toggle(_batch.items[index]),
+                      onWrite: _batch.work == BatchWork.saving
+                          ? null
+                          : () => _write(_batch.items[index]),
                     ),
                   ),
                 ),
@@ -228,11 +243,15 @@ class _BatchTile extends StatelessWidget {
     required this.item,
     required this.number,
     required this.onTap,
+    required this.onWrite,
   });
 
   final BatchItem item;
   final int number;
   final VoidCallback onTap;
+
+  /// Opens the text of the sticker; null while that cannot change.
+  final VoidCallback? onWrite;
 
   String? get _note => switch (item.state) {
     BatchState.waiting => 'Waiting',
@@ -251,13 +270,14 @@ class _BatchTile extends StatelessWidget {
     final ready = item.state == BatchState.ready;
     final thumb = item.thumb;
     final note = _note;
-    return Semantics(
+    final tile = Semantics(
       container: true,
       checked: ready ? item.ticked : null,
       enabled: ready ? true : null,
       label: [
         ready ? 'Sticker $number' : 'Photo $number',
         ?note,
+        ?item.words?.words,
         if (item.state == BatchState.cutting) 'Cutting out',
       ].join(', '),
       excludeSemantics: true,
@@ -280,7 +300,15 @@ class _BatchTile extends StatelessWidget {
                   padding: const EdgeInsets.all(6),
                   child: Opacity(
                     opacity: ready && !item.ticked ? 0.35 : 1,
-                    child: StickerThumbView(thumb: thumb),
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: StickerWordsOver(
+                          words: item.words,
+                          child: StickerThumbView(thumb: thumb),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               if (item.state == BatchState.cutting)
@@ -325,6 +353,27 @@ class _BatchTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (!ready) return tile;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        tile,
+        Positioned(
+          left: 0,
+          top: 0,
+          child: IconButton(
+            key: Key('batch-text-$number'),
+            tooltip: '${stickerTextLabel(item.words)}, sticker $number',
+            onPressed: onWrite,
+            icon: Container(
+              color: t.card,
+              padding: const EdgeInsets.all(3),
+              child: Icon(Icons.title, color: t.text, size: 18),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

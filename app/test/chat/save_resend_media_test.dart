@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/app/app.dart';
 import 'package:vyajena/app/theme_mode.dart';
 import 'package:vyajena/chat/gallery.dart';
+import 'package:vyajena/chat/image_bubble.dart';
 import 'package:vyajena/chat/message_tile.dart';
 import 'package:vyajena/chat/picture_picker.dart';
 import 'package:vyajena/core/core_service.dart';
@@ -15,6 +16,8 @@ import '../support/app.dart';
 import '../support/fake_core_service.dart';
 import '../support/fake_gallery.dart';
 import '../support/fake_video.dart';
+import '../support/fake_voice.dart';
+import 'sticker_sound_test.dart' show animated;
 
 final image = find.byKey(const Key('image-bubble'));
 final video = find.byKey(const Key('video-bubble'));
@@ -29,6 +32,7 @@ Future<FakeCoreService> open(
   WidgetTester tester,
   FakeGallery gallery, {
   PicturePicker? pictures,
+  FakeVoicePlugins? voice,
 }) async {
   final core = FakeCoreService(storedUser: alice)
     ..memberDevices = const [
@@ -55,6 +59,7 @@ Future<FakeCoreService> open(
       gallery: gallery,
       pictures: pictures ?? FakePicker(),
       video: FakeVideoSource(),
+      voice: voice ?? FakeVoicePlugins(),
     ),
   );
   await core.open();
@@ -67,8 +72,9 @@ Future<FakeCoreService> openLobby(
   WidgetTester tester,
   FakeGallery gallery, {
   PicturePicker? pictures,
+  FakeVoicePlugins? voice,
 }) async {
-  final core = await open(tester, gallery, pictures: pictures);
+  final core = await open(tester, gallery, pictures: pictures, voice: voice);
   await enterGroup(tester);
   return core;
 }
@@ -131,6 +137,46 @@ void main() {
     expect(find.text(replyLabel), findsOneWidget);
     expect(forward, findsNothing);
     expect(save, findsNothing);
+  });
+
+  // spec: app-ui/forward-a-message
+  // spec: app-ui/save-a-photo-or-video
+  // spec: app-ui/hear-a-video-sticker
+  testWidgets('a video sticker with sound is forwarded and saved from its menu, '
+      'and a tap still plays it', (tester) async {
+    final gallery = FakeGallery();
+    final voice = FakeVoicePlugins();
+    final core = await openLobby(tester, gallery, voice: voice);
+    final sticker = core.receiveImage(
+      bob,
+      width: 384,
+      height: 384,
+      thumbhash: FakeCoreService.stickerThumbhash,
+    );
+    core.piPictures[sticker.id] = animated;
+    core.soundFiles[sticker.id] = 'sound.opus';
+    await settle(tester);
+    await tap(tester, image);
+    final heard = find.byKey(const Key('sticker-sound'));
+    expect(heard, findsOneWidget);
+
+    await longPress(tester, heard);
+    await tap(tester, forward);
+    await tap(tester, find.byKey(const Key('forward-to-1')));
+    expect(core.args['forwardMedia'], (id: sticker.id, chatId: 1));
+    await longPress(tester, heard);
+    await tap(tester, save);
+    expect(gallery.images, hasLength(1));
+    expect(voice.mixing, isEmpty, reason: 'the menu does not play it');
+
+    await tester.tap(heard);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(voice.mixing.single.isPlaying, isTrue);
+    expect(find.byType(ImageViewer), findsNothing);
+    voice.mixing.single.finish();
+    await tester.pump();
+    await tester.pump();
   });
 
   // spec: app-ui/forward-a-message

@@ -118,6 +118,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SendState dco_decode_box_autoadd_send_state(dynamic raw);
 
   @protected
+  StickerText dco_decode_box_autoadd_sticker_text(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -400,6 +403,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SendState? dco_decode_opt_box_autoadd_send_state(dynamic raw);
 
   @protected
+  StickerText? dco_decode_opt_box_autoadd_sticker_text(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -482,6 +488,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   StickerSource dco_decode_sticker_source(dynamic raw);
+
+  @protected
+  StickerText dco_decode_sticker_text(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -632,6 +641,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SendState sse_decode_box_autoadd_send_state(SseDeserializer deserializer);
+
+  @protected
+  StickerText sse_decode_box_autoadd_sticker_text(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
@@ -972,6 +984,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  StickerText? sse_decode_opt_box_autoadd_sticker_text(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -1058,6 +1075,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   StickerSource sse_decode_sticker_source(SseDeserializer deserializer);
+
+  @protected
+  StickerText sse_decode_sticker_text(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -1253,6 +1273,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_send_state(
     SendState self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_sticker_text(
+    StickerText self,
     SseSerializer serializer,
   );
 
@@ -1692,6 +1718,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_sticker_text(
+    StickerText? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -1798,6 +1830,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_sticker_source(StickerSource self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sticker_text(StickerText self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

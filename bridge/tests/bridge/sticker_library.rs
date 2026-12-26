@@ -72,7 +72,7 @@ async fn save_list_and_reuse_a_sticker_through_the_bridge() {
     let edge = 400;
     let id = alice
         .core
-        .save_sticker_cutout(StickerSource::IosVision, cutout(edge), edge, edge)
+        .save_sticker_cutout(StickerSource::IosVision, cutout(edge), edge, edge, None)
         .await
         .check("save cutout");
     let saved = alice.core.saved_stickers().await.check("list");

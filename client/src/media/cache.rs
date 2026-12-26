@@ -120,25 +120,7 @@ impl MediaCache {
             .recursive(true)
             .mode(DIR_MODE)
             .create(&self.dir)?;
-        // Written beside the target and renamed, so a crash never leaves half
-        // an image under a blob's name.
-        let target = self.path(id, kind);
-        let temp = self.dir.join(format!(".{}.tmp", hex(id)));
-        let written = (|| {
-            let mut file = OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .mode(FILE_MODE)
-                .open(&temp)?;
-            file.write_all(webp)?;
-            file.sync_all()?;
-            std::fs::rename(&temp, &target)
-        })();
-        if let Err(error) = written {
-            let _ = std::fs::remove_file(&temp);
-            return Err(error.into());
-        }
+        self.write(id, &self.path(id, kind), webp)?;
         store.media_put(id, webp.len() as u64, own, now)?;
         self.evict(store, id, now)
     }
@@ -221,9 +203,57 @@ impl MediaCache {
         Ok(())
     }
 
+    /// Keeps `ogg`, the sound inside the cached sticker `id`, as a file for a media
+    /// player, which goes when the sticker does (client-runtime: Sticker layers and
+    /// blocks). `None` if the sticker is no longer cached.
+    pub fn put_sound(
+        &self,
+        store: &Store,
+        id: &BlobId,
+        ogg: &[u8],
+    ) -> Result<Option<PathBuf>, MediaError> {
+        let path = self.sound_path(id);
+        if !path.is_file() {
+            self.write(id, &path, ogg)?;
+        }
+        // A delete that came meanwhile has not seen the file.
+        if store.media_entry(id)?.is_none() {
+            self.remove_files(id)?;
+            return Ok(None);
+        }
+        Ok(Some(path))
+    }
+
+    fn sound_path(&self, id: &BlobId) -> PathBuf {
+        self.dir.join(format!("{}.sound.opus", hex(id)))
+    }
+
+    /// Writes beside the target and renames, so a crash never leaves half a file
+    /// under a blob's name.
+    fn write(&self, id: &BlobId, target: &Path, bytes: &[u8]) -> Result<(), MediaError> {
+        let temp = self.dir.join(format!(".{}.tmp", hex(id)));
+        let written = (|| {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(FILE_MODE)
+                .open(&temp)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            std::fs::rename(&temp, target)
+        })();
+        if let Err(error) = written {
+            let _ = std::fs::remove_file(&temp);
+            return Err(error.into());
+        }
+        Ok(())
+    }
+
     fn remove_files(&self, id: &BlobId) -> Result<(), MediaError> {
-        for kind in MediaKind::ALL {
-            match std::fs::remove_file(self.path(id, kind)) {
+        let files = MediaKind::ALL.map(|kind| self.path(id, kind));
+        for file in files.into_iter().chain([self.sound_path(id)]) {
+            match std::fs::remove_file(file) {
                 Ok(()) => {}
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
                 Err(error) => return Err(error.into()),

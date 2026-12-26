@@ -22,6 +22,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../core/core_service.dart' show StickerText;
+
 /// The 30-second cap the app records and trims to (protocol::video's
 /// MAX_VIDEO_DURATION_MS). The server never sees duration; the app enforces it.
 const videoMaxDuration = Duration(seconds: 30);
@@ -202,18 +204,147 @@ Future<void> _delete(String path) async {
   }
 }
 
-/// Offers a [VideoSource] to every screen below it, so a widget test can give
-/// the app a fake without threading it through the screens.
+/// Offers a [VideoSource] and [StickerClips] to every screen below it, so a widget
+/// test can give the app fakes without threading them through the screens.
 class VideoScope extends InheritedWidget {
-  const VideoScope({super.key, required this.source, required super.child});
+  const VideoScope({
+    super.key,
+    required this.source,
+    this.stickerClips = const DeviceStickerClips(),
+    required super.child,
+  });
 
   final VideoSource source;
+  final StickerClips stickerClips;
 
   /// The source in scope; the phone's when there is none.
   static VideoSource of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<VideoScope>()?.source ??
       const DeviceVideoSource();
 
+  /// The sticker clips in scope; the phone's when there is none.
+  static StickerClips stickerClipsOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<VideoScope>()?.stickerClips ??
+      const DeviceStickerClips();
+
   @override
-  bool updateShouldNotify(VideoScope old) => source != old.source;
+  bool updateShouldNotify(VideoScope old) =>
+      source != old.source || stickerClips != old.stickerClips;
+}
+
+/// The limits of a video sticker (protocol::video_sticker). The core refuses
+/// frames over them.
+const videoStickerDuration = Duration(seconds: 3);
+const videoStickerFps = 12;
+const videoStickerFrames = 36;
+const videoStickerEdge = 384;
+
+/// Part of a clip as square, upright RGBA pictures, back to back (video-sticker:
+/// Frames are read on the device).
+class ClipFrames {
+  const ClipFrames({
+    required this.rgba,
+    required this.edge,
+    required this.count,
+    required this.clip,
+    this.text,
+    this.sound,
+  });
+
+  /// These frames with [text] to draw over every one, and with their sound only when
+  /// the user keeps it.
+  ClipFrames finished({StickerText? text, required bool sound}) => ClipFrames(
+    rgba: rgba,
+    edge: edge,
+    count: count,
+    clip: clip,
+    text: text,
+    sound: sound ? this.sound : null,
+  );
+
+  final Uint8List rgba;
+
+  /// The side of each picture, in pixels.
+  final int edge;
+
+  final int count;
+
+  /// How long the whole clip is.
+  final Duration clip;
+
+  /// What the user wrote on the sticker, as large as a frame.
+  final StickerText? text;
+
+  /// The sound of the same part of the clip as a 16-bit WAV, or null when it has none.
+  final Uint8List? sound;
+}
+
+/// Where a video sticker's clip comes from, replaceable in tests.
+abstract class StickerClips {
+  const StickerClips();
+
+  /// Lets the user pick one clip; the path of the app's private copy, or null if
+  /// they backed out.
+  Future<String?> pick();
+
+  /// Reads at most [videoStickerDuration] of the clip at [path] from [start].
+  /// Throws when the phone cannot read it.
+  Future<ClipFrames> frames(String path, Duration start);
+
+  /// Writes [sound] beside the private copy at [path], for a player to open.
+  Future<String> soundFile(String path, Uint8List sound);
+
+  /// Deletes the private copy at [path] and its sound.
+  Future<void> discard(String path);
+}
+
+/// The phone's gallery and media framework.
+class DeviceStickerClips extends StickerClips {
+  const DeviceStickerClips();
+
+  @override
+  Future<String?> pick() async =>
+      (await ImagePicker().pickVideo(source: ImageSource.gallery))?.path;
+
+  @override
+  Future<ClipFrames> frames(String path, Duration start) async {
+    final read = await DeviceVideoSource._channel
+        .invokeMapMethod<String, Object?>('frames', {
+          'path': path,
+          'startMs': start.inMilliseconds,
+          'frames': videoStickerFrames,
+          'fps': videoStickerFps,
+          'edge': videoStickerEdge,
+        });
+    return ClipFrames(
+      rgba: read!['rgba']! as Uint8List,
+      edge: (read['edge']! as num).toInt(),
+      count: (read['count']! as num).toInt(),
+      clip: Duration(milliseconds: (read['clipMs']! as num).toInt()),
+      sound: read['wav'] as Uint8List?,
+    );
+  }
+
+  static String _soundPath(String path) => '$path.sound.wav';
+
+  /// The sound being written, which [discard] waits for so that it leaves nothing.
+  static Future<File>? _writing;
+
+  @override
+  Future<String> soundFile(String path, Uint8List sound) async {
+    final writing = File(_soundPath(path)).writeAsBytes(sound, flush: true);
+    _writing = writing;
+    return (await writing).path;
+  }
+
+  @override
+  Future<void> discard(String path) async {
+    try {
+      await _writing;
+    } on FileSystemException {
+      // It is deleted below, whatever was written.
+    }
+    await _delete(path);
+    await _delete(_soundPath(path));
+  }
 }

@@ -36,6 +36,7 @@ import 'polaroid.dart';
 import 'reactions.dart';
 import 'time_text.dart';
 import 'video_bubble.dart';
+import 'sticker_sound.dart';
 import 'voice_playback.dart';
 
 /// Placeholder for a message body this version does not know.
@@ -165,6 +166,7 @@ class MessageTile extends StatelessWidget {
     this.onBlock,
     this.onSaveSticker,
     this.playback,
+    this.stickerSound,
     this.showSender = true,
     this.firstInRun = true,
     this.lastInRun = true,
@@ -266,6 +268,9 @@ class MessageTile extends StatelessWidget {
 
   /// The chat's one player, which a voice message plays through.
   final VoicePlayback? playback;
+
+  /// The chat's one player for the sound of video stickers.
+  final StickerSound? stickerSound;
 
   String? _label(MentionTarget target) =>
       mentionLabel?.call(target) ??
@@ -527,6 +532,11 @@ class MessageTile extends StatelessWidget {
             image: image,
             onForward: onForward,
             onSave: onSave,
+            sounds: stickerSound,
+            onDoubleTap: switch (onReact) {
+              final onReact? => () => reactToDoubleTap(onReact),
+              null => null,
+            },
           ),
         if (caption != null && caption.isNotEmpty) ...[
           const SizedBox(height: 6),

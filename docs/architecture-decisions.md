@@ -414,8 +414,8 @@ Nothing else crosses the seam: not a mask-only buffer, not an encoded image.
 
 **Styling and encoding stay in the shared Rust core.** Whatever engine made the
 mask, the core does the same work — trim the transparent margins, downscale the
-long edge to `MAX_IMAGE_EDGE`, encode WebP preserving the alpha within
-`MAX_IMAGE_BYTES`, compute the ThumbHash — then runs the unchanged image blob
+long edge to 512 px, encode WebP preserving the alpha within 512 KB
+(`protocol::photo_sticker`), compute the ThumbHash — then runs the unchanged image blob
 crypto and upload-then-`APPLICATION` send order. The per-blob key never leaves
 the core. Because the ThumbHash of a cutout carries its transparency, the
 receiver renders any transparent image without an opaque bubble fill, so the
@@ -486,6 +486,36 @@ single stickers (no packs).
 several. Several are cut out one at a time on a review screen, which keeps a small picture of
 each and at most 64 MB of full cutouts, and makes the others again on save. What was saved,
 already there or refused at the cap comes from the core's answers, so the app holds no limits.
+
+### Video stickers (change `video-stickers`, owner 2026-12-26)
+
+A silent loop of at most 3 seconds, made from a clip. It is an animated WebP in the same
+`Image` body, so there is no proto or server change and older versions play it. The phone
+reads square frames (`AVAssetImageGenerator`, `MediaCodec`) and only the core encodes
+(`client/src/media/video_sticker.rs`), within `protocol::video_sticker`: 12 frames a second,
+384 px (smaller when it does not fit), 512 KB. The round corners are what marks it as a sticker, through the ThumbHash, so
+their radius cannot go under about 0.22 of the side. It plays in the chat only, at most at
+its own pixels and never full screen; the tray, "Your stickers" and reduced motion show it
+still.
+
+### Text and size of stickers (change `sticker-text-sound`, owner 2026-12-26)
+
+- **Text is part of the picture**, never a caption. The app lays it out, since Flutter shapes
+  Malayalam and emoji, on a transparent square around the picture; the core blends that over
+  the cutout or every frame (`client/src/media/sticker.rs`). The ThumbHash is taken without
+  the text, which could hide the transparent corners that mark a sticker.
+- **Reading aloud**: the words also travel in an extra RIFF block (`vyTX`) of the WebP,
+  inside the encrypted picture. Every WebP reader skips blocks it does not know.
+- **Size**: new stickers are at most 512 px and 512 KB, also imports and still ones saved from
+  a message. An import without transparency gets round corners. The chat draws every sticker
+  at most 180 points on its longest side; files already saved or received stay as they are.
+- **Sound** of a video sticker is mono OGG/Opus in a second block (`vySN`, at most 3 s and
+  32 KB, inside the 512 KB), so saving, sending again and forwarding keep it, and older
+  versions play the picture. "Keep sound" is off at first. A receiver ignores a block that is
+  not such a sound. On the first tap the core writes it beside the picture in the media
+  cache, and it leaves with the picture.
+- **Playing it**: muted until tapped, then once from the start. It takes turns with voice
+  messages, mixes with music and obeys the iPhone's silent switch, as the in-app sounds do.
 
 ## Game referee (change `game-referee`)
 

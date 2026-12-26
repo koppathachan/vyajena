@@ -512,6 +512,21 @@ async fn blocking<T: Send + 'static>(
         .map_err(|error| ClientError::Task(error.to_string()))?
 }
 
+/// Encodes the frames of a clip as a video sticker, off the runtime.
+async fn encode_frames(
+    frames: crate::media::RgbaFrames,
+    text: Option<crate::media::TextLayer>,
+    sound: Option<Vec<u8>>,
+) -> Result<crate::media::EncodedImage, ClientError> {
+    blocking(move || {
+        Ok(
+            crate::media::video_sticker::encode_frames(&frames, text.as_ref(), sound.as_deref())
+                .map_err(MediaError::from)?,
+        )
+    })
+    .await
+}
+
 /// The session token the last run saved, to resume with (client-runtime: Resume
 /// across restart). A key store error or a value this version cannot read is
 /// no token: the core then runs the full handshake.
@@ -3257,7 +3272,7 @@ impl Client {
         &self,
         cutout: crate::media::RgbaCutout,
     ) -> Result<MessageId, ClientError> {
-        self.send_sticker_in(ChatId::MAIN, cutout).await
+        self.send_sticker_in(ChatId::MAIN, cutout, None).await
     }
 
     /// Sends a sticker — a transparent-background subject cutout — to chat
@@ -3270,18 +3285,38 @@ impl Client {
     ///
     /// Like an image it is queued at once, connected or not, and shows as
     /// sending until the blob is uploaded and the message accepted. A sticker
-    /// carries no caption or mentions.
+    /// carries no caption or mentions; `text` is drawn into the picture
+    /// (photo-sticker: Text drawn into a sticker).
     pub async fn send_sticker_in(
         &self,
         chat: ChatId,
         cutout: crate::media::RgbaCutout,
+        text: Option<crate::media::TextLayer>,
     ) -> Result<MessageId, ClientError> {
         self.account()?;
         self.check_can_queue(chat)?;
         let encoded = blocking(move || {
-            Ok(crate::media::encode::encode_cutout(&cutout).map_err(MediaError::from)?)
+            Ok(crate::media::encode::encode_cutout(&cutout, text.as_ref())
+                .map_err(MediaError::from)?)
         })
         .await?;
+        self.queue_encoded(chat, encoded, None, &[], None).await
+    }
+
+    /// Sends the frames of a clip as a video sticker to chat `chat`
+    /// (video-sticker: Video sticker is an animated image): the core encodes one
+    /// animated WebP and sends it down the unchanged image path. `sound` is the WAV
+    /// of the same part of the clip, when the user keeps it.
+    pub async fn send_video_sticker_in(
+        &self,
+        chat: ChatId,
+        frames: crate::media::RgbaFrames,
+        text: Option<crate::media::TextLayer>,
+        sound: Option<Vec<u8>>,
+    ) -> Result<MessageId, ClientError> {
+        self.account()?;
+        self.check_can_queue(chat)?;
+        let encoded = encode_frames(frames, text, sound).await?;
         self.queue_encoded(chat, encoded, None, &[], None).await
     }
 
@@ -3472,43 +3507,48 @@ impl Client {
     pub async fn save_sticker_cutout(
         &self,
         cutout: crate::media::RgbaCutout,
+        text: Option<crate::media::TextLayer>,
     ) -> Result<i64, ClientError> {
         self.account()?;
         let encoded = blocking(move || {
-            Ok(crate::media::encode::encode_cutout(&cutout).map_err(MediaError::from)?)
+            Ok(crate::media::encode::encode_cutout(&cutout, text.as_ref())
+                .map_err(MediaError::from)?)
         })
         .await?;
-        self.save_encoded_sticker(
-            encoded.webp,
-            encoded.width,
-            encoded.height,
-            encoded.thumbhash,
-        )
-        .await
+        self.save_encoded_sticker(encoded).await
+    }
+
+    /// Saves the frames of a clip to the sticker library, encoded as
+    /// [`Client::send_video_sticker_in`] does. Returns its library id.
+    pub async fn save_video_sticker(
+        &self,
+        frames: crate::media::RgbaFrames,
+        text: Option<crate::media::TextLayer>,
+        sound: Option<Vec<u8>>,
+    ) -> Result<i64, ClientError> {
+        self.account()?;
+        let encoded = encode_frames(frames, text, sound).await?;
+        self.save_encoded_sticker(encoded).await
     }
 
     /// Saves an image imported from the phone (JPEG, PNG, GIF or WebP file bytes)
     /// to the sticker library (sticker-library: Import or export a sticker). The
-    /// core encodes it to a WebP like a picked image; it is not run through the
-    /// cutout, so it may be opaque. Returns its library id.
+    /// core encodes it within the limits of a sticker; it is not run through the
+    /// cutout, so a picture without transparency gets round corners (photo-sticker:
+    /// Sticker limits). Returns its library id.
     pub async fn save_sticker_imported(&self, picked: &[u8]) -> Result<i64, ClientError> {
         self.account()?;
         let picked = picked.to_vec();
-        let encoded =
-            blocking(move || Ok(crate::media::encode::encode(&picked).map_err(MediaError::from)?))
-                .await?;
-        self.save_encoded_sticker(
-            encoded.webp,
-            encoded.width,
-            encoded.height,
-            encoded.thumbhash,
-        )
-        .await
+        let encoded = blocking(move || {
+            Ok(crate::media::sticker::encode_import(&picked).map_err(MediaError::from)?)
+        })
+        .await?;
+        self.save_encoded_sticker(encoded).await
     }
 
     /// Saves a copy of the received image message `id` to the sticker library
     /// (sticker-library: Save a sticker). The already-downloaded WebP is copied
-    /// into the library, so the saved sticker survives the message's expiry or
+    /// into the library, made smaller when it is over the limits of a sticker, so the saved sticker survives the message's expiry or
     /// deletion (The library stays on the device). Returns its library id.
     pub async fn save_sticker_from_message(&self, id: MessageId) -> Result<i64, ClientError> {
         use crate::messaging::Decoded;
@@ -3522,8 +3562,17 @@ impl Client {
             return Err(ClientError::NoSuchMessage);
         };
         let webp = self.download_image(id).await?;
-        self.save_encoded_sticker(webp, image.width, image.height, image.thumbhash)
-            .await
+        let picture = crate::media::EncodedImage {
+            webp,
+            width: image.width,
+            height: image.height,
+            thumbhash: image.thumbhash,
+        };
+        let encoded = blocking(move || {
+            Ok(crate::media::sticker::within_limits(picture).map_err(MediaError::from)?)
+        })
+        .await?;
+        self.save_encoded_sticker(encoded).await
     }
 
     /// The saved stickers, most-recent first (sticker-library: Saved sticker
@@ -3598,12 +3647,15 @@ impl Client {
     /// library). Returns the library id (existing on a duplicate).
     async fn save_encoded_sticker(
         &self,
-        webp: Vec<u8>,
-        width: u32,
-        height: u32,
-        thumbhash: Vec<u8>,
+        sticker: crate::media::EncodedImage,
     ) -> Result<i64, ClientError> {
         use sha2::{Digest, Sha256};
+        let crate::media::EncodedImage {
+            webp,
+            width,
+            height,
+            thumbhash,
+        } = sticker;
         let content_hash = Sha256::digest(&webp).to_vec();
         let store = Arc::clone(&self.shared.store);
         let now = self.now();
@@ -4234,6 +4286,35 @@ impl Client {
             return Ok(None);
         };
         self.cached_webp(&image.blob_id).await
+    }
+
+    /// The sound of video sticker message `id` as the path of an OGG/Opus file, for a
+    /// player to open; `None` when the picture is not on this device or carries no
+    /// sound (video-sticker: Sound in a video sticker). The file is in the media cache
+    /// and is removed with the picture.
+    pub async fn sticker_sound(
+        &self,
+        id: MessageId,
+    ) -> Result<Option<std::path::PathBuf>, ClientError> {
+        use crate::messaging::Decoded;
+        let Some(stored) = self.shared.store.message(id)? else {
+            return Ok(None);
+        };
+        let Decoded::Image(image) = crate::messaging::decode(&stored.content).body else {
+            return Ok(None);
+        };
+        let Some(webp) = self.cached_webp(&image.blob_id).await? else {
+            return Ok(None);
+        };
+        let store = Arc::clone(&self.shared.store);
+        let cache = self.shared.media.clone();
+        blocking(move || {
+            Ok(match crate::media::sticker::sound_of(&webp) {
+                Some(sound) => cache.put_sound(&store, &image.blob_id, sound)?,
+                None => None,
+            })
+        })
+        .await
     }
 
     async fn cached_webp(

@@ -32,6 +32,16 @@ bool thumbhashIsTransparent({required List<int> thumbhash}) => RustLib
     .api
     .crateApiCoreThumbhashIsTransparent(thumbhash: thumbhash);
 
+/// The text drawn into the sticker `webp`, for reading aloud, or `None` when its file
+/// carries none (photo-sticker: Text drawn into a sticker).
+String? stickerText({required List<int> webp}) =>
+    RustLib.instance.api.crateApiCoreStickerText(webp: webp);
+
+/// Whether the video sticker `webp` carries a sound the app can play (video-sticker:
+/// Sound in a video sticker).
+bool stickerHasSound({required List<int> webp}) =>
+    RustLib.instance.api.crateApiCoreStickerHasSound(webp: webp);
+
 /// The activity pet's sprite for `species` showing `animation` (change
 /// `activity-pet-sprites`): the core owns the art and its timing; the app
 /// only paints the pixels.
@@ -710,6 +720,7 @@ abstract class Core implements RustOpaqueInterface {
     required List<int> rgba,
     required int width,
     required int height,
+    StickerText? text,
   });
 
   /// Saves a copy of the received image message `id` to the sticker library
@@ -719,8 +730,18 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Saves an image imported from the phone (JPEG, PNG, GIF or WebP file bytes)
   /// to the sticker library (sticker-library: Import or export a sticker). It is
-  /// not run through the cutout, so it may be opaque. Returns its library id.
+  /// not run through the cutout: a picture without transparency gets round corners.
+  /// Returns its library id.
   Future<PlatformInt64> saveStickerImported({required List<int> image});
+
+  /// Saves the frames of a clip to the sticker library, as for
+  /// [`Core::send_video_sticker_in`]. Returns its library id.
+  Future<PlatformInt64> saveVideoSticker({
+    required List<int> rgba,
+    required int edge,
+    StickerText? text,
+    Uint8List? sound,
+  });
 
   /// The encoded transparent WebP of saved sticker `id`, for display or export
   /// (sticker-library: Import or export a sticker).
@@ -812,13 +833,15 @@ abstract class Core implements RustOpaqueInterface {
   /// `width`×`height`×4 bytes). The core trims it, encodes WebP preserving the
   /// alpha and sends it down the unchanged image blob path; the native side
   /// encodes nothing and never sees the key. Queued at once like an image,
-  /// connected or not. A sticker has no caption. Returns its local id.
+  /// connected or not. A sticker has no caption; `text` is drawn into the picture.
+  /// Returns its local id.
   Future<PlatformInt64> sendStickerIn({
     required PlatformInt64 chatId,
     required StickerSource source,
     required List<int> rgba,
     required int width,
     required int height,
+    StickerText? text,
   });
 
   /// Sends a text message; returns its local id. Its status arrives as
@@ -861,6 +884,19 @@ abstract class Core implements RustOpaqueInterface {
     required int frameHeight,
     String? caption,
     required List<MentionSpan> mentions,
+  });
+
+  /// Sends the frames of a clip as a video sticker to chat `chat_id`
+  /// (video-sticker: Video sticker is an animated image): square, upright RGBA
+  /// frames of `edge` pixels, back to back. The core encodes one animated WebP
+  /// and sends it as an image. `sound` is the 16-bit WAV of the same part of the
+  /// clip, when the user keeps it. Returns its local id.
+  Future<PlatformInt64> sendVideoStickerIn({
+    required PlatformInt64 chatId,
+    required List<int> rgba,
+    required int edge,
+    StickerText? text,
+    Uint8List? sound,
   });
 
   /// vyrds-games: Moves go sealed to the referee; The game waits for the
@@ -978,6 +1014,11 @@ abstract class Core implements RustOpaqueInterface {
     required PlatformInt64 chatId,
     required List<UserRef> invitees,
   });
+
+  /// The sound of video sticker message `id` as the path of a file for a player to
+  /// open, or `None` when it has none on this device. The file stays in the core's
+  /// media cache and is removed with the picture.
+  Future<String?> stickerSound({required PlatformInt64 id});
 
   /// Stops the engine and closes the connection.
   Future<void> stop();

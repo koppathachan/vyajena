@@ -4,10 +4,34 @@
 //! A sticker is sent as an ordinary transparent `Image` (blob-store,
 //! message-content: Image messages), so there is **no new wire constant** here:
 //! the cutout rides the existing image body and reuses
-//! [`crate::blob_store`]'s `MAX_IMAGE_EDGE`, `MAX_IMAGE_BYTES`, `WEBP_QUALITY`,
-//! `MAX_THUMBHASH_BYTES` and `BLOB_*` unchanged. This module only fixes the
-//! **seam** between the native producer and the core: the RGBA contract every
-//! [`SegmentationSource`] fills, and the names of the sources.
+//! [`crate::blob_store`]'s `WEBP_QUALITY`, `MAX_THUMBHASH_BYTES` and `BLOB_*`
+//! unchanged. This module fixes the **seam** between the native producer and the
+//! core (the RGBA contract every [`SegmentationSource`] fills, and the names of the
+//! sources), and the sending limits of a sticker (Sticker limits). A receiver keeps
+//! to `MAX_IMAGE_EDGE` and `MAX_IMAGE_BYTES`, which older versions send.
+
+/// The longest edge of a new sticker, in pixels (Sticker limits).
+pub const MAX_EDGE: u32 = 512;
+
+/// The most bytes of a new sticker (Sticker limits).
+pub const MAX_BYTES: usize = 512 * 1024;
+
+/// The most characters (Unicode scalar values) of the text drawn into a sticker.
+pub const MAX_TEXT_CHARS: usize = 60;
+
+/// The most bytes of that text, as the file carries it: a character has at most 4.
+pub const MAX_TEXT_BYTES: usize = MAX_TEXT_CHARS * 4;
+
+/// The name of the WebP block with the text of a sticker, for reading aloud (Text
+/// drawn into a sticker). Readers skip blocks they do not know.
+pub const TEXT_BLOCK: [u8; 4] = *b"vyTX";
+
+/// Whether `text` may be drawn into a sticker, and shown as the text of one.
+pub fn valid_text(text: &str) -> bool {
+    !text.trim().is_empty()
+        && text.chars().count() <= MAX_TEXT_CHARS
+        && !text.chars().any(char::is_control)
+}
 
 /// Bytes per pixel of the RGBA cutout a [`SegmentationSource`] returns: 8-bit
 /// R, G, B, A in that byte order (Segmentation seam and RGBA contract).
