@@ -58,7 +58,8 @@ the core.
 While a sticker is made from a photo, from several photos or from a clip, the app SHALL offer
 one text of at most 60 characters that the user drags into place, with three sizes and six
 colours, always outlined. Text SHALL never be cut off: a size at which it does not fit in
-three lines SHALL NOT be offered, and typing SHALL stop where the smallest is full. It SHALL draw Latin, Malayalam and emoji. The app enforces
+three lines or would break a word SHALL NOT be offered, and typing SHALL stop where the
+smallest is full. It SHALL draw Latin, Malayalam and emoji. The app enforces
 this.
 
 #### Scenario: Malayalam text

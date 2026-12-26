@@ -134,6 +134,18 @@ void main() {
   });
 
   // spec: app-ui/add-text-to-a-sticker
+  testWidgets('a size that would break a word is not offered', (tester) async {
+    await openEditor(tester);
+    await tester.tap(find.byKey(const Key('sticker-text-large')));
+    await tester.enterText(field, 'ശുഭരാത്രി');
+    await tester.pump();
+    expect(shown(tester).size, StickerTextSize.medium);
+    await tester.enterText(field, 'Extraordinarily');
+    await tester.pump();
+    expect(shown(tester).size, StickerTextSize.medium);
+  });
+
+  // spec: app-ui/add-text-to-a-sticker
   testWidgets('no more than 60 characters or three lines are taken', (
     tester,
   ) async {

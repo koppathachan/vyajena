@@ -88,6 +88,9 @@ class StickerWords {
 
   double get _outline => size.points * 0.24;
 
+  /// The room for the outline, and for letters that reach out of their box.
+  double get _margin => _outline / 2 + 3;
+
   TextPainter _laidOut([Paint? stroke]) => TextPainter(
     text: TextSpan(
       text: words.trim(),
@@ -102,14 +105,16 @@ class StickerWords {
     ),
     textAlign: TextAlign.center,
     textDirection: TextDirection.ltr,
-  )..layout(maxWidth: stickerSide - _outline);
+  )..layout(maxWidth: stickerSide - 2 * _margin);
 
-  /// Whether all of it shows, in at most three lines.
+  /// Whether all of it shows, in at most three lines. Only the small size may break a
+  /// word.
   bool get fits {
     final text = _laidOut();
+    final whole = text.minIntrinsicWidth <= stickerSide - 2 * _margin;
     final lines = text.computeLineMetrics().length;
     text.dispose();
-    return lines <= _maxLines;
+    return lines <= _maxLines && (whole || size == StickerTextSize.small);
   }
 
   /// The largest size up to [size] at which it fits.
@@ -133,7 +138,7 @@ class StickerWords {
         ..strokeJoin = StrokeJoin.round
         ..color = color.outline,
     );
-    final edge = _outline / 2;
+    final edge = _margin;
     double at(double centre, double length) =>
         (centre * stickerSide - length / 2).clamp(
           edge,

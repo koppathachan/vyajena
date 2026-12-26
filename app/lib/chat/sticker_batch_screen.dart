@@ -361,7 +361,7 @@ class _BatchTile extends StatelessWidget {
         tile,
         Positioned(
           left: 0,
-          bottom: 0,
+          top: 0,
           child: IconButton(
             key: Key('batch-text-$number'),
             tooltip: '${stickerTextLabel(item.words)}, sticker $number',
