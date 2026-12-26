@@ -1,0 +1,155 @@
+name: vyajena
+description: "vyajena: end-to-end encrypted chat for one group."
+# The following line prevents the package from being accidentally published to
+# pub.dev using `flutter pub publish`. This is preferred for private packages.
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+# The following defines the version and build number for your application.
+# A version number is three numbers separated by dots, like 1.2.43
+# followed by an optional build number separated by a +.
+# Both the version and the builder number may be overridden in flutter
+# build by specifying --build-name and --build-number, respectively.
+# In Android, build-name is used as versionName while build-number used as versionCode.
+# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
+# In iOS, build-name is used as CFBundleShortVersionString while build-number is used as CFBundleVersion.
+# Read more about iOS versioning at
+# https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
+# In Windows, build-name is used as the major, minor, and patch parts
+# of the product and file versions while build-number is used as the build suffix.
+version: 1.18.0+31
+
+environment:
+  sdk: ^3.12.2
+
+# Dependencies specify other packages that your package needs in order to work.
+# To automatically upgrade your package dependencies to the latest versions
+# consider running `flutter pub upgrade --major-versions`. Alternatively,
+# dependencies can be manually updated by changing the version numbers below to
+# the latest version available on pub.dev. To see which dependencies have newer
+# versions available, run `flutter pub outdated`.
+dependencies:
+  flutter:
+    sdk: flutter
+  bridge:
+    path: rust_builder
+  flutter_rust_bridge: 2.12.0
+  # vyrds-games: the Vyrds game widget, from the same revision of the Vyrds
+  # repository as the Vyrds crates in the workspace `Cargo.toml`; a test in
+  # bridge/tests reads both manifests.
+  vyrds_ui:
+    git:
+      url: https://github.com/koppathachan/vyrds.git
+      ref: 8ae82d32dc24af909222f814be0165eaf1c14504
+      path: flutter/vyrds_ui
+  freezed_annotation: ^3.1.0
+  connectivity_plus: ^7.3.2
+  image_picker: ^1.2.4
+  url_launcher: ^6.3.3
+  # update-nudge: reads this build's running version (CFBundleShortVersionString
+  # / Android versionName) to compare against the server's advertised latest/min
+  # app versions for the update nudge (app-ui: Update nudge).
+  package_info_plus: ^8.0.0
+  record: ^7.2.0
+  just_audio: ^0.10.6
+  video_player: ^2.11.1
+  # video-audio-playback: configure the iOS audio session to .playback around
+  # video playback so a clip's audio is heard through the ringer/silent switch
+  # (already resolved transitively via just_audio; promoted to a direct dep).
+  audio_session: ^0.2.4
+  # app-ui: Arcade look. The Auto/Light/Dark choice is the only thing it stores:
+  # one small string on this device (the owner approved this one dependency).
+  shared_preferences: ^2.5.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # The "flutter_lints" package below contains a set of recommended lints to
+  # encourage good coding practices. The lint set provided by the package is
+  # activated in the `analysis_options.yaml` file located at the root of your
+  # package. See that file for information about deactivating specific lint
+  # rules and activating additional ones.
+  flutter_lints: ^6.0.0
+  integration_test:
+    sdk: flutter
+  # Saves store screenshots from integration_test/screenshots_test.dart
+  # (test_driver/screenshots.dart; app-release design D15). Dev only.
+  flutter_driver:
+    sdk: flutter
+  freezed: ^3.2.5
+  build_runner: ^2.15.1
+  url_launcher_platform_interface: ^2.3.2
+  plugin_platform_interface: ^2.1.8
+
+# For information on the generic Dart part of this file, see the
+# following page: https://dart.dev/tools/pub/pubspec
+
+# The following section is specific to Flutter packages.
+flutter:
+
+  # The following line ensures that the Material Icons font is
+  # included with your application, so that you can use the icons in
+  # the material Icons class.
+  uses-material-design: true
+
+  # app-ui: Arcade look. The one bundled font, for headings and labels only
+  # (SIL OFL, licence beside it). Body text is the platform monospace.
+  fonts:
+    - family: PressStart2P
+      fonts:
+        - asset: assets/fonts/PressStart2P-Regular.ttf
+    # The handwriting on a polaroid card (SIL OFL, assets/fonts/Caveat-OFL.txt).
+    - family: Caveat
+      fonts:
+        - asset: assets/fonts/Caveat.ttf
+    # The Bouncy Balls theme: Baloo Chettan 2 with small letters drawn as
+    # capitals (SIL OFL, assets/fonts/BallCaps-OFL.txt), built by
+    # tools/fonts/ball-caps.py.
+    - family: BallCaps
+      fonts:
+        - asset: assets/fonts/BallCaps-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/BallCaps-Medium.ttf
+          weight: 500
+    # The same typeface with its real small letters, for what people wrote; the
+    # same licence and script.
+    - family: BallText
+      fonts:
+        - asset: assets/fonts/BallText-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/BallText-Medium.ttf
+          weight: 500
+
+  # arcade-sounds: short CC0/self-generated 8-bit feedback sounds — a send blip
+  # and a receive "ping ping". Licence + provenance in assets/sounds/LICENSE.
+  assets:
+    - assets/sounds/send.wav
+    - assets/sounds/recv.wav
+    - assets/sounds/bouncy_send.wav
+    - assets/sounds/bouncy_recv.wav
+
+  # An image asset can refer to one or more resolution-specific "variants", see
+  # https://flutter.dev/to/resolution-aware-images
+
+  # For details regarding adding assets from package dependencies, see
+  # https://flutter.dev/to/asset-from-package
+
+  # To add custom fonts to your application, add a fonts section here,
+  # in this "flutter" section. Each entry in this list should have a
+  # "family" key with the font family name, and a "fonts" key with a
+  # list giving the asset and other descriptors for the font. For
+  # example:
+  # fonts:
+  #   - family: Schyler
+  #     fonts:
+  #       - asset: fonts/Schyler-Regular.ttf
+  #       - asset: fonts/Schyler-Italic.ttf
+  #         style: italic
+  #   - family: Trajan Pro
+  #     fonts:
+  #       - asset: fonts/TrajanPro.ttf
+  #       - asset: fonts/TrajanPro_Bold.ttf
+  #         weight: 700
+  #
+  # For details regarding fonts from package dependencies,
+  # see https://flutter.dev/to/font-from-package
