@@ -46,6 +46,7 @@ import 'sticker_plugins.dart';
 import 'sticker_preview.dart';
 import 'sticker_screens.dart';
 import 'video_plugins.dart';
+import 'video_sticker_screen.dart';
 import 'voice_playback.dart';
 import 'voice_plugins.dart';
 
@@ -150,6 +151,8 @@ class Composer extends StatefulWidget {
     this.sendAudio,
     this.segmenter,
     this.sendSticker,
+    this.stickerClips,
+    this.sendVideoSticker,
     this.pickVideos,
     this.sendVideo,
     this.onNewCard,
@@ -204,6 +207,13 @@ class Composer extends StatefulWidget {
 
   /// Sends a subject cutout as a sticker; the core encodes and uploads it.
   final Future<void> Function(Cutout cutout)? sendSticker;
+
+  /// Where a video sticker's clip comes from (app-ui: Make a video sticker). No
+  /// "From a video" in the sticker tray when unset.
+  final StickerClips? stickerClips;
+
+  /// Sends a video sticker; the core encodes and uploads it.
+  final Future<void> Function(ClipFrames frames)? sendVideoSticker;
 
   /// Picks one or more videos for the tray: the chat screen shows the
   /// Record / gallery sub-sheet, runs the native normalize (the slow step the
@@ -761,6 +771,8 @@ class _ComposerState extends State<Composer> {
     final choice = await showStickerTray(
       context,
       canMake: canMake,
+      canMakeVideo:
+          widget.stickerClips != null && widget.sendVideoSticker != null,
       note: note,
     );
     switch (choice) {
@@ -768,6 +780,8 @@ class _ComposerState extends State<Composer> {
         await _sendSavedSticker(id);
       case MakeStickers():
         await _makeStickers();
+      case MakeVideoSticker():
+        await _makeVideoSticker();
       case null:
     }
   }
@@ -893,6 +907,19 @@ class _ComposerState extends State<Composer> {
       if (mounted) setState(() => _segmenting = false);
     }
     if (saved != null && mounted) await _openStickers(note: saved);
+  }
+
+  /// "From a video" in the sticker tray (app-ui: Make a video sticker).
+  Future<void> _makeVideoSticker() async {
+    final clips = widget.stickerClips;
+    final send = widget.sendVideoSticker;
+    if (clips == null || send == null || !mounted || _sending) return;
+    setState(() => _error = null);
+    try {
+      await makeVideoSticker(context, clips, send);
+    } catch (error) {
+      if (mounted) setState(() => _error = errorText(error));
+    }
   }
 
   /// Hands the previewed cutout to the core, which encodes and sends it.

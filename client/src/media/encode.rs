@@ -45,6 +45,10 @@ pub enum ImageError {
     /// was not `width`×`height`×4 bytes, or it had no non-transparent pixel.
     #[error("the subject cutout is not a valid RGBA image")]
     BadCutout,
+    /// The frames of a video sticker are not whole square RGBA images, or are
+    /// over its limits (video-sticker: Video sticker limits).
+    #[error("the frames are not a valid video sticker")]
+    BadFrames,
 }
 
 /// A straight-alpha subject cutout from a [`SegmentationSource`]
@@ -208,7 +212,7 @@ fn webp_of(image: &DynamicImage, quality: f32) -> Vec<u8> {
 }
 
 /// The ThumbHash of `image`, from a copy of at most 100 pixels on a side.
-fn thumbhash_of(image: &DynamicImage) -> Vec<u8> {
+pub(super) fn thumbhash_of(image: &DynamicImage) -> Vec<u8> {
     let small = scale_to(image, THUMBHASH_EDGE).to_rgba8();
     let hash = thumbhash::rgba_to_thumb_hash(
         small.width() as usize,

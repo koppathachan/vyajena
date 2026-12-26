@@ -708,6 +708,13 @@ abstract class Core implements RustOpaqueInterface {
   /// not run through the cutout, so it may be opaque. Returns its library id.
   Future<PlatformInt64> saveStickerImported({required List<int> image});
 
+  /// Saves the frames of a clip to the sticker library, as for
+  /// [`Core::send_video_sticker_in`]. Returns its library id.
+  Future<PlatformInt64> saveVideoSticker({
+    required List<int> rgba,
+    required int edge,
+  });
+
   /// The encoded transparent WebP of saved sticker `id`, for display or export
   /// (sticker-library: Import or export a sticker).
   Future<Uint8List> savedStickerImage({required PlatformInt64 id});
@@ -847,6 +854,16 @@ abstract class Core implements RustOpaqueInterface {
     required int frameHeight,
     String? caption,
     required List<MentionSpan> mentions,
+  });
+
+  /// Sends the frames of a clip as a video sticker to chat `chat_id`
+  /// (video-sticker: Video sticker is an animated image): square, upright RGBA
+  /// frames of `edge` pixels, back to back. The core encodes one animated WebP
+  /// and sends it as an image. Returns its local id.
+  Future<PlatformInt64> sendVideoStickerIn({
+    required PlatformInt64 chatId,
+    required List<int> rgba,
+    required int edge,
   });
 
   /// vyrds-games: Moves go sealed to the referee; The game waits for the

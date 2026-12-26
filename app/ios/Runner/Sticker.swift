@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreImage
 import Flutter
 import UIKit
@@ -132,5 +133,97 @@ enum Sticker {
       i += 4
     }
     return (Data(straight), width, height)
+  }
+}
+
+/// video-sticker: Frames are read on the device. Reads part of a clip as upright,
+/// centre-cropped square RGBA frames, back to back, which the core encodes. The
+/// clip's sound is never read and nothing is written.
+enum VideoFrames {
+  static func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    guard let args = call.arguments as? [String: Any],
+      let path = args["path"] as? String,
+      let startMs = (args["startMs"] as? NSNumber)?.int64Value,
+      let most = (args["frames"] as? NSNumber)?.int64Value,
+      let fps = (args["fps"] as? NSNumber)?.int64Value,
+      let edge = (args["edge"] as? NSNumber)?.intValue
+    else {
+      result(FlutterError(code: "frames", message: "missing argument", details: nil))
+      return
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
+      let read = read(path: path, startMs: startMs, most: most, fps: fps, edge: edge)
+      DispatchQueue.main.async {
+        result(
+          read
+            ?? FlutterError(code: "frames", message: "cannot read the clip", details: nil))
+      }
+    }
+  }
+
+  private static func read(
+    path: String, startMs: Int64, most: Int64, fps: Int64, edge: Int
+  ) -> [String: Any]? {
+    let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+    guard let track = asset.tracks(withMediaType: .video).first else { return nil }
+    let shown = CGRect(origin: .zero, size: track.naturalSize).applying(track.preferredTransform)
+    let short = min(shown.width, shown.height)
+    guard short > 0 else { return nil }
+    let clipMs = Int64(CMTimeGetSeconds(asset.duration) * 1000)
+    let count = Int(max(1, min(most, (clipMs - startMs) * fps / 1000)))
+
+    let generator = AVAssetImageGenerator(asset: asset)
+    generator.appliesPreferredTrackTransform = true
+    let scale = CGFloat(edge) / short
+    generator.maximumSize = CGSize(
+      width: (shown.width * scale).rounded(.up), height: (shown.height * scale).rounded(.up))
+    let tolerance = CMTime(value: 1, timescale: CMTimeScale(fps * 2))
+    generator.requestedTimeToleranceBefore = tolerance
+    generator.requestedTimeToleranceAfter = tolerance
+
+    let size = edge * edge * 4
+    var rgba = Data(count: size * count)
+    for index in 0..<count {
+      let time = CMTime(value: startMs * fps + Int64(index) * 1000, timescale: CMTimeScale(1000 * fps))
+      if let picture = try? generator.copyCGImage(at: time, actualTime: nil) {
+        guard draw(picture, into: &rgba, at: index * size, edge: edge) else { return nil }
+      } else if index > 0 {
+        // The last picture stays until the end of a clip whose sound is longer.
+        rgba.replaceSubrange(
+          index * size..<(index + 1) * size, with: rgba.subdata(in: (index - 1) * size..<index * size))
+      } else {
+        return nil
+      }
+    }
+    return [
+      "rgba": FlutterStandardTypedData(bytes: rgba),
+      "edge": edge,
+      "count": count,
+      "clipMs": clipMs,
+    ]
+  }
+
+  /// Draws the middle square of `picture` into the frame that starts at `offset`.
+  private static func draw(
+    _ picture: CGImage, into rgba: inout Data, at offset: Int, edge: Int
+  ) -> Bool {
+    rgba.withUnsafeMutableBytes { raw in
+      guard let base = raw.baseAddress,
+        let space = CGColorSpace(name: CGColorSpace.sRGB),
+        let context = CGContext(
+          data: base + offset, width: edge, height: edge, bitsPerComponent: 8,
+          bytesPerRow: edge * 4, space: space,
+          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+      else { return false }
+      let side = CGFloat(edge)
+      let scale = side / CGFloat(min(picture.width, picture.height))
+      let width = CGFloat(picture.width) * scale
+      let height = CGFloat(picture.height) * scale
+      context.interpolationQuality = .high
+      context.draw(
+        picture,
+        in: CGRect(x: (side - width) / 2, y: (side - height) / 2, width: width, height: height))
+      return true
+    }
   }
 }

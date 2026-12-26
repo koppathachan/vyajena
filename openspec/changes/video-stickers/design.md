@@ -36,7 +36,8 @@ MP4 would be smaller per second, which does not matter at 3 seconds.
 The clip is cropped to a centred square with rounded corners. The corners are
 transparent, which is also how the app tells a sticker from a photo
 (`thumbhash_is_transparent`), so it is drawn with no bubble and offers "Save to my
-stickers", on older versions too.
+stickers", on older versions too. The radius is a quarter of the side: a ThumbHash is so
+coarse that corners under about 0.22 vanish from it and the sticker would look like a photo.
 
 Cutting the subject out of every frame would run the phone's segmentation 36 times. The
 engines work on single photos, so edges would be likely to flicker between frames, and
@@ -64,6 +65,10 @@ as for photo stickers. The picked file's private copy is deleted afterwards.
 
 - Flutter's `Image` already stops for reduce motion, for a covered page, and when a row
   scrolls away. No player, audio session or decoder is involved, so there is no sound.
+- Never larger than its own pixels and never full screen (owner, 2026-12-26). The bubble
+  draws 320 px as 320 screen pixels, about 107 points on a 3x phone. The app knows a video
+  sticker by the animation flag of the WebP, and before the download by its shape.
+  Versions before this change stretch it to 260 points and open it like a picture.
 - The tray and "Your stickers" hold the first frame by turning tickers off around it.
 - Battery: 320 px at 12 fps is light, but is only an estimate until task 3.3 measures a
   chat with 10 on screen on a simulator and an emulator. If frames drop, only the newest

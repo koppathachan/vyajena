@@ -338,6 +338,17 @@ class RustCoreService extends CoreService {
   )).toInt();
 
   @override
+  Future<int> sendVideoSticker(
+    Uint8List rgba, {
+    required int edge,
+    int chatId = 0,
+  }) async => (await _c.sendVideoStickerIn(
+    chatId: chatId,
+    rgba: rgba,
+    edge: edge,
+  )).toInt();
+
+  @override
   bool thumbhashIsTransparent(Uint8List thumbhash) =>
       rust.thumbhashIsTransparent(thumbhash: thumbhash);
 
@@ -353,6 +364,10 @@ class RustCoreService extends CoreService {
     width: width,
     height: height,
   )).toInt();
+
+  @override
+  Future<int> saveVideoSticker(Uint8List rgba, {required int edge}) async =>
+      (await _c.saveVideoSticker(rgba: rgba, edge: edge)).toInt();
 
   @override
   Future<int> saveStickerImported(Uint8List image) async =>

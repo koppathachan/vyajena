@@ -512,6 +512,16 @@ async fn blocking<T: Send + 'static>(
         .map_err(|error| ClientError::Task(error.to_string()))?
 }
 
+/// Encodes the frames of a clip as a video sticker, off the runtime.
+async fn encode_frames(
+    frames: crate::media::RgbaFrames,
+) -> Result<crate::media::EncodedImage, ClientError> {
+    blocking(move || {
+        Ok(crate::media::video_sticker::encode_frames(&frames).map_err(MediaError::from)?)
+    })
+    .await
+}
+
 /// The session token the last run saved, to resume with (client-runtime: Resume
 /// across restart). A key store error or a value this version cannot read is
 /// no token: the core then runs the full handshake.
@@ -3285,6 +3295,20 @@ impl Client {
         self.queue_encoded(chat, encoded, None, &[], None).await
     }
 
+    /// Sends the frames of a clip as a video sticker to chat `chat`
+    /// (video-sticker: Video sticker is an animated image): the core encodes one
+    /// animated WebP and sends it down the unchanged image path.
+    pub async fn send_video_sticker_in(
+        &self,
+        chat: ChatId,
+        frames: crate::media::RgbaFrames,
+    ) -> Result<MessageId, ClientError> {
+        self.account()?;
+        self.check_can_queue(chat)?;
+        let encoded = encode_frames(frames).await?;
+        self.queue_encoded(chat, encoded, None, &[], None).await
+    }
+
     /// Resends the image of the own message `id` as a new message with a fresh
     /// blob, key and `msg_id`, from the picture this device kept: for when the
     /// first blob expired on the server (client-runtime: Expired media). Fails with
@@ -3390,6 +3414,23 @@ impl Client {
             Ok(crate::media::encode::encode_cutout(&cutout).map_err(MediaError::from)?)
         })
         .await?;
+        self.save_encoded_sticker(
+            encoded.webp,
+            encoded.width,
+            encoded.height,
+            encoded.thumbhash,
+        )
+        .await
+    }
+
+    /// Saves the frames of a clip to the sticker library, encoded as
+    /// [`Client::send_video_sticker_in`] does. Returns its library id.
+    pub async fn save_video_sticker(
+        &self,
+        frames: crate::media::RgbaFrames,
+    ) -> Result<i64, ClientError> {
+        self.account()?;
+        let encoded = encode_frames(frames).await?;
         self.save_encoded_sticker(
             encoded.webp,
             encoded.width,

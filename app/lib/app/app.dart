@@ -46,6 +46,7 @@ class VyajenaApp extends StatefulWidget {
     this.voice = const DeviceVoicePlugins(),
     this.segmenter = const DeviceSegmenter(),
     this.video = const DeviceVideoSource(),
+    this.stickerClips = const DeviceStickerClips(),
     this.themeStore = const DeviceThemeModeStore(),
     this.keptLook,
     this.sendSound,
@@ -76,6 +77,10 @@ class VyajenaApp extends StatefulWidget {
   /// Where a video to send comes from and how it is normalized (app-ui: Send a
   /// video); the phone's camera/gallery and native plugin, or a fake in tests.
   final VideoSource video;
+
+  /// Where a video sticker's clip comes from (app-ui: Make a video sticker); the
+  /// phone's gallery and media framework, or a fake in widget tests.
+  final StickerClips stickerClips;
 
   /// arcade-sounds: the outgoing send sound; the phone's speaker by default, a
   /// fake in widget tests. When null the app uses [DeviceSendSound].
@@ -261,6 +266,7 @@ class _VyajenaAppState extends State<VyajenaApp> {
           segmenter: widget.segmenter,
           child: VideoScope(
             source: widget.video,
+            stickerClips: widget.stickerClips,
             child: StickerLibraryScope(
               library: _stickerLibrary,
               child: ThemeModeScope(

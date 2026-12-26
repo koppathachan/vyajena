@@ -898,6 +898,20 @@ class FakeCoreService extends CoreService {
     return id;
   }
 
+  /// The pictures [sendVideoSticker] was given, in order.
+  final List<({int chatId, int edge, Uint8List rgba})> sentVideoStickers = [];
+
+  @override
+  Future<int> sendVideoSticker(
+    Uint8List rgba, {
+    required int edge,
+    int chatId = 0,
+  }) async {
+    _call('sendVideoSticker', (chatId: chatId, edge: edge));
+    sentVideoStickers.add((chatId: chatId, edge: edge, rgba: rgba));
+    return _newId();
+  }
+
   /// A received sticker (a transparent image) from [sender].
   ChatMessage receiveSticker(UserRef sender, {int chatId = 0}) {
     final id = _newId();
@@ -956,6 +970,12 @@ class FakeCoreService extends CoreService {
   }) async {
     _call('saveStickerCutout', (source: source, w: width, h: height));
     return _addSaved(width, height, rgba);
+  }
+
+  @override
+  Future<int> saveVideoSticker(Uint8List rgba, {required int edge}) async {
+    _call('saveVideoSticker', edge);
+    return _addSaved(edge, edge, rgba);
   }
 
   @override

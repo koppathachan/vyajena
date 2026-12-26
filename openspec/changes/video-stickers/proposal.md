@@ -8,11 +8,11 @@ multi-subject stickers" as a non-goal, and nothing has been planned since.
 
 ## What changes
 
-- **Make one**: Stickers → New → "From a video". Pick a clip, choose which 3 seconds,
+- **Make one**: Stickers → "From a video". Pick a clip, choose which 3 seconds,
   see it loop, then send it or add it to your stickers.
 - **What it is**: a silent loop of at most 3 seconds, square with round corners, 320 px,
   12 frames a second, at most 512 KB.
-- **In a chat** it plays by itself, silently, over and over while it is on screen. With
+- **In a chat** it plays by itself, silently, over and over while it is on screen, at its own pixels and never full screen. With
   the phone's reduce-motion setting on, it is a still picture.
 - **In the sticker tray** and "Your stickers" it is a still picture, so a full tray does
   not move or use the battery.

@@ -18,6 +18,7 @@ import 'package:flutter/foundation.dart';
 import '../app/names.dart';
 import '../core/core_service.dart';
 import 'sticker_plugins.dart';
+import 'video_plugins.dart' show ClipFrames;
 
 /// How many messages the chat shows.
 const historyLimit = 500;
@@ -940,6 +941,16 @@ class ChatModel extends ChangeNotifier {
       source: cutout.source,
       width: cutout.width,
       height: cutout.height,
+      chatId: chatId,
+    );
+    await _reload();
+  }
+
+  /// Sends [frames] as a video sticker (app-ui: Make a video sticker).
+  Future<void> sendVideoSticker(ClipFrames frames) async {
+    _lastId = await core.sendVideoSticker(
+      frames.rgba,
+      edge: frames.edge,
       chatId: chatId,
     );
     await _reload();

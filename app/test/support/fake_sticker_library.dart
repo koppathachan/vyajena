@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:vyajena/chat/sticker_library.dart';
 import 'package:vyajena/chat/sticker_plugins.dart' show Cutout;
+import 'package:vyajena/chat/video_plugins.dart' show ClipFrames;
 
 /// The sticker library, faked. Starts empty; a test can seed it, and can make
 /// the next save report a full library.
@@ -59,6 +60,10 @@ class FakeStickerLibrary extends StickerLibrary {
     if (duplicates.isNotEmpty) return duplicates.removeAt(0);
     return _add(width: cutout.width, height: cutout.height);
   }
+
+  @override
+  Future<int> saveVideo(ClipFrames frames) =>
+      _add(width: frames.edge, height: frames.edge);
 
   @override
   Future<int> saveReceived(int messageId) {

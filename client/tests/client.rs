@@ -170,6 +170,8 @@ mod user_id;
 mod video;
 #[path = "client/video_content.rs"]
 mod video_content;
+#[path = "client/video_sticker.rs"]
+mod video_sticker;
 #[path = "client/vyrds_bodies.rs"]
 mod vyrds_bodies;
 #[path = "client/vyrds_games.rs"]
