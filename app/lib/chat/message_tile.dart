@@ -114,6 +114,9 @@ const blockLabel = 'Block';
 /// (sticker-library: Save a sticker).
 const saveStickerLabel = 'Save to my stickers';
 
+/// What the long-press sheet of a downloaded still sticker says.
+const viewStickerLabel = 'View full screen';
+
 /// The tombstone of a deleted message (message-deletion: Tombstone, not
 /// erasure).
 const deletedText = 'This message was deleted';
@@ -333,6 +336,7 @@ class MessageTile extends StatelessWidget {
     final react = onReact;
     final core = this.core;
     final species = react == null ? null : await _ownSpecies();
+    final sticker = await _stillSticker();
     if (!context.mounted) return;
     final choice = await showModalBottomSheet<Object>(
       context: context,
@@ -371,6 +375,13 @@ class MessageTile extends StatelessWidget {
                   leading: const Icon(Icons.forward),
                   title: const Text(forwardLabel),
                   onTap: () => Navigator.of(context).pop('forward'),
+                ),
+              if (sticker != null)
+                ListTile(
+                  key: const Key('view-sticker'),
+                  leading: const Icon(Icons.fullscreen),
+                  title: const Text(viewStickerLabel),
+                  onTap: () => Navigator.of(context).pop('view-sticker'),
                 ),
               if (onSave != null)
                 ListTile(
@@ -451,6 +462,18 @@ class MessageTile extends StatelessWidget {
         onReply?.call();
       case 'copy':
         onCopy?.call();
+      case 'view-sticker':
+        if (context.mounted) {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ImageViewer(
+                picture: sticker!,
+                onForward: onForward,
+                onSave: onSave,
+              ),
+            ),
+          );
+        }
       case 'forward':
         if (context.mounted) onForward?.call(context);
       case 'save':
@@ -472,6 +495,16 @@ class MessageTile extends StatelessWidget {
       case 'save-sticker':
         onSaveSticker?.call();
     }
+  }
+
+  /// The downloaded picture of a still sticker message, or null.
+  Future<Uint8List?> _stillSticker() async {
+    final core = this.core;
+    final body = message.body;
+    if (core == null || body is! ChatBody_Image) return null;
+    if (!isStickerImage(core, body.image)) return null;
+    final picture = await core.cachedImage(message.id);
+    return picture == null || isAnimatedWebp(picture) ? null : picture;
   }
 
   /// A plain text body: drawn large when it is only a few emoji ("jumbomoji",

@@ -71,7 +71,8 @@ object VideoNormalize {
                 }
             } catch (e: Exception) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    result.error("normalize", e.message ?: "transcode failed", null)
+                    val code = if (e is UnsupportedVideoException) "unsupportedVideo" else "normalize"
+                    result.error(code, e.message ?: "transcode failed", null)
                 }
             }
         }
@@ -258,9 +259,10 @@ object VideoNormalize {
             // rotated it (see TextureRender.draw).
             val outputSurface = OutputSurface(rotation)
 
-            val decoder = MediaCodec.createDecoderByType(
-                inFormat.getString(MediaFormat.KEY_MIME) ?: MIME
-            )
+            // The decoder renders into the SurfaceTexture, not straight onto the
+            // encoder surface — the GL blit in drive() does the surface-to-surface
+            // copy and scaling.
+            val decoder = startVideoDecoder(inFormat, outputSurface.surface)
             val muxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             // No orientation hint: the GL blit has already rotated the frames into
             // the upright (display) orientation, so the MP4 carries upright pixels
@@ -297,11 +299,6 @@ object VideoNormalize {
             if (passthrough) audioExtractor.selectTrack(audioTrack)
 
             extractor.selectTrack(videoTrack)
-            // The decoder renders into the SurfaceTexture, not straight onto the
-            // encoder surface — the GL blit in drive() does the surface-to-surface
-            // copy and scaling.
-            decoder.configure(inFormat, outputSurface.surface, null, 0)
-            decoder.start()
             encoder.start()
             drive(
                 extractor, decoder, encoder, inputSurface, outputSurface, muxer,
