@@ -2,7 +2,11 @@
 // a message's long-press sheet, drawn with the user's own pet, and the
 // reactions at rest under the message, grouped by pet and pose. The core owns the art and says who
 // reacted with what.
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app/arcade/tokens.dart';
 import '../app/theme.dart';
@@ -11,6 +15,10 @@ import '../pet/pet_sprite_view.dart';
 
 /// How many groups of reactions show under a message before "+N".
 const shownReactions = 5;
+
+/// The pose a double tap on a message reacts with (pet-reactions: Double tap to
+/// react).
+const doubleTapReaction = ReactionPose.heart;
 
 /// The [people] who reacted with the same [pose] and the same pet, shown as
 /// one pet with their number.
@@ -289,4 +297,60 @@ class ReactionStrip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Reacts with [doubleTapReaction] on a double tap on [child]; does nothing
+/// while [onReact] is null.
+///
+/// It counts plain taps, because a double-tap recognizer would hold back every
+/// link and button in [child] until the second tap could no longer come
+/// (pet-reactions: Single taps are not delayed).
+class DoubleTapToReact extends StatefulWidget {
+  const DoubleTapToReact({
+    super.key,
+    required this.onReact,
+    required this.child,
+  });
+
+  final void Function(ReactionPose pose)? onReact;
+  final Widget child;
+
+  @override
+  State<DoubleTapToReact> createState() => _DoubleTapToReactState();
+}
+
+class _DoubleTapToReactState extends State<DoubleTapToReact> {
+  Offset? _first;
+  Timer? _timeout;
+
+  void _forget() {
+    _timeout?.cancel();
+    _first = null;
+  }
+
+  void _tap(TapUpDetails details) {
+    final first = _first;
+    final at = details.globalPosition;
+    _forget();
+    if (first != null && (at - first).distance <= kDoubleTapSlop) {
+      unawaited(HapticFeedback.lightImpact().catchError((Object _) {}));
+      widget.onReact?.call(doubleTapReaction);
+      return;
+    }
+    _first = at;
+    _timeout = Timer(kDoubleTapTimeout, _forget);
+  }
+
+  @override
+  void dispose() {
+    _timeout?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    excludeFromSemantics: true,
+    onTapUp: widget.onReact == null ? null : _tap,
+    child: widget.child,
+  );
 }
