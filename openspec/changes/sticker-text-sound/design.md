@@ -62,7 +62,11 @@ the core would need a text shaper and fonts there.
   never cut off.
 - **Font**: the app's Baloo Chettan 2, in every theme. It has Latin and Malayalam; the pixel
   font has no Malayalam.
-- **Batch**: on the screen for several photos, a tap on one result opens the same editor.
+- **Batch**: on the screen for several photos, a small button on each result opens the same
+  editor. A tap on the result keeps ticking it.
+- **Blurred preview**: made from the picture without its text. Text over the corners would
+  hide that they are transparent, and that is how the app knows a sticker (D6).
+- **"Add a photo" on "Your stickers"** saves at once, without a text step.
 
 Drawn text cannot be read aloud, searched or copied, and mentions nobody. To keep reading
 aloud, the text also travels in the `vyTX` block, inside the encrypted picture: the app says

@@ -47,6 +47,8 @@ class SavedStickerImage extends StatelessWidget {
         enabled: false,
         child: Image.memory(
           bytes,
+          semanticLabel: library.textOn(bytes),
+          excludeFromSemantics: library.textOn(bytes) == null,
           fit: BoxFit.contain,
           gaplessPlayback: true,
           errorBuilder: (_, _, _) => const _StickerPlaceholder(),

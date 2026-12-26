@@ -120,7 +120,7 @@ void main() {
     expect(screen, findsOneWidget);
     expect(
       tester.getSize(find.byType(StickerLoop)).width,
-      320 / tester.view.devicePixelRatio,
+      384 / tester.view.devicePixelRatio,
     );
     expect(find.text('0:00 to 0:03'), findsOneWidget);
     expect(clips.starts, [Duration.zero]);
@@ -178,6 +178,36 @@ void main() {
     expect(tester.widget<OutlinedButton>(save).onPressed, isNull);
     await tap(tester, send);
     expect(core.sentVideoStickers, hasLength(1));
+  });
+
+  // spec: app-ui/add-text-to-a-sticker
+  testWidgets('its text goes to the core as large as a frame', (tester) async {
+    final core = await open(
+      tester,
+      FakeStickerClips(const Duration(seconds: 3)),
+    );
+    Future<void> sendWith(Finder button) async {
+      await tester.tap(button);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await settle(tester);
+    }
+
+    await tap(tester, fromVideo);
+    await tap(tester, save);
+    await tap(tester, find.byKey(const Key('write-on-video-sticker')));
+    await tester.enterText(
+      find.byKey(const Key('sticker-text-field')),
+      'Hello',
+    );
+    await tap(tester, find.byKey(const Key('sticker-text-done')));
+    expect(find.text('Change text'), findsOneWidget);
+    expect(find.text(savedStickerText), findsNothing);
+    await sendWith(save);
+    await sendWith(send);
+    expect(core.stickerTexts.map((t) => t?.words), [null, 'Hello', 'Hello']);
+    expect(core.stickerTexts.last!.edge, core.sentVideoStickers.single.edge);
   });
 
   // spec: app-ui/make-a-video-sticker
@@ -275,7 +305,7 @@ void main() {
   ) async {
     await tester.pumpWidget(bubble(edge: 2048));
     await tester.pump();
-    expect(tester.getSize(find.byType(ImageBubble)), const Size(260, 260));
+    expect(tester.getSize(find.byType(ImageBubble)), const Size(180, 180));
   });
 
   // spec: app-ui/play-a-video-sticker

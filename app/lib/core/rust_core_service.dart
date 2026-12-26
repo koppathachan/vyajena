@@ -328,6 +328,7 @@ class RustCoreService extends CoreService {
     required StickerSource source,
     required int width,
     required int height,
+    StickerText? text,
     int chatId = 0,
   }) async => (await _c.sendStickerIn(
     chatId: chatId,
@@ -335,18 +336,24 @@ class RustCoreService extends CoreService {
     rgba: rgba,
     width: width,
     height: height,
+    text: text,
   )).toInt();
 
   @override
   Future<int> sendVideoSticker(
     Uint8List rgba, {
     required int edge,
+    StickerText? text,
     int chatId = 0,
   }) async => (await _c.sendVideoStickerIn(
     chatId: chatId,
     rgba: rgba,
     edge: edge,
+    text: text,
   )).toInt();
+
+  @override
+  String? stickerText(Uint8List webp) => rust.stickerText(webp: webp);
 
   @override
   bool thumbhashIsTransparent(Uint8List thumbhash) =>
@@ -358,16 +365,25 @@ class RustCoreService extends CoreService {
     required StickerSource source,
     required int width,
     required int height,
+    StickerText? text,
   }) async => (await _c.saveStickerCutout(
     source: source,
     rgba: rgba,
     width: width,
     height: height,
+    text: text,
   )).toInt();
 
   @override
-  Future<int> saveVideoSticker(Uint8List rgba, {required int edge}) async =>
-      (await _c.saveVideoSticker(rgba: rgba, edge: edge)).toInt();
+  Future<int> saveVideoSticker(
+    Uint8List rgba, {
+    required int edge,
+    StickerText? text,
+  }) async => (await _c.saveVideoSticker(
+    rgba: rgba,
+    edge: edge,
+    text: text,
+  )).toInt();
 
   @override
   Future<int> saveStickerImported(Uint8List image) async =>

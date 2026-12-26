@@ -45,6 +45,7 @@ import 'sticker_library.dart';
 import 'sticker_plugins.dart';
 import 'sticker_preview.dart';
 import 'sticker_screens.dart';
+import 'sticker_text.dart';
 import 'video_plugins.dart';
 import 'video_sticker_screen.dart';
 import 'voice_playback.dart';
@@ -318,6 +319,9 @@ class _ComposerState extends State<Composer> {
 
   /// The subject cutout waiting in the sticker preview, if any.
   Cutout? _sticker;
+
+  /// What is written on [_sticker].
+  StickerWords? _stickerWords;
 
   /// Whether photos for stickers are being picked or cut out, so the composer
   /// shows progress and a second tap is ignored.
@@ -889,7 +893,7 @@ class _ComposerState extends State<Composer> {
       if (photos.isEmpty || !mounted) return;
       if (photos.length == 1) {
         final cutout = await segmenter.cutout(await photos.single());
-        if (mounted) setState(() => _sticker = cutout);
+        if (mounted) setState(() => _setSticker(cutout));
       } else {
         saved = await reviewStickers(context, photos, segmenter);
       }
@@ -922,6 +926,28 @@ class _ComposerState extends State<Composer> {
     }
   }
 
+  void _setSticker(Cutout? sticker) {
+    _sticker = sticker;
+    _stickerWords = null;
+  }
+
+  Future<Cutout> _written(Cutout sticker) async =>
+      sticker.withText(await _stickerWords?.layer(stickerEdge));
+
+  Future<void> _writeOnSticker(Cutout sticker) async {
+    final words = await editStickerText(
+      context,
+      preview: LayoutBuilder(
+        builder: (context, box) =>
+            StickerPreview(cutout: sticker, size: box.maxWidth),
+      ),
+      words: _stickerWords,
+    );
+    if (words != null && mounted) {
+      setState(() => _stickerWords = words.isEmpty ? null : words);
+    }
+  }
+
   /// Hands the previewed cutout to the core, which encodes and sends it.
   Future<void> _sendSticker() async {
     final sticker = _sticker;
@@ -932,8 +958,8 @@ class _ComposerState extends State<Composer> {
       _sending = true;
     });
     try {
-      await sendSticker(sticker);
-      if (mounted) setState(() => _sticker = null);
+      await sendSticker(await _written(sticker));
+      if (mounted) setState(() => _setSticker(null));
     } catch (error) {
       if (mounted) setState(() => _error = errorText(error));
     } finally {
@@ -956,7 +982,7 @@ class _ComposerState extends State<Composer> {
       _savingSticker = true;
     });
     try {
-      await library.saveCutout(sticker);
+      await library.saveCutout(await _written(sticker));
       messenger.showSnackBar(const SnackBar(content: Text(savedStickerText)));
     } on StickerSaveException catch (e) {
       if (mounted) {
@@ -989,9 +1015,20 @@ class _ComposerState extends State<Composer> {
             ),
           Row(
             children: [
-              StickerPreview(cutout: sticker, size: 72),
+              StickerWordsOver(
+                words: _stickerWords,
+                child: StickerPreview(cutout: sticker, size: 72),
+              ),
               const SizedBox(width: 12),
               const Expanded(child: Text('Sticker to send')),
+              IconButton(
+                key: const Key('write-on-sticker'),
+                tooltip: stickerTextLabel(_stickerWords),
+                onPressed: (_sending || _savingSticker)
+                    ? null
+                    : () => _writeOnSticker(sticker),
+                icon: const Icon(Icons.title),
+              ),
               if (hasLibrary)
                 IconButton(
                   key: const Key('save-cutout-sticker'),
@@ -1004,7 +1041,7 @@ class _ComposerState extends State<Composer> {
                 tooltip: 'Remove the sticker',
                 onPressed: _sending
                     ? null
-                    : () => setState(() => _sticker = null),
+                    : () => setState(() => _setSticker(null)),
                 icon: const Icon(Icons.close),
               ),
               IconButton.filled(
