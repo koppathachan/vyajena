@@ -11,9 +11,11 @@ use std::io::Cursor;
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageDecoder, ImageReader, RgbaImage};
 use protocol::blob_store::{MAX_IMAGE_BYTES, MAX_IMAGE_EDGE, MAX_THUMBHASH_BYTES, WEBP_QUALITY};
-use protocol::photo_sticker::rgba_buffer_len;
+use protocol::photo_sticker::{self, rgba_buffer_len};
 
 pub use protocol::photo_sticker::SegmentationSource;
+
+use super::sticker::{TEXT_ROOM, TextLayer};
 
 /// The longest edge a ThumbHash input may have (the crate's limit).
 const THUMBHASH_EDGE: u32 = 100;
@@ -49,6 +51,10 @@ pub enum ImageError {
     /// over its limits (video-sticker: Video sticker limits).
     #[error("the frames are not a valid video sticker")]
     BadFrames,
+    /// The text layer of a sticker is not the square it says, or its text is over
+    /// the limits (photo-sticker: Text drawn into a sticker).
+    #[error("the text cannot be drawn into the sticker")]
+    BadText,
 }
 
 /// A straight-alpha subject cutout from a [`SegmentationSource`]
@@ -92,6 +98,12 @@ pub struct EncodedImage {
 /// orientation is applied to the pixels and then dropped with every other
 /// piece of metadata, GPS included, because the WebP is built from pixels only.
 pub fn encode(input: &[u8]) -> Result<EncodedImage, ImageError> {
+    let image = scale_to(&decode(input)?, MAX_IMAGE_EDGE);
+    encode_within(image, MAX_IMAGE_BYTES)
+}
+
+/// The upright picture in `input`, the first frame of an animated one.
+pub(super) fn decode(input: &[u8]) -> Result<DynamicImage, ImageError> {
     let mut decoder = ImageReader::new(Cursor::new(input))
         .with_guessed_format()
         .map_err(|_| ImageError::Unsupported)?
@@ -105,8 +117,12 @@ pub fn encode(input: &[u8]) -> Result<EncodedImage, ImageError> {
     if image.width() == 0 || image.height() == 0 {
         return Err(ImageError::Unsupported);
     }
-    let image = scale_to(&image, MAX_IMAGE_EDGE);
-    let (webp, image) = fit_in_cap(image)?;
+    Ok(image)
+}
+
+/// Encodes `image` within `cap` bytes, with its ThumbHash.
+pub(super) fn encode_within(image: DynamicImage, cap: usize) -> Result<EncodedImage, ImageError> {
+    let (webp, image) = fit_in_cap(image, cap)?;
     let thumbhash = thumbhash_of(&image);
     Ok(EncodedImage {
         webp,
@@ -120,15 +136,18 @@ pub fn encode(input: &[u8]) -> Result<EncodedImage, ImageError> {
 /// (photo-sticker: Sticker styling and encode; client-runtime: Image encode
 /// pipeline). The core does the consistent work no matter which engine made the
 /// mask: it trims fully-transparent margins, downscales so the long edge is at
-/// most [`MAX_IMAGE_EDGE`], and encodes **WebP preserving the alpha channel**
-/// within [`MAX_IMAGE_BYTES`] — never compositing onto an opaque fill — then
+/// most [`photo_sticker::MAX_EDGE`], and encodes **WebP preserving the alpha channel**
+/// within [`photo_sticker::MAX_BYTES`] — never compositing onto an opaque fill — then
 /// computes the ThumbHash and records the WebP `width`/`height`. The native side
 /// encodes nothing and the blob key never leaves the core.
 ///
-/// For the MVP no styling beyond trimming is applied (richer styling is future
-/// work). The `cutout.source` does not change the output: every engine's cutout
+/// `text` is drawn over the trimmed cutout, and its words are kept in the file
+/// (photo-sticker: Text drawn into a sticker). The `cutout.source` does not change the output: every engine's cutout
 /// is encoded identically.
-pub fn encode_cutout(cutout: &RgbaCutout) -> Result<EncodedImage, ImageError> {
+pub fn encode_cutout(
+    cutout: &RgbaCutout,
+    text: Option<&TextLayer>,
+) -> Result<EncodedImage, ImageError> {
     if cutout.width == 0
         || cutout.height == 0
         || cutout.pixels.len() != rgba_buffer_len(cutout.width, cutout.height)
@@ -140,21 +159,29 @@ pub fn encode_cutout(cutout: &RgbaCutout) -> Result<EncodedImage, ImageError> {
     // Trim away the fully-transparent border so the subject fills the sticker;
     // a cutout with no opaque pixel at all is not a subject.
     let rgba = trim_transparent(&rgba).ok_or(ImageError::BadCutout)?;
-    let image = scale_to(&DynamicImage::ImageRgba8(rgba), MAX_IMAGE_EDGE);
-    let (webp, image) = fit_in_cap(image)?;
-    let thumbhash = thumbhash_of(&image);
-    Ok(EncodedImage {
-        webp,
-        width: image.width(),
-        height: image.height(),
-        thumbhash,
-    })
+    let Some(text) = text else {
+        let image = scale_to(&DynamicImage::ImageRgba8(rgba), photo_sticker::MAX_EDGE);
+        return encode_within(image, photo_sticker::MAX_BYTES);
+    };
+    let (plain, drawn) = text.over_cutout(DynamicImage::ImageRgba8(rgba))?;
+    let subject = opaque_box(&drawn).ok_or(ImageError::BadCutout)?;
+    let image = DynamicImage::ImageRgba8(crop(&drawn, subject));
+    let mut sticker = encode_within(image, photo_sticker::MAX_BYTES - TEXT_ROOM)?;
+    // The blur without the text: over a corner the text would make it opaque, and the
+    // sticker would be drawn as a photo.
+    sticker.thumbhash = thumbhash_of(&DynamicImage::ImageRgba8(crop(&plain, subject)));
+    Ok(text.label(sticker))
 }
 
 /// `image` cropped to the bounding box of its non-transparent pixels, keeping
 /// the alpha of every pixel inside. `None` when every pixel is fully
 /// transparent (no subject to cut out).
 fn trim_transparent(image: &RgbaImage) -> Option<RgbaImage> {
+    opaque_box(image).map(|subject| crop(image, subject))
+}
+
+/// Where the non-transparent pixels of `image` are: left, top, width and height.
+fn opaque_box(image: &RgbaImage) -> Option<[u32; 4]> {
     let (mut min_x, mut min_y, mut max_x, mut max_y) = (u32::MAX, u32::MAX, 0u32, 0u32);
     for (x, y, px) in image.enumerate_pixels() {
         if px[3] != 0 {
@@ -164,19 +191,18 @@ fn trim_transparent(image: &RgbaImage) -> Option<RgbaImage> {
             max_y = max_y.max(y);
         }
     }
-    if min_x > max_x {
-        return None;
+    (min_x <= max_x).then(|| [min_x, min_y, max_x - min_x + 1, max_y - min_y + 1])
+}
+
+fn crop(image: &RgbaImage, [x, y, width, height]: [u32; 4]) -> RgbaImage {
+    if (width, height) == image.dimensions() {
+        return image.clone();
     }
-    // Already tight: no copy needed.
-    if (min_x, min_y, max_x, max_y) == (0, 0, image.width() - 1, image.height() - 1) {
-        return Some(image.clone());
-    }
-    let (w, h) = (max_x - min_x + 1, max_y - min_y + 1);
-    Some(image::imageops::crop_imm(image, min_x, min_y, w, h).to_image())
+    image::imageops::crop_imm(image, x, y, width, height).to_image()
 }
 
 /// `image` scaled down so its long edge is at most `edge`; never up.
-fn scale_to(image: &DynamicImage, edge: u32) -> DynamicImage {
+pub(super) fn scale_to(image: &DynamicImage, edge: u32) -> DynamicImage {
     if image.width().max(image.height()) <= edge {
         return image.clone();
     }
@@ -184,13 +210,12 @@ fn scale_to(image: &DynamicImage, edge: u32) -> DynamicImage {
 }
 
 /// Encodes WebP at [`WEBP_QUALITY`], then at lower qualities, then at smaller
-/// sizes, until it fits [`MAX_IMAGE_BYTES`]. Returns the bytes and the image
-/// they hold.
-fn fit_in_cap(mut image: DynamicImage) -> Result<(Vec<u8>, DynamicImage), ImageError> {
+/// sizes, until it fits `cap` bytes. Returns the bytes and the image they hold.
+fn fit_in_cap(mut image: DynamicImage, cap: usize) -> Result<(Vec<u8>, DynamicImage), ImageError> {
     loop {
         for quality in std::iter::once(WEBP_QUALITY).chain(LOWER_QUALITIES) {
             let webp = webp_of(&image, quality);
-            if webp.len() <= MAX_IMAGE_BYTES {
+            if webp.len() <= cap {
                 return Ok((webp, image));
             }
         }

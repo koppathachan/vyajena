@@ -21,8 +21,8 @@ use super::types::{
     GamePushView, GameSetupView, GameView, InviteInfo, MemberDevice, MentionSpan,
     NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView,
     PresenceStatus, ProfileInfo, PushPlatform, ReactionPose, ReportView, SavedStickerView,
-    ServerAdminsInfo, StickerSource, UnfinishedGameView, UpdateAdvisory, UserRef, VerifiedStatus,
-    VyrdsSeatsInfo, VyrdsTableInfo,
+    ServerAdminsInfo, StickerSource, StickerText, UnfinishedGameView, UpdateAdvisory, UserRef,
+    VerifiedStatus, VyrdsSeatsInfo, VyrdsTableInfo,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -79,6 +79,13 @@ pub fn thumbhash_preview(thumbhash: Vec<u8>) -> Option<Vec<u8>> {
 #[flutter_rust_bridge::frb(sync)]
 pub fn thumbhash_is_transparent(thumbhash: Vec<u8>) -> bool {
     client::media::encode::thumbhash_is_transparent(&thumbhash)
+}
+
+/// The text drawn into the sticker `webp`, for reading aloud, or `None` when its file
+/// carries none (photo-sticker: Text drawn into a sticker).
+#[flutter_rust_bridge::frb(sync)]
+pub fn sticker_text(webp: Vec<u8>) -> Option<String> {
+    client::media::sticker::text_of(&webp)
 }
 
 /// The activity pet's sprite for `species` showing `animation` (change
@@ -860,7 +867,8 @@ impl Core {
     /// `width`×`height`×4 bytes). The core trims it, encodes WebP preserving the
     /// alpha and sends it down the unchanged image blob path; the native side
     /// encodes nothing and never sees the key. Queued at once like an image,
-    /// connected or not. A sticker has no caption. Returns its local id.
+    /// connected or not. A sticker has no caption; `text` is drawn into the picture.
+    /// Returns its local id.
     pub async fn send_sticker_in(
         &self,
         chat_id: i64,
@@ -868,6 +876,7 @@ impl Core {
         rgba: Vec<u8>,
         width: u32,
         height: u32,
+        text: Option<StickerText>,
     ) -> Result<i64, CoreError> {
         let cutout = client::media::RgbaCutout {
             source: source.to_core(),
@@ -875,7 +884,12 @@ impl Core {
             height,
             pixels: rgba,
         };
-        Ok(forward(self.client.send_sticker_in(ChatId(chat_id), cutout).await)?.0)
+        Ok(forward(
+            self.client
+                .send_sticker_in(ChatId(chat_id), cutout, text.map(StickerText::into_core))
+                .await,
+        )?
+        .0)
     }
 
     /// Sends the frames of a clip as a video sticker to chat `chat_id`
@@ -887,11 +901,12 @@ impl Core {
         chat_id: i64,
         rgba: Vec<u8>,
         edge: u32,
+        text: Option<StickerText>,
     ) -> Result<i64, CoreError> {
         let frames = client::media::RgbaFrames { edge, pixels: rgba };
         Ok(forward(
             self.client
-                .send_video_sticker_in(ChatId(chat_id), frames)
+                .send_video_sticker_in(ChatId(chat_id), frames, text.map(StickerText::into_core))
                 .await,
         )?
         .0)
@@ -934,6 +949,7 @@ impl Core {
         rgba: Vec<u8>,
         width: u32,
         height: u32,
+        text: Option<StickerText>,
     ) -> Result<i64, CoreError> {
         let cutout = client::media::RgbaCutout {
             source: source.to_core(),
@@ -941,19 +957,33 @@ impl Core {
             height,
             pixels: rgba,
         };
-        forward(self.client.save_sticker_cutout(cutout).await)
+        forward(
+            self.client
+                .save_sticker_cutout(cutout, text.map(StickerText::into_core))
+                .await,
+        )
     }
 
     /// Saves the frames of a clip to the sticker library, as for
     /// [`Core::send_video_sticker_in`]. Returns its library id.
-    pub async fn save_video_sticker(&self, rgba: Vec<u8>, edge: u32) -> Result<i64, CoreError> {
+    pub async fn save_video_sticker(
+        &self,
+        rgba: Vec<u8>,
+        edge: u32,
+        text: Option<StickerText>,
+    ) -> Result<i64, CoreError> {
         let frames = client::media::RgbaFrames { edge, pixels: rgba };
-        forward(self.client.save_video_sticker(frames).await)
+        forward(
+            self.client
+                .save_video_sticker(frames, text.map(StickerText::into_core))
+                .await,
+        )
     }
 
     /// Saves an image imported from the phone (JPEG, PNG, GIF or WebP file bytes)
     /// to the sticker library (sticker-library: Import or export a sticker). It is
-    /// not run through the cutout, so it may be opaque. Returns its library id.
+    /// not run through the cutout: a picture without transparency gets round corners.
+    /// Returns its library id.
     pub async fn save_sticker_imported(&self, image: Vec<u8>) -> Result<i64, CoreError> {
         forward(self.client.save_sticker_imported(&image).await)
     }

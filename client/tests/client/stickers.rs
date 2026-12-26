@@ -135,7 +135,7 @@ async fn a_sticker_is_sendable_in_a_dm_like_an_image() {
     let chat: ChatId = alice.client.open_dm(&user("bob")).await.check("open DM");
     let id = alice
         .client
-        .send_sticker_in(chat, sticker_cutout(300))
+        .send_sticker_in(chat, sticker_cutout(300), None)
         .await
         .check("send_sticker_in");
 

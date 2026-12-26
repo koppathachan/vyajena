@@ -122,8 +122,6 @@ most 180 points on the longest side, never enlarged past the file's pixels for v
   smaller too. A tap still opens them full screen.
 - With a caption it is a photo, in the photo box.
 
-## Open points for the owner
+## Owner's answers
 
-1. Text on video stickers was not mentioned. Recommended: yes, it is the same editor and the
-   core blends the same layer over each frame.
-2. No video size was given. Recommended: 384 px.
+Approved on 2026-12-26 as written, with text on video stickers too and 384 px for them.

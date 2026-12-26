@@ -2,19 +2,16 @@
 //! WebP with transparent rounded corners, which is sent and saved as any other
 //! sticker (video-sticker: Video sticker is an animated image).
 
-use image::imageops::{FilterType, resize};
+use image::imageops::{FilterType, overlay, resize};
 use image::{DynamicImage, RgbaImage};
 use protocol::photo_sticker::rgba_buffer_len;
-use protocol::video_sticker::{FRAMES_PER_SECOND, MAX_BYTES, MAX_EDGE, MAX_FRAMES, SMALL_EDGE};
+use protocol::video_sticker::{FRAMES_PER_SECOND, MAX_BYTES, MAX_EDGE, MAX_FRAMES, SMALLER_EDGES};
 
 use super::encode::{EncodedImage, ImageError, thumbhash_of};
+use super::sticker::{CORNER, TEXT_ROOM, TextLayer, round_corners};
 
 /// The quality steps tried at each size until the sticker fits [`MAX_BYTES`].
 const QUALITIES: [f32; 3] = [55.0, 40.0, 25.0];
-
-/// The radius of the rounded corners, as a part of the side. Below 0.22 the
-/// ThumbHash reads as opaque and the sticker would be drawn as a photo.
-const CORNER: f32 = 0.25;
 
 /// The frames of a clip as the phone's media framework reads them (video-sticker:
 /// Frames are read on the device): square, upright, R, G, B, A, back to back, at
@@ -37,8 +34,13 @@ impl std::fmt::Debug for RgbaFrames {
 }
 
 /// Encodes `frames` as a video sticker within the limits of
-/// [`protocol::video_sticker`].
-pub fn encode_frames(frames: &RgbaFrames) -> Result<EncodedImage, ImageError> {
+/// [`protocol::video_sticker`]. `text` has the size of a frame, is drawn over every
+/// one, and its words are kept in the file (photo-sticker: Text drawn into a
+/// sticker).
+pub fn encode_frames(
+    frames: &RgbaFrames,
+    text: Option<&TextLayer>,
+) -> Result<EncodedImage, ImageError> {
     let edge = frames.edge;
     if edge == 0 || edge > MAX_EDGE {
         return Err(ImageError::BadFrames);
@@ -48,43 +50,61 @@ pub fn encode_frames(frames: &RgbaFrames) -> Result<EncodedImage, ImageError> {
     if count == 0 || count > MAX_FRAMES || !frames.pixels.len().is_multiple_of(frame_len) {
         return Err(ImageError::BadFrames);
     }
-    let mut images = frames
+    let cap = if text.is_some() {
+        MAX_BYTES - TEXT_ROOM
+    } else {
+        MAX_BYTES
+    };
+    let layer = text.map(|text| text.square(edge)).transpose()?;
+    let images = frames
         .pixels
         .chunks_exact(frame_len)
         .map(|pixels| RgbaImage::from_raw(edge, edge, pixels.to_vec()))
         .collect::<Option<Vec<_>>>()
         .ok_or(ImageError::BadFrames)?;
-    if let Some(sticker) = fit(&images)? {
-        return Ok(sticker);
-    }
-    if edge > SMALL_EDGE {
-        for image in &mut images {
-            *image = resize(image, SMALL_EDGE, SMALL_EDGE, FilterType::Triangle);
+    for side in std::iter::once(edge).chain(SMALLER_EDGES.into_iter().filter(|side| *side < edge)) {
+        let sized = |image: &RgbaImage| {
+            if side == edge {
+                image.clone()
+            } else {
+                resize(image, side, side, FilterType::Triangle)
+            }
+        };
+        let mut drawn: Vec<_> = images.iter().map(sized).collect();
+        for image in &mut drawn {
+            round_corners(image, CORNER);
         }
-        if let Some(sticker) = fit(&images)? {
-            return Ok(sticker);
+        // The blur without the text: over a corner the text would make it opaque, and
+        // the sticker would be drawn as a photo.
+        let first = drawn.first().ok_or(ImageError::BadFrames)?;
+        let thumbhash = thumbhash_of(&DynamicImage::ImageRgba8(first.clone()));
+        if let Some(layer) = layer.as_ref().map(sized) {
+            for image in &mut drawn {
+                overlay(image, &layer, 0, 0);
+            }
+        }
+        if let Some(webp) = fit(&drawn, side, cap)? {
+            let sticker = EncodedImage {
+                webp,
+                width: side,
+                height: side,
+                thumbhash,
+            };
+            return Ok(match text {
+                Some(text) => text.label(sticker),
+                None => sticker,
+            });
         }
     }
     Err(ImageError::TooLarge)
 }
 
-/// The best quality of `images` that fits [`MAX_BYTES`], if any does.
-fn fit(images: &[RgbaImage]) -> Result<Option<EncodedImage>, ImageError> {
-    let mut images = images.to_vec();
-    for image in &mut images {
-        round_corners(image);
-    }
-    let first = images.first().ok_or(ImageError::BadFrames)?;
-    let (width, height) = first.dimensions();
+/// The best quality of `images` that fits `cap` bytes, if any does.
+fn fit(images: &[RgbaImage], side: u32, cap: usize) -> Result<Option<Vec<u8>>, ImageError> {
     for quality in QUALITIES {
-        let webp = animated_webp(&images, width, height, quality)?;
-        if webp.len() <= MAX_BYTES {
-            return Ok(Some(EncodedImage {
-                webp,
-                width,
-                height,
-                thumbhash: thumbhash_of(&DynamicImage::ImageRgba8(first.clone())),
-            }));
+        let webp = animated_webp(images, side, side, quality)?;
+        if webp.len() <= cap {
+            return Ok(Some(webp));
         }
     }
     Ok(None)
@@ -112,23 +132,4 @@ fn animated_webp(
     }
     let webp = encoder.try_encode().map_err(|_| ImageError::BadFrames)?;
     Ok(webp.to_vec())
-}
-
-/// Makes the corners of `image` transparent, with a soft edge.
-fn round_corners(image: &mut RgbaImage) {
-    let (width, height) = image.dimensions();
-    let radius = width.min(height) as f32 * CORNER;
-    let outside = |at: u32, side: u32| {
-        let at = at as f32 + 0.5;
-        (radius - at).max(at - (side as f32 - radius)).max(0.0)
-    };
-    for (x, y, pixel) in image.enumerate_pixels_mut() {
-        let distance = outside(x, width).hypot(outside(y, height));
-        let coverage = (radius - distance + 0.5).clamp(0.0, 1.0);
-        if coverage == 0.0 {
-            pixel.0 = [0; 4];
-        } else {
-            pixel.0[3] = (255.0 * coverage).round() as u8;
-        }
-    }
 }
