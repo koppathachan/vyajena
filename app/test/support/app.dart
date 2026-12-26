@@ -13,6 +13,7 @@ import 'package:vyajena/core/core_service.dart';
 import 'package:vyajena/shell/inline_title.dart';
 
 import 'fake_core_service.dart';
+import 'fake_gallery.dart';
 
 const alice = UserRef(username: 'alice', serverId: 'chat');
 const bob = UserRef(username: 'bob', serverId: 'chat');
@@ -134,7 +135,7 @@ Future<FakeCoreService> openAppWithPictures(
   FakeCoreService core,
   PicturePicker pictures,
 ) async {
-  await tester.pumpWidget(VyajenaApp(core: core, pictures: pictures));
+  await tester.pumpWidget(VyajenaApp(core: core, pictures: pictures, gallery: FakeGallery()));
   await core.open();
   await settle(tester);
   final group = find.byKey(const ValueKey('chat-main'));
@@ -161,6 +162,7 @@ Future<FakeCoreService> openAppWithStickers(
       core: core,
       pictures: pictures,
       segmenter: segmenter,
+      gallery: FakeGallery(),
       stickerClips: clips,
       voice: voice ?? const DeviceVoicePlugins(),
     ),
@@ -200,7 +202,7 @@ Future<FakeCoreService> openAppWithVideo(
   FakeCoreService core,
   VideoSource video,
 ) async {
-  await tester.pumpWidget(VyajenaApp(core: core, video: video));
+  await tester.pumpWidget(VyajenaApp(core: core, video: video, gallery: FakeGallery()));
   await core.open();
   await settle(tester);
   final group = find.byKey(const ValueKey('chat-main'));

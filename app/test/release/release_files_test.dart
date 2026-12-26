@@ -58,12 +58,18 @@ void main() {
       'android.permission.POST_NOTIFICATIONS',
       // audio-messages: the microphone for voice messages (asked on first use).
       'android.permission.RECORD_AUDIO',
+      // save-resend-media: the gallery, on Android 9 and older only.
+      'android.permission.WRITE_EXTERNAL_STORAGE',
     });
+    expect(
+      read(manifest),
+      matches(RegExp(r'WRITE_EXTERNAL_STORAGE"\s+android:maxSdkVersion="28"')),
+    );
   });
 
   // spec: app-release/declared-permissions
   test('First connect on an iPhone: the app dials the relay and asks only for '
-      'the camera and the microphone, when media is first captured', () {
+      'the camera, the microphone and adding photos, each on first use', () {
     final plist = read(infoPlist);
     final usages = RegExp(
       r'<key>(NS\w+UsageDescription)</key>',
@@ -75,6 +81,8 @@ void main() {
     expect(usages, {
       'NSCameraUsageDescription',
       'NSMicrophoneUsageDescription',
+      // save-resend-media: adding to the photo library, never reading it.
+      'NSPhotoLibraryAddUsageDescription',
     });
     expect(plist, isNot(contains('UIBackgroundModes')));
     // push design D12: the one capability beyond the default keychain is

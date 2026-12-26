@@ -313,6 +313,10 @@ enum BackgroundTask {
       name: VideoNormalize.channelName,
       binaryMessenger: engineBridge.applicationRegistrar.messenger())
     video.setMethodCallHandler(VideoNormalize.handle)
+    let gallery = FlutterMethodChannel(
+      name: Gallery.channelName,
+      binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    gallery.setMethodCallHandler(Gallery.handle)
   }
 }
 

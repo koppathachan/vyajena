@@ -14,7 +14,7 @@ use client::{ChatId, Event, MessageBody, MessageId};
 use protocol::video_sticker::{MAX_BYTES, MAX_EDGE, MAX_FRAMES, MAX_SOUND_BYTES};
 
 /// `count` frames of coarse noise, which do not compress well.
-fn noise(edge: u32, count: u32) -> RgbaFrames {
+pub fn noise(edge: u32, count: u32) -> RgbaFrames {
     let pixels = (0..count)
         .flat_map(|frame| {
             (0..edge * edge).flat_map(move |at| {

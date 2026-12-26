@@ -325,6 +325,20 @@ abstract class Core implements RustOpaqueInterface {
   /// [`CoreErrorKind::EventsTaken`].
   Stream<CoreEvent> events();
 
+  /// Sends the picture or clip of message `id` into chat `chat_id` as a new
+  /// message, whoever sent it (client-runtime: Forward media): downloaded first
+  /// when it is not on this device, with its caption and no mention; returns
+  /// the new message's local id.
+  Future<PlatformInt64> forwardMedia({
+    required PlatformInt64 id,
+    required PlatformInt64 chatId,
+  });
+
+  /// The picture of image message `id` as a file for the phone's gallery
+  /// (client-runtime: Gallery copy of a picture), downloaded first when it is
+  /// not on this device.
+  Future<GalleryImageView> galleryImage({required PlatformInt64 id});
+
   /// The largest board a game may use on each side: the server-advertised
   /// maximum (`ServerInfo.Limits`), or the protocol hard ceiling before the
   /// first connect. The new-game picker bounds its width and height by this.

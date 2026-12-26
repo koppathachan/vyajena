@@ -21,7 +21,9 @@ context: |
     like any other; a reader's device, the server and the relay never contact the
     linked site. Dart still opens no connection.
   - Keys never leave the Rust core. Decrypted text and pictures reach Dart only to be
-    shown; Dart never stores, logs or sends them. Nothing logs content. The relay
+    shown; Dart never stores, logs or sends them, with one exception (change
+    `save-resend-media`, owner 2026-12-26): when the user taps "Save to gallery",
+    the app hands that one photo or video to the phone's gallery. Nothing logs content. The relay
     and the server see ciphertext only.
   - The server is the authority for routing, ordering and membership, never history.
     Group settings and profiles travel only inside encrypted messages.

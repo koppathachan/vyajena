@@ -3363,6 +3363,94 @@ impl Client {
         .await
     }
 
+    /// Sends the picture or clip of message `id` into chat `chat` as a new
+    /// message with a fresh blob, key and `msg_id`, whoever sent the original
+    /// (client-runtime: Forward media). It comes from this device's cache, else
+    /// it is downloaded first; nothing is encoded again. The caption goes along,
+    /// its mentions do not.
+    ///
+    /// Fails with [`ClientError::NoSuchMessage`] for anything but a picture or a
+    /// video, for a card, and for a message that was deleted, also while its
+    /// media downloaded; with [`ClientError::MediaExpired`] when the media is
+    /// gone; and with [`ClientError::VideoTooLarge`] for a clip over the
+    /// server's limit now in force.
+    pub async fn forward_media(
+        &self,
+        id: MessageId,
+        chat: ChatId,
+    ) -> Result<MessageId, ClientError> {
+        use crate::messaging::Decoded;
+        self.account()?;
+        self.check_can_queue(chat)?;
+        match self.stored_body(id)? {
+            Decoded::Image(image) if image.card.is_none() => {
+                let webp = self.download_image(id).await?;
+                if !matches!(self.stored_body(id)?, Decoded::Image(_)) {
+                    return Err(ClientError::NoSuchMessage);
+                }
+                let encoded = crate::media::EncodedImage {
+                    webp,
+                    width: image.width,
+                    height: image.height,
+                    thumbhash: image.thumbhash,
+                };
+                self.queue_encoded(chat, encoded, image.caption.as_deref(), &[], None)
+                    .await
+            }
+            Decoded::Video(video) => {
+                self.check_video_fits(&video)?;
+                let path = self.download_video(id).await?;
+                let mp4 =
+                    blocking(move || Ok(std::fs::read(path).map_err(MediaError::from)?)).await;
+                if !matches!(self.stored_body(id)?, Decoded::Video(_)) {
+                    return Err(ClientError::NoSuchMessage);
+                }
+                self.queue_encoded_video(
+                    chat,
+                    mp4?,
+                    video.duration_ms,
+                    video.width,
+                    video.height,
+                    video.thumbhash,
+                    video.caption.as_deref(),
+                    &[],
+                )
+                .await
+            }
+            _ => Err(ClientError::NoSuchMessage),
+        }
+    }
+
+    /// The picture of image message `id` as a file for the phone's gallery: a
+    /// JPEG, or a PNG when it has transparency (client-runtime: Gallery copy of
+    /// a picture). Downloaded first when it is not on this device. Fails like
+    /// [`Client::download_image`], and with [`ClientError::NoSuchMessage`] when
+    /// the message was deleted meanwhile.
+    pub async fn gallery_image(
+        &self,
+        id: MessageId,
+    ) -> Result<crate::media::GalleryImage, ClientError> {
+        let webp = self.download_image(id).await?;
+        let image = blocking(move || {
+            Ok(crate::media::encode::gallery_copy(&webp).map_err(MediaError::from)?)
+        })
+        .await?;
+        match self.stored_body(id)? {
+            crate::messaging::Decoded::Image(_) => Ok(image),
+            _ => Err(ClientError::NoSuchMessage),
+        }
+    }
+
+    /// What stored message `id` holds now.
+    fn stored_body(&self, id: MessageId) -> Result<crate::messaging::Decoded, ClientError> {
+        let stored = self
+            .shared
+            .store
+            .message(id)?
+            .ok_or(ClientError::NoSuchMessage)?;
+        Ok(crate::messaging::decode(&stored.content).body)
+    }
+
     /// Caches `image`, then stores its message as waiting for its blob and
     /// wakes the outbox, which uploads the blob and sends the message.
     async fn queue_encoded(
@@ -3849,16 +3937,7 @@ impl Client {
         }
         let chat = ChatId(stored.chat);
         self.check_can_queue(chat)?;
-        // The advertised cap may have dropped since the first send; refuse a
-        // resend the server would now reject. A padded clip is judged by its
-        // media: the resend pads it to a bucket under the cap in force.
-        let unpadded = match video.media_size {
-            0 => video.blob_size,
-            media => media.saturating_add(protocol::message_padding::BLOB_OVERHEAD),
-        };
-        if unpadded > self.max_video_blob_bytes() {
-            return Err(ClientError::VideoTooLarge);
-        }
+        self.check_video_fits(&video)?;
         let path = self
             .cached_video_path(&video.blob_id)
             .await?
@@ -3876,6 +3955,20 @@ impl Client {
             &video.mentions,
         )
         .await
+    }
+
+    /// Refuses a stored clip the server would reject if it were sent again: the
+    /// advertised cap may have dropped since. A padded clip is judged by its
+    /// media: sending pads it to a bucket under the cap in force.
+    fn check_video_fits(&self, video: &crate::messaging::VideoContent) -> Result<(), ClientError> {
+        let unpadded = match video.media_size {
+            0 => video.blob_size,
+            media => media.saturating_add(protocol::message_padding::BLOB_OVERHEAD),
+        };
+        if unpadded > self.max_video_blob_bytes() {
+            return Err(ClientError::VideoTooLarge);
+        }
+        Ok(())
     }
 
     /// Caches `mp4`, then stores its message as waiting for its blob and wakes the

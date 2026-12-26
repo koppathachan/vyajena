@@ -4,8 +4,8 @@
 
 use std::io::Cursor;
 
-use client::media::ImageError;
-use client::media::encode::{encode, thumbhash_preview, webp_size};
+use client::media::encode::{encode, encode_cutout, gallery_copy, thumbhash_preview, webp_size};
+use client::media::{GalleryImage, ImageError, RgbaCutout, SegmentationSource};
 use image::codecs::gif::GifEncoder;
 use image::{DynamicImage, Frame, ImageFormat, Rgba, RgbaImage};
 use protocol::blob_store::{MAX_IMAGE_BYTES, MAX_IMAGE_EDGE, MAX_THUMBHASH_BYTES};
@@ -190,4 +190,53 @@ fn the_thumbhash_decodes_to_a_small_png_blur_of_the_same_shape() {
     // Bytes that are not a ThumbHash are no preview.
     assert_eq!(thumbhash_preview(&[1, 2]), None);
     assert_eq!(thumbhash_preview(&[]), None);
+}
+
+// spec: client-runtime/gallery-copy-of-a-picture
+#[test]
+fn a_photo_becomes_a_jpeg_of_the_same_size_with_no_metadata() {
+    let photo = jpeg_with_exif(&gradient(640, 480), 1, b"GPSLatitude=12.97,77.59");
+    let webp = encode(&photo).expect("encode").webp;
+
+    let GalleryImage::Jpeg(jpeg) = gallery_copy(&webp).expect("copy") else {
+        panic!("an opaque picture is a JPEG");
+    };
+    let back = image::load_from_memory_with_format(&jpeg, ImageFormat::Jpeg).expect("decode");
+    assert_eq!((back.width(), back.height()), (640, 480));
+    assert!(!contains(&jpeg, b"Exif"));
+    assert!(!contains(&jpeg, b"GPSLatitude"));
+}
+
+// spec: client-runtime/gallery-copy-of-a-picture
+#[test]
+fn a_sticker_becomes_a_png_that_keeps_its_transparency() {
+    let mut pixels = vec![0u8; 100 * 100 * 4];
+    for i in 0..100usize {
+        // A diagonal line, so the trimmed cutout still has clear corners.
+        let at = (i * 100 + i) * 4;
+        pixels[at..at + 4].copy_from_slice(&[200, 40, 40, 255]);
+    }
+    let cutout = RgbaCutout {
+        source: SegmentationSource::IosVision,
+        width: 100,
+        height: 100,
+        pixels,
+    };
+    let webp = encode_cutout(&cutout, None).expect("encode").webp;
+
+    let GalleryImage::Png(png) = gallery_copy(&webp).expect("copy") else {
+        panic!("a transparent picture is a PNG");
+    };
+    let back = image::load_from_memory_with_format(&png, ImageFormat::Png)
+        .expect("decode")
+        .to_rgba8();
+    assert_eq!(back.dimensions(), (100, 100));
+    assert_eq!(back.get_pixel(99, 0)[3], 0);
+    assert_eq!(back.get_pixel(50, 50)[3], 255);
+}
+
+// spec: client-runtime/gallery-copy-of-a-picture
+#[test]
+fn bytes_that_are_no_picture_have_no_gallery_copy() {
+    assert_eq!(gallery_copy(b"not a picture"), Err(ImageError::Unsupported));
 }

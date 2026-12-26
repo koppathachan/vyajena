@@ -64,9 +64,9 @@ const pickerOnly = {'package:image_picker/image_picker.dart'};
 /// OS browser (app-ui: Links in messages). It opens no connection in Dart.
 const linksOnly = {'package:url_launcher/url_launcher.dart'};
 
-/// What only the theme-choice file may import: the phone's small key-value
-/// store, for the Auto/Light/Dark choice (app-ui: Arcade look). One string; no
-/// message content, no network.
+/// What only the theme-choice and the gallery file may import: the phone's small
+/// key-value store, for the Auto/Light/Dark choice (app-ui: Arcade look) and the
+/// yes/no of "Save camera photos and videos". No message content, no network.
 const themeOnly = {'package:shared_preferences/shared_preferences.dart'};
 
 /// What only the real core service may import: the platform package info, to
@@ -174,7 +174,10 @@ void main() {
             file.path.replaceAll(r'\', '/') == 'lib/chat/links.dart' ||
                 file.path.replaceAll(r'\', '/') == 'lib/update/store_links.dart',
           _ when themeOnly.contains(uri) =>
-            file.path.replaceAll(r'\', '/') == 'lib/app/theme_mode.dart',
+            const {
+              'lib/app/theme_mode.dart',
+              'lib/chat/gallery.dart',
+            }.contains(file.path.replaceAll(r'\', '/')),
           _ when packageInfoOnly.contains(uri) =>
             file.path.replaceAll(r'\', '/') == 'lib/core/rust_core_service.dart',
           // dart:io, image_picker and video_player overlap across the voice and

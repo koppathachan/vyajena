@@ -7,7 +7,7 @@ The MVP is invite-only, text and pictures, end-to-end encrypted with
 [OpenMLS](https://openmls.tech/) (RFC 9420), and store-and-forward through a
 self-hosted host server. Keys never leave the Rust core on each device;
 decrypted text and pictures reach the Flutter UI only to be shown, never stored, logged or
-sent from there. The relay and the server see only ciphertext.
+sent from there, except a photo or video the user saves to the phone's gallery. The relay and the server see only ciphertext.
 
 ## Architecture
 

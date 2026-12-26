@@ -17,7 +17,7 @@ pub mod video_sticker;
 pub use audio::{AudioError, EncodedAudio};
 pub use cache::{DEFAULT_CACHE_BYTES, MediaCache, MediaKind};
 pub use crypto::{BlobId, BlobKey, CryptoError};
-pub use encode::{EncodedImage, ImageError, RgbaCutout, SegmentationSource};
+pub use encode::{EncodedImage, GalleryImage, ImageError, RgbaCutout, SegmentationSource};
 pub use sticker::TextLayer;
 pub use video_sticker::RgbaFrames;
 

@@ -73,8 +73,11 @@ class NormalizedVideo {
 /// Where a video comes from and how it is normalized, replaceable in tests.
 abstract class VideoSource {
   /// Records a clip (H.264/MP4, bounded to 30 s at capture) and returns it
-  /// normalized, or null if the user backed out.
-  Future<NormalizedVideo?> record();
+  /// normalized, or null if the user backed out. [onTaken] gets the camera's own
+  /// file first, which is gone once this returns.
+  Future<NormalizedVideo?> record({
+    Future<void> Function(String path)? onTaken,
+  });
 
   /// Picks a clip from the gallery, trims it to ≤ 30 s and normalizes it, or
   /// null if the user backed out.
@@ -100,7 +103,9 @@ class DeviceVideoSource implements VideoSource {
   static const _channel = MethodChannel('chat.vyajena/video');
 
   @override
-  Future<NormalizedVideo?> record() => _fromPicker(ImageSource.camera);
+  Future<NormalizedVideo?> record({
+    Future<void> Function(String path)? onTaken,
+  }) => _fromPicker(ImageSource.camera, onTaken);
 
   @override
   Future<NormalizedVideo?> pick() => _fromPicker(ImageSource.gallery);
@@ -129,7 +134,10 @@ class DeviceVideoSource implements VideoSource {
     return exts.contains(path.substring(dot + 1).toLowerCase());
   }
 
-  Future<NormalizedVideo?> _fromPicker(ImageSource source) async {
+  Future<NormalizedVideo?> _fromPicker(
+    ImageSource source, [
+    Future<void> Function(String path)? onTaken,
+  ]) async {
     final picked = await ImagePicker().pickVideo(
       source: source,
       // The camera bounds the recording at capture; a gallery clip is trimmed by
@@ -137,6 +145,7 @@ class DeviceVideoSource implements VideoSource {
       maxDuration: source == ImageSource.camera ? videoMaxDuration : null,
     );
     if (picked == null) return null;
+    await onTaken?.call(picked.path);
     return normalize(picked.path);
   }
 

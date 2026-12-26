@@ -1,5 +1,6 @@
 // app-ui: Copy a message; Forward a message (change `message-actions-share`).
-// The long-press sheet's Copy (text or caption) and Forward (text), and the
+// The long-press sheet's Copy (text or caption) and Forward of a text (media:
+// save_resend_media_test.dart), and the
 // forward picker that excludes the current and closed chats.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -93,7 +94,7 @@ void main() {
   });
 
   // spec: app-ui/copy-a-message
-  testWidgets('a media-only message offers neither Copy nor Forward', (
+  testWidgets('a media-only message offers no Copy', (
     tester,
   ) async {
     final core = group();
@@ -105,7 +106,6 @@ void main() {
     await settle(tester);
     expect(find.text(replyLabel), findsOneWidget);
     expect(find.text(copyLabel), findsNothing);
-    expect(find.text(forwardLabel), findsNothing);
   });
 
   // spec: app-ui/forward-a-message

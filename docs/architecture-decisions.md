@@ -45,7 +45,9 @@ The MVP is old-school messaging, text and one picture at a time, in a system lob
 ## Architecture
 
 Four components. Keys never leave the Rust core on each device. Decrypted text
-and pictures reach the Flutter UI only to be shown: Dart never stores, logs or sends them
+and pictures reach the Flutter UI only to be shown: Dart never stores, logs or sends them,
+except that a photo or video goes to the phone's gallery when the user saves it (change
+`save-resend-media`, owner 2026-12-26)
 (owner-approved wording, 2026-11-11: a UI that shows messages cannot keep the
 old "plaintext never leaves the core" literally). The relay and the server see
 ciphertext only.

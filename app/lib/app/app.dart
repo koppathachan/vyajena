@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../chat/chat_model.dart';
+import '../chat/gallery.dart';
 import '../chat/group_gate.dart';
 import '../chat/picture_picker.dart';
 import '../chat/sticker_library.dart';
@@ -46,6 +47,7 @@ class VyajenaApp extends StatefulWidget {
     this.voice = const DeviceVoicePlugins(),
     this.segmenter = const DeviceSegmenter(),
     this.video = const DeviceVideoSource(),
+    this.gallery = const DevicePhoneGallery(),
     this.stickerClips = const DeviceStickerClips(),
     this.themeStore = const DeviceThemeModeStore(),
     this.keptLook,
@@ -77,6 +79,10 @@ class VyajenaApp extends StatefulWidget {
   /// Where a video to send comes from and how it is normalized (app-ui: Send a
   /// video); the phone's camera/gallery and native plugin, or a fake in tests.
   final VideoSource video;
+
+  /// The phone's gallery, which photos and videos are saved to (app-ui: Save a
+  /// photo or video); a fake in widget tests.
+  final PhoneGallery gallery;
 
   /// Where a video sticker's clip comes from (app-ui: Make a video sticker); the
   /// phone's gallery and media framework, or a fake in widget tests.
@@ -267,7 +273,9 @@ class _VyajenaAppState extends State<VyajenaApp> {
           child: VideoScope(
             source: widget.video,
             stickerClips: widget.stickerClips,
-            child: StickerLibraryScope(
+            child: GalleryScope(
+              gallery: widget.gallery,
+              child: StickerLibraryScope(
               library: _stickerLibrary,
               child: ThemeModeScope(
                 controller: _theme,
@@ -323,6 +331,7 @@ class _VyajenaAppState extends State<VyajenaApp> {
                     ),
                   ),
                 ),
+                ),
               ),
             ),
           ),
@@ -331,7 +340,7 @@ class _VyajenaAppState extends State<VyajenaApp> {
     ),
   );
   // Scopes (outer→inner): CoreLifecycle > PicturePicker > Voice > Segmenter >
-  // Video > StickerLibrary > ThemeMode > SendSound > ListenableBuilder >
+  // Video > Gallery > StickerLibrary > ThemeMode > SendSound > ListenableBuilder >
   // MaterialApp.
 }
 

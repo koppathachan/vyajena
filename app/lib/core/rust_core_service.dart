@@ -474,6 +474,13 @@ class RustCoreService extends CoreService {
       (await _c.resendVideo(id: id)).toInt();
 
   @override
+  Future<int> forwardMedia(int id, int chatId) async =>
+      (await _c.forwardMedia(id: id, chatId: chatId)).toInt();
+
+  @override
+  Future<GalleryImageView> galleryImage(int id) => _c.galleryImage(id: id);
+
+  @override
   Uint8List? thumbhashPreview(Uint8List thumbhash) =>
       rust.thumbhashPreview(thumbhash: thumbhash);
 

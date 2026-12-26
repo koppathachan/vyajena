@@ -240,8 +240,11 @@ PY
     # push design D12: POST_NOTIFICATIONS (the app), WAKE_LOCK and c2dm RECEIVE
     # (firebase-messaging) for the "New message" wake-up. audio-messages:
     # RECORD_AUDIO, for recording voice messages (record plugin).
-    if [ "$perms" = "android.permission.ACCESS_NETWORK_STATE android.permission.INTERNET android.permission.POST_NOTIFICATIONS android.permission.RECORD_AUDIO android.permission.WAKE_LOCK com.google.android.c2dm.permission.RECEIVE " ]; then
-      pass permissions "exactly INTERNET, ACCESS_NETWORK_STATE, RECORD_AUDIO (voice messages) and push (POST_NOTIFICATIONS, WAKE_LOCK, c2dm RECEIVE)"
+    # save-resend-media: WRITE_EXTERNAL_STORAGE up to Android 9 only, to save to
+    # the gallery.
+    old_only="$(grep -c '^uses-permission name=android.permission.WRITE_EXTERNAL_STORAGE maxSdkVersion=28$' "$work/manifest.txt" || true)"
+    if [ "$perms" = "android.permission.ACCESS_NETWORK_STATE android.permission.INTERNET android.permission.POST_NOTIFICATIONS android.permission.RECORD_AUDIO android.permission.WAKE_LOCK android.permission.WRITE_EXTERNAL_STORAGE com.google.android.c2dm.permission.RECEIVE " ] && [ "$old_only" = 1 ]; then
+      pass permissions "exactly INTERNET, ACCESS_NETWORK_STATE, RECORD_AUDIO (voice messages), WRITE_EXTERNAL_STORAGE up to Android 9 (gallery) and push (POST_NOTIFICATIONS, WAKE_LOCK, c2dm RECEIVE)"
     else
       fail permissions "the bundle asks for: ${perms:-nothing readable}"
     fi
@@ -325,12 +328,12 @@ if [ "$check_ios" = 1 ]; then
     # user records and sends (image_picker ImageSource.camera). audio-messages:
     # the microphone, for recording voice messages (record plugin) and the audio
     # track of a recorded video. Nothing else: picking an existing picture or
-    # clip uses PHPicker, which needs no photo-library usage description. Sorted,
-    # so camera precedes microphone.
-    if [ "$usages" = "NSCameraUsageDescription NSMicrophoneUsageDescription " ]; then
-      pass "ios permissions" "camera (photo/video capture) and microphone (voice messages)"
+    # clip uses PHPicker, which needs no photo-library usage description.
+    # save-resend-media: adding to the library, never reading it. Sorted.
+    if [ "$usages" = "NSCameraUsageDescription NSMicrophoneUsageDescription NSPhotoLibraryAddUsageDescription " ]; then
+      pass "ios permissions" "camera (photo/video capture), microphone (voice messages) and adding to the photo library"
     else
-      fail "ios permissions" "usage descriptions: ${usages:-none}, expected NSCameraUsageDescription NSMicrophoneUsageDescription"
+      fail "ios permissions" "usage descriptions: ${usages:-none}, expected NSCameraUsageDescription NSMicrophoneUsageDescription NSPhotoLibraryAddUsageDescription"
     fi
     # The capabilities are Push (push design D12), the App Group the app shares
     # with its notification extension (smarter-notifications) and the keychain

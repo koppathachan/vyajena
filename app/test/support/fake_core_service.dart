@@ -153,6 +153,7 @@ class FakeCoreService extends CoreService {
     int height = 480,
     int chatId = 0,
     CardView? card,
+    Uint8List? thumbhash,
   }) {
     final id = _newId();
     final message = ChatMessage(
@@ -166,7 +167,7 @@ class FakeCoreService extends CoreService {
         image: ImageView(
           width: width,
           height: height,
-          thumbhash: Uint8List.fromList([1, 2, 3]),
+          thumbhash: thumbhash ?? Uint8List.fromList([1, 2, 3]),
           size: BigInt.from(1200 * 1024),
           caption: caption,
           state: expired ? MediaStatus.expired : MediaStatus.notDownloaded,
@@ -828,6 +829,7 @@ class FakeCoreService extends CoreService {
       );
     }
     cachedPictures[id] = picture;
+    setMediaState(id, MediaStatus.available);
     return picture;
   }
 
@@ -1253,6 +1255,22 @@ class FakeCoreService extends CoreService {
 
   @override
   Future<String?> cachedVideo(int id) async => cachedVideoClips[id];
+
+  @override
+  Future<int> forwardMedia(int id, int chatId) async {
+    _call('forwardMedia', (id: id, chatId: chatId));
+    final message = messages.firstWhere((m) => m.id == id);
+    message.body is ChatBody_Video
+        ? await downloadVideo(id)
+        : await downloadImage(id);
+    return _newId();
+  }
+
+  @override
+  Future<GalleryImageView> galleryImage(int id) async {
+    _call('galleryImage', id);
+    return GalleryImageView(bytes: await downloadImage(id), png: false);
+  }
 
   @override
   Future<int> resendVideo(int id) async {

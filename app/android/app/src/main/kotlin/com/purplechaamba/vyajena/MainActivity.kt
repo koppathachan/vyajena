@@ -63,6 +63,8 @@ class MainActivity : FlutterActivity() {
 
     private var pendingPermission: MethodChannel.Result? = null
 
+    private val gallery = Gallery(this)
+
     // The share another app sent, until Dart takes it (change
     // `message-actions-share`). Shape: {type: "text"|"image", text|path: ...}.
     private var pendingShare: Map<String, Any?>? = null
@@ -103,6 +105,8 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 VideoNormalize.handle(call.method, call.arguments as? Map<*, *>, result)
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, Gallery.CHANNEL)
+            .setMethodCallHandler(gallery::handle)
         val push = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vyajena/push")
         PushChannel.channel = push
         push.setMethodCallHandler { call, result ->
@@ -266,6 +270,7 @@ class MainActivity : FlutterActivity() {
             pendingPermission?.success(notificationsAllowed())
             pendingPermission = null
         }
+        if (requestCode == Gallery.PERMISSION_REQUEST) gallery.onPermissionResult()
     }
 
     private fun token(result: MethodChannel.Result) {
