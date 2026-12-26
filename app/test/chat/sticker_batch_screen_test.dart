@@ -66,6 +66,7 @@ void main() {
     await tap(tester, save);
     expect(core.savedLibrary, hasLength(2));
     expect(screen, findsNothing);
+    expect(picker.discarded, 1);
     expect(
       find.descendant(
         of: find.byKey(const Key('sticker-tray')),
@@ -127,11 +128,25 @@ void main() {
     );
   });
 
+  // spec: app-ui/no-unencrypted-copy-is-left-behind
+  testWidgets('a single photo is discarded once it is cut out', (tester) async {
+    final (core: _, :picker) = await openReview(
+      tester,
+      FakeSegmenter(),
+      photos: 1,
+    );
+    expect(screen, findsNothing);
+    expect(picker.discarded, 1);
+  });
+
   // spec: app-ui/make-several-stickers-at-once
-  testWidgets('closing saves nothing', (tester) async {
-    final (:core, picker: _) = await openReview(tester, FakeSegmenter());
+  // spec: app-ui/no-unencrypted-copy-is-left-behind
+  testWidgets('closing saves nothing and discards the photos', (tester) async {
+    final (:core, :picker) = await openReview(tester, FakeSegmenter());
+    expect(picker.discarded, 0);
     await tap(tester, find.byKey(const Key('batch-close')));
     expect(screen, findsNothing);
+    expect(picker.discarded, 1);
     expect(core.savedLibrary, isEmpty);
     expect(find.byKey(const Key('sticker-tray')), findsNothing);
   });

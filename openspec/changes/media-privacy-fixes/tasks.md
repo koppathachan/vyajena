@@ -12,9 +12,13 @@
   `// spec: app-ui/save-a-photo-or-video`.
 - [x] 2.3 The time under a sticker, in every theme. Tests
   `// spec: app-ui/the-time-under-a-sticker`.
+- [x] 2.4 Delete photos picked for several stickers when the review screen closes, and the
+  full-size photo behind a scaled one on Android. Tests
+  `// spec: app-ui/no-unencrypted-copy-is-left-behind`.
 
 ## 3. Checks
-- [ ] 3.1 Rust checks, `flutter analyze`, `flutter test`, `openspec validate --strict`.
-- [ ] 3.2 iOS simulator and Android emulator: the app's storage after taking a photo and a
-  clip, the menu of a video sticker, pictures of the time.
-- [ ] 3.3 On a real iPhone: record a clip, then look for its `.MOV` (a simulator has no camera).
+- [x] 3.1 Rust checks, `flutter analyze`, `flutter test`, `openspec validate --strict`.
+- [x] 3.2 The clean-up at start on an Android phone, an Android emulator and an iOS simulator;
+  on the simulator also a picked photo, the menu of a video sticker and pictures of the time.
+- [ ] 3.3 On a real Android phone and a real iPhone: take a photo, record a clip, back out of
+  each, pick a photo and pick several for stickers, then look for files.

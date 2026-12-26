@@ -69,6 +69,35 @@ void main() {
   });
 
   // spec: app-ui/no-unencrypted-copy-is-left-behind
+  test('the full-size photo behind a scaled one is gone too', () async {
+    const uuid = '0c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f';
+    const other = '1c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f';
+    for (final folderName in [uuid, other]) {
+      Directory('${folder.path}/$folderName').createSync();
+    }
+    file('$uuid/holiday.jpg');
+    file('$other/clip.mp4');
+    file('scaled_holiday.jpg');
+    final scaled = '${folder.path}/scaled_holiday.jpg';
+    // Android gives two photos of the same name one path.
+    picks([scaled, scaled]);
+    expect(await const GalleryPicker().pickMultiple(), hasLength(2));
+    expect(left(), [other]);
+    expect(File('${folder.path}/$other/clip.mp4').existsSync(), isTrue);
+  });
+
+  // spec: app-ui/no-unencrypted-copy-is-left-behind
+  test('photos for several stickers can be read again until discarded', () async {
+    picks([file('a.jpg'), file('b.jpg')]);
+    final photos = await const GalleryPicker().pickPhotos(limit: 5);
+    expect(await photos.readers.first(), [1, 2, 3]);
+    expect(await photos.readers.first(), [1, 2, 3]);
+    expect(left(), ['a.jpg', 'b.jpg']);
+    await photos.discard();
+    expect(left(), isEmpty);
+  });
+
+  // spec: app-ui/no-unencrypted-copy-is-left-behind
   test('a photo that cannot be read is gone too', () async {
     final photo = file('photo.jpg');
     Process.runSync('chmod', ['000', photo]);

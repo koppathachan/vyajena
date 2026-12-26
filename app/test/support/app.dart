@@ -111,10 +111,14 @@ class FakePicker extends PicturePicker {
   /// The limit the last [pickPhotos] asked for.
   int? askedLimit;
 
+  /// How often the photos of [pickPhotos] were discarded.
+  int discarded = 0;
+
   @override
-  Future<List<PhotoReader>> pickPhotos({required int limit}) {
+  Future<PickedPhotos> pickPhotos({required int limit}) async {
     askedLimit = limit;
-    return super.pickPhotos(limit: limit);
+    final photos = await super.pickPhotos(limit: limit);
+    return PickedPhotos(photos.readers, () async => discarded++);
   }
 
   @override

@@ -4,7 +4,8 @@
 The app SHALL delete the file of a photo or video taken with its camera, or picked for a chat,
 as soon as its bytes are read, whether the photo or video is then sent, cancelled or fails, and
 also when reading or preparing it fails. It SHALL do the same with what the camera wrote when
-the user backs out of it. When it starts it SHALL delete such files that an
+the user backs out of it. Photos picked for several stickers MAY stay until their review
+screen closes. When it starts it SHALL delete such files that an
 earlier version or a crash left in its temporary folders, and no other file. It SHALL NOT
 delete a file outside its own storage. The app enforces this.
 
@@ -15,6 +16,10 @@ delete a file outside its own storage. The app enforces this.
 #### Scenario: Photo taken and cancelled
 - **WHEN** Alice takes a photo in a chat and removes it from the tray without sending it
 - **THEN** no file of the photo is in the app's storage
+
+#### Scenario: Several stickers at once
+- **WHEN** Alice picks five photos for stickers and closes the review screen, saving or not
+- **THEN** no file of the photos is in the app's storage
 
 #### Scenario: A clip that fails
 - **WHEN** Bob records a clip and it cannot be prepared for sending
