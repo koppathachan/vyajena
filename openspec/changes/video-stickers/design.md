@@ -70,9 +70,10 @@ as for photo stickers. The picked file's private copy is deleted afterwards.
   sticker by the animation flag of the WebP, and before the download by its shape.
   Versions before this change stretch it to 260 points and open it like a picture.
 - The tray and "Your stickers" hold the first frame by turning tickers off around it.
-- Battery: 320 px at 12 fps is light, but is only an estimate until task 3.3 measures a
-  chat with 10 on screen on a simulator and an emulator. If frames drop, only the newest
-  few play.
+- Load, measured with 10 sent and 6 on screen, debug builds: on an Android 15 emulator an
+  empty chat drew 52 frames in 5 s and the six stickers 83, with 5 ms or less of drawing a
+  frame; an iOS simulator drew 148 at a median of 19 ms. The stickers did not slow either
+  down, so all of them play. Battery on a real phone is not measured.
 
 ### D6. What stays a still picture
 

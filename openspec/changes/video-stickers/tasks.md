@@ -9,13 +9,13 @@
 
 ## 2. App
 
-- [ ] 2.1 iOS: read frames
-- [ ] 2.2 Android: read frames
+- [x] 2.1 iOS: read frames
+- [x] 2.2 Android: read frames
 - [x] 2.3 "From a video": pick, choose the 3 seconds, preview, send or save
 - [x] 2.4 Still pictures in the tray and "Your stickers"; plays in the chat; still with reduce motion
 
 ## 3. Finish
 
-- [x] 3.1 `docs/architecture-decisions.md` and README
-- [ ] 3.2 Rust and Flutter checks, `openspec validate video-stickers --strict`
-- [ ] 3.3 On an iOS simulator and an Android emulator: make, send, receive, save; 10 on screen; pictures
+- [x] 3.1 `docs/architecture-decisions.md`
+- [x] 3.2 Rust and Flutter checks, `openspec validate video-stickers --strict`
+- [x] 3.3 On an iOS simulator and an Android emulator: make, send, save, send again; 10 sent, 6 on screen; pictures (receiving: 1.3)

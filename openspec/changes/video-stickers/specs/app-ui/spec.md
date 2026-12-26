@@ -1,8 +1,8 @@
 ## ADDED Requirements
 
 ### Requirement: Make a video sticker
-The sticker tray SHALL offer "From a video" under "New" on iOS and Android, also on a phone that cannot cut out photos. The app SHALL let the user pick one clip, choose
-where a part of at most 3 seconds starts, see that part loop without sound, and then send it
+The sticker tray SHALL offer "From a video" under "New" on iOS and Android, also on a phone
+that cannot cut out photos. The app SHALL let the user pick one clip, choose where a part of at most 3 seconds starts, see that part loop without sound, and then send it
 or add it to their stickers. A clip that cannot be read SHALL be reported and nothing sent.
 The app enforces going through the core.
 
