@@ -58,8 +58,8 @@ the core would need a text shaper and fonts there.
 - **Colour**: white at first; yellow, red, green, blue or black. Always outlined, dark
   around light colours and white around dark ones.
 - **Long text**: at most 60 characters, and no more than fits in three lines at the small
-  size (Malayalam letters are wider). A size that does not fit is not offered, so text is
-  never cut off.
+  size (Malayalam letters are wider). A size that does not fit, or that would break
+  a word, is not offered, so text is never cut off.
 - **Font**: the app's Baloo Chettan 2, in every theme. It has Latin and Malayalam; the pixel
   font has no Malayalam.
 - **Batch**: on the screen for several photos, a small button on each result opens the same
