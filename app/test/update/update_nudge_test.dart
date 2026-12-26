@@ -235,8 +235,9 @@ void main() {
       storeUrl(platform: TargetPlatform.android),
       'https://play.google.com/store/apps/details?id=com.purplechaamba.vyajena',
     );
-    // iOS lands on the App Store (a product id, or a search until the owner
-    // supplies the numeric id); it is an apple.com URL, never a server field.
-    expect(storeUrl(platform: TargetPlatform.iOS), startsWith('https://apps.apple.com/'));
+    expect(
+      storeUrl(platform: TargetPlatform.iOS),
+      'https://apps.apple.com/app/id6835351822',
+    );
   });
 }

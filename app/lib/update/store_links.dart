@@ -15,17 +15,9 @@ const _androidApplicationId = 'com.purplechaamba.vyajena';
 const _playStoreUrl =
     'https://play.google.com/store/apps/details?id=$_androidApplicationId';
 
-/// The App Store listing for this app.
-///
-// TODO(update-nudge, owner): set the real numeric App Store ID. An App Store
-// product URL needs the app's numeric id (`https://apps.apple.com/app/id<ID>`),
-// which is assigned by App Store Connect and is NOT derivable from the bundle id
-// (`com.purplechaamba.vyajena`); it is not yet in the repo. Until the owner
-// supplies it this falls back to an App Store search for the app, which still
-// lands the user on the store rather than guessing a wrong product id.
-const _appStoreId = String.fromEnvironment('APP_STORE_ID');
-const _appStoreSearchUrl =
-    'https://apps.apple.com/search?term=vyajena';
+/// The App Store listing for this app. The number is the app's Apple ID, which
+/// App Store Connect assigns.
+const _appStoreUrl = 'https://apps.apple.com/app/id6835351822';
 
 /// The store URL to open from the update nudge on the current platform.
 ///
@@ -36,9 +28,7 @@ String storeUrl({TargetPlatform? platform}) {
   switch (target) {
     case TargetPlatform.iOS:
     case TargetPlatform.macOS:
-      return _appStoreId.isEmpty
-          ? _appStoreSearchUrl
-          : 'https://apps.apple.com/app/id$_appStoreId';
+      return _appStoreUrl;
     default:
       return _playStoreUrl;
   }
