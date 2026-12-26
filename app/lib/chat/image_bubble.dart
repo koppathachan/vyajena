@@ -6,7 +6,7 @@
 // long-press menu); a failed download can be tried again. A video sticker is
 // never larger than its own pixels and does not open full screen (app-ui: Play a
 // video sticker). Every sticker is drawn smaller than a photo (app-ui: Sticker size
-// in the chat).
+// in the chat). One with sound is heard on a tap (app-ui: Hear a video sticker).
 //
 // The caption and its mentions are drawn by the message tile under this.
 
@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import '../app/errors.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
+import 'sticker_sound.dart';
 import 'sticker_text.dart' show stickerSide;
 import 'video_plugins.dart' show videoStickerEdge;
 
@@ -54,7 +55,15 @@ class ImageBubble extends StatefulWidget {
     required this.core,
     required this.messageId,
     required this.image,
+    this.sounds,
+    this.onDoubleTap,
   });
+
+  /// Plays the sound of video stickers; without it they are silent.
+  final StickerSound? sounds;
+
+  /// What a double tap on a sticker that can be heard does, since that takes the taps.
+  final VoidCallback? onDoubleTap;
 
   final CoreService core;
 
@@ -119,8 +128,12 @@ class _ImageBubbleState extends State<ImageBubble> {
   /// The text drawn into the loaded sticker, for reading aloud.
   String? _words;
 
+  /// Whether the loaded video sticker has sound.
+  bool _heard = false;
+
   void _setPicture(Uint8List picture) {
     _picture = picture;
+    _heard = _videoSticker && widget.core.stickerHasSound(picture);
     _words = _sticker ? widget.core.stickerText(picture) : null;
   }
 
@@ -264,6 +277,21 @@ class _ImageBubbleState extends State<ImageBubble> {
     final size = _size(context);
     final plays = _picture != null && _videoSticker;
     final kind = plays ? 'Video sticker' : 'Sticker';
+    final sounds = widget.sounds;
+    if (plays && _heard && sounds != null) {
+      return SizedBox.fromSize(
+        size: size,
+        child: StickerWithSound(
+          sounds: sounds,
+          id: widget.messageId,
+          webp: _picture!,
+          path: () => widget.core.stickerSound(widget.messageId),
+          label: _words == null ? kind : '$kind: $_words',
+          onDoubleTap: widget.onDoubleTap,
+          child: _backdrop(context, size),
+        ),
+      );
+    }
     return Semantics(
       label: switch (_words) {
         _ when _picture == null => 'Picture, tap to load',

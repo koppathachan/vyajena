@@ -17,6 +17,7 @@ import '../support/app.dart';
 import '../support/fake_core_service.dart';
 import '../support/fake_sticker.dart';
 import '../support/fake_sticker_library.dart';
+import '../support/fake_voice.dart';
 
 /// A clip of [length]; its frames carry the second they start at as their first
 /// byte.
@@ -46,8 +47,15 @@ class FakeStickerClips extends StickerClips {
       edge: edge,
       count: count,
       clip: length,
+      sound: sound,
     );
   }
+
+  /// The sound of every part read, or null for a silent clip.
+  Uint8List? sound;
+
+  @override
+  Future<String> soundFile(String path, Uint8List sound) async => '$path.wav';
 
   @override
   Future<void> discard(String path) async => discarded.add(path);
@@ -74,6 +82,7 @@ Future<FakeCoreService> open(
   WidgetTester tester,
   FakeStickerClips clips, {
   bool cutsOut = true,
+  FakeVoicePlugins? voices,
 }) async {
   final core = FakeCoreService(storedUser: bob)
     ..memberDevices = const [
@@ -86,6 +95,7 @@ Future<FakeCoreService> open(
     FakePicker(),
     FakeSegmenter(supported: cutsOut),
     clips: clips,
+    voice: voices,
   );
   await tap(tester, find.byKey(const Key('attach-image')));
   await tap(tester, find.byKey(const Key('attach-saved-sticker')));
@@ -208,6 +218,37 @@ void main() {
     await sendWith(send);
     expect(core.stickerTexts.map((t) => t?.words), [null, 'Hello', 'Hello']);
     expect(core.stickerTexts.last!.edge, core.sentVideoStickers.single.edge);
+  });
+
+  // spec: app-ui/keep-the-sound-of-a-clip
+  // spec: video-sticker/frames-are-read-on-the-device
+  testWidgets('its sound is kept only when the user says so', (tester) async {
+    final keep = find.byKey(const Key('video-sticker-sound'));
+    final wav = Uint8List.fromList([5, 6]);
+    final clips = FakeStickerClips(const Duration(seconds: 3))..sound = wav;
+    final voices = FakeVoicePlugins();
+    final core = await open(tester, clips, voices: voices);
+    await tap(tester, fromVideo);
+    expect(tester.widget<SwitchListTile>(keep).value, isFalse);
+    expect(voices.mixing, isEmpty);
+    await tap(tester, save);
+    expect(core.stickerSounds, [null]);
+
+    await tap(tester, keep);
+    final player = voices.mixing.single;
+    expect(player.opened, ['clip.mp4.wav'], reason: 'they hear the result');
+    expect(player.isPlaying, isTrue);
+    await tap(tester, save);
+    expect(player.isPlaying, isFalse);
+    await tap(tester, send);
+    expect(core.stickerSounds, [null, wav, wav]);
+  });
+
+  // spec: app-ui/keep-the-sound-of-a-clip
+  testWidgets('a silent clip offers no sound', (tester) async {
+    await open(tester, FakeStickerClips(const Duration(seconds: 3)));
+    await tap(tester, fromVideo);
+    expect(find.byKey(const Key('video-sticker-sound')), findsNothing);
   });
 
   // spec: app-ui/make-a-video-sticker

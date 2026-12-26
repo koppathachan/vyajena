@@ -516,10 +516,11 @@ async fn blocking<T: Send + 'static>(
 async fn encode_frames(
     frames: crate::media::RgbaFrames,
     text: Option<crate::media::TextLayer>,
+    sound: Option<Vec<u8>>,
 ) -> Result<crate::media::EncodedImage, ClientError> {
     blocking(move || {
         Ok(
-            crate::media::video_sticker::encode_frames(&frames, text.as_ref())
+            crate::media::video_sticker::encode_frames(&frames, text.as_ref(), sound.as_deref())
                 .map_err(MediaError::from)?,
         )
     })
@@ -3304,16 +3305,18 @@ impl Client {
 
     /// Sends the frames of a clip as a video sticker to chat `chat`
     /// (video-sticker: Video sticker is an animated image): the core encodes one
-    /// animated WebP and sends it down the unchanged image path.
+    /// animated WebP and sends it down the unchanged image path. `sound` is the WAV
+    /// of the same part of the clip, when the user keeps it.
     pub async fn send_video_sticker_in(
         &self,
         chat: ChatId,
         frames: crate::media::RgbaFrames,
         text: Option<crate::media::TextLayer>,
+        sound: Option<Vec<u8>>,
     ) -> Result<MessageId, ClientError> {
         self.account()?;
         self.check_can_queue(chat)?;
-        let encoded = encode_frames(frames, text).await?;
+        let encoded = encode_frames(frames, text, sound).await?;
         self.queue_encoded(chat, encoded, None, &[], None).await
     }
 
@@ -3433,9 +3436,10 @@ impl Client {
         &self,
         frames: crate::media::RgbaFrames,
         text: Option<crate::media::TextLayer>,
+        sound: Option<Vec<u8>>,
     ) -> Result<i64, ClientError> {
         self.account()?;
-        let encoded = encode_frames(frames, text).await?;
+        let encoded = encode_frames(frames, text, sound).await?;
         self.save_encoded_sticker(encoded).await
     }
 
@@ -4189,6 +4193,35 @@ impl Client {
             return Ok(None);
         };
         self.cached_webp(&image.blob_id).await
+    }
+
+    /// The sound of video sticker message `id` as the path of an OGG/Opus file, for a
+    /// player to open; `None` when the picture is not on this device or carries no
+    /// sound (video-sticker: Sound in a video sticker). The file is in the media cache
+    /// and is removed with the picture.
+    pub async fn sticker_sound(
+        &self,
+        id: MessageId,
+    ) -> Result<Option<std::path::PathBuf>, ClientError> {
+        use crate::messaging::Decoded;
+        let Some(stored) = self.shared.store.message(id)? else {
+            return Ok(None);
+        };
+        let Decoded::Image(image) = crate::messaging::decode(&stored.content).body else {
+            return Ok(None);
+        };
+        let Some(webp) = self.cached_webp(&image.blob_id).await? else {
+            return Ok(None);
+        };
+        let store = Arc::clone(&self.shared.store);
+        let cache = self.shared.media.clone();
+        blocking(move || {
+            Ok(match crate::media::sticker::sound_of(&webp) {
+                Some(sound) => cache.put_sound(&store, &image.blob_id, sound)?,
+                None => None,
+            })
+        })
+        .await
     }
 
     async fn cached_webp(

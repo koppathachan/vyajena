@@ -89,6 +89,10 @@ abstract class VoicePlugins {
   VoiceRecorder newRecorder();
 
   VoicePlayer newPlayer();
+
+  /// A player whose sound mixes with other apps' audio and obeys the silent switch
+  /// (app-ui: Hear a video sticker).
+  VoicePlayer newMixingPlayer();
 }
 
 /// The phone's microphone (`record`) and speaker (`just_audio`).
@@ -100,6 +104,9 @@ class DeviceVoicePlugins extends VoicePlugins {
 
   @override
   VoicePlayer newPlayer() => _DevicePlayer();
+
+  @override
+  VoicePlayer newMixingPlayer() => _DevicePlayer.mixing();
 }
 
 class _DeviceRecorder implements VoiceRecorder {
@@ -167,7 +174,19 @@ class _DeviceRecorder implements VoiceRecorder {
 }
 
 class _DevicePlayer implements VoicePlayer {
-  final AudioPlayer _player = AudioPlayer();
+  _DevicePlayer() : _player = AudioPlayer(), _prepare = prepareVoicePlayback;
+
+  /// It never takes the audio focus, as the in-app sounds (send_sound.dart).
+  _DevicePlayer.mixing()
+    : _player = AudioPlayer(
+        handleInterruptions: false,
+        androidApplyAudioAttributes: false,
+        handleAudioSessionActivation: false,
+      ),
+      _prepare = prepareEffectSession;
+
+  final AudioPlayer _player;
+  final Future<void> Function() _prepare;
 
   @override
   Stream<Duration> get position => _player.positionStream;
@@ -189,7 +208,7 @@ class _DevicePlayer implements VoicePlayer {
     if (_player.processingState == ProcessingState.completed) {
       await _player.seek(Duration.zero);
     }
-    await prepareVoicePlayback();
+    await _prepare();
     // `just_audio`'s play() returns at the end of the clip: not awaited.
     unawaited(_player.play());
   }

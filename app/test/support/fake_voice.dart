@@ -150,6 +150,16 @@ class FakeVoicePlugins extends VoicePlugins {
 
   final List<FakePlayer> players = [];
 
+  /// The players of stickers, which mix with other audio.
+  final List<FakePlayer> mixing = [];
+
+  @override
+  VoicePlayer newMixingPlayer() {
+    final player = FakePlayer(this);
+    mixing.add(player);
+    return player;
+  }
+
   @override
   VoiceRecorder newRecorder() => FakeRecorder(this);
 

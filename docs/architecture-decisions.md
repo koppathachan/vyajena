@@ -507,6 +507,13 @@ still.
 - **Size**: new stickers are at most 512 px and 512 KB, also imports and still ones saved from
   a message. An import without transparency gets round corners. The chat draws every sticker
   at most 180 points on its longest side; files already saved or received stay as they are.
+- **Sound** of a video sticker is mono OGG/Opus in a second block (`vySN`, at most 3 s and
+  32 KB, inside the 512 KB), so saving, sending again and forwarding keep it, and older
+  versions play the picture. "Keep sound" is off at first. A receiver ignores a block that is
+  not such a sound. On the first tap the core writes it beside the picture in the media
+  cache, and it leaves with the picture.
+- **Playing it**: muted until tapped, then once from the start. It takes turns with voice
+  messages, mixes with music and obeys the iPhone's silent switch, as the in-app sounds do.
 
 ## Game referee (change `game-referee`)
 

@@ -238,6 +238,31 @@ fn encode_opus(samples: &[f32], rate: u32) -> Result<Vec<u8>, AudioError> {
     encode().map_err(|_| AudioError::Encode)
 }
 
+/// How long an OGG/Opus mono file plays, in milliseconds, or `None` if it is not one.
+/// It counts the audio in the packets, since the positions in the file can say
+/// anything; the silence the encoder runs behind is not counted.
+pub fn ogg_opus_ms(bytes: &[u8]) -> Option<u32> {
+    if !is_ogg_opus(bytes) {
+        return None;
+    }
+    let mut reader = OggOpusReader::new(std::io::Cursor::new(bytes)).ok()?;
+    let pre_skip = usize::from(reader.head().pre_skip);
+    let mut ticks = 0usize;
+    let mut end = 0;
+    for packet in reader.packets() {
+        let packet = packet.ok()?;
+        ticks += opus_pure::packet::samples_48k(&packet.data).ok()?;
+        end = packet.page_granule;
+    }
+    let stated = usize::try_from(end).ok()?;
+    // The last packet is cut where the file says the audio ends.
+    let cut = ticks.saturating_sub(stated).min(LAST_PACKETS);
+    u32::try_from((ticks - cut).saturating_sub(pre_skip) / 48).ok()
+}
+
+/// The most of the end a file may cut away, in 48 kHz samples: a few packets.
+const LAST_PACKETS: usize = 48_000 / 10;
+
 /// Whether `bytes` is an OGG file holding one mono Opus stream: what a downloaded
 /// clip must be before the core caches it and a player is handed it (Audio
 /// messages). Reads the headers only.

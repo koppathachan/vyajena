@@ -299,6 +299,12 @@ class ReactionStrip extends StatelessWidget {
   }
 }
 
+/// What a double tap on a message does.
+void reactToDoubleTap(void Function(ReactionPose pose) onReact) {
+  unawaited(HapticFeedback.lightImpact().catchError((Object _) {}));
+  onReact(doubleTapReaction);
+}
+
 /// Reacts with [doubleTapReaction] on a double tap on [child]; does nothing
 /// while [onReact] is null.
 ///
@@ -333,8 +339,8 @@ class _DoubleTapToReactState extends State<DoubleTapToReact> {
     final at = details.globalPosition;
     _forget();
     if (first != null && (at - first).distance <= kDoubleTapSlop) {
-      unawaited(HapticFeedback.lightImpact().catchError((Object _) {}));
-      widget.onReact?.call(doubleTapReaction);
+      final onReact = widget.onReact;
+      if (onReact != null) reactToDoubleTap(onReact);
       return;
     }
     _first = at;

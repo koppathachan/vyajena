@@ -156,6 +156,7 @@ class CoreStickerLibrary extends StickerLibrary {
       frames.rgba,
       edge: frames.edge,
       text: frames.text,
+      sound: frames.sound,
     ),
   );
 

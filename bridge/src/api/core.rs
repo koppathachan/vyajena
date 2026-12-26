@@ -88,6 +88,13 @@ pub fn sticker_text(webp: Vec<u8>) -> Option<String> {
     client::media::sticker::text_of(&webp)
 }
 
+/// Whether the video sticker `webp` carries a sound the app can play (video-sticker:
+/// Sound in a video sticker).
+#[flutter_rust_bridge::frb(sync)]
+pub fn sticker_has_sound(webp: Vec<u8>) -> bool {
+    client::media::sticker::sound_of(&webp).is_some()
+}
+
 /// The activity pet's sprite for `species` showing `animation` (change
 /// `activity-pet-sprites`): the core owns the art and its timing; the app
 /// only paints the pixels.
@@ -895,21 +902,35 @@ impl Core {
     /// Sends the frames of a clip as a video sticker to chat `chat_id`
     /// (video-sticker: Video sticker is an animated image): square, upright RGBA
     /// frames of `edge` pixels, back to back. The core encodes one animated WebP
-    /// and sends it as an image. Returns its local id.
+    /// and sends it as an image. `sound` is the 16-bit WAV of the same part of the
+    /// clip, when the user keeps it. Returns its local id.
     pub async fn send_video_sticker_in(
         &self,
         chat_id: i64,
         rgba: Vec<u8>,
         edge: u32,
         text: Option<StickerText>,
+        sound: Option<Vec<u8>>,
     ) -> Result<i64, CoreError> {
         let frames = client::media::RgbaFrames { edge, pixels: rgba };
         Ok(forward(
             self.client
-                .send_video_sticker_in(ChatId(chat_id), frames, text.map(StickerText::into_core))
+                .send_video_sticker_in(
+                    ChatId(chat_id),
+                    frames,
+                    text.map(StickerText::into_core),
+                    sound,
+                )
                 .await,
         )?
         .0)
+    }
+
+    /// The sound of video sticker message `id` as the path of a file for a player to
+    /// open, or `None` when it has none on this device. The file stays in the core's
+    /// media cache and is removed with the picture.
+    pub async fn sticker_sound(&self, id: i64) -> Result<Option<String>, CoreError> {
+        Ok(forward(self.client.sticker_sound(MessageId(id)).await)?.map(path_text))
     }
 
     /// The picture of image message `id` as WebP bytes: from this device's
@@ -971,11 +992,12 @@ impl Core {
         rgba: Vec<u8>,
         edge: u32,
         text: Option<StickerText>,
+        sound: Option<Vec<u8>>,
     ) -> Result<i64, CoreError> {
         let frames = client::media::RgbaFrames { edge, pixels: rgba };
         forward(
             self.client
-                .save_video_sticker(frames, text.map(StickerText::into_core))
+                .save_video_sticker(frames, text.map(StickerText::into_core), sound)
                 .await,
         )
     }

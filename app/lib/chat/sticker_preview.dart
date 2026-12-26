@@ -254,7 +254,11 @@ class StickerLoop extends StatefulWidget {
     required this.edge,
     required this.count,
     required this.fps,
+    this.restarts = 0,
   });
+
+  /// Starts over whenever this changes.
+  final int restarts;
 
   final Uint8List rgba;
   final int edge;
@@ -288,6 +292,7 @@ class _StickerLoopState extends State<StickerLoop>
   void didUpdateWidget(StickerLoop old) {
     super.didUpdateWidget(old);
     if (old.rgba != widget.rgba) unawaited(_decode());
+    if (old.restarts != widget.restarts) _play();
   }
 
   Future<void> _decode() async {
@@ -358,4 +363,72 @@ class _StickerLoopState extends State<StickerLoop>
       ),
     ),
   );
+}
+
+/// Plays the animated [webp] from its first picture, which `Image` cannot do again;
+/// [placeholder] shows until that is decoded.
+class StickerOnce extends StatefulWidget {
+  const StickerOnce({super.key, required this.webp, required this.placeholder});
+
+  final Uint8List webp;
+  final Widget placeholder;
+
+  @override
+  State<StickerOnce> createState() => _StickerOnceState();
+}
+
+class _StickerOnceState extends State<StickerOnce> {
+  ui.Image? _picture;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_play());
+  }
+
+  Future<void> _play() async {
+    final ui.Codec codec;
+    try {
+      codec = await ui.instantiateImageCodec(widget.webp);
+    } catch (_) {
+      return;
+    }
+    final clock = Stopwatch()..start();
+    var due = Duration.zero;
+    try {
+      while (mounted) {
+        final frame = await codec.getNextFrame();
+        final wait = due - clock.elapsed;
+        if (wait > Duration.zero) await Future<void>.delayed(wait);
+        if (!mounted) {
+          frame.image.dispose();
+          return;
+        }
+        due += frame.duration;
+        _picture?.dispose();
+        setState(() => _picture = frame.image);
+        if (codec.frameCount < 2) return;
+      }
+    } catch (_) {
+      // The last picture stays.
+    } finally {
+      codec.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    _picture?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_picture) {
+    null => widget.placeholder,
+    final picture => RawImage(
+      image: picture,
+      fit: BoxFit.cover,
+      filterQuality: FilterQuality.medium,
+    ),
+  };
 }

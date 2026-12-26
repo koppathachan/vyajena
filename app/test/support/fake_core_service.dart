@@ -858,6 +858,19 @@ class FakeCoreService extends CoreService {
   /// The text of every sticker sent or saved, in order; null for none.
   final List<StickerText?> stickerTexts = [];
 
+  /// The sound of every video sticker sent or saved, in order; null for none.
+  final List<Uint8List?> stickerSounds = [];
+
+  /// The sound files of video sticker messages, by id. While it is empty no sticker
+  /// has sound.
+  final Map<int, String> soundFiles = {};
+
+  @override
+  bool stickerHasSound(Uint8List webp) => soundFiles.isNotEmpty;
+
+  @override
+  Future<String?> stickerSound(int id) async => soundFiles[id];
+
   /// What [stickerText] finds, by the first byte of the picture.
   final Map<int, String> writtenOn = {};
 
@@ -918,9 +931,11 @@ class FakeCoreService extends CoreService {
     Uint8List rgba, {
     required int edge,
     StickerText? text,
+    Uint8List? sound,
     int chatId = 0,
   }) async {
     stickerTexts.add(text);
+    stickerSounds.add(sound);
     _call('sendVideoSticker', (chatId: chatId, edge: edge));
     sentVideoStickers.add((chatId: chatId, edge: edge, rgba: rgba));
     return _newId();
@@ -993,8 +1008,10 @@ class FakeCoreService extends CoreService {
     Uint8List rgba, {
     required int edge,
     StickerText? text,
+    Uint8List? sound,
   }) async {
     stickerTexts.add(text);
+    stickerSounds.add(sound);
     _call('saveVideoSticker', edge);
     return _addSaved(edge, edge, rgba);
   }

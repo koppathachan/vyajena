@@ -11,7 +11,7 @@ use protocol::blob_store::{BLOB_NONCE_LEN, BLOB_TAG_LEN, MAX_BLOB_BYTES};
 
 /// A 16-bit PCM WAV of `ms` of a speech-like tone whose loudness swells and
 /// fades, `channels` channels at `rate` Hz.
-fn wav(ms: u64, rate: u32, channels: u16) -> Vec<u8> {
+pub fn wav(ms: u64, rate: u32, channels: u16) -> Vec<u8> {
     let frames = ms * u64::from(rate) / 1000;
     let mut data = Vec::new();
     for i in 0..frames {

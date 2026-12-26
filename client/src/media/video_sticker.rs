@@ -8,7 +8,9 @@ use protocol::photo_sticker::rgba_buffer_len;
 use protocol::video_sticker::{FRAMES_PER_SECOND, MAX_BYTES, MAX_EDGE, MAX_FRAMES, SMALLER_EDGES};
 
 use super::encode::{EncodedImage, ImageError, thumbhash_of};
-use super::sticker::{CORNER, TEXT_ROOM, TextLayer, round_corners};
+use super::sticker::{
+    CORNER, TEXT_ROOM, TextLayer, add_sound, encode_sound, round_corners, sound_room,
+};
 
 /// The quality steps tried at each size until the sticker fits [`MAX_BYTES`].
 const QUALITIES: [f32; 3] = [55.0, 40.0, 25.0];
@@ -36,10 +38,12 @@ impl std::fmt::Debug for RgbaFrames {
 /// Encodes `frames` as a video sticker within the limits of
 /// [`protocol::video_sticker`]. `text` has the size of a frame, is drawn over every
 /// one, and its words are kept in the file (photo-sticker: Text drawn into a
-/// sticker).
+/// sticker). `sound` is the WAV of the same part of the clip and is kept in the file
+/// too; the pictures get the room it leaves (video-sticker: Sound in a video sticker).
 pub fn encode_frames(
     frames: &RgbaFrames,
     text: Option<&TextLayer>,
+    sound: Option<&[u8]>,
 ) -> Result<EncodedImage, ImageError> {
     let edge = frames.edge;
     if edge == 0 || edge > MAX_EDGE {
@@ -50,11 +54,8 @@ pub fn encode_frames(
     if count == 0 || count > MAX_FRAMES || !frames.pixels.len().is_multiple_of(frame_len) {
         return Err(ImageError::BadFrames);
     }
-    let cap = if text.is_some() {
-        MAX_BYTES - TEXT_ROOM
-    } else {
-        MAX_BYTES
-    };
+    let sound = sound.map(encode_sound).transpose()?;
+    let cap = MAX_BYTES - text.map_or(0, |_| TEXT_ROOM) - sound.as_deref().map_or(0, sound_room);
     let layer = text.map(|text| text.square(edge)).transpose()?;
     let images = frames
         .pixels
@@ -84,16 +85,19 @@ pub fn encode_frames(
             }
         }
         if let Some(webp) = fit(&drawn, side, cap)? {
-            let sticker = EncodedImage {
+            let mut sticker = EncodedImage {
                 webp,
                 width: side,
                 height: side,
                 thumbhash,
             };
-            return Ok(match text {
-                Some(text) => text.label(sticker),
-                None => sticker,
-            });
+            if let Some(text) = text {
+                sticker = text.label(sticker);
+            }
+            if let Some(sound) = &sound {
+                add_sound(&mut sticker, sound);
+            }
+            return Ok(sticker);
         }
     }
     Err(ImageError::TooLarge)

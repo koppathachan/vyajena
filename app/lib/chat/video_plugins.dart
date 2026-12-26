@@ -239,11 +239,19 @@ class ClipFrames {
     required this.count,
     required this.clip,
     this.text,
+    this.sound,
   });
 
-  /// These frames with [text] to draw over every one.
-  ClipFrames withText(StickerText? text) =>
-      ClipFrames(rgba: rgba, edge: edge, count: count, clip: clip, text: text);
+  /// These frames with [text] to draw over every one, and with their sound only when
+  /// the user keeps it.
+  ClipFrames finished({StickerText? text, required bool sound}) => ClipFrames(
+    rgba: rgba,
+    edge: edge,
+    count: count,
+    clip: clip,
+    text: text,
+    sound: sound ? this.sound : null,
+  );
 
   final Uint8List rgba;
 
@@ -257,6 +265,9 @@ class ClipFrames {
 
   /// What the user wrote on the sticker, as large as a frame.
   final StickerText? text;
+
+  /// The sound of the same part of the clip as a 16-bit WAV, or null when it has none.
+  final Uint8List? sound;
 }
 
 /// Where a video sticker's clip comes from, replaceable in tests.
@@ -271,7 +282,10 @@ abstract class StickerClips {
   /// Throws when the phone cannot read it.
   Future<ClipFrames> frames(String path, Duration start);
 
-  /// Deletes the private copy at [path].
+  /// Writes [sound] beside the private copy at [path], for a player to open.
+  Future<String> soundFile(String path, Uint8List sound);
+
+  /// Deletes the private copy at [path] and its sound.
   Future<void> discard(String path);
 }
 
@@ -298,9 +312,19 @@ class DeviceStickerClips extends StickerClips {
       edge: (read['edge']! as num).toInt(),
       count: (read['count']! as num).toInt(),
       clip: Duration(milliseconds: (read['clipMs']! as num).toInt()),
+      sound: read['wav'] as Uint8List?,
     );
   }
 
+  static String _soundPath(String path) => '$path.sound.wav';
+
   @override
-  Future<void> discard(String path) => _delete(path);
+  Future<String> soundFile(String path, Uint8List sound) async =>
+      (await File(_soundPath(path)).writeAsBytes(sound, flush: true)).path;
+
+  @override
+  Future<void> discard(String path) async {
+    await _delete(path);
+    await _delete(_soundPath(path));
+  }
 }

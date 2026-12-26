@@ -63,7 +63,7 @@ fn frames_of(webp: &[u8]) -> Vec<(i32, Vec<u8>)> {
 // spec: video-sticker/video-sticker-is-an-animated-image
 #[test]
 fn frames_become_a_loop_with_transparent_corners() {
-    let sticker = encode_frames(&clip(MAX_EDGE, MAX_FRAMES), None).expect("encode");
+    let sticker = encode_frames(&clip(MAX_EDGE, MAX_FRAMES), None, None).expect("encode");
     assert_eq!((sticker.width, sticker.height), (MAX_EDGE, MAX_EDGE));
     assert_eq!(webp_size(&sticker.webp), Some((MAX_EDGE, MAX_EDGE)));
     assert!(sticker.webp.len() <= MAX_BYTES);
@@ -94,7 +94,7 @@ fn frames_become_a_loop_with_transparent_corners() {
 // spec: video-sticker/video-sticker-limits
 #[test]
 fn a_busy_clip_still_fits() {
-    let busy = encode_frames(&noise(MAX_EDGE, MAX_FRAMES, 6), None).expect("encode");
+    let busy = encode_frames(&noise(MAX_EDGE, MAX_FRAMES, 6), None, None).expect("encode");
     assert!(busy.webp.len() <= MAX_BYTES);
     assert!(
         SMALLER_EDGES.contains(&busy.width),
@@ -107,7 +107,7 @@ fn a_busy_clip_still_fits() {
 #[test]
 fn a_clip_that_cannot_fit_is_refused() {
     assert_eq!(
-        encode_frames(&noise(256, MAX_FRAMES, 1), None),
+        encode_frames(&noise(256, MAX_FRAMES, 1), None, None),
         Err(ImageError::TooLarge)
     );
 }
@@ -128,12 +128,12 @@ fn frames_outside_the_limits_are_refused() {
         },
     ] {
         assert_eq!(
-            encode_frames(&bad, None),
+            encode_frames(&bad, None, None),
             Err(ImageError::BadFrames),
             "{bad:?}"
         );
     }
-    assert!(encode_frames(&clip(16, 1), None).is_ok());
+    assert!(encode_frames(&clip(16, 1), None, None).is_ok());
 }
 
 async fn wait_image(device: &mut Device, chat: ChatId) -> (MessageId, ImageBody) {
@@ -177,13 +177,13 @@ async fn bob_saves_a_video_sticker_and_sends_the_same_bytes_again() {
     let frames = clip(160, 24);
     let saved = alice
         .client
-        .save_video_sticker(frames.clone(), None)
+        .save_video_sticker(frames.clone(), None, None)
         .await
         .check("save_video_sticker");
     let made = alice.client.saved_sticker_webp(saved).await.check("webp");
     let id = alice
         .client
-        .send_video_sticker_in(ChatId::MAIN, frames, None)
+        .send_video_sticker_in(ChatId::MAIN, frames, None, None)
         .await
         .check("send_video_sticker_in");
     wait_accepted(&mut alice, id).await;

@@ -123,7 +123,7 @@ fn text_is_part_of_the_picture_at_the_size_it_was_laid_out() {
 #[test]
 fn text_is_on_every_frame_and_over_the_round_corners() {
     let edge = 200;
-    let sticker = encode_frames(&clip(edge, 6), Some(&bar(edge, "ശുഭരാത്രി"))).expect("encode");
+    let sticker = encode_frames(&clip(edge, 6), Some(&bar(edge, "ശുഭരാത്രി")), None).expect("encode");
     let anim = webp::AnimDecoder::new(&sticker.webp)
         .decode()
         .expect("decode");
@@ -161,7 +161,7 @@ fn a_bad_layer_is_refused() {
         pixels: vec![255; 64 * 64 * 4],
     };
     assert_eq!(
-        encode_frames(&frames, Some(&bar(32, "hi"))),
+        encode_frames(&frames, Some(&bar(32, "hi")), None),
         Err(ImageError::BadText),
         "the layer has another size than the frames"
     );
@@ -262,7 +262,7 @@ fn a_large_sticker_from_a_chat_is_kept_smaller_with_its_text() {
 // spec: photo-sticker/sticker-limits
 #[test]
 fn an_animated_sticker_from_a_chat_is_kept_as_it_is() {
-    let made = encode_frames(&clip(video_sticker::MAX_EDGE, 3), None).expect("encode");
+    let made = encode_frames(&clip(video_sticker::MAX_EDGE, 3), None, None).expect("encode");
     let other = EncodedImage {
         width: 2048,
         height: 2048,

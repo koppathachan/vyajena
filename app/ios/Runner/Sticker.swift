@@ -137,8 +137,8 @@ enum Sticker {
 }
 
 /// video-sticker: Frames are read on the device. Reads part of a clip as upright,
-/// centre-cropped square RGBA frames, back to back, which the core encodes. The
-/// clip's sound is never read and nothing is written.
+/// centre-cropped square RGBA frames, back to back, and its sound (`VideoSound`). The
+/// core encodes them; nothing is written.
 enum VideoFrames {
   static func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     guard let args = call.arguments as? [String: Any],
@@ -195,12 +195,18 @@ enum VideoFrames {
         return nil
       }
     }
-    return [
+    var out: [String: Any] = [
       "rgba": FlutterStandardTypedData(bytes: rgba),
       "edge": edge,
       "count": count,
       "clipMs": clipMs,
     ]
+    if let wav = VideoSound.read(
+      asset, startMs: startMs, lengthMs: Int64(count) * 1000 / fps)
+    {
+      out["wav"] = FlutterStandardTypedData(bytes: wav)
+    }
+    return out
   }
 
   /// Draws the middle square of `picture` into the frame that starts at `offset`.
@@ -225,5 +231,83 @@ enum VideoFrames {
         in: CGRect(x: (side - width) / 2, y: (side - height) / 2, width: width, height: height))
       return true
     }
+  }
+}
+
+/// video-sticker: Keep the sound of a clip. Reads the sound of part of a clip as a mono
+/// 16-bit WAV, which the core encodes when the user keeps it. Nothing is written.
+enum VideoSound {
+  private static let rate = 48_000
+
+  /// The sound from `startMs` for `lengthMs`, silent where the clip has none, or nil
+  /// when it has none there at all or cannot be read.
+  static func read(_ asset: AVAsset, startMs: Int64, lengthMs: Int64) -> Data? {
+    guard let track = asset.tracks(withMediaType: .audio).first,
+      let reader = try? AVAssetReader(asset: asset)
+    else { return nil }
+    let output = AVAssetReaderTrackOutput(
+      track: track,
+      outputSettings: [
+        AVFormatIDKey: kAudioFormatLinearPCM,
+        AVSampleRateKey: rate,
+        AVNumberOfChannelsKey: 1,
+        AVLinearPCMBitDepthKey: 16,
+        AVLinearPCMIsFloatKey: false,
+        AVLinearPCMIsBigEndianKey: false,
+        AVLinearPCMIsNonInterleaved: false,
+      ])
+    guard reader.canAdd(output) else { return nil }
+    reader.add(output)
+    let start = CMTime(value: startMs, timescale: 1000)
+    reader.timeRange = CMTimeRange(
+      start: start, duration: CMTime(value: lengthMs, timescale: 1000))
+    guard reader.startReading() else { return nil }
+
+    var samples = Data(count: Int(lengthMs) * rate / 1000 * 2)
+    var next = 0
+    var heard = false
+    while let buffer = output.copyNextSampleBuffer() {
+      guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
+      var pcm = Data(count: CMBlockBufferGetDataLength(block))
+      let copied = pcm.withUnsafeMutableBytes { raw -> Bool in
+        guard let base = raw.baseAddress else { return false }
+        return CMBlockBufferCopyDataBytes(
+          block, atOffset: 0, dataLength: raw.count, destination: base) == noErr
+      }
+      guard copied else { continue }
+      let at = CMTimeGetSeconds(
+        CMTimeSubtract(CMSampleBufferGetPresentationTimeStamp(buffer), start))
+      let stated = Int(at * Double(rate)) * 2
+      // Times are rounded: buffers that follow each other must leave no gap.
+      let first = abs(stated - next) < rate / 25 ? next : stated
+      let from = max(first, 0)
+      let to = min(first + pcm.count, samples.count)
+      if from < to {
+        samples.replaceSubrange(from..<to, with: pcm.subdata(in: from - first..<to - first))
+        heard = true
+      }
+      next = first + pcm.count
+    }
+    guard heard, reader.status == .completed else { return nil }
+    return header(bytes: samples.count) + samples
+  }
+
+  private static func header(bytes: Int) -> Data {
+    var header = Data("RIFF".utf8)
+    func add<T: FixedWidthInteger>(_ value: T) {
+      withUnsafeBytes(of: value.littleEndian) { header.append(contentsOf: $0) }
+    }
+    add(UInt32(36 + bytes))
+    header.append(Data("WAVEfmt ".utf8))
+    add(UInt32(16))
+    add(UInt16(1))
+    add(UInt16(1))
+    add(UInt32(rate))
+    add(UInt32(rate * 2))
+    add(UInt16(2))
+    add(UInt16(16))
+    header.append(Data("data".utf8))
+    add(UInt32(bytes))
+    return header
   }
 }
