@@ -39,6 +39,7 @@ import 'gallery.dart';
 import 'group_menu.dart';
 import 'mentions.dart';
 import 'game_card.dart';
+import 'game_picker.dart';
 import 'message_tile.dart';
 import 'new_card_screen.dart';
 import 'polaroid.dart';
@@ -678,6 +679,32 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _sendSticker(Cutout cutout) => _model.sendSticker(cutout);
 
+  /// vyrds-games: One "Game" entry. The games this chat offers, each with why it
+  /// cannot be started now, if so.
+  Map<GameName, String?> _startable(String peerName) => {
+    if (!_gamesOff)
+      GameName.pipopipette: _peerGamesOff ? '$peerName has games off' : null,
+    if (!_vyrdsOff)
+      GameName.vyrds: _peerVyrdsOff
+          ? '$peerName has not turned Vyrds on'
+          : null,
+  };
+
+  /// Asks which game to start where the chat offers more than one.
+  Future<void> _chooseGame(Map<GameName, String?> games) async {
+    final game = games.length == 1
+        ? games.keys.single
+        : await showGamePicker(context, games);
+    if (!mounted) return;
+    switch (game) {
+      case GameName.pipopipette:
+        await _startGame();
+      case GameName.vyrds:
+        await _startVyrds();
+      case null:
+    }
+  }
+
   /// la-pipopipette: the "new game" entry point. Opens the setup dialog, then
   /// starts the game through the core in this conversation (a DM, named group,
   /// the lobby or a channel, which has open seats only); the core plays it in the chat's hidden game group and it shows
@@ -1154,6 +1181,7 @@ class _ChatScreenState extends State<ChatScreen> {
       final me = widget.core.user.value;
       final peer = _model.peer;
       final peerName = peer == null ? '' : _model.names.short(peer);
+      final games = _startable(peerName);
       // The unread divider pins to the read mark as it was on open: the
       // first received message past it is the first unread; the divider sits
       // above it unless it is the oldest message shown (app-ui: Unread
@@ -1507,14 +1535,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 pickVideos: isDesktop ? null : _pickVideos,
                 sendVideo: _sendStagedVideo,
                 onNewCard: _model.isMain || _model.isChannel ? _newCard : null,
-                onStartGame: _gamesOff ? null : _startGame,
-                gameDisabledReason: _peerGamesOff
-                    ? '$peerName has games off'
-                    : null,
-                onStartVyrds: _vyrdsOff ? null : _startVyrds,
-                vyrdsDisabledReason: _peerVyrdsOff
-                    ? '$peerName has not turned Vyrds on'
-                    : null,
+                onStartGame: games.isEmpty ? null : () => _chooseGame(games),
+                gameDisabledReason: games.values.contains(null)
+                    ? null
+                    : games.values.firstOrNull,
                 onOtherSound: () {
                   _playback?.stop();
                   _stickerSound?.stop();

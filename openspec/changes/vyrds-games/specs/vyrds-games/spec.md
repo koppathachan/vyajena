@@ -132,17 +132,33 @@ referee both check this with one rule in `protocol::vyrds_games`.
 - **WHEN** a device sends a `GameMove` with `GAME_KIND_VYRDS` in an active game
 - **THEN** it is ignored and the game does not change
 
+### Requirement: One "Game" entry
+The attachment sheet SHALL have one entry for games, "Game", and none that names a
+single game. Where the user can see more than one game in the chat, it SHALL open a
+list of them, each with its name and a few words that say what it is; with one game it
+SHALL start that game's setup at once. A game the other user of a DM does not play SHALL
+be greyed in the list with the reason; when that is every game, the entry itself SHALL be
+greyed with the reason. The app enforces this.
+
+#### Scenario: Both games on
+- **WHEN** Alice, with both games on, taps "Game" in "Weekend"
+- **THEN** a list offers Pipopipette, "Dots and boxes", and Vyrds, "A word game"
+
+#### Scenario: Vyrds not offered
+- **WHEN** Alice taps "Game" on a server whose referee does not play Vyrds
+- **THEN** the Pipopipette setup opens, with no list before it
+
 ### Requirement: Only Vyrds players are offered and invited
 The player picker for a Vyrds game SHALL offer only members of the chat whose
-`Profile.vyrds_on` is true. In a DM whose other user does not have it, the Vyrds
-tile of the attachment sheet SHALL be greyed and the sheet SHALL say that the
+`Profile.vyrds_on` is true. In a DM whose other user does not have it, Vyrds SHALL
+be greyed where games are chosen (One "Game" entry), with the words that the
 other user has not turned Vyrds on. A device whose user has Vyrds off and is named
 in a `GameStart` of kind Vyrds SHALL answer with one `GameResign`, as
 no-games: An opted-out device declines invites says for `games_off`. The client
 enforces this.
 
 #### Scenario: The picker in "Weekend"
-- **WHEN** Alice taps "Vyrds" in "Weekend", where Bob and Carol have
+- **WHEN** Alice picks Vyrds in "Weekend", where Bob and Carol have
   `vyrds_on = true` and Dave does not
 - **THEN** the picker offers Bob and Carol, and not Dave
 
@@ -394,8 +410,8 @@ SHALL be judged when the referee is back. The client enforces this.
 
 ### Requirement: A Vyrds game shows like any game and opens its own board
 A Vyrds game SHALL use the chat's existing game surfaces, in the same places and
-with the same widgets and wording as a Pipopipette game: the "Vyrds" tile in the
-attachment sheet wherever a game can be started, an entry in the chat's history
+with the same widgets and wording as a Pipopipette game: the "Game" entry of the
+attachment sheet (One "Game" entry), an entry in the chat's history
 at its `GameStart`, a chip in the pinned game bar while it waits or is played,
 and a result card in the history. The differences SHALL be only Vyrds' own: its
 name and mark, the Decline button of an invited seat, its scores, and no small

@@ -159,8 +159,6 @@ class Composer extends StatefulWidget {
     this.onNewCard,
     this.onStartGame,
     this.gameDisabledReason,
-    this.onStartVyrds,
-    this.vyrdsDisabledReason,
     this.onOtherSound,
     this.playSend,
     this.enterSends,
@@ -243,18 +241,9 @@ class Composer extends StatefulWidget {
   /// of game UI. No "Game" entry in the attachment sheet when unset.
   final VoidCallback? onStartGame;
 
-  /// no-games: why "Game" is offered but disabled (a DM peer with games off);
+  /// no-games: why "Game" is offered but disabled (a DM peer who plays none);
   /// the entry shows this instead of starting a game.
   final String? gameDisabledReason;
-
-  /// vyrds-games: Only Vyrds players are offered and invited. Opens the new
-  /// Vyrds game flow, owned by the chat screen. No "Vyrds" entry in the
-  /// attachment sheet when unset.
-  final VoidCallback? onStartVyrds;
-
-  /// Why "Vyrds" is offered but disabled (a DM peer who has not turned Vyrds
-  /// on); the entry shows this instead of starting a game.
-  final String? vyrdsDisabledReason;
 
   /// A recording began or a clip is about to be cut: the chat stops what is playing.
   final VoidCallback? onOtherSound;
@@ -745,14 +734,6 @@ class _ComposerState extends State<Composer> {
               label: 'Game',
               disabledReason: widget.gameDisabledReason,
             ),
-          if (widget.onStartVyrds != null)
-            AttachTile(
-              key: const Key('attach-vyrds'),
-              choice: 'vyrds',
-              icon: Icons.abc_outlined,
-              label: 'Vyrds',
-              disabledReason: widget.vyrdsDisabledReason,
-            ),
         ],
       ),
     );
@@ -761,7 +742,6 @@ class _ComposerState extends State<Composer> {
     if (choice == 'stickers') await _openStickers();
     if (choice == 'card') widget.onNewCard?.call();
     if (choice == 'game') widget.onStartGame?.call();
-    if (choice == 'vyrds') widget.onStartVyrds?.call();
   }
 
   /// Opens the sticker tray (app-ui: Send a saved sticker): sends the sticker
@@ -1387,8 +1367,7 @@ class _ComposerState extends State<Composer> {
             // the tray; they do not become the reply itself.
             if (widget.pickImage != null ||
                 widget.pickVideos != null ||
-                widget.onStartGame != null ||
-                widget.onStartVyrds != null)
+                widget.onStartGame != null)
               IconButton(
                 key: const Key('attach-image'),
                 tooltip: 'Attach',

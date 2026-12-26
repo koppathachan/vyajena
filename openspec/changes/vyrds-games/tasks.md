@@ -192,6 +192,11 @@ requirement: `// spec: <capability>/<title-slug>`.
       second build).
       spec: vyrds-games/a-vyrds-game-shows-like-any-game-and-opens-its-own-board
 
+- [x] 9.7 One "Game" entry for both games, with a list that says what each is (the
+      owner looked for Vyrds under "Game" and did not know the name); the Games
+      screen and the player picker say it too.
+      spec: vyrds-games/one-game-entry
+
 ## 10. Full-path tests (real chat server and real `refereed`, in temp folders)
 
 - [x] 10.1 Alice and Bob play a game to its end; Carol, a member with no seat,

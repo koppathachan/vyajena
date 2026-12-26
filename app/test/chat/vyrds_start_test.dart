@@ -1,15 +1,18 @@
-// vyrds-games: the "Vyrds" entry of the attachment sheet and its player
-// picker (change `vyrds-games`), on the fake core.
+// vyrds-games: the "Game" entry of the attachment sheet, the list of games behind
+// it and the Vyrds player picker (change `vyrds-games`), on the fake core.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyajena/chat/attach_grid.dart';
 import 'package:vyajena/core/core_service.dart';
+import 'package:vyajena/profile/games_screen.dart';
 
 import '../support/app.dart';
 import '../support/fake_core_service.dart';
 
 const _bothGames = {GameName.pipopipette, GameName.vyrds};
-const _tile = Key('attach-vyrds');
+const _entry = Key('attach-game');
+const _list = Key('game-picker');
+const _tile = Key('pick-game-vyrds');
 
 /// Alice's device, with Vyrds on, in a group of akira, alice and bob on a
 /// server whose referee plays both games.
@@ -35,31 +38,66 @@ const _dmWithBob = ChatSummary(
 Future<void> openSheet(WidgetTester tester) =>
     tap(tester, find.byKey(const Key('attach-image')));
 
+/// Opens the attachment sheet and taps its one "Game" entry.
+Future<void> openGames(WidgetTester tester) async {
+  await openSheet(tester);
+  await tap(tester, find.byKey(_entry));
+}
+
 void main() {
+  // spec: vyrds-games/one-game-entry
+  testWidgets('one Game entry leads to both games, each explained', (
+    tester,
+  ) async {
+    await openApp(tester, aliceWithVyrds());
+    await openSheet(tester);
+    expect(find.text('Game'), findsOneWidget);
+    expect(find.text('Vyrds'), findsNothing);
+    await tap(tester, find.byKey(_entry));
+    expect(find.byKey(_list), findsOneWidget);
+    for (final game in GameName.values) {
+      expect(find.text(gameLabel(game)), findsOneWidget);
+      expect(find.text(gameDescription(game)), findsOneWidget);
+    }
+    await tap(tester, find.byKey(const Key('pick-game-pipopipette')));
+    expect(find.byKey(const Key('new-game-dialog')), findsOneWidget);
+  });
+
+  // spec: vyrds-games/one-game-entry
+  testWidgets('with only Vyrds on the entry goes straight to it', (
+    tester,
+  ) async {
+    await openApp(tester, aliceWithVyrds()..pipopipetteOffOn = true);
+    await openGames(tester);
+    expect(find.byKey(_list), findsNothing);
+    expect(find.byKey(const Key('new-vyrds-dialog')), findsOneWidget);
+  });
+
   // spec: vyrds-games/vyrds-is-offered-only-when-the-referee-plays-it
   testWidgets('no Vyrds entry on a server whose referee does not play it', (
     tester,
   ) async {
     final core = aliceWithVyrds()..offeredGames = {GameName.pipopipette};
     await openApp(tester, core);
-    await openSheet(tester);
-    expect(find.byKey(const Key('attach-game')), findsOneWidget);
-    expect(find.byKey(_tile), findsNothing);
+    await openGames(tester);
+    expect(find.byKey(_list), findsNothing);
+    expect(find.byKey(const Key('new-game-dialog')), findsOneWidget);
   });
 
   // spec: vyrds-games/only-vyrds-players-are-offered-and-invited
   testWidgets('no Vyrds entry while this user has Vyrds off', (tester) async {
     final core = aliceWithVyrds()..vyrdsOn = false;
     await openApp(tester, core);
-    await openSheet(tester);
-    expect(find.byKey(_tile), findsNothing);
+    await openGames(tester);
+    expect(find.byKey(_list), findsNothing);
+    expect(find.byKey(const Key('new-game-dialog')), findsOneWidget);
   });
 
   // spec: vyrds-games/only-vyrds-players-are-offered-and-invited
   testWidgets('the picker offers only members who play Vyrds', (tester) async {
     final core = aliceWithVyrds()..vyrdsUsers.add('bob');
     await openApp(tester, core);
-    await openSheet(tester);
+    await openGames(tester);
     await tap(tester, find.byKey(_tile));
     expect(find.byKey(const Key('new-vyrds-dialog')), findsOneWidget);
     expect(find.byKey(const Key('vyrds-invite-bob')), findsOneWidget);
@@ -82,7 +120,7 @@ void main() {
   testWidgets('cancelling the picker starts nothing', (tester) async {
     final core = aliceWithVyrds()..vyrdsUsers.add('bob');
     await openApp(tester, core);
-    await openSheet(tester);
+    await openGames(tester);
     await tap(tester, find.byKey(_tile));
     await tap(tester, find.byKey(const Key('vyrds-invite-bob')));
     await tap(tester, find.text('Cancel'));
@@ -94,7 +132,7 @@ void main() {
     tester,
   ) async {
     await openApp(tester, aliceWithVyrds());
-    await openSheet(tester);
+    await openGames(tester);
     await tap(tester, find.byKey(_tile));
     expect(find.textContaining('Nobody else here'), findsOneWidget);
     expect(
@@ -112,12 +150,26 @@ void main() {
     final core = aliceWithVyrds()..dmChats = [_dmWithBob];
     await openApp(tester, core);
     await tap(tester, find.byKey(const ValueKey('chat-1')));
-    await openSheet(tester);
-    expect(tester.widget<AttachTile>(find.byKey(_tile)).enabled, isFalse);
+    await openGames(tester);
+    expect(tester.widget<ListTile>(find.byKey(_tile)).enabled, isFalse);
     expect(find.textContaining('has not turned Vyrds on'), findsOneWidget);
     await tap(tester, find.byKey(_tile));
-    expect(find.byKey(const Key('attachment-sheet')), findsOneWidget);
+    expect(find.byKey(_list), findsOneWidget);
     expect(core.vyrdsStarted, isEmpty);
+  });
+
+  // spec: vyrds-games/one-game-entry
+  testWidgets('in a DM with someone who plays neither the entry is greyed', (
+    tester,
+  ) async {
+    final core = aliceWithVyrds()
+      ..gamesOffUsers.add('bob')
+      ..dmChats = [_dmWithBob];
+    await openApp(tester, core);
+    await tap(tester, find.byKey(const ValueKey('chat-1')));
+    await openSheet(tester);
+    expect(tester.widget<AttachTile>(find.byKey(_entry)).enabled, isFalse);
+    expect(find.textContaining('has games off'), findsOneWidget);
   });
 
   // spec: vyrds-games/only-vyrds-players-are-offered-and-invited
@@ -129,8 +181,8 @@ void main() {
       ..dmChats = [_dmWithBob];
     await openApp(tester, core);
     await tap(tester, find.byKey(const ValueKey('chat-1')));
-    await openSheet(tester);
-    expect(tester.widget<AttachTile>(find.byKey(_tile)).enabled, isTrue);
+    await openGames(tester);
+    expect(tester.widget<ListTile>(find.byKey(_tile)).enabled, isTrue);
     await tap(tester, find.byKey(_tile));
     expect(find.byKey(const Key('new-vyrds-dialog')), findsNothing);
     expect(core.vyrdsStarted, hasLength(1));

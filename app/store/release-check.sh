@@ -235,14 +235,15 @@ PY
     package="$(awk '$1 == "manifest" { for (i = 2; i <= NF; i++) if ($i ~ /^package=/) print substr($i, 9) }' "$work/manifest.txt")"
     # The app's own signature-level permission AndroidX adds for its
     # not-exported receivers is not a permission the user grants.
-    perms="$(awk '$1 == "uses-permission" { sub(/^name=/, "", $2); print $2 }' "$work/manifest.txt" |
+    # A bundle may list an element's attributes in any order.
+    perms="$(awk '$1 == "uses-permission" { for (i = 2; i <= NF; i++) if ($i ~ /^name=/) print substr($i, 6) }' "$work/manifest.txt" |
       grep -vx "$package.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" | sort | tr '\n' ' ' || true)"
     # push design D12: POST_NOTIFICATIONS (the app), WAKE_LOCK and c2dm RECEIVE
     # (firebase-messaging) for the "New message" wake-up. audio-messages:
     # RECORD_AUDIO, for recording voice messages (record plugin).
     # save-resend-media: WRITE_EXTERNAL_STORAGE up to Android 9 only, to save to
     # the gallery.
-    old_only="$(grep -c '^uses-permission name=android.permission.WRITE_EXTERNAL_STORAGE maxSdkVersion=28$' "$work/manifest.txt" || true)"
+    old_only="$(awk '$1 == "uses-permission" && / name=android\.permission\.WRITE_EXTERNAL_STORAGE( |$)/ && / maxSdkVersion=28( |$)/' "$work/manifest.txt" | wc -l | tr -d ' ')"
     if [ "$perms" = "android.permission.ACCESS_NETWORK_STATE android.permission.INTERNET android.permission.POST_NOTIFICATIONS android.permission.RECORD_AUDIO android.permission.WAKE_LOCK android.permission.WRITE_EXTERNAL_STORAGE com.google.android.c2dm.permission.RECEIVE " ] && [ "$old_only" = 1 ]; then
       pass permissions "exactly INTERNET, ACCESS_NETWORK_STATE, RECORD_AUDIO (voice messages), WRITE_EXTERNAL_STORAGE up to Android 9 (gallery) and push (POST_NOTIFICATIONS, WAKE_LOCK, c2dm RECEIVE)"
     else

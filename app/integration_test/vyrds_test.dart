@@ -206,6 +206,7 @@ void main() {
     // A Pipopipette game first: the Vyrds game must stand where it does.
     await tap(tester, find.byKey(const Key('attach-image')));
     await tap(tester, find.byKey(const Key('attach-game')));
+    await tap(tester, find.byKey(const Key('pick-game-pipopipette')));
     await waitFor(tester, find.byKey(const Key('new-game-dialog')));
     await tap(tester, find.byKey(const Key('invite-akira')));
     await tap(tester, find.byKey(const Key('new-game-start')));
@@ -217,7 +218,8 @@ void main() {
     await waitFor(tester, dotsChip);
 
     await tap(tester, find.byKey(const Key('attach-image')));
-    await tap(tester, find.byKey(const Key('attach-vyrds')));
+    await tap(tester, find.byKey(const Key('attach-game')));
+    await tap(tester, find.byKey(const Key('pick-game-vyrds')));
     await tap(tester, find.byKey(const Key('vyrds-invite-akira')));
     await tap(tester, find.byKey(const Key('vyrds-start')));
     final game = await _until(tester, 'the game in the lobby', () async {

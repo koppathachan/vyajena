@@ -22,7 +22,7 @@ games in a chat are refereed. The client enforces this.
 ### Requirement: Games need the server's referee
 The server SHALL offer games only when it names a referee in
 `Devices.GetSelf` (its `[game] referee` setting). While it names none, the app
-SHALL show no game surface: no "Game" or "Vyrds" attach item, no pinned game bar,
+SHALL show no game surface: no "Game" attach item, no pinned game bar,
 no game cards and no Games entry on the Profile tab. Which games a named referee
 plays is listed by the server (vyrds-games: Vyrds is offered only when the referee
 plays it). The app enforces this.
