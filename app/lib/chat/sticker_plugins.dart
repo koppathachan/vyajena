@@ -25,7 +25,17 @@ class Cutout {
     required this.width,
     required this.height,
     required this.pixels,
+    this.text,
   });
+
+  /// This cutout with [text] to draw over it.
+  Cutout withText(StickerText? text) => Cutout(
+    source: source,
+    width: width,
+    height: height,
+    pixels: pixels,
+    text: text,
+  );
 
   /// Which on-device engine produced it.
   final StickerSource source;
@@ -38,6 +48,9 @@ class Cutout {
 
   /// The RGBA bytes: [width]×[height]×4, R,G,B,A.
   final Uint8List pixels;
+
+  /// What the user wrote on the sticker, on the square around the cutout.
+  final StickerText? text;
 }
 
 /// Why a cutout could not be made, so the app can tell the user (app-ui:

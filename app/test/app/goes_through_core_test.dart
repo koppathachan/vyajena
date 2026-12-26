@@ -45,6 +45,7 @@ const allowedFlutter = {
   'package:flutter/foundation.dart',
   'package:flutter/gestures.dart',
   'package:flutter/material.dart',
+  'package:flutter/semantics.dart',
   'package:flutter/services.dart',
   'package:flutter/widgets.dart',
 };
@@ -74,8 +75,9 @@ const themeOnly = {'package:shared_preferences/shared_preferences.dart'};
 /// HTTP client or network.
 const packageInfoOnly = {'package:package_info_plus/package_info_plus.dart'};
 
-/// What only the sticker preview may import: `dart:ui` to draw the cutout's
-/// RGBA over a checkerboard (app-ui: Create a sticker). It is a rendering API
+/// What only the sticker preview and text may import: `dart:ui` to draw the cutout's
+/// RGBA over a checkerboard (app-ui: Create a sticker) and to draw the text layer
+/// (app-ui: Add text to a sticker). It is a rendering API
 /// (`decodeImageFromPixels`, `Canvas`) with no socket, HTTP client or file API.
 const stickerPreviewOnly = {'dart:ui'};
 
@@ -187,7 +189,10 @@ void main() {
           _ when pickerOnly.contains(uri) =>
             file.path.replaceAll(r'\', '/') == 'lib/chat/picture_picker.dart',
           _ when stickerPreviewOnly.contains(uri) =>
-            file.path.replaceAll(r'\', '/') == 'lib/chat/sticker_preview.dart',
+            const {
+              'lib/chat/sticker_preview.dart',
+              'lib/chat/sticker_text.dart',
+            }.contains(file.path.replaceAll(r'\', '/')),
           _ when voiceOnly.contains(uri) =>
             file.path.replaceAll(r'\', '/') == 'lib/chat/voice_plugins.dart',
           // audio_session configures the OS audio session (no network): the

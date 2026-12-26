@@ -34,3 +34,25 @@ fn every_mvp_source_runs_on_device() {
     assert!(SegmentationSource::OnnxLocal.is_on_device());
     assert!(!SegmentationSource::Server.is_on_device());
 }
+
+// spec: photo-sticker/sticker-limits
+#[test]
+fn a_sticker_is_smaller_than_a_photo() {
+    use protocol::blob_store::{MAX_IMAGE_BYTES, MAX_IMAGE_EDGE};
+    use protocol::photo_sticker::{MAX_BYTES, MAX_EDGE};
+    const { assert!(MAX_EDGE == 512 && MAX_EDGE < MAX_IMAGE_EDGE) };
+    const { assert!(MAX_BYTES == 512 * 1024 && MAX_BYTES < MAX_IMAGE_BYTES) };
+}
+
+// spec: photo-sticker/text-drawn-into-a-sticker
+#[test]
+fn the_text_of_a_sticker_is_short_and_on_one_line() {
+    use protocol::photo_sticker::{MAX_TEXT_BYTES, MAX_TEXT_CHARS, valid_text};
+    let longest = "😀".repeat(MAX_TEXT_CHARS);
+    assert_eq!(longest.len(), MAX_TEXT_BYTES);
+    assert!(valid_text(&longest));
+    assert!(valid_text("ശുഭരാത്രി"));
+    for bad in ["", "  ", "two\nlines", &"a".repeat(MAX_TEXT_CHARS + 1)] {
+        assert!(!valid_text(bad), "{bad:?}");
+    }
+}

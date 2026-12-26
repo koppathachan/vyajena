@@ -9,6 +9,7 @@ import 'picture_picker.dart' show PhotoReader;
 import 'sticker_library.dart';
 import 'sticker_plugins.dart';
 import 'sticker_preview.dart';
+import 'sticker_text.dart';
 
 /// How many photos the picker is asked for at most.
 const maxStickerPhotos = 50;
@@ -45,6 +46,9 @@ class BatchItem {
 
   /// Whether the library had no room for it at the last save.
   bool noRoom = false;
+
+  /// What the user wrote on it.
+  StickerWords? words;
 
   StickerThumb? thumb;
   Cutout? _cutout;
@@ -100,6 +104,13 @@ class StickerBatch extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Writes [words] on [item], or nothing when they are empty.
+  void write(BatchItem item, StickerWords words) {
+    if (item.state != BatchState.ready || work == BatchWork.saving) return;
+    item.words = words.isEmpty ? null : words;
+    notifyListeners();
+  }
+
   /// Ends the current work after the photo in hand.
   void stop() {
     _stop = true;
@@ -144,7 +155,9 @@ class StickerBatch extends ChangeNotifier {
       if (cutout == null) return;
       try {
         final before = known ??= {for (final s in await library.list()) s.id};
-        final id = await library.saveCutout(cutout);
+        final id = await library.saveCutout(
+          cutout.withText(await item.words?.layer(stickerEdge)),
+        );
         item.state = before.add(id) ? BatchState.saved : BatchState.duplicate;
         _release(item);
       } on StickerSaveException catch (error) {

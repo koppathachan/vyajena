@@ -941,6 +941,7 @@ class ChatModel extends ChangeNotifier {
       source: cutout.source,
       width: cutout.width,
       height: cutout.height,
+      text: cutout.text,
       chatId: chatId,
     );
     await _reload();
@@ -951,6 +952,7 @@ class ChatModel extends ChangeNotifier {
     _lastId = await core.sendVideoSticker(
       frames.rgba,
       edge: frames.edge,
+      text: frames.text,
       chatId: chatId,
     );
     await _reload();

@@ -154,6 +154,8 @@ mod step_purity;
 mod sticker_library;
 #[path = "client/sticker_pipeline.rs"]
 mod sticker_pipeline;
+#[path = "client/sticker_text.rs"]
+mod sticker_text;
 #[path = "client/stickers.rs"]
 mod stickers;
 #[path = "client/tls_key_rotation.rs"]

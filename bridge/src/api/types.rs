@@ -145,6 +145,27 @@ impl StickerSource {
     }
 }
 
+/// Text to draw into a sticker (photo-sticker: Text drawn into a sticker). The app
+/// lays it out; the core draws it over the picture.
+pub struct StickerText {
+    /// Straight-alpha RGBA of the square that holds the whole sticker.
+    pub rgba: Vec<u8>,
+    /// The side of that square, in pixels.
+    pub edge: u32,
+    /// The text itself, for reading aloud.
+    pub words: String,
+}
+
+impl StickerText {
+    pub(crate) fn into_core(self) -> client::media::TextLayer {
+        client::media::TextLayer {
+            edge: self.edge,
+            pixels: self.rgba,
+            words: self.words,
+        }
+    }
+}
+
 /// One saved sticker as the library lists it (sticker-library: Saved sticker
 /// library). The WebP bytes stay in the core; the app fetches them by id with
 /// [`crate::api::core::Core::saved_sticker_image`] and shows a thumbhash

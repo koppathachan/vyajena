@@ -5,7 +5,8 @@
 // "Media expired — resend" (the sender can send it again from the message's
 // long-press menu); a failed download can be tried again. A video sticker is
 // never larger than its own pixels and does not open full screen (app-ui: Play a
-// video sticker).
+// video sticker). Every sticker is drawn smaller than a photo (app-ui: Sticker size
+// in the chat).
 //
 // The caption and its mentions are drawn by the message tile under this.
 
@@ -15,6 +16,7 @@ import 'package:flutter/services.dart';
 import '../app/errors.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
+import 'sticker_text.dart' show stickerSide;
 import 'video_plugins.dart' show videoStickerEdge;
 
 /// What an image that is gone from the server says.
@@ -91,7 +93,7 @@ class _ImageBubbleState extends State<ImageBubble> {
 
   Future<void> _showCached() async {
     final cached = await widget.core.cachedImage(widget.messageId);
-    if (mounted && cached != null) setState(() => _picture = cached);
+    if (mounted && cached != null) setState(() => _setPicture(cached));
   }
 
   /// Whether this is a video sticker. Before the download it goes by the shape,
@@ -100,9 +102,26 @@ class _ImageBubbleState extends State<ImageBubble> {
     final picture = _picture;
     if (picture != null) return isAnimatedWebp(picture);
     final image = widget.image;
-    return image.width == image.height &&
-        image.width <= videoStickerEdge &&
-        widget.core.thumbhashIsTransparent(Uint8List.fromList(image.thumbhash));
+    return _sticker &&
+        image.width == image.height &&
+        image.width <= videoStickerEdge;
+  }
+
+  /// Whether this counts as a sticker: transparent and without a caption (app-ui:
+  /// Sticker size in the chat).
+  late final bool _sticker =
+      (widget.image.caption?.isEmpty ?? true) &&
+      widget.image.card == null &&
+      widget.core.thumbhashIsTransparent(
+        Uint8List.fromList(widget.image.thumbhash),
+      );
+
+  /// The text drawn into the loaded sticker, for reading aloud.
+  String? _words;
+
+  void _setPicture(Uint8List picture) {
+    _picture = picture;
+    _words = _sticker ? widget.core.stickerText(picture) : null;
   }
 
   Future<void> _tap() async {
@@ -120,7 +139,7 @@ class _ImageBubbleState extends State<ImageBubble> {
     });
     try {
       final downloaded = await widget.core.downloadImage(widget.messageId);
-      if (mounted) setState(() => _picture = downloaded);
+      if (mounted) setState(() => _setPicture(downloaded));
     } catch (error) {
       if (!mounted) return;
       if (error is CoreError && error.kind == CoreErrorKind.mediaExpired) {
@@ -143,8 +162,8 @@ class _ImageBubbleState extends State<ImageBubble> {
         1 / MediaQuery.devicePixelRatioOf(context)
       else
         1.0 < _minLongEdge / longEdge ? _minLongEdge / longEdge : 1.0,
-      _maxWidth / w,
-      _maxHeight / h,
+      (_sticker ? stickerSide : _maxWidth) / w,
+      (_sticker ? stickerSide : _maxHeight) / h,
     ].reduce((a, b) => a < b ? a : b);
     return Size(w * scale, h * scale);
   }
@@ -244,11 +263,13 @@ class _ImageBubbleState extends State<ImageBubble> {
   Widget build(BuildContext context) {
     final size = _size(context);
     final plays = _picture != null && _videoSticker;
+    final kind = plays ? 'Video sticker' : 'Sticker';
     return Semantics(
-      label: switch (_picture) {
-        null => 'Picture, tap to load',
-        _ when plays => 'Video sticker',
-        _ => 'Picture',
+      label: switch (_words) {
+        _ when _picture == null => 'Picture, tap to load',
+        final words? => '$kind: $words',
+        null when plays => kind,
+        null => 'Picture',
       },
       button: !plays,
       child: InkWell(

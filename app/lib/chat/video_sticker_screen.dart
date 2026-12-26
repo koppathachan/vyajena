@@ -2,6 +2,7 @@
 // seconds start, sees them loop, and sends the sticker or keeps it. The phone
 // reads the frames and the core encodes them.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -10,6 +11,7 @@ import '../app/theme.dart';
 import 'sticker_library.dart';
 import 'sticker_preview.dart';
 import 'sticker_screens.dart';
+import 'sticker_text.dart';
 import 'video_plugins.dart';
 
 const unreadableClipText = 'That clip could not be read. Try another one.';
@@ -60,6 +62,7 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
   bool _reading = false;
   bool _busy = false;
   bool _saved = false;
+  StickerWords? _words;
   String? _error;
 
   /// Counts the reads, so an older one that ends late is dropped.
@@ -101,7 +104,7 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
       _error = null;
     });
     try {
-      await action(frames);
+      await action(frames.withText(await _words?.layer(frames.edge)));
     } on StickerSaveException catch (error) {
       _error = error.reason == StickerSaveError.full
           ? fullLibraryText
@@ -123,6 +126,26 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
     await StickerLibraryScope.of(context).saveVideo(frames);
     _saved = true;
   });
+
+  Widget _loop(ClipFrames frames) => StickerLoop(
+    rgba: frames.rgba,
+    edge: frames.edge,
+    count: frames.count,
+    fps: videoStickerFps,
+  );
+
+  Future<void> _write(ClipFrames frames) async {
+    final words = await editStickerText(
+      context,
+      preview: _loop(frames),
+      words: _words,
+    );
+    if (words == null || !mounted) return;
+    setState(() {
+      _words = words.isEmpty ? null : words;
+      _saved = false;
+    });
+  }
 
   static String _time(Duration at) =>
       '${at.inMinutes}:${(at.inSeconds % 60).toString().padLeft(2, '0')}';
@@ -157,9 +180,11 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
                       // Its own pixels, as in the chat (app-ui: Play a video
                       // sticker).
                       constraints: BoxConstraints(
-                        maxWidth:
-                            videoStickerEdge /
-                            MediaQuery.devicePixelRatioOf(context),
+                        maxWidth: math.min(
+                          stickerSide,
+                          videoStickerEdge /
+                              MediaQuery.devicePixelRatioOf(context),
+                        ),
                       ),
                       child: Stack(
                         alignment: Alignment.center,
@@ -170,12 +195,10 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
                               child: Semantics(
                                 image: true,
                                 label: 'Preview of the sticker',
-                                child: StickerLoop(
+                                child: StickerWordsOver(
                                   key: const Key('video-sticker-preview'),
-                                  rgba: frames.rgba,
-                                  edge: frames.edge,
-                                  count: frames.count,
-                                  fps: videoStickerFps,
+                                  words: _words,
+                                  child: _loop(frames),
                                 ),
                               ),
                             ),
@@ -223,6 +246,13 @@ class _VideoStickerScreenState extends State<VideoStickerScreen> {
                   ),
                 ],
                 const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  key: const Key('write-on-video-sticker'),
+                  onPressed: ready ? () => _write(frames) : null,
+                  icon: const Icon(Icons.title),
+                  label: Text(stickerTextLabel(_words)),
+                ),
+                const SizedBox(height: 8),
                 OutlinedButton.icon(
                   key: const Key('save-video-sticker'),
                   onPressed: ready && !_saved ? _save : null,

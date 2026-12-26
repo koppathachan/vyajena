@@ -22,6 +22,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../core/core_service.dart' show StickerText;
+
 /// The 30-second cap the app records and trims to (protocol::video's
 /// MAX_VIDEO_DURATION_MS). The server never sees duration; the app enforces it.
 const videoMaxDuration = Duration(seconds: 30);
@@ -226,7 +228,7 @@ class VideoScope extends InheritedWidget {
 const videoStickerDuration = Duration(seconds: 3);
 const videoStickerFps = 12;
 const videoStickerFrames = 36;
-const videoStickerEdge = 320;
+const videoStickerEdge = 384;
 
 /// Part of a clip as square, upright RGBA pictures, back to back (video-sticker:
 /// Frames are read on the device).
@@ -236,7 +238,12 @@ class ClipFrames {
     required this.edge,
     required this.count,
     required this.clip,
+    this.text,
   });
+
+  /// These frames with [text] to draw over every one.
+  ClipFrames withText(StickerText? text) =>
+      ClipFrames(rgba: rgba, edge: edge, count: count, clip: clip, text: text);
 
   final Uint8List rgba;
 
@@ -247,6 +254,9 @@ class ClipFrames {
 
   /// How long the whole clip is.
   final Duration clip;
+
+  /// What the user wrote on the sticker, as large as a frame.
+  final StickerText? text;
 }
 
 /// Where a video sticker's clip comes from, replaceable in tests.

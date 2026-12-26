@@ -28,6 +28,7 @@ class StickerPreview extends StatefulWidget {
 
 class _StickerPreviewState extends State<StickerPreview> {
   ui.Image? _image;
+  late Rect _subject;
 
   @override
   void initState() {
@@ -46,6 +47,7 @@ class _StickerPreviewState extends State<StickerPreview> {
   }
 
   void _decode() {
+    _subject = _subjectOf(widget.cutout);
     ui.decodeImageFromPixels(
       widget.cutout.pixels,
       widget.cutout.width,
@@ -70,14 +72,60 @@ class _StickerPreviewState extends State<StickerPreview> {
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: widget.size,
-    child: _onChecker(context, _image),
+    child: _onChecker(context, _image, _subject),
   );
 }
 
-Widget _onChecker(BuildContext context, ui.Image? image) => ClipRect(
+/// The part of [cutout] with anything in it, as fractions of its size: the core cuts
+/// the empty margins away, so the previews leave them out.
+Rect _subjectOf(Cutout cutout) {
+  final Cutout(:pixels, :width, :height) = cutout;
+  bool empty(int x, int y) => pixels[(y * width + x) * 4 + 3] == 0;
+  bool emptyRow(int y) {
+    for (var x = 0; x < width; x++) {
+      if (!empty(x, y)) return false;
+    }
+    return true;
+  }
+
+  var top = 0;
+  var bottom = height;
+  while (top < bottom && emptyRow(top)) {
+    top++;
+  }
+  while (bottom > top && emptyRow(bottom - 1)) {
+    bottom--;
+  }
+  if (top == bottom) return const Rect.fromLTWH(0, 0, 1, 1);
+  bool emptyColumn(int x) {
+    for (var y = top; y < bottom; y++) {
+      if (!empty(x, y)) return false;
+    }
+    return true;
+  }
+
+  var left = 0;
+  var right = width;
+  while (emptyColumn(left)) {
+    left++;
+  }
+  while (emptyColumn(right - 1)) {
+    right--;
+  }
+  return Rect.fromLTRB(
+    left / width,
+    top / height,
+    right / width,
+    bottom / height,
+  );
+}
+
+Widget _onChecker(BuildContext context, ui.Image? image, Rect subject) => ClipRect(
   child: CustomPaint(
     painter: _CheckerPainter(Theme.of(context).brightness),
-    foregroundPainter: image == null ? null : _StickerPainter(image),
+    foregroundPainter: image == null
+        ? null
+        : _StickerPainter(image, subject),
     child: const SizedBox.expand(),
   ),
 );
@@ -86,9 +134,14 @@ Widget _onChecker(BuildContext context, ui.Image? image) => ClipRect(
 /// (app-ui: Make several stickers at once). It notifies when it can be drawn.
 class StickerThumb extends ChangeNotifier {
   StickerThumb(Cutout cutout) {
+    _subject = _subjectOf(cutout);
     final scale = math.min(
       1.0,
-      _edge / math.max(cutout.width, cutout.height),
+      _edge /
+          math.max(
+            cutout.width * _subject.width,
+            cutout.height * _subject.height,
+          ),
     );
     int scaled(int side) => math.max(1, (side * scale).round());
     ui.decodeImageFromPixels(
@@ -111,6 +164,8 @@ class StickerThumb extends ChangeNotifier {
 
   static const _edge = 320;
 
+  late final Rect _subject;
+
   ui.Image? _image;
   bool _disposed = false;
 
@@ -131,7 +186,7 @@ class StickerThumbView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: thumb,
-    builder: (context, _) => _onChecker(context, thumb._image),
+    builder: (context, _) => _onChecker(context, thumb._image, thumb._subject),
   );
 }
 
@@ -161,32 +216,28 @@ class _CheckerPainter extends CustomPainter {
   bool shouldRepaint(_CheckerPainter old) => old.brightness != brightness;
 }
 
-/// The cutout, scaled to fit the box, keeping its aspect ratio.
+/// The [subject] of the cutout, scaled to fit the box, keeping its aspect ratio.
 class _StickerPainter extends CustomPainter {
-  _StickerPainter(this.image);
+  _StickerPainter(this.image, this.subject);
 
   final ui.Image image;
+  final Rect subject;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final src = Rect.fromLTWH(
-      0,
-      0,
-      image.width.toDouble(),
-      image.height.toDouble(),
+    final from = Rect.fromLTRB(
+      subject.left * image.width,
+      subject.top * image.height,
+      subject.right * image.width,
+      subject.bottom * image.height,
     );
-    final scale = (size.width / image.width) < (size.height / image.height)
-        ? size.width / image.width
-        : size.height / image.height;
-    final w = image.width * scale;
-    final h = image.height * scale;
-    final dst = Rect.fromLTWH(
-      (size.width - w) / 2,
-      (size.height - h) / 2,
-      w,
-      h,
+    final to = applyBoxFit(BoxFit.contain, from.size, size).destination;
+    canvas.drawImageRect(
+      image,
+      from,
+      Alignment.center.inscribe(to, Offset.zero & size),
+      Paint(),
     );
-    canvas.drawImageRect(image, src, dst, Paint());
   }
 
   @override

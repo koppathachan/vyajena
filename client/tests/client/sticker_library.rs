@@ -91,7 +91,7 @@ async fn save_a_cutout_then_reuse_it_as_an_ordinary_image() {
     // Save a cutout to the library; it lists once.
     let sticker = alice
         .client
-        .save_sticker_cutout(sticker_cutout(400))
+        .save_sticker_cutout(sticker_cutout(400), None)
         .await
         .check("save cutout");
     assert_eq!(
@@ -102,7 +102,7 @@ async fn save_a_cutout_then_reuse_it_as_an_ordinary_image() {
     // Saving the same bytes again is deduplicated: same id, still one sticker.
     let again = alice
         .client
-        .save_sticker_cutout(sticker_cutout(400))
+        .save_sticker_cutout(sticker_cutout(400), None)
         .await
         .check("save again");
     assert_eq!(again, sticker);
@@ -157,12 +157,12 @@ async fn reorder_puts_a_sticker_to_the_front() {
 
     let first = alice
         .client
-        .save_sticker_cutout(sticker_cutout(400))
+        .save_sticker_cutout(sticker_cutout(400), None)
         .await
         .check("save first");
     let second = alice
         .client
-        .save_sticker_cutout(sticker_cutout(300))
+        .save_sticker_cutout(sticker_cutout(300), None)
         .await
         .check("save second");
 

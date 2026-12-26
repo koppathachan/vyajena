@@ -32,6 +32,11 @@ bool thumbhashIsTransparent({required List<int> thumbhash}) => RustLib
     .api
     .crateApiCoreThumbhashIsTransparent(thumbhash: thumbhash);
 
+/// The text drawn into the sticker `webp`, for reading aloud, or `None` when its file
+/// carries none (photo-sticker: Text drawn into a sticker).
+String? stickerText({required List<int> webp}) =>
+    RustLib.instance.api.crateApiCoreStickerText(webp: webp);
+
 /// The activity pet's sprite for `species` showing `animation` (change
 /// `activity-pet-sprites`): the core owns the art and its timing; the app
 /// only paints the pixels.
@@ -696,6 +701,7 @@ abstract class Core implements RustOpaqueInterface {
     required List<int> rgba,
     required int width,
     required int height,
+    StickerText? text,
   });
 
   /// Saves a copy of the received image message `id` to the sticker library
@@ -705,7 +711,8 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Saves an image imported from the phone (JPEG, PNG, GIF or WebP file bytes)
   /// to the sticker library (sticker-library: Import or export a sticker). It is
-  /// not run through the cutout, so it may be opaque. Returns its library id.
+  /// not run through the cutout: a picture without transparency gets round corners.
+  /// Returns its library id.
   Future<PlatformInt64> saveStickerImported({required List<int> image});
 
   /// Saves the frames of a clip to the sticker library, as for
@@ -713,6 +720,7 @@ abstract class Core implements RustOpaqueInterface {
   Future<PlatformInt64> saveVideoSticker({
     required List<int> rgba,
     required int edge,
+    StickerText? text,
   });
 
   /// The encoded transparent WebP of saved sticker `id`, for display or export
@@ -805,13 +813,15 @@ abstract class Core implements RustOpaqueInterface {
   /// `width`×`height`×4 bytes). The core trims it, encodes WebP preserving the
   /// alpha and sends it down the unchanged image blob path; the native side
   /// encodes nothing and never sees the key. Queued at once like an image,
-  /// connected or not. A sticker has no caption. Returns its local id.
+  /// connected or not. A sticker has no caption; `text` is drawn into the picture.
+  /// Returns its local id.
   Future<PlatformInt64> sendStickerIn({
     required PlatformInt64 chatId,
     required StickerSource source,
     required List<int> rgba,
     required int width,
     required int height,
+    StickerText? text,
   });
 
   /// Sends a text message; returns its local id. Its status arrives as
@@ -864,6 +874,7 @@ abstract class Core implements RustOpaqueInterface {
     required PlatformInt64 chatId,
     required List<int> rgba,
     required int edge,
+    StickerText? text,
   });
 
   /// vyrds-games: Moves go sealed to the referee; The game waits for the

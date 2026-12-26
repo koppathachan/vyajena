@@ -855,14 +855,26 @@ class FakeCoreService extends CoreService {
   final List<({StickerSource source, int width, int height, Uint8List rgba})>
   sentStickers = [];
 
+  /// The text of every sticker sent or saved, in order; null for none.
+  final List<StickerText?> stickerTexts = [];
+
+  /// What [stickerText] finds, by the first byte of the picture.
+  final Map<int, String> writtenOn = {};
+
+  @override
+  String? stickerText(Uint8List webp) =>
+      webp.isEmpty ? null : writtenOn[webp.first];
+
   @override
   Future<int> sendSticker(
     Uint8List rgba, {
     required StickerSource source,
     required int width,
     required int height,
+    StickerText? text,
     int chatId = 0,
   }) async {
+    stickerTexts.add(text);
     _call('sendSticker', (chatId: chatId, source: source, w: width, h: height));
     sentStickers.add((
       source: source,
@@ -905,8 +917,10 @@ class FakeCoreService extends CoreService {
   Future<int> sendVideoSticker(
     Uint8List rgba, {
     required int edge,
+    StickerText? text,
     int chatId = 0,
   }) async {
+    stickerTexts.add(text);
     _call('sendVideoSticker', (chatId: chatId, edge: edge));
     sentVideoStickers.add((chatId: chatId, edge: edge, rgba: rgba));
     return _newId();
@@ -967,13 +981,20 @@ class FakeCoreService extends CoreService {
     required StickerSource source,
     required int width,
     required int height,
+    StickerText? text,
   }) async {
+    stickerTexts.add(text);
     _call('saveStickerCutout', (source: source, w: width, h: height));
     return _addSaved(width, height, rgba);
   }
 
   @override
-  Future<int> saveVideoSticker(Uint8List rgba, {required int edge}) async {
+  Future<int> saveVideoSticker(
+    Uint8List rgba, {
+    required int edge,
+    StickerText? text,
+  }) async {
+    stickerTexts.add(text);
     _call('saveVideoSticker', edge);
     return _addSaved(edge, edge, rgba);
   }

@@ -75,6 +75,9 @@ abstract class StickerLibrary {
   /// device-local store, for display and for export through the OS.
   Future<Uint8List> image(int id);
 
+  /// The text drawn into the sticker [webp], for reading aloud, or null.
+  String? textOn(Uint8List webp) => null;
+
   /// Saves a fresh cutout to the library and returns its library id. Throws
   /// [StickerSaveException] with [StickerSaveError.full] when the cap is hit.
   Future<int> saveCutout(Cutout cutout);
@@ -134,18 +137,27 @@ class CoreStickerLibrary extends StickerLibrary {
   Future<Uint8List> image(int id) => _core.savedStickerImage(id);
 
   @override
+  String? textOn(Uint8List webp) => _core.stickerText(webp);
+
+  @override
   Future<int> saveCutout(Cutout cutout) => _saving(
     () => _core.saveStickerCutout(
       cutout.pixels,
       source: cutout.source,
       width: cutout.width,
       height: cutout.height,
+      text: cutout.text,
     ),
   );
 
   @override
-  Future<int> saveVideo(ClipFrames frames) =>
-      _saving(() => _core.saveVideoSticker(frames.rgba, edge: frames.edge));
+  Future<int> saveVideo(ClipFrames frames) => _saving(
+    () => _core.saveVideoSticker(
+      frames.rgba,
+      edge: frames.edge,
+      text: frames.text,
+    ),
+  );
 
   @override
   Future<int> saveReceived(int messageId) =>

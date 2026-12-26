@@ -412,8 +412,8 @@ Nothing else crosses the seam: not a mask-only buffer, not an encoded image.
 
 **Styling and encoding stay in the shared Rust core.** Whatever engine made the
 mask, the core does the same work — trim the transparent margins, downscale the
-long edge to `MAX_IMAGE_EDGE`, encode WebP preserving the alpha within
-`MAX_IMAGE_BYTES`, compute the ThumbHash — then runs the unchanged image blob
+long edge to 512 px, encode WebP preserving the alpha within 512 KB
+(`protocol::photo_sticker`), compute the ThumbHash — then runs the unchanged image blob
 crypto and upload-then-`APPLICATION` send order. The per-blob key never leaves
 the core. Because the ThumbHash of a cutout carries its transparency, the
 receiver renders any transparent image without an opaque bubble fill, so the
@@ -491,9 +491,22 @@ A silent loop of at most 3 seconds, made from a clip. It is an animated WebP in 
 `Image` body, so there is no proto or server change and older versions play it. The phone
 reads square frames (`AVAssetImageGenerator`, `MediaCodec`) and only the core encodes
 (`client/src/media/video_sticker.rs`), within `protocol::video_sticker`: 12 frames a second,
-320 px, 512 KB. The round corners are what marks it as a sticker, through the ThumbHash, so
-their radius cannot go under about 0.22 of the side. It plays in the chat only, at its own
-pixels and never full screen; the tray, "Your stickers" and reduced motion show it still.
+384 px (smaller when it does not fit), 512 KB. The round corners are what marks it as a sticker, through the ThumbHash, so
+their radius cannot go under about 0.22 of the side. It plays in the chat only, at most at
+its own pixels and never full screen; the tray, "Your stickers" and reduced motion show it
+still.
+
+### Text and size of stickers (change `sticker-text-sound`, owner 2026-12-26)
+
+- **Text is part of the picture**, never a caption. The app lays it out, since Flutter shapes
+  Malayalam and emoji, on a transparent square around the picture; the core blends that over
+  the cutout or every frame (`client/src/media/sticker.rs`). The ThumbHash is taken without
+  the text, which could hide the transparent corners that mark a sticker.
+- **Reading aloud**: the words also travel in an extra RIFF block (`vyTX`) of the WebP,
+  inside the encrypted picture. Every WebP reader skips blocks it does not know.
+- **Size**: new stickers are at most 512 px and 512 KB, also imports and still ones saved from
+  a message. An import without transparency gets round corners. The chat draws every sticker
+  at most 180 points on its longest side; files already saved or received stay as they are.
 
 ## Game referee (change `game-referee`)
 

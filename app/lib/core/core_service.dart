@@ -583,12 +583,14 @@ abstract class CoreService {
   /// Sends a subject cutout as a sticker to chat [chatId]; returns its local
   /// id. [rgba] is the straight-alpha RGBA the platform segmentation produced
   /// ([width]×[height]×4, R,G,B,A); [source] names which engine made it. Like
-  /// an image it is queued at once, connected or not. A sticker has no caption.
+  /// an image it is queued at once, connected or not. A sticker has no caption;
+  /// [text] is drawn into the picture (photo-sticker: Text drawn into a sticker).
   Future<int> sendSticker(
     Uint8List rgba, {
     required StickerSource source,
     required int width,
     required int height,
+    StickerText? text,
     int chatId = 0,
   });
 
@@ -598,8 +600,12 @@ abstract class CoreService {
   Future<int> sendVideoSticker(
     Uint8List rgba, {
     required int edge,
+    StickerText? text,
     int chatId = 0,
   });
+
+  /// The text drawn into the sticker [webp], for reading aloud, or null.
+  String? stickerText(Uint8List webp);
 
   /// Whether a ThumbHash encodes a transparent image: the app renders such an
   /// image — a sticker — without an opaque bubble fill so its transparency
@@ -621,15 +627,20 @@ abstract class CoreService {
     required StickerSource source,
     required int width,
     required int height,
+    StickerText? text,
   });
 
   /// Saves a video sticker to the library, from pictures as in
   /// [sendVideoSticker]. Same cap and dedup as [saveStickerCutout].
-  Future<int> saveVideoSticker(Uint8List rgba, {required int edge});
+  Future<int> saveVideoSticker(
+    Uint8List rgba, {
+    required int edge,
+    StickerText? text,
+  });
 
   /// Saves an imported image file ([image] = its encoded JPEG/PNG/GIF/WebP
-  /// bytes) to the library as-is and returns its library id; not run through
-  /// the cutout, so it may be opaque. Same cap and dedup as [saveStickerCutout].
+  /// bytes) to the library and returns its library id; not run through the
+  /// cutout, so one without transparency gets round corners. Same cap and dedup as [saveStickerCutout].
   Future<int> saveStickerImported(Uint8List image);
 
   /// Saves an independent copy of received image message [id] to the library
