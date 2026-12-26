@@ -118,7 +118,7 @@ spec. Planning only — no code, no deploy.
   native normalize plugin; a video bubble (blur poster → play, download on tap) and
   a full-screen player; the normalized plaintext in the encrypt-at-rest temp.
 - **Config/ops:** a documented `max_video_blob_bytes` key in
-  `deploy/server/config.toml` and `server/local.toml`; changing it is edit +
+  private deploy tooling and `server/local.toml`; changing it is edit +
   restart, no rebuild.
 - **Depends on:** `media-blobs` (the blob store and send/download machinery).
   Independent of the other pending changes beyond coordinating the `Content` field

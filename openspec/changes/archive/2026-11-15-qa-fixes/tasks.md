@@ -24,11 +24,11 @@
 
 ## 5. Server
 
-- [x] 5.1 `check.sh`: `kernel-reboot` warning (D7); `shellcheck` clean (server-deployment: Hardening check)
-- [x] 5.2 `deploy.sh`; `check.sh` 0 failed; same pin
+- [x] 5.1 private deploy tooling: `kernel-reboot` warning (D7); `shellcheck` clean (server-deployment: Hardening check)
+- [x] 5.2 private deploy tooling; private deploy tooling 0 failed; same pin
 
 ## 6. Verify and docs
 
 - [x] 6.1 Integration test (`app/integration_test/run.sh`) passes on the iOS Simulator and the Android emulator
-- [x] 6.2 QA rerun through the real server of F1–F6 and own messages (iOS Simulator admin, two Android emulators for Bob), recorded in `docs/qa/` with screenshots; no unused invite captured
+- [x] 6.2 QA rerun through the real server of F1–F6 and own messages (iOS Simulator admin, two Android emulators for Bob), recorded in private QA notes with screenshots; no unused invite captured
 - [x] 6.3 README / architecture doc where behaviour changed; `cargo test --workspace`, clippy, fmt, `buf lint`, `flutter analyze`, `flutter test`, pbgen + frb no diff; `openspec validate qa-fixes --strict`

@@ -51,7 +51,5 @@ connection, so two of those three round trips can be skipped on reconnect.
 - Server: no code change; a test confirms a token minted on one connection
   opens `Connect` on another, and an expired one is refused.
 - No proto, no generated `pb.rs`, no bridge, no Flutter, no deploy change.
-- Open decision for the owner, recorded in design.md (D4), not acted on here:
-  moving the relay from the US to India would cut each round trip from ~0.5 s to
-  tens of milliseconds — a far larger win than this change — but leaves the GCP
-  free tier.
+- Open decision for the owner, recorded, not acted on here:
+  moving the relay closer would cut each round trip — a far larger win than this change.

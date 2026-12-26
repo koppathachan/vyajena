@@ -43,7 +43,7 @@ builds.
   to do so, so no worktree silently builds cold into the internal path.
 
 No `.proto` change. No change to `app/` sources, `server/src`, `client/src`,
-`protocol/src` or `deploy/`. Only `Cargo.toml`, the `tests/` layout, `Makefile`,
+`protocol/src` or private deploy tooling. Only `Cargo.toml`, the `tests/` layout, `Makefile`,
 and docs.
 
 ### Open decisions this change resolves
@@ -71,7 +71,7 @@ None in `openspec/specs/`.
   `client/tests/`, `server/tests/`, `protocol/tests/`, `bridge/tests/`
   (file → module layout; `app_peer*` unchanged), `README.md` / `CLAUDE.md`
   (worktree note), `docs/test-speed-investigation-2026-12-06.md` (evidence).
-- Unchanged: all crate sources, the proto contract, `deploy/`, the server and
+- Unchanged: all crate sources, the proto contract, private deploy tooling, the server and
   relay, CI's job structure (CI inherits the faster profile automatically).
 - Risk: consolidation is a mechanical but wide refactor of `tests/`; a test
   that relied on being its own process (e.g. a global-state or env-var test)

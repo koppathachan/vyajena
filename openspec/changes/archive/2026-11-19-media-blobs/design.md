@@ -359,7 +359,7 @@ The filesystem backend writes under one **stable, configured path**, the same on
 every start (owner: the drive is auto-mounted at a fixed path). Config is a
 `[blob_store]` table — `backend = "filesystem"` and, for it, `path = "…"`; when
 the table is absent the feature is off. The database and keys stay in
-`/var/lib/vyajena` on the server's main storage (invariant; server-runtime: Durable
+the host on the server's main storage (invariant; server-runtime: Durable
 storage unchanged). Losing the blobs loses at most 7 days of re-sendable images
 (owner).
 
@@ -381,11 +381,11 @@ internal storage by mistake. This does not tell a drive from an ordinary directo
 the service user owns: that is the deploy script's job (task 7.1), and a
 test host may point it anywhere.
 
-Deployment of the default backend goes through `deploy/server/` only (CLAUDE.md): the
+Deployment of the default backend goes through private deploy tooling only (CLAUDE.md): the
 drive auto-mounts at the stable path (the owner's setup, not scripted by us);
-`deploy.sh` ensures the directory exists, owned by `vyajena` mode 0700; the
+private deploy tooling ensures the directory exists, owned by `vyajena` mode 0700; the
 service unit gets a writable path for it (today only `StateDirectory` is writable
-under `ProtectSystem=strict`); `check.sh` verifies the path, ownership and mode
+under `ProtectSystem=strict`); private deploy tooling verifies the path, ownership and mode
 and warns, without failing, when the store is absent.
 
 ### D9. Expiry, ack-delete and "media expired — resend"
@@ -478,7 +478,7 @@ an opaque ciphertext of known size; it carries no content and no push.
   do it; a download checks the hash and answers `DATA_LOSS` rather than serving
   the wrong bytes.
 - [The storage backend fills or is gone] → the feature degrades to `UNAVAILABLE`
-  (D8) and text keeps working; `check.sh` flags a missing or full store.
+  (D8) and text keeps working; private deploy tooling flags a missing or full store.
 - [HEIC/odd inputs fail to decode on some platforms] → the core refuses with a
   clear error (D5); the app tells the user rather than sending a broken image.
 - [EXIF orientation lost on strip] → the core bakes orientation into the pixels
@@ -496,7 +496,7 @@ an opaque ciphertext of known size; it carries no content and no push.
 - server: a schema migration adds blob metadata (blob_id, group_id, size,
   `uploaded_at`, `expires_at`, ack set). The blob bytes live in the storage
   backend (files under the filesystem path), not in SQLite.
-- Deploy: `deploy/server/` wires the filesystem backend at the stable path; the
+- Deploy: private deploy tooling wires the filesystem backend at the stable path; the
   first deploy that turns the feature on needs the drive auto-mounted there.
   Until then the feature is off and text is unaffected (D8). No data migration;
   no re-join.

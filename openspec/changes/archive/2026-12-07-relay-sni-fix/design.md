@@ -10,7 +10,7 @@ warning is purely cosmetic.
 
 **Finding (why no dialer of ours is changed):** `client/src/net/tls.rs::connect`
 sends `ServerName::try_from("vyajena2-server")` for every connection, independent of
-the relay address; `deploy/server/check.sh` connects by the relay hostname. Neither
+the relay address; private deploy tooling connects by the relay hostname. Neither
 sends an IP as SNI. The repeated warnings are external: the relay is a raw-TCP
 passthrough on a public IP, so a regular prober (~33 s) and ordinary internet
 scanning reach 443 and are forwarded to the server's TLS. There is nothing of ours

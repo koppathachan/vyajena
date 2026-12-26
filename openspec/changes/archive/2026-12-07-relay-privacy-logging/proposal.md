@@ -45,7 +45,7 @@ stream-open steps, no reconnect counts, no view of how many streams are live.
 - `server/tests/` — a test that drives a connect/auth/stream and asserts the
   captured logs/metrics contain no raw `device_id`, body, token or invite, and
   do carry the redacted id and the timing fields.
-- `client/`, `deploy/` — a quick audit; redact any id a log there prints.
+- `client/`, private deploy tooling — a quick audit; redact any id a log there prints.
 - **Scope boundary** (design D3): the relay↔server backhaul is rathole (a separate
   binary), so "backhaul pool" metrics on the server are the active-stream count, not
   rathole's internal pool.

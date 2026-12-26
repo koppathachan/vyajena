@@ -61,13 +61,13 @@ ordinary invite-registered user before `service-class-referee`, so a DM a
 member opened with it is an ordinary DM. On bob's device that DM held no
 messages; the server shows it closed when the user was removed. It is a
 leftover of the migration, not a bug, and the fix is in the migration step:
-`docs/release.md` now says members may see that closed DM and can swipe it
+the owner's runbook now says members may see that closed DM and can swipe it
 away. Hiding it automatically would need the client to know a removed user was
 the referee, which it cannot tell reliably once the old game groups close.
 
 ### D4: The app version is raised in a release PR (H)
 
-`docs/release.md` (Ship an app release) raises `app/pubspec.yaml` in its own
+the owner's runbook (Ship an app release) raises `app/pubspec.yaml` in its own
 step, and the history shows `chore(release): bump …` PRs (#137, #157, #166,
 #187). Feature PRs do not bump it. The referee migration's step 5 already says
 to raise the minimum and release the app; that release PR must raise the

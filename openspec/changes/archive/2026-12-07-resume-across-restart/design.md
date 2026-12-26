@@ -143,7 +143,7 @@ constant in the test.
 
 ## Migration Plan
 
-Client + one constant. Deploy the server (`deploy/server/build.sh && deploy.sh --no-build`)
+Client + one constant. Deploy the server (private deploy tooling)
 and ship an app build, in either order. Rollback: revert the commit; the saved
 `session-token` entry is then ignored and left in the key store (harmless, expires
 in at most 6 h).

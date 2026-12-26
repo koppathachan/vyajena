@@ -27,7 +27,7 @@ files, and the Mac app.
 
 ## Impact
 - iOS project, `ios/ShareExtension/`, `SharedInbox` in `AppDelegate.swift`, release scripts and
-  `docs/ci-release.md`; `share_intake.dart`. No core, proto, server or Android native change.
+  the owner's runbook; `share_intake.dart`. No core, proto, server or Android native change.
 - Apple account: one new app id, `com.purplechaamba.vyajena.ShareExtension`, with the existing App
   Group.
 - **Releases:** the next iOS release needs a third App Store profile in the `release`

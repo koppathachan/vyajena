@@ -254,7 +254,7 @@ of scope here and noted as a follow-up.
   long-lived secret to lose/leak, reintroducing the single point of failure. Deferred
   same-key recovery phrase (`trust-verification` A) covers the key-preserving case
   instead, where it belongs.
-- **Whole-server `deploy.sh --reset`** — rejected (D4): destroys every other user,
+- **Whole-server private deploy tooling** — rejected (D4): destroys every other user,
   group and the server identity to recover one admin.
 - **Silent auto-accept of the admin's new key** — rejected (D6): breaks E2EE
   impersonation protection.

@@ -4,8 +4,7 @@ The server's journal fills with a repeated `WARN` from rustls —
 `Illegal SNI extension: ignoring IP address presented as hostname` — roughly
 every 33 seconds, drowning real log lines. Investigation showed **this is not our
 bug**: `client/src/net/tls.rs::connect()` always sends the fixed ServerName
-`vyajena2-server` (a valid DNS name) regardless of the address, and `deploy/server/
-check.sh` dials by hostname — neither presents an IP as SNI. The warnings come
+`vyajena2-server` (a valid DNS name) regardless of the address, and private deploy tooling dials by hostname — neither presents an IP as SNI. The warnings come
 from **external traffic** (a regular prober at ~33 s plus general internet
 scanning) reaching the relay's public IP:443 and being forwarded through the
 tunnel to the server's TLS, where rustls notes the benign IP-in-SNI and ignores it

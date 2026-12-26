@@ -10,7 +10,7 @@ return; the server kernel check.
 
 **Goals:** every device shows the same names; removed devices know it; the
 chat explains membership changes; own messages read as own; faster reconnect;
-`check.sh` catches a pending kernel reboot.
+private deploy tooling catches a pending kernel reboot.
 
 **Non-Goals:** keeping notices across app restarts (still in app memory only),
 a "rejoin with a new invite" flow on a removed device (reinstall, as today),
@@ -161,7 +161,7 @@ opens no connection, so the requirement still holds.
 
 ### D7. Pending kernel reboot (F7)
 
-the host's kernel packages don't create `/run/reboot-required`. `check.sh`
+the host's kernel packages don't create `/run/reboot-required`. private deploy tooling
 warns `kernel-reboot` when `/lib/modules/` has a kernel with the running
 kernel's flavour suffix (e.g. `+rpt-rpi-v8`) whose version sorts above
 `uname -r`. Other flavours (`-2712` for the server 5) are ignored. A warning, not a

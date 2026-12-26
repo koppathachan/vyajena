@@ -59,32 +59,8 @@ report or moderation is added.
 
 ## Reviewer access (App Review / Play "App access")
 
-Possible since the relay (2026-11-16): invites name
-`<relay-host>:443`, reachable from anywhere. An invite is
-one-time and expires after 7 days (`INVITE_TTL`), and a server holds one
-group.
-
-**Owner, 2026-11-16: reviewers never join the real group** ("we can't let
-reviewers access to internal chats"). They use a separate review server
-(change `review-server`): `<relay-host>:<review-port>`, its own data,
-keys and pin. **The reviewer is the review server's admin**,
-`review@review.purplechaamba.com`, so they reach every feature, admin screens
-included.
-
-Owner, 2026-11-27 (change `review-admin-invite`, replacing PR
-koppathachan/vyajena#71): the review server keeps **one reusable admin invite**
-(180 characters). It never expires and is never used up; each join takes over
-the admin seat (last join wins). The owner's tooling saves
-it to an owner-only file; the
-owner pastes it into both store forms once, never into the repo. Only a
-review-server reset (new pin) means a new invite and an update to the forms.
-
-Play "Sign-in details" (Any other information, 500 max; 308 + the
-invite):
-
-> No sign-up or password. The invite below makes you admin of a review group. Open the app, paste it, tap Check invite, Join, then Create the group. The menu has Invite a user, Remove a user and Group name. The invite works any number of times; if the app says you were removed, reinstall and paste it again.
->
-> <invite>
+Reviewers use a separate review server, never the real group. The owner pastes
+its invite into the store forms; it never goes into the repo.
 
 ## Screenshots
 

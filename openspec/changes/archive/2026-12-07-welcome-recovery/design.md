@@ -131,7 +131,7 @@ connect: there is no group or history it was removed from.
 - server: 3 asks per device per sliding 24 h (`protocol::group_membership`),
   counted in memory (`membership::readd::ReaddAsks` in `State`). It only
   stops a commit loop: a server restart that forgets it is harmless, and with no
-  schema change `deploy.sh --rollback` keeps working.
+  schema change private deploy tooling keeps working.
 - Core: one ask per refused Welcome, one per engine start; `LIMIT_REACHED` is
   shown and the core does not retry until its next start.
 - Worst case per stuck device: 3 Remove + Add commits a day.

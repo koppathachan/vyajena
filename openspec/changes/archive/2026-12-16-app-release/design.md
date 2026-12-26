@@ -110,7 +110,7 @@ fixes it.
   `vyajena.keyProperties`, defaulting to `~/.vyajena-release/key.properties`
   (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). The owner may point
   `storePassword`/`keyPassword` at the macOS Keychain through a small wrapper in
-  `docs/release.md`; the file itself is never in the repo.
+  the owner's runbook; the file itself is never in the repo.
 - `signingConfigs.release` is used for `release`. If a release task runs and
   the file is missing, Gradle throws `GradleException("release signing: <path>
   not found")`. No debug fallback. `flutter run --release` therefore needs the
@@ -234,7 +234,7 @@ implements MLS (OpenMLS), TLS 1.3 (rustls) and XChaCha20-Poly1305 sealing. All o
 these are standard, published algorithms, used for user data protection in a mass-market app,
 which fits the US EAR mass-market exemption (§740.17(b)(1)); since 2021 no
 annual self-classification report is needed for it. App Store Connect then asks
-a short questionnaire once per app; `docs/release.md` records the answers
+a short questionnaire once per app; the owner's runbook records the answers
 (standard algorithms, no proprietary crypto, no CCATS) so they are the same each
 time. France needs an ANSSI declaration for encryption apps, so France is left
 out of App Store availability (owner). Play has no
@@ -352,7 +352,7 @@ manifest and the source entitlements (the archive is unsigned until export).
 The push session updated the two release tests (push design D12).
 
 **Spec fix, 2026-11-16 (after the relay change went live):** invites now name
-`vyajarelay.purplechaamba.com:443`, a public address, so iOS never asks for
+`<relay-host>:443`, a public address, so iOS never asks for
 local network access and the key's text ("on your home network") is no longer
 true. The relay change left the key in place for this change to decide. Dropped:
 `Info.plist`, Declared permissions (no usage description at all), its test and
@@ -419,7 +419,7 @@ them. Facts from the old repo (`~/code/vyajena`, mirrored publicly as
   in vyajena2 changes (`applicationId` stays). Testers keep the old app until it
   is retired.
 
-Retiring the old one is the owner's work on GitHub, GCP and Play Console (task
+Retiring the old one is the owner's work on GitHub, Google Cloud and Play Console (task
 7.7), never a session's, and only after vyajena2 runs on the group's phones:
 unpublish/delete the old Play app, delete the workflow and its four secrets in
 `chaamba/vyajena` and `koppathachan/vyajena-legacy`, and remove the service
@@ -445,7 +445,7 @@ flowchart LR
   access group (iOS, if another team signed them)] → a store build cannot update
   them in place, and their keys are unreadable. Uninstall, install the store
   build, and re-join as a new device; the admin removes the old device. Say so in
-  `docs/release.md`.
+  the owner's runbook.
 - [`flutter build ipa` broken on Xcode 27.2] → S1 first; `xcodebuild` fallback (D4).
 - [R8 strips the JNI class] → keep rules + S2 on a real release APK.
 - [Rust `.so` not 16 KB aligned → Play rejects the upload] → S3 + linker flag.
@@ -456,9 +456,9 @@ flowchart LR
   change sending new data updates it.
 - [`NSFileProtectionComplete` blocks the core while the phone is locked] → no
   effect now (no background work); the push change must revisit it.
-- [TestFlight builds expire after 90 days] → `docs/release.md` reminder; re-upload.
+- [TestFlight builds expire after 90 days] → the owner's runbook reminder; re-upload.
 - [Store rules change] → the dates and limits here are from public docs as of
-  2026-11-15; `docs/release.md` says to re-check at submission.
+  2026-11-15; the owner's runbook says to re-check at submission.
 
 ## Migration Plan
 

@@ -45,7 +45,7 @@ Network prompt with no usage text, because the server is reached at `<server-add
   `app/store/`.
 - **Release checklist:** `app/store/release-check.sh` checks a built AAB and IPA
   (architectures, alignment, signer fingerprint, permissions, plist keys, version)
-  and `docs/release.md` lists the manual steps in order.
+  and the owner's runbook lists the manual steps in order.
 
 No `.proto` changes. No invariant changes. Resolves none of the architecture
 doc's numbered decisions; records the owner's release decisions below.
@@ -111,7 +111,7 @@ now, and this change does not touch them.)
 - `app/pubspec.yaml`: version only. No new dependencies.
 - `app/store/` (new): icon master + `icons.sh`, listing text, privacy answers,
   screenshots, `release-check.sh`.
-- `docs/release.md` (new), `docs/privacy-policy.md` (new), README "Release"
+- the owner's runbook, `docs/privacy-policy.md` (new), README "Release"
   section, `docs/architecture-decisions.md` (distribution + release decisions).
 - `.gitignore`: `key.properties`, `*.jks`, `*.keystore`, `*.p12`, `*.mobileprovision`.
 - Outside the repo, done by the owner only: the Apple account, keys,

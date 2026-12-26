@@ -4,7 +4,7 @@
     tools/local/relay.py <listen port> <server port>
 
 Listens on 127.0.0.1:<listen port> and copies bytes, both ways, to the server on
-127.0.0.1:<server port>. Like the real relay (rathole on the GCP VM) it never looks
+127.0.0.1:<server port>. Like the real relay it never looks
 inside: TLS ends on the server. It is not rathole, so it does not exercise the
 Noise tunnel or the server's outbound dial; it exercises the path a device takes
 (the relay's address in the invite, the server's pinned TLS key behind it).

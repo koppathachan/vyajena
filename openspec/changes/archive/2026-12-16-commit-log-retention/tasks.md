@@ -31,7 +31,7 @@
 ## 3. Config + docs
 
 - [x] 3.1 `server/src/runtime/config.rs` doc block and `server/local.toml` /
-  `deploy/server/config.toml` template: document `commit_log_ttl` with the default and the
+  private deploy tooling template: document `commit_log_ttl` with the default and the
   `>= queue_entry_ttl` rule; log it in the effective-config line.
 - [x] 3.2 `docs/architecture-decisions.md`: note that inactivity no longer bounds commit-log
   growth and `commit_log_ttl` is the explicit bound; a returning device within it catches

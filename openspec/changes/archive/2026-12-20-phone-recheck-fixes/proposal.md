@@ -21,7 +21,7 @@ for game pushes (I).
 - **G (migration leftover, no code):** the spec keeps a DM with a removed user
   as a closed, greyed row that the user can swipe away (direct-messages: DM
   closed on user removal; message-deletion: Remove a closed DM). The referee
-  migration notes in `docs/release.md` now say so.
+  migration notes in the owner's runbook now say so.
 - **I (bug):** a game push registration that the outbox fails (it was queued
   just before the device learned its user had turned games off) counts as not
   sent, so it goes out again when it is next due, such as when games are back on.
@@ -47,5 +47,5 @@ for game pushes (I).
   treats an update-required stream end or step error like a refused connect.
 - **app/:** `MustUpdateCover` wraps the navigator; `UpdateGate` keeps only the
   banner.
-- **docs/release.md:** the referee migration's closed DM note.
+- **the owner's runbook:** the referee migration's closed DM note.
 - **Rollout:** ships with the next app release; no server or wire change.

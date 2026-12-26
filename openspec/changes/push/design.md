@@ -9,10 +9,10 @@
 - The server may reach loopback only;
   devices come in through the relay's tunnel.
 - The app is on Play internal testing and TestFlight internal testing
-  (app-release). The review server (`vyajena-review.service`, `:<review-server-port>`) is for
+  (app-release). The review server is for
   store reviewers only.
-- Owner decisions (2026-11-16): FCM HTTP v1 with Firebase added to the GCP
-  project `vyajena`; direct APNs with a `.p8` key the server signs with; no Firebase
+- Owner decisions (2026-11-16): FCM HTTP v1 with Firebase added to the
+  owner's project; direct APNs with a `.p8` key the server signs with; no Firebase
   SDK on iOS; fixed text "New message"; previews later; review server keeps the
   stub; `google-services.json` stays out of the repo.
 
@@ -33,7 +33,7 @@ review server, Play/App Store form edits (owner + app-release).
 ```mermaid
 sequenceDiagram
   participant A as Alice's phone
-  participant P as server (vyajena.service)
+  participant P as server (chat server)
   participant E as vyajena-egress (CONNECT proxy)
   participant G as FCM / APNs
   participant B as Bob's closed phone
@@ -51,7 +51,7 @@ sequenceDiagram
 ### D2. FCM HTTP v1
 
 - Credentials: a Google service account key (`fcm-service-account.json`) of
-  a dedicated service account `vyajena-push@vyajena.iam.gserviceaccount.com`
+  a dedicated service account (private name)
   with only `roles/firebasecloudmessaging.admin` (the predefined role that
   holds `cloudmessaging.messages.create`), not the Firebase Admin SDK account
   Firebase creates (that one is project-wide admin).
@@ -125,24 +125,23 @@ sequenceDiagram
 
 ### D5. Egress: a hostname-allowlist proxy, the server stays loopback-only
 
-Options for how `vyajena.service` reaches Google and Apple:
+Options for how the chat server reaches Google and Apple:
 
 | Option | Server can reach | Upkeep | Verdict |
 |---|---|---|---|
-| A. `IPAddressAllow=any` on `vyajena.service` | the whole internet and the LAN | none | rejected: a compromised server can exfiltrate anywhere and scan the LAN |
+| A. `IPAddressAllow=any` on the chat server | the whole internet and the LAN | none | rejected: a compromised server can exfiltrate anywhere and scan the LAN |
 | B. Allow Google's + Apple's IP ranges | thousands of Google prefixes (`goog.json`) + `17.0.0.0/8` | ranges change; silent breakage | rejected: brittle, and "all of Google" is barely a limit |
 | C. **Separate CONNECT proxy unit with a hostname allowlist** | loopback only; the proxy reaches 4 names on :443 | none (names are stable) | **chosen** |
 
 ```mermaid
 flowchart LR
-  s["vyajena.service<br/>IPAddressAllow=localhost<br/>(unchanged)"] -->|"CONNECT host:443"| e
-  e["vyajena-egress.service<br/>127.0.0.1:8445, DynamicUser<br/>allow: fcm.googleapis.com, oauth2.googleapis.com,<br/>api.push.apple.com, api.sandbox.push.apple.com"]
-  e -->|"DNS"| r["router <router>"]
+  s["chat server<br/>IPAddressAllow=localhost<br/>(unchanged)"] -->|"CONNECT host:443"| e
+  e["egress proxy (loopback)<br/>allow: fcm.googleapis.com, oauth2.googleapis.com,<br/>api.push.apple.com, api.sandbox.push.apple.com"]
   e -->|"TLS bytes"| g["Google / Apple"]
-  rv["vyajena-review.service<br/>(no --push: logs only)"]
+  rv["review server<br/>(no --push: logs only)"]
 ```
 
-- Same binary: `vyajena-server egress-proxy --listen 127.0.0.1:8445`, ~150
+- Same binary: `vyajena-server egress-proxy --listen 127.0.0.1:<proxy-port>`, ~150
   lines, no secrets, no state, no TLS (it never sees plaintext: the server's
   TLS runs end to end through the tunnel, and certificates are still checked
   by the server against the webpki roots).
@@ -150,15 +149,8 @@ flowchart LR
   resolve to loopback/private/link-local/CGNAT/unspecified addresses (403:
   no DNS rebinding to the LAN). A tunnel ends after an hour at most (the
   providers' pools drop idle connections after 90 s); at most 64 at once.
-- Unit: `DynamicUser=yes`, the same sandbox as the tunnel,
-  `IPAddressAllow=localhost <router>/32` (DNS) and `IPAddressDeny` of
-  private, link-local, CGNAT and ULA ranges, so it reaches the public internet
-  only. `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX` (AF_UNIX for
-  glibc's resolver bits).
-- `vyajena.service`'s `IPAddressAllow` therefore does **not** widen; the
+- the chat server's `IPAddressAllow` therefore does **not** widen; the
   check keeps asserting loopback-only for both servers.
-- Port 8445: <server-port>/<review-server-port> are the servers. Anything local could use the proxy,
-  but it only reaches the four push hosts.
 
 ### D6. Configuration and credentials
 
@@ -170,7 +162,7 @@ flowchart LR
 
   ```toml
   credentials_dir = "<credentials folder>"
-  proxy = "http://127.0.0.1:8445"
+  proxy = "http://127.0.0.1:<proxy-port>"
   apns_team_id = "XMVHK3YASX"
   apns_topic = "com.purplechaamba.vyajena"
   ```
@@ -179,7 +171,7 @@ flowchart LR
   `AuthKey_<KEYID>.p8`. Either may be missing: that platform logs only (start
   log says which). Group/other-readable files, bad keys or two `.p8` files
   stop the start.
-- Mac: `~/.vyajena-push/` (0700, files 0600) holds those two files plus
+- Mac: `the credentials folder` (0700, files 0600) holds those two files plus
   `google-services.json` (for app builds, D8). The owner's deploy refuses looser
   modes, copies the two server files into the host's owner-only credentials
   folder, removes server files that are gone on the Mac, and never prints them.
@@ -207,7 +199,7 @@ get no notification.
     `Runner.entitlements` with `aps-environment` (Xcode's export sets
     production for TestFlight).
 - **Firebase config without `google-services.json` in git:** Gradle reads
-  `~/.vyajena-push/google-services.json` (property
+  `the credentials foldergoogle-services.json` (property
   `vyajena.googleServices` overrides) and writes the four string resources
   the Google Services plugin would (`google_app_id`, `gcm_defaultSenderId`,
   `google_api_key`, `project_id`), so Firebase starts itself. Without the file
@@ -285,38 +277,13 @@ checks in D3 are server-side only.
 - A payload bug could make FCM say `INVALID_ARGUMENT` for every token; only the
   `message.token` field violation clears, so a payload bug clears nothing.
 
-## Owner steps (never done by Claude)
-
-1. `mkdir -p ~/.vyajena-push && chmod 700 ~/.vyajena-push`
-2. **Firebase:** console.firebase.google.com → *Add project* → *Add Firebase to
-   a Google Cloud project* → `vyajena` → Analytics off. Then *Add app* →
-   Android → package `com.purplechaamba.vyajena` → download
-   `google-services.json` → `~/.vyajena-push/google-services.json`, `chmod 600`.
-3. **FCM service account** (the owner does it): enable FCM in the `vyajena`
-   project, create a service account with the Firebase Cloud Messaging admin
-   role, and save its key as `~/.vyajena-push/fcm-service-account.json`,
-   `chmod 600`.
-
-   Cost: none (FCM is free). Put a copy in the password manager.
-4. **APNs key:** developer.apple.com → Certificates, IDs & Profiles → Keys →
-   + → name "vyajena push", tick *Apple Push Notifications service (APNs)*,
-   environment *Sandbox & Production*, key restriction *Team scoped* →
-   Register → Download `AuthKey_<KEYID>.p8` (only once) →
-   `~/.vyajena-push/`, `chmod 600`; copy to the password manager.
-5. **App ID:** Identifiers → `com.purplechaamba.vyajena` → *Push
-   Notifications* on — only if Xcode's automatic signing does not add it.
-6. Yes to deploy (`tools/build-server.sh`, then the owner's private deploy
-   and its host check).
-7. New builds: `app/store/build-aab.sh` → Play internal testing;
-   `app/store/build-ipa.sh --upload` → TestFlight (bump the build number).
-
 ## Rollback
 
 - Server: the deploy's rollback swaps back the previous binary; if that binary
   has no `--push` (`--help` does not list it), the rollback also drops `--push`
   so it starts. The data
   and pin are untouched either way.
-- Push off: deploy with an emptied `~/.vyajena-push/` (the server then logs
+- Push off: deploy with an emptied `the credentials folder` (the server then logs
   only), or stop the egress proxy (pings fail at connect and are dropped;
   messaging is unaffected).
 - App: older builds simply never register a token.

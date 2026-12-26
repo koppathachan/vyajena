@@ -13,7 +13,7 @@
   game groups as a member, folds `GameEvent`s and persists results/stats. Folds and
   scores ONLY groups whose context carries the game marker `0xF0A4` (// spec:
   game-referee/game-groups-are-a-distinct-kind). Own-instance provisioning + the
-  federation link + a systemd unit reuse `multi-server-instances` `provision.sh`
+  federation link + a systemd unit reuse `multi-server-instances` private deploy tooling
   and the `[[federation_link]]` config; those host/box steps are owner-run (the server
   is off-limits to automated sessions) and are not code in this change.
 
@@ -128,21 +128,21 @@
   result + player_stats in its own store. Confirmed the loopback-only co-located
   topology (design D8) works end to end (// spec:
   game-referee/referee-runs-as-a-separated-federated-service-transport-2b).
-- [x] 9.2 `refereed` systemd unit (`deploy/server/refereed.service`): the hardened
+- [x] 9.2 `refereed` systemd unit (private deploy tooling): the hardened
   sandbox mirrors `vyajena.service` (one source of sandbox truth), user
-  `refereed`, `StateDirectory=refereed` → `/var/lib/refereed` (0700), loopback-only
+  `refereed`, `StateDirectory=refereed` → the host (0700), loopback-only
   (it reaches its co-located game instance over 127.0.0.1 and never dials out).
-- [x] 9.3 `refereed` config template (`deploy/server/refereed.toml`) rendered to
-  `/etc/refereed/refereed.toml` via `deploy/relay/render.sh refereed-config`
+- [x] 9.3 `refereed` config template (private deploy tooling) rendered to
+  the host via private deploy tooling
   (fixed paths, no secrets; the first-run invite is owner-pasted, never committed).
-- [x] 9.4 Wired `refereed` into `deploy/server/build.sh` (builds + installs the
-  `refereed` binary), `deploy.sh` (a gated `remote_refereed`: user, config, unit,
-  binary, enable + restart) and `check.sh` (reuses `server_checks` + keystore/
+- [x] 9.4 Wired `refereed` into private deploy tooling (builds + installs the
+  `refereed` binary), private deploy tooling (a gated `remote_refereed`: user, config, unit,
+  binary, enable + restart) and private deploy tooling (reuses `server_checks` + keystore/
   config modes), all ADDITIVE and gated on `REFEREE=yes`; with `REFEREE` unset the
   real/review/instance path is byte-for-byte unchanged. `shellcheck` clean.
 - [x] 9.5 Recorded the referee game instance + the chat⇄game federation link in
-  `deploy/network.conf.example` as placeholders only (no real IPs, ports or
-  secrets; the repo is public). The game instance reuses `provision.sh`
+  private deploy tooling as placeholders only (no real IPs, ports or
+  secrets; the repo is public). The game instance reuses private deploy tooling
   (multi-server-instances #149); its one required adjustment (loopback
   `public_address`, so refereed stays loopback-sandboxed) is documented, with a
   `--loopback-only` provision flag noted as a small follow-up.

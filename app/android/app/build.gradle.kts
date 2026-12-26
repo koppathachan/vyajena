@@ -151,7 +151,7 @@ gradle.taskGraph.whenReady {
     val wantsRelease = allTasks.any { it.project == project && it.name.endsWith("Release") }
     if (wantsRelease && uploadKey == null) {
         throw GradleException(
-            "release signing: $uploadKeyProblem. See docs/release.md (the upload key " +
+            "release signing: $uploadKeyProblem. See the owner's private runbook (the upload key " +
                 "lives outside the repo, never in CI).",
         )
     }
@@ -160,7 +160,7 @@ gradle.taskGraph.whenReady {
     if (wantsRelease && firebaseValues == null && project.findProperty("vyajena.allowNoPush") != "true") {
         throw GradleException(
             "push: no ~/.vyajena-push/google-services.json (or -Pvyajena.googleServices). " +
-                "See docs/release.md, \"Push\".",
+                "See the owner's private runbook.",
         )
     }
 }

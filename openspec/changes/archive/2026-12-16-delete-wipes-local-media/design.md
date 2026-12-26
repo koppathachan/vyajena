@@ -16,7 +16,7 @@ Either way the invariant is: a `blob_id` that was purged never answers anything 
 
 **Resolved: exclude (the drafted reconcile was built on a false premise).** The drafted
 reconcile assumes blob files are in the snapshot. They are not, and never were: a
-database snapshot covers only `/var/lib/vyajena` (database + keys), which the blob
+database snapshot covers only the host (database + keys), which the blob
 directory sits outside of. So "reconcile and drop orphaned blob files on restore" has
 nothing to reconcile — there are no restored blob files to drop.
 

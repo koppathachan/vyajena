@@ -44,8 +44,8 @@ iOS signing waits for the Apple account (R2).
 
 - [x] 6.1 `app/store/release-check.sh <aab> <xcarchive>` with every D13 check; `shellcheck` clean; never uploads (app-release: Release check)
 - [x] 6.2 Test it: passes on a bundle + archive signed with S2/S1-style throwaway keys and a matching `signing.md` stand-in; fails on a debug-signed bundle, a bundle missing `armeabi-v7a`, a reused build number, and an extra permission (app-release: Release check; Store architectures; Release signing keys stay with the owner; One version source)
-- [x] 6.3 `docs/release.md`: owner steps in order (Apple account, keys + copies, Play App Signing, App Store Connect record, export answers, privacy answers, build, check, upload, tag `app-v<name>+<build>`, internal testers, 90-day TestFlight re-upload, re-join after debug builds, re-check store rules at submission, and last: retire the old app and its CI deployment once vyajena2 runs)
-- [x] 6.4 README "Release" section (link to `docs/release.md`); CLAUDE.md commands (`release-check.sh`: left to the tracker, which edits CLAUDE.md); `docs/architecture-decisions.md`: distribution decisions R1–R12 as the owner answered, and the public-release blockers
+- [x] 6.3 the owner's runbook: owner steps in order (Apple account, keys + copies, Play App Signing, App Store Connect record, export answers, privacy answers, build, check, upload, tag `app-v<name>+<build>`, internal testers, 90-day TestFlight re-upload, re-join after debug builds, re-check store rules at submission, and last: retire the old app and its CI deployment once vyajena2 runs)
+- [x] 6.4 README "Release" section (link to the owner's runbook); CLAUDE.md commands (`release-check.sh`: left to the tracker, which edits CLAUDE.md); `docs/architecture-decisions.md`: distribution decisions R1–R12 as the owner answered, and the public-release blockers
 - [x] 6.5 `flutter analyze`, `flutter test`, `cargo test --workspace`, clippy, fmt, `shellcheck app/store/*.sh`, `openspec validate app-release --strict`; debug `flutter run` and `integration_test/run.sh` still work on both simulators
 
 ## 7. Owner only (never a session: accounts, keys, external services)

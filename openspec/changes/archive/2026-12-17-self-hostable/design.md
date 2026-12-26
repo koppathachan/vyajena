@@ -34,7 +34,7 @@ reshapes the change from "rip out a hardcoded server" into "guarantee nothing ge
 baked, keep onboarding neutral, and write down the invite-as-trust-root model".
 
 The relay-D2 invariant (CLAUDE.md): the real IP and non-standard ports stay in
-`~/.vyajena-relay`, but the **public relay DNS + 443 are shareable** — which is
+the owner's private folder, but the **public relay DNS + 443 are shareable** — which is
 exactly the value an operator puts in `public_address` and the invite then carries.
 
 ## Decisions
@@ -106,11 +106,11 @@ An operator's server sits behind a relay (rathole), and the invite's
 **not decided here**:
 
 - **Shared relay:** operators share one relay (as the owner's friends share the
-  Mumbai relay today). An operator only runs a server and is handed a relay
+  relay today). An operator only runs a server and is handed a relay
   endpoint + a tunnel slot; lowest setup cost, but the relay operator sees every
   operator's ciphertext traffic metadata and is a shared dependency.
-- **Own relay:** each operator stands up their own relay (`deploy/relay/`). Fully
-  independent, but more to run (a GCP VM or equivalent, gcloud, cost) and more for
+- **Own relay:** each operator stands up their own relay (private deploy tooling). Fully
+  independent, but more to run (a small VM, cost) and more for
   the self-host docs to cover.
 
 The invite model is unaffected either way (it names whatever relay address the

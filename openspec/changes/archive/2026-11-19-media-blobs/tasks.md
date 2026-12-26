@@ -88,12 +88,12 @@
 
 ## 7. Deploy (server)
 
-- [x] 7.1 `deploy/server/`: `server.conf` `BLOB_DIR` (empty: images off) renders
+- [x] 7.1 private deploy tooling: `server.conf` `BLOB_DIR` (empty: images off) renders
   `[blob_store]`; a systemd drop-in lets the service write the path; deploy gives
   the path to `vyajena` (0700) only if it is on a mount of its own, never makes
   it and never mounts it (the owner's auto-mount does); a reset deletes the
   blobs. `shellcheck`
-- [x] 7.2 `check.sh` verifies the mount, ownership, mode and that the running
+- [x] 7.2 private deploy tooling verifies the mount, ownership, mode and that the running
   service can write, and warns (no fail) when the drive is absent. `shellcheck`.
   Tests `server-deployment/blob-store-deployment`,
   `server-deployment/sandboxed-service`,

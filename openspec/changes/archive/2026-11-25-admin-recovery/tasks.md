@@ -5,7 +5,7 @@
   passphrase?) and OQ2 (operator reminder line?) in design.md
 - [ ] 0.2 Confirm with the tracker that `admin-reset`'s surgical reset stays separate
   from `server-deployment: Scripted reset` (design D4) and is documented under
-  deploy/server/ ops, not folded into `deploy.sh --reset`
+  the private ops notes, not folded into private deploy tooling
 
 ## 1. Proto and shared rules
 
@@ -96,7 +96,7 @@
 
 ## 7. Docs and ops
 
-- [x] 7.1 Document `server admin-reset` in deploy/server/ ops notes and
+- [x] 7.1 Document `server admin-reset` in the private ops notes and
   docs/architecture-decisions.md: when to use it, that it needs host access, that it is
   NOT the whole-server reset, and that members will see a re-trust prompt
 

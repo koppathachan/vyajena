@@ -1,7 +1,7 @@
 ## Why
 
-Two manual QA runs through the real server (`docs/qa/2026-11-13-server-lan.md`,
-`docs/qa/2026-11-14-server-lan-run2.md`) passed, but found gaps: a device that joins
+Two manual QA runs through the real server (private QA notes,
+private QA notes) passed, but found gaps: a device that joins
 later never learns the group name or anyone's display name (F1), a removed user's
 devices retry forever with no word (F2), a reset user keeps the old display name
 (F3), own messages look like everyone else's (run 1, F4), reconnecting waits out
@@ -27,7 +27,7 @@ The owner chose to fix them before `qa-verification` (2026-11-14).
   inactivity removals and re-adds of other devices stay quiet. (owner: all three)
 - **Reconnect when the network returns:** the app watches connectivity and tells
   the core to skip its backoff wait. New app dependency: `connectivity_plus`.
-- **Server check:** `check.sh` warns when a newer kernel of the running flavour is
+- **Server check:** private deploy tooling warns when a newer kernel of the running flavour is
   installed but not running.
 - Minor: the server logs an invite revoke like it logs an invite create.
 
@@ -57,4 +57,4 @@ None.
 - `bridge/src/api/`: new event fields, `own_user` on messages, `reconnect_now`;
   frb bindings regenerated.
 - `app/`: message tile, notice tiles, connectivity listener, removed state.
-- `deploy/server/check.sh`. The server gets the new server.
+- private deploy tooling. The server gets the new server.

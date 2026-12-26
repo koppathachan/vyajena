@@ -133,19 +133,6 @@ within an engine run to make a resumed reconnect a single round trip, with a
 fallback that re-fetches it if `Connect` closes with `FAILED_PRECONDITION`
 (version no longer supported). Left out to keep this change to the token.
 
-### D4: Relay region — an open decision for the owner (recorded, not acted on)
-
-The single biggest reconnect-latency win is not this change. Each round trip is
-~0.5 s because the relay is a GCP `e2-micro` in the US (`us-east1-b`,
-`vyajarelay.purplechaamba.com`). Moving it to India (`asia-south1`, Mumbai)
-would cut each round trip to tens of milliseconds — larger than removing two
-round trips here — but `asia-south1` is **not** in the GCP always-free tier, so
-the VM would cost roughly $8–12/month, or a small Mumbai VPS instead.
-
-This is an owner decision (cost vs. latency) touching `deploy/relay/`. This
-change does **not** touch `deploy/relay/`, run any `gcloud`, or change the relay
-region. Recorded here for the owner to decide separately.
-
 ## Risks / Trade-offs
 
 - [A resumed token is rejected right at the renewal boundary] → The cutoff is

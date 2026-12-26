@@ -49,7 +49,7 @@ of live-but-quiet streams, more reconnect churn, and still blind to a socket tha
 half-open but not yet idle by the app-heartbeat clock.
 
 ### Relay note
-The `Connect` connection runs through the GCP rathole relay, which forwards raw TCP.
+The `Connect` connection runs through the relay, which forwards raw TCP.
 HTTP/2 PING frames are end-to-end between server and client and pass through the
 tunnel transparently; a dead client leg does not answer even if the server↔relay TCP
 stays up. **Verify in staging/local** (task) that keepalive closes a killed client
@@ -133,5 +133,5 @@ Follow repo convention: tests in `server/tests/`, tagged
 `// spec: wire-transport/heartbeats`.
 
 ## Deployment
-Server-only. Build with `deploy/server/build.sh`, deploy per the owner's process;
+Server-only. Build with private deploy tooling, deploy per the owner's process;
 no app release. Behaviour-compatible with existing clients and data.

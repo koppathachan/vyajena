@@ -22,4 +22,4 @@ share sheet → ShareViewController → App Group (SharedFolder) → vyajena-sha
 - **On a phone:** Xcode's automatic signing registers
   `com.purplechaamba.vyajena.ShareExtension` and makes its profile.
 - **Release:** CI needs that id's App Store profile as `IOS_SHARE_PROFILE_B64`
-  (`docs/ci-release.md`).
+  (the owner's private runbook).

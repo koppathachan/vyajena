@@ -119,13 +119,13 @@ this on the merged manifest and the built `Info.plist`.
 
 #### Scenario: First connect on an iPhone
 - **WHEN** Bob, on a real iPhone, joins from an invite naming
-  `vyajarelay.purplechaamba.com:443`
+  `<relay-host>:443`
 - **THEN** iOS asks for no permission and `Devices.Register` succeeds
 
 ### Requirement: Encryption export declaration
 The iOS app SHALL declare `ITSAppUsesNonExemptEncryption` in `Info.plist` with the
 value the owner chose (design D8), so no upload stops at the export question, and
-`docs/release.md` SHALL record the matching App Store Connect answers: the app
+the owner's runbook SHALL record the matching App Store Connect answers: the app
 implements end-to-end encryption with standard published algorithms (MLS RFC
 9420, TLS 1.3, Ed25519, X25519, AES-GCM, ChaCha20-Poly1305) and no proprietary
 cryptography. The release check enforces the key.
@@ -195,7 +195,7 @@ the admin runs on the built bundle and archive before every upload, and that
 fails on any rule of this capability it can check from the files: architectures
 and alignment, signer, key files tracked by git, version, permissions, plist
 keys, privacy manifest, name and icons. It SHALL be `shellcheck` clean and
-SHALL never upload anything. `docs/release.md` lists the manual steps that
+SHALL never upload anything. the owner's runbook lists the manual steps that
 the check cannot do.
 
 #### Scenario: All good
