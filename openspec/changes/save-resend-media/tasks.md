@@ -15,9 +15,12 @@
   `// spec: app-ui/save-a-photo-or-video`.
 - [ ] 2.3 The native side on iOS and Android, the declared permissions and the release check.
   Tests `// spec: app-release/declared-permissions`.
+- [ ] 2.4 The setting in the profile, off at first, and saving at capture. Tests
+  `// spec: app-ui/save-camera-photos-and-videos`.
 
 ## 3. Rules and checks
 - [ ] 3.1 The exception in `openspec/config.yaml`, `docs/architecture-decisions.md` and
   `README.md`.
 - [ ] 3.2 Rust checks, `flutter analyze`, `flutter test`, `openspec validate --strict`.
-- [ ] 3.3 Look at it on an iOS simulator and an Android emulator: save, deny, forward.
+- [ ] 3.3 Look at it on an iOS simulator and an Android emulator: save, deny, forward,
+  the setting.

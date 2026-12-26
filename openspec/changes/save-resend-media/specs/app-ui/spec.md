@@ -3,8 +3,7 @@
 ### Requirement: Save a photo or video
 The app SHALL offer **Save to gallery** for a photo, sticker or video in a chat, in its
 long-press sheet and in the full-screen viewer, whoever sent it, on iOS and Android. It SHALL
-save only when the user taps it, never by itself, also for media taken with the in-app camera.
-It SHALL ask for permission only then, and for no more than adding to the gallery. Media not
+save a message's photo or video only when the user taps it. It SHALL ask for permission only then, and for no more than adding to the gallery. Media not
 on the device SHALL be downloaded first. It SHALL confirm a saved photo or video, SHALL say
 when permission is denied and offer the phone's settings, and SHALL say when saving failed.
 Deleted media, expired media that is not on the device, and the Mac SHALL have no such entry.
@@ -14,10 +13,6 @@ The app enforces this.
 - **WHEN** Alice takes a photo in the app, sends it, opens it and taps "Save to gallery"
 - **THEN** the phone asks once whether the app may add to her photos, the photo is in her
   gallery, and the app says "Saved to gallery"
-
-#### Scenario: Nothing is saved by itself
-- **WHEN** Alice takes and sends a photo and does not tap Save
-- **THEN** her gallery has no copy and the phone asks for no permission
 
 #### Scenario: Denied
 - **WHEN** Alice refuses the permission
@@ -30,6 +25,27 @@ The app enforces this.
 #### Scenario: Deleted
 - **WHEN** Alice's photo was deleted
 - **THEN** its tombstone offers neither Save nor Forward
+
+### Requirement: Save camera photos and videos
+The app SHALL offer a setting in the profile, on iOS and Android, off until the user turns it
+on and kept on this device only, that also saves to the phone's gallery each photo and video
+taken with the chat's camera, when it is taken. The setting SHALL say that saved copies are
+outside the encrypted app. Turning it on SHALL ask for the permission, and a refusal SHALL
+leave it off. A failed save SHALL be said and SHALL NOT stop the photo or video from being
+sent. While it is off, and for gallery picks and received media always, the app SHALL save
+nothing by itself. The app enforces this.
+
+#### Scenario: Off at first
+- **WHEN** Alice takes and sends a photo and never touched the setting
+- **THEN** her gallery has no copy and the phone asks for no permission to save
+
+#### Scenario: On
+- **WHEN** Alice turned the setting on and takes a photo in a chat
+- **THEN** the photo is in her gallery, whether or not she sends it
+
+#### Scenario: Refused
+- **WHEN** Alice turns the setting on and refuses the permission
+- **THEN** the setting stays off and the app says how to allow it
 
 ## MODIFIED Requirements
 

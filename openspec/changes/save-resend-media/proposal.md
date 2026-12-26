@@ -16,10 +16,12 @@ resend an own picture or video, but only into the same chat.
   already uses, and sends a new message to the chosen chat.
 - **Save to gallery** puts a photo or video in the phone's gallery, on iOS and Android.
 - Both are in the long-press menu and at the top of the full-screen viewer.
+- **A setting, off at first:** "Save camera photos and videos". While it is on, what the user
+  takes with the in-app camera also goes to the gallery.
 - Media that is not downloaded yet is downloaded first. Expired or deleted media offers
   neither.
-- The phone is asked for permission only on the first Save: add-only on iOS, none on
-  Android 10 and later.
+- The phone is asked for permission only on the first Save, or when the setting is
+  turned on: add-only on iOS, none on Android 10 and later.
 
 No `.proto` file, server or database change. Older app versions receive an ordinary photo or
 video.
@@ -27,13 +29,12 @@ video.
 Not in this change: forwarding voice messages and cards, forwarding to several chats at once,
 saving on the Mac, and exporting from the sticker library.
 
-## Open decisions for the owner
+## Open decisions resolved (owner, 2026-12-26)
 
-1. **Is a photo or video from the in-app camera saved to the gallery automatically?**
-   Recommended: no, only on a tap. A saved copy leaves the encrypted app, other apps can read
-   it, and the phone may back it up to a cloud.
-2. **Do Save and Forward also work on media received from others?** Recommended: yes for
-   both. It is what people expect, and a screenshot can do the same.
+1. **In-app camera photos and videos are saved to the gallery only if the user turns that on:**
+   a setting in the profile, off at first. A saved copy leaves the encrypted app, other apps
+   can read it, and the phone may back it up to a cloud; the setting says so.
+2. **Save and Forward work on media from anyone,** not only the user's own.
 
 ## Capabilities
 
