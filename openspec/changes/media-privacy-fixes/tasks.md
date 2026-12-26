@@ -14,7 +14,8 @@
   `// spec: app-ui/the-time-under-a-sticker`.
 
 ## 3. Checks
-- [ ] 3.1 Rust checks, `flutter analyze`, `flutter test`, `openspec validate --strict`.
-- [ ] 3.2 iOS simulator and Android emulator: the app's storage after taking a photo and a
-  clip, the menu of a video sticker, pictures of the time.
-- [ ] 3.3 On a real iPhone: record a clip, then look for its `.MOV` (a simulator has no camera).
+- [x] 3.1 Rust checks, `flutter analyze`, `flutter test`, `openspec validate --strict`.
+- [x] 3.2 The clean-up at start on an Android phone, an Android emulator and an iOS simulator;
+  on the simulator also a picked photo, the menu of a video sticker and pictures of the time.
+- [ ] 3.3 The camera on a real Android phone and a real iPhone: take a photo, record a clip,
+  back out of each, then look for files (a simulator has no camera).
