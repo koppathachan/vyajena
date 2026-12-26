@@ -49,6 +49,13 @@ String sizeText(BigInt bytes) {
       : '${kb.ceil()} KB';
 }
 
+/// Whether [image] counts as a sticker: transparent and without a caption
+/// (app-ui: Sticker size in the chat).
+bool isStickerImage(CoreService core, ImageView image) =>
+    (image.caption?.isEmpty ?? true) &&
+    image.card == null &&
+    core.thumbhashIsTransparent(Uint8List.fromList(image.thumbhash));
+
 /// The picture of one image message.
 class ImageBubble extends StatefulWidget {
   const ImageBubble({
@@ -129,14 +136,7 @@ class _ImageBubbleState extends State<ImageBubble> {
         image.width <= videoStickerEdge;
   }
 
-  /// Whether this counts as a sticker: transparent and without a caption (app-ui:
-  /// Sticker size in the chat).
-  late final bool _sticker =
-      (widget.image.caption?.isEmpty ?? true) &&
-      widget.image.card == null &&
-      widget.core.thumbhashIsTransparent(
-        Uint8List.fromList(widget.image.thumbhash),
-      );
+  late final bool _sticker = isStickerImage(widget.core, widget.image);
 
   /// The text drawn into the loaded sticker, for reading aloud.
   String? _words;
@@ -311,6 +311,9 @@ class _ImageBubbleState extends State<ImageBubble> {
         ),
       );
     }
+    // A sticker stays in the chat: a tap only loads it, which leaves the double
+    // tap to the message (app-ui: A sticker does not open on a tap).
+    final opens = !plays && !(_sticker && _picture != null);
     return Semantics(
       label: switch (_words) {
         _ when _picture == null => 'Picture, tap to load',
@@ -318,10 +321,10 @@ class _ImageBubbleState extends State<ImageBubble> {
         null when plays => kind,
         null => 'Picture',
       },
-      button: !plays,
+      button: opens,
       child: InkWell(
         key: const Key('image-bubble'),
-        onTap: plays ? null : _tap,
+        onTap: opens ? _tap : null,
         child: ClipRRect(
           borderRadius: BorderRadius.zero,
           child: SizedBox(

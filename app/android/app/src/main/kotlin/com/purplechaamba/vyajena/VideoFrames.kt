@@ -40,7 +40,8 @@ object VideoFrames {
                 val read = read(path, startMs, frames, fps, edge)
                 main.post { result.success(read) }
             } catch (e: Exception) {
-                main.post { result.error("frames", e.message ?: "cannot read the clip", null) }
+                val code = if (e is UnsupportedVideoException) "unsupportedVideo" else "frames"
+                main.post { result.error(code, e.message ?: "cannot read the clip", null) }
             }
         }
     }
@@ -132,10 +133,8 @@ object VideoFrames {
             extractor.selectTrack(track)
             extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val format = extractor.getTrackFormat(track)
-            val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+            val codec = startVideoDecoder(format, texture.surface)
             decoder = codec
-            codec.configure(format, texture.surface, null, 0)
-            codec.start()
 
             val size = edge * edge * 4
             val out = ByteArray(size * count)
