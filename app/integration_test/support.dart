@@ -186,7 +186,8 @@ Future<RustCoreService> joinFresh(WidgetTester tester) async {
 Future<void> sendPicture(WidgetTester tester, String caption) async {
   await tap(tester, find.byKey(const Key('attach-image')));
   await tap(tester, find.byKey(const Key('attach-photo')));
-  await waitFor(tester, find.byKey(const Key('picture-preview')));
+  await tap(tester, find.byKey(const Key('photo-gallery')));
+  await waitFor(tester, find.byKey(const Key('compose-tray')));
   await tester.enterText(find.byKey(const Key('composer')), caption);
   await tap(tester, find.byTooltip('Send'));
 }
