@@ -65,7 +65,8 @@ Under Calm nothing SHALL move until the user touches it, also when the phone's r
 is off: pets SHALL hold one pose, the line under a DM's name SHALL NOT change by turns, rows SHALL
 NOT slide in, and the connection icon SHALL NOT pulse. A video sticker SHALL show its first picture
 with a play mark; a tap SHALL play it once, with its sound if it has one, and it SHALL then be still
-again. With the phone's reduce-motion setting on, a tap SHALL play only the sound. What the user
+again. With the phone's reduce-motion setting on, a tap SHALL play only the sound. The tap
+SHALL act at once, without waiting for a second one, and a double tap SHALL still react. What the user
 starts, and the progress of something they wait for, MAY move. Calm SHALL play no sounds of its own.
 The app enforces this.
 

@@ -17,6 +17,7 @@
 - [x] 3.2 A DM's row stays on the last message.
 - [ ] 3.3 A video sticker is still with a play mark. Starts after the media and sticker fixes merged.
 - [ ] 3.4 A tap plays it once, with its sound; under the phone's reduce-motion setting only the sound.
+  A single tap does not wait for a second one, and a double tap still reacts.
 
 ## 4. Checks
 - [x] 4.1 The Appearance screen's words and colour sample for Calm.
