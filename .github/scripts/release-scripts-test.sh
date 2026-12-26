@@ -211,8 +211,25 @@ else
 fi
 expect_fail "play upload needs a token" "PLAY_ACCESS_TOKEN is not set" \
   env -i PATH="$PATH" bash -c "cd '$repo' && touch '$tmp/a.aab' && '$up' '$tmp/a.aab'"
-if grep -q 'release-check.sh" --android-only' "$here/android-aab.sh"; then ok "android runs the release check"; else bad "android skips the release check"; fi
+if grep -Fq "release-check.sh\" \"\${check_args[@]}\" --aab" "$here/android-aab.sh" && grep -qx 'check_args=(--android-only)' "$here/android-aab.sh"; then ok "android runs the release check"; else bad "android skips the release check"; fi
 if grep -q 'release-check.sh" --ios-only' "$here/ios-ipa.sh"; then ok "ios runs the release check"; else bad "ios skips the release check"; fi
+
+# --- release-check.sh: a build number equal to the last tag ---------------------
+rc="$tmp/release-check"
+mkdir -p "$rc/app/store"
+cp "$repo/app/store/release-check.sh" "$rc/app/store/"
+git -C "$tmp" init -q release-check
+git -C "$rc" -c user.email=t@example.invalid -c user.name=test -c commit.gpgsign=false commit -q --allow-empty -m base
+git -C "$rc" tag 'app-v1.0.0+5'
+version_line() { # version_line <build> [<flag>]: the check's version line; the rest has nothing to check
+  printf 'version: 1.0.0+%s\n' "$1" >"$rc/app/pubspec.yaml"
+  shift
+  { "$rc/app/store/release-check.sh" --ios-only "$@" 2>/dev/null || true; } | grep -E '^(PASS|FAIL)  version ' | cut -c1-4
+}
+# spec: app-release/one-version-source
+if [ "$(version_line 5)" = FAIL ]; then ok "a tagged build number fails the release check"; else bad "a tagged build number passes the release check"; fi
+if [ "$(version_line 5 --allow-tagged-build)" = PASS ]; then ok "a dry run accepts the tagged build number"; else bad "a dry run refuses the tagged build number"; fi
+if [ "$(version_line 4 --allow-tagged-build)" = FAIL ]; then ok "a dry run refuses an older build number"; else bad "a dry run accepts an older build number"; fi
 
 # --- ios-sign.sh, with a codesign that keeps each bundle's entitlements in a file
 if grep -q 'ios_sign" check' "$here/ios-ipa.sh" && grep -q 'ios_sign" check' "$repo/app/store/build-ipa.sh"; then

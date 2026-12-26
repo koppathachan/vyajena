@@ -182,7 +182,8 @@ app/store/build-ipa.sh --upload             # to App Store Connect with Xcode's 
 
 The build signs and checks with `.github/scripts/ios-sign.sh`, the same script
 as the release job: push, App Group and keychain group on the app and its
-extensions. Upload only if it ends with `ipa: ...`.
+extensions. Upload only if it ends with `ipa: ...`. If the build is already
+tagged (the release job failed), add `--allow-tagged-build` to the release check.
 
 (Or upload `app/build/ios/ipa/*.ipa` with Transporter.) TestFlight builds **expire after 90 days**, so upload a new
 build at least every 90 days, even with no changes. Use the same build number

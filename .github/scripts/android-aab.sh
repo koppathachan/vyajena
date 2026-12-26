@@ -28,6 +28,7 @@ umask 077
 keys="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/android-keys.XXXXXX")"
 trap 'rm -rf "$keys"' EXIT
 
+check_args=(--android-only)
 gradle_args=(-P "vyajena.keyProperties=$keys/key.properties")
 printf 'storeFile=upload.jks\nkeyAlias=upload\n' >"$keys/key.properties"
 
@@ -42,6 +43,7 @@ if [ "$mode" = dry-run ]; then
     sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | head -1)"
   printf 'Upload key SHA-256: %s\n' "$fingerprint" >"$keys/signing.md"
   signing="$keys/signing.md"
+  check_args+=(--allow-tagged-build)
   # A dry run has no Firebase file: the bundle builds without push (push D8).
   # Naming a missing file keeps Gradle off its default (~/.vyajena-push/,
   # owner-only) when this runs on the owner's Mac.
@@ -79,5 +81,5 @@ if [ "$status" -ne 0 ]; then
 fi
 unset VYAJENA_UPLOAD_STORE_PASSWORD VYAJENA_UPLOAD_KEY_PASSWORD
 
-"$app/store/release-check.sh" --android-only --aab "$aab" --signing "$signing"
+"$app/store/release-check.sh" "${check_args[@]}" --aab "$aab" --signing "$signing"
 echo "bundle: $aab"

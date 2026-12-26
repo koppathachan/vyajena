@@ -94,7 +94,7 @@ if [ "$mode" = dry-run ]; then
   cd "$app"
   rm -rf "$archive" "$out"
   build_archive
-  "$app/store/release-check.sh" --ios-only --xcarchive "$archive"
+  "$app/store/release-check.sh" --ios-only --allow-tagged-build --xcarchive "$archive"
   work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ios-dry-run.XXXXXX")"
   trap 'rm -rf "$work"' EXIT
   ditto "$archive/Products/Applications/Runner.app" "$work/Runner.app"
