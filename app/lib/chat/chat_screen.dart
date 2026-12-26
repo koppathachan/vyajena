@@ -565,8 +565,8 @@ class _ChatScreenState extends State<ChatScreen> {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(typedSnackBar(errorText(error)));
-      await _refreshExpired(error);
     }
+    await _refreshMedia(message);
   }
 
   /// Saves [message]'s photo or video to the phone's gallery (app-ui: Save a
@@ -591,29 +591,27 @@ class _ChatScreenState extends State<ChatScreen> {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(typedSnackBar(errorText(error)));
-      await _refreshExpired(error);
     }
+    await _refreshMedia(message);
   }
+
+  /// Whether [message]'s photo or video is not on this device yet.
+  bool _awaitsDownload(ChatMessage message) => switch (message.body) {
+    ChatBody_Image(:final image) => image.state != MediaStatus.available,
+    ChatBody_Video(:final video) => video.state != MediaStatus.available,
+    _ => false,
+  };
 
   /// Says that [message]'s photo or video is on its way, when it has to be
   /// downloaded before it can be forwarded or saved.
   void _tellDownloading(ScaffoldMessengerState messenger, ChatMessage message) {
-    final state = switch (message.body) {
-      ChatBody_Image(:final image) => image.state,
-      ChatBody_Video(:final video) => video.state,
-      _ => MediaStatus.available,
-    };
-    if (state == MediaStatus.available) return;
+    if (!_awaitsDownload(message)) return;
     messenger.showSnackBar(const SnackBar(content: Text('Downloading…')));
   }
 
-  /// Shows a message as expired once the core found out that its media is.
-  Future<void> _refreshExpired(Object error) async {
-    if (mounted &&
-        error is CoreError &&
-        error.kind == CoreErrorKind.mediaExpired) {
-      await _model.refresh();
-    }
+  /// Shows [message] as the core now has it: downloaded, or expired.
+  Future<void> _refreshMedia(ChatMessage message) async {
+    if (mounted && _awaitsDownload(message)) await _model.refresh();
   }
 
   /// Saves what the chat's camera just took when the user turned that on

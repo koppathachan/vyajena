@@ -828,6 +828,7 @@ class FakeCoreService extends CoreService {
       );
     }
     cachedPictures[id] = picture;
+    setMediaState(id, MediaStatus.available);
     return picture;
   }
 

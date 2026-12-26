@@ -168,6 +168,11 @@ void main() {
     expect(gallery.images.single.bytes, FakeCoreService.blurPng);
     expect(gallery.images.single.png, isFalse);
     expect(find.text(savedToGalleryText), findsOneWidget);
+    expect(
+      find.byKey(const Key('image-picture')),
+      findsOneWidget,
+      reason: 'the chat shows what was just downloaded',
+    );
   });
 
   // spec: app-ui/save-a-photo-or-video

@@ -86,6 +86,11 @@ class _ImageBubbleState extends State<ImageBubble> {
     if (widget.image.state == MediaStatus.expired && _picture == null) {
       _expired = true;
     }
+    if (widget.image.state == MediaStatus.available &&
+        old.image.state != MediaStatus.available &&
+        _picture == null) {
+      _showCached();
+    }
   }
 
   Future<void> _showCached() async {
