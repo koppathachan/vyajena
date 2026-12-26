@@ -22,8 +22,12 @@ void main() {
       [for (final entry in folder.listSync()) entry.path.split('/').last]
         ..sort();
 
-  setUp(() => folder = Directory.systemTemp.createTempSync('temp-media'));
+  setUp(() {
+    folder = Directory.systemTemp.createTempSync('temp-media');
+    tempFoldersInTest = [folder, Directory('${folder.path}/missing')];
+  });
   tearDown(() {
+    tempFoldersInTest = null;
     folder.deleteSync(recursive: true);
     messenger
       ..setMockMethodCallHandler(picker, null)
@@ -33,6 +37,13 @@ void main() {
   /// The platform's picker answers with [taken].
   void picks(Object taken) =>
       messenger.setMockMethodCallHandler(picker, (_) async => taken);
+
+  /// The camera writes [name], and the user backs out of it.
+  void backsOutOf(String name) =>
+      messenger.setMockMethodCallHandler(picker, (_) async {
+        file(name);
+        return null;
+      });
 
   /// The native plugin makes a clip, or fails.
   void normalizes({bool fails = false}) =>
@@ -115,6 +126,20 @@ void main() {
   });
 
   // spec: app-ui/no-unencrypted-copy-is-left-behind
+  test('backing out of the camera leaves nothing', () async {
+    const uuid = '0c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f';
+    backsOutOf('${uuid}123456789.jpg');
+    expect(await const GalleryPicker().capture(), isNull);
+    expect(left(), isEmpty);
+
+    for (final name in ['${uuid}123456789.mp4', '0C1D2E3F-4A5B.MOV']) {
+      backsOutOf(name);
+      expect(await const DeviceVideoSource().record(), isNull);
+      expect(left(), isEmpty);
+    }
+  });
+
+  // spec: app-ui/no-unencrypted-copy-is-left-behind
   test(
     'the start removes what earlier versions left, and nothing else',
     () async {
@@ -141,9 +166,7 @@ void main() {
       Directory('${folder.path}/WebView').createSync();
       file('WebView/image_picker_kept.jpg');
 
-      await sweepTempMedia(
-        folders: [folder, Directory('${folder.path}/missing')],
-      );
+      await sweepTempMedia();
 
       expect(left(), ['WebView', 'other.jpg']);
       expect(
@@ -155,12 +178,12 @@ void main() {
 
   // spec: app-ui/no-unencrypted-copy-is-left-behind
   test(
-    "the iPhone camera's own recording goes, a clip in work stays",
+    "the camera's own file goes, a clip in work stays",
     () async {
       file('0C1D2E3F-4A5B.MOV');
       file('image_picker_1.MOV');
       file('vyajena-video-1.mp4');
-      await deleteRecording(folders: [folder]);
+      await deleteCameraFiles();
       expect(left(), ['image_picker_1.MOV', 'vyajena-video-1.mp4']);
     },
   );

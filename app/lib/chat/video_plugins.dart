@@ -145,19 +145,22 @@ class DeviceVideoSource implements VideoSource {
     ImageSource source, [
     Future<void> Function(String path)? onTaken,
   ]) async {
-    final picked = await ImagePicker().pickVideo(
-      source: source,
-      // The camera bounds the recording at capture; a gallery clip is trimmed by
-      // the native plugin.
-      maxDuration: source == ImageSource.camera ? videoMaxDuration : null,
-    );
-    if (picked == null) return null;
     try {
-      await onTaken?.call(picked.path);
-      return await normalize(picked.path);
+      final picked = await ImagePicker().pickVideo(
+        source: source,
+        // The camera bounds the recording at capture; a gallery clip is trimmed by
+        // the native plugin.
+        maxDuration: source == ImageSource.camera ? videoMaxDuration : null,
+      );
+      if (picked == null) return null;
+      try {
+        await onTaken?.call(picked.path);
+        return await normalize(picked.path);
+      } finally {
+        await deleteTemp(picked.path);
+      }
     } finally {
-      await deleteTemp(picked.path);
-      if (source == ImageSource.camera) await deleteRecording();
+      if (source == ImageSource.camera) await deleteCameraFiles();
     }
   }
 

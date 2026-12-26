@@ -115,13 +115,17 @@ class GalleryPicker extends PicturePicker {
     // JPEG, so a HEIC photo from an iPhone arrives as one the core can read and
     // the pick finishes fast instead of transcoding the full-resolution
     // original. The core still does the final scale, WebP and EXIF strip.
-    final picked = await gallery.ImagePicker().pickImage(
-      source: source,
-      maxWidth: _longestEdge,
-      maxHeight: _longestEdge,
-      imageQuality: _quality,
-    );
-    return picked == null ? null : _take(picked);
+    try {
+      final picked = await gallery.ImagePicker().pickImage(
+        source: source,
+        maxWidth: _longestEdge,
+        maxHeight: _longestEdge,
+        imageQuality: _quality,
+      );
+      return picked == null ? null : await _take(picked);
+    } finally {
+      if (source == gallery.ImageSource.camera) await deleteCameraFiles();
+    }
   }
 }
 
