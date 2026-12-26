@@ -76,7 +76,7 @@ class AppearanceScreen extends StatelessWidget {
 
 String _themeDetail(AppTheme theme) => switch (theme) {
   AppTheme.arcade => 'Pixel headings, hand-drawn boxes, sounds',
-  AppTheme.calm => 'Straight lines, no motion, silent',
+  AppTheme.calm => 'No lines, no motion, silent',
   AppTheme.bouncy => 'Round and see-through, moving balls, sounds',
 };
 
@@ -145,7 +145,7 @@ class _ThemeSwatch extends StatelessWidget {
       fill: tokens.bg,
       border: tokens.border,
       rough: tokens.rough,
-      radius: tokens.bouncy ? 22 : null,
+      radius: tokens.lineless ? 22 : null,
       seed: 31,
     ),
     child: DecoratedBox(
@@ -155,6 +155,7 @@ class _ThemeSwatch extends StatelessWidget {
               fill: tokens.button,
               border: tokens.border,
               rough: tokens.rough,
+              radius: tokens.radius,
               seed: 32,
             ),
     ),

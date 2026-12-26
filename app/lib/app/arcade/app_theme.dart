@@ -27,7 +27,7 @@ enum AppTheme {
   /// purple on navy and cream.
   arcade('Arcade', ArcadeTokens.light, ArcadeTokens.dark, ThemeSounds.arcade),
 
-  /// Straight lines, no shadows or motion, plain headings; teal.
+  /// No lines, only fills; nothing moves by itself, silent; brown on paper.
   calm('Calm', ArcadeTokens.calmLight, ArcadeTokens.calmDark, ThemeSounds.none),
 
   /// No lines, round see-through shapes, drifting balls, all capitals; pink.

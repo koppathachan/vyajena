@@ -592,7 +592,7 @@ class MessageTile extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 4),
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-        decoration: context.arcade.bouncy
+        decoration: context.arcade.lineless
             ? BoxDecoration(
                 color: scheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(12),
@@ -725,9 +725,15 @@ class MessageTile extends StatelessWidget {
         ),
         colorScheme: scheme.copyWith(
           onSurface: onBubble,
-          onSurfaceVariant: onBubble.withValues(alpha: 0.8),
+          onSurfaceVariant: arcade.calm != null
+              ? arcade.muted
+              : onBubble.withValues(alpha: 0.8),
           primary: bubbleOwn ? onBubble : scheme.primary,
-          surfaceContainerHighest: onBubble.withValues(alpha: 0.12),
+          surfaceContainerHighest: arcade.calm == null
+              ? onBubble.withValues(alpha: 0.12)
+              : bubbleOwn || message.mentionsMe
+              ? arcade.bg
+              : arcade.glass,
         ),
       ),
       child: Builder(builder: _bubble),
@@ -738,7 +744,7 @@ class MessageTile extends StatelessWidget {
   /// behind them.
   static Color _metaColor(BuildContext context) {
     final color = Theme.of(context).colorScheme.onSurfaceVariant;
-    return context.arcade.bouncy ? color : color.withValues(alpha: 0.6);
+    return context.arcade.lineless ? color : color.withValues(alpha: 0.6);
   }
 
   // The time and the delivery tick sit on one right-aligned line below the
@@ -760,7 +766,9 @@ class MessageTile extends StatelessWidget {
           ),
         if (sentMs != null && lastInRun && status != null)
           const SizedBox(width: 6),
-        if (status != null && (lastInRun || status is! SendState_Accepted))
+        if (status is SendState_Failed && context.arcade.calm != null)
+          Flexible(child: _failedMark(context, status))
+        else if (status != null && (lastInRun || status is! SendState_Accepted))
           Flexible(
             child: Text(
               statusText(status),
@@ -779,6 +787,36 @@ class MessageTile extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  /// Calm states without lines: a failed send as a filled mark with an icon
+  /// and its words.
+  Widget _failedMark(BuildContext context, SendState_Failed status) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: ValueKey('failed-${message.id}'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: scheme.error,
+        borderRadius: BorderRadius.circular(calmRadius),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.priority_high, size: 14, color: scheme.onError),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              statusText(status),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: scheme.onError,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -947,6 +985,8 @@ class MessageTile extends StatelessWidget {
                   : arcade.bouncy && message.mentionsMe
                   // No lines, so a mention tints the bubble (design D6).
                   ? arcade.mention.withValues(alpha: 0.18)
+                  : arcade.calm != null && message.mentionsMe && !bubbleOwn
+                  ? arcade.calm!.mention
                   : bubbleOwn
                   ? arcade.bubbleMine
                   : arcade.bubbleTheirs,
@@ -972,7 +1012,12 @@ class MessageTile extends StatelessWidget {
                 bottom,
               ),
               child: Padding(
-                padding: arcade.bouncy && !sticker
+                // Calm: no bubble round another's message, so no padding that
+                // would set it in from its quote and sender.
+                padding:
+                    arcade.calm != null && !bubbleOwn && !message.mentionsMe
+                    ? const EdgeInsets.symmetric(horizontal: 4, vertical: 4)
+                    : arcade.lineless && !sticker
                     ? const EdgeInsets.fromLTRB(13, 7, 13, 6)
                     : const EdgeInsets.fromLTRB(10, 6, 10, 5),
                 child: IntrinsicWidth(

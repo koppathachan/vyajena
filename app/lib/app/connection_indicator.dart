@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'arcade/motion.dart';
 import 'arcade/steps.dart';
 
 import '../core/core_service.dart';
@@ -78,6 +79,11 @@ class _ConnectionIndicatorState extends State<ConnectionIndicator>
   void initState() {
     super.initState();
     _listenable.addListener(_onChange);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _syncAnimation();
   }
 
@@ -93,12 +99,7 @@ class _ConnectionIndicatorState extends State<ConnectionIndicator>
         !widget.core.removed.value &&
         widget.core.connection.value == ConnectionStatus.connecting;
     // No pulse under the system's reduce-motion setting (Arcade motion).
-    final reduce = WidgetsBinding
-        .instance
-        .platformDispatcher
-        .accessibilityFeatures
-        .disableAnimations;
-    if (connecting && !reduce) {
+    if (connecting && !reducedMotion(context)) {
       if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
     } else if (_pulse.isAnimating || _pulse.value != 1) {
       _pulse.stop();

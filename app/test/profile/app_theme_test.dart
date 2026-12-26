@@ -148,15 +148,19 @@ void main() {
   });
 
   // spec: app-ui/theme-choice
-  test('Calm is straight, shadowless, still and plain; Arcade is not', () {
+  test('Calm is without lines, shadowless, still and plain; Arcade is not', () {
     for (final b in Brightness.values) {
       final calm = themeFor(AppTheme.calm, b);
       final card = calm.cardTheme.shape! as ArcadeBorder;
-      expect(card.rough, 0);
+      expect(card.radius, calmRadius);
       expect(card.shadow, 0);
-      expect((calm.inputDecorationTheme.border! as SketchInputBorder).rough, 0);
-      expect((calm.appBarTheme.shape! as SketchEdgeBorder).rough, 0);
-      expect(calm.textTheme.titleLarge!.fontFamily, bodyFont);
+      expect(
+        (calm.inputDecorationTheme.border! as SketchInputBorder).radius,
+        calmRadius,
+      );
+      expect((calm.appBarTheme.shape! as SketchEdgeBorder).color.a, 0);
+      expect(calm.dividerColor.a, 0);
+      expect(calm.textTheme.titleLarge!.fontFamily, isNot(bodyFont));
       expect(calm.textTheme.titleLarge!.shadows ?? const [], isEmpty);
       final t = AppTheme.calm.tokens(b);
       expect(t.lively, isFalse);

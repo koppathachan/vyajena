@@ -251,8 +251,10 @@ void main() {
           ),
         );
         final built = themeFor(theme, brightness);
-        expect(built.textTheme.bodyLarge!.fontFamily, bodyFont);
-        expect(built.listTileTheme.titleTextStyle, isNull);
+        expect(
+          built.textTheme.bodyLarge!.fontFamily,
+          theme == AppTheme.arcade ? bodyFont : isNot(startsWith('Ball')),
+        );
       }
       await _open(tester, _chatWithBob(), theme);
       for (final text in tester.widgetList<RichText>(find.byType(RichText))) {

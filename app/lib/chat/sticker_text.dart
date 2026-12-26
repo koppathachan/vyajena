@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 
+import '../app/arcade/tokens.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 
@@ -388,9 +389,11 @@ class _StickerTextScreenState extends State<_StickerTextScreen> {
                         decoration: BoxDecoration(
                           color: color.color,
                           shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Theme.of(context).colorScheme.outline,
-                          ),
+                          border: context.arcade.calm != null
+                              ? null
+                              : Border.all(
+                                  color: Theme.of(context).colorScheme.outline,
+                                ),
                         ),
                       ),
                     ),
@@ -435,15 +438,29 @@ class _Choice extends StatelessWidget {
           height: 48,
           margin: const EdgeInsets.symmetric(horizontal: 2),
           alignment: Alignment.center,
-          decoration: BoxDecoration(
-            border: Border.all(
-              width: 2,
-              color: chosen
-                  ? Theme.of(context).colorScheme.primary
-                  : Colors.transparent,
-            ),
-          ),
-          child: child,
+          decoration: context.arcade.calm != null
+              ? BoxDecoration(
+                  color: chosen
+                      ? Theme.of(context).colorScheme.primary
+                      : context.arcade.glass,
+                  borderRadius: BorderRadius.circular(calmRadius),
+                )
+              : BoxDecoration(
+                  border: Border.all(
+                    width: 2,
+                    color: chosen
+                        ? Theme.of(context).colorScheme.primary
+                        : Colors.transparent,
+                  ),
+                ),
+          child: context.arcade.calm != null && chosen
+              ? DefaultTextStyle.merge(
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onPrimary,
+                  ),
+                  child: child,
+                )
+              : child,
         ),
       ),
     ),

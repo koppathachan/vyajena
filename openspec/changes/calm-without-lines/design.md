@@ -8,10 +8,10 @@ what a phone keeps, so nothing has to be migrated.
 
 | Role | Light | Dark | Used for |
 |---|---|---|---|
-| page | `#F4F1EA` | `#1A1916` | page, top bar, tab bar, composer bar |
+| page | `#F4F1EA` | `#1A1916` | page, top bar, tab bar, composer bar, sheets, dialogs |
 | row | `#E9E3D6` | `#2A2822` | an unread chat's row, cards |
-| field | `#E2DBCB` | `#36332C` | text fields, quotes, reactions, menus, sheets, dialogs, quiet buttons |
-| fieldFocus | `#CDC1A6` | `#4C463A` | the text field being written in |
+| field | `#E2DBCB` | `#36332C` | text fields, quotes, reactions, menus, snack bars, quiet buttons |
+| fieldFocus | `#CDC1A6` | `#4C463A` | the text field being written in, a row with keyboard focus |
 | mine | `#D9CFBA` | `#48433A` | one's own messages |
 | mention | `#F0CFA0` | `#5E401C` | a message that mentions the reader |
 | avatar | `#D3C9B4` | `#48433A` | every avatar |
@@ -38,23 +38,40 @@ calm the owner chose, and it is too little to carry meaning. So a fill is never 
 | Own message | mine | right side |
 | Message that mentions the reader | mention | the name as a solid accent chip |
 | Unread chat | row | bold name, number |
-| Chosen tab, segment or theme | accent | filled icon or tick |
+| Chosen tab or segment | accent | the tab's name, a tick |
+| Chosen theme | none | a tick |
 | Own reaction | accent | screen-reader label |
 | Failed send | error | `!` and words |
-| Field with an error | field | error icon and words under it |
+| Field with an error | field | bold words under it |
 | Focused button (keyboard, switch access) | text, its icon in page | about 13:1 against the page |
+| Focused button that is filled with the accent | mention, its icon in text | about 4.8:1 against the accent |
+| Focused row | fieldFocus | nothing else, see below |
 | Field being written in | fieldFocus | cursor in the accent, label in bold |
 | Switch | accent or off | place of the thumb, a tick when on |
 | Online, Offline | online, error | a round dot, a short flat dash |
 
+Sheets and dialogs lie on a dimmed page, so they take the page's colour and the fields in them keep
+a fill of their own. Menus and snack bars lie on an undimmed page and take the field's. A quote inside a filled bubble
+(an own message, a mention) takes the page's colour, which is further from the bubble than the field.
+
+The dark fill of a focused button is only 1.6 to 2.1:1 against the accent, so a button that already
+has the accent turns light and warm instead.
+
+A focused row cannot swap its colours: it holds an avatar, a badge and grey text. It takes the
+strongest soft fill, 1.6:1 against the page in light and 1.9:1 in dark, across the whole row.
+
+A group and the lobby have one round avatar like a person's, with a people glyph and a `#` in place
+of the letter: the second tile behind a group's would run into the first without a line between.
+
 The accent is at least 5.8:1 against the page under simulated colour blindness.
 
 ## D4. One token for "no lines"
-`ArcadeTokens` gets `flat`, true for Calm. What Bouncy Balls already does without lines moves from
-`bouncy` to a getter `lineless` (`bouncy || flat`): transparent rules, no drawn dividers, plain
+`ArcadeTokens` gets `calm`, Calm's own fills, null in the other themes. What Bouncy Balls already
+does without lines moves from `bouncy` to a getter `lineless`, true for both: transparent rules, no drawn dividers, plain
 shapes. What is Bouncy Balls' own (balls, see-through fills, capitals, floating bar) stays on
 `bouncy`. Boxes that pass a line colour by hand (reactions, the pet's ring, presence marks, the pet
-picker, sticker text, the composer's preview, the desktop panes) read `lineless` too.
+picker, sticker text, the composer's preview) read `lineless` too. On the desktop the rail has the row
+fill, and a 24-point gap parts the list from the open chat.
 
 Corners are 16 points for messages and cards, and round ends for fields, buttons and the chosen tab.
 

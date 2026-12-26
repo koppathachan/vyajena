@@ -21,6 +21,9 @@ const double bubbleShadow = 2;
 /// The corner radius of the Bouncy Balls theme's boxes.
 const double ballRadius = 19;
 
+/// The corner radius of the Calm theme's boxes.
+const double calmRadius = 16;
+
 /// The heading's red offset shadow.
 const double headingShadow = 4;
 
@@ -44,6 +47,38 @@ const Color _butterCard = Color(0xFFFFFBEF);
 
 /// The light heading's offset shadow: a dull gold, echoing the dark yellow.
 const Color _gold = Color(0xFFD9A520);
+
+/// The fills only Calm has (app-ui: Calm look): it draws no line, so what the
+/// other themes outline has a fill here.
+@immutable
+class CalmFills {
+  const CalmFills({
+    required this.row,
+    required this.fieldFocus,
+    required this.mention,
+    required this.avatar,
+    required this.off,
+    required this.online,
+  });
+
+  /// An unread chat's row.
+  final Color row;
+
+  /// The text field being written in, and a row with keyboard focus.
+  final Color fieldFocus;
+
+  /// A message that mentions this user.
+  final Color mention;
+
+  /// Every avatar.
+  final Color avatar;
+
+  /// The track of a switch that is off.
+  final Color off;
+
+  /// The mark of someone who is Online.
+  final Color online;
+}
 
 /// The arcade palette for one brightness.
 @immutable
@@ -74,6 +109,7 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     this.pixelHeadings = true,
     this.shadowScale = 1,
     this.bouncy = false,
+    this.calm,
     this._glass,
     this._bar,
   });
@@ -121,8 +157,14 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
   /// see-through over drifting balls, in the rounded all-capitals font.
   final bool bouncy;
 
+  /// Calm's own fills (app-ui: Calm look); null in the other themes.
+  final CalmFills? calm;
+
   final Color? _glass;
   final Color? _bar;
+
+  /// Whether this theme draws no borders, rules or shadows.
+  bool get lineless => bouncy || calm != null;
 
   /// The fill of a surface that lies on the page (a field, a tile, a quote).
   Color get glass => _glass ?? card;
@@ -131,7 +173,11 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
   Color get bar => _bar ?? card;
 
   /// The corner radius of a round theme's boxes; null for square ones.
-  double? get radius => bouncy ? ballRadius : null;
+  double? get radius => bouncy
+      ? ballRadius
+      : calm != null
+      ? calmRadius
+      : null;
 
   static const dark = ArcadeTokens(
     brightness: Brightness.dark,
@@ -179,60 +225,76 @@ class ArcadeTokens extends ThemeExtension<ArcadeTokens> {
     disabled: Color(0xFF5E5E78),
   );
 
-  /// Calm, light: straight lines, no shadows or motion, a teal accent.
+  /// Calm, light: no lines, warm paper fills, a brown accent.
   static const calmLight = ArcadeTokens(
     brightness: Brightness.light,
-    bg: Color(0xFFF6F7F4),
-    text: Color(0xFF1F2328),
-    border: Color(0xFF424A53),
-    card: Colors.white,
-    heading: Color(0xFF1F2328),
+    bg: Color(0xFFF4F1EA),
+    text: Color(0xFF2A2722),
+    border: Color(0xFF554F45),
+    card: Color(0xFFE2DBCB),
+    heading: Color(0xFF2A2722),
     headingShadowColor: Colors.transparent,
-    button: Color(0xFF0F766E),
-    onButton: Colors.white,
-    focus: Color(0xFF0F766E),
-    bubbleMine: Color(0xFF0F766E),
-    onBubbleMine: Colors.white,
-    bubbleTheirs: Colors.white,
-    onBubbleTheirs: Color(0xFF1F2328),
-    shadow: Colors.black,
-    muted: Color(0xFF57606A),
-    error: Color(0xFFB3261E),
-    onError: Colors.white,
-    mention: Color(0xFF0550AE),
-    disabled: Color(0xFF59636E),
+    button: Color(0xFF8A4510),
+    onButton: Color(0xFFFFFFFF),
+    focus: Color(0xFF8A4510),
+    bubbleMine: Color(0xFFD9CFBA),
+    onBubbleMine: Color(0xFF2A2722),
+    bubbleTheirs: Color(0xFFF4F1EA),
+    onBubbleTheirs: Color(0xFF2A2722),
+    shadow: Colors.transparent,
+    muted: Color(0xFF554F45),
+    error: Color(0xFF8C1D18),
+    onError: Color(0xFFFFFFFF),
+    mention: Color(0xFF8A4510),
+    disabled: Color(0xFF625C51),
     rough: 0,
     lively: false,
     pixelHeadings: false,
     shadowScale: 0,
+    calm: CalmFills(
+      row: Color(0xFFE9E3D6),
+      fieldFocus: Color(0xFFCDC1A6),
+      mention: Color(0xFFF0CFA0),
+      avatar: Color(0xFFD3C9B4),
+      off: Color(0xFF7A7365),
+      online: Color(0xFF2C6A3B),
+    ),
   );
 
   /// Calm, dark.
   static const calmDark = ArcadeTokens(
     brightness: Brightness.dark,
-    bg: Color(0xFF161B22),
-    text: Color(0xFFE6EDF3),
-    border: Color(0xFF8B949E),
-    card: Color(0xFF21262D),
-    heading: Color(0xFFE6EDF3),
+    bg: Color(0xFF1A1916),
+    text: Color(0xFFEAE6DC),
+    border: Color(0xFFC2BBAC),
+    card: Color(0xFF36332C),
+    heading: Color(0xFFEAE6DC),
     headingShadowColor: Colors.transparent,
-    button: Color(0xFF5EC4B6),
-    onButton: Color(0xFF0D1117),
-    focus: Color(0xFF5EC4B6),
-    bubbleMine: Color(0xFF5EC4B6),
-    onBubbleMine: Color(0xFF0D1117),
-    bubbleTheirs: Color(0xFF21262D),
-    onBubbleTheirs: Color(0xFFE6EDF3),
-    shadow: Colors.black,
-    muted: Color(0xFFA0AAB5),
-    error: Color(0xFFFF8A80),
-    onError: Color(0xFF0D1117),
-    mention: Color(0xFF79C0FF),
-    disabled: Color(0xFF8B949E),
+    button: Color(0xFFE5B07A),
+    onButton: Color(0xFF2B1704),
+    focus: Color(0xFFE5B07A),
+    bubbleMine: Color(0xFF48433A),
+    onBubbleMine: Color(0xFFEAE6DC),
+    bubbleTheirs: Color(0xFF1A1916),
+    onBubbleTheirs: Color(0xFFEAE6DC),
+    shadow: Colors.transparent,
+    muted: Color(0xFFC2BBAC),
+    error: Color(0xFFFFB4AB),
+    onError: Color(0xFF3A0806),
+    mention: Color(0xFFE5B07A),
+    disabled: Color(0xFFA59E8F),
     rough: 0,
     lively: false,
     pixelHeadings: false,
     shadowScale: 0,
+    calm: CalmFills(
+      row: Color(0xFF2A2822),
+      fieldFocus: Color(0xFF4C463A),
+      mention: Color(0xFF5E401C),
+      avatar: Color(0xFF48433A),
+      off: Color(0xFF8F8878),
+      online: Color(0xFF7CC98F),
+    ),
   );
 
   /// Bouncy Balls, light: ink on white, a deep pink accent.

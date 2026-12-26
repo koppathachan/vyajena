@@ -54,6 +54,7 @@ class AttachTile extends StatelessWidget {
         height: _iconBox,
         decoration: sketchBox(
           rough: t.rough,
+          radius: t.radius,
           fill: enabled ? scheme.primary : t.card,
           border: enabled ? scheme.outline : t.disabled,
           shadow: enabled ? buttonShadow * t.shadowScale : 0,

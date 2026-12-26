@@ -30,12 +30,15 @@ class LobbyHashTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final calm = context.arcade.calm;
     return Container(
       key: const Key('lobby-hash-tile'),
       width: radius * 2,
       height: radius * 2,
       alignment: Alignment.center,
-      decoration: context.arcade.bouncy
+      decoration: calm != null
+          ? BoxDecoration(shape: BoxShape.circle, color: calm.avatar)
+          : context.arcade.bouncy
           ? ballDecoration(lobbyTileColor)
           : sketchBox(
               rough: context.arcade.rough,
@@ -50,9 +53,14 @@ class LobbyHashTile extends StatelessWidget {
           fontFamily: labelFont(context.arcade),
           fontFamilyFallback: bodyFontFallback,
           shadows: const <Shadow>[],
-          fontSize: radius * 1.3,
+          fontSize: radius * (calm != null ? 1 : 1.3),
+          fontWeight: calm != null ? FontWeight.w600 : null,
           height: 1,
-          color: context.arcade.bouncy ? ballInk : Colors.white,
+          color: calm != null
+              ? context.arcade.text
+              : context.arcade.bouncy
+              ? ballInk
+              : Colors.white,
         ),
       ),
     );

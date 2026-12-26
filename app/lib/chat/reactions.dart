@@ -133,9 +133,17 @@ class _ReactionPetState extends State<ReactionPet> {
 }
 
 /// The outline of a pose: in the mention colour when it is the user's own, else
-/// not visible, so nothing moves when it is picked. Never a background.
+/// not visible, so nothing moves when it is picked. Never a background, but under
+/// Calm, which has no outlines.
 BoxDecoration _outline(BuildContext context, {required bool marked}) {
   final arcade = context.arcade;
+  // Calm: a fill in place of the outline.
+  if (arcade.calm != null) {
+    return BoxDecoration(
+      borderRadius: BorderRadius.circular(calmRadius),
+      color: marked ? arcade.button : arcade.glass,
+    );
+  }
   return BoxDecoration(
     borderRadius: BorderRadius.circular(arcade.bouncy ? 12 : 0),
     border: Border.all(
@@ -287,7 +295,12 @@ class ReactionStrip extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    Text('${group.people.length}', style: count),
+                    Text(
+                      '${group.people.length}',
+                      style: arcade.calm != null && group.own
+                          ? count?.copyWith(color: arcade.onButton)
+                          : count,
+                    ),
                   ],
                 ),
               ),
