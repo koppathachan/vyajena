@@ -7673,7 +7673,10 @@ pub mod messaging_server {
 /// the forwarder for the group a frame names (F1, D3).
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct LinkFrame {
-    #[prost(oneof = "link_frame::Frame", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12")]
+    #[prost(
+        oneof = "link_frame::Frame",
+        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13"
+    )]
     pub frame: ::core::option::Option<link_frame::Frame>,
 }
 /// Nested message and enum types in `LinkFrame`.
@@ -7731,6 +7734,11 @@ pub mod link_frame {
         /// so the sender stops re-sending it.
         #[prost(message, tag = "12")]
         PeerDeviceRevokedAck(super::PeerDeviceRevokedAck),
+        /// Owning server to home: one of its users' devices cannot follow a game group
+        /// the home owns and asks to be added again. Sent again on every new link until
+        /// the device's Welcome arrives.
+        #[prost(message, tag = "13")]
+        PeerReaddRequest(super::PeerReaddRequest),
     }
 }
 /// server-federation: Link protocol-version negotiation. The opening frame each
@@ -7941,6 +7949,26 @@ pub struct PeerDeviceRevokedAck {
     /// The device the acknowledged `PeerDeviceRevoked` named (16 bytes).
     #[prost(bytes = "vec", tag = "1")]
     pub device_id: ::prost::alloc::vec::Vec<u8>,
+}
+/// server-federation: A stuck peer member is added again. A device asked its own
+/// server with `Keys.RequestReadd` to be added again to a group homed by the
+/// receiving server. The home accepts it only over the link of the server that owns
+/// the user, for a member device of an open hidden game group it homes, and then
+/// issues its Remove of that leaf; the group's players add the device back as they
+/// add a missing referee (hidden-game-groups: The system keeps the game group in
+/// sync). A repeat is harmless: at most one Remove per leaf and epoch.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PeerReaddRequest {
+    /// The owning server's user whose device asks. Its `server_id` must be the
+    /// sending server's own; any other user is ignored.
+    #[prost(message, optional, tag = "1")]
+    pub user_id: ::core::option::Option<UserId>,
+    /// The device that asks (16 bytes).
+    #[prost(bytes = "vec", tag = "2")]
+    pub device_id: ::prost::alloc::vec::Vec<u8>,
+    /// The group it is stuck in.
+    #[prost(bytes = "vec", tag = "3")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
 }
 /// Generated client implementations.
 pub mod federation_client {

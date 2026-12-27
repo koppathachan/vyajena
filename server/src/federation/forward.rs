@@ -140,6 +140,9 @@ pub(crate) fn receive_from_home(
         // homes. The recipient's user is a member of a group the peer homes.
         super::revocations::record_user_home(tx, &local.username, home_server_id)?;
         let is_welcome = welcomed.contains(recipient.device_id.as_slice());
+        if is_welcome {
+            super::readd::answered(tx, home_server_id, group_id, &device)?;
+        }
         // server-federation (M3): a full application queue marks the device
         // undeliverable instead of growing without bound, exactly as the local
         // send path does (write.rs). Welcomes ride a commit and are membership

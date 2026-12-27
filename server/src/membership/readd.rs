@@ -49,6 +49,24 @@ pub fn welcome_queued(
     )?)
 }
 
+/// [`welcome_queued`] for `group_id` alone: a device stuck in several groups homed by
+/// a peer asks for each, whatever is on its way in the others.
+pub fn welcome_queued_in(
+    conn: &Connection,
+    device: &DeviceId,
+    group_id: &[u8],
+    after: u64,
+) -> Result<bool, StoreError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM deliveries d
+                        JOIN envelopes e ON e.server_seq = d.server_seq
+                        WHERE d.device_id = ?1 AND d.welcome = 1
+                          AND d.server_seq > ?2 AND e.group_id = ?3)",
+        params![device.as_slice(), i64_of(after), group_id],
+        |row| row.get(0),
+    )?)
+}
+
 /// When each device asked to be re-added to each group, within the last
 /// [`READD_REQUEST_WINDOW`] (group-membership: Re-add request limit per group,
 /// change `fix-device-send-wedge`): a device wedged in several DMs recovers each

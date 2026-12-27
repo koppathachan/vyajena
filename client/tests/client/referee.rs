@@ -132,7 +132,7 @@ async fn poll_until(what: &str, mut f: impl FnMut() -> bool) {
 /// the referee, registered from its config and connected.
 struct World {
     chat: TestServer,
-    _game: TestServer,
+    game: TestServer,
     akira: Device,
     bob: Device,
     akira_dm: ChatId,
@@ -146,7 +146,7 @@ async fn world() -> World {
     let bob_dm = bob.client.open_dm(&akira.user()).await.check("bob's dm");
     World {
         chat,
-        _game: game,
+        game,
         akira,
         bob,
         akira_dm,
@@ -828,4 +828,100 @@ async fn the_referee_follows_the_game_group_after_a_device_is_revoked() {
     revoke_and_remove(&w, &tablet).await;
 
     the_referee_sees_a_new_game(&w).await;
+}
+
+/// Runs `sql` on `server`'s database.
+async fn execute(server: &TestServer, sql: &'static str) {
+    server.query(move |conn| conn.execute_batch(sql)).await;
+}
+
+/// Brings the referee into the state servers from before this change left it in:
+/// the chat server forwards the commit but not its own proposal, and the game
+/// server ignores the referee's acknowledgements, so its first Welcome still looks
+/// queued. Returns the revoked tablet, which the stalled referee still counts as a
+/// member, once the commit reached the game server.
+async fn stall_the_referee(w: &mut World) -> [u8; 16] {
+    execute(
+        &w.chat,
+        "CREATE TRIGGER old_home AFTER INSERT ON federation_outbox
+         WHEN (SELECT kind FROM envelopes WHERE server_seq = NEW.server_seq) = 4
+         BEGIN
+             DELETE FROM federation_outbox
+             WHERE peer_server_id = NEW.peer_server_id AND server_seq = NEW.server_seq;
+         END;",
+    )
+    .await;
+    execute(
+        &w.game,
+        "CREATE TRIGGER old_owner BEFORE DELETE ON deliveries
+         BEGIN SELECT RAISE(IGNORE); END;
+         CREATE TRIGGER old_owner_cursor BEFORE INSERT ON cursors
+         BEGIN SELECT RAISE(IGNORE); END;",
+    )
+    .await;
+    start_and_join(w).await;
+    w.referee.game_group().await;
+    let tablet = bobs_tablet_in_the_game_group(w).await;
+    let tablet_id = tablet.device_id();
+    revoke_and_remove(w, &tablet).await;
+    let deadline = tokio::time::Instant::now() + device::WAIT;
+    while w
+        .chat
+        .query(|conn| {
+            conn.query_row("SELECT count(*) FROM federation_outbox", [], |r| {
+                r.get::<_, i64>(0)
+            })
+        })
+        .await
+        > 0
+    {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for the game server to get the commit"
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    tablet_id
+}
+
+/// The servers are updated: both forward everything from now on.
+async fn update_the_servers(w: &World) {
+    execute(&w.chat, "DROP TRIGGER old_home;").await;
+    execute(
+        &w.game,
+        "DROP TRIGGER old_owner; DROP TRIGGER old_owner_cursor;",
+    )
+    .await;
+}
+
+// The referee stalled under the old servers. After the update it only restarts:
+// it asks again, the home removes its stuck leaf, a player's device commits that
+// and adds it back, and it follows the next game. No player does anything, and
+// the players' chats and the game group stay as they were.
+//
+// spec: server-federation/a-stuck-peer-member-is-added-again
+#[tokio::test(flavor = "multi_thread")]
+async fn a_referee_that_already_stalled_is_added_again_after_the_update() {
+    let mut w = world().await;
+    let tablet = stall_the_referee(&mut w).await;
+    let group = w.akira.client.game_group_chats().check("game groups");
+    let chats = w.akira.client.chats().check("chats").len();
+
+    update_the_servers(&w).await;
+    w.referee.restart().await;
+    let referee_chat = w.referee.game_group().await;
+    poll_until("the referee is added again", || {
+        w.referee
+            .client
+            .group_members(referee_chat)
+            .is_ok_and(|members| members.iter().all(|m| m.device != tablet))
+    })
+    .await;
+
+    the_referee_sees_a_new_game(&w).await;
+    assert_eq!(
+        w.akira.client.game_group_chats().check("game groups"),
+        group
+    );
+    assert_eq!(w.akira.client.chats().check("chats").len(), chats);
 }

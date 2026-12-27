@@ -494,6 +494,11 @@ pub(crate) fn submit(
                     // liveness on the home — queuing it here is the D4 bug (a
                     // device that never connects would leave the entry forever).
                     if accepted.peer_added.contains(&added.device_id) {
+                        crate::federation::revocations::clear_proposed(
+                            conn,
+                            &added.device_id,
+                            &group_id,
+                        )?;
                         continue;
                     }
                     log::insert_delivery(conn, &added.device_id, server_seq, true)?;
@@ -929,6 +934,24 @@ pub(crate) fn propose_remove_in(
     let mut state = GroupState::load(conn, group_id)?
         .ok_or_else(|| StoreError::Inconsistent("re-add into a missing group".into()))?;
     let notify = propose_remove(conn, ctx, &mut state, device_id)?;
+    state.save(conn)?;
+    Ok(notify)
+}
+
+/// server-federation: A stuck peer member is added again. Issues the server's
+/// external Remove of the `@peer` `device_id` at `leaf` in `group_id`, owed until a
+/// commit includes it. Returns the members that got the proposal.
+pub(crate) fn propose_peer_remove(
+    conn: &Transaction<'_>,
+    ctx: &Context<'_>,
+    group_id: &[u8],
+    device_id: &DeviceId,
+    leaf: u32,
+) -> Result<Vec<DeviceId>, StoreError> {
+    let mut state = GroupState::load(conn, group_id)?
+        .ok_or_else(|| StoreError::Inconsistent("group row without state".into()))?;
+    let notify = issue_remove(conn, ctx, &mut state, leaf)?;
+    crate::federation::revocations::set_proposed(conn, device_id, group_id, state.epoch())?;
     state.save(conn)?;
     Ok(notify)
 }
