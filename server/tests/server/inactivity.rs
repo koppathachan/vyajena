@@ -4,14 +4,14 @@
 
 use std::time::{Duration, SystemTime};
 
-use crate::support::clients::TestDevice;
+use crate::support::clients::{TestDevice, TestUser};
 use crate::support::harness::TestServer;
 use crate::support::messaging::{
     Stream, World, commit_envelope, fetch, offline, receive, reconnect, say, wait_offline, world,
 };
 use crate::support::pb::envelope::Kind;
 use crate::support::pb::server_frame::Frame as Out;
-use crate::support::{Check, invite_user, pb};
+use crate::support::{Check, create_invite, invite_user, pb, register};
 use server::membership::GroupState;
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
@@ -108,6 +108,91 @@ async fn phone_left_in_a_drawer_is_undeliverable() {
     w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
     w.laptop_stream = reconnect(&w.conn, &mut w.laptop).await;
     say(&mut w.laptop, &mut w.laptop_stream, b"M2").await;
+    assert_eq!(queued(&w.server, &w.phone).await, 0);
+    assert!(is_member(&w.server, &w.phone).await);
+}
+
+/// Commits the pending change of `w.admin`, which `commit` built, and returns
+/// its `server_seq`.
+async fn admin_commits(w: &mut World, epoch: u64, commit: Vec<u8>) -> u64 {
+    let seq = w
+        .admin_stream
+        .accepted(commit_envelope(epoch, commit, None))
+        .await;
+    w.admin.confirm();
+    seq
+}
+
+// The phone is undeliverable while the lobby moves on: a commit, then the
+// server's own Remove proposal for a re-keyed user. It returns between that
+// proposal and the commit that refers to it, and follows every step.
+// spec: message-delivery/handshakes-issued-while-undeliverable
+// spec: message-delivery/undeliverable-member-still-has-its-commits
+#[tokio::test]
+async fn handshakes_issued_while_undeliverable_are_waiting_on_return() {
+    let mut w = world().await;
+    let m_at = phone_in_drawer(&mut w, &mut []).await;
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
+    rejoin_for(w.admin_stream.next().await);
+
+    let epoch = w.admin.epoch();
+    let update = w.admin.self_update();
+    let first = admin_commits(&mut w, epoch, update).await;
+    say(&mut w.admin, &mut w.admin_stream, b"not kept for the phone").await;
+    let invite = create_invite(&w.conn, &w.admin, "alice").await.invite;
+    let alice = TestUser::new("alice");
+    register(
+        &w.conn,
+        &invite.check("invite").code,
+        &alice,
+        &alice.new_device(),
+    )
+    .await
+    .check("Register (re-key)");
+    let proposal = receive(&mut w.admin_stream, &mut w.admin).await;
+    assert_eq!(proposal.kind, Kind::Proposal as i32);
+    assert_eq!(inactive_count(&w.server).await, 1);
+
+    w.phone.authenticate(&w.conn).await;
+    w.phone_stream = Stream::open(&w.conn, &w.phone).await;
+    assert_eq!(removed_since(w.phone_stream.next().await), m_at);
+    let got = receive(&mut w.phone_stream, &mut w.phone).await;
+    assert_eq!((got.kind, got.server_seq), (Kind::Commit as i32, first));
+    let got = receive(&mut w.phone_stream, &mut w.phone).await;
+    assert_eq!(
+        (got.kind, got.server_seq),
+        (Kind::Proposal as i32, proposal.server_seq)
+    );
+
+    let epoch = w.admin.epoch();
+    let commit = w.admin.commit_pending();
+    let second = admin_commits(&mut w, epoch, commit).await;
+    let got = receive(&mut w.phone_stream, &mut w.phone).await;
+    assert_eq!((got.kind, got.server_seq), (Kind::Commit as i32, second));
+    assert_eq!(w.phone.epoch(), w.admin.epoch());
+
+    w.phone_stream.sync().await;
+    w.phone_stream.assert_quiet().await;
+    assert_eq!(queued(&w.server, &w.phone).await, 0);
+}
+
+// A device that never returns costs at most `commit_log_ttl` of handshakes.
+// spec: message-delivery/commit-dropped-past-the-retention-bound
+#[tokio::test]
+async fn handshakes_issued_while_undeliverable_expire_too() {
+    let mut w = world().await;
+    phone_in_drawer(&mut w, &mut []).await;
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
+    let epoch = w.admin.epoch();
+    let update = w.admin.self_update();
+    admin_commits(&mut w, epoch, update).await;
+    assert_eq!(queued(&w.server, &w.phone).await, 1);
+
+    w.server.clock.advance(29 * DAY);
+    w.server.sweep().await;
+    assert_eq!(queued(&w.server, &w.phone).await, 1);
+    w.server.clock.advance(2 * DAY);
+    w.server.sweep().await;
     assert_eq!(queued(&w.server, &w.phone).await, 0);
     assert!(is_member(&w.server, &w.phone).await);
 }

@@ -285,7 +285,13 @@ pub(crate) fn submit(
     if !active.contains(&caller.device_id) && !caller_is_remote_member(conn, &group_id, caller)? {
         return Ok(reject(RejectionReason::PolicyViolation));
     }
-    let recipients: Vec<DeviceId> = active
+    // message-delivery: Commit log. An undeliverable member gets no application
+    // messages, but every handshake, or it could not follow the group on return.
+    let receiving = match kind {
+        Kind::Commit | Kind::Proposal => inactivity::commit_log_members(conn, &group_id)?,
+        Kind::Application | Kind::Welcome | Kind::Unspecified => active,
+    };
+    let recipients: Vec<DeviceId> = receiving
         .into_iter()
         .filter(|id| *id != caller.device_id)
         .collect();
@@ -714,7 +720,8 @@ fn own_access_changes(
 /// group-membership: Inactive devices are kept out; Liveness never shrinks a
 /// group; Admin is told when a member goes inactive (change
 /// `membership-liveness-split`). Marks `device_id` undeliverable: deletes
-/// everything queued for it, in every group, and leaves its leaf in every tree.
+/// the application messages queued for it, in every group, keeps its commit-log
+/// entries, and leaves its leaf in every tree.
 /// It issues NO MLS Remove and writes NO `pi_removes` row — a device that is
 /// merely offline or backlogged stays a member. It tells the devices that could
 /// re-add it (the admin in the lobby and named groups, the peer in a DM) that the
@@ -842,8 +849,8 @@ pub(crate) fn reconcile_prompts(
 }
 
 /// Issues (or reissues) the server's external Remove of `device_id`'s leaf in the
-/// current epoch of `state`'s group as a `PROPOSAL` envelope to every active
-/// member of that group.
+/// current epoch of `state`'s group as a `PROPOSAL` envelope to every member of
+/// that group.
 fn propose_remove(
     conn: &Transaction<'_>,
     ctx: &Context<'_>,
@@ -859,9 +866,10 @@ fn propose_remove(
 }
 
 /// Issues the server's external Remove of `leaf` in the current epoch and queues
-/// it to the group's active local members, who are returned, and to the peers
-/// with members there (server-federation: The home's own proposals reach its
-/// peers). The caller wakes the peers' pumps after the commit.
+/// it to the group's local members, undeliverable ones included (message-delivery:
+/// Commit log), who are returned, and to the peers with members there
+/// (server-federation: The home's own proposals reach its peers). The caller wakes
+/// the peers' pumps after the commit.
 fn issue_remove(
     conn: &Transaction<'_>,
     ctx: &Context<'_>,
@@ -891,7 +899,7 @@ fn issue_remove(
         },
     )?;
     let mut notify = Vec::new();
-    for (member, _) in inactivity::active_members(conn, state.group_id())? {
+    for member in inactivity::commit_log_members(conn, state.group_id())? {
         log::insert_delivery(conn, &member, server_seq, false)?;
         notify.push(member);
     }

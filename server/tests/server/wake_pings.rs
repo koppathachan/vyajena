@@ -175,6 +175,30 @@ async fn control_only_backlog_fires_no_ping_but_a_message_does() {
 
 // spec: message-delivery/content-free-wake-pings
 #[tokio::test]
+async fn a_commit_kept_for_an_undeliverable_device_fires_no_ping() {
+    let mut w = world().await;
+    set_token(&w.conn, &w.phone, "phone-fcm-token").await;
+    w.phone_stream = offline(&w.conn, &w.phone).await;
+    wait_offline(&w.server, &w.phone).await;
+    w.server
+        .clock
+        .advance(Duration::from_secs(7 * 24 * 3600 + 60));
+    w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
+    w.server.sweep().await;
+
+    let epoch = w.admin.epoch();
+    let update = w.admin.self_update();
+    w.admin_stream
+        .accepted(commit_envelope(epoch, update, None))
+        .await;
+    w.admin.confirm();
+    w.server.clock.advance(MINUTE);
+    w.server.sweep().await;
+    pings_settle(&w.server, &w.phone, 0).await;
+}
+
+// spec: message-delivery/content-free-wake-pings
+#[tokio::test]
 async fn silent_app_envelope_fires_no_ping_but_a_message_does() {
     // push-silent-app-envelopes: Only a user-visible message alerts an offline
     // device. A `silent` APPLICATION envelope (a profile update, a group-settings
