@@ -6,6 +6,8 @@
 #
 # <artifacts dir> holds one folder per downloaded workflow artifact:
 #   dist-macos-dmg/*.dmg   dist-android-apk/*.apk
+# or, when only one was built, its file itself: download-artifact unpacks a
+# single match without a folder.
 # A missing platform artifact is reported (a ::warning:: and a line in
 # <out dir>/MISSING) and skipped, not an error; no assets at all is. The assets
 # are renamed to <name>-<version>-<build>-<platform> (no '+', which GitHub would
@@ -27,12 +29,12 @@ mkdir -p "$out"
 # take <artifact folder> <extension> <suffix>
 take() {
   local folder="$1" ext="$2" suffix="$3" found=() f
-  while IFS= read -r f; do found+=("$f"); done < <(find "$in_dir/$folder" -maxdepth 1 -type f -name "*.$ext" 2>/dev/null | sort)
+  while IFS= read -r f; do found+=("$f"); done < <(find "$in_dir/$folder" "$in_dir" -maxdepth 1 -type f -name "*.$ext" 2>/dev/null | sort)
   if [ "${#found[@]}" -eq 0 ]; then
     echo "::warning::no .$ext was built for $tag ($suffix); the release goes without it"
     echo "$suffix" >>"$out/MISSING"
   elif [ "${#found[@]}" -gt 1 ]; then
-    die "$folder has more than one .$ext: ${found[*]}"
+    die "more than one .$ext for $folder: ${found[*]}"
   else
     cp "${found[0]}" "$out/$stem-$suffix.$ext"
   fi

@@ -408,6 +408,31 @@ expect_out "nextest config: everything" .config/nextest.toml "$all"
 got="$(cd "$c" && CI_BASE=0000000000000000000000000000000000000000 "$here/ci-changes.sh" 2>/dev/null | tr "\n" " ")"
 if [ "$got" = "$all" ]; then ok "no base: everything"; else bad "no base: everything (got: $got)"; fi
 
+# --- app-distribution: the GitHub Release's files ------------------------------
+assembled() { # assembled <artifacts dir> -> the release folder's files, sums checked
+  local out
+  out="$(mktemp -d "$tmp/out.XXXXXX")"
+  "$here/release-assemble.sh" app-v1.2.3+4 "$1" "$out" >/dev/null 2>&1 || { echo failed; return; }
+  (cd "$out" && { sha256sum -c SHA256SUMS || shasum -a 256 -c SHA256SUMS; } >/dev/null 2>&1) || { echo "bad sums"; return; }
+  (cd "$out" && for f in *; do printf '%s ' "$f"; done)
+}
+expect_assembled() {
+  local got
+  got="$(assembled "$2")"
+  if [ "$got" = "$3" ]; then ok "$1"; else bad "$1 (got: '$got')"; fi
+}
+a="$tmp/art"
+mkdir -p "$a/both/dist-macos-dmg" "$a/both/dist-android-apk" "$a/apk" "$a/dmg" "$a/folder/dist-android-apk" "$a/none" "$a/two"
+touch "$a/both/dist-macos-dmg/x.dmg" "$a/both/dist-android-apk/app-release.apk" "$a/apk/app-release.apk" \
+  "$a/dmg/x.dmg" "$a/folder/dist-android-apk/app-release.apk" "$a/two/1.apk" "$a/two/2.apk"
+expect_assembled "both platforms: a folder each" "$a/both" "SHA256SUMS vyajena-1.2.3-4-android.apk vyajena-1.2.3-4-macos-arm64.dmg "
+# spec: app-distribution/a-github-release-is-published-per-app-tag
+expect_assembled "only the apk, unpacked without its folder" "$a/apk" "MISSING SHA256SUMS vyajena-1.2.3-4-android.apk "
+expect_assembled "only the dmg, unpacked without its folder" "$a/dmg" "MISSING SHA256SUMS vyajena-1.2.3-4-macos-arm64.dmg "
+expect_assembled "only the apk, in its folder" "$a/folder" "MISSING SHA256SUMS vyajena-1.2.3-4-android.apk "
+expect_assembled "nothing built is refused" "$a/none" "failed"
+expect_assembled "two apks are refused" "$a/two" "failed"
+
 # --- app-distribution: the APK's signer, from either apksigner format -----------
 signers() { printf '%b' "$1" | "$here/apk-signers.sh" | tr '\n' ' '; }
 expect_signers() {
