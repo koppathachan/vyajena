@@ -74,21 +74,6 @@ impl std::fmt::Debug for PushRegistration {
 }
 
 impl Store {
-    /// The current (not retired) key pair, if any.
-    pub fn current_referee_key(&self) -> Result<Option<RefereeKeyRow>, StoreError> {
-        self.db.with(|conn| {
-            Ok(conn
-                .query_row(
-                    "SELECT key_id, public_key, private_key, created_at_ms, retired_at_ms
-                     FROM push_referee_keys WHERE retired_at_ms IS NULL
-                     ORDER BY created_at_ms DESC LIMIT 1",
-                    [],
-                    key_row,
-                )
-                .optional()?)
-        })
-    }
-
     /// The key pair with `key_id`, current or retired.
     pub fn referee_key(&self, key_id: &[u8]) -> Result<Option<RefereeKeyRow>, StoreError> {
         self.db.with(|conn| {
@@ -103,35 +88,50 @@ impl Store {
         })
     }
 
-    /// Makes `key` the current key pair: the previous one is retired at
-    /// `now_ms`, and retired keys older than `grace_ms` are deleted.
-    pub fn rotate_referee_key(
-        &self,
-        key: &RefereeKeyRow,
-        now_ms: i64,
-        grace_ms: i64,
-    ) -> Result<(), StoreError> {
+    /// Stores a new key pair.
+    pub fn add_referee_key(&self, key: &RefereeKeyRow) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT INTO push_referee_keys
+                     (key_id, public_key, private_key, created_at_ms, retired_at_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    key.key_id,
+                    key.public_key,
+                    key.private_key,
+                    key.created_at_ms,
+                    key.retired_at_ms
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Deletes a key pair no hello named.
+    pub fn delete_referee_key(&self, key_id: &[u8]) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "DELETE FROM push_referee_keys WHERE key_id = ?1",
+                params![key_id],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Retires at `now_ms` every key pair that is no longer the key of a game
+    /// group, and deletes those retired more than `grace_ms` ago.
+    pub fn retire_unused_referee_keys(&self, now_ms: i64, grace_ms: i64) -> Result<(), StoreError> {
         self.db.transaction(|| {
             self.db.with(|conn| -> Result<(), StoreError> {
                 conn.execute(
-                    "UPDATE push_referee_keys SET retired_at_ms = ?1 WHERE retired_at_ms IS NULL",
+                    "UPDATE push_referee_keys SET retired_at_ms = ?1
+                     WHERE retired_at_ms IS NULL
+                         AND key_id NOT IN (SELECT key_id FROM push_hellos)",
                     params![now_ms],
                 )?;
                 conn.execute(
-                    "DELETE FROM push_referee_keys WHERE retired_at_ms IS NOT NULL
-                         AND retired_at_ms < ?1",
+                    "DELETE FROM push_referee_keys WHERE retired_at_ms < ?1",
                     params![now_ms.saturating_sub(grace_ms)],
-                )?;
-                conn.execute(
-                    "INSERT INTO push_referee_keys
-                         (key_id, public_key, private_key, created_at_ms, retired_at_ms)
-                     VALUES (?1, ?2, ?3, ?4, NULL)",
-                    params![
-                        key.key_id,
-                        key.public_key,
-                        key.private_key,
-                        key.created_at_ms
-                    ],
                 )?;
                 Ok(())
             })
@@ -323,17 +323,6 @@ impl Store {
                 "INSERT INTO push_hellos (group_id, key_id, members) VALUES (?1, ?2, ?3)
                  ON CONFLICT (group_id) DO UPDATE SET key_id = ?2, members = ?3",
                 params![group_id, key_id, members],
-            )?;
-            Ok(())
-        })
-    }
-
-    /// Forgets the hello sent to a game group, so the next sweep sends another.
-    pub fn clear_push_hello(&self, group_id: &[u8]) -> Result<(), StoreError> {
-        self.db.with(|conn| {
-            conn.execute(
-                "DELETE FROM push_hellos WHERE group_id = ?1",
-                params![group_id],
             )?;
             Ok(())
         })

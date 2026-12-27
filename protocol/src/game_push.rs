@@ -78,6 +78,21 @@ pub fn hello_resend_due(last: Option<SystemTime>, now: SystemTime) -> bool {
     })
 }
 
+/// The least age of a game group's referee key before a lost Vyrds device key
+/// makes the referee replace it (The referee announces its push key).
+pub const REFEREE_FRESH_KEY_MIN_INTERVAL: Duration = Duration::from_secs(10 * 60);
+
+/// Whether a game group gets a fresh referee key because a player's device whose
+/// Vyrds key the referee does not hold asked for its view at `asked_at`, under
+/// the group's key made at `made_at`. One ask gives at most one fresh key: the
+/// next key is made after it.
+pub fn fresh_key_due(made_at: SystemTime, asked_at: SystemTime, now: SystemTime) -> bool {
+    asked_at >= made_at
+        && now
+            .duration_since(made_at)
+            .is_ok_and(|age| age >= REFEREE_FRESH_KEY_MIN_INTERVAL)
+}
+
 /// The wait before each repeat of the referee's hello to a game group in which a
 /// member device has not registered (The referee announces its push key). A device
 /// added after the referee can get the hello before the settings that name the

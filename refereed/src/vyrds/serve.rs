@@ -400,6 +400,7 @@ fn answer(
         return Ok(None);
     }
     let sender_user = user.to_string();
+    note_missing_key(store, item, sealed, &sender_user, &game, now)?;
     let earlier = store
         .vyrds_answered(&row.game_id, &request.request_id)?
         .filter(|answered| answered.user == sender_user)
@@ -464,6 +465,27 @@ fn answer(
             after: moment(&turn.after),
         })
     }))
+}
+
+/// vyrds-games: A device announces its Vyrds key. A player's device posts its
+/// key before it asks, so an ask under the group's key from a device whose key
+/// is not held means the key got lost: noted, for the group to get a fresh
+/// referee key (game-push: The referee announces its push key).
+fn note_missing_key(
+    store: &Store,
+    item: &VyrdsInboxItem,
+    sealed: &SealedRequest,
+    user: &str,
+    game: &Game,
+    now: SystemTime,
+) -> Result<(), VyrdsError> {
+    let current = store
+        .push_hello(&item.group_id)?
+        .is_some_and(|hello| hello.key_id == sealed.key_id);
+    if current && game.players().iter().any(|player| player == user) {
+        store.note_vyrds_key_missing(&item.group_id, user, &item.sender_device, ms(now))?;
+    }
+    Ok(())
 }
 
 fn moment(at: &Moment) -> GameMoment<UserId> {

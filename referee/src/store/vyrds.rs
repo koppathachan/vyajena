@@ -348,12 +348,49 @@ impl Store {
         Ok(())
     }
 
-    /// The device keys of a game group, by user and device.
+    /// Notes that a device asked for its view at `now_ms` while no key of it
+    /// is held: a row with an empty key, which the device's key replaces.
+    /// Changes nothing when a key is held.
+    pub fn note_vyrds_key_missing(
+        &self,
+        group_id: &[u8],
+        user: &str,
+        device: &[u8],
+        now_ms: i64,
+    ) -> Result<(), StoreError> {
+        self.db.with(|conn| {
+            conn.execute(
+                "INSERT INTO vyrds_device_keys (group_id, user, device, public_key, updated_at_ms)
+                 VALUES (?1, ?2, ?3, x'', ?4)
+                 ON CONFLICT (group_id, user, device) DO UPDATE SET
+                     updated_at_ms = excluded.updated_at_ms
+                 WHERE length(public_key) = 0",
+                params![group_id, user, device, now_ms],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// When a device of the game group whose key is not held last asked for
+    /// its view (Unix ms), if one did.
+    pub fn vyrds_key_missing_at(&self, group_id: &[u8]) -> Result<Option<i64>, StoreError> {
+        Ok(self.db.with(|conn| {
+            conn.query_row(
+                "SELECT max(updated_at_ms) FROM vyrds_device_keys
+                 WHERE group_id = ?1 AND length(public_key) = 0",
+                params![group_id],
+                |row| row.get(0),
+            )
+        })?)
+    }
+
+    /// The device keys held for a game group, by user and device.
     pub fn vyrds_device_keys_in(&self, group_id: &[u8]) -> Result<Vec<VyrdsDeviceKey>, StoreError> {
         Ok(self.db.with(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT group_id, user, device, public_key, updated_at_ms
-                 FROM vyrds_device_keys WHERE group_id = ?1 ORDER BY user, device",
+                 FROM vyrds_device_keys WHERE group_id = ?1 AND length(public_key) > 0
+                 ORDER BY user, device",
             )?;
             let rows = stmt.query_map(params![group_id], |row| {
                 Ok(VyrdsDeviceKey {

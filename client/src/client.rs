@@ -5462,7 +5462,8 @@ impl Client {
 
     /// game-push: The referee announces its push key. On the referee's own core:
     /// sends `RefereeHello` into the game group `chat`, only if this user is the
-    /// group's referee. Returns whether it was queued.
+    /// group's referee, and records its key id for
+    /// [`Client::referee_hello_sent`]. Returns whether it was queued.
     pub fn send_referee_hello(
         &self,
         chat: ChatId,
@@ -5477,7 +5478,22 @@ impl Client {
         let content = crate::messaging::encode_referee_hello(public_key, key_id, self.now())
             .map_err(too_long)?;
         self.queue_content(chat.0, &content)?;
+        self.shared
+            .store
+            .set_vyrds_key_posted(&row.group_id, public_key, key_id)?;
         Ok(true)
+    }
+
+    /// game-push: The referee announces its push key. On the referee's own core:
+    /// the key id of the last hello it sent into the game group `chat` since it
+    /// was last added there; `None` when it sent none since.
+    pub fn referee_hello_sent(&self, chat: ChatId) -> Result<Option<Vec<u8>>, ClientError> {
+        let row = self.named_group(chat)?;
+        Ok(self
+            .shared
+            .store
+            .vyrds_key_posted(&row.group_id)?
+            .map(|post| post.referee_key_id))
     }
 
     /// game-push: Only the referee can read a registration. On the referee's

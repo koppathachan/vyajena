@@ -2,8 +2,9 @@
 //! `referee-game-push`, design D4, D6-D8, D14, D15).
 //!
 //! One [`GamePush::sweep`] after each client event:
-//! 1. in each game group that names this referee: make sure it has a key pair,
-//!    announce it with a `RefereeHello` (again after a rotation, for new member
+//! 1. in each game group that names this referee: announce the group's key pair
+//!    with a `RefereeHello` (a fresh one each time the referee was added, and
+//!    when a player's Vyrds key got lost; the same one again for new member
 //!    devices or after an unknown key id), and forget departed devices;
 //! 2. open the sealed registrations its core received, bound to their MLS
 //!    sender, and store them;
@@ -24,8 +25,8 @@ use client::game_push::{
 };
 use client::{ChatId, Client, ClientError, GamePushSetting, PushPlatform, UserId};
 use protocol::game_push::{
-    Coalesce, FoldedEvent, GamePushKind, REFEREE_OLD_KEY_GRACE, coalesce, hello_repeat_after,
-    hello_resend_due, recipients, retry_after,
+    Coalesce, FoldedEvent, GamePushKind, REFEREE_OLD_KEY_GRACE, coalesce, fresh_key_due,
+    hello_repeat_after, hello_resend_due, recipients, retry_after,
 };
 use push::{Notifier, Payload, SendResult, Target};
 use referee::{PushRegistration, RefereeKeyRow, Store, StoreError};
@@ -154,13 +155,6 @@ impl GamePush {
             .min()
     }
 
-    /// game-push: The referee announces its push key. Retires the current key
-    /// pair for a fresh one; every group gets a new hello on the next sweep.
-    pub fn rotate_key(&self, store: &Store, now: SystemTime) -> Result<(), GamePushError> {
-        new_key(store, now)?;
-        Ok(())
-    }
-
     /// One pass: hellos, registrations, repeated hellos, pushes, then whatever
     /// held or retried push is due.
     pub async fn sweep(
@@ -173,17 +167,13 @@ impl GamePush {
             return Ok(());
         };
         let groups = self.groups(client, store, &own)?;
-        let key = match store.current_referee_key()? {
-            Some(key) => key,
-            None => new_key(store, now)?,
-        };
         for group in groups.values() {
-            self.announce(client, store, group, &key)?;
+            self.announce(client, store, group, now)?;
         }
         self.open_inbox(client, store, &groups, now)?;
         self.hello_repeats.retain(|id, _| groups.contains_key(id));
         for group in groups.values() {
-            self.repeat_hello(client, store, group, &own, &key, now)?;
+            self.repeat_hello(client, store, group, &own, now)?;
         }
         for group in groups.values() {
             self.forget_departed(client, store, group)?;
@@ -220,8 +210,11 @@ impl GamePush {
         Ok(out)
     }
 
-    /// Sends a hello when the group has none for this key and these member
-    /// devices (and the gate is open; the core checks it). With game push
+    /// game-push: The referee announces its push key. Sends a hello when the
+    /// group has none from this stay of the referee or none for these member
+    /// devices. A device posts its Vyrds key and its registration once per
+    /// referee key, so what it posted while the referee could not read it comes
+    /// again only for a fresh one ([`group_key`]). With game push
     /// switched off it still goes to a group that holds a Vyrds game, whose
     /// players seal their moves to the key it carries (game-referee: Referee
     /// sends only its push key announcement).
@@ -230,42 +223,60 @@ impl GamePush {
         client: &Client,
         store: &Store,
         group: &Group,
-        key: &RefereeKeyRow,
+        now: SystemTime,
     ) -> Result<(), GamePushError> {
         if !self.config.enabled && client.vyrds_games(group.chat)?.is_empty() {
             return Ok(());
         }
         let members = member_digest(client, group.chat)?;
-        let sent = store.push_hello(&group.group_id)?;
-        if sent.is_some_and(|hello| hello.key_id == key.key_id && hello.members == members) {
+        if let Some((key, told)) = group_key(client, store, group, now)? {
+            if told != members
+                && client.send_referee_hello(group.chat, &key.public_key, &key.key_id)?
+            {
+                store.set_push_hello(&group.group_id, &key.key_id, &members)?;
+                info!(chat = group.chat.0, "sent a referee hello");
+            }
             return Ok(());
         }
-        if client.send_referee_hello(group.chat, &key.public_key, &key.key_id)? {
-            store.set_push_hello(&group.group_id, &key.key_id, &members)?;
-            info!(chat = group.chat.0, "sent a referee hello");
+        let key = new_key(now)?;
+        store.add_referee_key(&key)?;
+        match client.send_referee_hello(group.chat, &key.public_key, &key.key_id) {
+            Ok(true) => {
+                store.set_push_hello(&group.group_id, &key.key_id, &members)?;
+                store.retire_unused_referee_keys(ms(now), ms_of(REFEREE_OLD_KEY_GRACE))?;
+                info!(chat = group.chat.0, "sent a referee hello with a fresh key");
+                Ok(())
+            }
+            unsent => {
+                store.delete_referee_key(&key.key_id)?;
+                unsent?;
+                Ok(())
+            }
         }
-        Ok(())
     }
 
     /// game-push: The referee announces its push key. Repeats the hello, on the
     /// schedule of [`hello_repeat_after`], while a member device has not
-    /// registered: it may have dropped the first one, which can reach a device
-    /// before the settings that name the referee.
+    /// registered since the group's key was made: it may have dropped the first
+    /// one, which can reach a device before the settings that name the referee.
     fn repeat_hello(
         &mut self,
         client: &Client,
         store: &Store,
         group: &Group,
         own: &UserId,
-        key: &RefereeKeyRow,
         now: SystemTime,
     ) -> Result<(), GamePushError> {
         if !self.config.enabled {
             return Ok(());
         }
+        let Some((key, _)) = group_key(client, store, group, now)? else {
+            return Ok(());
+        };
         let registered: BTreeSet<(String, Vec<u8>)> = store
             .registrations_in(&group.group_id)?
             .into_iter()
+            .filter(|reg| reg.updated_at_ms >= key.created_at_ms)
             .map(|reg| (reg.user, reg.device))
             .collect();
         let missing = client
@@ -330,8 +341,10 @@ impl GamePush {
                 // An unknown key id: the device missed the current hello. Bogus
                 // key ids resend it at most once per interval.
                 info!(device = %redact(&item.sender_device), "a registration names an unknown key");
-                if hello_resend_due(self.hello_resent.get(&item.group_id).copied(), now) {
-                    store.clear_push_hello(&item.group_id)?;
+                if hello_resend_due(self.hello_resent.get(&item.group_id).copied(), now)
+                    && let Some(hello) = store.push_hello(&item.group_id)?
+                {
+                    store.set_push_hello(&item.group_id, &hello.key_id, &[])?;
                     self.hello_resent.insert(item.group_id.clone(), now);
                 }
                 continue;
@@ -636,19 +649,42 @@ impl GamePush {
     }
 }
 
-/// A fresh key pair, made current.
-fn new_key(store: &Store, now: SystemTime) -> Result<RefereeKeyRow, GamePushError> {
+/// The key pair of a game group, with the digest of the member devices its
+/// last hello went to; `None` when the group needs a fresh key: the referee sent
+/// no hello since it was last added there, or a player's device whose Vyrds key
+/// is not held asked for its view under this key ([`fresh_key_due`]).
+fn group_key(
+    client: &Client,
+    store: &Store,
+    group: &Group,
+    now: SystemTime,
+) -> Result<Option<(RefereeKeyRow, Vec<u8>)>, GamePushError> {
+    let Some(hello) = store.push_hello(&group.group_id)? else {
+        return Ok(None);
+    };
+    if client.referee_hello_sent(group.chat)?.as_ref() != Some(&hello.key_id) {
+        return Ok(None);
+    }
+    let Some(key) = store.referee_key(&hello.key_id)? else {
+        return Ok(None);
+    };
+    let missing_at = store.vyrds_key_missing_at(&group.group_id)?;
+    if missing_at.is_some_and(|at| fresh_key_due(time(key.created_at_ms), time(at), now)) {
+        return Ok(None);
+    }
+    Ok(Some((key, hello.members)))
+}
+
+/// A fresh key pair.
+fn new_key(now: SystemTime) -> Result<RefereeKeyRow, GamePushError> {
     let pair = new_referee_key().map_err(|e| GamePushError::Key(e.to_string()))?;
-    let row = RefereeKeyRow {
+    Ok(RefereeKeyRow {
         key_id: pair.key_id.clone(),
         public_key: pair.public_key.clone(),
         private_key: pair.private_key.to_vec(),
         created_at_ms: ms(now),
         retired_at_ms: None,
-    };
-    store.rotate_referee_key(&row, ms(now), ms_of(REFEREE_OLD_KEY_GRACE))?;
-    info!("made a new referee push key");
-    Ok(row)
+    })
 }
 
 /// A digest of a group's member devices: a new device gets a new hello.
@@ -709,6 +745,10 @@ pub fn redact(device: &[u8]) -> String {
 pub(crate) fn ms(at: SystemTime) -> i64 {
     at.duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+fn time(ms: i64) -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_millis(u64::try_from(ms).unwrap_or(0))
 }
 
 fn ms_of(duration: Duration) -> i64 {
