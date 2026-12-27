@@ -26,6 +26,7 @@ Uint8List bobInvitesAlice(FakeCoreService core) {
     waitingFor: const [alice],
     youCanJoin: true,
     youArePlayer: false,
+    exit: GameExitView.decline,
   );
   core.setVyrdsGame(0, seats);
   return seats.gameId;
@@ -68,7 +69,7 @@ void main() {
       );
       expect(_within(vyrdsChip(id), '1/2 waiting'), findsOneWidget);
       expect(find.byKey(const Key('vyrds-join')), findsNothing);
-      expect(find.byKey(const Key('vyrds-decline')), findsNothing);
+      expect(find.byKey(const Key('vyrds-exit')), findsNothing);
 
       await _open(tester, vyrdsCard(id));
 
@@ -83,16 +84,15 @@ void main() {
       expect(textOf(tester, 'vyrds-joined'), 'Joined: bob');
       expect(textOf(tester, 'vyrds-awaited'), 'Waiting for: alice');
       expect(find.byKey(const Key('vyrds-begin')), findsNothing);
-      expect(find.byKey(const Key('vyrds-cancel')), findsNothing);
 
       await tap(tester, find.byKey(const Key('vyrds-join')));
       expect(core.args['joinVyrdsGame'], (chatId: 0, gameId: gameHex(id)));
 
-      await tap(tester, find.byKey(const Key('vyrds-decline')));
-      expect(core.args['declineVyrdsGame'], (chatId: 0, gameId: gameHex(id)));
+      await tap(tester, find.widgetWithText(TextButton, 'Decline'));
+      expect(core.args['exitGame'], (chatId: 0, gameId: gameHex(id)));
       expect(
         core.calls,
-        containsAllInOrder(['joinVyrdsGame', 'declineVyrdsGame']),
+        containsAllInOrder(['joinVyrdsGame', 'exitGame']),
       );
     },
   );
@@ -109,6 +109,7 @@ void main() {
       waitingFor: const [akira],
       youCanBegin: true,
       youArePlayer: false,
+      exit: GameExitView.cancel,
     );
     core.setVyrdsGame(0, seats);
     await openApp(tester, core);
@@ -126,14 +127,15 @@ void main() {
     expect(textOf(tester, 'vyrds-joined'), 'Joined: alice, bob');
     expect(textOf(tester, 'vyrds-awaited'), 'Waiting for: akira');
     expect(find.byKey(const Key('vyrds-join')), findsNothing);
-    expect(find.byKey(const Key('vyrds-decline')), findsNothing);
-    expect(find.byKey(const Key('vyrds-cancel')), findsOneWidget);
+    expect(find.text('Decline'), findsNothing);
 
     await tap(tester, find.byKey(const Key('vyrds-begin')));
     expect(core.args['beginVyrdsGame'], (
       chatId: 0,
       gameId: gameHex(seats.gameId),
     ));
+    await tap(tester, find.widgetWithText(TextButton, 'Cancel game'));
+    expect(core.calls, contains('exitGame'));
   });
 
   // spec: vyrds-games/seats-are-filled-with-the-game-events

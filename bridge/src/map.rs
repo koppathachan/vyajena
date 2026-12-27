@@ -18,12 +18,12 @@ use crate::api::types::{
     AccountClassView, AdminEventNotification, AdminEventType, AudioView, CardDefaultsView,
     CardLinkView, CardView, ChallengeResult, ChannelInfo, ChatBody, ChatKindInfo, ChatMessage,
     ChatSummary, ConnectionStatus, ConversationNotification, CoreEvent, GalleryImageView,
-    GameBoxView, GameEdgeView, GameLastMoveView, GameName, GameNotification, GameOrientation,
-    GameOutcomeView, GameOverOutcomeView, GameScoreView, GameView, ImageView, InviteInfo,
-    MediaStatus, MemberDevice, MentionSpan, MentionTarget, NotificationConversationKind,
-    NotificationSummaryView, PaperInvite, PresenceStatus, ReactionPose, ReactionView, ReaddAnswer,
-    ReplyKind, ReplyQuote, ReportKindInfo, ReportView, SendState, UserRef, VerifiedStatus,
-    VideoView, VyrdsSeatPhase, VyrdsSeatsInfo, VyrdsTableInfo,
+    GameBoxView, GameEdgeView, GameExitView, GameLastMoveView, GameName, GameNotification,
+    GameOrientation, GameOutcomeView, GameOverOutcomeView, GameScoreView, GameView, ImageView,
+    InviteInfo, MediaStatus, MemberDevice, MentionSpan, MentionTarget,
+    NotificationConversationKind, NotificationSummaryView, PaperInvite, PresenceStatus,
+    ReactionPose, ReactionView, ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo, ReportView,
+    SendState, UserRef, VerifiedStatus, VideoView, VyrdsSeatPhase, VyrdsSeatsInfo, VyrdsTableInfo,
 };
 
 /// A core user id as the app's user reference.
@@ -96,6 +96,22 @@ pub fn game_view(view: client::games::GameView) -> GameView {
             mover: user(&last.mover),
             yours: last.yours,
         }),
+        exit: game_exit(view.exit),
+        cleared: view.cleared,
+        you_left: view.you_left,
+    }
+}
+
+/// game-exit: the way out of a game as Dart holds it.
+fn game_exit(exit: client::engine::step::game_exit::GameExit) -> GameExitView {
+    use client::engine::step::game_exit::GameExit;
+    match exit {
+        GameExit::None => GameExitView::None,
+        GameExit::Cancel => GameExitView::Cancel,
+        GameExit::Decline => GameExitView::Decline,
+        GameExit::Leave => GameExitView::Leave,
+        GameExit::Resign => GameExitView::Resign,
+        GameExit::Hide => GameExitView::HideGame,
     }
 }
 
@@ -395,6 +411,9 @@ pub fn vyrds_seats(seats: client::vyrds::seats::VyrdsSeatsView) -> VyrdsSeatsInf
         you_can_join: seats.you_can_join,
         you_can_begin: seats.you_can_begin,
         you_are_player: seats.you_are_player,
+        exit: game_exit(seats.exit),
+        cleared: seats.cleared,
+        you_left: seats.you_left,
     }
 }
 

@@ -5,6 +5,7 @@
 
 use protocol::vyrds_games::SeatPhase;
 
+use super::step::game_exit as exit_rule;
 use super::step::switches::GameSwitch;
 use super::step::vyrds as rule;
 use super::{Engine, EngineError};
@@ -42,6 +43,15 @@ impl Engine {
                     let via_game_group =
                         !settings.games_off && self.store().is_hidden_game(chat, &game_id)?;
                     self.queue_resign(chat, game_id, GameKind::Vyrds, via_game_group, now)?;
+                }
+                if let Err(error) = crate::vyrds::leave::resign_if_due(
+                    &self.shared,
+                    &self.account,
+                    chat,
+                    &game_id,
+                    now,
+                ) {
+                    tracing::warn!(chat, %error, "resigning a Vyrds game failed");
                 }
                 takes_part |= rule::takes_part(&own, &seats);
                 if seats.phase() == SeatPhase::Active {
@@ -145,9 +155,19 @@ impl Engine {
             .map_or(&[][..], |reply| reply.request_id.as_slice());
         let watcher_answered =
             rule::watcher_sync_answered(seats.is_player(&own), !answer.public_view.is_empty());
+        let plays = self.own_game_settings()?.plays(GameSwitch::Vyrds);
         let store = self.store();
         store.transaction(|| -> Result<(), crate::store::StoreError> {
             store.set_vyrds_table(chat, &game_id, &table)?;
+            // game-exit: An answer of the referee beats a cancel.
+            if let Some(row) = store.game_exit(chat, &game_id)? {
+                match exit_rule::cleared_after_answer(row.cleared, table.move_number, plays) {
+                    Some(cleared) => store.set_game_exit(chat, &game_id, cleared)?,
+                    None => {
+                        store.drop_game_exit(chat, &game_id)?;
+                    }
+                }
+            }
             if watcher_answered {
                 store.settle_vyrds_syncs(chat, &game_id)?;
             }

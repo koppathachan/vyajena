@@ -2,13 +2,15 @@
 // like any game and opens its own board (change `vyrds-games`). The seats of
 // a Vyrds game while they fill, in the opened game, laid out and worded like
 // a waiting Pipopipette game: how many joined, who is awaited, and what this
-// user can do about it. An invitee who has not answered joins or declines;
-// the starter begins early once two have joined, or cancels.
+// user can do about it. An invitee who has not answered joins; the starter
+// begins early once two have joined; everyone has their one way out (game-exit:
+// Every game has a way out on this device).
 import 'package:flutter/material.dart';
 
 import '../app/errors.dart';
 import '../app/names.dart';
 import '../app/theme.dart';
+import '../chat/game_exit.dart';
 import '../core/core_service.dart';
 import 'vyrds_games.dart' show vyrdsSeatsText;
 
@@ -42,8 +44,6 @@ class VyrdsSeats extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final starter = seats.starter;
-    final own = starter != null && starter == core.user.value;
     final gameId = seats.gameId;
     return Column(
       key: const Key('vyrds-waiting'),
@@ -90,21 +90,12 @@ class VyrdsSeats extends StatelessWidget {
               ),
             ],
             const Spacer(),
-            if (seats.youCanJoin)
+            if (gameExitLabel(seats.exit) case final label?)
               TextButton(
-                key: const Key('vyrds-decline'),
+                key: const Key('vyrds-exit'),
                 onPressed: () =>
-                    _act(context, () => core.declineVyrdsGame(chatId, gameId)),
-                child: const Text('Decline'),
-              ),
-            // Before play begins only the starter can end the game: it
-            // cancels it.
-            if (own)
-              TextButton(
-                key: const Key('vyrds-cancel'),
-                onPressed: () =>
-                    _act(context, () => core.declineVyrdsGame(chatId, gameId)),
-                child: const Text('Cancel'),
+                    takeGameExit(context, core, chatId, gameId, seats.exit),
+                child: Text(label),
               ),
           ],
         ),

@@ -4,6 +4,7 @@
 
 mod api;
 pub mod device_key;
+pub(crate) mod leave;
 pub(crate) mod play;
 pub mod seal;
 pub mod seats;

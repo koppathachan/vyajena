@@ -113,6 +113,12 @@ context: |
     kept in sync by the system. The server knows which group is a chat's game
     group (an explicit parent link), and nothing more of its content (change
     `service-class-referee`, O9, owner 2026-12-20).
+  - Nothing stays stuck on a user's screen (change `clear-stuck-games`, owner
+    2026-12-27). Every feature or game that can wait, run or fail SHALL give the
+    user a visible way to end or clear it on their device. It works offline and
+    without the server, the referee or another user answering, and also for
+    what is already on the device when the feature ships. The spec has a scenario
+    for it and a test covers it.
   - Limits, timings and signing context strings are defined once, in protocol/,
     which both the server and the core use. One owner-approved exception
     (change video-messages, 2026-11-23): the server's maximum blob size is
@@ -138,11 +144,13 @@ context: |
 rules:
   proposal:
     - Name the open decisions it resolves and the .proto files it touches.
+    - "List every state the change adds that can wait, run or fail and, for each, how the user clears it offline with nobody answering; say 'none' if it adds no such state."
   specs:
     - Put SHALL or MUST in the first sentence of every requirement.
     - Scenarios use concrete actors (Alice, Bob, the admin) and name the RPC, message or enum value involved.
     - "Requirement titles are test ids (// spec: <capability>/<title-slug>); change one only with RENAMED."
     - Security requirements say who enforces them, the server or the client.
+    - "A requirement with a state that can wait, run or fail has a scenario where the user, offline, ends or clears it (WHEN Bob, offline, cancels ... THEN it leaves his screen at once)."
   design:
     - Number decisions D1, D2, ... and draw changed flows as Mermaid diagrams.
     - Record each spike's result under the decision it tests.

@@ -13,6 +13,7 @@ import 'package:vyrds_ui/vyrds_ui.dart';
 
 import '../app/names.dart';
 import '../chat/game_card.dart' show gameHex, sameGame;
+import '../chat/game_exit.dart' show gameLeftText;
 import '../core/core_service.dart';
 import 'vyrds_channel.dart';
 
@@ -109,8 +110,9 @@ class VyrdsGame {
 
   bool get ended => standing?.ended ?? false;
 
-  /// The seats still fill, or the game is being played.
-  bool get going => !cancelled && !ended;
+  /// The seats still fill, or the game is being played, and this user has not
+  /// cleared it (game-exit: Every game has a way out on this device).
+  bool get going => !cancelled && !ended && !seats.cleared;
 }
 
 /// The outcome of an ended game for whoever looks at it. When the referee's
@@ -162,6 +164,7 @@ String vyrdsShortStatus(VyrdsGame game) {
   if (game.cancelled) return 'Game cancelled';
   final standing = game.standing;
   if (standing != null && standing.ended) return vyrdsOutcomeText(standing);
+  if (game.seats.youLeft) return gameLeftText;
   if (game.seats.phase == VyrdsSeatPhase.waiting) {
     return 'Waiting — ${vyrdsSeatsText(game.seats)}';
   }

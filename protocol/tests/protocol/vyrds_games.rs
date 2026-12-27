@@ -357,7 +357,6 @@ fn game_events_are_ignored_once_the_game_is_active() {
     let players = ["bob", "alice"];
     for event in [
         SeatEvent::Move,
-        SeatEvent::Resign,
         SeatEvent::Timeout,
         SeatEvent::Join,
         SeatEvent::Begin,
@@ -368,6 +367,30 @@ fn game_events_are_ignored_once_the_game_is_active() {
     }
     assert_eq!(seats, active);
     assert_eq!(seats.order(), vec!["alice", "bob"]);
+}
+
+// spec: vyrds-games/seats-are-filled-with-the-game-events
+// spec: game-exit/a-game-the-referee-never-opened-can-be-cancelled
+#[test]
+fn only_a_players_resign_after_activation_calls_the_game_off() {
+    let mut seats = opened(&["alice", "bob"]);
+    assert!(seats.apply(&"bob", &SeatEvent::Join));
+    assert!(!seats.called_off());
+    assert!(!seats.apply(&"carol", &SeatEvent::Resign), "holds no seat");
+    assert!(!seats.called_off());
+    assert!(seats.apply(&"bob", &SeatEvent::Resign));
+    assert!(seats.called_off());
+    assert!(!seats.apply(&"alice", &SeatEvent::Resign), "once is enough");
+    assert_eq!(
+        seats.phase(),
+        SeatPhase::Active,
+        "a game the referee opened plays on"
+    );
+    assert_eq!(seats.order(), vec!["alice", "bob"]);
+
+    let mut waiting = opened(&["alice", "bob"]);
+    assert!(waiting.apply(&"alice", &SeatEvent::Resign));
+    assert!(!waiting.called_off(), "cancelled by the seats themselves");
 }
 
 // spec: vyrds-games/seats-are-filled-with-the-game-events

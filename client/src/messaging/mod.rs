@@ -1101,6 +1101,15 @@ pub(crate) fn delete_target(content: &[u8]) -> Option<pb::DeleteTarget> {
     }
 }
 
+/// Whether `content` is a game's `GameResign`: it ends or leaves a game.
+pub fn is_game_resign(content: &[u8]) -> bool {
+    matches!(
+        decode(content).body,
+        Decoded::GameEvent(event)
+            if matches!(event.action, crate::games::content::GameAction::Resign)
+    )
+}
+
 /// push-silent-app-envelopes: Only a user-visible message alerts an offline
 /// device. Whether this `APPLICATION` content carries no user-visible message, so
 /// the sender SHALL mark its envelope `silent` and the server SHALL NOT fire a

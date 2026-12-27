@@ -109,6 +109,21 @@ void main() {
   );
 
   // spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
+  testWidgets('a game being set up can be cancelled', (tester) async {
+    final core = FakeCoreService(storedUser: alice)..gamesSettingUp.add(0);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: GamePinnedBar(core: core, chatId: 0)),
+      ),
+    );
+    await _settle(tester);
+    await tester.tap(find.byTooltip('Cancel game'));
+    await _settle(tester);
+    expect(core.calls, contains('dismissGameSetup'));
+    expect(find.byKey(const Key('game-setting-up')), findsNothing);
+  });
+
+  // spec: hidden-game-groups/games-in-a-chat-are-played-in-its-hidden-game-group
   testWidgets('a game that could not be set up says so and a tap retries it', (
     tester,
   ) async {

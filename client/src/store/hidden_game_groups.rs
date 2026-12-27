@@ -104,40 +104,53 @@ impl Store {
     }
 
     /// Whether chat `chat` has own messages waiting to go out through its
-    /// hidden game group.
+    /// hidden game group, a resignation left out.
     pub fn has_unsent_via_game_group(&self, chat: i64) -> Result<bool, StoreError> {
-        Ok(self
-            .db
-            .with(|conn| {
-                conn.query_row(
-                    "SELECT 1 FROM messages
-                     WHERE chat_id = ?1 AND via_game_group = 1 AND status = 'sending'
-                     LIMIT 1",
-                    params![chat],
-                    |_| Ok(()),
-                )
-                .optional()
-            })?
-            .is_some())
+        Ok(!self.game_setup_rows(chat, "sending")?.is_empty())
     }
 
     /// Whether chat `chat` has own game events that failed to go out through
-    /// its hidden game group ("Couldn't set up the game").
+    /// its hidden game group ("Couldn't set up the game"), a resignation left
+    /// out.
     pub fn has_failed_via_game_group(&self, chat: i64) -> Result<bool, StoreError> {
-        Ok(self
-            .db
-            .with(|conn| {
-                conn.query_row(
-                    "SELECT 1 FROM messages
-                     WHERE chat_id = ?1 AND via_game_group = 1 AND outgoing = 1
-                       AND status = 'failed'
-                     LIMIT 1",
-                    params![chat],
-                    |_| Ok(()),
-                )
-                .optional()
-            })?
-            .is_some())
+        Ok(!self.game_setup_rows(chat, "failed")?.is_empty())
+    }
+
+    /// The own messages of `chat` in the state `status` that the server never
+    /// got and that go through its hidden game group. A resignation clears a
+    /// game and sets none up, so it is not one of them.
+    fn game_setup_rows(&self, chat: i64, status: &str) -> Result<Vec<i64>, StoreError> {
+        let rows = self.db.with(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT local_id, content FROM messages
+                 WHERE chat_id = ?1 AND via_game_group = 1 AND outgoing = 1
+                   AND status = ?2 AND sent_epoch IS NULL",
+            )?;
+            let rows = stmt.query_map(params![chat, status], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?))
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })?;
+        Ok(rows
+            .into_iter()
+            .filter(|(_, content)| !crate::messaging::is_game_resign(content))
+            .map(|(id, _)| id)
+            .collect())
+    }
+
+    /// Deletes the own game events of `chat` that wait for its hidden game
+    /// group or failed to, resignations left out (hidden-game-groups: Games in a
+    /// chat are played in its hidden game group). The server never got them, so
+    /// this is local only. Returns how many.
+    pub fn drop_unsent_via_game_group(&self, chat: i64) -> Result<usize, StoreError> {
+        self.transaction(|| {
+            let mut ids = self.game_setup_rows(chat, "sending")?;
+            ids.extend(self.game_setup_rows(chat, "failed")?);
+            for id in &ids {
+                self.delete_unsent_own(crate::events::MessageId(*id))?;
+            }
+            Ok(ids.len())
+        })
     }
 
     /// Queues the own game events of `chat` that failed to go out through its

@@ -5,7 +5,7 @@
 use std::time::SystemTime;
 
 use client::UserId;
-use client::engine::step::vyrds::{can_decline, declines, key_post_due, takes_part};
+use client::engine::step::vyrds::{declines, key_post_due, takes_part};
 use client::games::content::{DecodedGameEvent, GameAction, GameKind};
 use client::keystore::{KeyName, KeyStore, MemoryKeyStore};
 use client::messaging::{self, Decoded};
@@ -97,7 +97,7 @@ fn vyrds_events_fill_the_seats_and_never_reach_the_pipopipette_fold() {
     assert_eq!(active.phase(), SeatPhase::Active);
     assert_eq!(active.order(), vec![u("alice"), u("bob"), u("carol")]);
 
-    record(&store, 4, "bob", GameAction::Resign);
+    record(&store, 4, "bob", GameAction::Begin);
     record(&store, 5, "carol", GameAction::Timeout);
     assert_eq!(
         store.vyrds_seats(CHAT, &GAME).check("seats"),
@@ -170,7 +170,7 @@ fn a_named_invitee_with_vyrds_off_declines_once() {
 
 // spec: vyrds-games/seats-are-filled-with-the-game-events
 #[test]
-fn a_game_event_declines_only_while_the_seats_fill() {
+fn a_player_takes_part_from_their_join_on() {
     let (_dir, store) = store();
     record(&store, 1, "alice", start(&["alice", "bob", "carol"]));
     record(&store, 2, "bob", GameAction::Join);
@@ -178,10 +178,6 @@ fn a_game_event_declines_only_while_the_seats_fill() {
         .vyrds_seats(CHAT, &GAME)
         .check("seats")
         .expect("a game");
-    assert!(can_decline(&u("alice"), &waiting), "the starter cancels");
-    assert!(can_decline(&u("bob"), &waiting), "a joined invitee leaves");
-    assert!(can_decline(&u("carol"), &waiting), "an invitee declines");
-    assert!(!can_decline(&u("dave"), &waiting));
     assert!(takes_part(&u("alice"), &waiting));
     assert!(takes_part(&u("bob"), &waiting));
     assert!(!takes_part(&u("carol"), &waiting), "not answered yet");
@@ -191,10 +187,6 @@ fn a_game_event_declines_only_while_the_seats_fill() {
         .vyrds_seats(CHAT, &GAME)
         .check("seats")
         .expect("a game");
-    assert!(
-        !can_decline(&u("bob"), &active),
-        "a resignation is a move now"
-    );
     assert!(takes_part(&u("carol"), &active));
 }
 

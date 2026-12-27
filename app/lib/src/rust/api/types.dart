@@ -9,7 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `into_core`, `to_core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `hash`, `hash`
 
 /// service-accounts: Clients learn the account class with the identity key. A
 /// user's class as this device pinned it; the app shows a referee only as
@@ -928,6 +928,29 @@ class GameEdgeView {
           col == other.col;
 }
 
+/// game-exit: Every game has a way out on this device. The one way out a game
+/// has for this device's user, which the app offers in the opened game.
+enum GameExitView {
+  /// None is needed: the game is over, cancelled or cleared.
+  none,
+
+  /// End the game for everyone: a waiting game its starter gives up, or a
+  /// Vyrds game the referee never opened.
+  cancel,
+
+  /// Turn an invitation down.
+  decline,
+
+  /// Give the seat of a waiting game back.
+  leave,
+
+  /// Give a game that is being played up.
+  resign,
+
+  /// Take a game the user holds no seat in off this device's bar.
+  hideGame,
+}
+
 /// la-pipopipette: the last line drawn and its mover (app-ui: Last move blinks
 /// in the mover's colour).
 class GameLastMoveView {
@@ -1282,6 +1305,15 @@ class GameView {
   /// The last valid move; unset before the first move.
   final GameLastMoveView? lastMove;
 
+  /// This user's way out of the game.
+  final GameExitView exit;
+
+  /// This user cleared the game from this device: it has no chip.
+  final bool cleared;
+
+  /// This user gave up their part in the game.
+  final bool youLeft;
+
   const GameView({
     required this.gameId,
     required this.boxRows,
@@ -1308,6 +1340,9 @@ class GameView {
     this.outcome,
     required this.legalMoves,
     this.lastMove,
+    required this.exit,
+    required this.cleared,
+    required this.youLeft,
   });
 
   @override
@@ -1336,7 +1371,10 @@ class GameView {
       finished.hashCode ^
       outcome.hashCode ^
       legalMoves.hashCode ^
-      lastMove.hashCode;
+      lastMove.hashCode ^
+      exit.hashCode ^
+      cleared.hashCode ^
+      youLeft.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1367,7 +1405,10 @@ class GameView {
           finished == other.finished &&
           outcome == other.outcome &&
           legalMoves == other.legalMoves &&
-          lastMove == other.lastMove;
+          lastMove == other.lastMove &&
+          exit == other.exit &&
+          cleared == other.cleared &&
+          youLeft == other.youLeft;
 }
 
 /// An image message (message-content: Image messages). No key and no blob id:
@@ -2479,6 +2520,15 @@ class VyrdsSeatsInfo {
   /// This user holds a seat of the active game.
   final bool youArePlayer;
 
+  /// This user's way out of the game.
+  final GameExitView exit;
+
+  /// This user cleared the game from this device: it has no chip.
+  final bool cleared;
+
+  /// This user gave up their part in the game.
+  final bool youLeft;
+
   const VyrdsSeatsInfo({
     required this.gameId,
     required this.phase,
@@ -2490,6 +2540,9 @@ class VyrdsSeatsInfo {
     required this.youCanJoin,
     required this.youCanBegin,
     required this.youArePlayer,
+    required this.exit,
+    required this.cleared,
+    required this.youLeft,
   });
 
   @override
@@ -2503,7 +2556,10 @@ class VyrdsSeatsInfo {
       order.hashCode ^
       youCanJoin.hashCode ^
       youCanBegin.hashCode ^
-      youArePlayer.hashCode;
+      youArePlayer.hashCode ^
+      exit.hashCode ^
+      cleared.hashCode ^
+      youLeft.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -2519,7 +2575,10 @@ class VyrdsSeatsInfo {
           order == other.order &&
           youCanJoin == other.youCanJoin &&
           youCanBegin == other.youCanBegin &&
-          youArePlayer == other.youArePlayer;
+          youArePlayer == other.youArePlayer &&
+          exit == other.exit &&
+          cleared == other.cleared &&
+          youLeft == other.youLeft;
 }
 
 /// vyrds-games: Vyrds payloads are bytes to vyajena. One Vyrds game as the

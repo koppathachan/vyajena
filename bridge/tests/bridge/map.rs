@@ -505,6 +505,7 @@ fn a_vyrds_table_crosses_the_bridge_byte_for_byte() {
 #[test]
 fn vyrds_seats_cross_the_bridge_with_their_users_in_order() {
     use bridge::api::types::VyrdsSeatPhase;
+    use client::engine::step::game_exit::GameExit;
     use client::vyrds::seats::{SeatPhase, VyrdsSeatsView};
     let empty = |phase| VyrdsSeatsView {
         game_id: [5; 16],
@@ -517,6 +518,9 @@ fn vyrds_seats_cross_the_bridge_with_their_users_in_order() {
         you_can_join: false,
         you_can_begin: false,
         you_are_player: false,
+        exit: GameExit::None,
+        cleared: false,
+        you_left: false,
     };
     let seats = map::vyrds_seats(VyrdsSeatsView {
         starter: Some(core_user("alice")),
@@ -543,6 +547,62 @@ fn vyrds_seats_cross_the_bridge_with_their_users_in_order() {
         map::vyrds_seats(empty(SeatPhase::Cancelled)).phase,
         VyrdsSeatPhase::Cancelled
     );
+}
+
+// spec: game-exit/every-game-has-a-way-out-on-this-device
+#[test]
+fn a_games_way_out_crosses_the_bridge() {
+    use bridge::api::types::GameExitView;
+    use client::engine::step::game_exit::{ClearedAs, GameExit, VyrdsFacts};
+    use client::vyrds::seats::VyrdsSeatsView;
+    use protocol::vyrds_games::{Seats, VyrdsStart};
+    let players = [core_user("alice"), core_user("bob")];
+    let Some(seats) = Seats::open(
+        &players[0],
+        &VyrdsStart {
+            players: &players,
+            open_seats: 0,
+            box_rows: 0,
+            box_cols: 0,
+            move_timeout_ms: 0,
+        },
+    ) else {
+        panic!("the seats open");
+    };
+    let facts = VyrdsFacts {
+        opened: false,
+        ended: false,
+        cleared: None,
+    };
+    let view = |facts| {
+        map::vyrds_seats(VyrdsSeatsView::from_seats(
+            [5; 16],
+            &seats,
+            &players[1],
+            facts,
+        ))
+    };
+    let invited = view(facts);
+    assert_eq!(invited.exit, GameExitView::Decline);
+    assert!(!invited.cleared && !invited.you_left);
+    let left = view(VyrdsFacts {
+        cleared: Some(ClearedAs::LeftUnopened),
+        ..facts
+    });
+    assert_eq!(left.exit, GameExitView::None);
+    assert!(left.cleared && left.you_left);
+    for (core, dart) in [
+        (GameExit::Cancel, GameExitView::Cancel),
+        (GameExit::Leave, GameExitView::Leave),
+        (GameExit::Resign, GameExitView::Resign),
+        (GameExit::Hide, GameExitView::HideGame),
+    ] {
+        let seats = VyrdsSeatsView {
+            exit: core,
+            ..VyrdsSeatsView::from_seats([5; 16], &seats, &players[1], facts)
+        };
+        assert_eq!(map::vyrds_seats(seats).exit, dart);
+    }
 }
 
 // spec: vyrds-games/racks-stay-in-the-core-and-on-their-owner-s-screen

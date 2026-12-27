@@ -26,6 +26,7 @@
 //! [`Effect::QueueFront`] and [`Effect::FailJob`]); `E` is the envelope type,
 //! read through [`Sequenced`].
 
+pub mod game_exit;
 mod handshake;
 pub mod hidden;
 mod order;

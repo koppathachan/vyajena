@@ -2,6 +2,7 @@
 //! protobuf-free view the bridge wraps unchanged, built from the engine's
 //! derived board. The board itself is authority; this is a read model.
 
+use crate::engine::step::game_exit::{ClearedAs, GameExit, pipopipette_exit};
 use crate::events::UserId;
 use crate::games::engine::{Edge, Game, GameResult};
 
@@ -114,6 +115,14 @@ pub struct GameView {
     /// The last valid move; `None` before the first move, and on a board
     /// rebuilt from a snapshot until its next move.
     pub last_move: Option<GameLastMove>,
+    /// This user's way out of the game (game-exit: Every game has a way out on
+    /// this device).
+    pub exit: GameExit,
+    /// This user cleared the game from this device: it has no place in the
+    /// pinned bar.
+    pub cleared: bool,
+    /// This user gave up their part in the game; the server may not have it yet.
+    pub you_left: bool,
 }
 
 impl GameView {
@@ -158,7 +167,35 @@ impl GameView {
                 yours: mover == you,
                 mover: mover.clone(),
             }),
+            exit: pipopipette_exit(you, game, None),
+            cleared: false,
+            you_left: false,
         }
+    }
+
+    /// Marks the game as cleared from this device: it has no further way out,
+    /// and one the user left takes nothing more from them (game-exit: Every
+    /// game has a way out on this device). The starter's own cancel shows before
+    /// the server has it.
+    #[must_use]
+    pub fn with_cleared(mut self, cleared: Option<ClearedAs>, you: &UserId) -> Self {
+        let Some(cleared) = cleared else {
+            return self;
+        };
+        self.cleared = true;
+        self.exit = GameExit::None;
+        if cleared.left() {
+            self.you_left = true;
+            self.your_turn = false;
+            self.you_can_join = false;
+            self.you_can_begin = false;
+            if self.waiting && self.starter.as_ref() == Some(you) {
+                self.waiting = false;
+                self.finished = true;
+                self.outcome = Some(GameOutcome::NoContest);
+            }
+        }
+        self
     }
 
     /// Marks this user's own move as still sending: the board is not theirs to

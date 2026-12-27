@@ -539,7 +539,7 @@ async fn a_game_in_a_channel_from_its_open_seat_to_the_archive() {
             alice_wins.clone(),
             "a finished game keeps its result"
         );
-        let refused = device.client.resign_game(chat, second);
+        let refused = device.client.join_game(chat, second);
         assert!(
             matches!(refused, Err(ClientError::ChatClosed)),
             "{refused:?}"

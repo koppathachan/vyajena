@@ -293,6 +293,7 @@ pub struct Seats<U> {
     seats: Vec<Seat<U>>,
     declined: Vec<U>,
     phase: SeatPhase,
+    called_off: bool,
 }
 
 impl<U: Clone + PartialEq> Seats<U> {
@@ -315,6 +316,7 @@ impl<U: Clone + PartialEq> Seats<U> {
             seats,
             declined: Vec::new(),
             phase: SeatPhase::Waiting,
+            called_off: false,
         })
     }
 
@@ -343,8 +345,13 @@ impl<U: Clone + PartialEq> Seats<U> {
     }
 
     /// Applies one later event from `sender`. Returns whether it changed the
-    /// seats; an event the rule ignores changes nothing.
+    /// seats; an event the rule ignores changes nothing. After activation only a
+    /// player's `GameResign` counts, and it calls the game off ([`Self::called_off`]).
     pub fn apply(&mut self, sender: &U, event: &SeatEvent<'_, U>) -> bool {
+        if matches!(event, SeatEvent::Resign) && !self.called_off && self.is_player(sender) {
+            self.called_off = true;
+            return true;
+        }
         if self.phase != SeatPhase::Waiting {
             return false;
         }
@@ -448,6 +455,14 @@ impl<U: Clone + PartialEq> Seats<U> {
             .filter(|seat| !seat.joined)
             .map(|seat| seat.user.clone())
             .collect()
+    }
+
+    /// game-exit: A game the referee never opened can be cancelled. Whether a
+    /// player sent a `GameResign` after activation. It ends the game only for
+    /// whoever holds no answer of the referee: a game the referee opened is
+    /// played on by its answers alone.
+    pub fn called_off(&self) -> bool {
+        self.called_off
     }
 
     /// The invitees who declined, in the order they did.

@@ -402,10 +402,6 @@ abstract class CoreService {
   /// the Vyrds game early, once at least two players have joined.
   Future<void> beginVyrdsGame(int chatId, Uint8List gameId);
 
-  /// vyrds-games: Seats are filled with the game events. While the seats of
-  /// the Vyrds game fill, an invitee declines it and the starter cancels it.
-  Future<void> declineVyrdsGame(int chatId, Uint8List gameId);
-
   /// vyrds-games: the seats of the Vyrds games of [chatId], oldest first.
   Future<List<VyrdsSeatsInfo>> vyrdsGames(int chatId);
 
@@ -438,8 +434,10 @@ abstract class CoreService {
   /// la-pipopipette: report the on-turn player's move-clock expiry.
   Future<void> claimTimeout(int chatId, Uint8List gameId);
 
-  /// la-pipopipette: resign from a game.
-  Future<void> resignGame(int chatId, Uint8List gameId);
+  /// game-exit: Every game has a way out on this device. Takes a game of
+  /// either kind by its one way out (its view's `exit`): it is cleared on this
+  /// device at once, with no connection.
+  Future<void> exitGame(int chatId, Uint8List gameId);
 
   /// la-pipopipette: play one edge. Validated locally before it is sent.
   Future<void> playMove(
@@ -1029,7 +1027,8 @@ abstract class CoreService {
   /// Queues the own games in [chatId] that failed to set up again.
   Future<void> retryGameSetup(int chatId);
 
-  /// Drops the own games in [chatId] that failed to set up.
+  /// Drops the own games in [chatId] that failed to set up or still wait to be;
+  /// needs no connection.
   Future<void> dismissGameSetup(int chatId);
 
   /// Admin: removes [user] from the named group [chatId] (not from the lobby).

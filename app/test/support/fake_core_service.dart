@@ -1948,6 +1948,7 @@ class FakeCoreService extends CoreService {
   @override
   Future<void> dismissGameSetup(int chatId) async {
     gameSetupsFailed.remove(chatId);
+    gamesSettingUp.remove(chatId);
     _call('dismissGameSetup', [chatId]);
   }
 
@@ -2399,6 +2400,9 @@ class FakeCoreService extends CoreService {
     GameOutcomeView? outcome,
     List<GameEdgeView> legalMoves = const [],
     GameLastMoveView? lastMove,
+    GameExitView exit = GameExitView.none,
+    bool cleared = false,
+    bool youLeft = false,
   }) => GameView(
     gameId: gameId ?? _newGameId(),
     boxRows: boxRows,
@@ -2426,6 +2430,9 @@ class FakeCoreService extends CoreService {
     outcome: outcome,
     legalMoves: legalMoves,
     lastMove: lastMove,
+    exit: exit,
+    cleared: cleared,
+    youLeft: youLeft,
   );
 
   /// Installs [view] as the game `view.gameId` in [chatId] and emits the
@@ -2495,6 +2502,9 @@ class FakeCoreService extends CoreService {
     bool youCanJoin = false,
     bool youCanBegin = false,
     bool youArePlayer = true,
+    GameExitView exit = GameExitView.none,
+    bool cleared = false,
+    bool youLeft = false,
   }) {
     final seated = joined ?? [starter];
     return VyrdsSeatsInfo(
@@ -2508,6 +2518,9 @@ class FakeCoreService extends CoreService {
       youCanJoin: youCanJoin,
       youCanBegin: youCanBegin,
       youArePlayer: youArePlayer,
+      exit: exit,
+      cleared: cleared,
+      youLeft: youLeft,
     );
   }
 
@@ -2613,12 +2626,6 @@ class FakeCoreService extends CoreService {
   @override
   Future<void> beginVyrdsGame(int chatId, Uint8List gameId) async {
     _call('beginVyrdsGame', (chatId: chatId, gameId: _gameKey(gameId)));
-    emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
-  }
-
-  @override
-  Future<void> declineVyrdsGame(int chatId, Uint8List gameId) async {
-    _call('declineVyrdsGame', (chatId: chatId, gameId: _gameKey(gameId)));
     emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
   }
 
@@ -2756,8 +2763,8 @@ class FakeCoreService extends CoreService {
   }
 
   @override
-  Future<void> resignGame(int chatId, Uint8List gameId) async {
-    _call('resignGame', (chatId: chatId, gameId: _gameKey(gameId)));
+  Future<void> exitGame(int chatId, Uint8List gameId) async {
+    _call('exitGame', (chatId: chatId, gameId: _gameKey(gameId)));
     emit(CoreEvent.gameChanged(chatId: chatId, gameId: gameId));
   }
 

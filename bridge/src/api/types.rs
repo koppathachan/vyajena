@@ -354,6 +354,25 @@ pub enum VyrdsSeatPhase {
     Cancelled,
 }
 
+/// game-exit: Every game has a way out on this device. The one way out a game
+/// has for this device's user, which the app offers in the opened game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameExitView {
+    /// None is needed: the game is over, cancelled or cleared.
+    None,
+    /// End the game for everyone: a waiting game its starter gives up, or a
+    /// Vyrds game the referee never opened.
+    Cancel,
+    /// Turn an invitation down.
+    Decline,
+    /// Give the seat of a waiting game back.
+    Leave,
+    /// Give a game that is being played up.
+    Resign,
+    /// Take a game the user holds no seat in off this device's bar.
+    HideGame,
+}
+
 /// vyrds-games: Seats are filled with the game events. The seats of one Vyrds
 /// game, for this device's user.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -378,6 +397,12 @@ pub struct VyrdsSeatsInfo {
     pub you_can_begin: bool,
     /// This user holds a seat of the active game.
     pub you_are_player: bool,
+    /// This user's way out of the game.
+    pub exit: GameExitView,
+    /// This user cleared the game from this device: it has no chip.
+    pub cleared: bool,
+    /// This user gave up their part in the game.
+    pub you_left: bool,
 }
 
 /// vyrds-games: Vyrds payloads are bytes to vyajena. One Vyrds game as the
@@ -495,6 +520,12 @@ pub struct GameView {
     pub legal_moves: Vec<GameEdgeView>,
     /// The last valid move; unset before the first move.
     pub last_move: Option<GameLastMoveView>,
+    /// This user's way out of the game.
+    pub exit: GameExitView,
+    /// This user cleared the game from this device: it has no chip.
+    pub cleared: bool,
+    /// This user gave up their part in the game.
+    pub you_left: bool,
 }
 
 /// Who a mention points at (message-content: Mentions).
