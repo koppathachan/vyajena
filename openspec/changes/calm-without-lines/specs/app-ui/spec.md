@@ -5,7 +5,7 @@ The Appearance screen SHALL offer the themes as a list, one row each with its na
 and a sample of its colours, and the chosen one ticked: Arcade, the default, Calm, and Bouncy
 Balls. Auto, Light and Dark SHALL be a second list under it. A theme SHALL set the look and the colours together; they
 are never chosen separately. Arcade is the look the other requirements of this
-change describe. Calm is described in `Calm look`, `Calm stillness` and
+change describe. The app SHALL show Calm to the user as `If you have ADHD`. Calm is described in `Calm look`, `Calm stillness` and
 `Calm states without lines`. Bouncy Balls is described in `Bouncy Balls look` and
 `Bouncy Balls motion`. Every theme SHALL have a light and a dark palette that meet
 WCAG AA, and the Appearance choice (Auto, Light, Dark) SHALL pick between them.
@@ -15,10 +15,10 @@ be in it. Under Calm and under Bouncy Balls the requirements `Arcade look`,
 cap on the text scale.
 
 #### Scenario: Choose Calm
-- **WHEN** Alice picks Calm on the Appearance screen
+- **WHEN** Alice picks `If you have ADHD` on the Appearance screen
 - **THEN** at once the lines are gone, nothing moves by itself, the text is in the
-  phone's own font and the accent is brown, and it is still Calm the next time the app
-  opens
+  phone's own font and the accent is green, and it is still that theme the next time
+  the app opens, with `If you have ADHD` on the Profile tab's Appearance row
 
 #### Scenario: Theme and appearance together
 - **WHEN** Alice has picked Calm and Dark
@@ -31,13 +31,13 @@ cap on the text scale.
 
 #### Scenario: Calm from before
 - **WHEN** Alice had picked Calm and updates the app
-- **THEN** it opens in the new Calm, without asking her anything
+- **THEN** it opens in the green theme named `If you have ADHD`, without asking her anything
 
 ## ADDED Requirements
 
 ### Requirement: Calm look
 Under Calm the app SHALL draw no borders, dividers, outlines or shadows; areas SHALL differ by
-their fill, from one warm palette with one brown accent. The page, the top bar, the tab bar and the
+their fill, from one green palette with one green accent. The page, the top bar, the tab bar and the
 composer's bar SHALL share one colour. A message from someone else SHALL have no bubble unless it
 mentions this user; one's own SHALL have a fill and stand on the right. All avatars SHALL have the
 same colour, a group's with a people glyph and the lobby's with `#`. Reactions SHALL stand on a fill
@@ -95,7 +95,7 @@ show a tick when it is on. The app enforces this.
 
 #### Scenario: Not sent
 - **WHEN** Alice's message to Bob fails to send
-- **THEN** it shows a filled mark with "!" and "Not sent", readable without telling red from brown
+- **THEN** it shows a filled mark with "!" and "Not sent", readable without telling red from green
 
 #### Scenario: Keyboard focus
 - **WHEN** Alice moves through the composer with a keyboard

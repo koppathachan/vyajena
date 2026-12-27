@@ -660,11 +660,13 @@ class _ChatScreenState extends State<ChatScreen> {
     if (mounted) setState(() => _reply = null);
   }
 
-  Future<void> _newCard() => showNewCard(
+  Future<NewCardResult?> _newCard([CardStart? start]) => showNewCard(
     context,
     widget.core,
     title: _model.title,
     send: _model.sendCard,
+    link: start?.link,
+    note: start?.note,
   );
 
   Future<void> _sendImage(
@@ -1535,6 +1537,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 pickVideos: isDesktop ? null : _pickVideos,
                 sendVideo: _sendStagedVideo,
                 onNewCard: _model.isMain || _model.isChannel ? _newCard : null,
+                offerCard: _newCard,
                 onStartGame: games.isEmpty ? null : () => _chooseGame(games),
                 gameDisabledReason: games.values.contains(null)
                     ? null

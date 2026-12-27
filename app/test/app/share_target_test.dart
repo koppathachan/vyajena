@@ -164,9 +164,24 @@ void main() {
   });
 
   // spec: app-ui/vyajena-is-a-share-target
-  testWidgets('a shared link can go out as plain text, and a DM gets text', (
-    tester,
-  ) async {
+  testWidgets('a link shared to a person opens New card too', (tester) async {
+    final core = group();
+    final intake = await pumpIntake(tester, core);
+    final dm = await core.openDm(bob);
+    unawaited(intake.deliver(const SharedText(song)));
+    await settle(tester);
+    await tester.tap(find.byKey(Key('forward-to-$dm')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('card-post')));
+    await settle(tester);
+    final sent = core.args['sendCard']! as dynamic;
+    expect(sent.chatId, dm);
+    expect(sent.link, song);
+    expect(core.calls, isNot(contains('sendMessageIn')));
+  });
+
+  // spec: app-ui/vyajena-is-a-share-target
+  testWidgets('a shared link can go out as plain text', (tester) async {
     final core = group()..dmChats = [];
     final intake = await pumpIntake(tester, core);
     unawaited(intake.deliver(const SharedText(song)));

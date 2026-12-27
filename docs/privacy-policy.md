@@ -62,13 +62,17 @@ There are no ads, no analytics and no tracking.
   or Apple report its token invalid. It keeps your "Every move" / "My turn"
   choice, one value per username. Nobody keeps the notices themselves.
 
-- **A link you put in a card.** When you make a card with a link, such as a
-  song, your phone opens that link once to get its title and picture, so that
-  website (and the one that hosts its picture) sees your IP address, as it would
-  in a browser. Your phone sends it no name, account or cookie. The people who
-  see the card do not contact the website, unless they tap the card's button to
-  open the link; the link and picture reach them end-to-end encrypted, like any
-  message. If you add no link, no website is contacted.
+- **A link you share as a card.** When you send a message with a web link, or
+  share a link into Vyajena, the app offers to send it as a card, and you can
+  also make a card yourself. To fill in the card, your phone opens that link
+  once to get its title and picture, so that website (and the one that hosts
+  its picture) sees your IP address, as it would in a browser. Your phone
+  sends it no name, account or cookie. The people who see the card do not
+  contact the website, unless they tap the card's button to open the link; the
+  link and picture reach them end-to-end encrypted, like any message. This
+  happens when the card opens, also if you then send the link as plain text. A
+  link in a reply, next to a mention or in a forwarded message is sent as
+  text, and no website is contacted for it.
 
 Apart from a card's link, everything travels over TLS 1.3 to the group's own
 server. Nothing is sold,

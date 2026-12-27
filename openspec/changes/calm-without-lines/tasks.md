@@ -25,3 +25,5 @@
 - [ ] 4.3 Every tab, a chat, a sheet, a dialog, a menu and onboarding on a simulator, light and dark,
   at the largest text size too.
 - [ ] 4.4 The owner's look at it on a phone.
+- [x] 4.5 Green fills and accent, and the name `If you have ADHD` (design D1a); tests for the name
+  and every contrast in D2.

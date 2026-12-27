@@ -141,7 +141,7 @@ async fn a_card_reaches_a_channel_and_its_reader_contacts_no_other_host() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_card_that_breaks_the_rules_is_refused() {
     let server = TestServer::start().await;
-    let (admin, alice) = lobby(&server).await;
+    let (mut admin, alice) = lobby(&server).await;
     for link in ["http://example.com", "javascript:alert(1)"] {
         let draft = CardDraft {
             link: Some(link.into()),
@@ -177,9 +177,26 @@ async fn a_card_that_breaks_the_rules_is_refused() {
         .await
         .check("a DM with the admin");
     assert!(matches!(
-        alice.client.send_card_in(dm, CardDraft::default()).await,
+        alice
+            .client
+            .send_card_in(ChatId(dm.0 + 1000), CardDraft::default())
+            .await,
         Err(ClientError::NoSuchChat)
     ));
+    alice
+        .client
+        .send_card_in(
+            dm,
+            CardDraft {
+                link: Some("https://example.com/a".into()),
+                ..CardDraft::default()
+            },
+        )
+        .await
+        .check("a DM takes cards");
+    let got = wait_image(&mut admin).await;
+    let card = image_of(&got).card.clone().check("a card in the DM");
+    assert_eq!(card.link.check("its link").host, "example.com");
     alice
         .client
         .send_card_in(ChatId::MAIN, CardDraft::default())

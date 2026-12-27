@@ -3217,14 +3217,14 @@ impl Client {
         })
     }
 
-    /// Posts a polaroid card in the lobby or a channel (polaroid-cards: Post a
-    /// card in a channel): a picture message with `Image.card` set, queued like
+    /// Posts a polaroid card in any open chat (polaroid-cards: Post a card in a
+    /// channel): a picture message with `Image.card` set, queued like
     /// [`Client::send_image_in`]. Empty text counts as none, and a card with no
     /// picture gets a plain one.
     ///
     /// Fails with [`ClientError::InvalidCardLink`], [`ClientError::TooLong`]
-    /// for a caption or note over its limit, and [`ClientError::NoSuchChat`]
-    /// outside a channel.
+    /// for a caption or note over its limit, and as
+    /// [`Client::send_image_in`] does for a chat that cannot be posted in.
     pub async fn send_card_in(
         &self,
         chat: ChatId,
@@ -3232,9 +3232,6 @@ impl Client {
     ) -> Result<MessageId, ClientError> {
         use protocol::cards::{card_link_host, valid_card_caption, valid_card_note};
         self.account()?;
-        if chat != ChatId::MAIN {
-            self.channel_row(chat)?;
-        }
         self.check_can_queue(chat)?;
         let text = |text: Option<String>| {
             text.map(|text| text.trim().to_owned())

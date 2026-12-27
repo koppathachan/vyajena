@@ -4,28 +4,34 @@
 Two quiet, silent themes would differ only in their lines. The enum value `calm` stays, and it is
 what a phone keeps, so nothing has to be migrated.
 
+## D1a. The name and the hue (owner, 2026-12-27)
+The owner asked for a green shade in place of brown, and for the name to say who the theme is for:
+the app shows it as `If you have ADHD`. The specs and the code keep calling it Calm, and so does
+what a phone has stored, so nobody's choice is lost. Each green has the brightness of the brown it
+replaces, so the contrasts stay as they were.
+
 ## D2. The colours
 
 | Role | Light | Dark | Used for |
 |---|---|---|---|
-| page | `#F4F1EA` | `#1A1916` | page, top bar, tab bar, composer bar, sheets, dialogs |
-| row | `#E9E3D6` | `#2A2822` | an unread chat's row, cards |
-| field | `#E2DBCB` | `#36332C` | text fields, quotes, reactions, menus, snack bars, quiet buttons |
-| fieldFocus | `#CDC1A6` | `#4C463A` | the text field being written in, a row with keyboard focus |
-| mine | `#D9CFBA` | `#48433A` | one's own messages |
-| mention | `#F0CFA0` | `#5E401C` | a message that mentions the reader |
-| avatar | `#D3C9B4` | `#48433A` | every avatar |
-| text | `#2A2722` | `#EAE6DC` | text, icons; the fill of a focused button |
-| muted | `#554F45` | `#C2BBAC` | times, previews, hints |
-| accent | `#8A4510` | `#E5B07A` | send, main buttons, chosen tab, unread number, own reaction, links |
-| onAccent | `#FFFFFF` | `#2B1704` | text on the accent |
+| page | `#EBF4EB` | `#151A17` | page, top bar, tab bar, composer bar, sheets, dialogs |
+| row | `#D7E8D9` | `#212A24` | an unread chat's row, cards |
+| field | `#CDE1D0` | `#2A362E` | text fields, quotes, reactions, menus, snack bars, quiet buttons |
+| fieldFocus | `#A6CBAF` | `#374B3D` | the text field being written in, a row with keyboard focus |
+| mine | `#B7D8BC` | `#34483B` | one's own messages |
+| mention | `#D1DC6A` | `#45491C` | a message that mentions the reader |
+| avatar | `#B4D1BB` | `#34483B` | every avatar |
+| text | `#212924` | `#DEE9DF` | text, icons; the fill of a focused button |
+| muted | `#445348` | `#AEC0B1` | times, previews, hints |
+| accent | `#18643B` | `#7ECA98` | send, main buttons, chosen tab, unread number, own reaction, links |
+| onAccent | `#FFFFFF` | `#082012` | text on the accent |
 | error | `#8C1D18` | `#FFB4AB` | failed sends, field errors |
 | onError | `#FFFFFF` | `#3A0806` | text on the error fill |
-| disabled | `#625C51` | `#A59E8F` | disabled labels |
-| off | `#7A7365` | `#8F8878` | the track of a switch that is off |
-| online | `#2C6A3B` | `#7CC98F` | the online mark |
+| disabled | `#526055` | `#91A394` | disabled labels |
+| off | `#65796A` | `#7A8E7D` | the track of a switch that is off |
+| online | `#196B40` | `#7AC995` | the online mark |
 
-Lowest text contrast: 4.55:1 in light (muted on fieldFocus) and 4.73:1 in dark (disabled on field).
+Lowest text contrast: 4.57:1 in light (muted on fieldFocus) and 4.73:1 in dark (disabled on field).
 Messages have at least 9.6:1 in light and 7.5:1 in dark. The accent is text only on page, row, field, mine
 and mention; in light it falls below 4.5:1 on avatar and fieldFocus, so text there uses `text`.
 
@@ -55,7 +61,7 @@ a fill of their own. Menus and snack bars lie on an undimmed page and take the f
 (an own message, a mention) takes the page's colour, which is further from the bubble than the field.
 
 The dark fill of a focused button is only 1.6 to 2.1:1 against the accent, so a button that already
-has the accent turns light and warm instead.
+has the accent turns to the yellow-green of a mention instead.
 
 A focused row cannot swap its colours: it holds an avatar, a badge and grey text. It takes the
 strongest soft fill, 1.6:1 against the page in light and 1.9:1 in dark, across the whole row.

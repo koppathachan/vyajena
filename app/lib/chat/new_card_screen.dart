@@ -43,6 +43,27 @@ String? sharedCardLink(String text) {
   return url.toLowerCase().startsWith('https://') ? url : null;
 }
 
+/// What a card made from a text starts with.
+typedef CardStart = ({String link, String? note});
+
+final _onlyPunctuation = RegExp(r'^[\s\p{P}]*$', unicode: true);
+
+/// The card [text] is offered as (app-ui: A link is sent as a card): its one
+/// `https://` link, and its other words as the note. Null when it has no such
+/// link or more words than a note holds.
+CardStart? cardStart(String text) {
+  final links = findLinks(text);
+  if (links.length != 1) return null;
+  final (:start, :end) = links.single;
+  final link = text.substring(start, end);
+  if (!link.toLowerCase().startsWith('https://')) return null;
+  final words = '${text.substring(0, start).trimRight()}${text.substring(end)}'
+      .trim();
+  if (_onlyPunctuation.hasMatch(words)) return (link: link, note: null);
+  if (words.runes.length > maxCardNoteChars) return null;
+  return (link: link, note: words);
+}
+
 /// How the screen was left; null when the user went back.
 enum NewCardResult { posted, plainText }
 
@@ -55,19 +76,25 @@ typedef SendCard =
       String? note,
     });
 
-/// Opens the New card screen for the channel named [title]; Post hands the card
+/// Opens the New card screen for the chat named [title]; Post hands the card
 /// to [send]. With [link] it starts with that link, and offers to send it as
-/// plain text.
+/// plain text; [note] is the note it starts with.
 Future<NewCardResult?> showNewCard(
   BuildContext context,
   CoreService core, {
   required String title,
   required SendCard send,
   String? link,
+  String? note,
 }) => Navigator.of(context).push(
   MaterialPageRoute<NewCardResult>(
-    builder: (_) =>
-        NewCardScreen(core: core, title: title, send: send, link: link),
+    builder: (_) => NewCardScreen(
+      core: core,
+      title: title,
+      send: send,
+      link: link,
+      note: note,
+    ),
   ),
 );
 
@@ -78,18 +105,22 @@ class NewCardScreen extends StatefulWidget {
     required this.title,
     required this.send,
     this.link,
+    this.note,
   });
 
   final CoreService core;
 
-  /// The channel's name.
+  /// The chat's name.
   final String title;
 
   /// Posts the card.
   final SendCard send;
 
-  /// The shared link to start with.
+  /// The link to start with.
   final String? link;
+
+  /// The note to start with.
+  final String? note;
 
   @override
   State<NewCardScreen> createState() => _NewCardScreenState();
@@ -108,7 +139,7 @@ class _NewCardScreenState extends State<NewCardScreen> {
 
   late final _link = TextEditingController(text: widget.link);
   final _caption = TextEditingController();
-  final _note = TextEditingController();
+  late final _note = TextEditingController(text: widget.note);
   final _linkFocus = FocusNode();
 
   /// The caption the link gave, while it is still in the field unchanged.
