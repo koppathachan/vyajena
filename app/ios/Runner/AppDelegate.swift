@@ -210,6 +210,7 @@ enum BackgroundTask {
     // Taps on a notification come here (app-ui: A notification opens its
     // conversation); with no delegate iOS shows nothing while the app is in front.
     UNUserNotificationCenter.current().delegate = self
+    Push.observeActivity()
     return started
   }
 
@@ -406,15 +407,35 @@ enum Push {
     }
   }
 
+  /// local-notifications: Morning reminders until the app is opened. Leaving the
+  /// front cancels too: the extension may have run while the app was in front.
+  static func observeActivity() {
+    for name in [
+      UIApplication.didBecomeActiveNotification, UIApplication.willResignActiveNotification,
+    ] {
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+        MessageReminders.cancel(on: UNUserNotificationCenter.current())
+      }
+    }
+  }
+
+  /// Whether iOS must be asked: never answered, or allowed before the app used
+  /// the badge (iOS then adds it). A badge the user switched off is `disabled`.
+  static func mustAsk(_ status: UNAuthorizationStatus, badge: UNNotificationSetting) -> Bool {
+    status == .notDetermined || (status == .authorized && badge == .notSupported)
+  }
+
   /// iOS itself asks only once per install; later calls report the setting.
   private static func ensurePermission(_ result: @escaping FlutterResult) {
     let center = UNUserNotificationCenter.current()
     center.getNotificationSettings { settings in
-      switch settings.authorizationStatus {
-      case .notDetermined:
+      if mustAsk(settings.authorizationStatus, badge: settings.badgeSetting) {
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
           DispatchQueue.main.async { result(granted) }
         }
+        return
+      }
+      switch settings.authorizationStatus {
       case .authorized, .provisional, .ephemeral:
         DispatchQueue.main.async { result(true) }
       default:
@@ -518,18 +539,23 @@ enum Push {
       content.threadIdentifier = "chat-\(chat)"
     }
     let request = UNNotificationRequest(identifier: localIdentifier, content: content, trigger: nil)
-    UNUserNotificationCenter.current().add(request)
+    let center = UNUserNotificationCenter.current()
+    center.add(request)
+    if (content.badge?.intValue ?? 0) > 0 {
+      MessageReminders.schedule(like: content, on: center)
+    }
   }
 
-  /// Saves, for the Notification Service Extension, the one line it may show
-  /// (a type and a count, already worded at the user's chosen detail level; no
-  /// sender, no text), and sets the app-icon badge.
-  /// Sets the app-icon badge. The extension words a closed-app alert from the
+  /// Sets the app-icon badge and saves its number for the extension; at 0 no
+  /// reminder is left to give. The extension words a closed-app alert from the
   /// push's own queued count now, so the line the app used to save for it
   /// (`wakeSnapshot`) is only removed.
   private static func saveSnapshot(_ arguments: [String: Any]?) {
     let badge = arguments?["badge"] as? Int ?? 0
-    UserDefaults(suiteName: group)?.removeObject(forKey: snapshotKey)
+    let defaults = UserDefaults(suiteName: group)
+    defaults?.removeObject(forKey: snapshotKey)
+    MessageReminders.saveUnread(badge, in: defaults)
+    if badge == 0 { MessageReminders.cancel(on: UNUserNotificationCenter.current()) }
     DispatchQueue.main.async {
       if #available(iOS 16.0, *) {
         UNUserNotificationCenter.current().setBadgeCount(badge)

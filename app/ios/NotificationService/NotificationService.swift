@@ -11,11 +11,16 @@ import UserNotifications
 ///
 /// - the words: "N new messages" from `queued` ("New message" for one);
 /// - the sound: the one the app saved for its theme (arcade-sounds: Sounds
-///   follow the Arcade theme).
+///   follow the Arcade theme);
+/// - the app icon's number: the unread count the app last saved plus `queued`
+///   (local-notifications: The app icon counts messages that arrive while the
+///   app is closed);
+/// - silent reminders for the morning (local-notifications: Morning reminders
+///   until the app is opened).
 ///
 /// It decrypts nothing, opens no connection, touches no MLS state and reads
-/// nothing the app saved about unread chats (that is stale by the time a push
-/// arrives). If it cannot finish in time, the alert as it stands shows.
+/// nothing else the app saved about unread chats. If it cannot finish in time,
+/// the alert as it stands shows.
 ///
 /// The one exception (game-push: The iOS extension opens a game push without
 /// the core): the referee's game push says "Game update" and carries `k`, a key
@@ -38,6 +43,8 @@ class NotificationService: UNNotificationServiceExtension {
   /// The game push's key id and sealed body (base64url).
   static let gameKidKey = "k"
   static let gameSealedKey = "e"
+  /// The longest the alert waits for iOS to accept the reminders.
+  static let reminderWait: TimeInterval = 2
 
   var contentHandler: ((UNNotificationContent) -> Void)?
   var bestAttempt: UNMutableNotificationContent?
@@ -53,6 +60,8 @@ class NotificationService: UNNotificationServiceExtension {
       return
     }
     let info = request.content.userInfo
+    let defaults = UserDefaults(suiteName: Self.group)
+    var isMessage = false
     if let kid = info[Self.gameKidKey] as? String,
       let sealed = info[Self.gameSealedKey] as? String
     {
@@ -62,13 +71,32 @@ class NotificationService: UNNotificationServiceExtension {
       if queued > 1 {
         content.body = "\(queued) new messages"
       }
+      content.badge = NSNumber(value: MessageReminders.badge(queued: queued, in: defaults))
+      content.threadIdentifier = MessageReminders.thread
+      isMessage = true
     }
-    if let theme = UserDefaults(suiteName: Self.group)?.string(forKey: Self.soundKey),
+    if let theme = defaults?.string(forKey: Self.soundKey),
       let sound = Self.receiveSounds[theme]
     {
       content.sound = UNNotificationSound(named: UNNotificationSoundName(sound))
     }
-    contentHandler(content)
+    guard isMessage else {
+      handOver()
+      return
+    }
+    MessageReminders.schedule(like: content, on: UNUserNotificationCenter.current()) {
+      [weak self] in self?.handOver()
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.reminderWait) { [weak self] in
+      self?.handOver()
+    }
+  }
+
+  /// Gives iOS the alert, once.
+  private func handOver() {
+    guard let handler = contentHandler, let bestAttempt else { return }
+    contentHandler = nil
+    handler(bestAttempt)
   }
 
   /// Opens a game push in Rust and rewrites [content]; on any failure the
@@ -95,6 +123,6 @@ class NotificationService: UNNotificationServiceExtension {
 
   /// Out of time: the alert as it is.
   override func serviceExtensionTimeWillExpire() {
-    if let contentHandler, let bestAttempt { contentHandler(bestAttempt) }
+    DispatchQueue.main.async { self.handOver() }
   }
 }
