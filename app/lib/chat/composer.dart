@@ -38,6 +38,7 @@ import '../core/core_service.dart';
 import 'attach_grid.dart';
 import 'audio_bubble.dart';
 import 'mentions.dart';
+import 'new_card_screen.dart';
 import 'picture_picker.dart';
 import 'sticker_batch.dart';
 import 'sticker_batch_screen.dart';
@@ -157,6 +158,7 @@ class Composer extends StatefulWidget {
     this.pickVideos,
     this.sendVideo,
     this.onNewCard,
+    this.offerCard,
     this.onStartGame,
     this.gameDisabledReason,
     this.onOtherSound,
@@ -235,6 +237,10 @@ class Composer extends StatefulWidget {
   /// Opens the New card screen (polaroid-cards: Post a card in a channel). No
   /// "Card" entry in the attachment sheet when unset.
   final VoidCallback? onNewCard;
+
+  /// Offers a text with one link as a card (app-ui: A link is sent as a card)
+  /// and says how the user left it. Texts are sent as they are when unset.
+  final Future<NewCardResult?> Function(CardStart card)? offerCard;
 
   /// Opens the new-game flow (la-pipopipette: a "new game" entry point). The
   /// chat screen owns the dialog and the core call, so the composer stays free
@@ -1244,7 +1250,11 @@ class _ComposerState extends State<Composer> {
       if (_tray.isNotEmpty) {
         await _sendTray(hasText ? text : null);
       } else {
-        await widget.send(text, _mentions.spans);
+        final offered = await _offerCard(text);
+        if (offered == null) return;
+        if (offered == NewCardResult.plainText) {
+          await widget.send(text, _mentions.spans);
+        }
         _sentFeedback();
         _text.clear();
         _mentions.clear();
@@ -1255,6 +1265,18 @@ class _ComposerState extends State<Composer> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  /// How [text] goes out: as the card the user posted, as plain text, or, when
+  /// they went back, not at all (null). A reply and a mention stay text, as a
+  /// card carries neither.
+  Future<NewCardResult?> _offerCard(String text) async {
+    final offer = widget.offerCard;
+    final card =
+        offer == null || widget.reply != null || _mentions.spans.isNotEmpty
+        ? null
+        : cardStart(text);
+    return card == null ? NewCardResult.plainText : offer!(card);
   }
 
   /// Sends the staged items as separate messages in order, the one [caption]

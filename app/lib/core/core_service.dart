@@ -550,7 +550,7 @@ abstract class CoreService {
   /// [CoreErrorKind.invalidCardLink] for a link a card may not carry.
   Future<CardDefaultsView> cardFromLink(String link);
 
-  /// Posts a polaroid card in the lobby (0) or the channel [chatId]
+  /// Posts a polaroid card in the lobby (0) or the chat [chatId]
   /// (polaroid-cards: Post a card in a channel); returns its local id. Every
   /// part is optional; with no [picture] the core draws a plain one.
   Future<int> sendCard({

@@ -711,4 +711,97 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  group('a link that is sent', () {
+    final composer = find.byKey(const Key('composer'));
+    final send = find.byKey(const Key('composer-send'));
+    final plain = find.byKey(const Key('card-plain-text'));
+
+    Future<void> write(WidgetTester tester, String text) async {
+      await tester.enterText(composer, text);
+      await settle(tester);
+      await tap(tester, send);
+    }
+
+    // spec: app-ui/a-link-is-sent-as-a-card
+    testWidgets('opens New card, with the other words as the note', (
+      tester,
+    ) async {
+      phone(tester);
+      final core = await openApp(tester, aliceInGroup());
+      await write(tester, 'for the drive home $song');
+      expect(find.text('New card'), findsOneWidget);
+      expect(textIn(tester, linkField), song);
+      expect(core.sent, isEmpty);
+      expect(core.calls, isNot(contains('sendCard')));
+
+      await tap(tester, post);
+      expect(posted(core).link, song);
+      expect(posted(core).note, 'for the drive home');
+      expect(core.sent, isEmpty);
+      expect(textIn(tester, composer), isEmpty);
+    });
+
+    // spec: app-ui/a-link-is-sent-as-a-card
+    testWidgets('goes out as written when plain text is chosen', (
+      tester,
+    ) async {
+      phone(tester, const Size(390, 1400));
+      final core = await openApp(tester, aliceInGroup());
+      await write(tester, 'hear $song');
+      await tap(tester, plain);
+      expect(core.sent, ['hear $song']);
+      expect(core.calls, isNot(contains('sendCard')));
+      expect(textIn(tester, composer), isEmpty);
+    });
+
+    // spec: app-ui/a-link-is-sent-as-a-card
+    testWidgets('stays in the composer when the user goes back', (
+      tester,
+    ) async {
+      phone(tester);
+      final core = await openApp(tester, aliceInGroup());
+      await write(tester, song);
+      await tester.pageBack();
+      await settle(tester);
+      expect(core.sent, isEmpty);
+      expect(core.calls, isNot(contains('sendCard')));
+      expect(textIn(tester, composer), song);
+    });
+
+    // spec: app-ui/a-link-is-sent-as-a-card
+    testWidgets('is text in a reply', (tester) async {
+      phone(tester);
+      final core = await openApp(tester, aliceInGroup());
+      core.receive(bob, 'what was it?');
+      await settle(tester);
+      await tester.longPress(find.text('what was it?'));
+      await settle(tester);
+      await tap(tester, find.text('Reply'));
+      await write(tester, song);
+      expect(find.text('New card'), findsNothing);
+      expect(core.sent, [song]);
+      expect(core.calls, isNot(contains('cardFromLink')));
+    });
+
+    // spec: app-ui/a-link-is-sent-as-a-card
+    test('starts a card only when nothing written is lost', () {
+      expect(cardStart(' $song '), (link: song, note: null));
+      expect(cardStart('($song).'), (link: song, note: null));
+      expect(cardStart('hey $song is great'), (
+        link: song,
+        note: 'hey is great',
+      ));
+      expect(cardStart('\u{1F3B5} $song'), (link: song, note: '\u{1F3B5}'));
+      expect(cardStart('${'a' * maxCardNoteChars} $song'), isNotNull);
+      for (final text in [
+        'hello',
+        'http://example.com/x',
+        '$song $song',
+        '${'a' * (maxCardNoteChars + 1)} $song',
+      ]) {
+        expect(cardStart(text), isNull, reason: text);
+      }
+    });
+  });
 }

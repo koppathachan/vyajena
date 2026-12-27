@@ -1,8 +1,8 @@
 // app-ui: Vyajena is a share target (change `message-actions-share`). When
 // another app shares text or an image to Vyajena, the native side hands the raw
 // content here; this opens the one-chat picker and composes the content in the
-// chosen chat through the normal send path, or, for a link sent to a channel, on
-// the New card screen. All encryption and sending happen in
+// chosen chat through the normal send path, or, for a link, on the New card
+// screen. All encryption and sending happen in
 // the core — nothing here holds a key or ciphertext.
 //
 // It lives at the app root (app.dart), not a chat screen, because a share can
@@ -93,7 +93,7 @@ class ShareIntake with WidgetsBindingObserver {
       );
       if (target == null) return;
       final link = switch (content) {
-        SharedText(:final text) when target.channel => sharedCardLink(text),
+        SharedText(:final text) => sharedCardLink(text),
         _ => null,
       };
       try {

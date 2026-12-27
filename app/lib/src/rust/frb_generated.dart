@@ -14756,7 +14756,7 @@ class CoreImpl extends RustOpaque implements Core {
     replyTo: replyTo,
   );
 
-  /// Posts a polaroid card in the lobby (0) or the channel `chat_id`
+  /// Posts a polaroid card in the lobby (0) or the chat `chat_id`
   /// (polaroid-cards: Post a card in a channel); returns its local id. Every
   /// part is optional; with no `picture` the core draws a plain one.
   Future<PlatformInt64> sendCardIn({
