@@ -123,6 +123,7 @@ Games, fixed by this change:
 |---|---|---|
 | Vyrds, never opened by the referee | none | Cancel game |
 | Vyrds, the referee away or a move waiting | none | Resign |
+| Vyrds, a player whose device holds the table but not their tiles | none; the board called them a watcher | Resign on the board, and the board says what it waits for |
 | Vyrds on, the referee's key missing | turning off refused | turns off |
 | Waiting game, joined player | none (starter only) | Leave game |
 | Waiting Pipopipette game, invitee | none | Decline |

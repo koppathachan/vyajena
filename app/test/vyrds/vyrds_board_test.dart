@@ -303,7 +303,7 @@ void main() {
 
   // spec: vyrds-games/a-late-device-gets-its-view-by-asking
   testWidgets('a player\'s device that holds only the table shows it '
-      'read-only and waits for the referee', (tester) async {
+      'read-only and waits for the referee, but is no watcher', (tester) async {
     final core = vyrdsPlayer();
     final id = playBobAnd(
       core,
@@ -313,8 +313,10 @@ void main() {
 
     expect(find.byKey(_waiting), findsOneWidget);
     expect(_boardTile(7, 7), findsOneWidget);
-    expect(find.byKey(const Key('rack')), findsNothing);
-    expect(find.byKey(const Key('play-button')), findsNothing);
+    expect(_rackTile(0), findsNothing);
+    expect(find.byKey(const Key('watching-message')), findsNothing);
+    await _press(tester, 'pass-button');
+    expect(core.calls, isNot(contains('sendVyrdsMove')));
 
     core.setVyrdsTable(
       0,

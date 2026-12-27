@@ -20,6 +20,10 @@ import 'vyrds_channel.dart';
 /// What the app says while a game waits for the referee.
 const vyrdsRefereeWaitingText = 'Waiting for the referee';
 
+/// What the board says to a player whose device holds the table but not their
+/// tiles.
+const vyrdsTilesWaitingText = 'Waiting for the referee to send your tiles';
+
 /// Everyone the seats of a Vyrds game name.
 Set<UserRef> vyrdsPlayers(VyrdsSeatsInfo seats) => {
   ?seats.starter,

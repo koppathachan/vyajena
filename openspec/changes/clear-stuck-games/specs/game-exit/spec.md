@@ -88,8 +88,8 @@ at an old move number.
 
 ### Requirement: A played game can be left while the referee is away
 A player of a Vyrds game the referee opened SHALL be able to resign it at any time after
-one confirmation, also while a move of theirs waits and while the device holds no key of
-the referee. The device SHALL take the game out of the bar at once and say that the user
+one confirmation, also while a move of theirs waits, while the device holds only the
+public table and not their tiles, and while it holds no key of the referee. The device SHALL take the game out of the bar at once and say that the user
 left it. The device SHALL send the sealed resignation as soon as it holds the referee's
 key, and SHALL send it again, at most once for each move number and each referee key,
 until the referee ends the game. The other players SHALL see the game go on until the
@@ -99,6 +99,12 @@ referee's answer. The client enforces this.
 - **WHEN** Bob's move waits for a referee that is offline and he resigns
 - **THEN** his chip is gone, the line reads "You left this game", and when the referee is
   back it ends the game for everyone
+
+#### Scenario: The tiles are missing
+- **WHEN** Bob holds a seat and his phone holds only the table of the referee's
+  `VyrdsFromReferee`, with no part for him
+- **THEN** his board says "Waiting for the referee to send your tiles", never that he is
+  watching, and offers "Resign"
 
 #### Scenario: The move was accepted first
 - **WHEN** the referee accepts Bob's waiting move and refuses his resignation as stale

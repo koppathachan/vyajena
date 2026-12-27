@@ -24,6 +24,7 @@
   the history line
 - [x] 3.4 The cross on "Setting up game…"
 - [x] 3.5 Widget tests
+- [x] 3.6 A player whose device holds only the public table is no watcher and can resign
 
 ## 4. The standing rule
 

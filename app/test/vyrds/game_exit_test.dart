@@ -133,6 +133,34 @@ void main() {
     expect(textOf(tester, 'vyrds-status'), 'Vyrds · You left this game');
   });
 
+  // spec: game-exit/a-played-game-can-be-left-while-the-referee-is-away
+  // spec: vyrds-games/the-game-waits-for-the-referee
+  testWidgets('a player without their tiles is told so and resigns', (
+    tester,
+  ) async {
+    final core = vyrdsPlayer();
+    final seats = _seats(core, exit: GameExitView.resign);
+    core.setVyrdsGame(
+      0,
+      seats,
+      table: vyrdsTable(view: publicView(), own: false),
+    );
+    await _pumpBoard(tester, core, seats);
+    expect(
+      textOf(tester, 'vyrds-referee-waiting'),
+      'Waiting for the referee to send your tiles',
+    );
+    expect(find.text('You are watching this game'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('resign-button')));
+    await tester.pumpAndSettle();
+    expect(core.calls, isNot(contains('exitGame')), reason: 'it asks first');
+    await tester.tap(find.text('Resign').last);
+    await tester.pumpAndSettle();
+    expect(core.args['exitGame'], (chatId: 0, gameId: gameHex(seats.gameId)));
+    expect(core.calls, isNot(contains('sendVyrdsMove')));
+  });
+
   // spec: game-exit/every-game-has-a-way-out-on-this-device
   testWidgets('a watcher hides a game with no question', (tester) async {
     final core = vyrdsPlayer();

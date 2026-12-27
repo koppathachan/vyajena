@@ -399,7 +399,9 @@ refused move or a sync request. The referee enforces this.
 A device SHALL show a move it has sent as waiting until the referee's answer
 arrives, and SHALL let the player neither send a second move nor see the move as
 played before then. A move sent while the referee is offline SHALL stay queued and
-SHALL be judged when the referee is back. The client enforces this.
+SHALL be judged when the referee is back. A player whose device holds only the
+public table SHALL be told that it waits for their tiles, and SHALL NOT be shown as
+someone who watches. The client enforces this.
 
 #### Scenario: The referee is offline
 - **WHEN** Bob sends a move while `refereed` is down
