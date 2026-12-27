@@ -1,7 +1,7 @@
 ## 1. iOS
 
-- [x] 1.1 Shared `MessageReminders.swift` (steps, schedule, cancel, badge sum) in the Runner and NotificationService targets, with tests in `RunnerTests` (spec: local-notifications/morning-reminders-until-the-app-is-opened, local-notifications/the-app-icon-counts-messages-that-arrive-while-the-app-is-closed)
-- [x] 1.2 Extension: badge from the saved unread count plus `queued`; schedule reminders for a wake push only; hand the alert over once, within 2 seconds (spec: both)
+- [x] 1.1 Shared `MissedAlert.swift` (resend, cancel, badge sum) in the Runner and NotificationService targets, with tests in `RunnerTests` (spec: local-notifications/a-missed-alert-comes-once-more-in-the-morning, local-notifications/the-app-icon-counts-messages-that-arrive-while-the-app-is-closed)
+- [x] 1.2 Extension: badge from the saved unread count plus `queued`; schedule the resend for a wake push only; hand the alert over once, within 2 seconds (spec: both)
 - [x] 1.3 App: save the unread count with the badge; request the missing badge permission; schedule for its own background notification; cancel on becoming active, on leaving the front and at 0 unread (spec: both)
 
 ## 2. Checks
@@ -10,6 +10,4 @@
 
 ## 3. Verify
 
-- [ ] 3.1 Simulator: the app builds with both targets, and scheduled reminders are cancelled on open
-- [ ] 3.2 Owner told: every iPhone user gets the reminders and there is no switch
-- [ ] 3.3 Test iPhone with a real push, app closed: red number, a reminder in the window, a locked phone, and none after opening the app
+- [ ] 3.1 Test iPhone with a real push, app closed: red number (seen 2026-12-27), the resend in the old alert's place, and none after opening the app

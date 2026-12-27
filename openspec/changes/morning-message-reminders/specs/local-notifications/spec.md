@@ -26,33 +26,33 @@ again when the user switched the badge off. The client enforces this.
 - **WHEN** Bob switched the badge off in iOS Settings and opens the app
 - **THEN** the app requests nothing
 
-### Requirement: Morning reminders until the app is opened
+### Requirement: A missed alert comes once more in the morning
 On an iPhone, a message alert that arrives while the app is not in front SHALL
-schedule one local reminder without sound at every 10-minute step from 07:00 to
-10:00 local time, each at its next occurrence, replacing reminders scheduled
-before. A reminder SHALL repeat the alert's words and tap target and carry
-nothing else. The app SHALL cancel every pending reminder when it is opened, when
-it leaves the front, and when nothing is unread any more. A referee's game push
-SHALL NOT schedule reminders. The client enforces this and contacts no server for
-it.
+schedule one local notification at the next 10:00 local time, replacing one
+scheduled before. It SHALL carry the alert's words, sound and tap target and
+nothing else, and SHALL take the place of the shown alert. The app SHALL cancel it
+when it is opened, when it leaves the front, and when nothing is unread any more.
+A referee's game push SHALL NOT schedule one. The client enforces this and
+contacts no server for it.
 
 #### Scenario: Message at night
-- **WHEN** a wake push arrives at 23:00 and Bob does not open the app
-- **THEN** his iPhone shows a silent reminder at 07:00, 07:10 and so on until
-  10:00, and none before 07:00
+- **WHEN** Alice's message arrives at 03:00 and Bob does not open the app
+- **THEN** his iPhone alerts once more at 10:00, his notification list holds one
+  message alert, and nothing more comes for that message
 
-#### Scenario: Message during the morning
-- **WHEN** a wake push arrives at 09:08
-- **THEN** the next reminder comes at 09:10
+#### Scenario: Opened before
+- **WHEN** Bob opens the app at 09:30
+- **THEN** no alert comes at 10:00
 
-#### Scenario: Opening the app stops them
-- **WHEN** Bob opens the app at 07:15
-- **THEN** no reminder comes at 07:20 or later, until a new message arrives
+#### Scenario: Several messages
+- **WHEN** five messages arrive between 09:01 and 09:08, the last push carrying
+  `queued` 5
+- **THEN** one alert comes at 10:00, saying "5 new messages"
 
-#### Scenario: A game push does not remind
+#### Scenario: A game push does not come again
 - **WHEN** the referee's sealed game push arrives while the app is closed
-- **THEN** the alert is shown and no reminder is scheduled
+- **THEN** the alert is shown and nothing is scheduled
 
 #### Scenario: The alert is not held back
-- **WHEN** iOS does not confirm the reminders within 2 seconds
+- **WHEN** iOS does not confirm the scheduled notification within 2 seconds
 - **THEN** the extension hands over the alert anyway, once

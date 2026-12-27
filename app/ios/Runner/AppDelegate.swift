@@ -341,7 +341,7 @@ enum Push {
   /// to the Runner and NotificationService targets' bundle resources in Xcode.
   static let receiveSounds = ["arcade": "arcade_recv.caf", "bouncy": "bouncy_recv.caf"]
   /// The id of the app's own local notification; a newer one replaces it.
-  static let localIdentifier = "vyajena.local"
+  static let localIdentifier = MissedAlert.localIdentifier
   /// The tap that launched the app, until Dart asks; after that taps go straight
   /// to Dart.
   private static var pendingTap: [String: Any]?
@@ -407,14 +407,14 @@ enum Push {
     }
   }
 
-  /// local-notifications: Morning reminders until the app is opened. Leaving the
-  /// front cancels too: the extension may have run while the app was in front.
+  /// local-notifications: A missed alert comes once more in the morning, unless
+  /// the app is opened before. Leaving the front cancels too: the extension may have run while the app was in front.
   static func observeActivity() {
     for name in [
       UIApplication.didBecomeActiveNotification, UIApplication.willResignActiveNotification,
     ] {
       NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-        MessageReminders.cancel(on: UNUserNotificationCenter.current())
+        MissedAlert.cancel(on: UNUserNotificationCenter.current())
       }
     }
   }
@@ -542,20 +542,20 @@ enum Push {
     let center = UNUserNotificationCenter.current()
     center.add(request)
     if (content.badge?.intValue ?? 0) > 0 {
-      MessageReminders.schedule(like: content, on: center)
+      MissedAlert.resend(content, as: localIdentifier, on: center)
     }
   }
 
-  /// Sets the app-icon badge and saves its number for the extension; at 0 no
-  /// reminder is left to give. The extension words a closed-app alert from the
+  /// Sets the app-icon badge and saves its number for the extension; at 0
+  /// nothing is left to resend. The extension words a closed-app alert from the
   /// push's own queued count now, so the line the app used to save for it
   /// (`wakeSnapshot`) is only removed.
   private static func saveSnapshot(_ arguments: [String: Any]?) {
     let badge = arguments?["badge"] as? Int ?? 0
     let defaults = UserDefaults(suiteName: group)
     defaults?.removeObject(forKey: snapshotKey)
-    MessageReminders.saveUnread(badge, in: defaults)
-    if badge == 0 { MessageReminders.cancel(on: UNUserNotificationCenter.current()) }
+    MissedAlert.saveUnread(badge, in: defaults)
+    if badge == 0 { MissedAlert.cancel(on: UNUserNotificationCenter.current()) }
     DispatchQueue.main.async {
       if #available(iOS 16.0, *) {
         UNUserNotificationCenter.current().setBadgeCount(badge)

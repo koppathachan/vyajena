@@ -3,20 +3,21 @@ import XCTest
 
 @testable import Runner
 
-private final class FakeCenter: ReminderCenter {
+private final class FakeCenter: AlertCenter {
   var added: [UNNotificationRequest] = []
-  var removed: [String] = []
+  var pending: Set<String> = []
   var answers = true
 
   func add(
     _ request: UNNotificationRequest, withCompletionHandler completionHandler: ((Error?) -> Void)?
   ) {
     added.append(request)
+    pending.insert(request.identifier)
     if answers { completionHandler?(nil) }
   }
 
   func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
-    removed += identifiers
+    pending.subtract(identifiers)
   }
 }
 
@@ -26,7 +27,6 @@ class RunnerTests: XCTestCase {
     content.body = "5 new messages"
     content.sound = .default
     content.badge = 5
-    content.threadIdentifier = MessageReminders.thread
     content.userInfo = ["chatId": 7, "queued": 5]
     return content
   }
@@ -37,60 +37,63 @@ class RunnerTests: XCTestCase {
     return UserDefaults(suiteName: name)!
   }
 
-  // spec: local-notifications/morning-reminders-until-the-app-is-opened
-  func testRemindsEveryTenMinutesFromSevenToTen() {
-    let times = MessageReminders.steps.map { ($0.hour ?? -1) * 60 + ($0.minute ?? -1) }
-    XCTAssertEqual(times, Array(stride(from: 420, through: 600, by: 10)))
-    XCTAssertEqual(Set(MessageReminders.identifiers).count, 19)
-  }
-
-  // spec: local-notifications/morning-reminders-until-the-app-is-opened
-  func testReminderIsASilentCopyThatComesOnce() throws {
+  // spec: local-notifications/a-missed-alert-comes-once-more-in-the-morning
+  func testResendsTheSameAlertOnceInItsPlace() throws {
     let center = FakeCenter()
     let done = expectation(description: "done")
-    MessageReminders.schedule(like: alert(), on: center) { done.fulfill() }
+    MissedAlert.resend(alert(), as: MissedAlert.pushIdentifier, on: center) { done.fulfill() }
     wait(for: [done], timeout: 1)
 
-    XCTAssertEqual(center.added.map(\.identifier), MessageReminders.identifiers)
-    for request in center.added {
-      XCTAssertEqual(request.content.body, "5 new messages")
-      XCTAssertNil(request.content.sound)
-      XCTAssertEqual(request.content.badge, 5)
-      XCTAssertEqual(request.content.threadIdentifier, MessageReminders.thread)
-      XCTAssertEqual(request.content.userInfo as? [String: Int], ["chatId": 7])
-      let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
-      XCTAssertFalse(trigger.repeats)
-      let next = try XCTUnwrap(trigger.nextTriggerDate())
-      XCTAssertGreaterThan(next, Date())
-      XCTAssertLessThanOrEqual(next.timeIntervalSinceNow, 25 * 3600)
-    }
+    XCTAssertEqual(center.added.count, 1)
+    let request = try XCTUnwrap(center.added.first)
+    XCTAssertEqual(request.identifier, "wake")
+    XCTAssertEqual(request.content.body, "5 new messages")
+    XCTAssertEqual(request.content.sound, .default)
+    XCTAssertEqual(request.content.badge, 5)
+    XCTAssertEqual(request.content.userInfo as? [String: Int], ["chatId": 7])
+    let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
+    XCTAssertFalse(trigger.repeats)
+    let next = try XCTUnwrap(trigger.nextTriggerDate())
+    XCTAssertGreaterThan(next, Date())
+    XCTAssertLessThanOrEqual(next.timeIntervalSinceNow, 25 * 3600)
+    XCTAssertEqual(Calendar.current.component(.hour, from: next), 10)
+    XCTAssertEqual(Calendar.current.component(.minute, from: next), 0)
   }
 
-  // spec: local-notifications/morning-reminders-until-the-app-is-opened
+  // spec: local-notifications/a-missed-alert-comes-once-more-in-the-morning
+  func testANewAlertReplacesTheWaitingResend() {
+    let center = FakeCenter()
+    MissedAlert.resend(alert(), as: MissedAlert.pushIdentifier, on: center)
+    MissedAlert.resend(alert(), as: MissedAlert.localIdentifier, on: center)
+    XCTAssertEqual(center.pending, [MissedAlert.localIdentifier])
+  }
+
+  // spec: local-notifications/a-missed-alert-comes-once-more-in-the-morning
   func testNotDoneUntilIosAnswers() {
     let center = FakeCenter()
     center.answers = false
     let done = expectation(description: "done")
     done.isInverted = true
-    MessageReminders.schedule(like: alert(), on: center) { done.fulfill() }
+    MissedAlert.resend(alert(), as: MissedAlert.pushIdentifier, on: center) { done.fulfill() }
     wait(for: [done], timeout: 0.2)
   }
 
-  // spec: local-notifications/morning-reminders-until-the-app-is-opened
-  func testCancelRemovesEveryReminderAndNothingElse() {
+  // spec: local-notifications/a-missed-alert-comes-once-more-in-the-morning
+  func testCancelLeavesNoResend() {
     let center = FakeCenter()
-    MessageReminders.cancel(on: center)
-    XCTAssertEqual(center.removed, MessageReminders.identifiers)
+    MissedAlert.resend(alert(), as: MissedAlert.pushIdentifier, on: center)
+    MissedAlert.cancel(on: center)
+    XCTAssertEqual(center.pending, [])
   }
 
   // spec: local-notifications/the-app-icon-counts-messages-that-arrive-while-the-app-is-closed
   func testIconCountsSavedUnreadPlusQueued() {
     let defaults = defaults()
-    XCTAssertEqual(MessageReminders.badge(queued: 5, in: defaults), 5)
-    MessageReminders.saveUnread(2, in: defaults)
-    XCTAssertEqual(MessageReminders.badge(queued: 3, in: defaults), 5)
-    MessageReminders.saveUnread(0, in: defaults)
-    XCTAssertEqual(MessageReminders.badge(queued: 1, in: defaults), 1)
+    XCTAssertEqual(MissedAlert.badge(queued: 5, in: defaults), 5)
+    MissedAlert.saveUnread(2, in: defaults)
+    XCTAssertEqual(MissedAlert.badge(queued: 3, in: defaults), 5)
+    MissedAlert.saveUnread(0, in: defaults)
+    XCTAssertEqual(MissedAlert.badge(queued: 1, in: defaults), 1)
   }
 
   // spec: local-notifications/the-app-icon-counts-messages-that-arrive-while-the-app-is-closed

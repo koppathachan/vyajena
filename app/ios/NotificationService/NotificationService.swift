@@ -15,8 +15,8 @@ import UserNotifications
 /// - the app icon's number: the unread count the app last saved plus `queued`
 ///   (local-notifications: The app icon counts messages that arrive while the
 ///   app is closed);
-/// - silent reminders for the morning (local-notifications: Morning reminders
-///   until the app is opened).
+/// - the same alert once more in the morning, unless the app is opened before
+///   (local-notifications: A missed alert comes once more in the morning).
 ///
 /// It decrypts nothing, opens no connection, touches no MLS state and reads
 /// nothing else the app saved about unread chats. If it cannot finish in time,
@@ -43,8 +43,8 @@ class NotificationService: UNNotificationServiceExtension {
   /// The game push's key id and sealed body (base64url).
   static let gameKidKey = "k"
   static let gameSealedKey = "e"
-  /// The longest the alert waits for iOS to accept the reminders.
-  static let reminderWait: TimeInterval = 2
+  /// The longest the alert waits for iOS to accept the resend.
+  static let resendWait: TimeInterval = 2
 
   var contentHandler: ((UNNotificationContent) -> Void)?
   var bestAttempt: UNMutableNotificationContent?
@@ -71,8 +71,7 @@ class NotificationService: UNNotificationServiceExtension {
       if queued > 1 {
         content.body = "\(queued) new messages"
       }
-      content.badge = NSNumber(value: MessageReminders.badge(queued: queued, in: defaults))
-      content.threadIdentifier = MessageReminders.thread
+      content.badge = NSNumber(value: MissedAlert.badge(queued: queued, in: defaults))
       isMessage = true
     }
     if let theme = defaults?.string(forKey: Self.soundKey),
@@ -84,10 +83,10 @@ class NotificationService: UNNotificationServiceExtension {
       handOver()
       return
     }
-    MessageReminders.schedule(like: content, on: UNUserNotificationCenter.current()) {
-      [weak self] in self?.handOver()
-    }
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.reminderWait) { [weak self] in
+    MissedAlert.resend(
+      content, as: MissedAlert.pushIdentifier, on: UNUserNotificationCenter.current()
+    ) { [weak self] in self?.handOver() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.resendWait) { [weak self] in
       self?.handOver()
     }
   }

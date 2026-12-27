@@ -14,7 +14,7 @@ for this device.
 
 **Goals:**
 - A red number on the icon as soon as an alert arrives with the app closed.
-- A banner in the morning while the phone is in use and messages still wait.
+- One normal alert in the morning for messages still unopened, and no pile.
 
 **Non-Goals:**
 - Showing a banner at the moment the phone is picked up: iOS offers no such event.
@@ -42,12 +42,11 @@ it. The saved number holds a count only, no names and no ids.
 Alternative: `queued` alone. Rejected: it would lower the number when older
 unread messages exist.
 
-### D3: Reminders are local notifications the extension schedules
-19 one-shot notifications, one for each 10-minute step from 07:00 to 10:00, each
-with a calendar trigger of hour and minute. Each fires at its next occurrence, so
-a message at 23:00 gives the whole next morning, and a message at 09:08 gives
-09:10 to 10:00 that day and 07:00 to 09:00 the next. A new message replaces the
-same 19 requests with the new words. iOS keeps at most 64 pending per app.
+### D3: The extension schedules the alert once more
+One local notification with a calendar trigger of hour and minute, 10:00. It fires
+at its next occurrence, once. A message at 03:00 or 09:01 comes again at 10:00 that
+day; one at 14:00 that nobody opens comes again the next morning. A new message
+replaces it with the new words.
 
 ```mermaid
 sequenceDiagram
@@ -57,47 +56,46 @@ sequenceDiagram
     participant A as App
     S->>I: wake push (queued)
     I->>E: didReceive
-    E->>I: replace the 19 reminders
+    E->>I: schedule the resend for 10:00
     E->>I: alert, red number
-    I-->>I: 07:00 to 10:00, silent reminder every 10 min
-    A->>I: opened: cancel all reminders
+    alt app not opened
+        I-->>I: 10:00, the alert again, in the old one's place
+    else opened
+        A->>I: cancel the resend
+    end
 ```
 
-Alternatives: repeated pushes from the server (needs a deploy, and its reminders
-to iPhones were removed because they repeated alerts); one repeating
-notification (iOS cannot limit it to some hours).
+iOS tells a closed app nothing when the phone is unlocked, so "when awake" can
+only be a time of day.
+
+Alternatives: a silent reminder every 10 minutes from 07:00 to 10:00 (built and
+tried on a test iPhone; the owner found it distracting and too much); a second
+push from the server (needs a deploy, and the server does not know the phone's
+time zone).
 
 ### D4: The app schedules too, and cancels on every open
 A message the app receives in the background gets no push, so the app's own
-notification schedules the same reminders. The app cancels them when it becomes
-active and again when it stops being active: an extension may have run while the
-app was in front. It also cancels them when nothing is unread any more, for
-example after a read on another device while the app still runs.
+notification schedules a resend as well. The app cancels it when it becomes active
+and again when it stops being active: an extension may have run while the app was
+in front. It also cancels it when nothing is unread any more.
 
-### D5: Same words, no sound, one group
-A reminder repeats the alert's words and its tap target. It has no sound. iOS can
-replace a shown notification only by one with the same id, and only one request
-per id can be pending, so the reminders have separate ids. They share one thread
-with the alert, so iOS stacks them.
+### D5: The resend takes the old alert's place
+The resend uses the id of the shown alert: the push's collapse id `wake`, or the
+app's own `vyajena.local`. Spike (iOS 26.5 simulator, 2026-12-27): a timed
+notification with the id of a shown one leaves it in place until it fires, then
+replaces it and alerts. The list never holds both. It keeps the alert's words,
+sound and tap target.
 
-### D6: The alert never waits for the reminders
-The extension hands over the alert when iOS has confirmed the reminders, or after
+### D6: The alert never waits for the resend
+The extension hands over the alert when iOS has confirmed the resend, or after
 2 seconds, whichever comes first, and only once.
-
-Test iPhone (2026-12-27, release build, real APNs sandbox pushes, app closed and
-phone locked): the extension ran, the alert read "2 new messages", and the app
-icon showed a red number. The reminders are still to be confirmed (task 3.3).
 
 ## Risks / Trade-offs
 
-- [A face-up phone lights up every 10 minutes in the morning] → accepted by the
-  owner; it stops when the app is opened.
-- [Up to 19 stacked entries if the app stays closed] → one thread; opening the app
-  clears them.
-- [A message read on another device while this app is closed still reminds] →
+- [10:00 is one time for everybody, and there is no switch] → a time setting can
+  follow if users ask.
+- [At 10:00 the phone may again be face down or silenced] → the red number stays.
+- [A message read on another device while this app is closed still comes again] →
   accepted; the app cannot know until it runs.
-- [Scheduling from the extension cannot be tried in the simulator, where simulated
-  pushes do not run extensions] → must be proven on a test iPhone with a real push
-  before release (task 3.3).
-- [All iPhone users get the reminders and there is no switch] → named to the owner
-  before release.
+- [Simulated pushes do not run extensions] → proven on a test iPhone with a real
+  push before release (task 3.1).
