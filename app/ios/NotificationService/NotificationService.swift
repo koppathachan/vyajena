@@ -14,9 +14,7 @@ import UserNotifications
 ///   follow the Arcade theme);
 /// - the app icon's number: the unread count the app last saved plus `queued`
 ///   (local-notifications: The app icon counts messages that arrive while the
-///   app is closed);
-/// - the same alert once more in the morning, unless the app is opened before
-///   (local-notifications: A missed alert comes once more in the morning).
+///   app is closed).
 ///
 /// It decrypts nothing, opens no connection, touches no MLS state and reads
 /// nothing else the app saved about unread chats. If it cannot finish in time,
@@ -43,8 +41,6 @@ class NotificationService: UNNotificationServiceExtension {
   /// The game push's key id and sealed body (base64url).
   static let gameKidKey = "k"
   static let gameSealedKey = "e"
-  /// The longest the alert waits for iOS to accept the resend.
-  static let resendWait: TimeInterval = 2
 
   var contentHandler: ((UNNotificationContent) -> Void)?
   var bestAttempt: UNMutableNotificationContent?
@@ -61,7 +57,6 @@ class NotificationService: UNNotificationServiceExtension {
     }
     let info = request.content.userInfo
     let defaults = UserDefaults(suiteName: Self.group)
-    var isMessage = false
     if let kid = info[Self.gameKidKey] as? String,
       let sealed = info[Self.gameSealedKey] as? String
     {
@@ -71,31 +66,14 @@ class NotificationService: UNNotificationServiceExtension {
       if queued > 1 {
         content.body = "\(queued) new messages"
       }
-      content.badge = NSNumber(value: MissedAlert.badge(queued: queued, in: defaults))
-      isMessage = true
+      content.badge = NSNumber(value: UnreadBadge.badge(queued: queued, in: defaults))
     }
     if let theme = defaults?.string(forKey: Self.soundKey),
       let sound = Self.receiveSounds[theme]
     {
       content.sound = UNNotificationSound(named: UNNotificationSoundName(sound))
     }
-    guard isMessage else {
-      handOver()
-      return
-    }
-    MissedAlert.resend(
-      content, as: MissedAlert.pushIdentifier, on: UNUserNotificationCenter.current()
-    ) { [weak self] in self?.handOver() }
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.resendWait) { [weak self] in
-      self?.handOver()
-    }
-  }
-
-  /// Gives iOS the alert, once.
-  private func handOver() {
-    guard let handler = contentHandler, let bestAttempt else { return }
-    contentHandler = nil
-    handler(bestAttempt)
+    contentHandler(content)
   }
 
   /// Opens a game push in Rust and rewrites [content]; on any failure the
@@ -122,6 +100,6 @@ class NotificationService: UNNotificationServiceExtension {
 
   /// Out of time: the alert as it is.
   override func serviceExtensionTimeWillExpire() {
-    DispatchQueue.main.async { self.handOver() }
+    if let contentHandler, let bestAttempt { contentHandler(bestAttempt) }
   }
 }

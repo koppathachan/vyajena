@@ -210,7 +210,6 @@ enum BackgroundTask {
     // Taps on a notification come here (app-ui: A notification opens its
     // conversation); with no delegate iOS shows nothing while the app is in front.
     UNUserNotificationCenter.current().delegate = self
-    Push.observeActivity()
     return started
   }
 
@@ -341,7 +340,7 @@ enum Push {
   /// to the Runner and NotificationService targets' bundle resources in Xcode.
   static let receiveSounds = ["arcade": "arcade_recv.caf", "bouncy": "bouncy_recv.caf"]
   /// The id of the app's own local notification; a newer one replaces it.
-  static let localIdentifier = MissedAlert.localIdentifier
+  static let localIdentifier = "vyajena.local"
   /// The tap that launched the app, until Dart asks; after that taps go straight
   /// to Dart.
   private static var pendingTap: [String: Any]?
@@ -404,18 +403,6 @@ enum Push {
       result(nil)
     default:
       result(FlutterMethodNotImplemented)
-    }
-  }
-
-  /// local-notifications: A missed alert comes once more in the morning, unless
-  /// the app is opened before. Leaving the front cancels too: the extension may have run while the app was in front.
-  static func observeActivity() {
-    for name in [
-      UIApplication.didBecomeActiveNotification, UIApplication.willResignActiveNotification,
-    ] {
-      NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-        MissedAlert.cancel(on: UNUserNotificationCenter.current())
-      }
     }
   }
 
@@ -539,23 +526,18 @@ enum Push {
       content.threadIdentifier = "chat-\(chat)"
     }
     let request = UNNotificationRequest(identifier: localIdentifier, content: content, trigger: nil)
-    let center = UNUserNotificationCenter.current()
-    center.add(request)
-    if (content.badge?.intValue ?? 0) > 0 {
-      MissedAlert.resend(content, as: localIdentifier, on: center)
-    }
+    UNUserNotificationCenter.current().add(request)
   }
 
-  /// Sets the app-icon badge and saves its number for the extension; at 0
-  /// nothing is left to resend. The extension words a closed-app alert from the
+  /// Sets the app-icon badge and saves its number for the extension.
+  /// The extension words a closed-app alert from the
   /// push's own queued count now, so the line the app used to save for it
   /// (`wakeSnapshot`) is only removed.
   private static func saveSnapshot(_ arguments: [String: Any]?) {
     let badge = arguments?["badge"] as? Int ?? 0
     let defaults = UserDefaults(suiteName: group)
     defaults?.removeObject(forKey: snapshotKey)
-    MissedAlert.saveUnread(badge, in: defaults)
-    if badge == 0 { MissedAlert.cancel(on: UNUserNotificationCenter.current()) }
+    UnreadBadge.saveUnread(badge, in: defaults)
     DispatchQueue.main.async {
       if #available(iOS 16.0, *) {
         UNUserNotificationCenter.current().setBadgeCount(badge)

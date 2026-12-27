@@ -12,14 +12,11 @@ change `smarter-notifications` never got the badge permission.
   are already allowed without it.
 - iPhone: an alert that arrives while the app is closed sets the red number on
   the app icon.
-- iPhone: an alert still unopened comes once more at 10:00 local time, as a normal
-  alert in the place of the old one. Opening the app before cancels it.
-- Android and the desktop app are unchanged.
+- Notifications themselves, Android and the desktop app are unchanged.
 
-Open decisions resolved (owner, 2026-12-27): no repeated reminders (tried on a
-test iPhone and rejected as too many) and nothing extra at night; one resend when
-the user is awake. No `.proto` file is touched and the push payload does not
-change.
+Open decisions resolved (owner, 2026-12-27): keep the notifications as they are
+and add the red number; no reminders, no second alert in the morning, no sender
+or chat name. No `.proto` file is touched and the push payload does not change.
 
 ## Capabilities
 
@@ -29,8 +26,7 @@ None.
 
 ### Modified Capabilities
 
-- `local-notifications`: adds the red number while the app is closed and the
-  morning resend.
+- `local-notifications`: adds the red number while the app is closed.
 
 ## Impact
 
