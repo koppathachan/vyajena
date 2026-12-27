@@ -327,3 +327,69 @@ async fn revoking_a_device_queues_a_durable_revocation_until_the_home_acks() {
         "an acknowledged revocation leaves the outbox"
     );
 }
+
+/// The kinds and epochs of the frames the next link to "game" carries, in the
+/// order its pump sends them, up to `count` frames.
+async fn forwarded_to_game(w: &World, count: usize) -> Vec<(Kind, u64)> {
+    let (link_tx, mut link_rx) = tokio::sync::mpsc::channel::<server::pb::LinkFrame>(8);
+    let notify = w
+        .server
+        .state
+        .federation_links
+        .register("game".to_owned(), link_tx.clone());
+    let pump = tokio::spawn(server::federation::outbox::pump(
+        w.server.state.clone(),
+        "game".to_owned(),
+        link_tx,
+        notify,
+    ));
+    let mut sent = Vec::new();
+    while sent.len() < count {
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(5), link_rx.recv())
+            .await
+            .check("a forward within five seconds")
+            .expect("the link is open");
+        if let Some(server::pb::link_frame::Frame::ForwardFromHome(forward)) = frame.frame {
+            let envelope = forward.envelope.expect("an envelope");
+            sent.push((Kind::try_from(envelope.kind).check("kind"), envelope.epoch));
+        }
+    }
+    pump.abort();
+    sent
+}
+
+// The home's own Remove proposals, the first and the one reissued in the next
+// epoch, reach the peer in the order the home gave them, on a link that was down
+// when they were issued and again after that link dropped unacknowledged.
+//
+// spec: server-federation/the-homes-own-proposals-reach-its-peers
+#[tokio::test]
+async fn the_homes_own_proposals_are_forwarded_in_order_across_a_dropped_link() {
+    let mut w = world().await;
+    let bob = shared_group_with_bob_at_game(&mut w).await;
+    let epoch = w.admin.epoch();
+    server::federation::revocations::on_peer_device_revoked(
+        &w.server.state,
+        "game",
+        revoked_frame("bob", "game", &bob.device_id),
+    )
+    .await;
+    let commit = w.admin.self_update();
+    w.admin_stream
+        .accepted(commit_envelope_in(SHARED, epoch, commit, None))
+        .await;
+    w.admin.confirm();
+
+    let expected = vec![
+        (Kind::Commit, epoch - 1),
+        (Kind::Proposal, epoch),
+        (Kind::Commit, epoch),
+        (Kind::Proposal, epoch + 1),
+    ];
+    assert_eq!(forwarded_to_game(&w, expected.len()).await, expected);
+    assert_eq!(
+        forwarded_to_game(&w, expected.len()).await,
+        expected,
+        "an unacknowledged proposal is sent again on the next link"
+    );
+}

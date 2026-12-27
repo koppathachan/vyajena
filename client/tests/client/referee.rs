@@ -131,7 +131,7 @@ async fn poll_until(what: &str, mut f: impl FnMut() -> bool) {
 /// The chat server with Akira and Bob in a DM, and the game server holding
 /// the referee, registered from its config and connected.
 struct World {
-    _chat: TestServer,
+    chat: TestServer,
     _game: TestServer,
     akira: Device,
     bob: Device,
@@ -145,7 +145,7 @@ async fn world() -> World {
     let akira_dm = akira.client.open_dm(&bob.user()).await.check("open dm");
     let bob_dm = bob.client.open_dm(&akira.user()).await.check("bob's dm");
     World {
-        _chat: chat,
+        chat,
         _game: game,
         akira,
         bob,
@@ -749,4 +749,83 @@ async fn a_channel_game_is_refereed_like_any_other() {
         .expect("game");
     assert_eq!(referee_view.scores, akira_view.scores);
     assert_eq!(referee_view.outcome, akira_view.outcome);
+}
+
+/// Links a tablet to Bob and waits until it is in the DM's hidden game group
+/// on every player's device, where the referee already is.
+async fn bobs_tablet_in_the_game_group(w: &World) -> Device {
+    let tablet = Device::new().await;
+    let request = tablet.client.link_request().await.check("link request");
+    let approval = w.bob.client.approve_link(&request).await.check("approve");
+    tablet
+        .client
+        .complete_link(&approval)
+        .await
+        .check("complete link");
+    tablet.client.start().await.check("start the tablet");
+    wait_in_game_group(w, tablet.device_id(), true).await;
+    tablet
+}
+
+/// Waits until Akira and Bob both see `device` in (`present`) or out of the
+/// DM's hidden game group.
+async fn wait_in_game_group(w: &World, device: [u8; 16], present: bool) {
+    for (player, dm) in [(&w.akira, w.akira_dm), (&w.bob, w.bob_dm)] {
+        player
+            .wait_until("the game group follows Bob's devices", |c| {
+                let Some(group) = c
+                    .game_group_chats()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .find(|chat| c.game_group_parent(*chat).ok().flatten() == Some(dm))
+                else {
+                    return false;
+                };
+                c.group_members(group)
+                    .is_ok_and(|m| m.iter().any(|m| m.device == device) == present)
+            })
+            .await;
+    }
+}
+
+/// Bob logs his tablet out, which revokes it; the chat server issues its Remove
+/// and a remaining player's device commits it.
+async fn revoke_and_remove(w: &World, tablet: &Device) {
+    let id = tablet.device_id();
+    tablet.client.logout().await.check("log the tablet out");
+    w.chat.wait_disconnected(&id).await;
+    w.chat.sweep().await;
+    wait_in_game_group(w, id, false).await;
+}
+
+/// Bob starts a game, and the referee follows it.
+async fn the_referee_sees_a_new_game(w: &World) {
+    let game_id = w
+        .bob
+        .client
+        .start_game(w.bob_dm, 2, 2, &[w.akira.user()], 0, 0)
+        .check("start a game");
+    let chat = w.referee.game_group().await;
+    poll_until("the referee sees the new game", || {
+        w.referee
+            .client
+            .game_state(chat, game_id)
+            .ok()
+            .flatten()
+            .is_some()
+    })
+    .await;
+}
+
+// spec: server-federation/the-homes-own-proposals-reach-its-peers
+#[tokio::test(flavor = "multi_thread")]
+async fn the_referee_follows_the_game_group_after_a_device_is_revoked() {
+    let mut w = world().await;
+    start_and_join(&mut w).await;
+    w.referee.game_group().await;
+    let tablet = bobs_tablet_in_the_game_group(&w).await;
+
+    revoke_and_remove(&w, &tablet).await;
+
+    the_referee_sees_a_new_game(&w).await;
 }

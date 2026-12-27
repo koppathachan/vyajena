@@ -573,6 +573,7 @@ impl Keys for KeysService {
             "a device asked to be added again"
         );
         messaging::notify(&self.state, notify, crate::push::PingClass::Nudge);
+        self.state.federation_links.wake_all();
         for (helper, notice) in rejoin {
             self.state.hub.send_frame(&helper, notice);
         }

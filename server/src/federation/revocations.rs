@@ -203,6 +203,7 @@ pub async fn on_peer_device_revoked(
         "applied a peer device revocation"
     );
     crate::messaging::notify(state, notify, crate::push::PingClass::Nudge);
+    state.federation_links.wake_all();
     if let Some(sender) = state.federation_links.sender(peer_server_id) {
         let ack = pb::LinkFrame {
             frame: Some(pb::link_frame::Frame::PeerDeviceRevokedAck(

@@ -2,11 +2,11 @@
 //! engine uses to create, load and join it (group-membership: Group creation;
 //! client-core design D5).
 
-use openmls::prelude::tls_codec::{Deserialize as _, Serialize as _};
+use openmls::prelude::tls_codec::{Deserialize as _, Serialize as _, VLBytes};
 use openmls::prelude::{
-    Capabilities, Ciphersuite, Credential, CredentialWithKey, Extension, ExtensionType, Extensions,
-    ExternalSender, GroupId, MlsGroup, MlsGroupJoinConfig, MlsMessageOut,
-    PURE_PLAINTEXT_WIRE_FORMAT_POLICY, SignaturePublicKey, UnknownExtension,
+    BasicCredential, Capabilities, Ciphersuite, Credential, CredentialWithKey, Extension,
+    ExtensionType, Extensions, ExternalSender, GroupId, MlsGroup, MlsGroupJoinConfig,
+    MlsMessageOut, PURE_PLAINTEXT_WIRE_FORMAT_POLICY, SignaturePublicKey, UnknownExtension,
 };
 use openmls_traits::signatures::Signer;
 use protocol::group_membership::{
@@ -490,6 +490,46 @@ pub fn pi_sender_index(
         .external_senders()
         .and_then(|senders| senders.iter().position(|s| s == server))
         .and_then(|index| u32::try_from(index).ok())
+}
+
+/// Position of the server that homes the group in its external senders: this
+/// device's own `server`, or, in a game group homed by a linked server
+/// (server-federation: The home's own proposals reach its peers), the one
+/// external sender when it names the server every admin of the group is on.
+/// Any other foreign external sender counts for nothing.
+pub fn home_sender_index(
+    extensions: &Extensions<openmls::prelude::GroupContext>,
+    server: &ExternalSender,
+) -> Option<u32> {
+    if let Some(own) = pi_sender_index(extensions, server) {
+        return Some(own);
+    }
+    if !is_game(extensions) {
+        return None;
+    }
+    let [home] = extensions.external_senders()?.as_slice() else {
+        return None;
+    };
+    let home = sender_identity(home)?;
+    let admins = admin_set(extensions)?;
+    let homed = !admins.is_empty()
+        && admins.iter().all(|admin| {
+            protocol::service_accounts::server_of(admin).map(str::as_bytes) == Some(home.as_slice())
+        });
+    homed.then_some(0)
+}
+
+/// The identity in an external sender's basic credential: its server id.
+/// OpenMLS keeps the credential private, so it is read from the wire form, the
+/// signature key and then the credential.
+fn sender_identity(sender: &ExternalSender) -> Option<Vec<u8>> {
+    let bytes = sender.tls_serialize_detached().ok()?;
+    let mut rest = bytes.as_slice();
+    VLBytes::tls_deserialize(&mut rest).ok()?;
+    let credential = Credential::tls_deserialize_exact(rest).ok()?;
+    BasicCredential::try_from(credential)
+        .ok()
+        .map(|basic| basic.identity().to_vec())
 }
 
 /// TLS-serializes an outgoing MLS message.

@@ -1992,7 +1992,7 @@ impl Engine {
         };
         let needed = verify::users_in_commit(&staged);
         let mut pinned = self.resolve_users(needed.into_keys()).await?;
-        let server_index = mls_group::pi_sender_index(group.extensions(), &self.server);
+        let server_index = mls_group::home_sender_index(group.extensions(), &self.server);
         // key-directory: Clients verify the identity chain. An admin commit
         // that adds a device certified by a user's new identity key (a reset
         // user) is accepted once the server confirms the new key; the key is
