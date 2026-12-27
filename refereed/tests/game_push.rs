@@ -12,7 +12,7 @@ use client::{
     ChatId, Client, ConnectionState, Event, GamePushSetting, MuteTarget, PushPlatform, PushToken,
 };
 use parking_lot::Mutex;
-use protocol::game_push::REFEREE_HELLO_REPEAT_DELAYS;
+use protocol::game_push::{REFEREE_FRESH_KEY_MIN_INTERVAL, REFEREE_HELLO_REPEAT_DELAYS};
 use push::{Notifier, Payload, SendResult, Target};
 use push_open::GamePushKeys as _;
 use referee::Store;
@@ -481,4 +481,88 @@ async fn a_player_added_after_the_referee_registers_from_a_repeated_hello() {
     referee
         .sweep_until("zoe registers", |store| registered(store, &zoe))
         .await;
+}
+
+// spec: game-push/the-referee-announces-its-push-key
+//
+// Bob's phone is off when the group gets a fresh key. His earlier registration
+// does not end the repeats: the hello goes out again until he registers under
+// the new key.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fresh_key_is_repeated_until_every_device_registers_again() {
+    let Table {
+        akira,
+        mut bob,
+        mut referee,
+        group_id,
+        _servers,
+        ..
+    } = table().await;
+    referee.sweep().await;
+    assert_eq!(referee.push.next_due(), None, "everybody is registered");
+    let announced = |store: &Store| {
+        store
+            .push_hello(&group_id)
+            .check("the hello")
+            .check("a hello was sent")
+            .key_id
+    };
+    let first_key = announced(&referee.store);
+    let akira_reg = |store: &Store| {
+        store
+            .registrations_in(&group_id)
+            .check("registrations")
+            .into_iter()
+            .find(|reg| reg.device == akira.device_id())
+            .check("akira's registration")
+            .updated_at_ms
+    };
+    let first_reg = akira_reg(&referee.store);
+
+    bob.client.stop();
+    let asked = referee.device.client.now();
+    let asked_ms = asked
+        .duration_since(std::time::UNIX_EPOCH)
+        .check("a time")
+        .as_millis();
+    referee
+        .store
+        .note_vyrds_key_missing(
+            &group_id,
+            &bob.user().to_string(),
+            &bob.device_id(),
+            i64::try_from(asked_ms).check("a time"),
+        )
+        .check("a lost key");
+    referee.device.clock.advance(REFEREE_FRESH_KEY_MIN_INTERVAL);
+    referee
+        .sweep_until("akira registers again", |store| {
+            akira_reg(store) > first_reg
+        })
+        .await;
+    assert_ne!(announced(&referee.store), first_key);
+    assert!(
+        referee.push.next_due().is_some(),
+        "the hello is repeated for bob"
+    );
+
+    bob.restart().await;
+    let bob_id = bob.device_id();
+    referee
+        .sweep_until("bob registers again", |store| {
+            store
+                .registrations_in(&group_id)
+                .is_ok_and(|regs| regs.iter().all(|reg| reg.updated_at_ms > first_reg))
+        })
+        .await;
+    assert!(
+        referee
+            .store
+            .registrations_in(&group_id)
+            .check("registrations")
+            .iter()
+            .any(|reg| reg.device == bob_id)
+    );
+    referee.sweep().await;
+    assert_eq!(referee.push.next_due(), None, "the repeats ended");
 }

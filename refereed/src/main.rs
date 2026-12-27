@@ -48,6 +48,9 @@ use tracing::{info, warn};
 /// The `vyajena.v1.GameKind` value for Dots and Boxes (1).
 const DOTS_AND_BOXES: i64 = 1;
 
+/// The longest wait between two sweeps.
+const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
+
 const USAGE: &str = "usage: refereed [identity] --config <path.toml>";
 
 /// The daemon's on-disk configuration (TOML).
@@ -207,8 +210,10 @@ async fn run() -> Result<()> {
     push_sweep(&mut game_push, &client, &store, rules).await;
 
     loop {
-        let due = game_push.next_due().map_or(Duration::from_secs(60), |at| {
-            at.duration_since(SystemTime::now()).unwrap_or_default()
+        let due = game_push.next_due().map_or(SWEEP_INTERVAL, |at| {
+            at.duration_since(SystemTime::now())
+                .unwrap_or_default()
+                .min(SWEEP_INTERVAL)
         });
         tokio::select! {
             event = events.next() => match event {

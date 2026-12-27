@@ -93,7 +93,7 @@ fn the_newest_setting_wins_per_user() {
 
 // spec: game-push/the-referee-announces-its-push-key
 #[test]
-fn a_rotation_keeps_the_old_key_for_the_grace_period() {
+fn a_replaced_key_is_kept_for_the_grace_period_and_other_groups_keep_theirs() {
     let (_dir, _path, store) = store();
     let key = |id: u8, at: i64| RefereeKeyRow {
         key_id: vec![id; 8],
@@ -102,25 +102,28 @@ fn a_rotation_keeps_the_old_key_for_the_grace_period() {
         created_at_ms: at,
         retired_at_ms: None,
     };
-    store
-        .rotate_referee_key(&key(1, 0), 0, 1000)
-        .expect("first");
-    store
-        .rotate_referee_key(&key(2, 10), 10, 1000)
-        .expect("rotate");
-    assert_eq!(
+    let announce = |group: &[u8], id: u8, at: i64| {
+        store.add_referee_key(&key(id, at)).expect("a key");
         store
-            .current_referee_key()
-            .expect("current")
-            .expect("some")
-            .key_id,
-        vec![2; 8]
-    );
-    let old = store.referee_key(&[1; 8]).expect("old").expect("kept");
-    assert_eq!(old.retired_at_ms, Some(10));
-    store
-        .rotate_referee_key(&key(3, 2000), 2000, 1000)
-        .expect("rotate again");
-    assert!(store.referee_key(&[1; 8]).expect("gone").is_none());
-    assert!(store.referee_key(&[2; 8]).expect("kept").is_some());
+            .set_push_hello(group, &[id; 8], b"members")
+            .expect("its hello");
+        store.retire_unused_referee_keys(at, 1000).expect("retire");
+    };
+    let retired = |id: u8| {
+        store
+            .referee_key(&[id; 8])
+            .expect("read")
+            .map(|key| key.retired_at_ms)
+    };
+    announce(b"a", 1, 0);
+    announce(b"b", 2, 5);
+    announce(b"a", 3, 10);
+    assert_eq!(retired(1), Some(Some(10)), "kept, but no group's key now");
+    assert_eq!(retired(2), Some(None), "the other group keeps its key");
+    assert_eq!(retired(3), Some(None));
+    announce(b"b", 4, 1010);
+    assert!(retired(1).is_some(), "still in its grace period");
+    announce(b"b", 5, 1011);
+    assert_eq!(retired(1), None, "gone after it");
+    assert_eq!(retired(2), Some(Some(1010)));
 }

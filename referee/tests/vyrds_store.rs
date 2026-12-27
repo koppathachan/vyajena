@@ -50,6 +50,39 @@ fn a_device_s_newest_key_replaces_its_earlier_one() {
     );
 }
 
+// spec: game-push/the-referee-announces-its-push-key
+#[test]
+fn an_ask_without_a_key_is_noted_until_the_key_comes() {
+    let (_dir, path, store) = store();
+    let note = |device: u8, at: i64| {
+        store
+            .note_vyrds_key_missing(b"g", "bob@chat", &[device; 16], at)
+            .expect("note");
+    };
+    let missing_at = |store: &Store| store.vyrds_key_missing_at(b"g").expect("read");
+    store
+        .put_vyrds_device_key(&key(b"g", "bob@chat", 1, 7, 1))
+        .expect("the phone's key");
+    note(1, 5);
+    assert_eq!(missing_at(&store), None, "the phone's key is held");
+    note(2, 6);
+    note(2, 9);
+    assert_eq!(missing_at(&store), Some(9), "the tablet's newest ask");
+    assert_eq!(
+        store.vyrds_device_keys_in(b"g").expect("list"),
+        [key(b"g", "bob@chat", 1, 7, 1)],
+        "an ask is no key"
+    );
+    drop(store);
+    let store = Store::open(&path).expect("reopen");
+    assert_eq!(missing_at(&store), Some(9));
+    store
+        .put_vyrds_device_key(&key(b"g", "bob@chat", 2, 8, 10))
+        .expect("the tablet's key");
+    assert_eq!(missing_at(&store), None);
+    assert_eq!(store.vyrds_device_keys_in(b"g").expect("list").len(), 2);
+}
+
 // spec: vyrds-games/a-device-announces-its-vyrds-key
 #[test]
 fn a_departed_device_and_a_dropped_group_are_forgotten() {

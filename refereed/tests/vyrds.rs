@@ -16,7 +16,9 @@ use client::{
     ChatId, Client, ClientError, Event, GameSwitch, MessageBody, PushPlatform, PushToken,
 };
 use parking_lot::Mutex;
-use protocol::game_push::{GamePushKind, REFEREE_HELLO_REPEAT_DELAYS};
+use protocol::game_push::{
+    GamePushKind, REFEREE_FRESH_KEY_MIN_INTERVAL, REFEREE_HELLO_REPEAT_DELAYS,
+};
 use protocol::vyrds_games::SeatPhase;
 use push::{Notifier, Payload, SendResult, Target};
 use push_open::GamePushKeys as _;
@@ -142,6 +144,35 @@ impl Referee {
         }
     }
 
+    /// The id of its one game group, once it joined it.
+    async fn game_group(&self) -> Vec<u8> {
+        self.device
+            .wait_until("the referee joins the game group", |c: &Client| {
+                c.game_group_chats().is_ok_and(|chats| !chats.is_empty())
+            })
+            .await;
+        let client = &self.device.client;
+        let chat = client.game_group_chats().check("game groups")[0];
+        client.chat_group_id(chat).check("group id")
+    }
+
+    /// The id of the key its last hello to `group_id` named.
+    fn announced(&self, group_id: &[u8]) -> Vec<u8> {
+        self.store
+            .push_hello(group_id)
+            .check("the hello")
+            .check("a hello was sent")
+            .key_id
+    }
+
+    /// One pass of the judge alone: what a daemon from before the fresh keys
+    /// did for a group whose hello it had sent already.
+    fn judge(&self) {
+        let now = self.device.client.now();
+        refereed::vyrds::sweep(&self.device.client, &self.store, Some(&self.rules), now)
+            .check("the Vyrds sweep");
+    }
+
     /// The daemon stops and starts again: its core, its store and its push
     /// policy are opened anew from what is on disk.
     async fn restart(&mut self) {
@@ -149,6 +180,22 @@ impl Referee {
         self.store = Store::open(&self.store_path).check("reopen the referee store");
         self.push = game_push(&self.notifier);
     }
+}
+
+/// Runs `f` on the database of `device`'s core.
+fn core_db<T>(device: &Device, f: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<T>) -> T {
+    let path = device.data_dir().join("vyajena2.sqlite");
+    f(&rusqlite::Connection::open(path).check("open the core's database"))
+        .check("the core's database")
+}
+
+/// Whether `device` waits for no answer of the referee.
+fn nothing_waits(device: &Device) -> bool {
+    core_db(device, |db| {
+        db.query_row("SELECT count(*) = 0 FROM vyrds_requests", [], |row| {
+            row.get(0)
+        })
+    })
 }
 
 /// The game `game_id` of `chat` as `device` holds it: the number of accepted
@@ -180,7 +227,16 @@ struct Lobby {
     _servers: (TestServer, TestServer),
 }
 
-async fn dealt_game() -> Lobby {
+/// The players and the referee before any game, all with Vyrds on.
+struct Players {
+    akira: Device,
+    bob: Device,
+    carol: Device,
+    referee: Referee,
+    servers: (TestServer, TestServer),
+}
+
+async fn players() -> Players {
     support::init_logging();
     let referee_device = Device::new().await;
     let identity = support::referee::identity_public(&referee_device.keys);
@@ -191,7 +247,7 @@ async fn dealt_game() -> Lobby {
         &support::referee::referee_user(),
     )
     .await;
-    let mut referee = Referee::new(referee_device);
+    let referee = Referee::new(referee_device);
 
     let akira = device::admin_with_group(&servers.0).await;
     let bob = device::member_of_group(&akira, "bob").await;
@@ -221,27 +277,28 @@ async fn dealt_game() -> Lobby {
         })
         .await;
     }
+    Players {
+        akira,
+        bob,
+        carol,
+        referee,
+        servers,
+    }
+}
 
+async fn dealt_game() -> Lobby {
+    let Players {
+        akira,
+        bob,
+        carol,
+        mut referee,
+        servers,
+    } = players().await;
     let game_id = akira
         .client
         .start_vyrds_game(ChatId::MAIN, &[bob.user()])
         .check("start");
-    referee
-        .device
-        .wait_until("the referee joins the game group", |c: &Client| {
-            c.game_group_chats().is_ok_and(|chats| !chats.is_empty())
-        })
-        .await;
-    let referee_chat = referee
-        .device
-        .client
-        .game_group_chats()
-        .check("game groups")[0];
-    let group_id = referee
-        .device
-        .client
-        .chat_group_id(referee_chat)
-        .check("group id");
+    let group_id = referee.game_group().await;
     referee
         .sweep_until("the invite reaches bob after the hello", |_| {
             bob.client
@@ -875,4 +932,231 @@ async fn a_device_linked_mid_game_gets_its_rack_and_the_game_survives_a_restart(
         .check("the game");
     assert_eq!(after.seed, before.seed);
     assert_eq!(after.moves.len(), 2);
+}
+
+/// Akira starts a Vyrds game in the lobby, Bob takes his seat, and both see it
+/// active.
+async fn seated_game(akira: &Device, bob: &Device) -> [u8; 16] {
+    let game_id = akira
+        .client
+        .start_vyrds_game(ChatId::MAIN, &[bob.user()])
+        .check("start");
+    bob.wait_until("the invite reaches bob", |c: &Client| {
+        c.vyrds_game(ChatId::MAIN, game_id)
+            .ok()
+            .flatten()
+            .is_some_and(|seats| seats.you_can_join)
+    })
+    .await;
+    bob.client
+        .join_vyrds_game(ChatId::MAIN, game_id)
+        .check("join");
+    for d in [akira, bob] {
+        d.wait_until("the game is active", |c: &Client| {
+            c.vyrds_game(ChatId::MAIN, game_id)
+                .ok()
+                .flatten()
+                .is_some_and(|seats| seats.phase == SeatPhase::Active)
+        })
+        .await;
+    }
+    game_id
+}
+
+const BOB_NEW_TOKEN: &str = "cc03cc03cc03cc03cc03cc03cc03cc03cc03cc03cc03cc03cc03cc03cc03cc03";
+
+// spec: game-push/the-referee-announces-its-push-key
+// spec: vyrds-games/a-device-announces-its-vyrds-key
+//
+// The players post their keys while the referee is stalled, and it is added
+// again by a daemon that keeps its key: it opens the next game and seals nobody
+// a rack. Once the daemon is updated and starts, that same game goes on, and
+// Bob's lost registration arrives, with nothing done on either phone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_that_waits_for_a_referee_added_again_goes_on_after_the_update() {
+    let Players {
+        akira,
+        bob,
+        carol: _carol,
+        mut referee,
+        servers: _servers,
+    } = players().await;
+    akira
+        .client
+        .start_game(ChatId::MAIN, 2, 2, &[bob.user()], 0, 0)
+        .check("a game before Vyrds");
+    let group_id = referee.game_group().await;
+    referee
+        .sweep_until("both players hold the hello and are registered", |store| {
+            [&akira, &bob]
+                .iter()
+                .all(|d| d.client.vyrds_referee_ready(ChatId::MAIN).unwrap_or(false))
+                && store
+                    .registrations_in(&group_id)
+                    .is_ok_and(|regs| regs.len() >= 2)
+        })
+        .await;
+    let first_key = referee.announced(&group_id);
+
+    referee.device.client.stop();
+    core_db(&referee.device, |db| {
+        db.execute(
+            "UPDATE dm_groups SET stalled = 'a lost proposal' WHERE group_id = ?1",
+            [&group_id],
+        )
+    });
+    seated_game(&akira, &bob).await;
+    bob.client
+        .set_push_token(Some(apns(BOB_NEW_TOKEN)))
+        .await
+        .check("bob's new token");
+    referee.device.restart().await;
+    until("the referee is added again", || {
+        core_db(&referee.device, |db| {
+            db.query_row(
+                "SELECT stalled IS NULL FROM dm_groups WHERE group_id = ?1",
+                [&group_id],
+                |row| row.get(0),
+            )
+        })
+    })
+    .await;
+
+    let game_id = seated_game(&akira, &bob).await;
+    until("the players see a table and no rack", || {
+        referee.judge();
+        [&akira, &bob].iter().all(|d| {
+            held(d, ChatId::MAIN, game_id).is_some_and(|(number, own, _)| number == 0 && !own)
+        })
+    })
+    .await;
+    assert!(
+        referee
+            .store
+            .vyrds_device_keys_in(&group_id)
+            .check("keys")
+            .is_empty(),
+        "the referee never read the players' keys"
+    );
+    let stuck = referee
+        .store
+        .vyrds_game(&game_id)
+        .check("the stored game")
+        .check("the referee holds the game");
+
+    referee.restart().await;
+    referee
+        .sweep_until("both players hold their racks, bob's token came", |store| {
+            holds_own(&akira, ChatId::MAIN, game_id, 0)
+                && holds_own(&bob, ChatId::MAIN, game_id, 0)
+                && store
+                    .registrations_in(&group_id)
+                    .is_ok_and(|regs| regs.iter().any(|reg| reg.token == BOB_NEW_TOKEN))
+        })
+        .await;
+    let fresh_key = referee.announced(&group_id);
+    assert_ne!(fresh_key, first_key, "the group got a fresh key");
+    let healed = referee
+        .store
+        .vyrds_game(&game_id)
+        .check("the stored game")
+        .check("the referee holds the game");
+    assert_eq!(healed.seed, stuck.seed, "the same game goes on");
+    let first = place(&[(CENTRE, CENTRE), (CENTRE, CENTRE + 1)]);
+    play(&mut referee, &akira, game_id, &first, 1, &[&akira, &bob]).await;
+    let second = place(&[(CENTRE, CENTRE + 2)]);
+    referee
+        .sweep_until("bob holds his new view", |_| {
+            holds_own(&bob, ChatId::MAIN, game_id, 1)
+        })
+        .await;
+    play(&mut referee, &bob, game_id, &second, 2, &[&akira, &bob]).await;
+
+    for _ in 0..3 {
+        referee.restart().await;
+        referee
+            .device
+            .clock
+            .advance(Duration::from_secs(24 * 60 * 60));
+        referee.sweep().await;
+        assert_eq!(
+            referee.announced(&group_id),
+            fresh_key,
+            "a restart makes no key"
+        );
+    }
+}
+
+// spec: game-push/the-referee-announces-its-push-key
+//
+// The referee holds no key of Bob's phone. While the phone asks for nothing the
+// group keeps its key, over days and restarts; one ask gives one fresh key, and
+// the next one waits for the interval.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_device_key_gets_one_fresh_referee_key_and_a_silent_device_none() {
+    let Lobby {
+        akira,
+        bob,
+        carol: _carol,
+        game_id: _,
+        group_id,
+        mut referee,
+        _servers,
+    } = dealt_game().await;
+    referee
+        .sweep_until("no request waits", |_| {
+            nothing_waits(&akira) && nothing_waits(&bob)
+        })
+        .await;
+    let lose_bobs_key = |store: &Store| {
+        store
+            .delete_vyrds_device_key(&group_id, &bob.user().to_string(), &bob.device_id())
+            .check("lose bob's key");
+    };
+    let first_key = referee.announced(&group_id);
+
+    lose_bobs_key(&referee.store);
+    for _ in 0..3 {
+        referee
+            .device
+            .clock
+            .advance(Duration::from_secs(24 * 60 * 60));
+        referee.restart().await;
+        referee.sweep().await;
+        assert_eq!(referee.announced(&group_id), first_key, "nobody asked");
+    }
+
+    let game_id = seated_game(&akira, &bob).await;
+    referee
+        .sweep_until("bob gets his rack", |_| {
+            holds_own(&akira, ChatId::MAIN, game_id, 0) && holds_own(&bob, ChatId::MAIN, game_id, 0)
+        })
+        .await;
+    referee
+        .sweep_until("no request waits", |_| {
+            nothing_waits(&akira) && nothing_waits(&bob)
+        })
+        .await;
+    let second_key = referee.announced(&group_id);
+    assert_ne!(second_key, first_key);
+
+    lose_bobs_key(&referee.store);
+    let game_id = seated_game(&akira, &bob).await;
+    referee
+        .sweep_until("bob asks in vain", |store| {
+            store
+                .vyrds_key_missing_at(&group_id)
+                .is_ok_and(|at| at.is_some())
+        })
+        .await;
+    referee.restart().await;
+    referee.sweep().await;
+    assert_eq!(referee.announced(&group_id), second_key, "too soon");
+    referee.device.clock.advance(REFEREE_FRESH_KEY_MIN_INTERVAL);
+    referee
+        .sweep_until("bob gets his rack", |_| {
+            holds_own(&bob, ChatId::MAIN, game_id, 0)
+        })
+        .await;
+    assert_ne!(referee.announced(&group_id), second_key);
 }

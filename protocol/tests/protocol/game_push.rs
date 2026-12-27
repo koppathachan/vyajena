@@ -6,9 +6,9 @@ use std::time::{Duration, SystemTime};
 use protocol::game_push::{
     Coalesce, FoldedEvent, GAME_MOVE_PUSH_MIN_INTERVAL, GAME_PUSH_CAPABILITY,
     GAME_PUSH_REG_PADDED_BYTES, GAME_PUSH_RETRY_WINDOW, GameMoment, GamePushKind, GamePushSetting,
-    MAX_ROOM_NAME_BYTES, REFEREE_HELLO_REPEAT_DELAYS, REFEREE_HELLO_RESEND_MIN_INTERVAL, coalesce,
-    cut_room_name, hello_repeat_after, hello_resend_due, pad, recipients, registration_info,
-    retry_after, unpad,
+    MAX_ROOM_NAME_BYTES, REFEREE_FRESH_KEY_MIN_INTERVAL, REFEREE_HELLO_REPEAT_DELAYS,
+    REFEREE_HELLO_RESEND_MIN_INTERVAL, coalesce, cut_room_name, fresh_key_due, hello_repeat_after,
+    hello_resend_due, pad, recipients, registration_info, retry_after, unpad,
 };
 
 fn moment(on_turn: Option<&'static str>, finished: bool) -> GameMoment<&'static str> {
@@ -303,4 +303,26 @@ fn hello_repeats_slow_down_and_end() {
     assert!(delays.is_sorted_by(|a, b| a < b));
     assert_eq!(hello_repeat_after(delays.len()), None);
     assert_eq!(hello_repeat_after(usize::MAX), None);
+}
+
+// spec: game-push/the-referee-announces-its-push-key
+//
+// An ask without a held device key replaces the group's key once the key is old
+// enough, and never the key made for that ask.
+#[test]
+fn one_ask_gives_at_most_one_fresh_key() {
+    let made = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+    let second = Duration::from_secs(1);
+    let old_enough = made + REFEREE_FRESH_KEY_MIN_INTERVAL;
+    assert!(!fresh_key_due(made, made + second, old_enough - second));
+    assert!(fresh_key_due(made, made + second, old_enough));
+    let next = old_enough;
+    for days in 1..30 {
+        let later = next + Duration::from_secs(days * 24 * 60 * 60);
+        assert!(!fresh_key_due(next, made + second, later));
+    }
+    assert!(
+        !fresh_key_due(made, made + second, made - second),
+        "a clock that went back makes no key"
+    );
 }
