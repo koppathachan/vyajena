@@ -11,11 +11,14 @@ import UserNotifications
 ///
 /// - the words: "N new messages" from `queued` ("New message" for one);
 /// - the sound: the one the app saved for its theme (arcade-sounds: Sounds
-///   follow the Arcade theme).
+///   follow the Arcade theme);
+/// - the app icon's number: the unread count the app last saved plus `queued`
+///   (local-notifications: The app icon counts messages that arrive while the
+///   app is closed).
 ///
 /// It decrypts nothing, opens no connection, touches no MLS state and reads
-/// nothing the app saved about unread chats (that is stale by the time a push
-/// arrives). If it cannot finish in time, the alert as it stands shows.
+/// nothing else the app saved about unread chats. If it cannot finish in time,
+/// the alert as it stands shows.
 ///
 /// The one exception (game-push: The iOS extension opens a game push without
 /// the core): the referee's game push says "Game update" and carries `k`, a key
@@ -53,6 +56,7 @@ class NotificationService: UNNotificationServiceExtension {
       return
     }
     let info = request.content.userInfo
+    let defaults = UserDefaults(suiteName: Self.group)
     if let kid = info[Self.gameKidKey] as? String,
       let sealed = info[Self.gameSealedKey] as? String
     {
@@ -62,8 +66,9 @@ class NotificationService: UNNotificationServiceExtension {
       if queued > 1 {
         content.body = "\(queued) new messages"
       }
+      content.badge = NSNumber(value: UnreadBadge.badge(queued: queued, in: defaults))
     }
-    if let theme = UserDefaults(suiteName: Self.group)?.string(forKey: Self.soundKey),
+    if let theme = defaults?.string(forKey: Self.soundKey),
       let sound = Self.receiveSounds[theme]
     {
       content.sound = UNNotificationSound(named: UNNotificationSoundName(sound))
