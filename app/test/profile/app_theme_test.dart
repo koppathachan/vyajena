@@ -46,6 +46,8 @@ void main() {
       ArcadeTokens.calmDark,
     );
     expect(store.theme, AppTheme.calm);
+    expect(find.text('If you have ADHD'), findsOneWidget);
+    expect(find.text('Calm'), findsNothing);
 
     await tester.tap(find.byKey(const Key('app-theme-arcade')));
     await settle(tester);

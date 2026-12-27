@@ -27,8 +27,13 @@ enum AppTheme {
   /// purple on navy and cream.
   arcade('Arcade', ArcadeTokens.light, ArcadeTokens.dark, ThemeSounds.arcade),
 
-  /// No lines, only fills; nothing moves by itself, silent; brown on paper.
-  calm('Calm', ArcadeTokens.calmLight, ArcadeTokens.calmDark, ThemeSounds.none),
+  /// No lines, only fills; nothing moves by itself, silent; green.
+  calm(
+    'If you have ADHD',
+    ArcadeTokens.calmLight,
+    ArcadeTokens.calmDark,
+    ThemeSounds.none,
+  ),
 
   /// No lines, round see-through shapes, drifting balls, all capitals; pink.
   bouncy(
