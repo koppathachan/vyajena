@@ -179,6 +179,7 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
         state.hub.skips().log(&device_id, skip, newest);
     }
     super::notify(state, swept.notify, crate::push::PingClass::Nudge);
+    state.federation_links.wake_all();
     super::catch_up(state, swept.catch_up);
     Ok(())
 }

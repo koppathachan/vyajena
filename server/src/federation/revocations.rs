@@ -14,7 +14,7 @@
 //! each epoch until a commit includes them.
 
 use protocol::device_identity::DeviceId;
-use protocol::server_federation::peer_device_revocation;
+use protocol::server_federation::peer_owned_device;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::membership::group::GroupState;
@@ -38,6 +38,20 @@ pub fn record_user_home(
         params![username, home_server_id],
     )?;
     Ok(())
+}
+
+/// Whether `home_server_id` is known to home a group `username` is a member of.
+pub(crate) fn has_user_home(
+    conn: &Connection,
+    username: &str,
+    home_server_id: &str,
+) -> Result<bool, StoreError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM federation_user_homes
+                        WHERE username = ?1 AND home_server_id = ?2)",
+        params![username, home_server_id],
+        |row| row.get(0),
+    )?)
 }
 
 /// Queues a `PeerDeviceRevoked` for this server's own revoked `device_id` to every
@@ -151,7 +165,7 @@ pub async fn on_peer_device_revoked(
         Some(user) => (user.username, Some(user.server_id)),
         None => (String::new(), None),
     };
-    let device_id = match peer_device_revocation(
+    let device_id = match peer_owned_device(
         peer_server_id,
         &state.config.server_id,
         user_server_id.as_deref(),
@@ -203,6 +217,7 @@ pub async fn on_peer_device_revoked(
         "applied a peer device revocation"
     );
     crate::messaging::notify(state, notify, crate::push::PingClass::Nudge);
+    state.federation_links.wake_all();
     if let Some(sender) = state.federation_links.sender(peer_server_id) {
         let ack = pb::LinkFrame {
             frame: Some(pb::link_frame::Frame::PeerDeviceRevokedAck(
@@ -275,8 +290,9 @@ fn groups_holding(
     Ok(groups)
 }
 
-/// The revoked `@peer` leaves of `group_id` whose latest server Remove is not for
-/// `epoch` (or that have none), as `(device, leaf index)`: the server reissues for
+/// The `@peer` leaves of `group_id` owed the server's Remove, revoked or waiting to
+/// be added again ([`super::readd`]), whose latest one is not for `epoch` (or that
+/// have none), as `(device, leaf index)`: the server reissues for
 /// them in each new epoch, as for a revoked local device.
 pub(crate) fn needing_proposal(
     conn: &Connection,
@@ -285,12 +301,13 @@ pub(crate) fn needing_proposal(
 ) -> Result<Vec<(DeviceId, u32)>, StoreError> {
     let mut stmt = conn.prepare(
         "SELECT fm.device_id, fm.leaf_index FROM federation_members fm
-         JOIN federation_revoked_devices r
+         LEFT JOIN federation_revoked_devices r
            ON r.device_id = fm.device_id AND r.username = fm.username
           AND r.server_id = fm.server_id
          LEFT JOIN federation_peer_removes p
            ON p.device_id = fm.device_id AND p.group_id = fm.group_id
          WHERE fm.group_id = ?1
+           AND (r.device_id IS NOT NULL OR p.device_id IS NOT NULL)
            AND (p.proposed_epoch IS NULL OR p.proposed_epoch != ?2)
          ORDER BY fm.leaf_index",
     )?;
@@ -345,6 +362,20 @@ pub fn proposed_epoch(
         )
         .optional()?;
     Ok(epoch.and_then(|epoch| u64::try_from(epoch).ok()))
+}
+
+/// A commit added `@peer` `device_id` to `group_id` again: its new leaf is owed no
+/// Remove, even when the same commit removed the old one.
+pub(crate) fn clear_proposed(
+    conn: &Connection,
+    device_id: &DeviceId,
+    group_id: &[u8],
+) -> Result<(), StoreError> {
+    conn.execute(
+        "DELETE FROM federation_peer_removes WHERE device_id = ?1 AND group_id = ?2",
+        params![device_id.as_slice(), group_id],
+    )?;
+    Ok(())
 }
 
 /// Drops the owed Removes of `@peer` leaves that left `group_id`'s tree. Call it

@@ -338,7 +338,10 @@ impl Session {
                 tx.commit()?;
                 return Ok(());
             }
-            if group::row(&tx, &ack.group_id)?.is_some() {
+            // server-federation: A peer-homed group's envelopes are acknowledged.
+            if group::row(&tx, &ack.group_id)?.is_some()
+                || crate::federation::homes::home_of(&tx, &ack.group_id)?.is_some()
+            {
                 log::ack(&tx, &device_id, upto)?;
                 tx.commit()?;
             }

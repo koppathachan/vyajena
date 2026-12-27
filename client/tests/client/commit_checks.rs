@@ -18,10 +18,11 @@ use client::store::Store;
 use ed25519_dalek::SigningKey;
 use openmls::prelude::tls_codec::Deserialize as _;
 use openmls::prelude::{
-    BasicCredential, Credential, ExternalSender, KeyPackage, MlsGroup, MlsMessageBodyIn,
-    MlsMessageIn, MlsMessageOut, ProcessedMessageContent, Sender, SignaturePublicKey, StagedCommit,
-    StagedWelcome,
+    BasicCredential, Credential, ExternalProposal, ExternalSender, KeyPackage, MlsGroup,
+    MlsMessageBodyIn, MlsMessageIn, MlsMessageOut, ProcessedMessageContent, Sender,
+    SenderExtensionIndex, SignaturePublicKey, StagedCommit, StagedWelcome,
 };
+use openmls_traits::OpenMlsProvider as _;
 
 const SERVER: &str = "chat";
 
@@ -624,5 +625,142 @@ fn in_a_dm_a_member_adds_the_peers_device_but_removes_only_its_own() {
     assert!(
         matches!(review, Err(LeafProblem::Authority(_))),
         "{review:?}"
+    );
+}
+
+/// An external sender named `server_id` with the key `signer` signs with.
+fn sender_with(signer: &Member, server_id: &str) -> ExternalSender {
+    ExternalSender::new(
+        SignaturePublicKey::from(signer.keys.mls_public().to_vec()),
+        Credential::from(BasicCredential::new(server_id.as_bytes().to_vec())),
+    )
+}
+
+/// Akira's group with `members`, its external sender `server`: a game group
+/// with `admins`, or a plain one.
+fn group_homed_by(
+    server: &ExternalSender,
+    game: bool,
+    admins: &[&str],
+    members: &mut [&mut Member],
+) -> Member {
+    let mut akira = User::new("akira").device();
+    let id = mls_group::new_group_id().check("group id");
+    let (mls, signer) = (akira.store.mls(), akira.keys.mls_signer());
+    let credential = akira.credential();
+    let group = if game {
+        let admins: Vec<String> = admins.iter().map(|a| (*a).to_owned()).collect();
+        mls_group::create_hidden_game(mls, &signer, credential, id, server.clone(), &admins)
+    } else {
+        mls_group::create(mls, &signer, credential, id, server.clone(), admins[0])
+    };
+    akira.group = Some(group.check("create"));
+    if !members.is_empty() {
+        let (_, welcome) = akira.add(members.iter().map(|m| m.key_package()).collect());
+        for member in members {
+            member.join(&welcome);
+        }
+    }
+    akira
+}
+
+// spec: server-federation/the-homes-own-proposals-reach-its-peers
+#[test]
+fn only_the_home_of_a_game_group_counts_as_its_server() {
+    let keys = User::new("server").device();
+    let (home, own) = (sender_with(&keys, "chat"), sender_with(&keys, "game"));
+    let index = |game: bool, admins: &[&str], own: &ExternalSender| {
+        let akira = group_homed_by(&home, game, admins, &mut []);
+        mls_group::home_sender_index(akira.group.check("group").extensions(), own)
+    };
+    assert_eq!(index(true, &["akira@chat"], &home), Some(0), "own server");
+    assert_eq!(index(true, &["akira@chat", "bob@chat"], &own), Some(0));
+    assert_eq!(
+        index(true, &["akira@chat", "bob@third"], &own),
+        None,
+        "admins on another server than the sender names"
+    );
+    assert_eq!(
+        index(false, &["akira@chat"], &own),
+        None,
+        "only a game group is homed by a linked server"
+    );
+}
+
+// A player who is no admin commits the home's Remove of a revoked device; the
+// referee, whose own server is not the home, accepts that commit.
+//
+// spec: server-federation/the-homes-own-proposals-reach-its-peers
+#[test]
+fn the_referee_accepts_a_players_commit_of_the_homes_remove() {
+    let keys = User::new("server").device();
+    let home = sender_with(&keys, "chat");
+    let bob_user = User::new("bob");
+    let carol_user = User::new("carol");
+    let referee_user = User::new_on("referee", "game");
+    let (mut bob, mut revoked, mut referee) = (
+        bob_user.device(),
+        carol_user.device(),
+        referee_user.device(),
+    );
+    group_homed_by(
+        &home,
+        true,
+        &["akira@chat"],
+        &mut [&mut bob, &mut revoked, &mut referee],
+    );
+
+    let group = bob.group.as_ref().check("group");
+    let proposal = ExternalProposal::new_remove::<openmls_rust_crypto::OpenMlsRustCrypto>(
+        revoked.group.as_ref().check("group").own_leaf_index(),
+        group.group_id().clone(),
+        group.epoch(),
+        &keys.keys.mls_signer(),
+        SenderExtensionIndex::new(0),
+    )
+    .check("the server's Remove");
+    let proposal = wire(&proposal);
+    for member in [&mut bob, &mut referee] {
+        let message = MlsMessageIn::tls_deserialize_exact(proposal.as_slice())
+            .check("proposal")
+            .try_into_protocol_message()
+            .check("protocol message");
+        let group = member.group.as_mut().check("group");
+        let processed = group
+            .process_message(member.store.mls(), message)
+            .check("process");
+        let ProcessedMessageContent::ProposalMessage(queued) = processed.into_content() else {
+            panic!("not a proposal");
+        };
+        group
+            .store_pending_proposal(member.store.mls().storage(), *queued)
+            .check("store");
+    }
+    let (commit, _, _) = bob
+        .group
+        .as_mut()
+        .check("group")
+        .commit_to_pending_proposals(bob.store.mls(), &bob.keys.mls_signer())
+        .check("commit");
+
+    let (staged, committer) = referee.stage(&wire(&commit));
+    let group = referee.group.as_ref().check("group");
+    let own = sender_with(&referee, "game");
+    let review = |server| {
+        verify::review_commit(
+            group,
+            &staged,
+            openmls::prelude::LeafNodeIndex::new(committer),
+            server,
+            &|_| None,
+            &|_| AccountClass::User,
+            None,
+        )
+    };
+    let accepted = review(mls_group::home_sender_index(group.extensions(), &own));
+    assert_eq!(accepted.check("accepted").removed.len(), 1);
+    assert!(
+        matches!(review(None), Err(LeafProblem::Authority(_))),
+        "a Remove from an unknown external sender is refused"
     );
 }

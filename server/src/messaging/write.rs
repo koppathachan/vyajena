@@ -494,6 +494,11 @@ pub(crate) fn submit(
                     // liveness on the home — queuing it here is the D4 bug (a
                     // device that never connects would leave the entry forever).
                     if accepted.peer_added.contains(&added.device_id) {
+                        crate::federation::revocations::clear_proposed(
+                            conn,
+                            &added.device_id,
+                            &group_id,
+                        )?;
                         continue;
                     }
                     log::insert_delivery(conn, &added.device_id, server_seq, true)?;
@@ -564,35 +569,7 @@ pub(crate) fn submit(
         }),
         device_id: caller.device_id.to_vec(),
     });
-    let forward = forward_plans(conn, ctx.server_id, &group_id, &ordered, kind)?;
-    let mut forward_peers: Vec<String> = Vec::with_capacity(forward.len());
-    for frame in forward {
-        // Every recipient of a plan shares one `server_id` (forward_plans groups by
-        // peer), so the peer is the first recipient's server.
-        let Some(peer) = frame
-            .recipients
-            .first()
-            .and_then(|r| r.user_id.as_ref())
-            .map(|u| u.server_id.clone())
-        else {
-            continue;
-        };
-        // server-federation-hardening (H3): enqueue inside this single-writer
-        // transaction, keyed by `server_seq`, so the per-peer pump dispatches in
-        // strict `server_seq` order — no post-commit race can reorder it.
-        crate::federation::outbox::enqueue_from_home(
-            conn,
-            &peer,
-            server_seq,
-            &group_id,
-            &pb::LinkFrame {
-                frame: Some(pb::link_frame::Frame::ForwardFromHome(frame)),
-            },
-        )?;
-        if !forward_peers.contains(&peer) {
-            forward_peers.push(peer);
-        }
-    }
+    let forward_peers = forward_to_peers(conn, ctx.server_id, &group_id, &ordered, kind)?;
     Ok(Outcome::Accepted {
         server_seq,
         accepted_at,
@@ -601,6 +578,33 @@ pub(crate) fn submit(
         own_access,
         forward_peers,
     })
+}
+
+/// server-federation (H3): queues `ordered` for every peer with members in
+/// `group_id`, inside the single-writer transaction that assigned its
+/// `server_seq`, so the per-peer pump dispatches in strict `server_seq` order.
+/// Returns the peers to wake after the commit.
+fn forward_to_peers(
+    conn: &Transaction<'_>,
+    server_id: &str,
+    group_id: &[u8],
+    ordered: &pb::Envelope,
+    kind: Kind,
+) -> Result<Vec<String>, StoreError> {
+    let mut peers = Vec::new();
+    for (peer, frame) in forward_plans(conn, server_id, group_id, ordered, kind)? {
+        crate::federation::outbox::enqueue_from_home(
+            conn,
+            &peer,
+            ordered.server_seq,
+            group_id,
+            &pb::LinkFrame {
+                frame: Some(pb::link_frame::Frame::ForwardFromHome(frame)),
+            },
+        )?;
+        peers.push(peer);
+    }
+    Ok(peers)
 }
 
 /// server-federation (D3/D8): the ordered envelopes to push to each peer that has
@@ -614,7 +618,7 @@ fn forward_plans(
     group_id: &[u8],
     ordered: &pb::Envelope,
     kind: Kind,
-) -> Result<Vec<pb::ForwardFromHome>, StoreError> {
+) -> Result<Vec<(String, pb::ForwardFromHome)>, StoreError> {
     if !matches!(kind, Kind::Application | Kind::Commit | Kind::Proposal) {
         return Ok(Vec::new());
     }
@@ -653,12 +657,13 @@ fn forward_plans(
                         .is_some_and(|u| forwarder_sees_member(&u.server_id, &peer))
                 });
             }
-            pb::ForwardFromHome {
+            let frame = pb::ForwardFromHome {
                 home_server_id: server_id.to_owned(),
                 group_id: group_id.to_vec(),
                 envelope: Some(envelope),
                 recipients,
-            }
+            };
+            (peer, frame)
         })
         .collect())
 }
@@ -854,7 +859,9 @@ fn propose_remove(
 }
 
 /// Issues the server's external Remove of `leaf` in the current epoch and queues
-/// it to the group's active local members, who are returned.
+/// it to the group's active local members, who are returned, and to the peers
+/// with members there (server-federation: The home's own proposals reach its
+/// peers). The caller wakes the peers' pumps after the commit.
 fn issue_remove(
     conn: &Transaction<'_>,
     ctx: &Context<'_>,
@@ -888,6 +895,22 @@ fn issue_remove(
         log::insert_delivery(conn, &member, server_seq, false)?;
         notify.push(member);
     }
+    forward_to_peers(
+        conn,
+        ctx.server_id,
+        state.group_id(),
+        &pb::Envelope {
+            msg_id: msg_id.to_vec(),
+            group_id: state.group_id().to_vec(),
+            epoch: state.epoch(),
+            kind: Kind::Proposal as i32,
+            ciphertext: proposal,
+            server_seq,
+            accepted_at: Some(crate::runtime::clock::to_timestamp(ctx.now)),
+            ..Default::default()
+        },
+        Kind::Proposal,
+    )?;
     tracing::info!(
         leaf,
         epoch = state.epoch(),
@@ -911,6 +934,24 @@ pub(crate) fn propose_remove_in(
     let mut state = GroupState::load(conn, group_id)?
         .ok_or_else(|| StoreError::Inconsistent("re-add into a missing group".into()))?;
     let notify = propose_remove(conn, ctx, &mut state, device_id)?;
+    state.save(conn)?;
+    Ok(notify)
+}
+
+/// server-federation: A stuck peer member is added again. Issues the server's
+/// external Remove of the `@peer` `device_id` at `leaf` in `group_id`, owed until a
+/// commit includes it. Returns the members that got the proposal.
+pub(crate) fn propose_peer_remove(
+    conn: &Transaction<'_>,
+    ctx: &Context<'_>,
+    group_id: &[u8],
+    device_id: &DeviceId,
+    leaf: u32,
+) -> Result<Vec<DeviceId>, StoreError> {
+    let mut state = GroupState::load(conn, group_id)?
+        .ok_or_else(|| StoreError::Inconsistent("group row without state".into()))?;
+    let notify = issue_remove(conn, ctx, &mut state, leaf)?;
+    crate::federation::revocations::set_proposed(conn, device_id, group_id, state.epoch())?;
     state.save(conn)?;
     Ok(notify)
 }

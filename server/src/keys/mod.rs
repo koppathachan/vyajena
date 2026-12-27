@@ -475,7 +475,17 @@ impl Keys for KeysService {
                     group::GroupState::load(&tx, &request.group_id)?
                         .map(|state| (request.group_id.clone(), state.kind().is_dm()))
                 };
+                // server-federation: A stuck peer member is added again. The
+                // group's home knows its members; this server passes the ask on.
+                let home = if lobby {
+                    None
+                } else {
+                    crate::federation::homes::home_of(&tx, &request.group_id)?
+                };
                 let member = match &target {
+                    _ if let Some(home) = &home => {
+                        crate::federation::revocations::has_user_home(&tx, &caller.username, home)?
+                    }
                     Some((gid, _)) => readd::is_member(&tx, &caller.device_id, gid)?,
                     None => false,
                 };
@@ -488,13 +498,49 @@ impl Keys for KeysService {
                 // `membership-liveness-split`).
                 let outcome = if !member {
                     pb::ReaddOutcome::NotAMember
-                } else if readd::welcome_queued(&tx, &caller.device_id, refused_seq)? {
+                } else if match &home {
+                    Some(_) => readd::welcome_queued_in(
+                        &tx,
+                        &caller.device_id,
+                        &request.group_id,
+                        refused_seq,
+                    )?,
+                    None => readd::welcome_queued(&tx, &caller.device_id, refused_seq)?,
+                } {
                     pb::ReaddOutcome::WelcomeQueued
                 } else if limited {
                     pb::ReaddOutcome::LimitReached
                 } else {
                     pb::ReaddOutcome::Asked
                 };
+                if let Some(home) = home {
+                    if outcome == pb::ReaddOutcome::Asked {
+                        tx.execute(
+                            "DELETE FROM key_packages WHERE device_id = ?1",
+                            params![caller.device_id.as_slice()],
+                        )?;
+                        store_key_packages(
+                            &tx,
+                            &caller.device_id,
+                            &request.key_packages,
+                            &request.last_resort_key_package,
+                            &flags,
+                            now,
+                        )?;
+                        crate::federation::readd::enqueue(
+                            &tx,
+                            &home,
+                            &request.group_id,
+                            pb::UserId {
+                                username: caller.username.clone(),
+                                server_id: server_id.clone(),
+                            },
+                            &caller.device_id,
+                        )?;
+                        tx.commit()?;
+                    }
+                    return Ok(Ok((outcome, Vec::new(), Vec::new())));
+                }
                 let Some((group_id, is_dm)) = target.filter(|_| outcome == pb::ReaddOutcome::Asked)
                 else {
                     return Ok(Ok((outcome, Vec::new(), Vec::new())));
@@ -573,6 +619,7 @@ impl Keys for KeysService {
             "a device asked to be added again"
         );
         messaging::notify(&self.state, notify, crate::push::PingClass::Nudge);
+        self.state.federation_links.wake_all();
         for (helper, notice) in rejoin {
             self.state.hub.send_frame(&helper, notice);
         }

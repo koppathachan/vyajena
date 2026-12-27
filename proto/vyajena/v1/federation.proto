@@ -96,6 +96,10 @@ message LinkFrame {
     // Home to owning server: the `PeerDeviceRevoked` for that device is applied,
     // so the sender stops re-sending it.
     PeerDeviceRevokedAck peer_device_revoked_ack = 12;
+    // Owning server to home: one of its users' devices cannot follow a game group
+    // the home owns and asks to be added again. Sent again on every new link until
+    // the device's Welcome arrives.
+    PeerReaddRequest peer_readd_request = 13;
   }
 }
 
@@ -276,4 +280,21 @@ message PeerDeviceRevoked {
 message PeerDeviceRevokedAck {
   // The device the acknowledged `PeerDeviceRevoked` named (16 bytes).
   bytes device_id = 1;
+}
+
+// server-federation: A stuck peer member is added again. A device asked its own
+// server with `Keys.RequestReadd` to be added again to a group homed by the
+// receiving server. The home accepts it only over the link of the server that owns
+// the user, for a member device of an open hidden game group it homes, and then
+// issues its Remove of that leaf; the group's players add the device back as they
+// add a missing referee (hidden-game-groups: The system keeps the game group in
+// sync). A repeat is harmless: at most one Remove per leaf and epoch.
+message PeerReaddRequest {
+  // The owning server's user whose device asks. Its `server_id` must be the
+  // sending server's own; any other user is ignored.
+  UserId user_id = 1;
+  // The device that asks (16 bytes).
+  bytes device_id = 2;
+  // The group it is stuck in.
+  bytes group_id = 3;
 }

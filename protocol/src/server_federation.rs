@@ -210,20 +210,20 @@ pub fn vouch_accepted(asserting_peer_server_id: &str, user_server_id: &str) -> b
 
 /// Why a home server ignores a `PeerDeviceRevoked` frame.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum PeerRevocationRefused {
+pub enum PeerDeviceRefused {
     /// The frame names no user.
-    #[error("the revocation names no user")]
+    #[error("the frame names no user")]
     NoUser,
     /// The frame names a user of a server other than the link's peer: a peer can
     /// only revoke its own users' devices.
-    #[error("the revocation names a user the link's peer does not own")]
+    #[error("the frame names a user the link's peer does not own")]
     NotThePeersUser,
     /// The frame names a user of the receiving server itself, which no peer
     /// owns.
-    #[error("the revocation names a user of this server")]
+    #[error("the frame names a user of this server")]
     OwnUser,
     /// The device id is not 16 bytes.
-    #[error("the revocation's device id is not {DEVICE_ID_LEN} bytes")]
+    #[error("the frame's device id is not {DEVICE_ID_LEN} bytes")]
     BadDeviceId,
 }
 
@@ -234,20 +234,20 @@ pub enum PeerRevocationRefused {
 /// home accepts it only for a user the link's peer owns, as for an identity
 /// vouch, so a peer can revoke only its own users' devices. Returns the device to
 /// treat as revoked.
-pub fn peer_device_revocation(
+pub fn peer_owned_device(
     link_peer_server_id: &str,
     local_server_id: &str,
     user_server_id: Option<&str>,
     device_id: &[u8],
-) -> Result<DeviceId, PeerRevocationRefused> {
-    let user_server_id = user_server_id.ok_or(PeerRevocationRefused::NoUser)?;
+) -> Result<DeviceId, PeerDeviceRefused> {
+    let user_server_id = user_server_id.ok_or(PeerDeviceRefused::NoUser)?;
     if user_server_id == local_server_id {
-        return Err(PeerRevocationRefused::OwnUser);
+        return Err(PeerDeviceRefused::OwnUser);
     }
     if !vouch_accepted(link_peer_server_id, user_server_id) {
-        return Err(PeerRevocationRefused::NotThePeersUser);
+        return Err(PeerDeviceRefused::NotThePeersUser);
     }
-    DeviceId::try_from(device_id).map_err(|_| PeerRevocationRefused::BadDeviceId)
+    DeviceId::try_from(device_id).map_err(|_| PeerDeviceRefused::BadDeviceId)
 }
 
 /// server-federation: Fixed interop ceilings across the link. Whether an

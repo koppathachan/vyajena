@@ -24,6 +24,7 @@ pub mod link_tls;
 pub mod members;
 pub mod outbox;
 pub mod pending;
+pub mod readd;
 pub mod registry;
 pub mod revocations;
 
@@ -360,6 +361,9 @@ async fn handle_link_frame(state: &State, peer_server_id: &str, frame: pb::LinkF
         }
         Some(pb::link_frame::Frame::PeerDeviceRevokedAck(ack)) => {
             revocations::on_ack(state, peer_server_id, ack).await;
+        }
+        Some(pb::link_frame::Frame::PeerReaddRequest(request)) => {
+            readd::on_peer_readd_request(state, peer_server_id, request).await;
         }
         _ => {}
     }
