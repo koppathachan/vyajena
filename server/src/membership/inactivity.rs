@@ -296,8 +296,26 @@ pub fn awaiting_readd(
     Ok(ids)
 }
 
-/// Member devices of `group_id` that receive its envelopes and can re-add
-/// another device: in the tree, not revoked, not inactive, with their
+/// Member devices of `group_id` that every accepted `COMMIT` and `PROPOSAL` is
+/// queued for (message-delivery: Commit log): in the tree and not revoked. An
+/// undeliverable one is included, so it can follow the group when it returns.
+pub fn commit_log_members(conn: &Connection, group_id: &[u8]) -> Result<Vec<DeviceId>, StoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT m.device_id FROM mls_members m
+         JOIN devices d ON d.device_id = m.device_id
+         WHERE m.group_id = ?1 AND d.revoked_at IS NULL
+         ORDER BY m.leaf_index",
+    )?;
+    let rows = stmt.query_map(params![group_id], |row| row.get::<_, Vec<u8>>(0))?;
+    let mut ids = Vec::new();
+    for id in rows {
+        ids.push(device_id(&id?)?);
+    }
+    Ok(ids)
+}
+
+/// Member devices of `group_id` that receive its application messages and can
+/// re-add another device: in the tree, not revoked, not inactive, with their
 /// usernames.
 pub fn active_members(
     conn: &Connection,
