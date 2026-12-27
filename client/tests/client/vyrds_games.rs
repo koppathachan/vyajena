@@ -9,6 +9,7 @@ use crate::referee::{Referee, players_on_a_server_playing};
 use crate::support::Check;
 use crate::support::device::{self, Device};
 use crate::support::server::TestServer;
+use client::engine::step::game_exit::GameExit;
 use client::games::content::{GameAction, GameKind};
 use client::messaging::{self, Decoded};
 use client::store::{Store, VyrdsInboxBody};
@@ -16,7 +17,8 @@ use client::vyrds::seal::{
     Ask, DeviceKeyPair, FromReferee, Party, Reply, Request, new_device_key, open_request,
     seal_reply,
 };
-use client::{ChatId, ClientError, Event, GameSwitch, MessageBody, UserId};
+use client::vyrds::seats::VyrdsSeatsView;
+use client::{ChatId, ClientError, Event, GameSetup, GameSwitch, MessageBody, UserId};
 use protocol::vyrds_games::{SeatPhase, VYRDS_REQUEST_PADDED_BYTES};
 use vyrds_proto::{Message as _, v1};
 use zeroize::Zeroizing;
@@ -132,6 +134,17 @@ impl<'a> Judge<'a> {
         })
         .await;
         self.requests.remove(0)
+    }
+
+    /// The next move asked for. A device that has no view of its own asks for
+    /// one too; such a sync request is no move.
+    async fn next_move(&mut self) -> (UserId, Vec<u8>, Request) {
+        loop {
+            let next = self.next_request().await;
+            if next.2.ask != Ask::Sync {
+                return next;
+            }
+        }
     }
 
     /// Sends one answer: the table with no rack and one part per named
@@ -375,13 +388,6 @@ async fn a_vyrds_game_fills_its_seats_and_each_device_posts_its_key() {
             })
             .await;
     }
-    assert!(
-        matches!(
-            bob.client.decline_vyrds_game(bob_dm, game_id),
-            Err(ClientError::InvalidGame(_))
-        ),
-        "after activation a resignation is a sealed move",
-    );
     // vyrds-games: A Vyrds game shows like any game and opens its own board.
     // The start is the game's one entry in the chat; a join or a begin is none.
     for (device, chat) in [(&akira, akira_dm), (&bob, bob_dm)] {
@@ -981,20 +987,36 @@ async fn turning_vyrds_off_cancels_a_game_still_waiting_for_players() {
     assert_eq!(entries(&bob, bob_dm), 1);
 }
 
-// spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
-#[tokio::test(flavor = "multi_thread")]
-async fn vyrds_stays_on_while_a_resignation_cannot_be_sealed() {
-    let (_chat, _game, akira, bob, _referee) = players_on_a_server_playing(BOTH_GAMES).await;
-    wait_vyrds_offered(&akira).await;
-    wait_vyrds_offered(&bob).await;
-    let akira_dm = akira.client.open_dm(&bob.user()).await.check("open dm");
-    let bob_dm = bob.client.open_dm(&akira.user()).await.check("bob's dm");
-    for device in [&akira, &bob] {
+fn seats_of(device: &Device, chat: ChatId, game: [u8; 16]) -> VyrdsSeatsView {
+    device
+        .client
+        .vyrds_game(chat, game)
+        .check("seats")
+        .check("the game")
+}
+
+/// Akira and Bob, each with Vyrds on, in their DM.
+async fn vyrds_pair<'a>(akira: &'a Device, bob: &'a Device) -> (ChatId, ChatId) {
+    for device in [akira, bob] {
+        wait_vyrds_offered(device).await;
         device
             .client
             .set_game_on(GameSwitch::Vyrds, true)
             .check("Vyrds on");
     }
+    (
+        akira.client.open_dm(&bob.user()).await.check("open dm"),
+        bob.client.open_dm(&akira.user()).await.check("bob's dm"),
+    )
+}
+
+/// A game Akira started and Bob joined, active on both phones. No referee
+/// daemon runs unless the test seats a [`Judge`], so nothing opens it.
+async fn an_unopened_game(
+    akira: &Device,
+    bob: &Device,
+    (akira_dm, bob_dm): (ChatId, ChatId),
+) -> [u8; 16] {
     let game = akira
         .client
         .start_vyrds_game(akira_dm, &[bob.user()])
@@ -1007,29 +1029,177 @@ async fn vyrds_stays_on_while_a_resignation_cannot_be_sealed() {
     })
     .await;
     bob.client.join_vyrds_game(bob_dm, game).check("join");
-    bob.wait_until("the game is active", |c| {
+    for (device, dm) in [(akira, akira_dm), (bob, bob_dm)] {
+        device
+            .wait_until("the game is active", |c| {
+                c.vyrds_game(dm, game)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|seats| seats.phase == SeatPhase::Active)
+            })
+            .await;
+    }
+    game
+}
+
+// spec: game-exit/a-game-the-referee-never-opened-can-be-cancelled
+// spec: game-exit/every-game-has-a-way-out-on-this-device
+// spec: game-exit/turning-a-game-off-never-waits
+// spec: vyrds-games/turning-vyrds-off-resigns-unfinished-games
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_the_referee_never_opened_is_cancelled_offline_and_for_everyone() {
+    let (_chat, _game, akira, mut bob, _referee) = players_on_a_server_playing(BOTH_GAMES).await;
+    let dms = vyrds_pair(&akira, &bob).await;
+    let (akira_dm, bob_dm) = dms;
+    let game = an_unopened_game(&akira, &bob, dms).await;
+    let second = an_unopened_game(&akira, &bob, dms).await;
+    assert_eq!(seats_of(&bob, bob_dm, game).exit, GameExit::Cancel);
+    wait_outbox_empty(&bob).await;
+
+    bob.client.stop();
+    bob.client.exit_game(bob_dm, game).check("cancel offline");
+    let seats = seats_of(&bob, bob_dm, game);
+    assert_eq!(seats.phase, SeatPhase::Cancelled);
+    assert_eq!((seats.exit, seats.cleared), (GameExit::None, true));
+    assert_eq!(
+        bob.client.game_setup(bob_dm).check("setup"),
+        GameSetup::None,
+        "a cancel sets no game up"
+    );
+    assert_eq!(
+        seats_of(&akira, akira_dm, game).phase,
+        SeatPhase::Active,
+        "akira was not told yet"
+    );
+
+    bob.restart().await;
+    assert_eq!(seats_of(&bob, bob_dm, game).phase, SeatPhase::Cancelled);
+    akira
+        .wait_until("bob's cancel reaches akira", |c| {
+            c.vyrds_game(akira_dm, game)
+                .ok()
+                .flatten()
+                .is_some_and(|seats| seats.phase == SeatPhase::Cancelled)
+        })
+        .await;
+
+    assert!(!bob.client.vyrds_referee_ready(bob_dm).check("ready"));
+    assert_eq!(
+        bob.client.unfinished_vyrds_games().check("unfinished"),
+        [(bob_dm, second)]
+    );
+    bob.client
+        .set_game_on(GameSwitch::Vyrds, false)
+        .check("Vyrds off without a referee");
+    akira
+        .wait_until("the second game is cancelled and the profile is out", |c| {
+            c.vyrds_game(akira_dm, second)
+                .ok()
+                .flatten()
+                .is_some_and(|seats| seats.phase == SeatPhase::Cancelled)
+                && !c.user_plays(&bob.user(), GameSwitch::Vyrds).unwrap_or(true)
+        })
+        .await;
+}
+
+// spec: game-exit/an-answer-of-the-referee-beats-a-cancel
+// spec: game-exit/a-played-game-can-be-left-while-the-referee-is-away
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancel_meets_the_deal_and_a_left_game_owes_its_resignation() {
+    let (_chat, _game, akira, bob, referee) = players_on_a_server_playing(BOTH_GAMES).await;
+    let dms = vyrds_pair(&akira, &bob).await;
+    let (akira_dm, bob_dm) = dms;
+    let game = an_unopened_game(&akira, &bob, dms).await;
+    let mut judge = Judge::seated(&referee).await;
+    judge.wait_keys(2).await;
+    let deal = |judge: &Judge<'_>, moves: u32| {
+        judge.answer(
+            game,
+            moves,
+            &table(game, moves, &[]),
+            &[
+                (&akira, reply(b"", b"akira-rack", b"", b"rules")),
+                (&bob, reply(b"", b"bob-rack", b"", b"rules")),
+            ],
+        );
+    };
+
+    // The deal crosses bob's cancel: he resigns at move 0, akira plays on.
+    bob.client.exit_game(bob_dm, game).check("cancel");
+    akira
+        .wait_until("the cancel reaches akira", |c| {
+            c.vyrds_game(akira_dm, game)
+                .ok()
+                .flatten()
+                .is_some_and(|seats| seats.phase == SeatPhase::Cancelled)
+        })
+        .await;
+    judge.requests.clear();
+    deal(&judge, 0);
+    let resigned = |request: &Request, at: u32| {
+        assert_eq!(request.move_number, at);
+        let Ask::Move(sent) = &request.ask else {
+            panic!("a move, not a sync request");
+        };
+        assert_eq!(
+            v1::Move::decode(sent.as_slice()).check("a move").kind,
+            Some(v1::r#move::Kind::Resign(v1::ResignMove {}))
+        );
+    };
+    let (sender, _, request) = judge.next_move().await;
+    assert_eq!(sender, bob.user());
+    resigned(&request, 0);
+    akira
+        .wait_until("the referee's deal beats the cancel", |c| {
+            c.vyrds_game(akira_dm, game)
+                .ok()
+                .flatten()
+                .is_some_and(|seats| {
+                    seats.phase == SeatPhase::Active && seats.exit == GameExit::Resign
+                })
+        })
+        .await;
+    let left = seats_of(&bob, bob_dm, game);
+    assert!(left.cleared && left.you_left);
+
+    // Akira had moved first: the game is played, so bob's cancel is void.
+    deal(&judge, 1);
+    bob.wait_until("the game is live again for bob", |c| {
         c.vyrds_game(bob_dm, game)
             .ok()
             .flatten()
-            .is_some_and(|seats| seats.phase == SeatPhase::Active)
+            .is_some_and(|seats| !seats.cleared && seats.exit == GameExit::Resign)
     })
     .await;
-    assert!(
-        !bob.client.vyrds_referee_ready(bob_dm).check("ready"),
-        "the referee has said no hello"
-    );
 
+    // Bob leaves while a move of his waits. The referee accepts the move, so
+    // the resignation is made again at the new move number, once.
+    bob.client
+        .send_vyrds_move(bob_dm, game, b"a-move")
+        .check("move");
+    judge.next_move().await;
+    bob.client.exit_game(bob_dm, game).check("leave");
+    let left = seats_of(&bob, bob_dm, game);
+    assert!(left.cleared && left.you_left && left.phase == SeatPhase::Active);
     assert!(matches!(
-        bob.client.set_game_on(GameSwitch::Vyrds, false),
+        bob.client.send_vyrds_move(bob_dm, game, b"again"),
         Err(ClientError::InvalidGame(_))
     ));
-    assert!(bob.client.plays(GameSwitch::Vyrds).check("plays"));
+    let (_, _, request) = judge.next_move().await;
+    resigned(&request, 1);
+    deal(&judge, 2);
+    let (_, _, request) = judge.next_move().await;
+    resigned(&request, 2);
+    deal(&judge, 2);
+    wait_view(&bob, bob_dm, game, 2, b"bob-rack").await;
     wait_outbox_empty(&bob).await;
+    judge.read();
     assert!(
-        akira
-            .client
-            .user_plays(&bob.user(), GameSwitch::Vyrds)
-            .check("bob's profile"),
-        "no profile went out"
+        judge
+            .requests
+            .iter()
+            .all(|(_, _, request)| request.ask == Ask::Sync),
+        "one resignation per move number"
     );
+    assert!(seats_of(&bob, bob_dm, game).cleared);
 }

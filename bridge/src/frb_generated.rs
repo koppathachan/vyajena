@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -145092707;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1476354278;
 
 // Section: executor
 
@@ -2026,61 +2026,6 @@ fn wire__crate__api__core__Core_create_named_group_impl(
         },
     )
 }
-fn wire__crate__api__core__Core_decline_vyrds_game_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "Core_decline_vyrds_game",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>,
-            >>::sse_decode(&mut deserializer);
-            let api_chat_id = <i64>::sse_decode(&mut deserializer);
-            let api_game_id = <Vec<u8>>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, crate::api::error::CoreError>((move || {
-                    let mut api_that_guard = None;
-                    let decode_indices_ =
-                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                &api_that, 0, false,
-                            ),
-                        ]);
-                    for i in decode_indices_ {
-                        match i {
-                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                            _ => unreachable!(),
-                        }
-                    }
-                    let api_that_guard = api_that_guard.unwrap();
-                    let output_ok = crate::api::core::Core::decline_vyrds_game(
-                        &*api_that_guard,
-                        api_chat_id,
-                        api_game_id,
-                    )?;
-                    Ok(output_ok)
-                })())
-            }
-        },
-    )
-}
 fn wire__crate__api__core__Core_delete_account_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2789,6 +2734,61 @@ fn wire__crate__api__core__Core_events_impl(
                     })()
                     .await,
                 )
+            }
+        },
+    )
+}
+fn wire__crate__api__core__Core_exit_game_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Core_exit_game",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>,
+            >>::sse_decode(&mut deserializer);
+            let api_chat_id = <i64>::sse_decode(&mut deserializer);
+            let api_game_id = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::error::CoreError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::core::Core::exit_game(
+                        &*api_that_guard,
+                        api_chat_id,
+                        api_game_id,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -6881,61 +6881,6 @@ fn wire__crate__api__core__Core_resend_video_impl(
                     })()
                     .await,
                 )
-            }
-        },
-    )
-}
-fn wire__crate__api__core__Core_resign_game_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "Core_resign_game",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>,
-            >>::sse_decode(&mut deserializer);
-            let api_chat_id = <i64>::sse_decode(&mut deserializer);
-            let api_game_id = <Vec<u8>>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, crate::api::error::CoreError>((move || {
-                    let mut api_that_guard = None;
-                    let decode_indices_ =
-                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                &api_that, 0, false,
-                            ),
-                        ]);
-                    for i in decode_indices_ {
-                        match i {
-                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                            _ => unreachable!(),
-                        }
-                    }
-                    let api_that_guard = api_that_guard.unwrap();
-                    let output_ok = crate::api::core::Core::resign_game(
-                        &*api_that_guard,
-                        api_chat_id,
-                        api_game_id,
-                    )?;
-                    Ok(output_ok)
-                })())
             }
         },
     )
@@ -11321,6 +11266,22 @@ impl SseDecode for crate::api::types::GameEdgeView {
     }
 }
 
+impl SseDecode for crate::api::types::GameExitView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::types::GameExitView::None,
+            1 => crate::api::types::GameExitView::Cancel,
+            2 => crate::api::types::GameExitView::Decline,
+            3 => crate::api::types::GameExitView::Leave,
+            4 => crate::api::types::GameExitView::Resign,
+            5 => crate::api::types::GameExitView::HideGame,
+            _ => unreachable!("Invalid variant for GameExitView: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::types::GameLastMoveView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -11528,6 +11489,9 @@ impl SseDecode for crate::api::types::GameView {
         let mut var_legalMoves = <Vec<crate::api::types::GameEdgeView>>::sse_decode(deserializer);
         let mut var_lastMove =
             <Option<crate::api::types::GameLastMoveView>>::sse_decode(deserializer);
+        let mut var_exit = <crate::api::types::GameExitView>::sse_decode(deserializer);
+        let mut var_cleared = <bool>::sse_decode(deserializer);
+        let mut var_youLeft = <bool>::sse_decode(deserializer);
         return crate::api::types::GameView {
             game_id: var_gameId,
             box_rows: var_boxRows,
@@ -11554,6 +11518,9 @@ impl SseDecode for crate::api::types::GameView {
             outcome: var_outcome,
             legal_moves: var_legalMoves,
             last_move: var_lastMove,
+            exit: var_exit,
+            cleared: var_cleared,
+            you_left: var_youLeft,
         };
     }
 }
@@ -12798,6 +12765,9 @@ impl SseDecode for crate::api::types::VyrdsSeatsInfo {
         let mut var_youCanJoin = <bool>::sse_decode(deserializer);
         let mut var_youCanBegin = <bool>::sse_decode(deserializer);
         let mut var_youArePlayer = <bool>::sse_decode(deserializer);
+        let mut var_exit = <crate::api::types::GameExitView>::sse_decode(deserializer);
+        let mut var_cleared = <bool>::sse_decode(deserializer);
+        let mut var_youLeft = <bool>::sse_decode(deserializer);
         return crate::api::types::VyrdsSeatsInfo {
             game_id: var_gameId,
             phase: var_phase,
@@ -12809,6 +12779,9 @@ impl SseDecode for crate::api::types::VyrdsSeatsInfo {
             you_can_join: var_youCanJoin,
             you_can_begin: var_youCanBegin,
             you_are_player: var_youArePlayer,
+            exit: var_exit,
+            cleared: var_cleared,
+            you_left: var_youLeft,
         };
     }
 }
@@ -12908,31 +12881,29 @@ fn pde_ffi_dispatcher_primary_impl(
         36 => {
             wire__crate__api__core__Core_create_named_group_impl(port, ptr, rust_vec_len, data_len)
         }
-        37 => {
-            wire__crate__api__core__Core_decline_vyrds_game_impl(port, ptr, rust_vec_len, data_len)
-        }
-        38 => wire__crate__api__core__Core_delete_account_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__core__Core_delete_message_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__core__Core_delete_saved_sticker_impl(
+        37 => wire__crate__api__core__Core_delete_account_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__core__Core_delete_message_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__core__Core_delete_saved_sticker_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        41 => {
+        40 => {
             wire__crate__api__core__Core_demote_server_admin_impl(port, ptr, rust_vec_len, data_len)
         }
-        42 => wire__crate__api__core__Core_device_id_impl(port, ptr, rust_vec_len, data_len),
-        43 => {
+        41 => wire__crate__api__core__Core_device_id_impl(port, ptr, rust_vec_len, data_len),
+        42 => {
             wire__crate__api__core__Core_dismiss_game_setup_impl(port, ptr, rust_vec_len, data_len)
         }
-        44 => wire__crate__api__core__Core_display_name_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__core__Core_dms_available_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__core__Core_download_audio_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__core__Core_download_image_impl(port, ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__core__Core_download_video_impl(port, ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__core__Core_epoch_impl(port, ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__core__Core_events_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__core__Core_display_name_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__core__Core_dms_available_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__core__Core_download_audio_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__core__Core_download_image_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__core__Core_download_video_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__core__Core_epoch_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__core__Core_events_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__core__Core_exit_game_impl(port, ptr, rust_vec_len, data_len),
         51 => wire__crate__api__core__Core_forward_media_impl(port, ptr, rust_vec_len, data_len),
         52 => wire__crate__api__core__Core_gallery_image_impl(port, ptr, rust_vec_len, data_len),
         53 => wire__crate__api__core__Core_game_board_max_impl(port, ptr, rust_vec_len, data_len),
@@ -13070,129 +13041,128 @@ fn pde_ffi_dispatcher_primary_impl(
         125 => wire__crate__api__core__Core_resend_audio_impl(port, ptr, rust_vec_len, data_len),
         126 => wire__crate__api__core__Core_resend_image_impl(port, ptr, rust_vec_len, data_len),
         127 => wire__crate__api__core__Core_resend_video_impl(port, ptr, rust_vec_len, data_len),
-        128 => wire__crate__api__core__Core_resign_game_impl(port, ptr, rust_vec_len, data_len),
-        129 => {
+        128 => {
             wire__crate__api__core__Core_retry_game_setup_impl(port, ptr, rust_vec_len, data_len)
         }
-        130 => wire__crate__api__core__Core_revoke_badge_impl(port, ptr, rust_vec_len, data_len),
-        131 => wire__crate__api__core__Core_revoke_device_impl(port, ptr, rust_vec_len, data_len),
-        132 => wire__crate__api__core__Core_revoke_invite_impl(port, ptr, rust_vec_len, data_len),
-        133 => {
+        129 => wire__crate__api__core__Core_revoke_badge_impl(port, ptr, rust_vec_len, data_len),
+        130 => wire__crate__api__core__Core_revoke_device_impl(port, ptr, rust_vec_len, data_len),
+        131 => wire__crate__api__core__Core_revoke_invite_impl(port, ptr, rust_vec_len, data_len),
+        132 => {
             wire__crate__api__core__Core_save_sticker_cutout_impl(port, ptr, rust_vec_len, data_len)
         }
-        134 => wire__crate__api__core__Core_save_sticker_from_message_impl(
+        133 => wire__crate__api__core__Core_save_sticker_from_message_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        135 => wire__crate__api__core__Core_save_sticker_imported_impl(
+        134 => wire__crate__api__core__Core_save_sticker_imported_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        136 => {
+        135 => {
             wire__crate__api__core__Core_save_video_sticker_impl(port, ptr, rust_vec_len, data_len)
         }
-        137 => {
+        136 => {
             wire__crate__api__core__Core_saved_sticker_image_impl(port, ptr, rust_vec_len, data_len)
         }
-        138 => wire__crate__api__core__Core_saved_stickers_impl(port, ptr, rust_vec_len, data_len),
-        139 => wire__crate__api__core__Core_send_audio_impl(port, ptr, rust_vec_len, data_len),
-        140 => wire__crate__api__core__Core_send_audio_in_impl(port, ptr, rust_vec_len, data_len),
-        141 => wire__crate__api__core__Core_send_card_in_impl(port, ptr, rust_vec_len, data_len),
-        142 => wire__crate__api__core__Core_send_image_impl(port, ptr, rust_vec_len, data_len),
-        143 => wire__crate__api__core__Core_send_image_in_impl(port, ptr, rust_vec_len, data_len),
-        144 => wire__crate__api__core__Core_send_message_impl(port, ptr, rust_vec_len, data_len),
-        145 => wire__crate__api__core__Core_send_message_in_impl(port, ptr, rust_vec_len, data_len),
-        146 => wire__crate__api__core__Core_send_saved_sticker_in_impl(
+        137 => wire__crate__api__core__Core_saved_stickers_impl(port, ptr, rust_vec_len, data_len),
+        138 => wire__crate__api__core__Core_send_audio_impl(port, ptr, rust_vec_len, data_len),
+        139 => wire__crate__api__core__Core_send_audio_in_impl(port, ptr, rust_vec_len, data_len),
+        140 => wire__crate__api__core__Core_send_card_in_impl(port, ptr, rust_vec_len, data_len),
+        141 => wire__crate__api__core__Core_send_image_impl(port, ptr, rust_vec_len, data_len),
+        142 => wire__crate__api__core__Core_send_image_in_impl(port, ptr, rust_vec_len, data_len),
+        143 => wire__crate__api__core__Core_send_message_impl(port, ptr, rust_vec_len, data_len),
+        144 => wire__crate__api__core__Core_send_message_in_impl(port, ptr, rust_vec_len, data_len),
+        145 => wire__crate__api__core__Core_send_saved_sticker_in_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        147 => wire__crate__api__core__Core_send_sticker_in_impl(port, ptr, rust_vec_len, data_len),
-        148 => wire__crate__api__core__Core_send_text_impl(port, ptr, rust_vec_len, data_len),
-        149 => wire__crate__api__core__Core_send_video_impl(port, ptr, rust_vec_len, data_len),
-        150 => wire__crate__api__core__Core_send_video_in_impl(port, ptr, rust_vec_len, data_len),
-        151 => wire__crate__api__core__Core_send_video_sticker_in_impl(
+        146 => wire__crate__api__core__Core_send_sticker_in_impl(port, ptr, rust_vec_len, data_len),
+        147 => wire__crate__api__core__Core_send_text_impl(port, ptr, rust_vec_len, data_len),
+        148 => wire__crate__api__core__Core_send_video_impl(port, ptr, rust_vec_len, data_len),
+        149 => wire__crate__api__core__Core_send_video_in_impl(port, ptr, rust_vec_len, data_len),
+        150 => wire__crate__api__core__Core_send_video_sticker_in_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        152 => wire__crate__api__core__Core_send_vyrds_move_impl(port, ptr, rust_vec_len, data_len),
-        153 => wire__crate__api__core__Core_server_advisory_impl(port, ptr, rust_vec_len, data_len),
-        154 => wire__crate__api__core__Core_set_app_muted_impl(port, ptr, rust_vec_len, data_len),
-        155 => wire__crate__api__core__Core_set_conversation_muted_impl(
+        151 => wire__crate__api__core__Core_send_vyrds_move_impl(port, ptr, rust_vec_len, data_len),
+        152 => wire__crate__api__core__Core_server_advisory_impl(port, ptr, rust_vec_len, data_len),
+        153 => wire__crate__api__core__Core_set_app_muted_impl(port, ptr, rust_vec_len, data_len),
+        154 => wire__crate__api__core__Core_set_conversation_muted_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        157 => wire__crate__api__core__Core_set_game_on_impl(port, ptr, rust_vec_len, data_len),
-        158 => wire__crate__api__core__Core_set_game_push_setting_impl(
+        156 => wire__crate__api__core__Core_set_game_on_impl(port, ptr, rust_vec_len, data_len),
+        157 => wire__crate__api__core__Core_set_game_push_setting_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        159 => wire__crate__api__core__Core_set_games_off_impl(port, ptr, rust_vec_len, data_len),
-        160 => {
+        158 => wire__crate__api__core__Core_set_games_off_impl(port, ptr, rust_vec_len, data_len),
+        159 => {
             wire__crate__api__core__Core_set_group_admins_impl(port, ptr, rust_vec_len, data_len)
         }
-        161 => wire__crate__api__core__Core_set_pet_notifications_impl(
+        160 => wire__crate__api__core__Core_set_pet_notifications_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        162 => wire__crate__api__core__Core_set_pet_sharing_impl(port, ptr, rust_vec_len, data_len),
-        163 => wire__crate__api__core__Core_set_presence_impl(port, ptr, rust_vec_len, data_len),
-        164 => wire__crate__api__core__Core_set_profile_impl(port, ptr, rust_vec_len, data_len),
-        165 => wire__crate__api__core__Core_set_push_token_impl(port, ptr, rust_vec_len, data_len),
-        166 => wire__crate__api__core__Core_shows_channels_impl(port, ptr, rust_vec_len, data_len),
-        167 => wire__crate__api__core__Core_start_impl(port, ptr, rust_vec_len, data_len),
-        168 => wire__crate__api__core__Core_start_game_impl(port, ptr, rust_vec_len, data_len),
-        169 => {
+        161 => wire__crate__api__core__Core_set_pet_sharing_impl(port, ptr, rust_vec_len, data_len),
+        162 => wire__crate__api__core__Core_set_presence_impl(port, ptr, rust_vec_len, data_len),
+        163 => wire__crate__api__core__Core_set_profile_impl(port, ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__core__Core_set_push_token_impl(port, ptr, rust_vec_len, data_len),
+        165 => wire__crate__api__core__Core_shows_channels_impl(port, ptr, rust_vec_len, data_len),
+        166 => wire__crate__api__core__Core_start_impl(port, ptr, rust_vec_len, data_len),
+        167 => wire__crate__api__core__Core_start_game_impl(port, ptr, rust_vec_len, data_len),
+        168 => {
             wire__crate__api__core__Core_start_vyrds_game_impl(port, ptr, rust_vec_len, data_len)
         }
-        170 => wire__crate__api__core__Core_sticker_sound_impl(port, ptr, rust_vec_len, data_len),
-        171 => wire__crate__api__core__Core_stop_impl(port, ptr, rust_vec_len, data_len),
-        172 => wire__crate__api__core__Core_unblock_user_impl(port, ptr, rust_vec_len, data_len),
-        173 => {
+        169 => wire__crate__api__core__Core_sticker_sound_impl(port, ptr, rust_vec_len, data_len),
+        170 => wire__crate__api__core__Core_stop_impl(port, ptr, rust_vec_len, data_len),
+        171 => wire__crate__api__core__Core_unblock_user_impl(port, ptr, rust_vec_len, data_len),
+        172 => {
             wire__crate__api__core__Core_unfinished_games_impl(port, ptr, rust_vec_len, data_len)
         }
-        174 => wire__crate__api__core__Core_unfinished_vyrds_games_impl(
+        173 => wire__crate__api__core__Core_unfinished_vyrds_games_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        175 => wire__crate__api__core__Core_unseen_mentions_impl(port, ptr, rust_vec_len, data_len),
-        176 => {
+        174 => wire__crate__api__core__Core_unseen_mentions_impl(port, ptr, rust_vec_len, data_len),
+        175 => {
             wire__crate__api__core__Core_unseen_mentions_in_impl(port, ptr, rust_vec_len, data_len)
         }
-        177 => wire__crate__api__core__Core_user_games_off_impl(port, ptr, rust_vec_len, data_len),
-        178 => wire__crate__api__core__Core_user_id_impl(port, ptr, rust_vec_len, data_len),
-        179 => wire__crate__api__core__Core_user_plays_impl(port, ptr, rust_vec_len, data_len),
-        180 => wire__crate__api__core__Core_verified_state_impl(port, ptr, rust_vec_len, data_len),
-        181 => {
+        176 => wire__crate__api__core__Core_user_games_off_impl(port, ptr, rust_vec_len, data_len),
+        177 => wire__crate__api__core__Core_user_id_impl(port, ptr, rust_vec_len, data_len),
+        178 => wire__crate__api__core__Core_user_plays_impl(port, ptr, rust_vec_len, data_len),
+        179 => wire__crate__api__core__Core_verified_state_impl(port, ptr, rust_vec_len, data_len),
+        180 => {
             wire__crate__api__core__Core_verify_challenge_impl(port, ptr, rust_vec_len, data_len)
         }
-        182 => wire__crate__api__core__Core_vyrds_game_impl(port, ptr, rust_vec_len, data_len),
-        183 => wire__crate__api__core__Core_vyrds_games_impl(port, ptr, rust_vec_len, data_len),
-        184 => wire__crate__api__core__Core_vyrds_preview_impl(port, ptr, rust_vec_len, data_len),
-        185 => {
+        181 => wire__crate__api__core__Core_vyrds_game_impl(port, ptr, rust_vec_len, data_len),
+        182 => wire__crate__api__core__Core_vyrds_games_impl(port, ptr, rust_vec_len, data_len),
+        183 => wire__crate__api__core__Core_vyrds_preview_impl(port, ptr, rust_vec_len, data_len),
+        184 => {
             wire__crate__api__core__Core_vyrds_referee_ready_impl(port, ptr, rust_vec_len, data_len)
         }
-        186 => wire__crate__api__core__Core_vyrds_table_impl(port, ptr, rust_vec_len, data_len),
-        187 => wire__crate__api__core__open_game_push_impl(port, ptr, rust_vec_len, data_len),
-        190 => {
+        185 => wire__crate__api__core__Core_vyrds_table_impl(port, ptr, rust_vec_len, data_len),
+        186 => wire__crate__api__core__open_game_push_impl(port, ptr, rust_vec_len, data_len),
+        189 => {
             wire__crate__api__types__profile_info_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        197 => {
+        196 => {
             wire__crate__api__types__update_advisory_default_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -13208,15 +13178,15 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         75 => wire__crate__api__core__Core_is_desktop_impl(ptr, rust_vec_len, data_len),
-        156 => wire__crate__api__core__Core_set_desktop_impl(ptr, rust_vec_len, data_len),
-        188 => wire__crate__api__text__parse_invite_impl(ptr, rust_vec_len, data_len),
-        189 => wire__crate__api__core__pet_sprite_impl(ptr, rust_vec_len, data_len),
-        191 => wire__crate__api__core__reaction_sprite_impl(ptr, rust_vec_len, data_len),
-        192 => wire__crate__api__core__sticker_has_sound_impl(ptr, rust_vec_len, data_len),
-        193 => wire__crate__api__core__sticker_text_impl(ptr, rust_vec_len, data_len),
-        194 => wire__crate__api__core__text_fits_impl(ptr, rust_vec_len, data_len),
-        195 => wire__crate__api__core__thumbhash_is_transparent_impl(ptr, rust_vec_len, data_len),
-        196 => wire__crate__api__core__thumbhash_preview_impl(ptr, rust_vec_len, data_len),
+        155 => wire__crate__api__core__Core_set_desktop_impl(ptr, rust_vec_len, data_len),
+        187 => wire__crate__api__text__parse_invite_impl(ptr, rust_vec_len, data_len),
+        188 => wire__crate__api__core__pet_sprite_impl(ptr, rust_vec_len, data_len),
+        190 => wire__crate__api__core__reaction_sprite_impl(ptr, rust_vec_len, data_len),
+        191 => wire__crate__api__core__sticker_has_sound_impl(ptr, rust_vec_len, data_len),
+        192 => wire__crate__api__core__sticker_text_impl(ptr, rust_vec_len, data_len),
+        193 => wire__crate__api__core__text_fits_impl(ptr, rust_vec_len, data_len),
+        194 => wire__crate__api__core__thumbhash_is_transparent_impl(ptr, rust_vec_len, data_len),
+        195 => wire__crate__api__core__thumbhash_preview_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -13957,6 +13927,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::GameEdgeView>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::GameExitView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::None => 0.into_dart(),
+            Self::Cancel => 1.into_dart(),
+            Self::Decline => 2.into_dart(),
+            Self::Leave => 3.into_dart(),
+            Self::Resign => 4.into_dart(),
+            Self::HideGame => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::GameExitView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::GameExitView>
+    for crate::api::types::GameExitView
+{
+    fn into_into_dart(self) -> crate::api::types::GameExitView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::types::GameLastMoveView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -14253,6 +14248,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::GameView {
             self.outcome.into_into_dart().into_dart(),
             self.legal_moves.into_into_dart().into_dart(),
             self.last_move.into_into_dart().into_dart(),
+            self.exit.into_into_dart().into_dart(),
+            self.cleared.into_into_dart().into_dart(),
+            self.you_left.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -15141,6 +15139,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::VyrdsSeatsInfo {
             self.you_can_join.into_into_dart().into_dart(),
             self.you_can_begin.into_into_dart().into_dart(),
             self.you_are_player.into_into_dart().into_dart(),
+            self.exit.into_into_dart().into_dart(),
+            self.cleared.into_into_dart().into_dart(),
+            self.you_left.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -15776,6 +15777,26 @@ impl SseEncode for crate::api::types::GameEdgeView {
     }
 }
 
+impl SseEncode for crate::api::types::GameExitView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::types::GameExitView::None => 0,
+                crate::api::types::GameExitView::Cancel => 1,
+                crate::api::types::GameExitView::Decline => 2,
+                crate::api::types::GameExitView::Leave => 3,
+                crate::api::types::GameExitView::Resign => 4,
+                crate::api::types::GameExitView::HideGame => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::types::GameLastMoveView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -15974,6 +15995,9 @@ impl SseEncode for crate::api::types::GameView {
         <Option<crate::api::types::GameOutcomeView>>::sse_encode(self.outcome, serializer);
         <Vec<crate::api::types::GameEdgeView>>::sse_encode(self.legal_moves, serializer);
         <Option<crate::api::types::GameLastMoveView>>::sse_encode(self.last_move, serializer);
+        <crate::api::types::GameExitView>::sse_encode(self.exit, serializer);
+        <bool>::sse_encode(self.cleared, serializer);
+        <bool>::sse_encode(self.you_left, serializer);
     }
 }
 
@@ -17055,6 +17079,9 @@ impl SseEncode for crate::api::types::VyrdsSeatsInfo {
         <bool>::sse_encode(self.you_can_join, serializer);
         <bool>::sse_encode(self.you_can_begin, serializer);
         <bool>::sse_encode(self.you_are_player, serializer);
+        <crate::api::types::GameExitView>::sse_encode(self.exit, serializer);
+        <bool>::sse_encode(self.cleared, serializer);
+        <bool>::sse_encode(self.you_left, serializer);
     }
 }
 

@@ -199,6 +199,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GameEdgeView dco_decode_game_edge_view(dynamic raw);
 
   @protected
+  GameExitView dco_decode_game_exit_view(dynamic raw);
+
+  @protected
   GameLastMoveView dco_decode_game_last_move_view(dynamic raw);
 
   @protected
@@ -728,6 +731,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GameEdgeView sse_decode_game_edge_view(SseDeserializer deserializer);
+
+  @protected
+  GameExitView sse_decode_game_exit_view(SseDeserializer deserializer);
 
   @protected
   GameLastMoveView sse_decode_game_last_move_view(SseDeserializer deserializer);
@@ -1380,6 +1386,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_game_edge_view(GameEdgeView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_game_exit_view(GameExitView self, SseSerializer serializer);
 
   @protected
   void sse_encode_game_last_move_view(

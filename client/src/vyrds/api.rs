@@ -14,6 +14,7 @@ use super::seal::{Ask, FromReferee};
 use super::seats::VyrdsSeatsView;
 use super::table::VyrdsTableView;
 use crate::client::{Client, ClientError};
+use crate::engine::step::game_exit::{GameExit, vyrds_exit};
 use crate::engine::step::switches::GameSwitch;
 use crate::engine::step::vyrds as rule;
 use crate::events::{ChatId, UserId};
@@ -114,18 +115,6 @@ impl Client {
         self.send_vyrds_seat_action(chat, game_id, GameAction::Begin)
     }
 
-    /// Declines the Vyrds game `game_id` of `chat` while its seats fill: an
-    /// invitee leaves the seats, the starter cancels the game. Once the game
-    /// is active a resignation is a move, sealed to the referee.
-    pub fn decline_vyrds_game(&self, chat: ChatId, game_id: [u8; 16]) -> Result<(), ClientError> {
-        let me = self.own_user()?;
-        let seats = self.vyrds_seats_of(chat, game_id)?;
-        if !rule::can_decline(&me, &seats) {
-            return Err(ClientError::InvalidGame("the game is no longer waiting"));
-        }
-        self.send_vyrds_seat_action(chat, game_id, GameAction::Resign)
-    }
-
     /// The seats of the Vyrds game `game_id` of `chat`, or `None` when no such
     /// game is known.
     pub fn vyrds_game(
@@ -134,11 +123,14 @@ impl Client {
         game_id: [u8; 16],
     ) -> Result<Option<VyrdsSeatsView>, ClientError> {
         let me = self.own_user()?;
-        Ok(self
-            .shared
-            .store
-            .vyrds_seats(chat.0, &game_id)?
-            .map(|seats| VyrdsSeatsView::from_seats(game_id, &seats, &me)))
+        let store = &self.shared.store;
+        let Some(seats) = store.vyrds_seats(chat.0, &game_id)? else {
+            return Ok(None);
+        };
+        let facts = store.vyrds_facts(chat.0, &game_id)?;
+        Ok(Some(VyrdsSeatsView::from_seats(
+            game_id, &seats, &me, facts,
+        )))
     }
 
     /// The Vyrds games of `chat`, oldest first.
@@ -148,7 +140,8 @@ impl Client {
         let mut games = Vec::new();
         for game_id in store.vyrds_games_in_chat(chat.0)? {
             if let Some(seats) = store.vyrds_seats(chat.0, &game_id)? {
-                games.push(VyrdsSeatsView::from_seats(game_id, &seats, &me));
+                let facts = store.vyrds_facts(chat.0, &game_id)?;
+                games.push(VyrdsSeatsView::from_seats(game_id, &seats, &me, facts));
             }
         }
         Ok(games)
@@ -214,10 +207,10 @@ impl Client {
                 let Some(seats) = store.vyrds_seats(chat.0, &game_id)? else {
                     continue;
                 };
-                let ended = store
-                    .vyrds_table(chat.0, &game_id)?
-                    .is_some_and(|table| super::view::has_ended(table.newest_view()));
-                if rule::unfinished(&own, &seats, ended) {
+                let facts = store.vyrds_facts(chat.0, &game_id)?;
+                if rule::unfinished(&own, &seats, facts.ended)
+                    && vyrds_exit(&own, &seats, facts) != GameExit::None
+                {
                     games.push((chat, game_id));
                 }
             }
@@ -225,52 +218,18 @@ impl Client {
         Ok(games)
     }
 
-    /// vyrds-games: Turning Vyrds off resigns unfinished games. Whether every
-    /// game in `games` can be left now: a game that is played needs the
-    /// referee's key to seal the resignation to. Checked before anything is
-    /// sent, so that turning Vyrds off sends every resignation or nothing.
-    pub(crate) fn can_leave_vyrds_games(
-        &self,
-        games: &[(ChatId, [u8; 16])],
-    ) -> Result<bool, ClientError> {
-        for (chat, game_id) in games {
-            let played = self.vyrds_seats_of(*chat, *game_id)?.phase() == SeatPhase::Active;
-            if played && !self.vyrds_referee_ready(*chat)? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    /// vyrds-games: Turning Vyrds off resigns unfinished games. Leaves one
-    /// unfinished game: while its seats fill, a `GameResign` (the starter
-    /// cancels, an invitee leaves); once it is played, a resignation sealed to
-    /// the referee, whoever's turn it is and whatever else waits.
-    pub(crate) fn leave_vyrds_game(
+    /// game-exit: A played game can be left while the referee is away. Queues
+    /// the sealed resignation this device owes for the game, when it can.
+    pub(crate) fn resign_vyrds_if_due(
         &self,
         chat: ChatId,
-        game_id: [u8; 16],
+        game_id: &[u8; 16],
     ) -> Result<(), ClientError> {
-        let seats = self.vyrds_seats_of(chat, game_id)?;
-        if seats.phase() == SeatPhase::Waiting {
-            return self.send_vyrds_seat_action(chat, game_id, GameAction::Resign);
+        let account = self.account()?;
+        if super::leave::resign_if_due(&self.shared, &account, chat.0, game_id, self.now())? {
+            self.wake_outbox();
         }
-        let move_number = self
-            .shared
-            .store
-            .vyrds_table(chat.0, &game_id)?
-            .map_or(0, |table| table.move_number);
-        let queued = self.queue_vyrds_request(
-            chat,
-            &game_id,
-            move_number,
-            Ask::Move(super::view::resignation()),
-        )?;
-        if queued {
-            Ok(())
-        } else {
-            Err(ClientError::InvalidGame("the referee is not ready"))
-        }
+        Ok(())
     }
 
     /// vyrds-games: Moves go sealed to the referee; The game waits for the
@@ -290,6 +249,12 @@ impl Client {
         let me = self.own_user()?;
         let seats = self.vyrds_seats_of(chat, game_id)?;
         let store = &self.shared.store;
+        if store
+            .game_exit(chat.0, &game_id)?
+            .is_some_and(|row| row.cleared.left())
+        {
+            return Err(ClientError::InvalidGame("you left this game"));
+        }
         let table = store.vyrds_table(chat.0, &game_id)?.unwrap_or_default();
         let move_waiting = store
             .vyrds_requests(chat.0, &game_id)?

@@ -4,6 +4,7 @@
 pub use protocol::vyrds_games::SeatPhase;
 use protocol::vyrds_games::Seats;
 
+use crate::engine::step::game_exit::{GameExit, VyrdsFacts, vyrds_exit, vyrds_phase};
 use crate::events::UserId;
 
 /// The seats of one Vyrds game, for the viewer `you`.
@@ -29,22 +30,42 @@ pub struct VyrdsSeatsView {
     pub you_can_begin: bool,
     /// You hold a seat of the active game.
     pub you_are_player: bool,
+    /// Your way out of the game (game-exit: Every game has a way out on this
+    /// device).
+    pub exit: GameExit,
+    /// You cleared the game from this device, or declined it: it has no place
+    /// in the pinned bar.
+    pub cleared: bool,
+    /// You gave up your part in the game; the referee may not know yet.
+    pub you_left: bool,
 }
 
 impl VyrdsSeatsView {
-    /// The view of `seats` for `you`.
-    pub fn from_seats(game_id: [u8; 16], seats: &Seats<UserId>, you: &UserId) -> Self {
+    /// The view of `seats` for `you`, with what this device knows of the
+    /// referee and of your clearing the game.
+    pub fn from_seats(
+        game_id: [u8; 16],
+        seats: &Seats<UserId>,
+        you: &UserId,
+        facts: VyrdsFacts,
+    ) -> Self {
+        let phase = vyrds_phase(you, seats, facts);
+        let cancelled = phase == SeatPhase::Cancelled;
+        let you_left = facts.cleared.is_some_and(|cleared| cleared.left());
         Self {
             game_id,
-            phase: seats.phase(),
+            phase,
             starter: seats.starter().cloned(),
             joined: seats.joined(),
             waiting_for: seats.waiting_for(),
             declined: seats.declined().to_vec(),
-            order: seats.order(),
-            you_can_join: seats.can_join(you),
-            you_can_begin: seats.can_begin(you),
-            you_are_player: seats.is_player(you),
+            order: if cancelled { Vec::new() } else { seats.order() },
+            you_can_join: !you_left && seats.can_join(you),
+            you_can_begin: !you_left && seats.can_begin(you),
+            you_are_player: !cancelled && seats.is_player(you),
+            exit: vyrds_exit(you, seats, facts),
+            cleared: facts.cleared.is_some() || seats.declined().contains(you),
+            you_left,
         }
     }
 }

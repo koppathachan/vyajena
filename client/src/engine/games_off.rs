@@ -47,6 +47,14 @@ impl Engine {
             .store()
             .dm_by_chat(message.chat)?
             .is_some_and(|row| row.game);
+        // game-exit: A played game can be left while the referee is away. A
+        // device with every game off seals nothing to the referee but that.
+        if matches!(
+            crate::messaging::decode(&message.content).body,
+            crate::messaging::Decoded::VyrdsToReferee(_)
+        ) {
+            return Ok(false);
+        }
         Ok(in_game_group && crate::clock::unix_millis(message.created_at) > off_at)
     }
 
@@ -61,6 +69,9 @@ impl Engine {
         let settings = self.own_game_settings()?;
         if !settings.plays(GameSwitch::Pipopipette) {
             self.decline_invites(settings)?;
+        }
+        if !settings.games_off {
+            self.resign_left_games()?;
         }
         self.vyrds_pass()?;
         self.remove_opted_out()?;
@@ -103,6 +114,25 @@ impl Engine {
         Ok(())
     }
 
+    /// game-exit: Every game has a way out on this device. The rules ignore the
+    /// `GameResign` of a member who claimed an open seat while the game still
+    /// waits, so one is sent again when a Pipopipette game the user left is
+    /// played with them in it.
+    fn resign_left_games(&mut self) -> Result<(), EngineError> {
+        let own = self.user();
+        let now = self.now();
+        for (chat, game_id) in self.store().games_left()? {
+            let Some(game) = self.store().game(chat, &game_id)? else {
+                continue;
+            };
+            let sending = self.store().own_game_resign_sending(chat, &game_id)?;
+            if super::step::game_exit::left_game_resigns(&own, &game, sending) {
+                self.queue_resign(chat, game_id, GameKind::Pipopipette, true, now)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn queue_resign(
         &self,
         chat: i64,
@@ -140,7 +170,7 @@ impl Engine {
         tracing::info!(
             chat,
             via_game_group,
-            "declined a game invite: the game is off"
+            "queued a resign for a game this user does not play"
         );
         Ok(())
     }

@@ -620,7 +620,26 @@ What is **not** hidden:
   seed. Its host must be trusted for this game, which it is not for
   Pipopipette or for chat.
 - A game needs the referee up: a move waits, and the board says so, until the
-  referee answers.
+  referee answers. The user can always end or leave the game meanwhile (next
+  section).
+
+### Nothing stays stuck on a user's screen (change `clear-stuck-games`, owner 2026-12-27)
+
+Every feature or game that can wait, run or fail gives the user a visible way to end
+or clear it on their device, which works offline and without the server, the referee
+or another user answering. Its spec has a scenario for it and a test covers it.
+
+For games, the core names one way out for each (cancel, decline, leave, resign or
+hide). Taking it clears the game on the device at once; what tells the others is
+queued.
+
+- **A Vyrds game the referee never opened** is cancelled with the `GameResign` that
+  exists. A device shows it as cancelled only while it holds no answer of the referee.
+- **An answer of the referee always wins.** A cancel that crosses the first deal
+  becomes a resignation sealed to the referee, made at move number 0. The referee
+  refuses it once a move was accepted, so a late cancel never ends a played game.
+- **A game left while the referee is away** owes the referee its resignation. The device
+  sends it when it can, once per move number and referee key, until the game has ended.
 
 ### The referee is a service account (change `service-class-referee`, owner 2026-12-20)
 

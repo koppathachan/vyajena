@@ -24,6 +24,7 @@ import '../app/names.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
 import 'game_board_geometry.dart';
+import 'game_exit.dart';
 import 'send_sound.dart';
 
 /// What the pinned bar shows while own games wait for the chat's hidden game
@@ -250,6 +251,7 @@ const kMoveSending = 'Sending…';
 /// A one-line label for a game in the pinned bar or a history card.
 String gameShortStatus(GameView view) {
   if (view.finished) return gameOutcomeText(view);
+  if (view.youLeft) return gameLeftText;
   if (view.waiting) {
     final seats = view.openSeats == 0
         ? ''
@@ -375,13 +377,22 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
     });
   }
 
+  /// Drops the own games that wait for their setup or failed it
+  /// (hidden-game-groups: Games in a chat are played in its hidden game group).
+  Future<void> _dropSetup() async {
+    await widget.core.dismissGameSetup(widget.chatId);
+    await _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = widget.core.user.value?.username;
     final show = [
       for (final id in _ids)
         if (_views[gameHex(id)] case final view?)
-          if (!view.finished || _justFinished.contains(gameHex(id))) (id, view),
+          if (!view.cleared &&
+              (!view.finished || _justFinished.contains(gameHex(id))))
+            (id, view),
     ];
     if (show.isEmpty && _setup == GameSetupView.none && widget.more.isEmpty) {
       return const SizedBox.shrink();
@@ -397,12 +408,14 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
         child: Row(
           children: [
             if (_setup == GameSetupView.settingUp) ...[
-              const Chip(
-                key: Key('game-setting-up'),
+              Chip(
+                key: const Key('game-setting-up'),
                 visualDensity: VisualDensity.compact,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                avatar: Icon(Icons.hourglass_top, size: 15),
-                label: Text(gameSettingUpText),
+                avatar: const Icon(Icons.hourglass_top, size: 15),
+                label: const Text(gameSettingUpText),
+                deleteButtonTooltipMessage: 'Cancel game',
+                onDeleted: _dropSetup,
               ),
               const SizedBox(width: 6),
             ],
@@ -417,10 +430,7 @@ class _GamePinnedBarState extends State<GamePinnedBar> {
                   await widget.core.retryGameSetup(widget.chatId);
                   await _reload();
                 },
-                onDeleted: () async {
-                  await widget.core.dismissGameSetup(widget.chatId);
-                  await _reload();
-                },
+                onDeleted: _dropSetup,
               ),
               const SizedBox(width: 6),
             ],
@@ -584,16 +594,23 @@ class GameBoardScreen extends StatelessWidget {
             chatId: chatId,
             gameId: gameId,
             builder: (context, view, loaded) {
-              if (view == null || !view.youArePlayer || view.waiting || view.finished) {
-                return const SizedBox.shrink();
-              }
+              // A waiting game shows its way out below the board.
+              final label = view == null || view.waiting
+                  ? null
+                  : gameExitLabel(view.exit);
+              if (view == null || label == null) return const SizedBox.shrink();
               return PopupMenuButton<String>(
                 key: const Key('game-menu'),
                 tooltip: 'Game options',
                 // app-ui: Resign sits in the game menu, away from the board.
-                onSelected: (_) => core.resignGame(chatId, gameId),
-                itemBuilder: (context) => const [
-                  PopupMenuItem(key: Key('game-resign'), value: 'resign', child: Text('Resign')),
+                onSelected: (_) =>
+                    takeGameExit(context, core, chatId, gameId, view.exit),
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    key: const Key('game-exit'),
+                    value: 'exit',
+                    child: Text(label),
+                  ),
                 ],
               );
             },
@@ -702,6 +719,13 @@ class GameBoardScreen extends StatelessWidget {
         ],
       );
     }
+    if (view.youLeft) {
+      return Text(
+        gameLeftText,
+        key: const Key('game-left'),
+        style: text.titleMedium,
+      );
+    }
     if (view.waiting) {
       final seats = view.openSeats == 0
           ? ''
@@ -729,13 +753,12 @@ class GameBoardScreen extends StatelessWidget {
                 ),
               ],
               const Spacer(),
-              // Before play begins only the starter can end the game (it
-              // cancels it); an invitee has nothing to resign yet.
-              if (view.starter != null && view.starter == core.user.value)
+              if (gameExitLabel(view.exit) case final label?)
                 TextButton(
-                  key: const Key('game-resign'),
-                  onPressed: () => core.resignGame(chatId, gameId),
-                  child: const Text('Cancel'),
+                  key: const Key('game-exit'),
+                  onPressed: () =>
+                      takeGameExit(context, core, chatId, gameId, view.exit),
+                  child: Text(label),
                 ),
             ],
           ),

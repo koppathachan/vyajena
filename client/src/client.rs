@@ -2331,7 +2331,7 @@ impl Client {
         let channel = self.channel_row(chat)?;
         if self.is_connected() && channel.archived_at.is_none() {
             for game_id in self.games_to_leave(chat)? {
-                self.resign_game(chat, game_id)?;
+                self.leave_game(chat, game_id)?;
             }
         }
         self.set_channel_subscription(channel.channel_id, false)
@@ -4806,6 +4806,9 @@ impl Client {
             for game_id in store.games_in_chat(chat.0)? {
                 if let Some(game) = store.game(chat.0, &game_id)?
                     && crate::games::opt_out::must_resign(&own, &game)
+                    && !store
+                        .game_exit(chat.0, &game_id)?
+                        .is_some_and(|row| row.cleared.left())
                 {
                     games.push((chat, game_id));
                 }
@@ -4855,9 +4858,8 @@ impl Client {
     /// [`ClientError::GameGroupAdmin`] while the user administers a game group.
     /// Turning Pipopipette off first resigns every game in
     /// [`Client::unfinished_games`], and turning Vyrds off every game in
-    /// [`Client::unfinished_vyrds_games`], then sends the `Profile`. While a
-    /// Vyrds game is played and its referee has not announced its key, Vyrds
-    /// cannot be turned off ([`ClientError::InvalidGame`]): nothing is sent.
+    /// [`Client::unfinished_vyrds_games`], then sends the `Profile`. No
+    /// unfinished game holds it up (game-exit: Turning a game off never waits).
     pub fn set_game_on(&self, game: GameSwitch, on: bool) -> Result<(), ClientError> {
         let current = self.game_settings()?;
         self.apply_game_settings(current, current.with(game, on))
@@ -4886,12 +4888,8 @@ impl Client {
         }
         // vyrds-games: Turning Vyrds off resigns unfinished games.
         if current.plays(GameSwitch::Vyrds) && !next.plays(GameSwitch::Vyrds) {
-            let games = self.unfinished_vyrds_games()?;
-            if !self.can_leave_vyrds_games(&games)? {
-                return Err(ClientError::InvalidGame("the referee is not ready"));
-            }
-            for (chat, game_id) in games {
-                self.leave_vyrds_game(chat, game_id)?;
+            for (chat, game_id) in self.unfinished_vyrds_games()? {
+                self.exit_game(chat, game_id)?;
             }
         }
         let now = self.now();
@@ -5151,10 +5149,11 @@ impl Client {
     }
 
     /// hidden-game-groups: Games in a chat are played in its hidden game group.
-    /// Drops `chat`'s own game events that failed to set up; they were never
-    /// sent.
+    /// Drops `chat`'s own game events that failed to set up or still wait to be;
+    /// they were never sent. Needs no connection.
     pub fn dismiss_game_setup(&self, chat: ChatId) -> Result<(), ClientError> {
-        self.shared.store.drop_failed_via_game_group(chat.0)?;
+        self.shared.store.drop_unsent_via_game_group(chat.0)?;
+        self.shared.events.emit(Event::ChatsChanged);
         Ok(())
     }
 
@@ -5255,7 +5254,10 @@ impl Client {
     /// Joins the game `game_id` in `chat`: confirms a named invitation, or claims
     /// an open seat first-come (la-pipopipette: Joining and activation).
     pub fn join_game(&self, chat: ChatId, game_id: [u8; 16]) -> Result<(), ClientError> {
-        self.send_game_action(chat, game_id, crate::games::content::GameAction::Join)
+        self.send_game_action(chat, game_id, crate::games::content::GameAction::Join)?;
+        // game-exit: a game hidden before is back once its user takes a seat.
+        self.shared.store.drop_game_exit(chat.0, &game_id)?;
+        Ok(())
     }
 
     /// Begins the game `game_id` in `chat` early (la-pipopipette: Joining and
@@ -5284,12 +5286,13 @@ impl Client {
     }
 
     /// Resigns the game `game_id` in `chat` (la-pipopipette: Resigning). Before a
-    /// game is active this cancels it if the starter resigns.
+    /// game is active this cancels it if the starter resigns. The game leaves this
+    /// device's screen at once ([`Client::exit_game`]).
     pub fn resign_game(&self, chat: ChatId, game_id: [u8; 16]) -> Result<(), ClientError> {
-        self.send_game_action(chat, game_id, crate::games::content::GameAction::Resign)
+        self.exit_game(chat, game_id)
     }
 
-    fn send_game_action(
+    pub(crate) fn send_game_action(
         &self,
         chat: ChatId,
         game_id: [u8; 16],
@@ -5370,7 +5373,12 @@ impl Client {
         };
         let sending = store.own_game_move_sending(chat.0, &game_id)?;
         Ok(Some(
-            crate::games::GameView::from_game(game_id, &game, &me).with_move_sending(sending),
+            crate::games::GameView::from_game(game_id, &game, &me)
+                .with_move_sending(sending)
+                .with_cleared(
+                    store.game_exit(chat.0, &game_id)?.map(|row| row.cleared),
+                    &me,
+                ),
         ))
     }
 

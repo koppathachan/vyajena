@@ -29,6 +29,7 @@ FakeCoreService _game({GameLastMoveView? lastMove, bool yourTurn = false}) {
       yourTurn: yourTurn,
       playerOnTurn: yourTurn ? alice : bob,
       lastMove: lastMove,
+      exit: GameExitView.resign,
     ),
   );
   return core;
@@ -108,14 +109,14 @@ void main() {
 
     await tester.tap(find.byKey(const Key('game-menu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('game-resign')));
+    await tester.tap(find.byKey(const Key('game-exit')));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
-    expect(core.calls, contains('resignGame'));
+    expect(core.calls, contains('exitGame'));
   });
 
   // spec: app-ui/resign-sits-in-the-game-menu
-  testWidgets('a spectator gets no game menu', (tester) async {
+  testWidgets('a spectator can only hide the game', (tester) async {
     final core = FakeCoreService(storedUser: alice);
     core.setGame(
       0,
@@ -124,10 +125,16 @@ void main() {
         players: const [bob, akira],
         active: true,
         playerOnTurn: bob,
+        exit: GameExitView.hideGame,
       ),
     );
     await _pumpBoard(tester, core);
-    expect(find.byKey(const Key('game-menu')), findsNothing);
+    await tester.tap(find.byKey(const Key('game-menu')));
+    await tester.pumpAndSettle();
+    expect(find.text('Resign'), findsNothing);
+    await tester.tap(find.text('Hide game'));
+    await tester.pumpAndSettle();
+    expect(core.calls, contains('exitGame'));
   });
 
   // spec: arcade-sounds/game-moves-reuse-the-message-sounds

@@ -125,6 +125,7 @@ impl Store {
     pub fn clear_game_events(&self, chat: i64) -> Result<(), StoreError> {
         self.db.with(|conn| {
             conn.execute("DELETE FROM game_events WHERE chat = ?1", params![chat])?;
+            conn.execute("DELETE FROM game_exits WHERE chat = ?1", params![chat])?;
             conn.execute("DELETE FROM vyrds_tables WHERE chat = ?1", params![chat])?;
             conn.execute("DELETE FROM vyrds_requests WHERE chat = ?1", params![chat])?;
             conn.execute("DELETE FROM vyrds_results WHERE chat = ?1", params![chat])?;
@@ -173,6 +174,9 @@ impl Store {
             let Ok(id) = <[u8; content::GAME_ID_LEN]>::try_from(id.as_slice()) else {
                 continue;
             };
+            if self.game_exit(chat, &id)?.is_some() {
+                continue;
+            }
             let Some(game) = self.game(chat, &id)? else {
                 continue;
             };

@@ -141,3 +141,5 @@ builder at a time.
 
 Tests naming the task's requirements pass, clippy and `buf lint` are clean,
 `openspec validate <change> --strict` passes, and the task is ticked.
+Every state that can wait, run or fail has a visible way for the user to clear it,
+offline and with nobody answering, with a scenario and a test.

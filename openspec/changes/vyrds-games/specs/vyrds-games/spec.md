@@ -68,9 +68,9 @@ and ask the user to confirm. After the user confirms, the device SHALL send one
 sealed resignation per game (Moves go sealed to the referee), and only then send
 `Profile` with `vyrds_on = false`. A game whose seats are still filling is left
 with a `GameResign` instead (the starter cancels it, a joined invitee leaves).
-While a game is played and its referee has not announced its key, no
-resignation can be sealed: the device SHALL then refuse to turn Vyrds off and
-send nothing. If the user cancels, the device SHALL send nothing. The client
+A game the referee never opened is cancelled, and while its referee has not
+announced its key the resignation of a played game is owed; neither SHALL hold up
+turning Vyrds off (game-exit: Turning a game off never waits). If the user cancels, the device SHALL send nothing. The client
 enforces this.
 
 #### Scenario: Bob turns Vyrds off mid-game
@@ -89,7 +89,7 @@ enforces this.
 #### Scenario: The referee has not said hello
 - **WHEN** Bob turns Vyrds off while a game of his is played and his phone holds
   no key of the group's referee
-- **THEN** his phone sends nothing and Vyrds stays on
+- **THEN** his phone sends the `Profile`, and the resignation once it holds the key
 
 ### Requirement: Seats are filled with the game events
 A Vyrds game SHALL be started, joined, begun and declined with the existing
@@ -102,8 +102,10 @@ and the order of play SHALL be the starter, then the joined invitees in start
 order. A start that breaks these limits SHALL be ignored. Before activation an
 invitee who declines SHALL leave the seats, the game SHALL be cancelled when
 fewer than two players can still take part, and a `GameResign` from the starter
-SHALL cancel the game, as for Pipopipette. After activation a `GameMove`,
-`GameResign` or `GameTimeout` of this kind SHALL be ignored. The client and the
+SHALL cancel the game, as for Pipopipette. After activation a `GameMove` or
+`GameTimeout` of this kind SHALL be ignored, and a player's `GameResign` SHALL only
+call off a game the referee has not opened (game-exit: A game the referee never opened
+can be cancelled). The client and the
 referee both check this with one rule in `protocol::vyrds_games`.
 
 #### Scenario: Alice invites Bob and Carol
@@ -397,7 +399,9 @@ refused move or a sync request. The referee enforces this.
 A device SHALL show a move it has sent as waiting until the referee's answer
 arrives, and SHALL let the player neither send a second move nor see the move as
 played before then. A move sent while the referee is offline SHALL stay queued and
-SHALL be judged when the referee is back. The client enforces this.
+SHALL be judged when the referee is back. A player whose device holds only the
+public table SHALL be told that it waits for their tiles, and SHALL NOT be shown as
+someone who watches. The client enforces this.
 
 #### Scenario: The referee is offline
 - **WHEN** Bob sends a move while `refereed` is down
@@ -422,7 +426,8 @@ board on the result card.
   for as long as the chat keeps it.
 - **A waiting game**, opened, SHALL show how many joined and how many invited
   players have not answered, and the buttons the user may use: "Join game" and "Decline" for an
-  invited seat, "Start now" and "Cancel" for the starter. The chat SHALL show
+  invited seat, "Start now" and "Cancel game" for the starter, "Leave game" for a
+  player who joined. The chat SHALL show
   none of these buttons outside the opened game.
 - **The result card** SHALL stand in the history where the game ended: at the
   referee's answer that ended it, as this device received it. It SHALL show the

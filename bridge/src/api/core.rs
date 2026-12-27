@@ -372,12 +372,13 @@ impl Core {
         )
     }
 
-    /// Resigns the game `game_id` in `chat_id` (cancels it if the starter resigns
-    /// before it is active).
-    pub fn resign_game(&self, chat_id: i64, game_id: Vec<u8>) -> Result<(), CoreError> {
+    /// game-exit: Every game has a way out on this device. Takes the game
+    /// `game_id` of `chat_id`, of either kind, by its one way out. It is cleared
+    /// on this device at once, with no connection.
+    pub fn exit_game(&self, chat_id: i64, game_id: Vec<u8>) -> Result<(), CoreError> {
         forward(
             self.client
-                .resign_game(ChatId(chat_id), map::game_id(&game_id)?),
+                .exit_game(ChatId(chat_id), map::game_id(&game_id)?),
         )
     }
 
@@ -456,16 +457,6 @@ impl Core {
         forward(
             self.client
                 .begin_vyrds_game(ChatId(chat_id), map::game_id(&game_id)?),
-        )
-    }
-
-    /// Declines the Vyrds game `game_id` of `chat_id` while its seats fill: an
-    /// invitee leaves, the starter cancels. In an active game a resignation
-    /// is a move ([`Core::send_vyrds_move`]).
-    pub fn decline_vyrds_game(&self, chat_id: i64, game_id: Vec<u8>) -> Result<(), CoreError> {
-        forward(
-            self.client
-                .decline_vyrds_game(ChatId(chat_id), map::game_id(&game_id)?),
         )
     }
 

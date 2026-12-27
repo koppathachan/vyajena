@@ -252,14 +252,6 @@ abstract class Core implements RustOpaqueInterface {
     required List<UserRef> members,
   });
 
-  /// Declines the Vyrds game `game_id` of `chat_id` while its seats fill: an
-  /// invitee leaves, the starter cancels. In an active game a resignation
-  /// is a move ([`Core::send_vyrds_move`]).
-  Future<void> declineVyrdsGame({
-    required PlatformInt64 chatId,
-    required List<int> gameId,
-  });
-
   /// account-deletion: User deletes their own account. Calls the self-service
   /// delete RPC and, on an OK response, wipes this device — the local store
   /// and the keystore keys — so the core returns to a no-account state and the
@@ -324,6 +316,14 @@ abstract class Core implements RustOpaqueInterface {
   /// the first call gets it; later calls fail with
   /// [`CoreErrorKind::EventsTaken`].
   Stream<CoreEvent> events();
+
+  /// game-exit: Every game has a way out on this device. Takes the game
+  /// `game_id` of `chat_id`, of either kind, by its one way out. It is cleared
+  /// on this device at once, with no connection.
+  Future<void> exitGame({
+    required PlatformInt64 chatId,
+    required List<int> gameId,
+  });
 
   /// Sends the picture or clip of message `id` into chat `chat_id` as a new
   /// message, whoever sent it (client-runtime: Forward media): downloaded first
@@ -688,13 +688,6 @@ abstract class Core implements RustOpaqueInterface {
   /// blob, when the first one expired (client-runtime: Expired media); returns
   /// the new message's local id.
   Future<PlatformInt64> resendVideo({required PlatformInt64 id});
-
-  /// Resigns the game `game_id` in `chat_id` (cancels it if the starter resigns
-  /// before it is active).
-  Future<void> resignGame({
-    required PlatformInt64 chatId,
-    required List<int> gameId,
-  });
 
   /// hidden-game-groups: queues the own games in `chat_id` that failed to set
   /// up again, with a fresh wait.

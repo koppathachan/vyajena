@@ -2,8 +2,8 @@
 // game waits for the referee (change `vyrds-games`). The full-screen board of
 // one Vyrds game: the game screen of the `vyrds_ui` package, fed only through
 // the core as bytes ([VyrdsChannel]). A player's device shows its own view,
-// with the rack; a member who holds no seat, and a player's device that
-// holds no view of its own yet, show the table read-only. While the device
+// with the rack; a member who holds no seat sees the table read-only, and so
+// does a player whose device holds no view of its own yet, who can resign. While the device
 // holds no view, or a move of it has no answer, the screen says "Waiting for
 // the referee" and takes no second move. With Vyrds off it shows no board.
 import 'dart:async';
@@ -14,9 +14,11 @@ import 'package:vyrds_ui/vyrds_ui.dart';
 
 import '../app/names.dart';
 import '../chat/game_card.dart' show refereeMark, sameGame;
+import '../chat/game_exit.dart';
 import '../core/core_service.dart';
 import 'vyrds_channel.dart';
 import 'vyrds_games.dart';
+import 'vyrds_seat_backend.dart';
 import 'vyrds_seats.dart';
 
 /// Opens the full-screen board of the Vyrds game [gameId] of [chatId].
@@ -64,12 +66,15 @@ class _VyrdsBoardScreenState extends State<VyrdsBoardScreen> {
   late final StreamSubscription<CoreEvent> _events;
   StreamSubscription<GameSnapshot>? _snapshots;
   VyrdsChannel? _channel;
-  ByteGameBackend? _backend;
+  GameBackend? _backend;
   VyrdsSeatsInfo? _seats;
   bool _loaded = false;
   bool _on = false;
   bool _refereeWaiting = false;
   bool _moveWaiting = false;
+
+  /// The table shows, but the referee has not sent this player's tiles.
+  bool _tilesWaiting = false;
   bool _ended = false;
   int _reads = 0;
 
@@ -138,17 +143,23 @@ class _VyrdsBoardScreenState extends State<VyrdsBoardScreen> {
       _seats = game;
       _moveWaiting = held?.moveWaiting ?? false;
       _refereeWaiting = refereeWaiting;
+      _tilesWaiting =
+          (game?.youArePlayer ?? false) &&
+          held != null &&
+          !held.own &&
+          held.view.isNotEmpty;
       if (view == null) {
         _unlink();
       } else {
-        _link(own: view);
+        _link(own: view, player: game!.youArePlayer);
       }
     });
   }
 
   /// Feeds the game screen this device's own views, or with [own] false the
-  /// table with no rack, read-only.
-  void _link({required bool own}) {
+  /// table with no rack, read-only. A [player] who gets that table waits for
+  /// their tiles and can still resign.
+  void _link({required bool own, required bool player}) {
     if (_channel?.own == own) return;
     _unlink();
     final channel = VyrdsChannel(
@@ -157,11 +168,23 @@ class _VyrdsBoardScreenState extends State<VyrdsBoardScreen> {
       widget.gameId,
       own: own,
     );
-    final backend = ByteGameBackend(
+    final table = ByteGameBackend(
       channel,
       nameOf: vyrdsSeatName(widget.names),
       watching: !own,
     );
+    final backend = player && !own
+        ? VyrdsSeatWaitingBackend(
+            table,
+            onResign: () => takeGameExit(
+              context,
+              widget.core,
+              widget.chatId,
+              widget.gameId,
+              GameExitView.resign,
+            ),
+          )
+        : table;
     _channel = channel;
     _backend = backend;
     _snapshots = backend.snapshots.listen((snapshot) {
@@ -181,9 +204,44 @@ class _VyrdsBoardScreenState extends State<VyrdsBoardScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     key: const Key('vyrds-screen'),
-    appBar: AppBar(title: const Text('Vyrds')),
+    appBar: AppBar(title: const Text('Vyrds'), actions: [?_menu(context)]),
     body: _body(context),
   );
+
+  /// The way out of a game being played: in the menu, so that it works while a
+  /// move waits and the board takes none (game-exit: A played game can be left
+  /// while the referee is away). A game the referee never opened offers its
+  /// cancel in the line that says so.
+  Widget? _menu(BuildContext context) {
+    final seats = _seats;
+    if (!_on || seats == null || seats.phase != VyrdsSeatPhase.active) {
+      return null;
+    }
+    final label = gameExitLabel(seats.exit);
+    if (label == null || seats.exit == GameExitView.cancel) return null;
+    return PopupMenuButton<String>(
+      key: const Key('vyrds-menu'),
+      tooltip: 'Game options',
+      onSelected: (_) => _exit(context, seats),
+      itemBuilder: (context) => [
+        PopupMenuItem(
+          key: const Key('vyrds-exit'),
+          value: 'exit',
+          child: Text(label),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _exit(BuildContext context, VyrdsSeatsInfo seats) =>
+      takeGameExit(
+        context,
+        widget.core,
+        widget.chatId,
+        widget.gameId,
+        seats.exit,
+        confirm: seats.exit != GameExitView.hideGame,
+      );
 
   Widget _body(BuildContext context) {
     if (!_loaded) {
@@ -201,6 +259,9 @@ class _VyrdsBoardScreenState extends State<VyrdsBoardScreen> {
         'This game is unavailable.',
         key: Key('vyrds-screen-missing'),
       );
+    }
+    if (seats.youLeft && seats.phase != VyrdsSeatPhase.cancelled && !_ended) {
+      return const _Note('$gameLeftText.', key: Key('vyrds-screen-left'));
     }
     final backend = _backend;
     return switch (seats.phase) {
@@ -222,7 +283,15 @@ class _VyrdsBoardScreenState extends State<VyrdsBoardScreen> {
       ),
       VyrdsSeatPhase.active => Column(
         children: [
-          if (_refereeWaiting && !_ended) const _RefereeWaiting(),
+          if (_refereeWaiting && !_ended)
+            _RefereeWaiting(
+              text: _tilesWaiting
+                  ? vyrdsTilesWaitingText
+                  : vyrdsRefereeWaitingText,
+              onCancel: seats.exit == GameExitView.cancel
+                  ? () => _exit(context, seats)
+                  : null,
+            ),
           if (backend != null)
             Expanded(
               // A move that waits for the referee takes no second one.
@@ -239,7 +308,12 @@ class _VyrdsBoardScreenState extends State<VyrdsBoardScreen> {
 
 /// The line above the board while the game waits for the referee.
 class _RefereeWaiting extends StatelessWidget {
-  const _RefereeWaiting();
+  const _RefereeWaiting({required this.text, this.onCancel});
+
+  final String text;
+
+  /// Cancels a game the referee never opened; null once it has.
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -254,11 +328,17 @@ class _RefereeWaiting extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                vyrdsRefereeWaitingText,
+                text,
                 key: const Key('vyrds-referee-waiting'),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
+            if (onCancel case final cancel?)
+              TextButton(
+                key: const Key('vyrds-exit'),
+                onPressed: cancel,
+                child: Text(gameExitLabel(GameExitView.cancel)!),
+              ),
           ],
         ),
       ),

@@ -136,10 +136,6 @@ class RustCoreService extends CoreService {
       _c.beginVyrdsGame(chatId: chatId, gameId: gameId);
 
   @override
-  Future<void> declineVyrdsGame(int chatId, Uint8List gameId) =>
-      _c.declineVyrdsGame(chatId: chatId, gameId: gameId);
-
-  @override
   Future<List<VyrdsSeatsInfo>> vyrdsGames(int chatId) =>
       _c.vyrdsGames(chatId: chatId);
 
@@ -175,8 +171,8 @@ class RustCoreService extends CoreService {
       _c.claimTimeout(chatId: chatId, gameId: gameId);
 
   @override
-  Future<void> resignGame(int chatId, Uint8List gameId) =>
-      _c.resignGame(chatId: chatId, gameId: gameId);
+  Future<void> exitGame(int chatId, Uint8List gameId) =>
+      _c.exitGame(chatId: chatId, gameId: gameId);
 
   @override
   Future<void> playMove(

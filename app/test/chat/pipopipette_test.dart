@@ -498,7 +498,8 @@ void main() {
   });
 
   // spec: la-pipopipette/a-resign-applies-however-the-board-was-built
-  testWidgets('before play begins only the starter is offered Cancel', (tester) async {
+  // spec: game-exit/every-game-has-a-way-out-on-this-device
+  testWidgets('before play begins the starter cancels and a player leaves', (tester) async {
     final core = group();
     await core.open(); // alice is the local user
     final waiting = core.gameView(
@@ -509,10 +510,12 @@ void main() {
       joined: 2,
       openSeats: 1,
       starter: bob,
+      exit: GameExitView.leave,
     );
     core.setGame(0, waiting);
     await pumpScreen(tester, core);
-    expect(find.byKey(const Key('game-resign')), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Leave game'), findsOneWidget);
+    expect(find.text('Cancel game'), findsNothing);
 
     core.setGame(0, core.gameView(
       gameId: _gameId,
@@ -522,12 +525,13 @@ void main() {
       joined: 2,
       openSeats: 1,
       starter: alice,
+      exit: GameExitView.cancel,
     ));
     await _settle(tester);
-    expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('game-resign')));
+    expect(find.widgetWithText(TextButton, 'Cancel game'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('game-exit')));
     await tester.pump();
-    expect(core.calls, contains('resignGame'));
+    expect(core.calls, contains('exitGame'));
   });
 
   // spec: la-pipopipette/a-game-card-can-be-replied-to

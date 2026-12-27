@@ -8,6 +8,7 @@
 
 pub mod content;
 pub mod engine;
+mod exit;
 pub mod opt_out;
 pub mod view;
 

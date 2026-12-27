@@ -587,6 +587,7 @@ impl Engine {
             .outgoing_in_flight()?
             .into_iter()
             .filter(|m| m.via_game_group && m.sent_epoch.is_none())
+            .filter(|m| !crate::messaging::is_game_resign(&m.content))
             .filter(|m| !self.step.apps_in_flight.contains_key(&m.msg_id))
             .collect();
         let mut still_waiting = false;

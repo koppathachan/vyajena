@@ -39,13 +39,6 @@ pub fn key_post_due(
     referee_key_id.is_some_and(|key_id| posted != Some((current, key_id)))
 }
 
-/// Whether `own` may resign a Vyrds game with a `GameResign`: only while the
-/// seats fill, as an invitee who declines or leaves, or as the starter who
-/// cancels. After activation a resignation is a sealed move to the referee.
-pub fn can_decline<U: Clone + PartialEq>(own: &U, seats: &Seats<U>) -> bool {
-    seats.phase() == SeatPhase::Waiting && (seats.can_join(own) || seats.joined().contains(own))
-}
-
 /// vyrds-games: The referee is the judge of a Vyrds game. Whether a
 /// `VyrdsFromReferee` is believed: it arrived in a game group and its MLS
 /// sender is the user the group names as referee.
