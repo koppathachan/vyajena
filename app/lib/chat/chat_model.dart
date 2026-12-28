@@ -850,6 +850,10 @@ class ChatModel extends ChangeNotifier {
           CoreEvent_MutePrefsChanged() ||
           CoreEvent_PresenceChanged() ||
           CoreEvent_ReaddPrompt() ||
+          CoreEvent_ReaddQuestionsChanged() ||
+          CoreEvent_PeopleJoined() ||
+          CoreEvent_DeviceNamesChanged() ||
+          CoreEvent_QuietDevicesChanged() ||
           CoreEvent_RemovePrompt() ||
           CoreEvent_GameChanged() ||
           CoreEvent_ChatRead() ||

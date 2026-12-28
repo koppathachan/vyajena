@@ -136,6 +136,10 @@ pub enum CoreErrorKind {
     /// service-accounts: the user is a service account (the referee), which
     /// is never a DM peer or a group member outside game play.
     ServiceAccount,
+    /// A device name is empty, too long or has a control character.
+    InvalidDeviceName,
+    /// The device is not one of this user's.
+    NotOwnDevice,
     /// Anything else (an internal failure of the core).
     Internal,
 }

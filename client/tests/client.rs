@@ -140,6 +140,8 @@ mod pipopipette_engine;
 mod pipopipette_store;
 #[path = "client/presence.rs"]
 mod presence;
+#[path = "client/quiet_devices.rs"]
+mod quiet_devices;
 #[path = "client/reactions.rs"]
 mod reactions;
 #[path = "client/read_state_sync.rs"]
@@ -154,6 +156,8 @@ mod reinvite_dms;
 mod relay;
 #[path = "client/resume_across_restart.rs"]
 mod resume_across_restart;
+#[path = "client/returning.rs"]
+mod returning;
 #[path = "client/rotation_and_key_packages.rs"]
 mod rotation_and_key_packages;
 #[path = "client/self_rejoin.rs"]

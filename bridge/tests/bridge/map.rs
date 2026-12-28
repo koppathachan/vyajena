@@ -73,6 +73,48 @@ fn image_of(body: &ChatBody) -> &ImageView {
     }
 }
 
+// spec: self-rejoin/a-device-returns-without-help
+// spec: group-membership/approved-devices-return-without-a-person
+// spec: device-pause/quiet-devices-list
+#[test]
+fn the_events_of_a_return_reach_the_app() {
+    assert_eq!(
+        map::event(Event::PeopleJoined {
+            chat: ChatId(4),
+            users: vec![core_user("carol")],
+        }),
+        CoreEvent::PeopleJoined {
+            chat_id: 4,
+            users: vec![user("carol")],
+        }
+    );
+    for (event, wanted) in [
+        (
+            Event::ReaddQuestionsChanged,
+            CoreEvent::ReaddQuestionsChanged,
+        ),
+        (Event::DeviceNamesChanged, CoreEvent::DeviceNamesChanged),
+        (Event::QuietDevicesChanged, CoreEvent::QuietDevicesChanged),
+    ] {
+        assert_eq!(map::event(event), wanted);
+    }
+}
+
+// spec: group-membership/approved-devices-return-without-a-person
+#[test]
+fn a_question_keeps_its_chat_device_and_answer() {
+    let shown = map::readd_question(&client::ReaddQuestion {
+        chat: ChatId(4),
+        user: core_user("bob"),
+        device: [0xab; 16],
+        agreed: true,
+        asked_at: UNIX_EPOCH + Duration::from_millis(1_500),
+    });
+    assert_eq!((shown.chat_id, shown.user), (4, user("bob")));
+    assert_eq!(shown.device, "ab".repeat(16));
+    assert_eq!((shown.agreed, shown.asked_at_ms), (true, 1_500));
+}
+
 // spec: app-ui/join-from-an-invite
 #[test]
 fn a_tls_key_that_does_not_match_the_pin_is_a_server_identity_error() {

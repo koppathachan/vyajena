@@ -69,6 +69,11 @@ pub enum JobSpec {
         group_id: Vec<u8>,
         admins: Vec<UserId>,
     },
+    /// self-rejoin: Return setting.
+    SetAutoReturn {
+        group_id: Vec<u8>,
+        on: bool,
+    },
     /// `Some(n)`: top up from `n`; `None`: only the last-resort refresh.
     UploadKeyPackages {
         remaining: Option<u32>,
@@ -146,6 +151,10 @@ enum CommitPurpose {
     SetGroupAdmins {
         group_id: Vec<u8>,
         admins: Vec<String>,
+    },
+    SetAutoReturn {
+        group_id: Vec<u8>,
+        on: bool,
     },
 }
 
@@ -232,6 +241,10 @@ impl JobSpec {
                 group_id: group_id.clone(),
                 admins: admins.iter().map(ToString::to_string).collect(),
             },
+            JobSpec::SetAutoReturn { group_id, on } => CommitPurpose::SetAutoReturn {
+                group_id: group_id.clone(),
+                on: *on,
+            },
             JobSpec::UploadKeyPackages { .. } | JobSpec::RequestReadd { .. } => return None,
         })
     }
@@ -315,6 +328,9 @@ impl CommitPurpose {
                     .map(|admin| parse_user(admin))
                     .collect::<Option<Vec<_>>>()?,
             },
+            CommitPurpose::SetAutoReturn { group_id, on } => {
+                JobSpec::SetAutoReturn { group_id, on }
+            }
         })
     }
 }

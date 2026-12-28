@@ -277,6 +277,10 @@ referee.
   a DM the check on its two users refuses it.
 - [A device of another server in a federated group] → it cannot rejoin by itself, since
   only the home server serves group state. It asks as today.
+- [Hidden game groups made before the referee's update] → a referee from another server
+  cannot update its own leaf there, because the chat server orders no commit of a federated
+  member. Pausing stays off in those groups: a quiet device keeps its leaf, and a stuck one
+  is re-added by a helper (D8). New game groups are not affected.
 - [A bug in the shared rule forks a group] → one function in `protocol/`, used by both
   sides, with a fast test per refusal; D8 heals a stuck device.
 - [Every commit grows by a GroupInfo] → 246 bytes, or the size of the tree when it adds

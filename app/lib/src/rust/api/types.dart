@@ -9,7 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `into_core`, `to_core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `hash`, `hash`
 
 /// service-accounts: Clients learn the account class with the identity key. A
 /// user's class as this device pinned it; the app shows a referee only as
@@ -713,6 +713,28 @@ sealed class CoreEvent with _$CoreEvent {
     required String device,
   }) = CoreEvent_ReaddPrompt;
 
+  /// Some of `Core::readd_questions` settled themselves: the device is back,
+  /// was removed, or its chat was closed.
+  const factory CoreEvent.readdQuestionsChanged() =
+      CoreEvent_ReaddQuestionsChanged;
+
+  /// People joined a named group, a DM or the channels group while this device
+  /// was away. Shown the way anyone joining is; the lobby uses
+  /// `MembersChanged`.
+  const factory CoreEvent.peopleJoined({
+    /// The chat they joined.
+    required PlatformInt64 chatId,
+
+    /// Who joined.
+    required List<UserRef> users,
+  }) = CoreEvent_PeopleJoined;
+
+  /// A name of an own device changed: re-read `Core::own_devices`.
+  const factory CoreEvent.deviceNamesChanged() = CoreEvent_DeviceNamesChanged;
+
+  /// On a server admin's device: re-read `Core::quiet_devices`.
+  const factory CoreEvent.quietDevicesChanged() = CoreEvent_QuietDevicesChanged;
+
   /// group-roster: Reconciler surfaces drift (change `roster-of-record`). A
   /// non-revoked device is in a group but its user is not a current member of
   /// the roster of record. The app shows a prompt; the admin may remove it with
@@ -819,6 +841,29 @@ sealed class CoreEvent with _$CoreEvent {
 
   /// An event this bridge version does not know yet.
   const factory CoreEvent.other() = CoreEvent_Other;
+}
+
+/// read-state-sync: Device names stay between a user's own devices. The name of
+/// one of this user's devices.
+class DeviceNameView {
+  /// The device, hex.
+  final String device;
+
+  /// Its name.
+  final String name;
+
+  const DeviceNameView({required this.device, required this.name});
+
+  @override
+  int get hashCode => device.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DeviceNameView &&
+          runtimeType == other.runtimeType &&
+          device == other.device &&
+          name == other.name;
 }
 
 /// A picture as a file for the phone's gallery (client-runtime: Gallery copy of
@@ -1696,6 +1741,76 @@ class NotificationSummaryView {
           totalUnread == other.totalUnread;
 }
 
+/// device-pause: Nudge a quiet device. What came of it.
+enum NudgeResult {
+  /// The wake was sent.
+  sent,
+
+  /// The device has no push token: it cannot be reached.
+  noPushToken,
+
+  /// It was nudged in the last 24 hours already.
+  limitReached,
+}
+
+/// app-ui: Your devices. One of this user's devices.
+class OwnDeviceView {
+  /// The device, hex.
+  final String device;
+
+  /// Its name; unset while this device does not know it (show a short id).
+  final String? name;
+
+  /// Whether it is the device in use, which is never revoked here.
+  final bool thisDevice;
+
+  /// When it was registered or linked, if known.
+  final PlatformInt64? createdAtMs;
+
+  /// When the server last had a connection of it, if ever.
+  final PlatformInt64? lastSeenAtMs;
+
+  /// Whether it is paused in at least one group.
+  final bool paused;
+
+  /// Whether it holds the user's identity key; unset when this device cannot
+  /// tell.
+  final bool? holdsIdentityKey;
+
+  const OwnDeviceView({
+    required this.device,
+    this.name,
+    required this.thisDevice,
+    this.createdAtMs,
+    this.lastSeenAtMs,
+    required this.paused,
+    this.holdsIdentityKey,
+  });
+
+  @override
+  int get hashCode =>
+      device.hashCode ^
+      name.hashCode ^
+      thisDevice.hashCode ^
+      createdAtMs.hashCode ^
+      lastSeenAtMs.hashCode ^
+      paused.hashCode ^
+      holdsIdentityKey.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OwnDeviceView &&
+          runtimeType == other.runtimeType &&
+          device == other.device &&
+          name == other.name &&
+          thisDevice == other.thisDevice &&
+          createdAtMs == other.createdAtMs &&
+          lastSeenAtMs == other.lastSeenAtMs &&
+          paused == other.paused &&
+          holdsIdentityKey == other.holdsIdentityKey;
+}
+
 /// A typeable "paper invite" to share out of band (invite-verified-identity: a
 /// paper invite is typeable and preserves pinned TLS). All four fields are
 /// entered by hand on the joining device.
@@ -1955,6 +2070,77 @@ enum PushPlatform {
   apns,
 }
 
+/// One quiet device. It has no name: the admin's device never learns one.
+class QuietDeviceView {
+  /// The device, hex: what nudge, evict and dismiss take, not for display.
+  final String device;
+
+  /// When the server last had a connection of it, if ever.
+  final PlatformInt64? lastSeenAtMs;
+
+  /// Its app is too old for pausing, so it holds its groups back.
+  final bool holdsGroupsBack;
+
+  const QuietDeviceView({
+    required this.device,
+    this.lastSeenAtMs,
+    required this.holdsGroupsBack,
+  });
+
+  @override
+  int get hashCode =>
+      device.hashCode ^ lastSeenAtMs.hashCode ^ holdsGroupsBack.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is QuietDeviceView &&
+          runtimeType == other.runtimeType &&
+          device == other.device &&
+          lastSeenAtMs == other.lastSeenAtMs &&
+          holdsGroupsBack == other.holdsGroupsBack;
+}
+
+/// device-pause: Quiet devices list. A user with quiet devices, as a server
+/// admin sees them.
+class QuietUserView {
+  /// The user.
+  final UserRef user;
+
+  /// How many devices the user has in all.
+  final int deviceCount;
+
+  /// How many of them are quiet, the dismissed ones included.
+  final int quietCount;
+
+  /// The quiet devices that were not dismissed, the longest quiet first.
+  final List<QuietDeviceView> devices;
+
+  const QuietUserView({
+    required this.user,
+    required this.deviceCount,
+    required this.quietCount,
+    required this.devices,
+  });
+
+  @override
+  int get hashCode =>
+      user.hashCode ^
+      deviceCount.hashCode ^
+      quietCount.hashCode ^
+      devices.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is QuietUserView &&
+          runtimeType == other.runtimeType &&
+          user == other.user &&
+          deviceCount == other.deviceCount &&
+          quietCount == other.quietCount &&
+          devices == other.devices;
+}
+
 /// A pose a user reacts with, in the picker's order (pet-reactions: React with
 /// a pet pose).
 enum ReactionPose {
@@ -2033,6 +2219,52 @@ enum ReaddAnswer {
 
   /// It asked too often today; it asks again at a later start.
   limitReached,
+}
+
+/// group-membership: Approved devices return without a person. A device waiting
+/// for this user's agreement to be back in a chat.
+class ReaddQuestionView {
+  /// The chat it would be back in (0 is the lobby).
+  final PlatformInt64 chatId;
+
+  /// Its user.
+  final UserRef user;
+
+  /// The device, hex.
+  final String device;
+
+  /// The user agreed already; it is added on the next connection.
+  final bool agreed;
+
+  /// When it asked.
+  final PlatformInt64 askedAtMs;
+
+  const ReaddQuestionView({
+    required this.chatId,
+    required this.user,
+    required this.device,
+    required this.agreed,
+    required this.askedAtMs,
+  });
+
+  @override
+  int get hashCode =>
+      chatId.hashCode ^
+      user.hashCode ^
+      device.hashCode ^
+      agreed.hashCode ^
+      askedAtMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReaddQuestionView &&
+          runtimeType == other.runtimeType &&
+          chatId == other.chatId &&
+          user == other.user &&
+          device == other.device &&
+          agreed == other.agreed &&
+          askedAtMs == other.askedAtMs;
 }
 
 /// What the answered message was, so the reply preview renders correctly even
@@ -2168,6 +2400,39 @@ class ReportView {
           reported == other.reported &&
           reason == other.reason &&
           kind == other.kind;
+}
+
+/// app-ui: Return setting in group info. "Let paused devices return by
+/// themselves" in one group.
+class ReturnSettingView {
+  /// Whether they do.
+  final bool autoReturn;
+
+  /// Whether this user is an admin of the group, who may change it.
+  final bool isAdmin;
+
+  /// The members whose app must update first; the switch is disabled while
+  /// there is one.
+  final List<UserRef> needsUpdate;
+
+  const ReturnSettingView({
+    required this.autoReturn,
+    required this.isAdmin,
+    required this.needsUpdate,
+  });
+
+  @override
+  int get hashCode =>
+      autoReturn.hashCode ^ isAdmin.hashCode ^ needsUpdate.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReturnSettingView &&
+          runtimeType == other.runtimeType &&
+          autoReturn == other.autoReturn &&
+          isAdmin == other.isAdmin &&
+          needsUpdate == other.needsUpdate;
 }
 
 /// One saved sticker as the library lists it (sticker-library: Saved sticker
@@ -2635,4 +2900,23 @@ class VyrdsTableInfo {
           ruleset == other.ruleset &&
           refusal == other.refusal &&
           moveWaiting == other.moveWaiting;
+}
+
+/// self-rejoin: A waiting return never blocks the user. This device waits to be
+/// back in a chat.
+class WaitingReturnView {
+  /// Somebody has to agree first; otherwise it comes back by itself.
+  final bool needsApproval;
+
+  const WaitingReturnView({required this.needsApproval});
+
+  @override
+  int get hashCode => needsApproval.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WaitingReturnView &&
+          runtimeType == other.runtimeType &&
+          needsApproval == other.needsApproval;
 }

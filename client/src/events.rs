@@ -631,6 +631,9 @@ pub enum Event {
     /// read-state-sync: Device names stay between a user's own devices. A name in
     /// [`crate::Client::device_names`] changed.
     DeviceNamesChanged,
+    /// device-pause: Quiet devices list. [`crate::Client::quiet_devices`]
+    /// changed, on a server admin's device.
+    QuietDevicesChanged,
     /// group-roster: Reconciler surfaces drift (change `roster-of-record`). The
     /// server reported a non-revoked device in the group's tree whose user is not
     /// a current member of the roster of record — an admin device (lobby or named

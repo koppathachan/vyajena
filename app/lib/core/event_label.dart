@@ -24,6 +24,10 @@ String eventLabel(CoreEvent event) => switch (event) {
   CoreEvent_RemovedForInactivity() => 'removed-for-inactivity',
   CoreEvent_Rejoined() => 'rejoined',
   CoreEvent_ReaddPrompt(:final chatId) => 'readd-prompt chat=$chatId',
+  CoreEvent_ReaddQuestionsChanged() => 'readd-questions-changed',
+  CoreEvent_PeopleJoined(:final chatId) => 'people-joined chat=$chatId',
+  CoreEvent_DeviceNamesChanged() => 'device-names-changed',
+  CoreEvent_QuietDevicesChanged() => 'quiet-devices-changed',
   CoreEvent_RemovePrompt(:final chatId) => 'remove-prompt chat=$chatId',
   CoreEvent_OutOfSync(:final chatId) => 'out-of-sync chat=$chatId',
   CoreEvent_IdentityKeyChanged(:final user) =>

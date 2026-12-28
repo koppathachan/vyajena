@@ -1346,7 +1346,7 @@ impl Client {
         Ok(())
     }
 
-    fn session(&self) -> Result<Session, ClientError> {
+    pub(crate) fn session(&self) -> Result<Session, ClientError> {
         self.shared
             .session
             .lock()
@@ -1354,7 +1354,7 @@ impl Client {
             .ok_or(ClientError::Offline)
     }
 
-    async fn job(
+    pub(crate) async fn job(
         &self,
         make: impl FnOnce(Option<crate::engine::Reply>) -> Job,
     ) -> Result<(), ClientError> {
@@ -1767,7 +1767,13 @@ impl Client {
             || self
                 .members()?
                 .iter()
-                .any(|member| member.user == user && member.device == *device);
+                .any(|member| member.user == user && member.device == *device)
+            || self
+                .shared
+                .store
+                .own_devices()?
+                .iter()
+                .any(|listed| listed.device == *device);
         if !own {
             return Err(ClientError::NotOwnDevice);
         }
@@ -1800,6 +1806,7 @@ impl Client {
             .map_err(NetError::from)?;
         self.shared.store.remove_pending_link(device)?;
         self.shared.store.drop_device_name(device)?;
+        self.shared.store.drop_own_device(device)?;
         self.shared.events.emit(Event::DeviceNamesChanged);
         let device = *device;
         self.job(|reply| Job::RemoveDevice { device, reply }).await
@@ -3034,12 +3041,7 @@ impl Client {
     pub fn away_members(&self, chat: ChatId) -> Result<Vec<UserId>, ClientError> {
         let store = &self.shared.store;
         let own = self.own_user()?;
-        let group_id = if store.channel_by_chat(chat.0)?.is_some() {
-            store.channels_group()?.map(|row| row.group_id)
-        } else {
-            Some(self.chat_group_id(chat)?)
-        };
-        let Some(group_id) = group_id else {
+        let Some(group_id) = self.group_behind(chat)? else {
             return Ok(Vec::new());
         };
         let group = store.transaction(|| -> Result<_, ClientError> {
@@ -3057,17 +3059,33 @@ impl Client {
     /// them (the admin's member picker), paused ones included; empty once the
     /// group is closed.
     pub fn group_members(&self, chat: ChatId) -> Result<Vec<Member>, ClientError> {
-        let row = self.named_group(chat)?;
-        let store = &self.shared.store;
-        let group = store.transaction(|| -> Result<_, ClientError> {
-            Ok(crate::mls::group::load(store.mls(), &row.group_id)?)
-        })?;
-        let Some(group) = group else {
+        let Some(group) = self.load_named_group(chat)? else {
             return Ok(Vec::new());
         };
         let mut members = self.listed_members(&group)?;
         members.sort();
         Ok(members)
+    }
+
+    /// Those of [`Client::group_members`] that read what is sent to `chat` now:
+    /// the ones that are not paused.
+    pub fn present_members(&self, chat: ChatId) -> Result<Vec<Member>, ClientError> {
+        let Some(group) = self.load_named_group(chat)? else {
+            return Ok(Vec::new());
+        };
+        let mut members = self.listed_members(&group)?;
+        members.retain(|member| !crate::membership::pause::is_paused(&group, &member.device));
+        members.sort();
+        Ok(members)
+    }
+
+    fn load_named_group(
+        &self,
+        chat: ChatId,
+    ) -> Result<Option<openmls::prelude::MlsGroup>, ClientError> {
+        let row = self.named_group(chat)?;
+        let store = &self.shared.store;
+        store.transaction(|| Ok(crate::mls::group::load(store.mls(), &row.group_id)?))
     }
 
     /// service-accounts: Service accounts are never listed. The member devices

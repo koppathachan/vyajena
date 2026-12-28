@@ -47,14 +47,17 @@ mod media;
 mod messages;
 mod migrations;
 mod notifications;
+mod own_devices;
 mod pet;
 mod prefs;
 mod presence;
+mod quiet_devices;
 mod reactions;
 mod readd_questions;
 mod sticker_library;
 mod verified_identity;
 mod vyrds;
+mod waiting_returns;
 pub use vyrds::{VyrdsInboxBody, VyrdsInboxItem, VyrdsKeyPost, VyrdsRequestRow};
 
 pub use channels::{ChannelRow, DirectoryEntry};
@@ -73,6 +76,7 @@ pub use reactions::{ReactionRow, ReactionTarget, counting};
 pub use readd_questions::{DISMISSED_FOR, ReaddQuestionRow};
 pub use sticker_library::{SavedSticker, SavedStickerBytes, StickerSaveOutcome};
 pub use verified_identity::CachedAttestation;
+pub use waiting_returns::WaitingReturnRow;
 
 /// Mode of the database file on Unix (SQLite gives its `-wal` and `-shm`
 /// files the same mode).

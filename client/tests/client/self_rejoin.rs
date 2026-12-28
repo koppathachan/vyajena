@@ -13,13 +13,14 @@ use crate::support::away::{
 };
 use crate::support::device::{self, Device, invited_while_admin_away, member, user};
 use crate::support::members::{Member as MlsMember, User, wire};
+use crate::support::referee;
 use crate::support::server::{ADMIN, TestServer};
 use crate::support::{Check, start_time};
 use client::identity::DeviceKeys;
 use client::mls::group as mls_group;
 use client::mls::rejoin::{Known, RejoinState};
 use client::store::Store;
-use client::{DATABASE_FILE, Event, SendStatus};
+use client::{ChatId, ClientError, DATABASE_FILE, Event, ReturnSetting, SendStatus};
 use openmls::prelude::tls_codec::Serialize as _;
 use openmls_traits::OpenMlsProvider as _;
 
@@ -420,6 +421,151 @@ async fn an_old_app_keeps_pausing_off_until_it_updates() {
     server.sweep().await;
     wait_paused(&server, &bob, 1).await;
     assert_eq!(leaves(&server, &bob).await, 0);
+}
+
+// spec: self-rejoin/return-setting
+// spec: app-ui/return-setting-in-group-info
+#[tokio::test(flavor = "multi_thread")]
+async fn the_return_setting_names_who_must_update_and_only_an_admin_changes_it() {
+    let server = TestServer::start().await;
+    let (mut admin, bob, carol) = three(&server).await;
+    let dm = admin.client.open_dm(&user("bob")).await.check("open");
+    let setting = |device: &Device| {
+        device
+            .client
+            .return_setting(ChatId::MAIN)
+            .check("the setting")
+            .check("the lobby has one")
+    };
+    let dora = invited_while_admin_away(&admin, "dora").await;
+    go_offline(&server, &dora).await;
+    old_install(&server, &dora).await;
+    start(&mut admin).await;
+    let everyone = [member(&admin), member(&bob), member(&carol), member(&dora)];
+    for device in [&admin, &bob] {
+        device.wait_members(&everyone).await;
+    }
+    assert_eq!(
+        setting(&admin),
+        ReturnSetting {
+            auto_return: true,
+            is_admin: true,
+            needs_update: vec![user("dora")],
+        }
+    );
+    let too_old = admin.client.set_auto_return(ChatId::MAIN, false).await;
+    assert!(
+        matches!(too_old, Err(ClientError::MemberAppTooOld)),
+        "{too_old:?}"
+    );
+    assert_eq!(admin.client.return_setting(dm).check("a DM"), None);
+    let in_dm = admin.client.set_auto_return(dm, false).await;
+    assert!(matches!(in_dm, Err(ClientError::NoSuchChat)), "{in_dm:?}");
+
+    dora.client.start().await.check("dora updates");
+    admin
+        .wait_until("nobody has to update", |c| {
+            c.return_setting(ChatId::MAIN)
+                .is_ok_and(|s| s.is_some_and(|s| s.needs_update.is_empty()))
+        })
+        .await;
+    let by_bob = bob.client.set_auto_return(ChatId::MAIN, false).await;
+    assert!(matches!(by_bob, Err(ClientError::NotAdmin)), "{by_bob:?}");
+    admin
+        .client
+        .set_auto_return(ChatId::MAIN, false)
+        .await
+        .check("turn it off");
+    bob.wait_until("bob sees it", |c| {
+        c.return_setting(ChatId::MAIN)
+            .is_ok_and(|s| s.is_some_and(|s| !s.auto_return && !s.is_admin))
+    })
+    .await;
+
+    server.relay.cut();
+    admin
+        .wait_until("the link is gone", |c| !c.is_connected())
+        .await;
+    let offline = admin.client.set_auto_return(ChatId::MAIN, true).await;
+    assert!(matches!(offline, Err(ClientError::Offline)), "{offline:?}");
+    server.relay.restore();
+    admin.wait_connected().await;
+    says(&admin, "after", &[&bob]).await;
+    assert!(!setting(&admin).auto_return, "nothing was left waiting");
+}
+
+// spec: self-rejoin/return-setting
+#[tokio::test(flavor = "multi_thread")]
+async fn a_channel_answers_for_the_channels_group() {
+    let server = TestServer::start().await;
+    let (admin, bob, _carol) = three(&server).await;
+    let music = admin
+        .client
+        .create_channel("music")
+        .await
+        .check("create the channel");
+    admin
+        .client
+        .set_auto_return(music, false)
+        .await
+        .check("turn it off");
+    bob.wait_until("bob sees it", |c| {
+        c.channels()
+            .ok()
+            .and_then(|channels| channels.into_iter().find(|ch| ch.name == "music"))
+            .and_then(|channel| c.return_setting(channel.id).ok().flatten())
+            .is_some_and(|setting| !setting.auto_return && !setting.is_admin)
+    })
+    .await;
+    let lobby = admin
+        .client
+        .return_setting(ChatId::MAIN)
+        .check("the setting");
+    assert!(lobby.is_some_and(|setting| setting.auto_return));
+}
+
+// spec: device-pause/pause-needs-every-member-s-app
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_referee_keeps_pausing_off_in_its_game_group_only() {
+    let referee_device = Device::new().await;
+    let identity = referee::identity_public(&referee_device.keys);
+    let (chat, game) = TestServer::start_game_pair(&identity).await;
+    referee::register(&referee_device.client, &game, &referee::referee_user()).await;
+    game.wait_connected(&referee_device.device_id()).await;
+    go_offline(&game, &referee_device).await;
+    old_install(&game, &referee_device).await;
+
+    let (mut admin, bob, mut carol) = three(&chat).await;
+    admin
+        .wait_until("the referee offered", |c| {
+            c.offered_referee().ok().flatten() == Some(referee::referee_user())
+        })
+        .await;
+    admin
+        .client
+        .start_game(ChatId::MAIN, 2, 2, &[user("bob")], 0, 0)
+        .check("start a game");
+    let deadline = tokio::time::Instant::now() + device::WAIT;
+    while leaves(&chat, &bob).await < 2
+        || count(
+            &chat,
+            "SELECT count(*) FROM federation_members WHERE device_id = ?1",
+            referee_device.device_id(),
+        )
+        .await
+            == 0
+    {
+        assert!(tokio::time::Instant::now() < deadline, "not in the group");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    go_offline(&chat, &bob).await;
+
+    pass(&chat, AWAY, &mut [&mut admin, &mut carol]).await;
+    wait_paused(&chat, &bob, 1).await;
+    tokio::time::sleep(SETTLED).await;
+    wait_paused(&chat, &bob, 1).await;
+    assert_eq!(leaves(&chat, &bob).await, 1);
+    wait_paused(&chat, &referee_device, 0).await;
 }
 
 /// Makes the stopped `device` one whose app is from before device-pause: its

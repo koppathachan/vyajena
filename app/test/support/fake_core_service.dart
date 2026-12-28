@@ -395,6 +395,60 @@ class FakeCoreService extends CoreService {
   @override
   Future<void> requestResync() async => calls.add('requestResync');
 
+  /// What [readdQuestions] returns.
+  List<ReaddQuestionView> readdQuestionList = [];
+
+  /// What [waitingReturn] returns per chat.
+  final Map<int, WaitingReturnView> waitingReturns = {};
+
+  /// What [returnSetting] returns per chat.
+  final Map<int, ReturnSettingView> returnSettings = {};
+
+  /// What [awayMembers] returns per chat.
+  final Map<int, List<UserRef>> awayUsers = {};
+
+  @override
+  Future<List<ReaddQuestionView>> readdQuestions() async => readdQuestionList;
+
+  @override
+  Future<void> dismissReadd(int chatId, String device) async {
+    _call('dismissReadd', [chatId, device]);
+    readdQuestionList = [
+      for (final q in readdQuestionList)
+        if (q.chatId != chatId || q.device != device) q,
+    ];
+  }
+
+  @override
+  Future<WaitingReturnView?> waitingReturn(int chatId) async =>
+      waitingReturns[chatId];
+
+  @override
+  Future<void> dismissWaitingReturn(int chatId) async {
+    _call('dismissWaitingReturn', chatId);
+    waitingReturns.remove(chatId);
+  }
+
+  @override
+  Future<ReturnSettingView?> returnSetting(int chatId) async =>
+      returnSettings[chatId];
+
+  @override
+  Future<void> setAutoReturn(int chatId, bool on) async {
+    _call('setAutoReturn', [chatId, on]);
+    final before = returnSettings[chatId];
+    if (before == null) return;
+    returnSettings[chatId] = ReturnSettingView(
+      autoReturn: on,
+      isAdmin: before.isAdmin,
+      needsUpdate: before.needsUpdate,
+    );
+  }
+
+  @override
+  Future<List<UserRef>> awayMembers(int chatId) async =>
+      awayUsers[chatId] ?? const [];
+
   /// Set to throw from [confirmReadd], to exercise the prompt's error path.
   Object? confirmReaddError;
 
@@ -454,9 +508,52 @@ class FakeCoreService extends CoreService {
     return 'vyajena-approval:approval';
   }
 
+  /// What [ownDevices] and [refreshOwnDevices] return.
+  List<OwnDeviceView> ownDeviceList = [];
+
+  @override
+  Future<List<OwnDeviceView>> ownDevices() async => ownDeviceList;
+
+  @override
+  Future<List<OwnDeviceView>> refreshOwnDevices() async {
+    _call('refreshOwnDevices');
+    return ownDeviceList;
+  }
+
+  @override
+  Future<List<DeviceNameView>> deviceNames() async => [
+    for (final d in ownDeviceList)
+      if (d.name case final name?) DeviceNameView(device: d.device, name: name),
+  ];
+
+  @override
+  Future<void> renameDevice(String device, String name) async {
+    _call('renameDevice', [device, name]);
+    ownDeviceList = [
+      for (final d in ownDeviceList)
+        if (d.device != device)
+          d
+        else
+          OwnDeviceView(
+            device: d.device,
+            name: name,
+            thisDevice: d.thisDevice,
+            createdAtMs: d.createdAtMs,
+            lastSeenAtMs: d.lastSeenAtMs,
+            paused: d.paused,
+            holdsIdentityKey: d.holdsIdentityKey,
+          ),
+    ];
+    emit(const CoreEvent.deviceNamesChanged());
+  }
+
   @override
   Future<void> revokeDevice(String device) async {
     _call('revokeDevice', device);
+    ownDeviceList = [
+      for (final d in ownDeviceList)
+        if (d.device != device) d,
+    ];
     // The revoked device leaves the group, so a later [members] no longer
     // lists it (so a screen that reloads sees it gone).
     memberDevices = [
@@ -1994,6 +2091,64 @@ class FakeCoreService extends CoreService {
 
   @override
   Future<bool> isServerAdmin() async => admin || serverAdmin;
+
+  /// What [quietDevices] returns.
+  List<QuietUserView> quietUsers = [];
+
+  /// What [newQuietDevices] returns until [quietDevicesAnnounced].
+  int unannouncedQuiet = 0;
+
+  /// What [nudgeDevice] answers.
+  NudgeResult nudgeAnswer = NudgeResult.sent;
+
+  void _dropQuiet(String device, {required bool evicted}) {
+    quietUsers = [
+      for (final u in quietUsers)
+        if (!u.devices.any((d) => d.device == device))
+          u
+        else if (u.devices.length > 1)
+          QuietUserView(
+            user: u.user,
+            deviceCount: u.deviceCount - (evicted ? 1 : 0),
+            quietCount: u.quietCount - (evicted ? 1 : 0),
+            devices: [
+              for (final d in u.devices)
+                if (d.device != device) d,
+            ],
+          ),
+    ];
+    emit(const CoreEvent.quietDevicesChanged());
+  }
+
+  @override
+  Future<List<QuietUserView>> quietDevices() async => quietUsers;
+
+  @override
+  Future<void> dismissQuietDevice(String device) async {
+    _call('dismissQuietDevice', device);
+    _dropQuiet(device, evicted: false);
+  }
+
+  @override
+  Future<int> newQuietDevices() async => unannouncedQuiet;
+
+  @override
+  Future<void> quietDevicesAnnounced() async {
+    _call('quietDevicesAnnounced');
+    unannouncedQuiet = 0;
+  }
+
+  @override
+  Future<NudgeResult> nudgeDevice(UserRef user, String device) async {
+    _call('nudgeDevice', [user, device]);
+    return nudgeAnswer;
+  }
+
+  @override
+  Future<void> evictDevice(UserRef user, String device) async {
+    _call('evictDevice', [user, device]);
+    _dropQuiet(device, evicted: true);
+  }
 
   @override
   Future<void> promoteServerAdmin(UserRef user) async {

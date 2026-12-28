@@ -70,6 +70,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AudioView dco_decode_box_audio_view(dynamic raw);
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
   CardLinkView dco_decode_box_autoadd_card_link_view(dynamic raw);
 
   @protected
@@ -115,6 +118,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReportView dco_decode_box_autoadd_report_view(dynamic raw);
 
   @protected
+  ReturnSettingView dco_decode_box_autoadd_return_setting_view(dynamic raw);
+
+  @protected
   SendState dco_decode_box_autoadd_send_state(dynamic raw);
 
   @protected
@@ -134,6 +140,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VyrdsTableInfo dco_decode_box_autoadd_vyrds_table_info(dynamic raw);
+
+  @protected
+  WaitingReturnView dco_decode_box_autoadd_waiting_return_view(dynamic raw);
 
   @protected
   ImageView dco_decode_box_image_view(dynamic raw);
@@ -182,6 +191,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreEvent dco_decode_core_event(dynamic raw);
+
+  @protected
+  DeviceNameView dco_decode_device_name_view(dynamic raw);
 
   @protected
   double dco_decode_f_32(dynamic raw);
@@ -278,6 +290,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<DeviceNameView> dco_decode_list_device_name_view(dynamic raw);
+
+  @protected
   List<GameBoxView> dco_decode_list_game_box_view(dynamic raw);
 
   @protected
@@ -305,6 +320,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MentionSpan> dco_decode_list_mention_span(dynamic raw);
 
   @protected
+  List<OwnDeviceView> dco_decode_list_own_device_view(dynamic raw);
+
+  @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
 
   @protected
@@ -317,7 +335,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<QuietDeviceView> dco_decode_list_quiet_device_view(dynamic raw);
+
+  @protected
+  List<QuietUserView> dco_decode_list_quiet_user_view(dynamic raw);
+
+  @protected
   List<ReactionView> dco_decode_list_reaction_view(dynamic raw);
+
+  @protected
+  List<ReaddQuestionView> dco_decode_list_readd_question_view(dynamic raw);
 
   @protected
   List<SavedStickerView> dco_decode_list_saved_sticker_view(dynamic raw);
@@ -355,7 +382,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NotificationSummaryView dco_decode_notification_summary_view(dynamic raw);
 
   @protected
+  NudgeResult dco_decode_nudge_result(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
   CardLinkView? dco_decode_opt_box_autoadd_card_link_view(dynamic raw);
@@ -403,6 +436,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReportView? dco_decode_opt_box_autoadd_report_view(dynamic raw);
 
   @protected
+  ReturnSettingView? dco_decode_opt_box_autoadd_return_setting_view(
+    dynamic raw,
+  );
+
+  @protected
   SendState? dco_decode_opt_box_autoadd_send_state(dynamic raw);
 
   @protected
@@ -424,7 +462,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VyrdsTableInfo? dco_decode_opt_box_autoadd_vyrds_table_info(dynamic raw);
 
   @protected
+  WaitingReturnView? dco_decode_opt_box_autoadd_waiting_return_view(
+    dynamic raw,
+  );
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  OwnDeviceView dco_decode_own_device_view(dynamic raw);
 
   @protected
   PaperInvite dco_decode_paper_invite(dynamic raw);
@@ -460,6 +506,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PushPlatform dco_decode_push_platform(dynamic raw);
 
   @protected
+  QuietDeviceView dco_decode_quiet_device_view(dynamic raw);
+
+  @protected
+  QuietUserView dco_decode_quiet_user_view(dynamic raw);
+
+  @protected
   ReactionPose dco_decode_reaction_pose(dynamic raw);
 
   @protected
@@ -467,6 +519,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReaddAnswer dco_decode_readd_answer(dynamic raw);
+
+  @protected
+  ReaddQuestionView dco_decode_readd_question_view(dynamic raw);
 
   @protected
   ReplyKind dco_decode_reply_kind(dynamic raw);
@@ -479,6 +534,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReportView dco_decode_report_view(dynamic raw);
+
+  @protected
+  ReturnSettingView dco_decode_return_setting_view(dynamic raw);
 
   @protected
   SavedStickerView dco_decode_saved_sticker_view(dynamic raw);
@@ -535,6 +593,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VyrdsTableInfo dco_decode_vyrds_table_info(dynamic raw);
 
   @protected
+  WaitingReturnView dco_decode_waiting_return_view(dynamic raw);
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
@@ -582,6 +643,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AudioView sse_decode_box_audio_view(SseDeserializer deserializer);
+
+  @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   CardLinkView sse_decode_box_autoadd_card_link_view(
@@ -643,6 +707,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReportView sse_decode_box_autoadd_report_view(SseDeserializer deserializer);
 
   @protected
+  ReturnSettingView sse_decode_box_autoadd_return_setting_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SendState sse_decode_box_autoadd_send_state(SseDeserializer deserializer);
 
   @protected
@@ -664,6 +733,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VyrdsTableInfo sse_decode_box_autoadd_vyrds_table_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WaitingReturnView sse_decode_box_autoadd_waiting_return_view(
     SseDeserializer deserializer,
   );
 
@@ -716,6 +790,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreEvent sse_decode_core_event(SseDeserializer deserializer);
+
+  @protected
+  DeviceNameView sse_decode_device_name_view(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_32(SseDeserializer deserializer);
@@ -816,6 +893,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<DeviceNameView> sse_decode_list_device_name_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<GameBoxView> sse_decode_list_game_box_view(SseDeserializer deserializer);
 
   @protected
@@ -855,6 +937,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MentionSpan> sse_decode_list_mention_span(SseDeserializer deserializer);
 
   @protected
+  List<OwnDeviceView> sse_decode_list_own_device_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
 
   @protected
@@ -867,7 +954,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<QuietDeviceView> sse_decode_list_quiet_device_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<QuietUserView> sse_decode_list_quiet_user_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ReactionView> sse_decode_list_reaction_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ReaddQuestionView> sse_decode_list_readd_question_view(
     SseDeserializer deserializer,
   );
 
@@ -915,7 +1017,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  NudgeResult sse_decode_nudge_result(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   CardLinkView? sse_decode_opt_box_autoadd_card_link_view(
@@ -985,6 +1093,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReturnSettingView? sse_decode_opt_box_autoadd_return_setting_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SendState? sse_decode_opt_box_autoadd_send_state(
     SseDeserializer deserializer,
   );
@@ -1014,7 +1127,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WaitingReturnView? sse_decode_opt_box_autoadd_waiting_return_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  OwnDeviceView sse_decode_own_device_view(SseDeserializer deserializer);
 
   @protected
   PaperInvite sse_decode_paper_invite(SseDeserializer deserializer);
@@ -1050,6 +1171,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PushPlatform sse_decode_push_platform(SseDeserializer deserializer);
 
   @protected
+  QuietDeviceView sse_decode_quiet_device_view(SseDeserializer deserializer);
+
+  @protected
+  QuietUserView sse_decode_quiet_user_view(SseDeserializer deserializer);
+
+  @protected
   ReactionPose sse_decode_reaction_pose(SseDeserializer deserializer);
 
   @protected
@@ -1057,6 +1184,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReaddAnswer sse_decode_readd_answer(SseDeserializer deserializer);
+
+  @protected
+  ReaddQuestionView sse_decode_readd_question_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ReplyKind sse_decode_reply_kind(SseDeserializer deserializer);
@@ -1069,6 +1201,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReportView sse_decode_report_view(SseDeserializer deserializer);
+
+  @protected
+  ReturnSettingView sse_decode_return_setting_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   SavedStickerView sse_decode_saved_sticker_view(SseDeserializer deserializer);
@@ -1125,6 +1262,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VyrdsTableInfo sse_decode_vyrds_table_info(SseDeserializer deserializer);
+
+  @protected
+  WaitingReturnView sse_decode_waiting_return_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   void sse_encode_AnyhowException(
@@ -1188,6 +1330,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_audio_view(AudioView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_card_link_view(
@@ -1277,6 +1422,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_return_setting_view(
+    ReturnSettingView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_send_state(
     SendState self,
     SseSerializer serializer,
@@ -1306,6 +1457,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_vyrds_table_info(
     VyrdsTableInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_waiting_return_view(
+    WaitingReturnView self,
     SseSerializer serializer,
   );
 
@@ -1368,6 +1525,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_core_event(CoreEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_device_name_view(
+    DeviceNameView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
@@ -1499,6 +1662,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_device_name_view(
+    List<DeviceNameView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_game_box_view(
     List<GameBoxView> self,
     SseSerializer serializer,
@@ -1553,6 +1722,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_own_device_view(
+    List<OwnDeviceView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_i_64_strict(
     Int64List self,
     SseSerializer serializer,
@@ -1574,8 +1749,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_quiet_device_view(
+    List<QuietDeviceView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_quiet_user_view(
+    List<QuietUserView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_reaction_view(
     List<ReactionView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_readd_question_view(
+    List<ReaddQuestionView> self,
     SseSerializer serializer,
   );
 
@@ -1628,7 +1821,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_nudge_result(NudgeResult self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_card_link_view(
@@ -1721,6 +1920,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_return_setting_view(
+    ReturnSettingView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_send_state(
     SendState? self,
     SseSerializer serializer,
@@ -1757,10 +1962,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_waiting_return_view(
+    WaitingReturnView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_own_device_view(OwnDeviceView self, SseSerializer serializer);
 
   @protected
   void sse_encode_paper_invite(PaperInvite self, SseSerializer serializer);
@@ -1799,6 +2013,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_push_platform(PushPlatform self, SseSerializer serializer);
 
   @protected
+  void sse_encode_quiet_device_view(
+    QuietDeviceView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_quiet_user_view(QuietUserView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_reaction_pose(ReactionPose self, SseSerializer serializer);
 
   @protected
@@ -1806,6 +2029,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_readd_answer(ReaddAnswer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_readd_question_view(
+    ReaddQuestionView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_reply_kind(ReplyKind self, SseSerializer serializer);
@@ -1821,6 +2050,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_report_view(ReportView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_return_setting_view(
+    ReturnSettingView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_saved_sticker_view(
@@ -1897,6 +2132,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_vyrds_table_info(
     VyrdsTableInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_waiting_return_view(
+    WaitingReturnView self,
     SseSerializer serializer,
   );
 }

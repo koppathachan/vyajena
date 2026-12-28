@@ -17,12 +17,13 @@ use super::error::{CoreError, CoreErrorKind};
 use super::text;
 use super::types::{
     AccountClassView, CardDefaultsView, ChallengeResult, ChannelInfo, ChatMessage, ChatSummary,
-    CoreEvent, GalleryImageView, GameBoardMax, GameName, GameNotificationRef, GameOrientation,
-    GamePushSetting, GamePushView, GameSetupView, GameView, InviteInfo, MemberDevice, MentionSpan,
-    NotificationSummaryView, PaperInvite, PetAnimation, PetSpecies, PetSprite, PetView,
-    PresenceStatus, ProfileInfo, PushPlatform, ReactionPose, ReportView, SavedStickerView,
-    ServerAdminsInfo, StickerSource, StickerText, UnfinishedGameView, UpdateAdvisory, UserRef,
-    VerifiedStatus, VyrdsSeatsInfo, VyrdsTableInfo,
+    CoreEvent, DeviceNameView, GalleryImageView, GameBoardMax, GameName, GameNotificationRef,
+    GameOrientation, GamePushSetting, GamePushView, GameSetupView, GameView, InviteInfo,
+    MemberDevice, MentionSpan, NotificationSummaryView, NudgeResult, OwnDeviceView, PaperInvite,
+    PetAnimation, PetSpecies, PetSprite, PetView, PresenceStatus, ProfileInfo, PushPlatform,
+    QuietUserView, ReactionPose, ReaddQuestionView, ReportView, ReturnSettingView,
+    SavedStickerView, ServerAdminsInfo, StickerSource, StickerText, UnfinishedGameView,
+    UpdateAdvisory, UserRef, VerifiedStatus, VyrdsSeatsInfo, VyrdsTableInfo, WaitingReturnView,
 };
 use crate::frb_generated::StreamSink;
 use crate::map;
@@ -133,7 +134,14 @@ impl Core {
     /// keeps out of backups and encrypts at rest (app-ui: Data on the phone),
     /// so the cache is too. `app_version` is the app's store version, stated on
     /// every request (wire-transport: Minimum app version is enforced).
-    pub async fn open(data_dir: String, app_version: String) -> Result<Core, CoreError> {
+    /// `device_model` is what the platform says this device is (`iPhone16,2`,
+    /// `Pixel 9`), for the name it has until its user names it; never the
+    /// system's own device name.
+    pub async fn open(
+        data_dir: String,
+        app_version: String,
+        device_model: Option<String>,
+    ) -> Result<Core, CoreError> {
         let key_store = tokio::task::spawn_blocking(|| {
             open_key_store(&KeyStoreConfig {
                 profile: KEY_STORE_PROFILE.to_owned(),
@@ -143,7 +151,12 @@ impl Core {
         .await
         .map_err(|e| CoreError::new(CoreErrorKind::Internal, e.to_string()))?
         .map_err(|e| map::error(e.into()))?;
-        Self::open_with(ClientConfig::new(data_dir, key_store).with_app_version(app_version)).await
+        let config = ClientConfig::new(data_dir, key_store).with_app_version(app_version);
+        Self::open_with(match device_model {
+            Some(model) => config.with_device_model(model),
+            None => config,
+        })
+        .await
     }
 
     /// Opens the core with `config` (tests: a memory key store and a manual
@@ -315,6 +328,63 @@ impl Core {
     pub fn confirm_readd(&self, chat_id: i64, device: String) -> Result<(), CoreError> {
         let device = map::device_id(&device)?;
         forward(self.client.confirm_readd(ChatId(chat_id), device))
+    }
+
+    /// group-membership: Approved devices return without a person. The devices
+    /// waiting for this user's agreement to be back in a chat, oldest first.
+    /// Works offline.
+    pub fn readd_questions(&self) -> Result<Vec<ReaddQuestionView>, CoreError> {
+        Ok(forward(self.client.readd_questions())?
+            .iter()
+            .map(map::readd_question)
+            .collect())
+    }
+
+    /// The user does not want `device` (hex) back in `chat_id`, or takes back an
+    /// agreement. Works offline.
+    pub fn dismiss_readd(&self, chat_id: i64, device: String) -> Result<(), CoreError> {
+        let device = map::device_id(&device)?;
+        forward(self.client.dismiss_readd(ChatId(chat_id), device))
+    }
+
+    /// self-rejoin: A waiting return never blocks the user. Whether this device
+    /// waits to be back in `chat_id`, for the chat's banner; unset once it is
+    /// back or the user dismissed it. Re-read on `OutOfSync`, `ReaddRequested`,
+    /// `Rejoined` and `ChatsChanged`. Works offline.
+    pub fn waiting_return(&self, chat_id: i64) -> Result<Option<WaitingReturnView>, CoreError> {
+        Ok(
+            forward(self.client.waiting_return(ChatId(chat_id)))?.map(|wait| WaitingReturnView {
+                needs_approval: wait.needs_approval,
+            }),
+        )
+    }
+
+    /// The user puts the banner of `chat_id` away; the device still comes back.
+    /// Held messages are deleted with [`Core::delete_message`]. Works offline.
+    pub fn dismiss_waiting_return(&self, chat_id: i64) -> Result<(), CoreError> {
+        forward(self.client.dismiss_waiting_return(ChatId(chat_id)))
+    }
+
+    /// self-rejoin: Return setting. The setting of the lobby, a named group or,
+    /// for a channel, the channels group; unset for a DM. Works offline.
+    pub fn return_setting(&self, chat_id: i64) -> Result<Option<ReturnSettingView>, CoreError> {
+        Ok(forward(self.client.return_setting(ChatId(chat_id)))?
+            .as_ref()
+            .map(map::return_setting))
+    }
+
+    /// A group admin turns the return setting of `chat_id` on or off. `Offline`
+    /// without a connection, and then nothing is left waiting; `MemberAppTooOld`
+    /// while a member must update.
+    pub async fn set_auto_return(&self, chat_id: i64, enabled: bool) -> Result<(), CoreError> {
+        forward(self.client.set_auto_return(ChatId(chat_id), enabled).await)
+    }
+
+    /// device-pause: A paused device stays a member. The members of `chat_id`
+    /// who are away: every device of theirs is paused. Works offline.
+    pub fn away_members(&self, chat_id: i64) -> Result<Vec<UserRef>, CoreError> {
+        let users = forward(self.client.away_members(ChatId(chat_id)))?;
+        Ok(users.iter().map(map::user).collect())
     }
 
     // --- La Pipopipette games (change `la-pipopipette`) ---
@@ -717,6 +787,90 @@ impl Core {
     }
 
     // --- Own devices and keys ---
+
+    /// app-ui: Your devices. This user's devices as last listed, the device
+    /// in use first, then the oldest. Works offline.
+    pub fn own_devices(&self) -> Result<Vec<OwnDeviceView>, CoreError> {
+        let devices = forward(self.client.own_devices())?;
+        Ok(devices.iter().map(map::own_device).collect())
+    }
+
+    /// Asks the server for this user's devices, keeps the answer and returns it.
+    pub async fn refresh_own_devices(&self) -> Result<Vec<OwnDeviceView>, CoreError> {
+        let devices = forward(self.client.refresh_own_devices().await)?;
+        Ok(devices.iter().map(map::own_device).collect())
+    }
+
+    /// read-state-sync: Device names stay between a user's own devices. The
+    /// names this device knows, its own always included. Works offline.
+    pub fn device_names(&self) -> Result<Vec<DeviceNameView>, CoreError> {
+        Ok(forward(self.client.device_names())?
+            .into_iter()
+            .map(|(device, name)| DeviceNameView {
+                device: map::hex(&device),
+                name,
+            })
+            .collect())
+    }
+
+    /// Names one of this user's devices (hex id), offline as well.
+    /// `InvalidDeviceName` for a name it cannot have.
+    pub fn rename_device(&self, device: String, name: String) -> Result<(), CoreError> {
+        let device = map::device_id(&device)?;
+        forward(self.client.rename_device(&device, &name))
+    }
+
+    // --- Quiet devices (device-pause; a server admin's device) ---
+
+    /// The quiet devices as last listed, without the dismissed ones. The core
+    /// lists them anew on every connect and once a day. Works offline.
+    pub fn quiet_devices(&self) -> Result<Vec<QuietUserView>, CoreError> {
+        let users = forward(self.client.quiet_devices())?;
+        Ok(users.iter().map(map::quiet_user).collect())
+    }
+
+    /// Hides a quiet device (hex id) until it was seen again and goes quiet
+    /// anew. Works offline.
+    pub fn dismiss_quiet_device(&self, device: String) -> Result<(), CoreError> {
+        let device = map::device_id(&device)?;
+        forward(self.client.dismiss_quiet_device(&device))
+    }
+
+    /// How many quiet devices the admin was not notified of yet, for the one
+    /// notification.
+    pub fn new_quiet_devices(&self) -> Result<u32, CoreError> {
+        forward(self.client.new_quiet_devices())
+    }
+
+    /// The admin was notified of every quiet device, or is looking at the list.
+    pub fn quiet_devices_announced(&self) -> Result<(), CoreError> {
+        forward(self.client.quiet_devices_announced())
+    }
+
+    /// Sends a quiet device (hex id) of `user` one content-free wake.
+    pub async fn nudge_device(
+        &self,
+        user: UserRef,
+        device: String,
+    ) -> Result<NudgeResult, CoreError> {
+        let device = map::device_id(&device)?;
+        let outcome = self
+            .client
+            .nudge_device(&map::user_id(&user), &device)
+            .await;
+        forward(outcome).map(map::nudge_result)
+    }
+
+    /// Revokes one device (hex id) of `user`: it leaves every group and cannot
+    /// return.
+    pub async fn evict_device(&self, user: UserRef, device: String) -> Result<(), CoreError> {
+        let device = map::device_id(&device)?;
+        forward(
+            self.client
+                .evict_device(&map::user_id(&user), &device)
+                .await,
+        )
+    }
 
     /// Revokes another device of this user (hex id).
     pub async fn revoke_device(&self, device: String) -> Result<(), CoreError> {

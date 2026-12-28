@@ -1,5 +1,5 @@
 //! Shared helpers for the refereed tests: the real server in-process and the
-//! device helpers of the client tests (`client/tests/support/{server,relay,device,referee}.rs`,
+//! device helpers of the client tests (`client/tests/support/{away,server,relay,device,referee}.rs`,
 //! included by path so there is one copy).
 #![allow(
     dead_code,
@@ -8,6 +8,8 @@
     reason = "shared test helpers"
 )]
 
+#[path = "../../../client/tests/support/away.rs"]
+pub mod away;
 #[path = "../../../client/tests/support/device.rs"]
 pub mod device;
 #[path = "../../../client/tests/support/referee.rs"]

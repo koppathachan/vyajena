@@ -16,6 +16,34 @@ fn named_devices(refs: &[pb::DeviceRef]) -> impl Iterator<Item = DeviceId> + '_ 
 }
 
 impl Engine {
+    /// device-pause: Quiet devices list. Lists them anew on a server admin's
+    /// device; anyone else's keeps none. Best effort: a failure keeps the last
+    /// list.
+    pub(super) async fn refresh_quiet_devices(&mut self) {
+        self.quiet_listed = Instant::now();
+        let is_admin = self.account.is_admin
+            || self
+                .store()
+                .flag(super::SERVER_ADMIN_FLAG)
+                .unwrap_or_default();
+        let users = match (is_admin, self.session()) {
+            (false, _) => Vec::new(),
+            (true, Err(_)) => return,
+            (true, Ok(session)) => match crate::quiet_devices::fetch(&session).await {
+                Ok(users) => users,
+                Err(error) => {
+                    tracing::warn!(%error, "cannot list the quiet devices");
+                    return;
+                }
+            },
+        };
+        match self.store().set_quiet_devices(&users) {
+            Ok(true) => self.emit(crate::Event::QuietDevicesChanged),
+            Ok(false) => {}
+            Err(error) => tracing::warn!(%error, "cannot store the quiet devices"),
+        }
+    }
+
     /// The server asks the group's members to pause, mark or drop devices.
     pub(super) fn on_membership_upkeep(&mut self, upkeep: &pb::MembershipUpkeep) {
         tracing::info!(

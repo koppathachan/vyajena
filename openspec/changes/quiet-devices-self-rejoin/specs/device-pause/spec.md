@@ -162,8 +162,9 @@ reached.
 ### Requirement: Evict a device
 A server admin SHALL be able to revoke any one device of any user but the owner-admin
 with `Admin.EvictDevice`, after a confirmation that names the user, the day the device
-was last seen and how many devices the user keeps. When it holds the user's identity
-key, the confirmation SHALL say that the user will need a new invite. The device SHALL
+was last seen and how many devices the user keeps. No server or admin knows which device
+holds the user's identity key, so the confirmation SHALL always say that the user needs a
+new invite if it was the device they signed up with. The device SHALL
 then be treated as every revoked device: it fails authentication, leaves every group
 (group-membership: Revoked devices leave every group), has its paused entries dropped,
 and cannot return. The server SHALL refuse the call from anyone who is not a server

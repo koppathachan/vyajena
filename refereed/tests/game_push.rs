@@ -19,8 +19,9 @@ use referee::Store;
 use refereed::game_push::{GamePush, GamePushConfig};
 
 use support::Check;
-use support::device::{self, Device, PUSH_APP_ID};
-use support::server::TestServer;
+use support::away;
+use support::device::{self, Device, PUSH_APP_ID, user};
+use support::server::{ADMIN, TestServer};
 
 /// What the recording notifier was asked to send.
 type Sent = Vec<(Target, Payload)>;
@@ -565,4 +566,110 @@ async fn a_fresh_key_is_repeated_until_every_device_registers_again() {
     );
     referee.sweep().await;
     assert_eq!(referee.push.next_due(), None, "the repeats ended");
+}
+
+// spec: device-pause/a-quiet-device-is-paused
+// spec: device-pause/a-paused-device-stays-a-member
+// spec: self-rejoin/a-device-returns-without-help
+//
+// It is Bob's turn when his phone goes quiet, and the referee is away as long.
+// Bob's phone is paused and the referee is not; Bob keeps his seat, returns to
+// the game group and moves, and the referee pushes Akira.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paused_player_returns_and_makes_his_move() {
+    let Table {
+        mut akira,
+        mut bob,
+        group,
+        bob_group,
+        game_id,
+        mut referee,
+        referee_chat,
+        group_id,
+        notifier,
+        _servers: (chat, _game),
+    } = table().await;
+    let edge = |device: &Device, chat| {
+        let view = device
+            .client
+            .game_state(chat, game_id)
+            .check("state")
+            .check("the game");
+        assert!(view.active && view.outcome.is_none() && view.your_turn);
+        assert_eq!(view.players, [user(ADMIN), user("bob")]);
+        *view.legal_moves.first().check("a legal move")
+    };
+    akira
+        .client
+        .play_move(group, game_id, edge(&akira, group))
+        .check("akira moves");
+    wait_folded(&bob, bob_group, game_id, 1).await;
+    wait_folded(&referee.device, referee_chat, game_id, 1).await;
+    referee.sweep().await;
+
+    away::go_offline(&chat, &bob).await;
+    referee.device.client.stop();
+    away::pass(&chat, away::AWAY, &mut [&mut akira]).await;
+    away::wait_paused(&chat, &bob, 3).await;
+    away::start(&mut referee.device).await;
+    referee.sweep().await;
+    let paused_referee = away::count(
+        &chat,
+        "SELECT count(*) FROM paused_devices WHERE device_id = ?1",
+        referee.device.device_id(),
+    );
+    assert_eq!(paused_referee.await, 0);
+    referee
+        .device
+        .wait_until("the referee sees the pause", |c: &Client| {
+            c.present_members(referee_chat)
+                .is_ok_and(|present| present.iter().all(|m| m.device != bob.device_id()))
+        })
+        .await;
+    referee.sweep().await;
+    assert_eq!(
+        referee
+            .device
+            .client
+            .group_members(referee_chat)
+            .check("members")
+            .len(),
+        2,
+        "a paused player stays a member"
+    );
+    assert_eq!(
+        referee
+            .store
+            .registrations_in(&group_id)
+            .check("registrations")
+            .len(),
+        2
+    );
+    for (device, chat) in [(&akira, group), (&referee.device, referee_chat)] {
+        let view = device
+            .client
+            .game_state(chat, game_id)
+            .check("state")
+            .check("the game");
+        assert!(view.active && view.outcome.is_none() && view.resigned.is_empty());
+        assert_eq!(view.player_on_turn, Some(user("bob")));
+    }
+    notifier.take();
+
+    away::start(&mut bob).await;
+    referee
+        .device
+        .wait_until("the referee takes bob's return", |c: &Client| {
+            c.present_members(referee_chat)
+                .is_ok_and(|present| present.iter().any(|m| m.device == bob.device_id()))
+        })
+        .await;
+    bob.client
+        .play_move(bob_group, game_id, edge(&bob, bob_group))
+        .check("bob moves");
+    for (device, chat) in [(&akira, group), (&referee.device, referee_chat)] {
+        wait_folded(device, chat, game_id, 2).await;
+    }
+    referee.sweep().await;
+    assert_eq!(sealed_to(&notifier.take(), AKIRA_TOKEN).len(), 1);
 }

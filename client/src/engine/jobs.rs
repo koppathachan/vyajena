@@ -143,6 +143,14 @@ pub(crate) enum Job {
         admins: Vec<UserId>,
         reply: Option<Reply>,
     },
+    /// self-rejoin: Return setting. A group admin commits `on` as the group's
+    /// `PausedSet.auto_return`. Never waits for a connection: without somebody to
+    /// answer it does nothing.
+    SetAutoReturn {
+        group_id: Vec<u8>,
+        on: bool,
+        reply: Option<Reply>,
+    },
     /// multi-group: Closing a named group. Admin: `Admin.CloseGroup`.
     CloseGroup {
         group_id: Vec<u8>,
@@ -238,6 +246,11 @@ impl From<JobSpec> for Job {
                 admins,
                 reply: None,
             },
+            JobSpec::SetAutoReturn { group_id, on } => Job::SetAutoReturn {
+                group_id,
+                on,
+                reply: None,
+            },
             JobSpec::RemoveFromGroup {
                 group_id,
                 user,
@@ -299,6 +312,7 @@ impl Job {
             | Job::AddToGroup { group_id, .. }
             | Job::RemoveFromGroup { group_id, .. }
             | Job::SetGroupAdmins { group_id, .. }
+            | Job::SetAutoReturn { group_id, .. }
             | Job::CommitServerRemoves { group_id }
             | Job::Rotate { group_id }
             | Job::MembershipUpkeep { group_id }
@@ -421,6 +435,10 @@ impl Job {
                 group_id: group_id.clone(),
                 admins: admins.clone(),
             },
+            Job::SetAutoReturn { group_id, on, .. } => JobSpec::SetAutoReturn {
+                group_id: group_id.clone(),
+                on: *on,
+            },
             // Jobs handled directly in `run_job`: they never stage a commit, so
             // they never reach `send_commit` or the `outgoing_commit` row.
             Job::CreateGroup { .. }
@@ -472,6 +490,7 @@ impl Job {
             Job::AddToGroup { .. } => "ng_add",
             Job::RemoveFromGroup { .. } => "ng_remove",
             Job::SetGroupAdmins { .. } => "set_admins",
+            Job::SetAutoReturn { .. } => "set_auto_return",
             Job::CloseGroup { .. } => "ng_close",
             Job::RemoveClosedDm { .. } => "dm_remove",
             Job::SetMutePref { .. } => "mute",
@@ -494,6 +513,7 @@ impl Job {
             | Job::AddToGroup { reply, .. }
             | Job::RemoveFromGroup { reply, .. }
             | Job::SetGroupAdmins { reply, .. }
+            | Job::SetAutoReturn { reply, .. }
             | Job::CloseGroup { reply, .. }
             | Job::RemoveClosedDm { reply, .. }
             | Job::SetMutePref { reply, .. }
@@ -519,6 +539,17 @@ impl Job {
                 let _ = reply.send(Err(error));
             }
             None => tracing::warn!(job = self.label(), %error, "job failed"),
+        }
+    }
+
+    /// self-rejoin: Return setting. The connection is gone: tells the user of a
+    /// changed setting that it was not changed, and makes the job do nothing if
+    /// it comes up again.
+    pub(super) fn give_up_offline(&mut self) {
+        if let Job::SetAutoReturn { reply, .. } = self
+            && let Some(reply) = reply.take()
+        {
+            let _ = reply.send(Err(ClientError::Offline));
         }
     }
 
@@ -1064,6 +1095,12 @@ impl Engine {
             Job::SetGroupAdmins {
                 group_id, admins, ..
             } => self.prepare_set_group_admins(group_id, admins),
+            Job::SetAutoReturn {
+                group_id,
+                on,
+                reply: Some(_),
+            } => self.prepare_set_auto_return(group_id, *on),
+            Job::SetAutoReturn { reply: None, .. } => Ok(Prepared::Nothing),
             Job::CreateGroup { .. }
             | Job::CreateNamedGroup { .. }
             | Job::CreateGameGroup { .. }
@@ -1498,6 +1535,40 @@ impl Engine {
             group_id,
             CommitPlan {
                 context: Some(context),
+                ..Default::default()
+            },
+        )?;
+        Ok(Prepared::Commit(staged, Vec::new()))
+    }
+
+    fn prepare_set_auto_return(
+        &mut self,
+        group_id: &[u8],
+        on: bool,
+    ) -> Result<Prepared, ClientError> {
+        let group = self.group_ref(group_id).ok_or(ClientError::NoSuchChat)?;
+        if mls_group::kind_of(group.extensions()) == GroupKind::Dm {
+            return Err(ClientError::NoSuchChat);
+        }
+        self.require_admin_in(group_id)?;
+        if self.paused_here(group_id) {
+            return Err(ClientError::Stalled("this device is paused there".into()));
+        }
+        if !mls_group::every_leaf_pauses(group.public_group()) {
+            return Err(ClientError::MemberAppTooOld);
+        }
+        let paused = mls_group::paused_set(group.extensions())
+            .map_err(|e| crate::mls::MlsError::new("the paused list", e))?;
+        if paused.auto_return == on {
+            return Ok(Prepared::Nothing);
+        }
+        let staged = self.stage_in(
+            group_id,
+            CommitPlan {
+                paused: PausePlan {
+                    auto_return: Some(on),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
         )?;
@@ -2303,6 +2374,21 @@ impl Engine {
             }
         } else {
             forget_unused(&store, &upload);
+        }
+        // self-rejoin: Return limit. A paused device that has to ask waits for a
+        // person's answer.
+        if matches!(
+            outcome,
+            ReaddOutcome::Asked | ReaddOutcome::AlreadyWaiting | ReaddOutcome::LimitReached
+        ) {
+            let asked_in = match group_id {
+                [] => self.main.clone(),
+                group_id => Some(group_id.to_vec()),
+            };
+            if let Some(asked_in) = asked_in {
+                let needs = self.paused_here(&asked_in);
+                self.store().return_needs_approval(&asked_in, needs)?;
+            }
         }
         tracing::info!(refused_seq, ?outcome, "asked to be added again");
         self.emit(crate::events::Event::ReaddRequested { outcome });

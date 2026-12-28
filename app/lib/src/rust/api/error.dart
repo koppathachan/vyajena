@@ -224,6 +224,12 @@ enum CoreErrorKind {
   /// is never a DM peer or a group member outside game play.
   serviceAccount,
 
+  /// A device name is empty, too long or has a control character.
+  invalidDeviceName,
+
+  /// The device is not one of this user's.
+  notOwnDevice,
+
   /// Anything else (an internal failure of the core).
   internal,
 }

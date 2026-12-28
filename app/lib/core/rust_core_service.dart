@@ -107,6 +107,33 @@ class RustCoreService extends CoreService {
   }
 
   @override
+  Future<List<ReaddQuestionView>> readdQuestions() => _c.readdQuestions();
+
+  @override
+  Future<void> dismissReadd(int chatId, String device) =>
+      _c.dismissReadd(chatId: chatId, device: device);
+
+  @override
+  Future<WaitingReturnView?> waitingReturn(int chatId) =>
+      _c.waitingReturn(chatId: chatId);
+
+  @override
+  Future<void> dismissWaitingReturn(int chatId) =>
+      _c.dismissWaitingReturn(chatId: chatId);
+
+  @override
+  Future<ReturnSettingView?> returnSetting(int chatId) =>
+      _c.returnSetting(chatId: chatId);
+
+  @override
+  Future<void> setAutoReturn(int chatId, bool on) =>
+      _c.setAutoReturn(chatId: chatId, enabled: on);
+
+  @override
+  Future<List<UserRef>> awayMembers(int chatId) =>
+      _c.awayMembers(chatId: chatId);
+
+  @override
   Future<Uint8List> startGame(
     int chatId,
     int boxRows,
@@ -238,6 +265,19 @@ class RustCoreService extends CoreService {
   @override
   Future<String> approveLink(String requestText) =>
       _c.approveLink(requestText: requestText);
+
+  @override
+  Future<List<OwnDeviceView>> ownDevices() => _c.ownDevices();
+
+  @override
+  Future<List<OwnDeviceView>> refreshOwnDevices() => _c.refreshOwnDevices();
+
+  @override
+  Future<List<DeviceNameView>> deviceNames() => _c.deviceNames();
+
+  @override
+  Future<void> renameDevice(String device, String name) =>
+      _c.renameDevice(device: device, name: name);
 
   @override
   Future<void> revokeDevice(String device) => _c.revokeDevice(device: device);
@@ -707,6 +747,27 @@ class RustCoreService extends CoreService {
 
   @override
   Future<bool> isServerAdmin() => _c.isServerAdmin();
+
+  @override
+  Future<List<QuietUserView>> quietDevices() => _c.quietDevices();
+
+  @override
+  Future<void> dismissQuietDevice(String device) =>
+      _c.dismissQuietDevice(device: device);
+
+  @override
+  Future<int> newQuietDevices() => _c.newQuietDevices();
+
+  @override
+  Future<void> quietDevicesAnnounced() => _c.quietDevicesAnnounced();
+
+  @override
+  Future<NudgeResult> nudgeDevice(UserRef user, String device) =>
+      _c.nudgeDevice(user: user, device: device);
+
+  @override
+  Future<void> evictDevice(UserRef user, String device) =>
+      _c.evictDevice(user: user, device: device);
 
   @override
   Future<void> promoteServerAdmin(UserRef user) =>

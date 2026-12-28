@@ -28,6 +28,8 @@ pub struct PausePlan {
     pub drop: Vec<DeviceId>,
     /// Users whose every entry is dropped: the people a commit removes.
     pub drop_users: Vec<UserId>,
+    /// What to set the return setting to (self-rejoin: Return setting).
+    pub auto_return: Option<bool>,
 }
 
 /// What the server asks a member to commit (device-pause: A quiet device is
@@ -181,6 +183,9 @@ pub(super) fn paused_after(
         .copied()
         .collect();
 
+    if let Some(on) = plan.paused.auto_return {
+        after.auto_return = on;
+    }
     for credential in added.iter() {
         after.drop_entry(&credential.device_id);
     }

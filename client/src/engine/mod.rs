@@ -96,6 +96,10 @@ pub(crate) const TICK: Duration = Duration::from_millis(100);
 /// group).
 const GAME_SETUP_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
+/// How often a connected server admin's device lists the quiet devices anew
+/// (device-pause: Quiet devices list).
+const QUIET_LIST_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+
 /// Jobs run only once the stream has been quiet this long, so a burst of
 /// catch-up is processed first.
 pub(crate) const JOB_QUIET: Duration = Duration::from_millis(100);
@@ -314,6 +318,8 @@ pub(crate) struct Engine {
     connected_at: Option<SystemTime>,
     /// When stale game setups were last looked for.
     game_setup_checked: Instant,
+    /// When the quiet devices were last listed.
+    quiet_listed: Instant,
 }
 
 /// Forgets the own commit in flight: its record, and the group an external one
@@ -447,6 +453,7 @@ impl Engine {
             game_group_requested: BTreeMap::new(),
             connected_at: None,
             game_setup_checked: Instant::now(),
+            quiet_listed: Instant::now(),
         };
         if let Some(row) = engine.shared.store.outgoing_commit()? {
             let (group_id, epoch) = pb::Envelope::decode(row.envelope.as_slice())
@@ -1004,6 +1011,7 @@ impl Engine {
                     self.on_error(error);
                 }
                 self.refresh_roles().await;
+                self.refresh_quiet_devices().await;
                 // manual-presence: send a presence change the user made while
                 // offline, now that the stream is up.
                 if let Err(error) = self.send_pending_presence().await {
@@ -1304,7 +1312,11 @@ impl Engine {
         self.touch_connect();
         tracing::info!(why, "disconnected; reconnecting");
         *self.shared.session.lock() = None;
+        self.jobs.iter_mut().for_each(Job::give_up_offline);
         self.step.step(Input::LinkLost);
+        if let Some(own) = self.step.own_commit.as_mut() {
+            own.job.give_up_offline();
+        }
         self.next_attempt = Instant::now() + self.backoff.next_delay();
         self.emit(Event::Connection(ConnectionState::Connecting));
     }
@@ -1383,6 +1395,12 @@ impl Engine {
         }
         if self.step.idle() && self.game_sync_retry_due() {
             self.game_sync_pass()?;
+        }
+        if self.link.is_some()
+            && self.step.idle()
+            && self.quiet_listed.elapsed() >= QUIET_LIST_INTERVAL
+        {
+            self.refresh_quiet_devices().await;
         }
         if self.link.is_some()
             && self.step.idle()
@@ -1550,6 +1568,7 @@ impl Engine {
         group_id: Vec<u8>,
         reason: String,
     ) -> Result<(), EngineError> {
+        self.store().wait_to_return(&group_id)?;
         let is_main = self.store().is_main(&group_id)?;
         let chat = if is_main {
             crate::store::MAIN_CHAT
@@ -2494,6 +2513,7 @@ impl Engine {
                 .map_err(|e| MlsError::new("joining from a Welcome", e))?;
             store.set_group(group.group_id().as_slice(), now, seq)?;
             store.set_processed_seq(seq)?;
+            store.end_waiting_return(group.group_id().as_slice())?;
             Ok(group)
         });
         match joined {
@@ -2543,6 +2563,7 @@ impl Engine {
                 .into_group(store.mls())
                 .map_err(|e| MlsError::new("joining a DM from a Welcome", e))?;
             store.set_dm_joined(group.group_id().as_slice(), &peer.to_string(), now, seq)?;
+            store.end_waiting_return(group.group_id().as_slice())?;
             Ok(group)
         });
         let group = match joined {
@@ -2593,12 +2614,11 @@ impl Engine {
                 store.set_channels_group_joined(group.group_id().as_slice(), now, seq)?;
             } else if mls_group::is_game(group.extensions()) {
                 store.set_game_joined(group.group_id().as_slice(), now, seq)?;
-                // vyrds-games: A device announces its Vyrds key. Added (again):
-                // the key is due in this group.
-                store.clear_vyrds_key_posted(group.group_id().as_slice())?;
+                store.vyrds_returned(group.group_id().as_slice())?;
             } else {
                 store.set_named_joined(group.group_id().as_slice(), now, seq)?;
             }
+            store.end_waiting_return(group.group_id().as_slice())?;
             Ok(group)
         });
         let group = match joined {

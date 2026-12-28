@@ -72,11 +72,11 @@ before this change is archived. No deploy step: the owner decides that.
   the limit agreed by an own device; two-person group stays whole
 
 ## 6. Referee
-- [ ] 6.1 `refereed` lists `0xF0AA`, follows pauses and self-rejoins in a game group, and
+- [x] 6.1 `refereed` lists `0xF0AA`, follows pauses and self-rejoins in a game group, and
   keeps the game's players (Pipopipette and Vyrds)
 
 ## 7. Bridge and app
-- [ ] 7.1 Bridge calls and events; `flutter_rust_bridge_codegen generate`
+- [x] 7.1 Bridge calls and events; `flutter_rust_bridge_codegen generate`
 - [ ] 7.2 Remove the re-add dialog; the remaining question is a notification and an entry
 - [ ] 7.3 Your devices: names, last seen, paused, rename (`app-ui/your-devices`)
 - [ ] 7.4 Quiet devices list with Nudge, Evict and offline dismiss

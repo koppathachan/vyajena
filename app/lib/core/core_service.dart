@@ -377,6 +377,36 @@ abstract class CoreService {
   /// pending.
   Future<void> confirmReadd(int chatId, String device);
 
+  /// group-membership: Approved devices return without a person. The devices
+  /// waiting for this user's agreement to be back in a chat, oldest first.
+  /// Works offline, like [dismissReadd].
+  Future<List<ReaddQuestionView>> readdQuestions();
+
+  /// The user does not want [device] back in [chatId].
+  Future<void> dismissReadd(int chatId, String device);
+
+  /// self-rejoin: A waiting return never blocks the user. Whether this device
+  /// waits to be back in [chatId]; null once it is back or the user dismissed
+  /// the banner. Read again on outOfSync, readdRequested, rejoined and
+  /// chatsChanged. Works offline, like [dismissWaitingReturn].
+  Future<WaitingReturnView?> waitingReturn(int chatId);
+
+  /// Puts the banner of [chatId] away. A held message goes with
+  /// [deleteMessage], offline too.
+  Future<void> dismissWaitingReturn(int chatId);
+
+  /// self-rejoin: Return setting. Null for a DM; a channel answers for the
+  /// channels group. Works offline.
+  Future<ReturnSettingView?> returnSetting(int chatId);
+
+  /// A group admin turns the return setting on or off. Throws
+  /// [CoreErrorKind.offline] without a connection; nothing is left waiting.
+  Future<void> setAutoReturn(int chatId, bool on);
+
+  /// device-pause: A paused device stays a member. The members of [chatId]
+  /// whose every device is paused.
+  Future<List<UserRef>> awayMembers(int chatId);
+
   /// la-pipopipette: start a Dots and Boxes game in [chatId] on a
   /// `boxRows`×`boxCols` grid. [invitees] are named players; [openSeats] leaves
   /// that many seats any member may claim; [moveTimeoutMs] sets an optional
@@ -485,6 +515,21 @@ abstract class CoreService {
   /// Identity device: approves a link request and returns the approval
   /// text.
   Future<String> approveLink(String requestText);
+
+  /// app-ui: Your devices. This user's devices as last listed, the one in use
+  /// first. Works offline.
+  Future<List<OwnDeviceView>> ownDevices();
+
+  /// Asks the server for this user's devices. Throws
+  /// [CoreErrorKind.offline] without a connection.
+  Future<List<OwnDeviceView>> refreshOwnDevices();
+
+  /// The names of this user's devices that this device knows.
+  Future<List<DeviceNameView>> deviceNames();
+
+  /// Names one of this user's devices, offline as well. Throws
+  /// [CoreErrorKind.invalidDeviceName] for a name it cannot have.
+  Future<void> renameDevice(String device, String name);
 
   /// Revokes another device of this user (hex id).
   Future<void> revokeDevice(String device);
@@ -905,6 +950,25 @@ abstract class CoreService {
 
   /// Whether this user is a server-admin (the owner always is).
   Future<bool> isServerAdmin();
+
+  /// device-pause: Quiet devices list. The quiet devices a server admin did not
+  /// dismiss, by user. Works offline.
+  Future<List<QuietUserView>> quietDevices();
+
+  /// Hides a quiet device until it goes quiet anew. Works offline.
+  Future<void> dismissQuietDevice(String device);
+
+  /// How many quiet devices the admin was not notified of yet.
+  Future<int> newQuietDevices();
+
+  /// The admin was notified of every quiet device, or is looking at the list.
+  Future<void> quietDevicesAnnounced();
+
+  /// Sends a quiet device of [user] one wake.
+  Future<NudgeResult> nudgeDevice(UserRef user, String device);
+
+  /// Revokes one device of [user] for good.
+  Future<void> evictDevice(UserRef user, String device);
 
   /// The owner makes [user] a server-admin; no group changes.
   Future<void> promoteServerAdmin(UserRef user);

@@ -194,6 +194,52 @@ fn a_device_asks_for_its_view_when_it_holds_none() {
     }));
 }
 
+// spec: self-rejoin/a-device-returns-without-help
+// spec: vyrds-games/a-late-device-gets-its-view-by-asking
+#[test]
+fn a_device_back_in_the_game_group_asks_what_it_missed() {
+    let (_dir, store) = store();
+    let (parent, group) = (vec![1u8; 16], vec![2u8; 16]);
+    store
+        .set_group(&parent, crate::support::start_time(), 1)
+        .check("the lobby");
+    store
+        .link_game_group(&group, &parent)
+        .check("its game group");
+    let table = Table {
+        move_number: 2,
+        public_view: b"table".to_vec(),
+        own_view: b"rack".to_vec(),
+        own_move_number: 2,
+        ruleset: b"rules".to_vec(),
+        ..Table::default()
+    };
+    let lobby = client::store::MAIN_CHAT;
+    for chat in [lobby, CHAT] {
+        store.set_vyrds_table(chat, &GAME, &table).check("set");
+        store
+            .add_vyrds_request(chat, &GAME, &request(1, 2, true))
+            .check("a move whose answer was missed");
+    }
+    let held = |chat| store.vyrds_table(chat, &GAME).check("get").check("kept");
+    assert!(!held(lobby).is_outdated());
+
+    store.vyrds_returned(&group).check("back");
+    assert!(held(lobby).is_outdated(), "the game may have gone on");
+    assert_eq!(held(lobby).newest_view(), b"rack", "and shows until then");
+    assert!(
+        store
+            .vyrds_requests(lobby, &GAME)
+            .check("requests")
+            .is_empty()
+    );
+    assert!(!held(CHAT).is_outdated(), "another chat's game");
+    assert_eq!(store.vyrds_requests(CHAT, &GAME).check("requests").len(), 1);
+
+    let answered = merge_answer(Some(&held(lobby)), 2, b"table", None).check("nothing missed");
+    assert!(!answered.is_outdated());
+}
+
 // spec: vyrds-games/the-game-waits-for-the-referee
 #[test]
 fn a_request_waits_until_the_referee_answers_it() {
@@ -243,6 +289,7 @@ fn the_table_is_kept_per_chat_and_game() {
         own_move_number: 2,
         ruleset: b"rules".to_vec(),
         refusal: b"no".to_vec(),
+        behind: false,
     };
     store.set_vyrds_table(CHAT, &GAME, &table).check("set");
     assert_eq!(

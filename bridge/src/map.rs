@@ -10,7 +10,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use client::net::NetError;
 use client::{
     AccountClass, ClientError, ConnectionState, DeviceId, Event, Member, Mention, Message,
-    MessageBody, Presence, ReaddOutcome, Report, ReportKind, SendStatus, UserId,
+    MessageBody, NudgeOutcome, OwnDevice, Presence, QuietUser, ReaddOutcome, ReaddQuestion, Report,
+    ReportKind, ReturnSetting, SendStatus, UserId,
 };
 
 use crate::api::error::{CoreError, CoreErrorKind};
@@ -21,8 +22,9 @@ use crate::api::types::{
     GameBoxView, GameEdgeView, GameExitView, GameLastMoveView, GameName, GameNotification,
     GameOrientation, GameOutcomeView, GameOverOutcomeView, GameScoreView, GameView, ImageView,
     InviteInfo, MediaStatus, MemberDevice, MentionSpan, MentionTarget,
-    NotificationConversationKind, NotificationSummaryView, PaperInvite, PresenceStatus,
-    ReactionPose, ReactionView, ReaddAnswer, ReplyKind, ReplyQuote, ReportKindInfo, ReportView,
+    NotificationConversationKind, NotificationSummaryView, NudgeResult, OwnDeviceView, PaperInvite,
+    PresenceStatus, QuietDeviceView, QuietUserView, ReactionPose, ReactionView, ReaddAnswer,
+    ReaddQuestionView, ReplyKind, ReplyQuote, ReportKindInfo, ReportView, ReturnSettingView,
     SendState, UserRef, VerifiedStatus, VideoView, VyrdsSeatPhase, VyrdsSeatsInfo, VyrdsTableInfo,
 };
 
@@ -37,6 +39,66 @@ pub fn user(user: &UserId) -> UserRef {
 /// The app's user reference as a core user id.
 pub fn user_id(user: &UserRef) -> UserId {
     UserId::new(user.username.clone(), user.server_id.clone())
+}
+
+/// app-ui: Your devices. An own device as the app's.
+pub fn own_device(device: &OwnDevice) -> OwnDeviceView {
+    OwnDeviceView {
+        device: hex(&device.device),
+        name: device.name.clone(),
+        this_device: device.this_device,
+        created_at_ms: device.created_at.map(millis),
+        last_seen_at_ms: device.last_seen_at.map(millis),
+        paused: device.paused,
+        holds_identity_key: device.holds_identity_key,
+    }
+}
+
+/// A device waiting for this user's agreement, as the app's.
+pub fn readd_question(question: &ReaddQuestion) -> ReaddQuestionView {
+    ReaddQuestionView {
+        chat_id: question.chat.0,
+        user: user(&question.user),
+        device: hex(&question.device),
+        agreed: question.agreed,
+        asked_at_ms: millis(question.asked_at),
+    }
+}
+
+/// self-rejoin: Return setting. A group's setting as the app's.
+pub fn return_setting(setting: &ReturnSetting) -> ReturnSettingView {
+    ReturnSettingView {
+        auto_return: setting.auto_return,
+        is_admin: setting.is_admin,
+        needs_update: setting.needs_update.iter().map(user).collect(),
+    }
+}
+
+/// device-pause: Quiet devices list. A user's quiet devices as the app's.
+pub fn quiet_user(quiet: &QuietUser) -> QuietUserView {
+    QuietUserView {
+        user: user(&quiet.user),
+        device_count: quiet.device_count,
+        quiet_count: quiet.quiet_count,
+        devices: quiet
+            .devices
+            .iter()
+            .map(|device| QuietDeviceView {
+                device: hex(&device.device),
+                last_seen_at_ms: device.last_seen_at.map(millis),
+                holds_groups_back: device.holds_groups_back,
+            })
+            .collect(),
+    }
+}
+
+/// device-pause: Nudge a quiet device. The outcome as the app's.
+pub fn nudge_result(outcome: NudgeOutcome) -> NudgeResult {
+    match outcome {
+        NudgeOutcome::Sent => NudgeResult::Sent,
+        NudgeOutcome::NoPushToken => NudgeResult::NoPushToken,
+        NudgeOutcome::LimitReached => NudgeResult::LimitReached,
+    }
 }
 
 /// service-accounts: a pinned account class as the app's.
@@ -687,6 +749,13 @@ pub fn event(event: Event) -> CoreEvent {
             user: user(&u),
             device: hex(&device),
         },
+        Event::ReaddQuestionsChanged => CoreEvent::ReaddQuestionsChanged,
+        Event::PeopleJoined { chat, users } => CoreEvent::PeopleJoined {
+            chat_id: chat.0,
+            users: users.iter().map(user).collect(),
+        },
+        Event::DeviceNamesChanged => CoreEvent::DeviceNamesChanged,
+        Event::QuietDevicesChanged => CoreEvent::QuietDevicesChanged,
         Event::RemovePrompt {
             chat,
             user: u,
@@ -828,6 +897,8 @@ pub fn error(error: ClientError) -> CoreError {
         ClientError::UserGamesOff(_) => K::UserGamesOff,
         ClientError::GameGroupAdmin(_) => K::GameGroupAdmin,
         ClientError::ServiceAccount(_) => K::ServiceAccount,
+        ClientError::BadDeviceName => K::InvalidDeviceName,
+        ClientError::NotOwnDevice => K::NotOwnDevice,
         _ => K::Internal,
     };
     CoreError::new(kind, error.to_string())

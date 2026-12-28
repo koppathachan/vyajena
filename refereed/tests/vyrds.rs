@@ -28,6 +28,7 @@ use refereed::vyrds::Rules;
 use vyrds_proto::v1;
 
 use support::Check;
+use support::away;
 use support::device::{self, Device, PUSH_APP_ID};
 use support::server::TestServer;
 use vyrds_rules::{CENTRE, pass, place, refusal, resign, view};
@@ -1159,4 +1160,126 @@ async fn a_lost_device_key_gets_one_fresh_referee_key_and_a_silent_device_none()
         })
         .await;
     assert_ne!(referee.announced(&group_id), second_key);
+}
+
+// spec: device-pause/a-quiet-device-is-paused
+// spec: device-pause/a-paused-device-stays-a-member
+// spec: self-rejoin/a-device-returns-without-help
+// spec: vyrds-games/a-late-device-gets-its-view-by-asking
+//
+// Bob's phone is paused in the lobby and its game group. Akira moves and the
+// referee takes a new key meanwhile. Bob's phone returns, gets the board and
+// his rack from the referee, and the game goes on in the same seats.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paused_player_returns_to_the_running_game() {
+    let Lobby {
+        mut akira,
+        mut bob,
+        mut carol,
+        game_id,
+        group_id,
+        mut referee,
+        _servers: (chat, _game),
+    } = dealt_game().await;
+    let referee_id = referee.device.device_id();
+    let bobs_key = |store: &Store| {
+        store
+            .vyrds_device_keys_in(&group_id)
+            .check("keys")
+            .iter()
+            .any(|key| key.device == bob.device_id())
+    };
+    let before = referee
+        .store
+        .vyrds_game(&game_id)
+        .check("the stored game")
+        .check("the game");
+
+    away::go_offline(&chat, &bob).await;
+    away::pass(&chat, away::AWAY, &mut [&mut akira, &mut carol]).await;
+    away::wait_paused(&chat, &bob, 2).await;
+    let first = place(&[(CENTRE, CENTRE), (CENTRE, CENTRE + 1)]);
+    play(&mut referee, &akira, game_id, &first, 1, &[&akira, &carol]).await;
+    assert!(bobs_key(&referee.store), "a paused player has not left");
+    let old_key = referee.announced(&group_id);
+    referee.device.clock.advance(REFEREE_FRESH_KEY_MIN_INTERVAL);
+    let now = referee.device.client.now();
+    referee
+        .store
+        .delete_vyrds_device_key(&group_id, &akira.user().to_string(), &akira.device_id())
+        .check("lose akira's key");
+    referee
+        .store
+        .note_vyrds_key_missing(
+            &group_id,
+            &akira.user().to_string(),
+            &akira.device_id(),
+            unix_ms(now),
+        )
+        .check("akira asked in vain");
+    referee.sweep().await;
+    assert_ne!(referee.announced(&group_id), old_key);
+    assert!(
+        holds_own(&bob, ChatId::MAIN, game_id, 0),
+        "he missed it all"
+    );
+
+    away::start(&mut bob).await;
+    referee
+        .sweep_until("bob holds the board as it stands", |_| {
+            holds_own(&bob, ChatId::MAIN, game_id, 1)
+        })
+        .await;
+    referee
+        .sweep_until("bob has the key announced while he was away", |store| {
+            let announced = store.push_hello(&group_id).ok().flatten();
+            let known: Vec<u8> = core_db(&bob, |db| {
+                db.query_row(
+                    "SELECT hello_key_id FROM game_push_groups WHERE group_id = ?1",
+                    [&group_id],
+                    |row| row.get(0),
+                )
+            });
+            announced.is_some_and(|hello| hello.key_id == known)
+        })
+        .await;
+    assert_eq!(away::leaves(&chat, &bob).await, 2);
+    let seats = bob
+        .client
+        .vyrds_game(ChatId::MAIN, game_id)
+        .check("seats")
+        .check("the game");
+    assert!(seats.phase == SeatPhase::Active && seats.you_are_player);
+    let second = place(&[(CENTRE, CENTRE + 2)]);
+    play(
+        &mut referee,
+        &bob,
+        game_id,
+        &second,
+        2,
+        &[&akira, &bob, &carol],
+    )
+    .await;
+
+    let after = referee
+        .store
+        .vyrds_game(&game_id)
+        .check("the stored game")
+        .check("the game");
+    assert_eq!((after.seed, after.moves.len()), (before.seed, 2));
+    assert_eq!(
+        away::count(
+            &chat,
+            "SELECT count(*) FROM paused_devices WHERE device_id = ?1",
+            referee_id
+        )
+        .await,
+        0
+    );
+    assert!(!away::prompted(&akira) && !away::prompted(&carol));
+}
+
+fn unix_ms(at: std::time::SystemTime) -> i64 {
+    at.duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as i64)
 }

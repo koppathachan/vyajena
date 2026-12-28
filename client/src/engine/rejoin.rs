@@ -298,14 +298,13 @@ impl Engine {
                 }
                 GroupKind::Game => {
                     store.set_game_joined(&group_id, now, server_seq)?;
-                    // vyrds-games: A device announces its Vyrds key. Members
-                    // that joined meanwhile lack it.
-                    store.clear_vyrds_key_posted(&group_id)?;
+                    store.vyrds_returned(&group_id)?;
                 }
                 GroupKind::Named => {
                     store.set_named_joined(&group_id, now, server_seq)?;
                 }
             }
+            store.end_waiting_return(&group_id)?;
             store.clear_outgoing_commit()?;
             Ok(group)
         });
