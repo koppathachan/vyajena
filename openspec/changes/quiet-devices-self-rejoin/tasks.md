@@ -35,26 +35,26 @@ before this change is archived. No deploy step: the owner decides that.
   (`message-delivery/commit-log`)
 
 ## 4. Server: pause, rejoin, quiet devices
-- [ ] 4.1 `MembershipUpkeep` from the sweep and on connect: quiet devices, revoked entries
+- [x] 4.1 `MembershipUpkeep` from the sweep and on connect: quiet devices, revoked entries
   and entries past `pause_return_limit`, only in groups past the gate; `pause_enabled`;
   never the referee
-- [ ] 4.2 Accept or refuse pause commits; keep paused devices in the stored membership,
+- [x] 4.2 Accept or refuse pause commits; keep paused devices in the stored membership,
   presence, DM lookup and roster drift (`device-pause/a-paused-device-stays-a-member`)
-- [ ] 4.3 Accept external commits by the shared rule, with the authenticated device and
+- [x] 4.3 Accept external commits by the shared rule, with the authenticated device and
   revocation checks; Welcome, queue and cursor handling for a returned device
-- [ ] 4.4 Check and store `Envelope.group_info`; `Keys.GetRejoinInfo`
+- [x] 4.4 Check and store `Envelope.group_info`; `Keys.GetRejoinInfo`
   (`self-rejoin/fresh-group-state-for-a-returning-device`)
-- [ ] 4.5 `RequestReadd` accepts a paused device, and past the limit sends the notice only
+- [x] 4.5 `RequestReadd` accepts a paused device, and past the limit sends the notice only
   once the entry is marked; hidden game group follows its parent
-- [ ] 4.6 `Devices.ListMyDevices`, `Admin.ListQuietDevices`, `Admin.NudgeDevice`,
+- [x] 4.6 `Devices.ListMyDevices`, `Admin.ListQuietDevices`, `Admin.NudgeDevice`,
   `Admin.EvictDevice`, each with its permission and limit tests
-- [ ] 4.7 One full-path test: pause, return while everyone else is offline, send
+- [x] 4.7 One full-path test: pause, return while everyone else is offline, send
 
 ## 5. Core
 - [ ] 5.1 List `0xF0AA` in every KeyPackage and leaf; send the GroupInfo with each commit
-  past the gate
+  after which every leaf lists it, the last upgrade included
 - [ ] 5.2 Commit pauses, approval marks and entry drops on `MembershipUpkeep`; add the
-  entry drop to every eviction; a lost race commits nothing twice
+  entry drop to every eviction, for a removed person all their entries; a lost race commits nothing twice
 - [ ] 5.3 Self-rejoin step: backlog first, checks on the GroupInfo and every certificate,
   retry, fallback, held messages, history request
   (`self-rejoin/a-device-returns-without-help`)

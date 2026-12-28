@@ -25,7 +25,7 @@ use super::log;
 use super::write::{self, Context, Outcome};
 use crate::auth::Caller;
 use crate::dms;
-use crate::membership::{group, inactivity, joins, prompts};
+use crate::membership::{group, inactivity, joins, prompts, upkeep};
 use crate::pb;
 use crate::pb::client_frame::Frame as In;
 use crate::pb::envelope::Kind;
@@ -128,10 +128,22 @@ impl Session {
         let now = self.state.clock.now();
         let server_id = self.state.config.server_id.clone();
         let protocol_version = self.protocol_version;
+        let keys = self.state.keys.clone();
+        let limits = self.state.config.limits;
+        let referee = self.state.config.game.referee.clone();
+        let hub = self.state.hub.clone();
         let info = self
             .store(move |conn| {
                 let tx = conn.transaction()?;
-                let info = connect_info(&tx, &caller, &server_id, protocol_version, now)?;
+                let ctx = Context {
+                    server_id: &server_id,
+                    keys: &keys,
+                    now,
+                    limits,
+                    referee: referee.as_deref(),
+                    hub: &hub,
+                };
+                let info = connect_info(&tx, &ctx, &caller, protocol_version)?;
                 tx.commit()?;
                 Ok(info)
             })
@@ -589,11 +601,11 @@ pub(crate) fn can_readd(
 
 fn connect_info(
     conn: &rusqlite::Connection,
+    ctx: &Context<'_>,
     caller: &Caller,
-    server_id: &str,
     protocol_version: u32,
-    now: std::time::SystemTime,
 ) -> Result<ConnectInfo, StoreError> {
+    let (server_id, now) = (ctx.server_id, ctx.now);
     let device_id = caller.device_id;
     inactivity::touch(conn, &device_id, now)?;
     log::clear_alerted(conn, &device_id)?;
@@ -710,6 +722,9 @@ fn connect_info(
                         ));
                     }
                 }
+                // self-rejoin: Return setting, Return limit. A paused device that
+                // asked while this helper was away.
+                frames.extend(write::asking_notices_for(conn, ctx, &row, &device_id)?);
             }
         }
         for (group_id, at) in log::gaps(conn, &device_id)? {
@@ -737,6 +752,15 @@ fn connect_info(
             &caller.username,
             server_id,
         )?);
+    }
+    // device-pause: A quiet device is paused. What this device is asked to commit
+    // in each of its groups; a stream below version 7 does not know the frame.
+    if protocol_version >= protocol::wire_transport::MEMBERSHIP_UPKEEP_MIN_PROTOCOL_VERSION {
+        for row in group::groups_of(conn, &device_id)? {
+            if upkeep::helpers(conn, &row.group_id)?.contains(&device_id) {
+                frames.extend(upkeep::owed(conn, &ctx.commit(), &row)?);
+            }
+        }
     }
     // key-directory: Replenishment signal, for a count that dropped while
     // the device was away.

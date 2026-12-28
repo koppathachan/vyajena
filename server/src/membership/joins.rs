@@ -26,6 +26,11 @@ const WAITING: &str = "
       AND d.device_id NOT IN (
           SELECT m.device_id FROM mls_members m
           JOIN mls_groups g ON g.group_id = m.group_id WHERE g.kind = 'system')
+      AND NOT EXISTS (
+          SELECT 1 FROM paused_devices p
+          JOIN mls_groups g ON g.group_id = p.group_id
+          JOIN devices d3 ON d3.device_id = p.device_id
+          WHERE g.kind = 'system' AND d3.username = d.username AND d3.revoked_at IS NULL)
       AND d.username NOT IN (
           SELECT d2.username FROM mls_members m
           JOIN mls_groups g ON g.group_id = m.group_id
@@ -167,7 +172,8 @@ fn group_id(conn: &Connection) -> Result<Option<Vec<u8>>, StoreError> {
 /// devices of either user (their last-resort KeyPackage lists `0xF0A2`),
 /// already in the main group (so a core always has the main group before a
 /// DM), that have no leaf in it, or whose leaf there waits for the server's
-/// Remove. A device is not needed yet while a revoked device of its user still
+/// Remove. A device paused in it is a member and needs no add (device-pause: A
+/// paused device stays a member). A device is not needed yet while a revoked device of its user still
 /// has a leaf in the DM: a Welcome built on that tree is refused (after a re-key
 /// the old leaf no longer verifies), so the server's Remove of it is committed
 /// first and the device is announced by that commit.
@@ -191,6 +197,8 @@ pub fn dm_needing(
                          AND k.dm_capable = 1)
            AND (d.device_id NOT IN (SELECT device_id FROM mls_members WHERE group_id = ?1)
                 OR d.device_id IN (SELECT device_id FROM pi_removes WHERE group_id = ?1))
+           AND NOT (d.device_id IN (SELECT device_id FROM paused_devices WHERE group_id = ?1)
+                    AND d.device_id NOT IN (SELECT device_id FROM mls_members WHERE group_id = ?1))
            AND NOT EXISTS (SELECT 1 FROM mls_members sm
                            JOIN devices sd ON sd.device_id = sm.device_id
                            WHERE sm.group_id = ?1 AND sd.username = d.username

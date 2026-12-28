@@ -7,7 +7,7 @@
 //! devices are inactive since when, the epoch of the server's latest external
 //! Remove for each, and which inactive devices have come back.
 
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use protocol::device_identity::DeviceId;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -193,6 +193,63 @@ pub fn clear(conn: &Connection, device_id: &DeviceId, now: SystemTime) -> Result
         params![device_id.as_slice()],
     )?;
     touch(conn, device_id, now)
+}
+
+/// Whether `device_id`, a non-revoked device of this server, has not been seen for
+/// `timeout` at `now` (device-pause: A quiet device is paused). A device never
+/// seen counts from its registration, an unknown one is not quiet. Whether it is
+/// connected right now is the caller's to check.
+pub fn is_quiet(
+    conn: &Connection,
+    device_id: &DeviceId,
+    timeout: Duration,
+    now: SystemTime,
+) -> Result<bool, StoreError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM devices d
+                        LEFT JOIN presence p ON p.device_id = d.device_id
+                        WHERE d.device_id = ?1 AND d.revoked_at IS NULL
+                          AND coalesce(p.last_seen_at, d.created_at) <= ?2)",
+        params![
+            device_id.as_slice(),
+            unix_millis(quiet_cutoff(timeout, now))
+        ],
+        |row| row.get(0),
+    )?)
+}
+
+/// A device last seen at or before this is quiet at `now`.
+pub fn quiet_cutoff(timeout: Duration, now: SystemTime) -> SystemTime {
+    now.checked_sub(timeout).unwrap_or(SystemTime::UNIX_EPOCH)
+}
+
+/// The quiet devices with a leaf in `group_id` that are no service account's, in
+/// leaf order, with their usernames ([`is_quiet`]).
+pub fn quiet_members(
+    conn: &Connection,
+    group_id: &[u8],
+    timeout: Duration,
+    now: SystemTime,
+) -> Result<Vec<(DeviceId, String)>, StoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT m.device_id, d.username FROM mls_members m
+         JOIN devices d ON d.device_id = m.device_id
+         LEFT JOIN presence p ON p.device_id = m.device_id
+         WHERE m.group_id = ?1 AND d.revoked_at IS NULL
+           AND d.username NOT IN (SELECT username FROM service_accounts)
+           AND coalesce(p.last_seen_at, d.created_at) <= ?2
+         ORDER BY m.leaf_index",
+    )?;
+    let cutoff = unix_millis(quiet_cutoff(timeout, now));
+    let rows = stmt.query_map(params![group_id, cutoff], |row| {
+        Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, String>(1)?))
+    })?;
+    let mut quiet = Vec::new();
+    for row in rows {
+        let (id, username) = row?;
+        quiet.push((device_id(&id)?, username));
+    }
+    Ok(quiet)
 }
 
 /// Devices with a leaf in any group that are not inactive, not in

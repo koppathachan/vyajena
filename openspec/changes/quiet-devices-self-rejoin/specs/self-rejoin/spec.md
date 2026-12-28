@@ -121,12 +121,12 @@ follows its parent. The limit SHALL NOT affect a device that still has a leaf.
 - **THEN** it leaves his screen at once and his old messages stay readable
 
 ### Requirement: Fresh group state for a returning device
-In a group where every leaf lists `0xF0AA`, a client SHALL send with every `COMMIT` the
+When every leaf lists `0xF0AA` after a `COMMIT`, a client SHALL send with it the
 GroupInfo of the epoch it creates, with its `external_pub`, in
 `Envelope.group_info`, without the ratchet tree unless the commit adds a device. The server SHALL check its group id, epoch, group context, confirmation tag and signature,
-SHALL reject a `COMMIT` without a valid one as `MALFORMED`, and SHALL keep only the newest
+SHALL reject as `MALFORMED` a `COMMIT` with an invalid one, or without one when every leaf listed `0xF0AA` before it too, and SHALL keep only the newest
 per group. `Keys.GetRejoinInfo` SHALL return it with the ratchet tree only to an
-authenticated device that has a leaf or a paused entry in that group, and SHALL answer
+authenticated device whose own rejoin it would accept (Who may rejoin), and SHALL answer
 everyone else with `PERMISSION_DENIED`. The returning client SHALL refuse a state with
 another group id, an epoch older than its own, a signer that is not a verified member, or
 any leaf whose certificate does not verify.

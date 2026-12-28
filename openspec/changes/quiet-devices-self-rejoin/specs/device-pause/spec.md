@@ -38,6 +38,9 @@ commit whose `PausedSet` is malformed or breaks one of these rules:
   any member when the device has a leaf again or is revoked;
 - a commit that Removes the leaf of a device with an entry drops the entry too, unless it
   is that device's own rejoin (self-rejoin: Who may rejoin);
+- a commit in which a member Removes, without pausing it, the last leaf of another user
+  drops every entry of that user too, so that removing a person leaves none of their
+  devices a way back; the Remove of a revoked device does not count;
 - `needs_approval` is only ever set, never cleared (self-rejoin: Return limit);
 - a device that returned and whose old entry is still listed is paused again only after an
   earlier commit dropped that entry, since a client could not tell that pause from an
@@ -46,7 +49,8 @@ commit whose `PausedSet` is malformed or breaks one of these rules:
 - a commit by a non-admin changes no other group context extension.
 
 Whether a device is quiet, revoked or past the return limit SHALL be checked by the
-server, the only one who knows it.
+server, the only one who knows it. A client SHALL therefore accept a removal that leaves
+entries of the removed user, which the server refuses.
 
 #### Scenario: Every phone sees the same list
 - **WHEN** Bob's tablet is paused in "Weekend" and Carol's new phone joins from a Welcome
@@ -55,6 +59,11 @@ server, the only one who knows it.
 #### Scenario: Eviction leaves no way back
 - **WHEN** Bob's tablet returned to "Weekend", its old entry is still listed, and the
   admin commits a Remove of it without dropping the entry
+- **THEN** the server rejects the commit with `POLICY_VIOLATION`
+
+#### Scenario: Removed person with a paused tablet
+- **WHEN** Bob's tablet is paused in "Weekend" and the admin removes his phone, his only
+  leaf there, without dropping the tablet's entry
 - **THEN** the server rejects the commit with `POLICY_VIOLATION`
 
 #### Scenario: Member changes the setting

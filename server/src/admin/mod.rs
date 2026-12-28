@@ -4,14 +4,16 @@
 //! (device-identity: Bootstrap admin) uses [`invites`] at first start.
 
 pub mod invites;
+mod quiet;
 
 use tonic::{Request, Response, Status};
 
+use protocol::device_identity::DeviceId;
 use protocol::invite_verified_identity::{MAX_CHALLENGE_QUESTION_BYTES, verify_attestation};
 use protocol::service_accounts::{ServiceRefusedRpc, refusal_message};
 
 use crate::auth::{self, Caller, caller};
-use crate::membership::{self, GroupState};
+use crate::membership::{self, GroupState, inactivity};
 use crate::pb;
 use crate::pb::admin_server::{Admin, AdminServer};
 use crate::runtime::State;
@@ -77,6 +79,14 @@ impl AdminService {
             return Err(Status::not_found("unknown user"));
         }
         Ok(user_id.username)
+    }
+
+    /// The username and id of `device`, which names a device of this server.
+    fn local_device(&self, device: Option<pb::DeviceRef>) -> Result<(String, DeviceId), Status> {
+        let device = device.ok_or_else(|| Status::invalid_argument("device is required"))?;
+        let device_id = records::device_id_from(&device.device_id)
+            .ok_or_else(|| Status::invalid_argument("device_id must be 16 bytes"))?;
+        Ok((self.local_username(device.user_id)?, device_id))
     }
 
     fn to_pb(&self, invite: &invites::Invite) -> pb::Invite {
@@ -555,27 +565,137 @@ impl Admin for AdminService {
         Ok(Response::new(pb::DemoteServerAdminResponse {}))
     }
 
+    // device-pause: Quiet devices list.
     async fn list_quiet_devices(
         &self,
-        _request: Request<pb::ListQuietDevicesRequest>,
+        request: Request<pb::ListQuietDevicesRequest>,
     ) -> Result<Response<pb::ListQuietDevicesResponse>, Status> {
-        Err(Status::unimplemented(
-            "ListQuietDevices is not available yet",
-        ))
+        server_admin(&request)?;
+        let server_id = self.state.config.server_id.clone();
+        let hub = self.state.hub.clone();
+        let timeout = self.state.config.limits.inactivity_timeout;
+        let now = self.state.clock.now();
+        let users = self
+            .state
+            .store
+            .call(move |conn| quiet::list(conn, &server_id, &hub, timeout, now))
+            .await?;
+        Ok(Response::new(pb::ListQuietDevicesResponse { users }))
     }
 
+    // device-pause: Nudge a quiet device. The nudge is taken before the wake goes
+    // out, so two admins at once send one, and given back if none was sent.
     async fn nudge_device(
         &self,
-        _request: Request<pb::NudgeDeviceRequest>,
+        request: Request<pb::NudgeDeviceRequest>,
     ) -> Result<Response<pb::NudgeDeviceResponse>, Status> {
-        Err(Status::unimplemented("NudgeDevice is not available yet"))
+        server_admin(&request)?;
+        let (username, device_id) = self.local_device(request.into_inner().device)?;
+        let timeout = self.state.config.limits.inactivity_timeout;
+        let now = self.state.clock.now();
+        let connected = self.state.hub.is_connected(&device_id);
+        let outcome = |outcome: pb::NudgeOutcome| {
+            tracing::info!(
+                device = %crate::runtime::redact(&device_id),
+                outcome = outcome.as_str_name(),
+                "nudged a quiet device"
+            );
+            Ok(Response::new(pb::NudgeDeviceResponse {
+                outcome: outcome.into(),
+            }))
+        };
+        let refused = self
+            .state
+            .store
+            .call(move |conn| {
+                let tx = conn.transaction()?;
+                match records::device(&tx, &device_id)? {
+                    Some(device) if device.username == username && !device.revoked => {}
+                    _ => return Ok(Err(Status::not_found("unknown device"))),
+                }
+                if connected || !inactivity::is_quiet(&tx, &device_id, timeout, now)? {
+                    return Ok(Err(Status::failed_precondition("the device is not quiet")));
+                }
+                if records::push_token(&tx, &device_id)?.is_none() {
+                    return Ok(Ok(Some(pb::NudgeOutcome::NoPushToken)));
+                }
+                if !quiet::take_nudge(&tx, &device_id, now)? {
+                    return Ok(Ok(Some(pb::NudgeOutcome::LimitReached)));
+                }
+                tx.commit()?;
+                Ok(Ok(None))
+            })
+            .await??;
+        if let Some(refused) = refused {
+            return outcome(refused);
+        }
+        let sent = crate::messaging::nudge(&self.state, device_id).await?;
+        if sent == Some(crate::push::SendResult::Sent) {
+            return outcome(pb::NudgeOutcome::Sent);
+        }
+        self.state
+            .store
+            .call(move |conn| quiet::give_back_nudge(conn, &device_id, now))
+            .await?;
+        match sent {
+            None => outcome(pb::NudgeOutcome::NoPushToken),
+            Some(_) => Err(Status::unavailable("the wake could not be sent; try later")),
+        }
     }
 
+    // device-pause: Evict a device. Revokes it and proposes its Removes at once;
+    // its paused entries go with the next `MembershipUpkeep`.
     async fn evict_device(
         &self,
-        _request: Request<pb::EvictDeviceRequest>,
+        request: Request<pb::EvictDeviceRequest>,
     ) -> Result<Response<pb::EvictDeviceResponse>, Status> {
-        Err(Status::unimplemented("EvictDevice is not available yet"))
+        server_admin(&request)?;
+        let (username, device_id) = self.local_device(request.into_inner().device)?;
+        if username == self.state.config.admin_username {
+            return Err(Status::permission_denied(
+                "a device of the owner-admin cannot be evicted",
+            ));
+        }
+        let now = self.state.clock.now();
+        let server_id = self.state.config.server_id.clone();
+        let keys = self.state.keys.clone();
+        let limits = self.state.config.limits;
+        let referee = self.state.config.game.referee.clone();
+        let hub = self.state.hub.clone();
+        let notify = self
+            .state
+            .store
+            .call(move |conn| {
+                let tx = conn.transaction()?;
+                if records::is_service_username(&tx, &username)? {
+                    return Ok(Err(Status::failed_precondition(refusal_message(
+                        ServiceRefusedRpc::RemoveUser,
+                    ))));
+                }
+                match records::device(&tx, &device_id)? {
+                    Some(device) if device.username == username => {}
+                    _ => return Ok(Err(Status::not_found("unknown device"))),
+                }
+                if !auth::revoke_device(&tx, &device_id, now)? {
+                    return Ok(Ok(Vec::new()));
+                }
+                let ctx = crate::messaging::Context {
+                    server_id: &server_id,
+                    keys: &keys,
+                    now,
+                    limits,
+                    referee: referee.as_deref(),
+                    hub: &hub,
+                };
+                let notify = crate::messaging::evict_revoked(&tx, &ctx, &device_id)?;
+                tx.commit()?;
+                Ok(Ok(notify))
+            })
+            .await??;
+        let _ = self.state.revocations.send(device_id);
+        crate::messaging::notify(&self.state, notify, crate::push::PingClass::Nudge);
+        tracing::info!(device = %crate::runtime::redact(&device_id), "evicted a device");
+        Ok(Response::new(pb::EvictDeviceResponse {}))
     }
 
     // admin-roles: the owner-admin and the server-admin set.

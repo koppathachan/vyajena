@@ -230,6 +230,8 @@ pub struct RemovedLeaf<'a> {
     pub credential: &'a DeviceCredential,
     /// Whether it is a service account's device, the game referee.
     pub is_service: bool,
+    /// Whether the server's external sender proposed the Remove.
+    pub by_server: bool,
 }
 
 /// A member's commit, as far as the paused list rule needs it.
@@ -255,6 +257,8 @@ pub struct PausedChange<'a> {
     pub removed: &'a [RemovedLeaf<'a>],
     /// The devices the commit adds.
     pub added: &'a [DeviceId],
+    /// The users (`name@server`) with a leaf once the commit is applied.
+    pub users_after: &'a [&'a str],
 }
 
 /// Why a commit's change of the paused list is refused.
@@ -307,6 +311,11 @@ pub enum PausedChangeError {
     /// A leaf was removed while the device's older entry stayed.
     #[error("a removed device's paused entry is not dropped")]
     EntryLeftBehind,
+    /// The last leaf of another user was removed while entries of that user
+    /// stayed (server only: a client cannot tell that no removed device is
+    /// revoked).
+    #[error("a removed person's paused entries are not all dropped")]
+    PersonLeftBehind,
     /// `needs_approval` was cleared.
     #[error("needs_approval is never cleared")]
     ApprovalCleared,
@@ -318,7 +327,8 @@ pub enum PausedChangeError {
 /// Whether a member's commit may leave the paused list as it does (Paused list
 /// in the group context; Pause needs every member's app). To be called for every
 /// commit a member makes, also one that does not touch the list: removing a
-/// device with an entry must drop the entry. External commits have their own rule
+/// device with an entry must drop the entry, and removing another user's last leaf
+/// every entry of that user. External commits have their own rule
 /// ([`crate::self_rejoin::check_external_commit`]).
 ///
 /// `has_leaf` says which devices have a leaf before the commit, `facts` what the
@@ -390,6 +400,20 @@ pub fn check_paused_change(
                 paused.push(*id);
             }
         }
+    }
+
+    let leaves_an_entry = change.removed.iter().any(|leaf| {
+        let user = &leaf.credential.user;
+        let device = &leaf.credential.device_id;
+        user != change.committer.user
+            && !leaf.by_server
+            && !paused.contains(device)
+            && !change.users_after.contains(&user.as_str())
+            && after.devices().any(|entry| entry.credential.user == *user)
+            && facts(device).revoked == Some(false)
+    });
+    if leaves_an_entry {
+        return Err(PausedChangeError::PersonLeftBehind);
     }
     Ok(paused)
 }

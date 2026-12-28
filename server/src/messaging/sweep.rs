@@ -11,7 +11,7 @@ use rusqlite::Transaction;
 
 use super::log;
 use super::write::{self, Context};
-use crate::membership::{GroupState, group, inactivity};
+use crate::membership::{GroupState, group, inactivity, upkeep};
 use crate::pb;
 use crate::push::Skip;
 use crate::runtime::State;
@@ -32,6 +32,9 @@ struct Swept {
     /// Advisory prompts to admin devices about roster drift (group-roster:
     /// Reconciler surfaces drift).
     drift: Vec<(DeviceId, pb::ServerFrame)>,
+    /// What connected member devices are asked to commit (device-pause: A quiet
+    /// device is paused).
+    upkeep: Vec<(DeviceId, pb::ServerFrame)>,
 }
 
 fn before(now: SystemTime, by: Duration) -> SystemTime {
@@ -78,6 +81,17 @@ fn sweep_in(
     // group-roster: Reconciler surfaces drift (change `roster-of-record`). The
     // group is unchanged; these only prompt the admin/peer to act.
     let drift = write::reconcile_prompts(conn, ctx, connected)?;
+    let mut owed = Vec::new();
+    for row in group::open_groups_with_channels(conn)? {
+        let Some(frame) = upkeep::owed(conn, &ctx.commit(), &row)? else {
+            continue;
+        };
+        for helper in upkeep::helpers(conn, &row.group_id)? {
+            if connected.contains(&helper) {
+                owed.push((helper, frame.clone()));
+            }
+        }
+    }
     log::expire_commit_log(conn, before(now, ctx.limits.commit_log_ttl))?;
     log::dedup_prune(conn, before(now, ctx.limits.dedup_min_retention))?;
     log::collect_garbage(conn)?;
@@ -119,6 +133,7 @@ fn sweep_in(
         skipped,
         gaps,
         drift,
+        upkeep: owed,
     })
 }
 
@@ -126,7 +141,8 @@ fn sweep_in(
 /// have not connected for `inactivity_timeout`, reissues the server's pending
 /// Removes, expires application entries past `queue_entry_ttl` (sending
 /// connected devices their gap notice now; the others get it when they connect),
-/// and prunes dedup records.
+/// asks connected members for the membership upkeep their groups are owed, and
+/// prunes dedup records.
 pub async fn sweep(state: &State) -> Result<(), StoreError> {
     let connected: Vec<DeviceId> = state
         .hub
@@ -171,7 +187,7 @@ pub async fn sweep(state: &State) -> Result<(), StoreError> {
                 .await?;
         }
     }
-    for (device, notice) in swept.drift {
+    for (device, notice) in swept.drift.into_iter().chain(swept.upkeep) {
         state.hub.send_frame(&device, notice);
     }
     for (device_id, skip, newest) in swept.skipped {

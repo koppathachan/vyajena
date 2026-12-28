@@ -35,6 +35,8 @@ mod commit_decision;
 mod commit_retention;
 #[path = "server/configuration.rs"]
 mod configuration;
+#[path = "server/device_pause.rs"]
+mod device_pause;
 #[path = "server/devices.rs"]
 mod devices;
 #[path = "server/dm_readd.rs"]
@@ -99,6 +101,8 @@ mod pinned_tls;
 mod presence;
 #[path = "server/push_tokens.rs"]
 mod push_tokens;
+#[path = "server/quiet_devices.rs"]
+mod quiet_devices;
 #[path = "server/read_state_sync.rs"]
 mod read_state_sync;
 #[path = "server/readd.rs"]
@@ -113,6 +117,8 @@ mod revoked_leaves;
 mod roster;
 #[path = "server/running_locally.rs"]
 mod running_locally;
+#[path = "server/self_rejoin.rs"]
+mod self_rejoin;
 #[path = "server/server_info.rs"]
 mod server_info;
 #[path = "server/service_accounts.rs"]

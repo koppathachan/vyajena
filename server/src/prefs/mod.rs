@@ -14,7 +14,7 @@ use rusqlite::{Connection, params};
 use tonic::{Request, Response, Status};
 
 use crate::auth::{Caller, caller};
-use crate::membership::group::GroupState;
+use crate::membership::group;
 use crate::pb;
 use crate::pb::prefs_server::{Prefs, PrefsServer};
 use crate::runtime::State;
@@ -36,9 +36,9 @@ pub struct PrefsService {
 /// lobby, a named group they are in, or a DM they belong to). A conversation the
 /// user is not in — or an unknown id — has no such member.
 fn is_member_of(conn: &Connection, group_id: &[u8], username: &str) -> Result<bool, StoreError> {
-    Ok(GroupState::members(conn, group_id)?
+    Ok(group::member_devices(conn, group_id)?
         .iter()
-        .any(|m| m.username == username))
+        .any(|(_, member)| member == username))
 }
 
 #[tonic::async_trait]

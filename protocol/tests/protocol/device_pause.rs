@@ -206,6 +206,8 @@ struct Case {
     after: Option<PausedSet>,
     removed: Vec<(u32, DeviceCredential)>,
     removes_service: bool,
+    removed_by_server: bool,
+    users_after: Vec<&'static str>,
     added: Vec<DeviceId>,
     leaves: Vec<DeviceId>,
     every_leaf_capable: bool,
@@ -224,6 +226,8 @@ impl Case {
             after: Some(after),
             removed: Vec::new(),
             removes_service: false,
+            removed_by_server: false,
+            users_after: vec!["akira@chat", "alice@chat", "bob@chat"],
             added: Vec::new(),
             leaves: Vec::new(),
             every_leaf_capable: true,
@@ -253,6 +257,7 @@ impl Case {
                 leaf_index: *leaf_index,
                 credential,
                 is_service: self.removes_service,
+                by_server: self.removed_by_server,
             })
             .collect();
         let view = |paused, required_extensions| ContextView {
@@ -270,6 +275,7 @@ impl Case {
                 every_leaf_capable: self.every_leaf_capable,
                 removed: &removed,
                 added: &self.added,
+                users_after: &self.users_after,
             },
             |id| self.leaves.contains(id),
             |_| self.facts,
@@ -460,6 +466,58 @@ fn an_eviction_must_drop_the_old_entry() {
 }
 
 // spec: device-pause/paused-list-in-the-group-context
+#[test]
+fn removing_a_person_drops_the_entries_of_all_their_devices() {
+    let phone = || device("bob", 2);
+    let removed = || {
+        let mut case = Case::new(ADMIN, paused(&[tablet()]), paused(&[tablet()]));
+        case.removed = vec![(2, phone())];
+        case.users_after = vec!["akira@chat", "alice@chat"];
+        case.facts = quiet(false);
+        case
+    };
+    let refused = Err(PausedChangeError::PersonLeftBehind);
+    assert_eq!(removed().check(), refused);
+    // Pausing one device is no cover for removing the other.
+    let mut pausing = removed();
+    pausing.before = Some(PausedSet::default());
+    pausing.removed.push((TABLET_LEAF, tablet()));
+    pausing.facts = quiet(true);
+    assert_eq!(pausing.check(), refused);
+
+    let mut dropped = removed();
+    dropped.after = Some(PausedSet::default());
+    assert_eq!(dropped.check(), Ok(vec![]));
+    // Bob keeps a leaf, or is added again in the same commit.
+    let mut stays = removed();
+    stays.users_after.push("bob@chat");
+    assert_eq!(stays.check(), Ok(vec![]));
+    let mut others_entry = removed();
+    let alices = paused(&[device("alice", 4)]);
+    others_entry.before = Some(alices.clone());
+    others_entry.after = Some(alices);
+    assert_eq!(others_entry.check(), Ok(vec![]));
+
+    let mut by_server = removed();
+    by_server.removed_by_server = true;
+    assert_eq!(by_server.check(), Ok(vec![]));
+    let mut own = removed();
+    own.committer = BOB;
+    assert_eq!(own.check(), Ok(vec![]));
+    let mut both_paused = pausing;
+    both_paused.after = Some(paused(&[phone(), tablet()]));
+    assert_eq!(both_paused.check().map(|paused| paused.len()), Ok(2));
+
+    let mut revoked = removed();
+    revoked.facts.revoked = Some(true);
+    assert_eq!(revoked.check(), Ok(vec![]));
+    // A client does not know, and trusts the server that accepted it.
+    let mut unknown = removed();
+    unknown.facts = DeviceFacts::default();
+    assert_eq!(unknown.check(), Ok(vec![]));
+}
+
+// spec: device-pause/paused-list-in-the-group-context
 // spec: self-rejoin/return-limit
 #[test]
 fn needs_approval_is_set_past_the_limit_and_never_cleared() {
@@ -584,6 +642,7 @@ fn a_malformed_set_in_a_commit_is_refused() {
         every_leaf_capable: true,
         removed: &[],
         added: &[],
+        users_after: &[],
     };
     assert_eq!(
         check_paused_change(&change, |_| false, |_| DeviceFacts::default()),

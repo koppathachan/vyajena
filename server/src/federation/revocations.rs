@@ -292,6 +292,21 @@ fn groups_holding(
     Ok(groups)
 }
 
+/// Whether the peer `server_id` reported the device of its user `username` revoked.
+pub(crate) fn is_revoked(
+    conn: &Connection,
+    device_id: &DeviceId,
+    username: &str,
+    server_id: &str,
+) -> Result<bool, StoreError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM federation_revoked_devices
+                        WHERE device_id = ?1 AND username = ?2 AND server_id = ?3)",
+        params![device_id.as_slice(), username, server_id],
+        |row| row.get(0),
+    )?)
+}
+
 /// The `@peer` leaves of `group_id` owed the server's Remove, revoked or waiting to
 /// be added again ([`super::readd`]), whose latest one is not for `epoch` (or that
 /// have none), as `(device, leaf index)`: the server reissues for

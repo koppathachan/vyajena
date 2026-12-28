@@ -76,7 +76,9 @@ The group context is agreed by MLS itself.
 **An eviction must also drop the entry.** A commit that removes the leaf of a device with
 an entry, and is neither a pause nor that device's own rejoin, is refused unless it drops
 the entry. Otherwise a device that returned and was then evicted could use the old entry
-to come back.
+to come back. Removing a person must drop the entries of all their paused devices for the
+same reason. Only the server enforces that part: a revoked device's leaf may go while the
+user's other devices stay paused, and a client cannot tell that case apart.
 
 ### D4. Return by external commit
 ```mermaid

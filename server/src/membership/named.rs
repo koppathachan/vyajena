@@ -8,7 +8,7 @@ use tonic::Status;
 
 use crate::store::StoreError;
 
-use super::group::{self, GroupKind, GroupState};
+use super::group::{self, GroupKind};
 
 /// `Admin.CloseGroup`: closes the named group `group_id`: records `closed_at`,
 /// drops its queued entries, public state and members, and owes a `GroupClosed`
@@ -43,13 +43,13 @@ pub fn close_named_group(
             closed_at: None, ..
         } => {
             let mut owed = Vec::new();
-            for member in GroupState::members(tx, group_id)? {
+            for (device_id, _) in group::member_devices(tx, group_id)? {
                 tx.execute(
                     "INSERT INTO dm_closed_notices (device_id, group_id) VALUES (?1, ?2)
                      ON CONFLICT DO NOTHING",
-                    params![member.device_id.as_slice(), group_id],
+                    params![device_id.as_slice(), group_id],
                 )?;
-                owed.push(member.device_id);
+                owed.push(device_id);
             }
             crate::dms::drop_group_state(tx, group_id, now)?;
             Ok(Ok(owed))

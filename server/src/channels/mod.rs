@@ -48,8 +48,9 @@ pub fn group_id(conn: &Connection) -> Result<Option<Vec<u8>>, StoreError> {
 /// `group_id` still needs, oldest first, with their usernames: non-revoked,
 /// active lobby members of a user who is not removed, whose last-resort
 /// KeyPackage lists `0xF0A5`, that have no leaf in it or whose leaf there waits
-/// for the server's Remove. A device is not needed yet while a revoked device of
-/// its user still has a leaf there: a Welcome built on that tree is refused, so
+/// for the server's Remove. A device paused in it is a member and needs no add
+/// (device-pause: A paused device stays a member). A device is not needed yet
+/// while a revoked device of its user still has a leaf there: a Welcome built on that tree is refused, so
 /// the server's Remove of it is committed first and the device is announced by
 /// that commit.
 pub fn needing(conn: &Connection, group_id: &[u8]) -> Result<Vec<(DeviceId, String)>, StoreError> {
@@ -67,6 +68,8 @@ pub fn needing(conn: &Connection, group_id: &[u8]) -> Result<Vec<(DeviceId, Stri
                          AND k.channels_capable = 1)
            AND (d.device_id NOT IN (SELECT device_id FROM mls_members WHERE group_id = ?1)
                 OR d.device_id IN (SELECT device_id FROM pi_removes WHERE group_id = ?1))
+           AND NOT (d.device_id IN (SELECT device_id FROM paused_devices WHERE group_id = ?1)
+                    AND d.device_id NOT IN (SELECT device_id FROM mls_members WHERE group_id = ?1))
            AND NOT EXISTS (SELECT 1 FROM mls_members sm
                            JOIN devices sd ON sd.device_id = sm.device_id
                            WHERE sm.group_id = ?1 AND sd.username = d.username
@@ -179,7 +182,12 @@ pub fn set_subscription(
         "SELECT EXISTS (SELECT 1 FROM mls_members m
                         JOIN mls_groups g ON g.group_id = m.group_id
                         JOIN devices d ON d.device_id = m.device_id
-                        WHERE g.kind = 'channels' AND d.username = ?1)",
+                        WHERE g.kind = 'channels' AND d.username = ?1)
+             OR EXISTS (SELECT 1 FROM paused_devices p
+                        JOIN mls_groups g ON g.group_id = p.group_id
+                        JOIN devices d ON d.device_id = p.device_id
+                        WHERE g.kind = 'channels' AND d.username = ?1
+                          AND d.revoked_at IS NULL)",
         params![username],
         |row| row.get(0),
     )?;

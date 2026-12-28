@@ -333,3 +333,38 @@ fn a_game_groups_added_leaf_needs_the_named_group_extension() {
         Ok(())
     );
 }
+
+// spec: device-pause/a-quiet-device-is-paused
+// spec: group-membership/commit-authority
+#[test]
+fn any_member_commits_a_pause_but_no_outsider_and_not_the_server() {
+    let pause = |sender| {
+        [ReviewedKind::Pause, ReviewedKind::PausedList]
+            .map(|kind| ReviewedProposal { sender, kind })
+    };
+    let member = ProposalSender::Member { leaf_index: 0 };
+    let decide = |kind: &GroupKind, user: &str, proposals: &[ReviewedProposal]| {
+        decide_commit(kind, SERVER, &by(user, false), proposals, |_| true)
+    };
+    for kind in [
+        GroupKind::System,
+        named(),
+        GroupKind::Channels,
+        dm("alice", "bob"),
+    ] {
+        assert!(decide(&kind, "alice@chat", &pause(member)).is_ok());
+        assert!(decide(&kind, "alice@chat", &pause(ProposalSender::Server)).is_err());
+    }
+    let strangers = decide(&dm("alice", "bob"), "carol@chat", &pause(member));
+    assert!(strangers.is_err());
+
+    // The rest of the commit stays under its own rule.
+    let mut proposals = pause(member).to_vec();
+    proposals.push(remove("bob@chat", BOB_PHONE));
+    assert!(decide(&named(), "alice@chat", &proposals).is_err());
+    let extensions = ReviewedProposal {
+        sender: member,
+        kind: ReviewedKind::Other(7),
+    };
+    assert!(decide(&named(), "alice@chat", &[extensions]).is_err());
+}

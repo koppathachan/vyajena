@@ -10,7 +10,7 @@ use openmls_rust_crypto::RustCrypto;
 use protocol::device_identity::DeviceId;
 use protocol::group_membership::{
     ADMIN_EXTENSION_TYPE, ADMIN_SET_EXTENSION_TYPE, CHANNELS_EXTENSION_TYPE, DM_EXTENSION_TYPE,
-    MAX_READD_REASON_BYTES, NAMED_EXTENSION_TYPE,
+    MAX_READD_REASON_BYTES, NAMED_EXTENSION_TYPE, PAUSE_EXTENSION_TYPE,
 };
 use protocol::invite_verified_identity::CHALLENGE_PROOF_LEN;
 use protocol::key_directory::KEY_PACKAGES_LOW_WATER_MARK;
@@ -19,7 +19,10 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use tonic::{Request, Response, Status};
 
 use crate::auth::caller;
-use crate::membership::{CIPHERSUITE, certificate, group, inactivity, joins, readd, roster};
+use crate::membership::group::RejoinStateError;
+use crate::membership::{
+    CIPHERSUITE, CommitContext, certificate, group, inactivity, joins, paused, readd, roster,
+};
 use crate::messaging;
 use crate::pb;
 use crate::pb::keys_server::{Keys, KeysServer};
@@ -94,6 +97,7 @@ fn check_key_package(
         named: extensions.contains(&ExtensionType::Unknown(NAMED_EXTENSION_TYPE)),
         channels: extensions.contains(&ExtensionType::Unknown(CHANNELS_EXTENSION_TYPE)),
         admin_set: extensions.contains(&ExtensionType::Unknown(ADMIN_SET_EXTENSION_TYPE)),
+        pause: extensions.contains(&ExtensionType::Unknown(PAUSE_EXTENSION_TYPE)),
         extensions: extensions.to_vec(),
     })
 }
@@ -161,6 +165,7 @@ struct Caps {
     named: bool,
     channels: bool,
     admin_set: bool,
+    pause: bool,
     /// Every extension type the leaf capabilities list.
     extensions: Vec<ExtensionType>,
 }
@@ -200,8 +205,9 @@ fn store_key_packages(
 ) -> Result<(), StoreError> {
     let mut insert = tx.prepare(
         "INSERT INTO key_packages (device_id, key_package, last_resort, uploaded_at, dm_capable,
-                                   named_group_capable, channels_capable, admin_set_capable)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                                   named_group_capable, channels_capable, admin_set_capable,
+                                   pause_capable)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
     )?;
     for (key_package, caps) in one_time.iter().zip(&flags.0) {
         insert.execute(params![
@@ -212,7 +218,8 @@ fn store_key_packages(
             caps.dm,
             caps.named,
             caps.channels,
-            caps.admin_set
+            caps.admin_set,
+            caps.pause
         ])?;
     }
     // The new last-resort KeyPackage replaces the old one.
@@ -228,7 +235,8 @@ fn store_key_packages(
         flags.1.dm,
         flags.1.named,
         flags.1.channels,
-        flags.1.admin_set
+        flags.1.admin_set,
+        flags.1.pause
     ])?;
     Ok(())
 }
@@ -487,7 +495,12 @@ impl Keys for KeysService {
                     _ if let Some(home) = &home => {
                         crate::federation::revocations::has_user_home(&tx, &caller.username, home)?
                     }
-                    Some((gid, _)) => readd::is_member(&tx, &caller.device_id, gid)?,
+                    // self-rejoin: Return setting. A paused device is a member that
+                    // may ask.
+                    Some((gid, _)) => {
+                        readd::is_member(&tx, &caller.device_id, gid)?
+                            || paused::is_paused(&tx, gid, &caller.device_id)?
+                    }
                     None => false,
                 };
                 // group-membership: Manual re-add by explicit action. A stuck
@@ -569,6 +582,18 @@ impl Keys for KeysService {
                     referee: referee.as_deref(),
                     hub: &hub,
                 };
+                // self-rejoin: Return setting, Return limit. A paused device has no
+                // leaf to remove and is not stuck elsewhere: the ask is recorded and
+                // the helpers hear of it once they may add it back.
+                if paused::is_paused(&tx, &group_id, &caller.device_id)? {
+                    paused::mark_asked(&tx, &group_id, &caller.device_id, now)?;
+                    let row = group::row(&tx, &group_id)?.ok_or_else(|| {
+                        StoreError::Inconsistent("a paused device without a group".into())
+                    })?;
+                    let notices = messaging::asking_notices(&tx, &ctx, &row, &[caller.device_id])?;
+                    tx.commit()?;
+                    return Ok(Ok((outcome, Vec::new(), notices)));
+                }
                 // The server never commits a membership change itself. In the
                 // lobby the admin re-adds by its own authority and removes the
                 // stale leaf by value, so the server proposes no Remove; it marks
@@ -1007,11 +1032,46 @@ impl Keys for KeysService {
         Ok(Response::new(pb::PutChallengeProofResponse {}))
     }
 
+    // self-rejoin: Fresh group state for a returning device. Refused for the same
+    // reasons as the external commit it is for.
     async fn get_rejoin_info(
         &self,
-        _request: Request<pb::GetRejoinInfoRequest>,
+        request: Request<pb::GetRejoinInfoRequest>,
     ) -> Result<Response<pb::GetRejoinInfoResponse>, Status> {
-        Err(Status::unimplemented("GetRejoinInfo is not available yet"))
+        let caller = caller(&request)?.clone();
+        let group_id = request.into_inner().group_id;
+        let now = self.state.clock.now();
+        let server_id = self.state.config.server_id.clone();
+        let limits = self.state.config.limits;
+        let referee = self.state.config.game.referee.clone();
+        let hub = self.state.hub.clone();
+        let state = self
+            .state
+            .store
+            .call(move |conn| {
+                let ctx = CommitContext {
+                    server_id: &server_id,
+                    referee: referee.as_deref(),
+                    now,
+                    limits,
+                    hub: &hub,
+                };
+                match group::GroupState::load(conn, &group_id)? {
+                    Some(group) => group.rejoin_state(conn, &ctx, &caller),
+                    // An unknown group reads as one the caller may not return to.
+                    None => Ok(Err(RejoinStateError::NotAllowed)),
+                }
+            })
+            .await?
+            .map_err(|refused| match refused {
+                RejoinStateError::NotAllowed => Status::permission_denied(refused.to_string()),
+                RejoinStateError::NoState => Status::failed_precondition(refused.to_string()),
+            })?;
+        Ok(Response::new(pb::GetRejoinInfoResponse {
+            group_info: state.group_info,
+            ratchet_tree: state.ratchet_tree,
+            epoch: state.epoch,
+        }))
     }
 
     async fn present_member_ref(
