@@ -240,7 +240,7 @@ void main() {
     await _hold(tester);
     await tap(tester, line);
     await waitFor(tester, find.byKey(const Key('vyrds-waiting')));
-    expect(find.byKey(const Key('vyrds-cancel')), findsOneWidget);
+    expect(find.byKey(const Key('vyrds-exit')), findsOneWidget);
     await _hold(tester);
     await tester.pageBack();
     await tester.pump(const Duration(milliseconds: 500));
@@ -319,7 +319,7 @@ void main() {
     // same place of the chat.
     await tap(tester, dotsChip);
     await tester.pump(const Duration(milliseconds: 500));
-    await tap(tester, find.byKey(const Key('game-resign')));
+    await tap(tester, find.byKey(const Key('game-exit')));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pageBack();
     final dotsResult = find.byKey(const Key('game-summary'));

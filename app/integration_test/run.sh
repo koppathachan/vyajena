@@ -2,7 +2,7 @@
 # Runs the app's integration test (flutter-app task 6.2, design D6/D7) on one
 # iOS Simulator or Android emulator:
 #
-#   app/integration_test/run.sh <device id> [chat|images|closeddm|game|vyrds]   # flutter devices lists them
+#   app/integration_test/run.sh <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck]   # flutter devices lists them
 #
 # chat (the default) is chat_test.dart with bridge/tests/app_peer.rs; images is
 # images_test.dart with bridge/tests/app_peer_images.rs (the server gets a picture
@@ -21,6 +21,10 @@
 # federation link between the two and `refereed`, which judges the game with
 # the ruleset and the word list of the Vyrds revision that Cargo.toml pins.
 #
+# vyrdsstuck is vyrds_stuck_test.dart with bridge/tests/app_peer_vyrds_stuck.rs
+# (change `clear-stuck-games`) on the same servers: the script freezes the
+# referee while a game starts and lets it go on once the app cancelled the game.
+#
 # 1. starts a temp server (cargo's debug/server) on a free port with its data in
 #    a temp folder: never server/local.toml, so the owner's invite is safe;
 # 2. starts the admin's device on the host (bridge/tests/app_peer.rs,
@@ -36,7 +40,7 @@
 # architecture and works.
 set -euo pipefail
 
-device="${1:?usage: $0 <device id> [chat|images|closeddm|game|vyrds]}"
+device="${1:?usage: $0 <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck]}"
 scenario="${2:-chat}"
 case "$scenario" in
   chat) peer_test=app_peer app_test=chat_test.dart ;;
@@ -44,7 +48,8 @@ case "$scenario" in
   closeddm) peer_test=app_peer_closed_dm app_test=closed_dm_test.dart ;;
   game) peer_test=app_peer_game app_test=game_test.dart ;;
   vyrds) peer_test=app_peer_vyrds app_test=vyrds_test.dart ;;
-  *) echo "usage: $0 <device id> [chat|images|closeddm|game|vyrds]" >&2; exit 1 ;;
+  vyrdsstuck) peer_test=app_peer_vyrds_stuck app_test=vyrds_stuck_test.dart ;;
+  *) echo "usage: $0 <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck]" >&2; exit 1 ;;
 esac
 app_dir="$(cd "$(dirname "$0")/.." && pwd)"
 repo="$(cd "$app_dir/.." && pwd)"
@@ -52,13 +57,16 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/vyajena-it.XXXXXX")"
 server_pid=""
 game_pid=""
 referee_pid=""
+referee_switch_pid=""
 peer_pid=""
 reversed=""
 adb="$(command -v adb || echo "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb")"
 
 cleanup() {
   [[ -n "$peer_pid" ]] && kill "$peer_pid" 2>/dev/null || true
+  [[ -n "$referee_switch_pid" ]] && kill "$referee_switch_pid" 2>/dev/null || true
   [[ -n "$referee_pid" ]] && kill "$referee_pid" 2>/dev/null || true
+  [[ -n "$referee_pid" ]] && kill -CONT "$referee_pid" 2>/dev/null || true
   [[ -n "$game_pid" ]] && kill "$game_pid" 2>/dev/null || true
   [[ -n "$server_pid" ]] && kill "$server_pid" 2>/dev/null || true
   wait 2>/dev/null || true
@@ -121,7 +129,7 @@ echo "== building the server and the host peer"
 target_dir="$(cd "$repo" && cargo metadata -q --format-version 1 --no-deps |
   python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
 
-if [[ $scenario == vyrds ]]; then
+if [[ $scenario == vyrds* ]]; then
   (cd "$repo" && cargo build -q -p refereed)
   # The ruleset and the word list of the pinned Vyrds revision, from cargo's
   # checkout of it.
@@ -193,7 +201,7 @@ server_pid=$!
 wait_for "the bootstrap invite" 30 grep -q 'bootstrap admin invite created' "$work/server.log"
 bootstrap="$(sed -n 's/.*bootstrap admin invite created.* payload=\([A-Za-z0-9_-]*\).*/\1/p' "$work/server.log")"
 
-if [[ $scenario == vyrds ]]; then
+if [[ $scenario == vyrds* ]]; then
   echo "== game server on 127.0.0.1:$game_port and the referee"
   cat >> "$work/game/server.toml" <<EOF
 
@@ -218,6 +226,16 @@ word_lists = ["$word_list"]
 EOF
   NO_COLOR=1 "$target_dir/debug/refereed" --config "$work/referee/refereed.toml" > "$work/referee.log" 2>&1 &
   referee_pid=$!
+fi
+if [[ $scenario == vyrdsstuck ]]; then
+  (
+    until [[ -e "$work/stop-referee" ]]; do sleep 0.25; done
+    kill -STOP "$referee_pid"
+    touch "$work/referee-stopped"
+    until [[ -e "$work/resume-referee" ]]; do sleep 0.25; done
+    kill -CONT "$referee_pid"
+  ) &
+  referee_switch_pid=$!
 fi
 
 echo "== the admin's device on the host"
@@ -248,7 +266,7 @@ fi
 if [[ $status -ne 0 ]]; then
   echo "== peer log"; cat "$work/peer.log"
   echo "== server log"; cat "$work/server.log"
-  if [[ $scenario == vyrds ]]; then
+  if [[ $scenario == vyrds* ]]; then
     echo "== game server log"; cat "$work/game.log"
     echo "== referee log"; cat "$work/referee.log"
   fi
