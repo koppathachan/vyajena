@@ -175,7 +175,8 @@ config today; for blobs the app must change as well.
   and at most one notification for new entries, with a count.
 - A user whose **other** device is quiet sees it in Your devices; the admin's list
   shows "1 of 3 devices quiet", so it is not mistaken for a lost person.
-- **Nudge**: the existing content-free wake, at most once per device per 24 hours. The
+- **Nudge**: the existing content-free wake, at most once per device per 24 hours. A user
+  cannot turn it off (owner, 2026-12-28). The
   phone adds "Open the app to keep this device connected" by itself when it has not
   connected for a week. Without a push token the button says the device can't be reached.
 - **Evict**: revokes that device. Evicting a user's identity device costs them their
@@ -265,7 +266,7 @@ Rollback: before step 4 any release can be rolled back. After it, a server witho
 change would refuse external commits and a paused device could not return, so
 `pause_enabled = false` in `[limits]` stops new pauses while returns keep working.
 
-## Open Questions (owner)
+## Open Questions
 
-- **Q1** Should a user be able to turn off Nudge for their devices? Drafted: no; it is
-  limited to one a day.
+None. The owner settled the return limit (D15), device names (D12) and nudges (D11) on
+2026-12-28.

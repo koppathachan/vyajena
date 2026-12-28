@@ -37,9 +37,9 @@ stop holding keys, and an approved device to come back without anyone's help.
 - Devices get names, guessed from the model. Only their own user sees them; an admin sees
   the number of devices.
 - After 180 days paused, a person must agree to a return.
+- Nudges cannot be turned off; one a day per device.
 - Self-rejoin is in scope, and the two 2026-12-12 rules above are replaced.
 
-Still open for the owner: see "Open Questions" in `design.md`.
 
 ## States that can wait, run or fail, and how the user clears them
 
