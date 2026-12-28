@@ -7,8 +7,8 @@ stop holding keys, and an approved device to come back without anyone's help.
 
 ## What Changes
 
-- **False re-add prompts stop.** Marking a device undeliverable raises no prompt. The
-  code does this today although `direct-messages: Inactivity across groups` forbids it.
+- **False re-add prompts stop.** Marking a device undeliverable raises no prompt. Two
+  specs disagree on this today; this change settles it.
 - **Longer limits by default.** Queue 1,000 → 20,000 messages; quiet time and message
   expiry 7 → 30 days; pictures and other blobs 7 → 30 days; commit log 30 → 60 days.
 - **Pause** (new). A device unseen for 30 days loses its leaf, so it cannot read what is

@@ -5,13 +5,13 @@ by itself. Needs `co-admins`, `undeliverable-handshakes`, `readd-prompt-once` an
 before this change is archived. No deploy step: the owner decides that.
 
 ## 1. Spikes (`spikes/`, results into design.md, then deleted)
-- [ ] 1.1 S1: OpenMLS 0.9.2 external commit: return after a pause, resync with an old leaf,
+- [x] 1.1 S1: OpenMLS 0.9.2 external commit: return after a pause, resync with an old leaf,
   two in a row, GroupInfo with `external_pub` from normal and external commits; measure
   the size a GroupInfo adds to a commit
-- [ ] 1.2 S2: Remove + GroupContextExtensions in one commit by a non-admin, through
+- [x] 1.2 S2: Remove + GroupContextExtensions in one commit by a non-admin, through
   `PublicGroup` and a member; an extension carried through an admin-set change
-- [ ] 1.3 S3: what an app without `0xF0AA` does with an external commit
-- [ ] 1.4 S4: 20,000 queued messages on arm64: count, deliver, expire
+- [x] 1.3 S3: what an app without `0xF0AA` does with an external commit
+- [x] 1.4 S4: 20,000 queued messages on a Mac (not the Pi): count, deliver, expire
 
 ## 2. Proto and shared rules
 - [ ] 2.1 `.proto` changes named in the proposal; `buf lint`, `buf breaking`; `cargo run -p
@@ -27,7 +27,8 @@ before this change is archived. No deploy step: the owner decides that.
 - [ ] 3.1 `mark_undeliverable` raises no prompt and keeps the queued messages; a test that
   fails on today's code: the second device's queue fills while the admin and the first
   device are connected (`group-membership/inactive-devices-are-kept-out`)
-- [ ] 3.2 Defaults of design D10, the `commit_log_ttl` warning, `server/local.toml`
+- [ ] 3.2 A stored queue length per device in place of counting on every send; defaults of
+  design D10, the `commit_log_ttl` warning, `server/local.toml`
   comments (`server-runtime/effective-configuration-is-logged-at-startup`,
   `message-delivery/per-device-queues`, `message-delivery/expiry-and-gap-notice`)
 - [ ] 3.3 A backlog that spans a pause is delivered in order up to the pause

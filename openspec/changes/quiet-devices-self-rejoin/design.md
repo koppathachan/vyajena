@@ -11,7 +11,10 @@ On 2026-12-28 the owner's phone showed three re-add dialogs. The server log and 
 show that no device had fallen out. A linked device was marked undeliverable, by
 elimination because its queue filled, and `mark_undeliverable` in
 `server/src/messaging/write.rs` then calls `readd_prompts` for every open group that is
-not a DM. The specs already forbid that.
+not a DM. The specs disagree about it:
+`direct-messages: Inactivity across groups` forbids a prompt for a quiet device, while
+`group-membership: Admin is told when a member goes inactive` asks for one. This change
+settles it: no prompt.
 
 MLS has a standard way for a device to add itself: the external commit (RFC 9420,
 section 12.4.3.2). RFC 9420 section 16.6 also advises evicting members that are offline
@@ -56,6 +59,10 @@ The group context is agreed by MLS itself.
   device id, no duplicates.
 - Absent means: nobody paused, `auto_return` on.
 - At most `MAX_PAUSED_DEVICES` (256) entries; past that no further device is paused.
+- **S2 result:** a non-admin's single commit with the Remove and the new context is
+  accepted by `PublicGroup` and by members, and survives a later admin-set change. OpenMLS
+  demands that the context also carries `RequiredCapabilities` naming every private
+  extension in it, as `with_admin_set` already does for `0xF0A1`.
 - The server can read it. It learns nothing new: it already knows every device's groups.
 
 ### D3. Who may change the paused list
@@ -105,6 +112,16 @@ Only the server can check that the device is not revoked, and that the committin
 is the authenticated one. An admin's own device may return whatever the setting; otherwise
 a group whose admins are all paused could never let anyone in.
 
+**S1 result:** OpenMLS 0.9.2 does all of it. A paused device returned over its old stored
+state, exchanged messages both ways, and reloaded from storage; it could not read a
+message sent during the pause, before or after its return. A second device resynced in the
+next epoch from the GroupInfo of the first one's external commit, and was in the tree
+once. A used GroupInfo was refused with `WrongEpoch`.
+
+**OpenMLS checks no permission.** In the same trial a stranger with the GroupInfo joined,
+accepted by server and members alike. The rule above is the only barrier, so it is needed
+on both sides before any GroupInfo is served.
+
 A lost race is normal: `STALE_EPOCH`, fetch the new GroupInfo, try again.
 
 ### D5. Where the GroupInfo comes from
@@ -117,7 +134,11 @@ and adds its own copy of the tree when it serves it.
   cannot check `external_pub`. A dishonest member can upload a bad one, and self-rejoin
   then fails until the next commit. D8 is the fallback.
 - OpenMLS 0.9.2: `create_group_info(true)` on the commit builder returns such a GroupInfo
-  together with the commit (read in the source, not yet run).
+  together with the commit.
+- **S1 result:** it is 246 bytes when the commit adds nobody. When it adds someone, the
+  Welcome needs the tree and OpenMLS puts the same tree into the GroupInfo. Commit, Welcome
+  and GroupInfo were then 22 kB for 20 devices, 59 kB for 60 and 143 kB for 150, against
+  a limit of 262 kB per envelope. Credentials in the trial were 250 bytes.
 
 ### D6. The gate: every leaf lists `0xF0AA`
 An app that does not know external commits refuses one and is stuck in the old epoch. As
@@ -128,6 +149,10 @@ extension, a leaf without the capability cannot be added.
 - **A quiet device on an old app holds its whole group back.** It cannot be paused,
   because its old app could not come back. The quiet devices list says so, and Evict or
   Revoke clears it.
+- **S2/S3 result:** OpenMLS itself refuses to commit the extension while a leaf lacks the
+  capability, even a leaf it removes in that commit. An app of today stalls the group with
+  "a commit from a non-member" (`client/src/engine/mod.rs`), so the gate is required for
+  external commits too, where OpenMLS does not enforce it.
 - The game referee's device is a member of hidden game groups. It needs the update too.
 - Until the gate opens, D8 applies.
 
@@ -166,6 +191,13 @@ last seen    paused          returns
 | `dedup_min_retention` | 7 days | 30 days | must cover `queue_entry_ttl` |
 | `commit_log_ttl` | 30 days | 60 days | D9 |
 | `BLOB_TTL` | 7 days | 30 days | `blob_ttl` in the config, and a constant the app uses too |
+
+**S4 result** (this trial ran on the owner's Mac, not on the Pi, with the server's tables
+and settings, 704-byte messages and 19 queues of 20,000): counting one full queue takes 4.5
+ms, and the server counts every recipient's queue on every send, so a send to 19 full
+queues took 87 ms. Delivering and acknowledging 20,050 messages took 0.9 s, and expiring all
+18 remaining queues at once 0.8 s. The Pi will be slower by an unmeasured factor.
+Therefore the count becomes a stored number per device (task 3.2).
 
 An envelope is stored once and shared by all queues. All can be set in the server's
 config today; for blobs the app must change as well.
@@ -220,15 +252,11 @@ from the pause, so about 210 days after the device was last seen.
   would be locked for good. A stolen phone of a sole admin is therefore not covered.
 - `pause_return_limit` in `[limits]` changes it. A set mark stays when the limit is raised.
 
-## Spikes (before any code)
+## Spikes
 
-- **S1** OpenMLS: GroupInfo from a normal commit and from an external commit, both with
-  `external_pub`; return after a pause; resync with an old leaf. Two rejoins in a row.
-- **S2** One commit with a Remove and a GroupContextExtensions proposal by a non-admin,
-  accepted by `PublicGroup` and by a member.
-- **S3** An app without `0xF0AA` receiving an external commit: confirm it is stuck, which
-  is why the gate exists.
-- **S4** 20,000 queued messages on the Pi: time to count, deliver and expire.
+S1 to S4 ran on 2026-12-28, in memory and on a scratch database, never against a real
+server. Results are under D2, D4, D5, D6 and D10. Not covered: speed on the Pi, and the
+referee.
 
 ## Risks / Trade-offs
 
@@ -240,11 +268,12 @@ from the pause, so about 210 days after the device was last seen.
   same trust exists today for revoked leaves.
 - [A bug in the shared rule forks a group] → one function in `protocol/`, used by both
   sides, with a fast test per refusal; D8 heals a stuck device.
-- [Every commit grows by a GroupInfo] → sent without the tree; S1 measures it against the
-  handshake size limit.
+- [Every commit grows by a GroupInfo] → 246 bytes, or the size of the tree when it adds
+  someone; the envelope limit is reached at roughly 270 devices in one group (D5).
 - [A paused only-device means a person reads nothing for a while] → the member list shows
   "away", and senders see it.
-- [After a full queue, a device skips more messages than OpenMLS can jump over] → it
+- [After a full queue, a device skips more than the 1,000 messages of one sender that
+  OpenMLS can jump over within an epoch (seen in the trial)] → it
   cannot decrypt, which is a wedge, and a resync heals it.
 - [Longer retention keeps more ciphertext on the server] → owner decision; encrypted, and
   deleted as soon as every device has it.

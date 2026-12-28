@@ -28,8 +28,8 @@ paused. The server decides who is quiet; the client commits.
 ### Requirement: Paused list in the group context
 A group SHALL record its paused devices in the group context extension `0xF0AA`, as a
 `PausedSet` holding `auto_return` and one entry per paused device with that device's
-serialized certificate and a `needs_approval` mark, sorted by device id and without
-duplicates, at most `MAX_PAUSED_DEVICES`. A group without the extension SHALL be read as
+serialized certificate and a `needs_approval` mark, sorted by device id and without duplicates, at most `MAX_PAUSED_DEVICES`. The context SHALL then also
+name `0xF0AA` and every other private extension it carries in its required capabilities. A group without the extension SHALL be read as
 having no paused device and `auto_return` on. The server and every client SHALL reject a
 commit whose `PausedSet` is malformed or breaks one of these rules:
 
