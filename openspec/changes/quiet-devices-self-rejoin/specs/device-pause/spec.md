@@ -1,9 +1,9 @@
 ## ADDED Requirements
 
 ### Requirement: A quiet device is paused
-The server SHALL ask a group's connected member devices to pause every non-revoked member
-device that has not connected for `inactivity_timeout` (30 days by default), with one
-`MembershipUpkeep` frame per group naming those devices. The first member device to
+The server SHALL ask a group's connected member devices to pause every non-revoked
+member device that has not connected for `inactivity_timeout` (30 days by default), with
+one `MembershipUpkeep` frame per group naming those devices. The first member device to
 receive it SHALL, without user action, send one `COMMIT` that Removes their leaves and
 adds each device to the group's paused list (Paused list in the group context). The
 server SHALL accept a pause only of a device that is quiet when the commit arrives and
@@ -66,8 +66,8 @@ server, the only one who knows it.
 ### Requirement: Pause needs every member's app
 The server and every client SHALL allow the extension `0xF0AA`, a pause or a self-rejoin
 only in a group where every leaf lists `0xF0AA` in its capabilities, and SHALL refuse to
-add a leaf without it to a group that carries the extension. A current core SHALL list it
-in every KeyPackage and leaf. In any other group a quiet device SHALL keep its leaf.
+add a leaf without it to a group that carries the extension. A current core SHALL list
+it in every KeyPackage and leaf. In any other group a quiet device SHALL keep its leaf.
 
 #### Scenario: One old app
 - **WHEN** Carol's phone in "Weekend" runs an app that does not list `0xF0AA` and Bob's
@@ -80,11 +80,11 @@ in every KeyPackage and leaf. In any other group a quiet device SHALL keep its l
 - **THEN** Bob's tablet is paused in "Weekend" at the next sweep
 
 ### Requirement: A paused device stays a member
-The server and every client SHALL count a paused device as a member of its group wherever
-membership is shown or decided: the member list, group pickers, whether a DM exists,
-presence, and which users belong in a hidden game group. The app SHALL show a user whose
-every device is paused as a member who is away. No add, remove prompt or drift prompt
-SHALL be raised because a device is paused.
+The server and every client SHALL count a paused device as a member of its group
+wherever membership is shown or decided: the member list, group pickers, whether a DM
+exists, presence, and which users belong in a hidden game group. The app SHALL show a
+user whose every device is paused as a member who is away. No add, remove prompt or
+drift prompt SHALL be raised because a device is paused.
 
 #### Scenario: Small group stays whole
 - **WHEN** "Trip" has Alice and Bob, and Bob's only phone is paused
@@ -99,17 +99,23 @@ SHALL be raised because a device is paused.
 - **THEN** the admin's phone commits no Add for it and raises no prompt
 
 ### Requirement: Quiet devices list
-A server admin's app SHALL list the quiet devices from `Admin.ListQuietDevices`: user,
-device name if known, the day it was last seen, whether the user has other active
-devices, and whether an old app on it holds its groups back. The app SHALL refresh the
-list on connect and once a day, and SHALL show at most one notification for new entries,
-with their count, and no dialog. Dismissing an entry SHALL work offline and SHALL hide it
+A server admin's app SHALL list the quiet devices from `Admin.ListQuietDevices`: grouped
+by user, with how many of the user's devices are quiet and how many they have in all,
+the day each was last seen, and whether an old app on it holds its groups back. The app
+SHALL refresh the list on connect and once a day, and SHALL NOT show a device name or
+model, which the admin's app never receives (read-state-sync: Device names stay between
+a user's own devices). It SHALL show at most one notification for new entries, with
+their count, and no dialog. Dismissing an entry SHALL work offline and SHALL hide it
 until that device was seen again and goes quiet anew. The server SHALL answer only a
 server admin, and everyone else with `PERMISSION_DENIED`.
 
 #### Scenario: Two quiet devices
 - **WHEN** Bob's tablet and Carol's phone go quiet and the admin's phone connects
 - **THEN** the admin gets one notification, "2 devices are quiet", and no dialog
+
+#### Scenario: Admin sees a count
+- **WHEN** one of Bob's three devices is quiet since 2 December
+- **THEN** the admin sees "Bob: 1 of 3 devices quiet, last seen 2 December" and no name
 
 #### Scenario: Dismissed offline
 - **WHEN** the admin, offline, dismisses Bob's tablet
@@ -142,12 +148,13 @@ reached.
 
 ### Requirement: Evict a device
 A server admin SHALL be able to revoke any one device of any user but the owner-admin
-with `Admin.EvictDevice`, after a confirmation that names the user and the device. When
-it holds the user's identity key, the confirmation SHALL say that the user will need a
-new invite. The device SHALL then be treated as every revoked device: it fails
-authentication, leaves every group (group-membership: Revoked devices leave every group),
-has its paused entries dropped, and cannot return. The server SHALL refuse the call from
-anyone who is not a server admin with `PERMISSION_DENIED`.
+with `Admin.EvictDevice`, after a confirmation that names the user, the day the device
+was last seen and how many devices the user keeps. When it holds the user's identity
+key, the confirmation SHALL say that the user will need a new invite. The device SHALL
+then be treated as every revoked device: it fails authentication, leaves every group
+(group-membership: Revoked devices leave every group), has its paused entries dropped,
+and cannot return. The server SHALL refuse the call from anyone who is not a server
+admin with `PERMISSION_DENIED`.
 
 #### Scenario: Old laptop evicted
 - **WHEN** the admin evicts Bob's paused laptop and the laptop connects later

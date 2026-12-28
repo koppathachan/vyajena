@@ -173,19 +173,25 @@ config today; for blobs the app must change as well.
 ### D11. Quiet devices: who hears what
 - Server admins: `Admin.ListQuietDevices` on connect and once a day. One line in the app
   and at most one notification for new entries, with a count.
-- A user whose **other** device is quiet sees it in Your devices; the admin's list marks
-  such a device "has other devices", so it is not mistaken for a lost person.
+- A user whose **other** device is quiet sees it in Your devices; the admin's list
+  shows "1 of 3 devices quiet", so it is not mistaken for a lost person.
 - **Nudge**: the existing content-free wake, at most once per device per 24 hours. The
   phone adds "Open the app to keep this device connected" by itself when it has not
   connected for a week. Without a push token the button says the device can't be reached.
 - **Evict**: revokes that device. Evicting a user's identity device costs them their
   identity, so the confirmation says a new invite will be needed.
 
-### D12. Device names
-The device sends its own name in its encrypted `Profile`, so the server never sees it.
-The default is the model family ("iPhone", "iPad", "MacBook Air", "Pixel"), never the
-computer's own name, which often contains the owner's real name. Other members can see
-it; the user can change or clear it.
+### D12. Device names are private to their user (owner, 2026-12-28)
+Names travel in the sealed read-state exchange between a user's own devices, not in the
+`Profile`, which every member receives. The server routes ciphertext and admins get no
+name, only how many devices a user has and which are quiet since when.
+
+- Guessed from the model family ("iPhone", "iPad", "MacBook Air", "Pixel"), never from the
+  computer's own name, which often contains the user's real name. Editable.
+- That exchange needs two own devices online at the same time, and the server keeps
+  nothing. Each device therefore passes on every name it knows. Until a device has heard a
+  name, it shows the short id.
+- An admin who evicts one of several quiet devices tells them apart by the day last seen.
 
 ### D13. Logout while offline
 The wipe stays immediate. One small record survives it: the server address and the
@@ -261,7 +267,5 @@ change would refuse external commits and a paused device could not return, so
 
 ## Open Questions (owner)
 
-- **Q1** Should other members see device names, or only the user and the admins? Encrypted
-  chat profiles reach every member. Drafted: every member can see them.
-- **Q2** Should a user be able to turn off Nudge for their devices? Drafted: no; it is
+- **Q1** Should a user be able to turn off Nudge for their devices? Drafted: no; it is
   limited to one a day.

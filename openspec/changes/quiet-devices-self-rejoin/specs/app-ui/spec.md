@@ -4,7 +4,7 @@
 The app SHALL show "Let paused devices return by themselves" in the info screen of the
 lobby and of every named group, as a switch for an admin of that group and as plain text
 for other members (self-rejoin: Return setting). While a member's app is too old for it,
-the app SHALL show the switch disabled with the names of the devices that need an update.
+the app SHALL show the switch disabled with the names of the members who need to update.
 A DM SHALL NOT show it.
 
 #### Scenario: Admin turns it off
@@ -34,8 +34,8 @@ The app SHALL let a user view their own devices and revoke any device other than
 in use. A "Your devices" entry in the Profile tab's Settings opens a screen that lists
 the caller's own devices, taken from `Devices.ListMyDevices`, so that a paused device
 and a device in no group are listed too. Each device SHALL be shown by its name
-(message-content: Device name travels in the profile), or by a short hex id if it has
-none, with the day it was last seen, and "Paused" when it is; the device whose id equals
+(read-state-sync: Device names stay between a user's own devices), or by a short hex id
+while this device does not know it, with the day it was last seen, and "Paused" when it is; the device whose id equals
 `core.deviceId()` SHALL be marked "This device". Every device except the one in use
 SHALL offer a Revoke action that, after a confirmation, calls `core.revokeDevice(hex)`
 (the `Devices.RevokeDevice` RPC) and reloads the list; a failure SHALL be shown in a
@@ -65,4 +65,5 @@ app.
 
 #### Scenario: Renamed offline
 - **WHEN** Alice, offline, renames her phone to "Work phone"
-- **THEN** the new name shows at once and reaches the others after the next connect
+- **THEN** the new name shows at once and reaches her other devices when they are next online
+  together, and nobody else

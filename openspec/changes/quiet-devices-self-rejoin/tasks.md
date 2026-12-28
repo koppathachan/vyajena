@@ -1,7 +1,7 @@
 # Tasks: quiet-devices-self-rejoin
 
 Three deliveries: server release (1–4), app release (5–8), then each group switches over
-by itself. Needs `co-admins`, `undeliverable-handshakes` and `readd-prompt-once` archived
+by itself. Needs `co-admins`, `undeliverable-handshakes`, `readd-prompt-once` and `cross-device-read-state` archived
 before this change is archived. No deploy step: the owner decides that.
 
 ## 1. Spikes (`spikes/`, results into design.md, then deleted)
@@ -60,8 +60,9 @@ before this change is archived. No deploy step: the owner decides that.
 - [ ] 5.4 Helper re-add without a tap, only for a device in the core's own copy
   (`group-membership/approved-devices-return-without-a-person`)
 - [ ] 5.5 Paused devices in member lists, pickers and game group sync
-- [ ] 5.6 Device name: guess, send, store, rename
-  (`message-content/device-name-travels-in-the-profile`)
+- [ ] 5.6 Device names: guess, share between own devices only, rename; a test that no
+  `Profile` carries one
+  (`read-state-sync/device-names-stay-between-a-users-own-devices`)
 - [ ] 5.7 Logout record and the later revoke
   (`client-runtime/logout-clears-local-state-and-returns-to-first-run`)
 - [ ] 5.8 `BLOB_TTL` 30 days, with the media cache and upload retry checked against it

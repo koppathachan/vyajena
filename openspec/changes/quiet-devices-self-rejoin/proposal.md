@@ -34,7 +34,8 @@ stop holding keys, and an approved device to come back without anyone's help.
 - Keep 20,000 messages; raise message expiry to 30 days.
 - Approved devices are added back automatically.
 - The admin is told about quiet devices and can nudge or evict them.
-- Devices get names, guessed from the model.
+- Devices get names, guessed from the model. Only their own user sees them; an admin sees
+  the number of devices.
 - After 180 days paused, a person must agree to a return.
 - Self-rejoin is in scope, and the two 2026-12-12 rules above are replaced.
 
@@ -65,7 +66,7 @@ Still open for the owner: see "Open Questions" in `design.md`.
 - `server-runtime`: new default for `commit_log_ttl`.
 - `blob-store`: blob expiry.
 - `client-runtime`: logout while offline.
-- `message-content`: device name in the profile.
+- `read-state-sync`: device names, shared only between a user's own devices.
 - `app-ui`: Your devices; the return setting; the coming-back banner.
 
 ## Proto
@@ -75,7 +76,7 @@ Still open for the owner: see "Open Questions" in `design.md`.
 - `keys.proto`: `Keys.GetRejoinInfo`.
 - `devices.proto`: `Devices.ListMyDevices`.
 - `admin.proto`: `Admin.ListQuietDevices`, `Admin.NudgeDevice`, `Admin.EvictDevice`.
-- `content.proto`: `Profile.device_name`.
+- `content.proto`: `ReadStatePayload.device_names`.
 
 All additions; `buf breaking` stays clean. `PROTOCOL_VERSION` becomes 7.
 
@@ -86,6 +87,6 @@ All additions; `buf breaking` stays clean. `PROTOCOL_VERSION` becomes 7.
   must also accept self-rejoins in game groups.
 - Docs: `docs/architecture-decisions.md` ("Membership, deliverability and validity") and
   the invariants in `openspec/config.yaml`.
-- Archive order: `co-admins`, `undeliverable-handshakes` and `readd-prompt-once` first.
-  This change edits requirement texts that those three add or change.
+- Archive order: `co-admins`, `undeliverable-handshakes`, `readd-prompt-once` and `cross-device-read-state` first.
+  This change edits requirement texts that those four add or change.
 - Needs a server release, then an app release, then all devices of a group on that app.
