@@ -1,20 +1,19 @@
 ## MODIFIED Requirements
 
 ### Requirement: Effective configuration is logged at startup
-The server SHALL log, once at startup, the effective value of every configurable
-limit together with the non-secret base settings (server id, admin username,
-listen and public address, whether a blob store is configured and its backend),
-so an operator can see what is in force without reading the source. The configurable
-limits SHALL include `commit_log_ttl` — how long a commit-log entry (`COMMIT` /
-`PROPOSAL` / `WELCOME`) is kept for a device that has not acknowledged it
-(message-delivery: Commit log) — defaulting to 60 days and SHALL be `>= queue_entry_ttl`;
-the server SHALL refuse to start, naming the field, if it is shorter. It SHALL log a
-warning if `commit_log_ttl` is shorter than `inactivity_timeout` plus `queue_entry_ttl`,
-because a returning device could then not read messages the server still holds. The
-limits SHALL also include `pause_enabled` (on by default), which stops new pauses when
-off and leaves self-rejoin working. It SHALL NOT
-log any secret — no keys, no key-file contents, and never message content. The
-server enforces this.
+The server SHALL log, once at startup, the effective value of every configurable limit
+together with the non-secret base settings (server id, admin username, listen and public
+address, whether a blob store is configured and its backend), so an operator can see what
+is in force without reading the source. The configurable limits SHALL include
+`commit_log_ttl` — how long a commit-log entry (`COMMIT` / `PROPOSAL` / `WELCOME`) is kept
+for a device that has not acknowledged it (message-delivery: Commit log) — defaulting to
+60 days and SHALL be `>= queue_entry_ttl`; the server SHALL refuse to start, naming the
+field, if it is shorter. It SHALL log a warning if `commit_log_ttl` is shorter than
+`inactivity_timeout` plus `queue_entry_ttl`, because a returning device could then not
+read messages the server still holds. The limits SHALL also include `pause_enabled` (on by
+default), which stops new pauses when off and leaves self-rejoin working, and
+`pause_return_limit` (180 days by default). It SHALL NOT log any secret — no keys, no
+key-file contents, and never message content. The server enforces this.
 
 #### Scenario: Operator sees the limits in force
 - **WHEN** the server starts

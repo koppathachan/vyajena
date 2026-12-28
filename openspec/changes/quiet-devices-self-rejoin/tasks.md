@@ -19,9 +19,9 @@ before this change is archived. No deploy step: the owner decides that.
 - [ ] 2.2 `protocol/`: `0xF0AA`, `PausedSet` encoding and parsing, `MAX_PAUSED_DEVICES`,
   `MAX_REJOIN_ATTEMPTS`, `MAX_DEVICE_NAME_BYTES`; fast tests for malformed, unsorted,
   duplicate and oversized sets (`device-pause/paused-list-in-the-group-context`)
-- [ ] 2.3 `protocol/`: one rule for changes of the paused list and one for external commits
-  (design D3, D4), with a fast test per refusal (`self-rejoin/who-may-rejoin`,
-  `group-membership/commit-authority`)
+- [ ] 2.3 `protocol/`: one rule for changes of the paused list and one for external
+  commits (design D3, D4), with a fast test per refusal (`self-rejoin/who-may-rejoin`,
+  `self-rejoin/return-limit`, `group-membership/commit-authority`)
 
 ## 3. Server: no false prompts, longer limits
 - [ ] 3.1 `mark_undeliverable` raises no prompt and keeps the queued messages; a test that
@@ -34,15 +34,17 @@ before this change is archived. No deploy step: the owner decides that.
   (`message-delivery/commit-log`)
 
 ## 4. Server: pause, rejoin, quiet devices
-- [ ] 4.1 `MembershipUpkeep` from the sweep and on connect: quiet devices and revoked
-  entries, only in groups past the gate; `pause_enabled`; never the referee
+- [ ] 4.1 `MembershipUpkeep` from the sweep and on connect: quiet devices, revoked entries
+  and entries past `pause_return_limit`, only in groups past the gate; `pause_enabled`;
+  never the referee
 - [ ] 4.2 Accept or refuse pause commits; keep paused devices in the stored membership,
   presence, DM lookup and roster drift (`device-pause/a-paused-device-stays-a-member`)
 - [ ] 4.3 Accept external commits by the shared rule, with the authenticated device and
   revocation checks; Welcome, queue and cursor handling for a returned device
 - [ ] 4.4 Check and store `Envelope.group_info`; `Keys.GetRejoinInfo`
   (`self-rejoin/fresh-group-state-for-a-returning-device`)
-- [ ] 4.5 `RequestReadd` accepts a paused device; hidden game group follows its parent
+- [ ] 4.5 `RequestReadd` accepts a paused device, and past the limit sends the notice only
+  once the entry is marked; hidden game group follows its parent
 - [ ] 4.6 `Devices.ListMyDevices`, `Admin.ListQuietDevices`, `Admin.NudgeDevice`,
   `Admin.EvictDevice`, each with its permission and limit tests
 - [ ] 4.7 One full-path test: pause, return while everyone else is offline, send
@@ -50,20 +52,22 @@ before this change is archived. No deploy step: the owner decides that.
 ## 5. Core
 - [ ] 5.1 List `0xF0AA` in every KeyPackage and leaf; send the GroupInfo with each commit
   past the gate
-- [ ] 5.2 Commit pauses and entry drops on `MembershipUpkeep`; add the entry drop to every
-  eviction; a lost race commits nothing twice
+- [ ] 5.2 Commit pauses, approval marks and entry drops on `MembershipUpkeep`; add the
+  entry drop to every eviction; a lost race commits nothing twice
 - [ ] 5.3 Self-rejoin step: backlog first, checks on the GroupInfo and every certificate,
   retry, fallback, held messages, history request
   (`self-rejoin/a-device-returns-without-help`)
 - [ ] 5.4 Helper re-add without a tap, only for a device in the core's own copy
   (`group-membership/approved-devices-return-without-a-person`)
 - [ ] 5.5 Paused devices in member lists, pickers and game group sync
-- [ ] 5.6 Device name: guess, send, store, rename (`message-content/device-name-travels-in-the-profile`)
+- [ ] 5.6 Device name: guess, send, store, rename
+  (`message-content/device-name-travels-in-the-profile`)
 - [ ] 5.7 Logout record and the later revoke
   (`client-runtime/logout-clears-local-state-and-returns-to-first-run`)
 - [ ] 5.8 `BLOB_TTL` 30 days, with the media cache and upload retry checked against it
 - [ ] 5.9 Full-path tests against the real server: return alone; resync after a missed
-  commit; two returns racing; evicted device refused; two-person group stays whole
+  commit; two returns racing; evicted device refused; return past
+  the limit agreed by an own device; two-person group stays whole
 
 ## 6. Referee
 - [ ] 6.1 `refereed` lists `0xF0AA`, follows pauses and self-rejoins in a game group, and
@@ -76,7 +80,8 @@ before this change is archived. No deploy step: the owner decides that.
 - [ ] 7.4 Quiet devices list with Nudge, Evict and offline dismiss
   (`device-pause/quiet-devices-list`)
 - [ ] 7.5 Return setting in group info; coming-back banner; offline logout text
-  (`app-ui/return-setting-in-group-info`, `self-rejoin/a-waiting-return-never-blocks-the-user`)
+  (`app-ui/return-setting-in-group-info`,
+  `self-rejoin/a-waiting-return-never-blocks-the-user`)
 - [ ] 7.6 Nudge text built on the phone, iOS extension and Android
 - [ ] 7.7 Simulator run with two devices: pause, return, rename, evict
 

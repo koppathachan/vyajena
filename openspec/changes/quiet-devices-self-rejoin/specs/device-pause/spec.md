@@ -28,21 +28,22 @@ paused. The server decides who is quiet; the client commits.
 ### Requirement: Paused list in the group context
 A group SHALL record its paused devices in the group context extension `0xF0AA`, as a
 `PausedSet` holding `auto_return` and one entry per paused device with that device's
-serialized certificate, sorted by device id and without duplicates, at most
-`MAX_PAUSED_DEVICES`. A group without the extension SHALL be read as having no paused
-device and `auto_return` on. The server and every client SHALL reject a commit whose
-`PausedSet` is malformed or breaks one of these rules:
+serialized certificate and a `needs_approval` mark, sorted by device id and without
+duplicates, at most `MAX_PAUSED_DEVICES`. A group without the extension SHALL be read as
+having no paused device and `auto_return` on. The server and every client SHALL reject a
+commit whose `PausedSet` is malformed or breaks one of these rules:
 
 - an entry is added only together with the Remove of that device's leaf;
 - an entry is dropped only by an admin of the group, by a device of the same user, or by
   any member when the device has a leaf again or is revoked;
 - a commit that Removes the leaf of a device with an entry drops the entry too, unless it
   is that device's own rejoin (self-rejoin: Who may rejoin);
+- `needs_approval` is only ever set, never cleared (self-rejoin: Return limit);
 - `auto_return` changes only by an admin of the group, and never in a DM;
 - a commit by a non-admin changes no other group context extension.
 
-Whether a device is quiet or revoked SHALL be checked by the server, the only one who
-knows it.
+Whether a device is quiet, revoked or past the return limit SHALL be checked by the
+server, the only one who knows it.
 
 #### Scenario: Every phone sees the same list
 - **WHEN** Bob's tablet is paused in "Weekend" and Carol's new phone joins from a Welcome

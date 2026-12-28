@@ -52,7 +52,8 @@ forks. A list held by the server, or sent as a chat message, can differ between 
 The group context is agreed by MLS itself.
 
 - Extension type `0xF0AA`, holding a `PausedSet`: `auto_return`, and one entry per paused
-  device with its serialized device certificate, sorted by device id, no duplicates.
+  device with its serialized device certificate and `needs_approval` (D15), sorted by
+  device id, no duplicates.
 - Absent means: nobody paused, `auto_return` on.
 - At most `MAX_PAUSED_DEVICES` (256) entries; past that no further device is paused.
 - The server can read it. It learns nothing new: it already knows every device's groups.
@@ -62,6 +63,7 @@ The group context is agreed by MLS itself.
 |---|---|---|
 | Add an entry, with the Remove of that leaf in the same commit | any member | shape: all; "is quiet": server |
 | Drop an entry | an admin; the device's own user; any member for a device that has a leaf again or that the server reports revoked | the server; clients check the shape |
+| Set `needs_approval`; never clear it | any member | shape: all; "past the limit": server |
 | Change `auto_return` | an admin of the group; nobody in a DM | server and clients |
 
 **An eviction must also drop the entry.** A commit that removes the leaf of a device with
@@ -94,13 +96,14 @@ The rule, in `protocol/` and applied by the server and by every client:
 2. the commit holds one ExternalInit and at most one Remove, nothing else;
 3. the new leaf's certificate verifies against the user's pinned identity key;
 4. and one of:
-   - **return**: the device has an entry with the same MLS key, no leaf, and
+   - **return**: the device has an entry with the same MLS key, no leaf, is not past the
+     limit (D15), and
      `auto_return` is on, or the group is a DM, or the device belongs to an admin;
    - **resync**: the device has a leaf with the same MLS key, and the Remove is of it.
 
 Only the server can check that the device is not revoked, and that the committing device
-is the authenticated one. An admin's own device may always return; otherwise a group
-whose admins are all paused could never let anyone in.
+is the authenticated one. An admin's own device may return whatever the setting; otherwise
+a group whose admins are all paused could never let anyone in.
 
 A lost race is normal: `STALE_EPOCH`, fetch the new GroupInfo, try again.
 
@@ -137,8 +140,9 @@ job instead: only the holder of that device's private key can use it.
 ### D8. Before the gate, and as fallback: automatic re-add by a helper
 A stuck device asks (`Keys.RequestReadd`) as today. The helper's core now commits the
 Remove and Add without a tap, if its **own** copy of the group holds that device's leaf or
-its paused entry with `auto_return` on. If it holds neither, the server's word is not
-enough and the app shows one prompt, as a notification, never as a dialog over the chat.
+its paused entry that needs nobody's agreement. If it holds neither, the server's word is
+not enough and the app shows one prompt, as a notification, never as a dialog over the
+chat.
 
 ### D9. What a returning device can still read
 ```
@@ -195,6 +199,20 @@ use "leaves plus paused entries". Without this, two old bugs return: a small gro
 empty, and sync re-adds devices that are only paused. `roster-of-record` keeps its roster;
 a paused device never counts as drift.
 
+### D15. After 180 days paused, a person must agree (owner, 2026-12-28)
+An old phone in a drawer may be lost or sold without anyone revoking it. The limit counts
+from the pause, so about 210 days after the device was last seen.
+
+- **Why a mark, not a date each client compares:** phone clocks differ, and two phones
+  that disagree would fork the group. The server watches the time and asks a member to
+  set `needs_approval` in the paused entry; from then on every client gives the same
+  answer. The server alone also refuses in the short time before the mark is set.
+- It applies in DMs and to admins' devices too. The user's own other device may agree,
+  since it may already add the user's devices.
+- Exempt: an admin's device where no admin has a leaf. Nobody could agree, and the group
+  would be locked for good. A stolen phone of a sole admin is therefore not covered.
+- `pause_return_limit` in `[limits]` changes it. A set mark stays when the limit is raised.
+
 ## Spikes (before any code)
 
 - **S1** OpenMLS: GroupInfo from a normal commit and from an external commit, both with
@@ -209,7 +227,7 @@ a paused device never counts as drift.
 
 - [A stolen, unlocked phone can return by itself] → Revoke and Evict stop it at the
   server. A paused phone reads nothing until it is back, and its return is a visible
-  commit. Q1 offers a time limit.
+  commit. After 180 days a person must agree (D15).
 - [A hacked server working with a revoked device] → the entry of a revoked device is
   dropped by the first member that connects. Until then only the server refuses it. The
   same trust exists today for revoked leaves.
@@ -227,7 +245,8 @@ a paused device never counts as drift.
 ## Migration Plan
 
 ```
-config: 20,000 / 30 / 60 days → server release → app release → group by group, as devices update
+config: 20,000 / 30 / 60 days → server release → app release → group by group, as devices
+update
 ```
 
 1. **Config only**, any time, when the owner says so: the limits of D10 except blobs.
@@ -242,9 +261,7 @@ change would refuse external commits and a paused device could not return, so
 
 ## Open Questions (owner)
 
-- **Q1** Should a pause end the right to return after a long time, for example 180 days,
-  so that a person must then agree? Drafted: no limit.
-- **Q2** Should other members see device names, or only the user and the admins? Encrypted
+- **Q1** Should other members see device names, or only the user and the admins? Encrypted
   chat profiles reach every member. Drafted: every member can see them.
-- **Q3** Should a user be able to turn off Nudge for their devices? Drafted: no; it is
+- **Q2** Should a user be able to turn off Nudge for their devices? Drafted: no; it is
   limited to one a day.

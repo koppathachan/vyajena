@@ -19,7 +19,8 @@ stop holding keys, and an approved device to come back without anyone's help.
 - **BREAKING (owner rule of 2026-12-12): "liveness never shrinks a group"** becomes
   "liveness never ends a membership". The tree may shrink; the member list may not.
 - **BREAKING (owner rule of 2026-12-12): "re-add is manual"** becomes "approved devices
-  return without a person". Evicted and revoked devices never return by themselves.
+  return without a person". Evicted and revoked devices never return by themselves, and a
+  device paused for more than 180 days needs a person's agreement.
 - **A setting per group**: "Let paused devices return by themselves", on by default.
 - **Quiet devices list** for server admins, with Nudge and Evict. It replaces the dialogs.
 - **Your devices** shows a name (guessed from the model, editable) and "last seen".
@@ -34,6 +35,7 @@ stop holding keys, and an approved device to come back without anyone's help.
 - Approved devices are added back automatically.
 - The admin is told about quiet devices and can nudge or evict them.
 - Devices get names, guessed from the model.
+- After 180 days paused, a person must agree to a return.
 - Self-rejoin is in scope, and the two 2026-12-12 rules above are replaced.
 
 Still open for the owner: see "Open Questions" in `design.md`.
@@ -43,6 +45,7 @@ Still open for the owner: see "Open Questions" in `design.md`.
 | State | How it is cleared, offline and with nobody answering |
 |---|---|
 | "Coming back to this chat" while a self-rejoin waits | Old messages stay readable; the banner can be dismissed; held messages can be deleted |
+| A return waiting for a person's agreement (setting off, or past 180 days) | The banner can be dismissed; the person asked can dismiss the question |
 | A quiet device in the admin's list | Dismiss hides it on that phone until the device is seen again and goes quiet anew |
 | A logout the server has not heard of | Nothing is shown: the device is at onboarding at once. The leftover record deletes itself after 30 days |
 

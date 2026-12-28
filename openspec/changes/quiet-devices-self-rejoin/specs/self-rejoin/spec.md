@@ -32,9 +32,9 @@ The server and every client SHALL accept an external commit only if all of these
 - it holds exactly one ExternalInit, at most one Remove, and nothing else;
 - the new leaf's certificate verifies against its user's pinned identity key and matches
   the leaf's MLS key;
-- the device either has an entry in the `PausedSet` with the same certificate, has no leaf,
-  and may return by itself (Return setting); or has a leaf with the same MLS key, which
-  the Remove names.
+- the device either has an entry in the `PausedSet` with the same certificate, has no
+  leaf, and may return by itself (Return setting, Return limit); or has a leaf with the
+  same MLS key, which the Remove names.
 
 The server SHALL also check that the new leaf's device is the one that authenticated the
 stream and that it is not revoked. It SHALL answer a broken rule with `POLICY_VIOLATION`.
@@ -64,7 +64,8 @@ paused devices return by themselves" off and on for that group (`PausedSet.auto_
 on by default). While it is off, a paused device SHALL ask with `Keys.RequestReadd`, and
 SHALL be added when an admin agrees; the server SHALL take a paused device for a member
 that may ask, never answering `READD_OUTCOME_NOT_A_MEMBER`. A device of an admin of the
-group, and every device in a DM, SHALL always be able to return by itself. A hidden game
+group, and every device in a DM, SHALL be able to return
+by itself whatever the setting, within the Return limit. A hidden game
 group SHALL follow its parent: the server SHALL refuse a rejoin there while the device
 has no leaf in the parent. The setting SHALL NOT affect a device that still has a leaf.
 
@@ -80,6 +81,44 @@ has no leaf in the parent. The setting SHALL NOT affect a device that still has 
 #### Scenario: Old app holds the setting back
 - **WHEN** a member of "Weekend" runs an app without `0xF0AA`
 - **THEN** the setting is shown as not available yet, with the reason
+
+### Requirement: Return limit
+A device paused for longer than `pause_return_limit` (180 days by default) SHALL NOT
+return by itself in any group, DMs included, until a person agrees. Past the limit the
+server SHALL refuse its external commit with `POLICY_VIOLATION` and SHALL name it in
+`MembershipUpkeep`, and the first member device to receive that SHALL set `needs_approval`
+on its entry. Every client SHALL refuse an external commit of a device whose entry has
+`needs_approval`, unless it is exempt below. Any member may set the mark, the server SHALL
+accept it only past the limit, and nothing SHALL clear it but dropping the entry.
+
+The device SHALL ask with `Keys.RequestReadd`, and the server SHALL send the
+`RejoinNotice` only once the entry is marked. An admin of the group, the peer in a DM, or
+the user on another of their own devices SHALL be able to agree, with a commit that adds
+the device and drops the entry. Two cases are exempt: an admin's device in a group where
+no admin device has a leaf, since nobody could agree; and a hidden game group, which
+follows its parent. The limit SHALL NOT affect a device that still has a leaf.
+
+#### Scenario: Old phone after seven months
+- **WHEN** Bob's phone has been paused for 7 months in "Weekend" and connects
+- **THEN** its external commit is refused, it asks with `Keys.RequestReadd`, the admin's
+  app shows one notification, and the phone is back only after the admin agrees
+
+#### Scenario: Within the limit
+- **WHEN** Bob's phone connects after being paused for 5 months
+- **THEN** it returns by itself
+
+#### Scenario: Server lies about the limit
+- **WHEN** the entry of Bob's phone has `needs_approval` and a dishonest server delivers
+  the phone's external commit
+- **THEN** every client refuses it
+
+#### Scenario: Bob agrees himself
+- **WHEN** Bob's old tablet asks to return after 7 months and Bob agrees on his phone
+- **THEN** his phone adds the tablet, and no admin is needed
+
+#### Scenario: Waiting for an answer, cleared offline
+- **WHEN** Bob, offline, dismisses the banner saying "Trip" is waiting for approval
+- **THEN** it leaves his screen at once and his old messages stay readable
 
 ### Requirement: Fresh group state for a returning device
 In a group where every leaf lists `0xF0AA`, a client SHALL send with every `COMMIT` the

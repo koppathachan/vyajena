@@ -162,17 +162,18 @@ itself.
 
 ### Requirement: Approved devices return without a person
 A device that was never evicted or revoked SHALL get back into its group without a human
-action. Where the group allows it the device SHALL do so itself (self-rejoin: A device
-returns without help). Otherwise it SHALL ask with `Keys.RequestReadd` naming the
-`group_id`, and the first device to receive the `RejoinNotice` that may re-add it SHALL
-commit the Remove of any old leaf with a fresh Add and its Welcome, without a prompt. It
-SHALL do so only if its own copy of the group holds that device's leaf, or its paused
-entry while the device may return by itself, and only after verifying the device's
-certificate against the user's pinned identity key. If its own copy holds neither, or the
-group's return setting is off for a paused device, it SHALL commit nothing until its user
-agrees, and SHALL ask with a notification and an entry in the app, not a dialog over the
-screen in use. The server SHALL commit nothing itself. The re-adding client enforces the
-checks.
+action, unless it was paused for longer than the return limit (self-rejoin: Return limit).
+Where the group allows it the device SHALL do so itself (self-rejoin: A device returns
+without help). Otherwise it SHALL ask with `Keys.RequestReadd` naming the `group_id`, and
+the first device to receive the `RejoinNotice` that may re-add it SHALL commit the Remove
+of any old leaf with a fresh Add and its Welcome, without a prompt. It SHALL do so only if
+its own copy of the group holds that device's leaf, or its paused entry while the device
+may return by itself, and only after verifying the device's certificate against the user's
+pinned identity key. If its own copy holds neither, or the paused device needs a person's
+agreement (self-rejoin: Return setting, Return limit), it SHALL commit nothing until its
+user agrees, and SHALL ask with a notification and an entry in the app, not a dialog over
+the screen in use. The server SHALL commit nothing itself. The re-adding client enforces
+the checks.
 
 #### Scenario: Wedged member is helped without a tap
 - **WHEN** `bob`'s phone asks `Keys.RequestReadd` for a named group in which it still has
