@@ -1,18 +1,19 @@
 //! group-membership: Inactive devices are kept out; Liveness never shrinks a
 //! group; Manual re-add by explicit action — on the device, end to end against
 //! the real server (change `membership-liveness-split`). Inactivity marks a
-//! device undeliverable but removes it from no group; only an admin (in the
-//! lobby) is prompted, and a returning member keeps its intact leaf and goes on
-//! sending without a re-add. The happy-path admin confirm is in manual_readd.rs.
+//! device undeliverable but removes it from no group and prompts nobody, and a
+//! returning member keeps its intact leaf and goes on sending without a re-add.
+//! A re-add the device asks for is in manual_readd.rs.
 
 use std::time::Duration;
 
 use crate::support::Check;
-use crate::support::device::{self, Device, member, user};
+use crate::support::device::{self, Device, member};
 use crate::support::server::TestServer;
 use client::{ConnectionState, Event, MessageBody, SendStatus};
 
-const TEN_DAYS: Duration = Duration::from_secs(10 * 24 * 60 * 60);
+/// Past `inactivity_timeout`.
+const AWAY: Duration = Duration::from_secs(31 * 24 * 60 * 60);
 
 /// Stops `device` and waits until the server has seen its stream close, so its
 /// last-seen time is now and not after a clock jump.
@@ -49,9 +50,9 @@ async fn advance_server(server: &TestServer, by: Duration, online: &mut [&mut De
 
 // spec: group-membership/inactive-devices-are-kept-out
 // spec: group-membership/liveness-never-shrinks-a-group
-// spec: group-membership/manual-re-add-by-explicit-action
+// spec: group-membership/admin-is-told-when-a-member-goes-inactive
 #[tokio::test(flavor = "multi_thread")]
-async fn a_plain_member_is_not_prompted_only_the_admin_is() {
+async fn nobody_is_prompted_about_a_quiet_member() {
     let server = TestServer::start().await;
     let mut admin = device::admin_with_group(&server).await;
     let mut alice = device::member_of_group(&admin, "alice").await;
@@ -63,44 +64,33 @@ async fn a_plain_member_is_not_prompted_only_the_admin_is() {
     }
     go_offline(&server, &bob).await;
 
-    advance_server(&server, TEN_DAYS, &mut [&mut admin, &mut alice]).await;
+    advance_server(&server, AWAY, &mut [&mut admin, &mut alice]).await;
     server.sweep().await;
 
     // Liveness never shrinks a group: bob stays a member for everyone.
     admin.wait_members(&everyone).await;
     alice.wait_members(&everyone).await;
 
-    // Only the admin is prompted to re-add bob; Alice, a plain member, owns no
-    // lobby membership and is never prompted.
-    let prompt = admin
-        .wait_event("a re-add prompt", |e| {
-            matches!(e, Event::ReaddPrompt { .. })
-        })
-        .await;
-    assert!(
-        !alice
-            .sees_within_quiet(|e| matches!(e, Event::ReaddPrompt { .. }))
-            .await
-    );
-    let Event::ReaddPrompt {
-        chat,
-        user: who,
-        device,
-    } = prompt
-    else {
-        unreachable!()
-    };
-    assert_eq!(who, user("bob"));
+    // Neither the admin nor Alice is asked to re-add him.
+    for device in [&mut admin, &mut alice] {
+        assert!(
+            !device
+                .sees_within_quiet(|e| matches!(e, Event::ReaddPrompt { .. }))
+                .await
+        );
+    }
 
-    // The admin confirms; bob (still offline) is re-keyed and rejoins on return.
-    admin.client.confirm_readd(chat, device).check("confirm");
-    admin.wait_epoch(3).await;
+    // Bob is back by himself, in the epoch he left.
     bob.client.start().await.check("start bob");
-    bob.wait_event("rejoined", |e| matches!(e, Event::Rejoined))
-        .await;
+    bob.wait_event("told it was undeliverable", |e| {
+        matches!(e, Event::RemovedForInactivity { .. })
+    })
+    .await;
     for d in [&admin, &alice, &bob] {
         d.wait_members(&everyone).await;
     }
+    assert_eq!(admin.epoch(), Some(2));
+    assert_eq!(bob.epoch(), Some(2));
 }
 
 // spec: group-membership/liveness-never-shrinks-a-group
@@ -114,7 +104,7 @@ async fn a_returning_undeliverable_member_keeps_its_place_and_sends() {
     let both = [member(&admin), member(&bob)];
     go_offline(&server, &bob).await;
 
-    advance_server(&server, TEN_DAYS, &mut [&mut admin]).await;
+    advance_server(&server, AWAY, &mut [&mut admin]).await;
     server.sweep().await;
     // Inactivity removed bob from nothing: still a member for the admin.
     admin.wait_members(&both).await;

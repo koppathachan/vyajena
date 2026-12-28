@@ -29,16 +29,23 @@ pub use rotation::{
 /// that lists it knows the channels group, `Envelope.channel_id` and
 /// `Prefs.SetChannelSubscription`. Version 6 adds co-admins (change
 /// `co-admins`): a group's `0xF0A1` may hold a set of admins, and a version 6
-/// core lists the admin-set marker `0xF0A6`. On the stream all versions behave
+/// core lists the admin-set marker `0xF0A6`. Version 7 adds pauses and self-rejoin
+/// (change `quiet-devices-self-rejoin`): a server that lists it knows
+/// `Envelope.group_info` and `Keys.GetRejoinInfo`, and sends `MembershipUpkeep` only
+/// to a stream that negotiated 7 or above. On the stream all versions behave
 /// the same otherwise.
-pub const PROTOCOL_VERSION: u32 = 6;
+pub const PROTOCOL_VERSION: u32 = 7;
 
 /// Every version the server accepts in `Hello`: version 1 is what 1.0.0 apps speak.
-pub const SUPPORTED_PROTOCOL_VERSIONS: [u32; 6] = [1, 2, 3, 4, 5, 6];
+pub const SUPPORTED_PROTOCOL_VERSIONS: [u32; 7] = [1, 2, 3, 4, 5, 6, 7];
 
 /// manual-presence: the server sends `PresenceUpdate` only to a stream whose
 /// `Hello.protocol_version` is at least this (change `manual-presence`, D7).
 pub const PRESENCE_MIN_PROTOCOL_VERSION: u32 = 4;
+
+/// device-pause: the server sends `MembershipUpkeep` only to a stream whose
+/// `Hello.protocol_version` is at least this (change `quiet-devices-self-rejoin`).
+pub const MEMBERSHIP_UPKEEP_MIN_PROTOCOL_VERSION: u32 = 7;
 
 /// The version a client speaks to a server that lists `supported`: the highest
 /// one this contract knows, or `None` if they share none.
@@ -69,6 +76,12 @@ pub fn server_knows_dms(supported: &[u32]) -> bool {
 /// `manual-presence`): it accepts `SetPresence` and sends `PresenceUpdate`.
 pub fn server_knows_presence(supported: &[u32]) -> bool {
     supported.contains(&4)
+}
+
+/// Whether a server that lists `supported` knows pauses and self-rejoin (change
+/// `quiet-devices-self-rejoin`).
+pub fn server_knows_self_rejoin(supported: &[u32]) -> bool {
+    supported.contains(&7)
 }
 
 /// Prefix of the bytes a device auth key signs to authenticate:

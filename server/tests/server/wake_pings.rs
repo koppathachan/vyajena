@@ -182,7 +182,7 @@ async fn a_commit_kept_for_an_undeliverable_device_fires_no_ping() {
     wait_offline(&w.server, &w.phone).await;
     w.server
         .clock
-        .advance(Duration::from_secs(7 * 24 * 3600 + 60));
+        .advance(Duration::from_secs(30 * 24 * 3600 + 60));
     w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
     w.server.sweep().await;
 

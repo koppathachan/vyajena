@@ -234,6 +234,58 @@ pub struct MembershipDrift {
     #[prost(message, repeated, tag = "3")]
     pub extra_devices: ::prost::alloc::vec::Vec<DeviceRef>,
 }
+/// device-pause: Paused list in the group context (change
+/// `quiet-devices-self-rejoin`, design D2). One paused device of a group: a
+/// member that lost its leaf because it went quiet.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PausedDevice {
+    /// The certificate the device's leaf credential carried. Its device id orders
+    /// the list; the device returns only with this same certificate (self-rejoin:
+    /// Who may rejoin).
+    #[prost(message, optional, tag = "1")]
+    pub certificate: ::core::option::Option<SignedDeviceCertificate>,
+    /// self-rejoin: Return limit. A person must agree before the device returns.
+    /// Only ever set, never cleared; dropping the entry ends it.
+    #[prost(bool, tag = "2")]
+    pub needs_approval: bool,
+}
+/// device-pause: Paused list in the group context. The `extension_data` of the
+/// group context extension `0xF0AA`. A group without the extension reads as this
+/// message with nothing set: nobody paused, paused devices return by themselves.
+///
+/// The encoding is canonical: fields in number order, defaults left out, no
+/// unknown field. `protocol::device_pause::PausedSet` writes and reads it, and the
+/// server and every client reject a commit whose set it refuses.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct PausedSet {
+    /// self-rejoin: Return setting. Inverted, so that unset means on: true when an
+    /// admin turned "Let paused devices return by themselves" off.
+    #[prost(bool, tag = "1")]
+    pub auto_return_off: bool,
+    /// Sorted by device id, without duplicates, at most
+    /// `protocol::device_pause::MAX_PAUSED_DEVICES`.
+    #[prost(message, repeated, tag = "2")]
+    pub devices: ::prost::alloc::vec::Vec<PausedDevice>,
+}
+/// device-pause: A quiet device is paused; self-rejoin: Return limit. What the
+/// server asks a connected member device of `group_id` to commit, without user
+/// action. The server commits nothing itself, and accepts the commit only while
+/// what it reported still holds.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct MembershipUpkeep {
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+    /// Member devices to pause: not connected for `inactivity_timeout`.
+    #[prost(message, repeated, tag = "2")]
+    pub quiet: ::prost::alloc::vec::Vec<DeviceRef>,
+    /// Paused devices that were revoked: their entries are to be dropped.
+    #[prost(message, repeated, tag = "3")]
+    pub revoked: ::prost::alloc::vec::Vec<DeviceRef>,
+    /// Devices paused longer than `pause_return_limit`: `needs_approval` is to be
+    /// set on their entries.
+    #[prost(message, repeated, tag = "4")]
+    pub needs_approval: ::prost::alloc::vec::Vec<DeviceRef>,
+}
 /// A member's role in a group's roster of record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]
@@ -507,6 +559,30 @@ pub struct PresentMemberRefRequest {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct PresentMemberRefResponse {}
+/// self-rejoin: Fresh group state for a returning device. Answered only to a
+/// device with a leaf or a paused entry in the group, everyone else gets
+/// `PERMISSION_DENIED`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetRejoinInfoRequest {
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_id: ::prost::alloc::vec::Vec<u8>,
+}
+/// self-rejoin: Fresh group state for a returning device. The state of the
+/// group's current epoch. The device refuses it when it names another group or an
+/// epoch older than its own, when its signer is not a verified member, or when any
+/// leaf's certificate does not verify.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetRejoinInfoResponse {
+    /// The newest `Envelope.group_info` the server accepted for the group.
+    #[prost(bytes = "vec", tag = "1")]
+    pub group_info: ::prost::alloc::vec::Vec<u8>,
+    /// TLS-serialized MLS ratchet tree (RFC 9420 section 12.4.3.3) of `epoch`, the
+    /// server's own copy.
+    #[prost(bytes = "vec", tag = "2")]
+    pub ratchet_tree: ::prost::alloc::vec::Vec<u8>,
+    #[prost(uint64, tag = "3")]
+    pub epoch: u64,
+}
 /// invite-verified-identity: Attestation format and signing. The kind of a
 /// user-level attestation an admin signs with its identity key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
@@ -919,6 +995,33 @@ pub mod keys_client {
                 .insert(GrpcMethod::new("vyajena.v1.Keys", "PresentMemberRef"));
             self.inner.unary(req, path, codec).await
         }
+        /// self-rejoin: Fresh group state for a returning device (change
+        /// `quiet-devices-self-rejoin`). What a paused or out-of-sync device needs to
+        /// put itself back with an external commit.
+        pub async fn get_rejoin_info(
+            &mut self,
+            request: impl tonic::IntoRequest<super::GetRejoinInfoRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::GetRejoinInfoResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Keys/GetRejoinInfo",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Keys", "GetRejoinInfo"));
+            self.inner.unary(req, path, codec).await
+        }
     }
 }
 /// device-identity: Admin-owned usernames. The admin chooses the username; the
@@ -1132,6 +1235,92 @@ pub struct ListAdminsResponse {
     /// The promoted server-admins, sorted by username; the owner is not listed.
     #[prost(message, repeated, tag = "2")]
     pub server_admins: ::prost::alloc::vec::Vec<UserId>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ListQuietDevicesRequest {}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ListQuietDevicesResponse {
+    /// One entry per user with at least one quiet device, sorted by username.
+    #[prost(message, repeated, tag = "1")]
+    pub users: ::prost::alloc::vec::Vec<QuietUser>,
+}
+/// device-pause: Quiet devices list. A user's quiet devices, and how many devices
+/// the user has, so that one old tablet is not mistaken for a lost person.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct QuietUser {
+    #[prost(message, optional, tag = "1")]
+    pub user_id: ::core::option::Option<UserId>,
+    /// All non-revoked devices of the user, the quiet ones included.
+    #[prost(uint32, tag = "2")]
+    pub device_count: u32,
+    #[prost(message, repeated, tag = "3")]
+    pub devices: ::prost::alloc::vec::Vec<QuietDevice>,
+}
+/// device-pause: Quiet devices list. One device that has not connected for
+/// `inactivity_timeout`. It carries no name or model: the server never learns one.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct QuietDevice {
+    #[prost(message, optional, tag = "1")]
+    pub device: ::core::option::Option<DeviceRef>,
+    #[prost(message, optional, tag = "2")]
+    pub last_seen_at: ::core::option::Option<::prost_types::Timestamp>,
+    /// Its app does not list `0xF0AA`, so no device can be paused, or return by
+    /// itself, in its groups (device-pause: Pause needs every member's app).
+    #[prost(bool, tag = "3")]
+    pub holds_groups_back: bool,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct NudgeDeviceRequest {
+    #[prost(message, optional, tag = "1")]
+    pub device: ::core::option::Option<DeviceRef>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct NudgeDeviceResponse {
+    #[prost(enumeration = "NudgeOutcome", tag = "1")]
+    pub outcome: i32,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct EvictDeviceRequest {
+    #[prost(message, optional, tag = "1")]
+    pub device: ::core::option::Option<DeviceRef>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct EvictDeviceResponse {}
+/// device-pause: Nudge a quiet device. What came of one nudge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum NudgeOutcome {
+    Unspecified = 0,
+    /// The wake was sent.
+    Sent = 1,
+    /// The device has no push token, so it cannot be reached. Nothing was sent.
+    NoPushToken = 2,
+    /// The device was already nudged in the last 24 hours. Nothing was sent.
+    LimitReached = 3,
+}
+impl NudgeOutcome {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "NUDGE_OUTCOME_UNSPECIFIED",
+            Self::Sent => "NUDGE_OUTCOME_SENT",
+            Self::NoPushToken => "NUDGE_OUTCOME_NO_PUSH_TOKEN",
+            Self::LimitReached => "NUDGE_OUTCOME_LIMIT_REACHED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "NUDGE_OUTCOME_UNSPECIFIED" => Some(Self::Unspecified),
+            "NUDGE_OUTCOME_SENT" => Some(Self::Sent),
+            "NUDGE_OUTCOME_NO_PUSH_TOKEN" => Some(Self::NoPushToken),
+            "NUDGE_OUTCOME_LIMIT_REACHED" => Some(Self::LimitReached),
+            _ => None,
+        }
+    }
 }
 /// Generated client implementations.
 pub mod admin_client {
@@ -1519,6 +1708,85 @@ pub mod admin_client {
             let mut req = request.into_request();
             req.extensions_mut()
                 .insert(GrpcMethod::new("vyajena.v1.Admin", "ListAdmins"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// device-pause: Quiet devices list (change `quiet-devices-self-rejoin`). Any
+        /// server-admin.
+        pub async fn list_quiet_devices(
+            &mut self,
+            request: impl tonic::IntoRequest<super::ListQuietDevicesRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::ListQuietDevicesResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Admin/ListQuietDevices",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Admin", "ListQuietDevices"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// device-pause: Nudge a quiet device. Any server-admin. Sends one content-free
+        /// wake, at most once per device in 24 hours.
+        pub async fn nudge_device(
+            &mut self,
+            request: impl tonic::IntoRequest<super::NudgeDeviceRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::NudgeDeviceResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Admin/NudgeDevice",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Admin", "NudgeDevice"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// device-pause: Evict a device. Any server-admin. Revokes one device of any
+        /// user but the owner-admin, whose devices are refused with
+        /// `PERMISSION_DENIED`.
+        pub async fn evict_device(
+            &mut self,
+            request: impl tonic::IntoRequest<super::EvictDeviceRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::EvictDeviceResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Admin/EvictDevice",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Admin", "EvictDevice"));
             self.inner.unary(req, path, codec).await
         }
     }
@@ -2032,6 +2300,32 @@ pub struct RevokeDeviceRequest {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct RevokeDeviceResponse {}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ListMyDevicesRequest {}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ListMyDevicesResponse {
+    #[prost(message, repeated, tag = "1")]
+    pub devices: ::prost::alloc::vec::Vec<MyDevice>,
+}
+/// app-ui: Your devices. One device of the caller's user. It carries no name: the
+/// server never learns one (read-state-sync: Device names stay between a user's
+/// own devices).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct MyDevice {
+    #[prost(message, optional, tag = "1")]
+    pub device: ::core::option::Option<DeviceRef>,
+    /// When the device was registered or linked.
+    #[prost(message, optional, tag = "2")]
+    pub created_at: ::core::option::Option<::prost_types::Timestamp>,
+    /// When the server last had an open `Connect` stream of it. Unset when it never
+    /// connected.
+    #[prost(message, optional, tag = "3")]
+    pub last_seen_at: ::core::option::Option<::prost_types::Timestamp>,
+    /// Whether it is paused in at least one group (device-pause: A quiet device is
+    /// paused).
+    #[prost(bool, tag = "4")]
+    pub paused: bool,
+}
 /// device-identity: Push token registration. Setting `push_token` registers or
 /// replaces the device's token; leaving it unset clears it.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -2379,6 +2673,32 @@ pub mod devices_client {
             let mut req = request.into_request();
             req.extensions_mut()
                 .insert(GrpcMethod::new("vyajena.v1.Devices", "RevokeDevice"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// app-ui: Your devices (change `quiet-devices-self-rejoin`). Lists the
+        /// non-revoked devices of the caller's own user, never anyone else's.
+        pub async fn list_my_devices(
+            &mut self,
+            request: impl tonic::IntoRequest<super::ListMyDevicesRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::ListMyDevicesResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/vyajena.v1.Devices/ListMyDevices",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("vyajena.v1.Devices", "ListMyDevices"));
             self.inner.unary(req, path, codec).await
         }
         /// Registers, replaces or clears the calling device's push token
@@ -3535,8 +3855,9 @@ pub struct SealedBundle {
 /// another device of the same user. Never sent in the clear: the encoded
 /// `ReadStatePayload` is sealed into a `SealedReadState` and travels in
 /// `ReadStateUpdate.sealed` (messaging.proto). Only the Rust core reads it. It
-/// carries read positions only, never message content; unseen mentions at or below
-/// a mark count as seen, so no mention list is sent (design B11).
+/// carries read positions and device names only, never message content; unseen
+/// mentions at or below a mark count as seen, so no mention list is sent (design
+/// B11).
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ReadStatePayload {
     /// One mark per conversation the sender has read, at most
@@ -3547,6 +3868,26 @@ pub struct ReadStatePayload {
     /// `ReadStateRequest`), so the recipient can push its read state back.
     #[prost(bytes = "vec", tag = "2")]
     pub reply_hpke_key: ::prost::alloc::vec::Vec<u8>,
+    /// read-state-sync: Device names stay between a user's own devices (change
+    /// `quiet-devices-self-rejoin`). Every name the sender knows, its own included.
+    #[prost(message, repeated, tag = "3")]
+    pub device_names: ::prost::alloc::vec::Vec<DeviceName>,
+}
+/// read-state-sync: Device names stay between a user's own devices. The name of one
+/// of the user's own devices. The receiver keeps the newest per device and ignores
+/// an entry for a device that is not the user's own. Never in a `Profile` or any
+/// other message.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DeviceName {
+    /// The named device (16 bytes).
+    #[prost(bytes = "vec", tag = "1")]
+    pub device_id: ::prost::alloc::vec::Vec<u8>,
+    /// At most `protocol::read_state_sync::MAX_DEVICE_NAME_BYTES` bytes of UTF-8.
+    #[prost(string, tag = "2")]
+    pub name: ::prost::alloc::string::String,
+    /// When the name was set, on the clock of the device it was set on.
+    #[prost(message, optional, tag = "3")]
+    pub set_at: ::core::option::Option<::prost_types::Timestamp>,
 }
 /// read-state-sync: one conversation's read mark (design B10). The receiver
 /// advances its own mark, never backwards, to its newest message at or below
@@ -4080,7 +4421,7 @@ pub mod client_frame {
 pub struct ServerFrame {
     #[prost(
         oneof = "server_frame::Frame",
-        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18"
+        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19"
     )]
     pub frame: ::core::option::Option<server_frame::Frame>,
 }
@@ -4148,6 +4489,11 @@ pub mod server_frame {
         /// `source` is server-filled.
         #[prost(message, tag = "18")]
         ReadStateUpdate(super::ReadStateUpdate),
+        /// device-pause: A quiet device is paused (change
+        /// `quiet-devices-self-rejoin`). What this member device is to commit for one
+        /// group. Sent only to streams that negotiated protocol version 7+.
+        #[prost(message, tag = "19")]
+        MembershipUpkeep(super::MembershipUpkeep),
     }
 }
 /// wire-transport: Protocol version negotiation.
@@ -4191,7 +4537,7 @@ pub struct Hello {
 pub struct Envelope {
     /// Client-generated, 16 bytes, unique per sending device (vyajena_proto::
     /// MSG_ID_LEN). message-delivery: Idempotent sends. The server deduplicates
-    /// accepted envelopes on (sender device, `msg_id`) for at least 7 days; a
+    /// accepted envelopes on (sender device, `msg_id`) for at least 30 days; a
     /// retry with identical ciphertext gets the original result and creates no new
     /// entries, a retry with different ciphertext is rejected with
     /// `REJECTION_REASON_DUPLICATE_MISMATCH`. Rejected envelopes leave no dedup
@@ -4248,6 +4594,16 @@ pub struct Envelope {
     /// post by the encrypted id, never by this one. Empty everywhere else.
     #[prost(bytes = "vec", tag = "13")]
     pub channel_id: ::prost::alloc::vec::Vec<u8>,
+    /// self-rejoin: Fresh group state for a returning device (change
+    /// `quiet-devices-self-rejoin`). `COMMIT` only, in a group where every leaf
+    /// lists `0xF0AA`: the TLS-serialized MLS `MLSMessage` with the GroupInfo of the
+    /// epoch the commit creates, with its `external_pub`, and without the ratchet
+    /// tree unless the commit adds a device. The server keeps the newest one per
+    /// group and serves it with `Keys.GetRejoinInfo`. It counts toward the
+    /// envelope's size limit. Unset on every other kind, and on every envelope the
+    /// server sends.
+    #[prost(bytes = "vec", tag = "14")]
+    pub group_info: ::prost::alloc::vec::Vec<u8>,
     /// The device that authenticated the sending stream, regardless of anything
     /// the client put here (message-delivery: Envelope). Unset when the server itself
     /// is the sender, as for its external Remove proposals.
@@ -4414,7 +4770,7 @@ pub struct Ack {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct Heartbeat {}
 /// message-delivery: Expiry and gap notice. Sent when the device connects after
-/// `APPLICATION` entries for it expired (7 days after `accepted_at`) so it can
+/// `APPLICATION` entries for it expired (30 days by default after `accepted_at`) so it can
 /// show "messages before X expired".
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GapNotice {

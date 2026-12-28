@@ -147,7 +147,7 @@ any leaf whose certificate does not verify.
 While a device cannot return, its app SHALL keep the chat's old messages readable and
 SHALL show a banner, never a dialog, saying it is coming back. The user SHALL be able to
 dismiss the banner and delete held messages, offline and with nobody answering. The core
-SHALL retry on every connect. After `MAX_REJOIN_ATTEMPTS` refusals on one connection it
+SHALL retry on every connect. After `MAX_REJOIN_ATTEMPTS` (3) refusals on one connection it
 SHALL fall back to `Keys.RequestReadd`. Other chats SHALL go on as normal.
 
 #### Scenario: Cleared offline

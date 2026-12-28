@@ -123,10 +123,10 @@ async fn undeliverable_keeps_the_commit_chain() {
         1
     );
 
-    // 7 days pass; the sweep marks the phone undeliverable.
-    sweep_after(&mut w, 7 * DAY + Duration::from_secs(60)).await;
+    // 30 days pass; the sweep marks the phone undeliverable.
+    sweep_after(&mut w, 30 * DAY + Duration::from_secs(60)).await;
 
-    // Its application entry is dropped; its commit-log entry is kept, so it can
+    // Its application entry expired; its commit-log entry is kept, so it can
     // still catch up on return. It stays a member.
     assert_eq!(
         deliveries_of_kind(&w.server, &w.phone, Kind::Application).await,
@@ -147,13 +147,13 @@ async fn returning_device_catches_up_without_a_readd() {
     let commit = phone_misses_a_commit(&mut w, false).await;
 
     // The sweep marks the phone undeliverable; its commit is kept.
-    sweep_after(&mut w, 7 * DAY + Duration::from_secs(60)).await;
+    sweep_after(&mut w, 30 * DAY + Duration::from_secs(60)).await;
     assert_eq!(
         deliveries_of_kind(&w.server, &w.phone, Kind::Commit).await,
         1
     );
 
-    // Well within `commit_log_ttl` (30 days), the phone returns.
+    // Well within `commit_log_ttl` (60 days), the phone returns.
     w.server.clock.advance(3 * DAY);
     w.phone.authenticate(&w.conn).await;
     w.phone_stream = Stream::open(&w.conn, &w.phone).await;
@@ -184,9 +184,9 @@ async fn commit_dropped_past_the_ttl() {
     let mut w = world().await;
     let commit = phone_misses_a_commit(&mut w, false).await;
 
-    // 31 days pass — past `commit_log_ttl` (30 days). The laptop already acked
+    // 61 days pass — past `commit_log_ttl` (60 days). The laptop already acked
     // the commit, so only the phone lags it.
-    sweep_after(&mut w, 31 * DAY).await;
+    sweep_after(&mut w, 61 * DAY).await;
 
     // The phone's commit delivery is dropped; its membership is untouched (no
     // `pi_removes` row, still a member); and the now-orphaned envelope is GC'd.
@@ -197,6 +197,77 @@ async fn commit_dropped_past_the_ttl() {
     assert!(is_member(&w.server, &w.phone).await);
     assert_eq!(pi_removes(&w.server, &w.phone).await, 0);
     assert!(!envelope_exists(&w.server, commit).await);
+}
+
+// spec: message-delivery/commit-log
+// spec: message-delivery/ordered-delivery-and-catch-up
+#[tokio::test]
+async fn a_months_backlog_of_commits_and_messages_arrives_in_order() {
+    let mut w = world().await;
+    w.phone_stream = offline(&w.conn, &w.phone).await;
+    wait_offline(&w.server, &w.phone).await;
+
+    // Days 5 to 25: messages before and after a commit in every epoch, from two
+    // senders. Then the phone is marked on day 30, and the group moves on.
+    let mut expected: Vec<(u64, Option<Vec<u8>>)> = Vec::new();
+    for round in 0..5u8 {
+        w.server.clock.advance(5 * DAY);
+        w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
+        w.laptop_stream = reconnect(&w.conn, &mut w.laptop).await;
+        for n in 0..3u8 {
+            let text = vec![b'a', round, n];
+            let seq = say(&mut w.admin, &mut w.admin_stream, &text).await;
+            receive(&mut w.laptop_stream, &mut w.laptop).await;
+            expected.push((seq, Some(text)));
+            let text = vec![b'l', round, n];
+            let seq = say(&mut w.laptop, &mut w.laptop_stream, &text).await;
+            receive(&mut w.admin_stream, &mut w.admin).await;
+            expected.push((seq, Some(text)));
+        }
+        expected.push((admin_rotates(&mut w).await, None));
+    }
+    sweep_after(&mut w, 5 * DAY + Duration::from_secs(60)).await;
+    say(&mut w.admin, &mut w.admin_stream, b"not kept").await;
+    receive(&mut w.laptop_stream, &mut w.laptop).await;
+    expected.push((admin_rotates(&mut w).await, None));
+
+    // Back on day 34, it reads all of it, in the order it was accepted.
+    w.server.clock.advance(4 * DAY);
+    w.phone.authenticate(&w.conn).await;
+    w.phone_stream = Stream::open(&w.conn, &w.phone).await;
+    assert!(matches!(w.phone_stream.next().await, Out::RemovedNotice(_)));
+    let mut got = Vec::new();
+    for _ in &expected {
+        let envelope = w.phone_stream.envelope().await;
+        let text = if envelope.kind == Kind::Application as i32 {
+            Some(w.phone.read_message(&envelope.ciphertext))
+        } else {
+            assert_eq!(envelope.kind, Kind::Commit as i32);
+            w.phone.receive_commit(&envelope.ciphertext);
+            None
+        };
+        w.phone_stream.ack(envelope.server_seq).await;
+        got.push((envelope.server_seq, text));
+    }
+    assert_eq!(got, expected);
+    assert!(got.is_sorted_by(|a, b| a.0 < b.0));
+    assert_eq!(w.phone.epoch(), w.admin.epoch());
+    w.phone_stream.sync().await;
+    w.phone_stream.assert_quiet().await;
+}
+
+/// The admin commits an update of its own leaf, which the laptop follows.
+/// Returns the commit's `server_seq`.
+async fn admin_rotates(w: &mut World) -> u64 {
+    let epoch = w.admin.epoch();
+    let update = w.admin.self_update();
+    let seq = w
+        .admin_stream
+        .accepted(commit_envelope(epoch, update, None))
+        .await;
+    w.admin.confirm();
+    receive(&mut w.laptop_stream, &mut w.laptop).await;
+    seq
 }
 
 // spec: server-runtime/commit-log-ttl-shorter-than-queue-entry-ttl

@@ -367,6 +367,7 @@ impl Session {
                 let now = self.state.clock.now();
                 let limits = self.state.config.limits;
                 let referee = self.state.config.game.referee.clone();
+                let hub = self.state.hub.clone();
                 let gid = group_id.clone();
                 let step = self
                     .store(move |conn| {
@@ -440,6 +441,7 @@ impl Session {
                             now,
                             limits,
                             referee: referee.as_deref(),
+                            hub: &hub,
                         };
                         let outcome = write::submit(&tx, &ctx, &caller, &envelope, kind)?;
                         if matches!(outcome, Outcome::Accepted { .. }) {
@@ -605,7 +607,7 @@ fn connect_info(
         let missed_since = inactivity::take_missed_notice(conn, &device_id)?
             .or(inactive.as_ref().map(|inactive| inactive.missed_since));
         if let Some(missed_since) = missed_since {
-            // It was undeliverable while away. Liveness never shrinks a group,
+            // It was undeliverable while away. Liveness never ends a membership,
             // so it never left: tell it once it was unreachable and since when
             // (per group and DM), then — if it only went quiet — clear the mark
             // so the server queues for it again and it resumes as a full member.
@@ -645,17 +647,15 @@ fn connect_info(
             }
             // channels: Everyone is in the channels group; its admins add.
             frames.extend(crate::channels::notices_for(conn, &device_id, server_id)?);
-            // group-membership: Admin is told when a member goes inactive. The
-            // admin learns of every member of this group still undeliverable and
-            // may re-add one it judges gone — durable, so an admin that was
-            // offline at the sweep still hears. A member that came back on its
-            // own was already cleared and is not offered. Once per lobby epoch
-            // (Advisory prompts are not repeated).
-            for (down, user) in inactivity::undeliverable(conn, &group_id)? {
+            // group-membership: Re-add into a DM or named group. A lobby member
+            // that asked to be added again while this device was away. Once per
+            // lobby epoch (Advisory prompts are not repeated). A member that is
+            // only undeliverable raises nothing (Inactive devices are kept out).
+            for (waiting, user) in inactivity::asked_for_readd(conn, &group_id)? {
                 if can_readd(
                     &device_id,
                     &caller.username,
-                    &down,
+                    &waiting,
                     &user,
                     &lobby_admins,
                     false,
@@ -663,13 +663,13 @@ fn connect_info(
                     conn,
                     &device_id,
                     &group_id,
-                    &down,
+                    &waiting,
                     prompts::Kind::Rejoin,
                     lobby_epoch,
                 )? {
                     frames.push(rejoin_notice(
                         &group_id,
-                        device_ref(&down, &user, server_id),
+                        device_ref(&waiting, &user, server_id),
                     ));
                 }
             }

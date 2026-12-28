@@ -157,7 +157,7 @@ pub(crate) enum Job {
     /// message-deletion: Deleting media and replies. Purge the one stored blob
     /// of a deleted media message with `Blobs.DeleteBlob`, after this device's
     /// own delete was accepted. Best effort: a lost purge leaves the blob its
-    /// 7 days.
+    /// 30 days.
     PurgeBlob { group_id: Vec<u8>, blob_id: Vec<u8> },
     /// channels: Admin creates a channel. Creates the channels group first if
     /// there is none (`Admin.CreateChannelsGroup`), then records the channel,

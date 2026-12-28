@@ -59,6 +59,19 @@ service Admin {
 
   // admin-roles: the owner-admin and the server-admin set. Any server-admin.
   rpc ListAdmins(ListAdminsRequest) returns (ListAdminsResponse);
+
+  // device-pause: Quiet devices list (change `quiet-devices-self-rejoin`). Any
+  // server-admin.
+  rpc ListQuietDevices(ListQuietDevicesRequest) returns (ListQuietDevicesResponse);
+
+  // device-pause: Nudge a quiet device. Any server-admin. Sends one content-free
+  // wake, at most once per device in 24 hours.
+  rpc NudgeDevice(NudgeDeviceRequest) returns (NudgeDeviceResponse);
+
+  // device-pause: Evict a device. Any server-admin. Revokes one device of any
+  // user but the owner-admin, whose devices are refused with
+  // `PERMISSION_DENIED`.
+  rpc EvictDevice(EvictDeviceRequest) returns (EvictDeviceResponse);
 }
 
 // device-identity: Admin-owned usernames. The admin chooses the username; the
@@ -241,3 +254,54 @@ message ListAdminsResponse {
   // The promoted server-admins, sorted by username; the owner is not listed.
   repeated UserId server_admins = 2;
 }
+
+message ListQuietDevicesRequest {}
+
+message ListQuietDevicesResponse {
+  // One entry per user with at least one quiet device, sorted by username.
+  repeated QuietUser users = 1;
+}
+
+// device-pause: Quiet devices list. A user's quiet devices, and how many devices
+// the user has, so that one old tablet is not mistaken for a lost person.
+message QuietUser {
+  UserId user_id = 1;
+  // All non-revoked devices of the user, the quiet ones included.
+  uint32 device_count = 2;
+  repeated QuietDevice devices = 3;
+}
+
+// device-pause: Quiet devices list. One device that has not connected for
+// `inactivity_timeout`. It carries no name or model: the server never learns one.
+message QuietDevice {
+  DeviceRef device = 1;
+  google.protobuf.Timestamp last_seen_at = 2;
+  // Its app does not list `0xF0AA`, so no device can be paused, or return by
+  // itself, in its groups (device-pause: Pause needs every member's app).
+  bool holds_groups_back = 3;
+}
+
+message NudgeDeviceRequest {
+  DeviceRef device = 1;
+}
+
+message NudgeDeviceResponse {
+  NudgeOutcome outcome = 1;
+}
+
+// device-pause: Nudge a quiet device. What came of one nudge.
+enum NudgeOutcome {
+  NUDGE_OUTCOME_UNSPECIFIED = 0;
+  // The wake was sent.
+  NUDGE_OUTCOME_SENT = 1;
+  // The device has no push token, so it cannot be reached. Nothing was sent.
+  NUDGE_OUTCOME_NO_PUSH_TOKEN = 2;
+  // The device was already nudged in the last 24 hours. Nothing was sent.
+  NUDGE_OUTCOME_LIMIT_REACHED = 3;
+}
+
+message EvictDeviceRequest {
+  DeviceRef device = 1;
+}
+
+message EvictDeviceResponse {}

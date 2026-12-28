@@ -326,10 +326,10 @@ async fn an_image_that_waited_longer_than_a_blob_lives_is_not_sent() {
         .await
         .check("send_image offline");
 
-    // Eight days offline: the policy is that such a picture is stale.
+    // 31 days offline: the policy is that such a picture is stale.
     alice
         .clock
-        .advance(std::time::Duration::from_secs(8 * 24 * 60 * 60));
+        .advance(std::time::Duration::from_secs(31 * 24 * 60 * 60));
     alice.client.start().await.check("start");
     let reason = wait_failed(&mut alice, id).await;
     assert!(reason.contains("in time"), "{reason}");

@@ -49,3 +49,47 @@ message MembershipDrift {
   repeated bytes missing_refs = 2;
   repeated DeviceRef extra_devices = 3;
 }
+
+// device-pause: Paused list in the group context (change
+// `quiet-devices-self-rejoin`, design D2). One paused device of a group: a
+// member that lost its leaf because it went quiet.
+message PausedDevice {
+  // The certificate the device's leaf credential carried. Its device id orders
+  // the list; the device returns only with this same certificate (self-rejoin:
+  // Who may rejoin).
+  SignedDeviceCertificate certificate = 1;
+  // self-rejoin: Return limit. A person must agree before the device returns.
+  // Only ever set, never cleared; dropping the entry ends it.
+  bool needs_approval = 2;
+}
+
+// device-pause: Paused list in the group context. The `extension_data` of the
+// group context extension `0xF0AA`. A group without the extension reads as this
+// message with nothing set: nobody paused, paused devices return by themselves.
+//
+// The encoding is canonical: fields in number order, defaults left out, no
+// unknown field. `protocol::device_pause::PausedSet` writes and reads it, and the
+// server and every client reject a commit whose set it refuses.
+message PausedSet {
+  // self-rejoin: Return setting. Inverted, so that unset means on: true when an
+  // admin turned "Let paused devices return by themselves" off.
+  bool auto_return_off = 1;
+  // Sorted by device id, without duplicates, at most
+  // `protocol::device_pause::MAX_PAUSED_DEVICES`.
+  repeated PausedDevice devices = 2;
+}
+
+// device-pause: A quiet device is paused; self-rejoin: Return limit. What the
+// server asks a connected member device of `group_id` to commit, without user
+// action. The server commits nothing itself, and accepts the commit only while
+// what it reported still holds.
+message MembershipUpkeep {
+  bytes group_id = 1;
+  // Member devices to pause: not connected for `inactivity_timeout`.
+  repeated DeviceRef quiet = 2;
+  // Paused devices that were revoked: their entries are to be dropped.
+  repeated DeviceRef revoked = 3;
+  // Devices paused longer than `pause_return_limit`: `needs_approval` is to be
+  // set on their entries.
+  repeated DeviceRef needs_approval = 4;
+}

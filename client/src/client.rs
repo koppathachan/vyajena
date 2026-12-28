@@ -4291,7 +4291,7 @@ impl Client {
     }
 
     /// Acks a downloaded blob so the server can delete it once everyone has it.
-    /// Best effort: if the ack is lost the blob simply lives its 7 days.
+    /// Best effort: if the ack is lost the blob simply lives its 30 days.
     async fn ack_blob(&self, chat: ChatId, blob_id: &crate::media::BlobId) {
         let acked = async {
             let group_id = self.group_id_of(chat)?;

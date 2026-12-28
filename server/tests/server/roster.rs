@@ -154,7 +154,7 @@ async fn inactivity_does_not_touch_the_roster() {
         .check("PresentMemberRef");
     w.laptop_stream = offline(&w.conn, &w.laptop).await;
     wait_offline(&w.server, &w.laptop).await;
-    w.server.clock.advance(7 * DAY + Duration::from_secs(60));
+    w.server.clock.advance(30 * DAY + Duration::from_secs(60));
     w.server.sweep().await;
     // Undeliverable, but still an active member of the roster of record.
     assert_eq!(roster_entry(&w, &w.alice).await, Some(None));

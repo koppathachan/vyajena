@@ -447,16 +447,18 @@ async fn bob_back_from_holiday_is_still_in_the_dm_and_reads_on() {
         device.wait_connected().await;
     }
     server.sweep().await;
-    // Liveness never shrinks a group: inactivity drops Bob's queue in every
-    // group but removes him from none, so his leaf stays in the lobby AND the
-    // DM (membership-liveness-split). When he reconnects he is told he was
-    // undeliverable but is NOT stalled — he is still a DM member, so Alice's
-    // next message reaches him with no re-add.
+    // Ten days are well within the 30 a queue is kept: Bob is not quiet, his
+    // leaf stays in the lobby and the DM, and he reads what he missed there.
+    let id = alice
+        .client
+        .send_message_in(chat, "while you were away", &[], None)
+        .check("send");
+    wait_accepted(&mut alice, id).await;
     bob.client.start().await.check("start bob");
-    bob.wait_event("told it was undeliverable", |e| {
-        matches!(e, Event::RemovedForInactivity { .. })
-    })
-    .await;
+    assert_eq!(
+        wait_text(&mut bob, "while you were away").await.chat,
+        bobs_chat
+    );
     let id = alice
         .client
         .send_message_in(chat, "welcome back", &[], None)
@@ -464,11 +466,20 @@ async fn bob_back_from_holiday_is_still_in_the_dm_and_reads_on() {
     wait_accepted(&mut alice, id).await;
     assert_eq!(wait_text(&mut bob, "welcome back").await.chat, bobs_chat);
     assert!(
-        !bob.events()
-            .iter()
-            .any(|e| matches!(e, Event::Rejoined | Event::OutOfSync { .. })),
+        !bob.events().iter().any(|e| matches!(
+            e,
+            Event::Rejoined | Event::OutOfSync { .. } | Event::RemovedForInactivity { .. }
+        )),
         "Bob was never removed from the DM, so he does not rejoin it: {:?}",
         bob.events()
+    );
+    assert!(
+        !alice
+            .events()
+            .iter()
+            .any(|e| matches!(e, Event::ReaddPrompt { .. })),
+        "Alice was shown something: {:?}",
+        alice.events()
     );
 }
 

@@ -57,3 +57,9 @@ fn transcripts_bind_every_field_without_collisions() {
     );
     assert_ne!(request_transcript(b"k"), update_transcript(b"", b"", b"k"));
 }
+
+// spec: read-state-sync/device-names-stay-between-a-user-s-own-devices
+#[test]
+fn a_device_name_holds_at_most_64_bytes() {
+    assert_eq!(protocol::read_state_sync::MAX_DEVICE_NAME_BYTES, 64);
+}

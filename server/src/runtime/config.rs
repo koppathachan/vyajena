@@ -96,29 +96,34 @@
 //!                                        # built-in value, so an absent table or
 //!                                        # field keeps today's behaviour. Durations
 //!                                        # are whole seconds; applied on restart.
-//! inactivity_timeout = 604800            # 7 days: idle before a device is removed.
-//!                                        #   raise (e.g. 2592000 = 30 days) so a
-//!                                        #   backgrounded phone is not dropped; the
-//!                                        #   trade-off is inactive leaves linger in
-//!                                        #   the MLS tree. See also queue_entry_ttl.
-//! queue_entry_ttl = 604800               # 7 days: a returning device only gets
-//!                                        #   messages newer than this; raise it with
-//!                                        #   inactivity_timeout to keep more, at the
-//!                                        #   cost of server storage.
-//! commit_log_ttl = 2592000               # 30 days: how long a commit (COMMIT /
+//! inactivity_timeout = 2592000           # 30 days: idle before a device is quiet.
+//!                                        #   No new messages are kept for it then,
+//!                                        #   and a member may pause it.
+//! queue_entry_ttl = 2592000              # 30 days: a returning device only gets
+//!                                        #   messages newer than this; more costs
+//!                                        #   server storage.
+//! commit_log_ttl = 5184000               # 60 days: how long a commit (COMMIT /
 //!                                        #   PROPOSAL / WELCOME) is kept for a device
-//!                                        #   that has not acked it, so a returning
-//!                                        #   device catches up instead of wedging.
-//!                                        #   Must be >= queue_entry_ttl; past it the
-//!                                        #   device falls back to manual re-add.
-//! queue_cap = 1000                       # per-device queue before marked inactive.
+//!                                        #   that has not acked it. Must be >=
+//!                                        #   queue_entry_ttl; below
+//!                                        #   inactivity_timeout + queue_entry_ttl
+//!                                        #   the server warns, because a returning
+//!                                        #   device may not be able to read messages
+//!                                        #   still held for it.
+//! queue_cap = 20000                      # messages kept per device before it is
+//!                                        #   marked undeliverable; twice that while
+//!                                        #   it is connected and reading them.
+//! pause_enabled = true                   # false: no further quiet device is paused;
+//!                                        #   paused ones still return by themselves.
+//! pause_return_limit = 15552000          # 180 days: a device paused for longer
+//!                                        #   returns only after a person agreed.
 //! stream_idle_timeout = 90               # seconds idle before a stream is reaped.
 //! http2_keepalive_interval = 30          # seconds between HTTP/2 keepalive PINGs.
 //! http2_keepalive_timeout = 20           # seconds before an unanswered PING closes it.
 //! invite_ttl = 604800                    # 7 days.
-//! blob_ttl = 604800                      # 7 days.
+//! blob_ttl = 2592000                     # 30 days.
 //! challenge_ttl = 60                     # seconds an auth challenge is valid.
-//! dedup_min_retention = 604800           # 7 days; keep >= queue_entry_ttl.
+//! dedup_min_retention = 2592000          # 30 days; keep >= queue_entry_ttl.
 //! wake_ping_min_interval = 60            # min seconds between nudge wake pushes per device.
 //! new_message_ping_min_interval = 10     # min seconds between message wake pushes per device.
 //! catch_up_max = 5                       # bounded catch-up push attempts per backlog.
@@ -270,7 +275,8 @@ pub struct Recovery {
 /// applied on restart. Client-side timings are not configurable here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
-    /// Idle before a member device is removed (`INACTIVITY_TIMEOUT`).
+    /// Not connected for this long, a member device is quiet
+    /// (`INACTIVITY_TIMEOUT`).
     pub inactivity_timeout: Duration,
     /// How long an undelivered queued entry is kept (`QUEUE_ENTRY_TTL`).
     pub queue_entry_ttl: Duration,
@@ -281,6 +287,12 @@ pub struct Limits {
     pub commit_log_ttl: Duration,
     /// Per-device queue length before the device is marked inactive (`QUEUE_CAP`).
     pub queue_cap: usize,
+    /// Whether quiet devices are paused (device-pause: A quiet device is paused).
+    /// Off, no new pause is asked for or accepted; self-rejoin goes on working.
+    pub pause_enabled: bool,
+    /// A device paused for longer than this returns only after a person agreed
+    /// (`PAUSE_RETURN_LIMIT`).
+    pub pause_return_limit: Duration,
     /// Idle before a `Connect` stream is reaped (`STREAM_IDLE_TIMEOUT`).
     pub stream_idle_timeout: Duration,
     /// Interval between HTTP/2 keepalive PINGs on an idle `Connect` connection
@@ -343,6 +355,8 @@ impl Default for Limits {
             queue_entry_ttl: protocol::message_delivery::QUEUE_ENTRY_TTL,
             commit_log_ttl: protocol::message_delivery::COMMIT_LOG_TTL,
             queue_cap: protocol::message_delivery::QUEUE_CAP,
+            pause_enabled: true,
+            pause_return_limit: protocol::self_rejoin::PAUSE_RETURN_LIMIT,
             stream_idle_timeout: protocol::wire_transport::STREAM_IDLE_TIMEOUT,
             http2_keepalive_interval: protocol::wire_transport::HTTP2_KEEPALIVE_INTERVAL,
             http2_keepalive_timeout: protocol::wire_transport::HTTP2_KEEPALIVE_TIMEOUT,
@@ -469,6 +483,8 @@ pub mod field {
         "queue_entry_ttl",
         "commit_log_ttl",
         "queue_cap",
+        "pause_enabled",
+        "pause_return_limit",
         "stream_idle_timeout",
         "http2_keepalive_interval",
         "http2_keepalive_timeout",
@@ -700,7 +716,8 @@ fn blob_store(table: &toml::Table, base: &Path) -> Result<Option<BlobStoreConfig
 
 /// The `[limits]` table. Every field is optional and defaults to the built-in
 /// value; durations are whole seconds, counts and byte sizes are integers. A
-/// present field must be a positive integer within sane bounds.
+/// present field must be a positive integer within sane bounds, and
+/// `pause_enabled` a boolean.
 fn limits(table: &toml::Table) -> Result<Limits, ConfigError> {
     let mut limits = Limits::default();
     let Some(value) = table.get(field::LIMITS) else {
@@ -732,6 +749,15 @@ fn limits(table: &toml::Table) -> Result<Limits, ConfigError> {
     }
     if let Some(n) = pos_int(sub, "queue_cap")? {
         limits.queue_cap = usize::try_from(n).unwrap_or(usize::MAX);
+    }
+    if let Some(value) = sub.get("pause_enabled") {
+        limits.pause_enabled = value.as_bool().ok_or_else(|| ConfigError::Invalid {
+            field: "pause_enabled",
+            reason: format!("must be true or false, found {}", value.type_str()),
+        })?;
+    }
+    if let Some(n) = pos_int(sub, "pause_return_limit")? {
+        limits.pause_return_limit = Duration::from_secs(n);
     }
     if let Some(n) = pos_int(sub, "stream_idle_timeout")? {
         limits.stream_idle_timeout = Duration::from_secs(n);

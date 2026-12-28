@@ -11,6 +11,7 @@ argon2 = "0.5"
 data-encoding = "2"
 ed25519-dalek = "2"
 hmac = "0.12"
+prost = { workspace = true }
 sha2 = "0.10"
 thiserror = "2"
 

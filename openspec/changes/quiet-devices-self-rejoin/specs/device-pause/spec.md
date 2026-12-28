@@ -39,6 +39,9 @@ commit whose `PausedSet` is malformed or breaks one of these rules:
 - a commit that Removes the leaf of a device with an entry drops the entry too, unless it
   is that device's own rejoin (self-rejoin: Who may rejoin);
 - `needs_approval` is only ever set, never cleared (self-rejoin: Return limit);
+- a device that returned and whose old entry is still listed is paused again only after an
+  earlier commit dropped that entry, since a client could not tell that pause from an
+  eviction that forgot it;
 - `auto_return` changes only by an admin of the group, and never in a DM;
 - a commit by a non-admin changes no other group context extension.
 

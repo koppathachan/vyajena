@@ -732,8 +732,9 @@ message SealedBundle {
 // another device of the same user. Never sent in the clear: the encoded
 // `ReadStatePayload` is sealed into a `SealedReadState` and travels in
 // `ReadStateUpdate.sealed` (messaging.proto). Only the Rust core reads it. It
-// carries read positions only, never message content; unseen mentions at or below
-// a mark count as seen, so no mention list is sent (design B11).
+// carries read positions and device names only, never message content; unseen
+// mentions at or below a mark count as seen, so no mention list is sent (design
+// B11).
 message ReadStatePayload {
   // One mark per conversation the sender has read, at most
   // `protocol::read_state_sync::MAX_MARKS_PER_UPDATE`.
@@ -741,6 +742,22 @@ message ReadStatePayload {
   // The sender's own current read-state HPKE public key (the one it put in its
   // `ReadStateRequest`), so the recipient can push its read state back.
   bytes reply_hpke_key = 2;
+  // read-state-sync: Device names stay between a user's own devices (change
+  // `quiet-devices-self-rejoin`). Every name the sender knows, its own included.
+  repeated DeviceName device_names = 3;
+}
+
+// read-state-sync: Device names stay between a user's own devices. The name of one
+// of the user's own devices. The receiver keeps the newest per device and ignores
+// an entry for a device that is not the user's own. Never in a `Profile` or any
+// other message.
+message DeviceName {
+  // The named device (16 bytes).
+  bytes device_id = 1;
+  // At most `protocol::read_state_sync::MAX_DEVICE_NAME_BYTES` bytes of UTF-8.
+  string name = 2;
+  // When the name was set, on the clock of the device it was set on.
+  google.protobuf.Timestamp set_at = 3;
 }
 
 // read-state-sync: one conversation's read mark (design B10). The receiver

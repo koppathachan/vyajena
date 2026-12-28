@@ -265,6 +265,7 @@ pub(crate) async fn reconcile_at_start(state: &State) -> Result<Reconciled, Star
     let config = state.config.clone();
     let keys = state.keys.clone();
     let now = state.clock.now();
+    let hub = state.hub.clone();
     let reconciled = state
         .store
         .call(move |conn| {
@@ -275,6 +276,7 @@ pub(crate) async fn reconcile_at_start(state: &State) -> Result<Reconciled, Star
                 now,
                 limits: config.limits,
                 referee: config.game.referee.as_deref(),
+                hub: &hub,
             };
             let reconciled = reconcile(&tx, &ctx, config.referee_account.as_ref())?;
             if reconciled.is_ok() {

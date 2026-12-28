@@ -103,7 +103,7 @@ The rule, in `protocol/` and applied by the server and by every client:
 2. the commit holds one ExternalInit and at most one Remove, nothing else;
 3. the new leaf's certificate verifies against the user's pinned identity key;
 4. and one of:
-   - **return**: the device has an entry with the same MLS key, no leaf, is not past the
+   - **return**: the device has an entry with the same certificate, no leaf, is not past the
      limit (D15), and
      `auto_return` is on, or the group is a DM, or the device belongs to an admin;
    - **resync**: the device has a leaf with the same MLS key, and the Remove is of it.

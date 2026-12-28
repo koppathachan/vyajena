@@ -445,6 +445,7 @@ impl Keys for KeysService {
         let keys = self.state.keys.clone();
         let limits = self.state.config.limits;
         let referee = self.state.config.game.referee.clone();
+        let hub = self.state.hub.clone();
         let refused_seq = request.refused_welcome_seq;
         let reason = request.reason.clone();
         let device_id = caller.device_id;
@@ -566,18 +567,17 @@ impl Keys for KeysService {
                     now,
                     limits,
                     referee: referee.as_deref(),
+                    hub: &hub,
                 };
                 // The server never commits a membership change itself. In the
                 // lobby the admin re-adds by its own authority and removes the
                 // stale leaf by value, so the server proposes no Remove; it marks
-                // the wedged device undeliverable (dropping its dead queue) and
-                // returned, so an admin that is offline now is re-prompted on its
-                // next connect (connect_info re-raises for a returned inactive
-                // device). In a DM or named group the re-adding peer cannot remove
-                // the other user's stale leaf, so the server proposes its external
-                // Remove of it there, to be committed with the Add
-                // (group-membership: Manual re-add by explicit action; Re-add into
-                // a DM or named group).
+                // the wedged device undeliverable and records that it asked, so an
+                // admin that is offline now is prompted on its next connect. In a
+                // DM or named group the re-adding peer cannot remove the other
+                // user's stale leaf, so the server proposes its external Remove of
+                // it there, to be committed with the Add (group-membership: Manual
+                // re-add by explicit action; Re-add into a DM or named group).
                 let notify = if lobby {
                     messaging::mark_undeliverable(&tx, &ctx, &caller.device_id)?;
                     inactivity::mark_returned(&tx, &caller.device_id, now)?;
@@ -1005,6 +1005,13 @@ impl Keys for KeysService {
             ));
         }
         Ok(Response::new(pb::PutChallengeProofResponse {}))
+    }
+
+    async fn get_rejoin_info(
+        &self,
+        _request: Request<pb::GetRejoinInfoRequest>,
+    ) -> Result<Response<pb::GetRejoinInfoResponse>, Status> {
+        Err(Status::unimplemented("GetRejoinInfo is not available yet"))
     }
 
     async fn present_member_ref(

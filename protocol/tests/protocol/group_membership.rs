@@ -325,8 +325,8 @@ fn own_leaf_rotates_after_seven_days() {
     const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
     assert_eq!(OWN_LEAF_MAX_AGE, 7 * DAY);
-    // Same week as the inactivity removal (decision #4).
-    assert_eq!(OWN_LEAF_MAX_AGE, INACTIVITY_TIMEOUT);
+    // Every connected device rotates well before a quiet one is paused.
+    const { assert!(OWN_LEAF_MAX_AGE.as_secs() < INACTIVITY_TIMEOUT.as_secs()) };
     // Quiet group: untouched for 7 days is due; a day less is not.
     assert!(own_leaf_rotation_due(7 * DAY));
     assert!(own_leaf_rotation_due(30 * DAY));

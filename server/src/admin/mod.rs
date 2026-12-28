@@ -555,6 +555,29 @@ impl Admin for AdminService {
         Ok(Response::new(pb::DemoteServerAdminResponse {}))
     }
 
+    async fn list_quiet_devices(
+        &self,
+        _request: Request<pb::ListQuietDevicesRequest>,
+    ) -> Result<Response<pb::ListQuietDevicesResponse>, Status> {
+        Err(Status::unimplemented(
+            "ListQuietDevices is not available yet",
+        ))
+    }
+
+    async fn nudge_device(
+        &self,
+        _request: Request<pb::NudgeDeviceRequest>,
+    ) -> Result<Response<pb::NudgeDeviceResponse>, Status> {
+        Err(Status::unimplemented("NudgeDevice is not available yet"))
+    }
+
+    async fn evict_device(
+        &self,
+        _request: Request<pb::EvictDeviceRequest>,
+    ) -> Result<Response<pb::EvictDeviceResponse>, Status> {
+        Err(Status::unimplemented("EvictDevice is not available yet"))
+    }
+
     // admin-roles: the owner-admin and the server-admin set.
     async fn list_admins(
         &self,

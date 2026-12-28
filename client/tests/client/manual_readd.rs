@@ -1,9 +1,10 @@
 //! group-membership: Manual re-add by explicit action; Liveness never shrinks a
 //! group — on the device, end to end against the real server (change
 //! `membership-liveness-split`). Inactivity marks a device undeliverable but
-//! removes it from no group; the admin is prompted and nothing rejoins until the
-//! admin confirms the re-add, at which point the admin's core verifies the
-//! certificate and commits the Add with its Welcome.
+//! removes it from no group and prompts nobody. When the device itself asks, the
+//! admin is prompted and nothing rejoins until the admin confirms the re-add, at
+//! which point the admin's core verifies the certificate and commits the Add with
+//! its Welcome.
 
 use std::time::Duration;
 
@@ -12,7 +13,8 @@ use crate::support::device::{self, Device, member, user};
 use crate::support::server::TestServer;
 use client::{ConnectionState, Event};
 
-const TEN_DAYS: Duration = Duration::from_secs(10 * 24 * 60 * 60);
+/// Past `inactivity_timeout`.
+const AWAY: Duration = Duration::from_secs(31 * 24 * 60 * 60);
 
 /// Stops `device` and waits until the server has seen its stream close.
 async fn go_offline(server: &TestServer, device: &Device) {
@@ -48,15 +50,27 @@ async fn nothing_rejoins_the_lobby_until_the_admin_confirms() {
     admin.wait_members(&both).await;
     go_offline(&server, &bob).await;
 
-    // A week in a drawer and the sweep: bob is undeliverable but NOT removed —
-    // liveness never shrinks a group, so the admin still sees both members.
-    advance_server(&server, TEN_DAYS, &mut [&mut admin]).await;
+    // A month in a drawer and the sweep: bob is undeliverable but NOT removed —
+    // liveness never shrinks a group, so the admin still sees both members, and
+    // is asked nothing, also not when bob is back.
+    advance_server(&server, AWAY, &mut [&mut admin]).await;
     server.sweep().await;
     admin.wait_members(&both).await;
+    bob.client.start().await.check("start bob");
+    bob.wait_event("told it was undeliverable", |e| {
+        matches!(e, Event::RemovedForInactivity { .. })
+    })
+    .await;
+    assert!(
+        !admin
+            .sees_within_quiet(|e| matches!(e, Event::ReaddPrompt { .. }))
+            .await
+    );
 
-    // The admin is prompted to re-add bob, naming the user and device, and
-    // nothing is committed by it: the group is unchanged and the epoch has not
-    // moved (Nothing is re-added without a person).
+    // Bob asks to be added again. The admin is prompted, naming the user and
+    // device, and nothing is committed by it: the group is unchanged and the
+    // epoch has not moved (Nothing is re-added without a person).
+    bob.client.request_resync();
     let prompt = admin
         .wait_event("a re-add prompt", |e| {
             matches!(e, Event::ReaddPrompt { .. })
@@ -87,8 +101,7 @@ async fn nothing_rejoins_the_lobby_until_the_admin_confirms() {
         .check("confirm re-add");
     admin.wait_epoch(2).await;
 
-    // Bob comes back and rejoins from the Welcome; both are members again.
-    bob.client.start().await.check("start bob");
+    // Bob rejoins from the Welcome; both are members again.
     bob.wait_event("rejoined", |e| matches!(e, Event::Rejoined))
         .await;
     admin.wait_members(&both).await;

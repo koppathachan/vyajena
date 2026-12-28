@@ -1,7 +1,7 @@
 //! group-membership: Liveness never shrinks a group; Inactive devices are kept
 //! out (change `membership-liveness-split`). Inactivity marks a device
-//! undeliverable — its queue is dropped — but it stays a member: no MLS Remove,
-//! no `pi_removes` row, `mls_members` unchanged. Only a revoked or re-keyed leaf
+//! undeliverable — nothing more is queued for it — but it stays a member: no MLS
+//! Remove, no `pi_removes` row, `mls_members` unchanged. Only a revoked or re-keyed leaf
 //! leaves a group (covered in revoked_leaves.rs). The small-group collapse that
 //! motivated the change cannot recur: an offline peer survives the owner's own
 //! commit.
@@ -66,7 +66,7 @@ async fn inactive_count(server: &TestServer) -> i64 {
 }
 
 /// Inserts `n` queued application entries for `device`, so the next accept tips
-/// its queue over the 1,000 cap.
+/// its queue over the 20,000 cap.
 async fn fill_queue(server: &TestServer, device: DeviceId, n: i64) {
     let at = server::runtime::clock::unix_millis(server.clock_now());
     server
@@ -95,11 +95,11 @@ async fn fill_queue(server: &TestServer, device: DeviceId, n: i64) {
         .check("fill queue");
 }
 
-/// Bob's phone goes offline; 7 days and a minute pass; the sweep runs.
-async fn drawer_week(w: &mut World) {
+/// Bob's phone goes offline; 30 days and a minute pass; the sweep runs.
+async fn drawer_month(w: &mut World) {
     w.phone_stream = offline(&w.conn, &w.phone).await;
     wait_offline(&w.server, &w.phone).await;
-    w.server.clock.advance(7 * DAY + Duration::from_secs(60));
+    w.server.clock.advance(30 * DAY + Duration::from_secs(60));
     w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
     w.laptop_stream = reconnect(&w.conn, &mut w.laptop).await;
     w.server.sweep().await;
@@ -110,11 +110,9 @@ async fn drawer_week(w: &mut World) {
 #[tokio::test]
 async fn inactivity_never_removes() {
     let mut w = world().await;
-    drawer_week(&mut w).await;
+    drawer_month(&mut w).await;
 
-    // Undeliverable: marked inactive, its queue dropped.
     assert_eq!(inactive_count(&w.server).await, 1);
-    assert_eq!(queued(&w.server, &w.phone).await, 0);
 
     // Still a member: no Remove was owed, so no `pi_removes` row and the leaf
     // stays in the tree.
@@ -128,13 +126,13 @@ async fn inactivity_never_removes() {
 async fn full_queue_device_is_undeliverable_but_still_a_member() {
     let mut w = world().await;
     drop(w.phone_stream);
-    fill_queue(&w.server, w.phone.device_id, 1_000).await;
+    fill_queue(&w.server, w.phone.device_id, 20_000).await;
 
     // One more accepted message tips the phone's queue over the cap.
     say(&mut w.admin, &mut w.admin_stream, b"one too many").await;
 
     assert_eq!(inactive_count(&w.server).await, 1);
-    assert_eq!(queued(&w.server, &w.phone).await, 0);
+    assert_eq!(queued(&w.server, &w.phone).await, 20_000);
     assert_eq!(pi_removes(&w.server, &w.phone).await, 0);
     assert!(is_member(&w.server, &w.phone).await);
 }
@@ -143,7 +141,7 @@ async fn full_queue_device_is_undeliverable_but_still_a_member() {
 #[tokio::test]
 async fn small_group_survives_offline_peer() {
     let mut w = world().await;
-    drawer_week(&mut w).await;
+    drawer_month(&mut w).await;
     assert_eq!(inactive_count(&w.server).await, 1);
 
     // The owner (the admin) commits its own leaf rotation while the peer is

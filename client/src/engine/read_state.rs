@@ -472,6 +472,7 @@ impl Engine {
         let payload = pb::ReadStatePayload {
             reads: marks.to_vec(),
             reply_hpke_key: reply.to_vec(),
+            device_names: Vec::new(),
         };
         let sealed = self
             .store()

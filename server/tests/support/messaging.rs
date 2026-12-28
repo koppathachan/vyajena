@@ -379,6 +379,30 @@ impl Stream {
         }
     }
 
+    /// Reads and acks the next application envelope as `device`; other frames
+    /// before it are kept for [`Stream::next`].
+    pub async fn acknowledge_message(&mut self, device: &mut TestDevice) -> pb::Envelope {
+        let mut skipped = VecDeque::new();
+        let envelope = loop {
+            match self.next().await {
+                Out::Envelope(envelope) if envelope.kind == Kind::Application as i32 => {
+                    break envelope;
+                }
+                other => skipped.push_back(other),
+            }
+        };
+        skipped.append(&mut self.stash);
+        self.stash = skipped;
+        device.read_message(&envelope.ciphertext);
+        self.ack(envelope.server_seq).await;
+        envelope
+    }
+
+    /// The frames kept so far for [`Stream::next`], drained.
+    pub fn take_frames(&mut self) -> Vec<Out> {
+        self.stash.drain(..).collect()
+    }
+
     /// The next `SendResult`; other frames before it are kept for
     /// [`Stream::next`].
     pub async fn result(&mut self) -> pb::SendResult {

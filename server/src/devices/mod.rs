@@ -210,6 +210,7 @@ impl Devices for DevicesService {
         let keys = self.state.keys.clone();
         let limits = self.state.config.limits;
         let referee = self.state.config.game.referee.clone();
+        let hub = self.state.hub.clone();
         let (username, revoked, notify) = self
             .state
             .store
@@ -238,6 +239,7 @@ impl Devices for DevicesService {
                     now,
                     limits,
                     referee: referee.as_deref(),
+                    hub: &hub,
                 };
                 let mut notify = Vec::new();
                 for device_id in &revoked {
@@ -290,6 +292,7 @@ impl Devices for DevicesService {
         let keys = self.state.keys.clone();
         let limits = self.state.config.limits;
         let referee = self.state.config.game.referee.clone();
+        let hub = self.state.hub.clone();
         let (username, revoked, notify) = self
             .state
             .store
@@ -301,6 +304,7 @@ impl Devices for DevicesService {
                     now,
                     limits,
                     referee: referee.as_deref(),
+                    hub: &hub,
                 };
                 let result = register_service(&tx, &ctx, &identity_public_key, &signed)?;
                 if result.is_ok() {
@@ -527,6 +531,13 @@ impl Devices for DevicesService {
         }))
     }
 
+    async fn list_my_devices(
+        &self,
+        _request: Request<pb::ListMyDevicesRequest>,
+    ) -> Result<Response<pb::ListMyDevicesResponse>, Status> {
+        Err(Status::unimplemented("ListMyDevices is not available yet"))
+    }
+
     async fn revoke_device(
         &self,
         request: Request<pb::RevokeDeviceRequest>,
@@ -622,6 +633,7 @@ impl Devices for DevicesService {
         let keys = self.state.keys.clone();
         let limits = self.state.config.limits;
         let referee = self.state.config.game.referee.clone();
+        let hub = self.state.hub.clone();
         let (revoked, notify, invites, closed) = self
             .state
             .store
@@ -662,6 +674,7 @@ impl Devices for DevicesService {
                     now,
                     limits,
                     referee: referee.as_deref(),
+                    hub: &hub,
                 };
                 let mut notify = Vec::new();
                 for device in &devices {

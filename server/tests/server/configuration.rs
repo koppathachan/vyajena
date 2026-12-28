@@ -201,6 +201,49 @@ fn server_exits_naming_the_field_and_touches_nothing() {
     assert!(!dir.join("server.sqlite").exists());
 }
 
+// spec: server-runtime/effective-configuration-is-logged-at-startup
+#[test]
+fn a_commit_log_shorter_than_an_absence_and_a_queue_is_warned_about() {
+    let warned = |limits: &str| {
+        let server = crate::support::binary::Home::with(limits).start();
+        server
+            .log
+            .iter()
+            .any(|line| line.contains("WARN") && line.contains("commit_log_ttl"))
+    };
+    // 45 days, below 30 + 30: it starts all the same.
+    assert!(warned("[limits]\ncommit_log_ttl = 3888000"));
+    assert!(!warned("[limits]\ncommit_log_ttl = 5184000"));
+    assert!(!warned(""));
+}
+
+// spec: server-runtime/effective-configuration-is-logged-at-startup
+#[test]
+fn the_pause_settings_are_read_and_logged() {
+    let limits = "[limits]\npause_enabled = false\npause_return_limit = 86400";
+    let config = parse(&format!("{}\n{limits}\n", crate::support::config_text())).check("parse");
+    assert!(!config.limits.pause_enabled);
+    assert_eq!(
+        config.limits.pause_return_limit,
+        Duration::from_secs(86_400)
+    );
+
+    let server = crate::support::binary::Home::with(limits).start();
+    let line = server
+        .log
+        .iter()
+        .find(|line| line.contains("effective configuration"))
+        .check("the effective configuration in the log");
+    for setting in [
+        "pause_enabled=false",
+        "pause_return_limit_secs=86400",
+        "queue_cap=20000",
+        "commit_log_ttl_secs=5184000",
+    ] {
+        assert!(line.contains(setting), "{setting} not in {line}");
+    }
+}
+
 /// This machine's address on its outbound interface (no packet is sent), if
 /// it has one besides loopback.
 fn lan_address() -> Option<std::net::IpAddr> {
@@ -309,6 +352,7 @@ fn a_bad_blob_store_names_the_field() {
 // spec: server-runtime/configuration
 #[test]
 fn limits_default_to_the_built_in_values() {
+    const DAY: Duration = Duration::from_secs(24 * 60 * 60);
     // No [limits] table: every limit is the built-in default.
     let config = parse(&crate::support::config_text()).check("parse");
     assert_eq!(
@@ -316,25 +360,28 @@ fn limits_default_to_the_built_in_values() {
         server::runtime::config::Limits::default(),
         "an absent [limits] table must keep the defaults"
     );
-    assert_eq!(
-        config.limits.inactivity_timeout,
-        Duration::from_secs(7 * 24 * 60 * 60)
-    );
-    assert_eq!(config.limits.queue_cap, 1000);
+    assert_eq!(config.limits.inactivity_timeout, 30 * DAY);
+    assert_eq!(config.limits.queue_entry_ttl, 30 * DAY);
+    assert_eq!(config.limits.dedup_min_retention, 30 * DAY);
+    assert_eq!(config.limits.blob_ttl, 30 * DAY);
+    assert_eq!(config.limits.commit_log_ttl, 60 * DAY);
+    assert_eq!(config.limits.queue_cap, 20_000);
+    assert!(config.limits.pause_enabled);
+    assert_eq!(config.limits.pause_return_limit, 180 * DAY);
 }
 
 // spec: server-runtime/configuration
 #[test]
 fn a_tuned_limit_is_applied_and_others_keep_defaults() {
     let text = format!(
-        "{}\n[limits]\ninactivity_timeout = 2592000\n",
+        "{}\n[limits]\ninactivity_timeout = 1209600\n",
         crate::support::config_text()
     );
     let config = parse(&text).check("parse");
-    // The set value takes effect (30 days)...
+    // The set value takes effect (14 days)...
     assert_eq!(
         config.limits.inactivity_timeout,
-        Duration::from_secs(2_592_000)
+        Duration::from_secs(1_209_600)
     );
     // ...and every unset limit keeps its default.
     let defaults = server::runtime::config::Limits::default();
@@ -347,6 +394,8 @@ fn a_tuned_limit_is_applied_and_others_keep_defaults() {
 fn a_bad_limit_names_the_field() {
     let cases = [
         ("[limits]\nqueue_cap = 0", "queue_cap"),
+        ("[limits]\npause_enabled = 1", "pause_enabled"),
+        ("[limits]\npause_return_limit = 0", "pause_return_limit"),
         ("[limits]\ninactivity_timeout = -1", "inactivity_timeout"),
         (
             "[limits]\nwake_ping_min_interval = \"x\"",

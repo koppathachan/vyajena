@@ -2,8 +2,9 @@
 
 ### Requirement: Per-device queues
 For each accepted `APPLICATION` envelope the server SHALL create one queue entry per
-active member device of the group other than the sender device. A queue SHALL hold at
-most `queue_cap` application entries (20,000 by default). When an envelope would exceed
+active member device of the group other than the sender device. A queue SHALL hold at most `queue_cap` application entries (20,000 by default), or
+twice that while the device is connected, so that a device still reading a full queue is
+not marked again. When an envelope would exceed
 a device's cap, the server SHALL accept the envelope for everyone else, SHALL NOT queue
 it for that device, and SHALL mark that device undeliverable (group-membership: Inactive
 devices are kept out) — stopping its queueing but keeping the entries it already has,

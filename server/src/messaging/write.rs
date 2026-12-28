@@ -26,9 +26,10 @@ use protocol::message_delivery::MSG_ID_LEN;
 use protocol::server_federation::{
     application_ciphertext_fits_link, forwarder_sees_member, handshake_envelope_fits_link,
 };
-use rusqlite::Transaction;
+use rusqlite::{Connection, Transaction};
 use sha2::{Digest, Sha256};
 
+use super::hub::Hub;
 use super::log::{self, DedupRow, NewEnvelope};
 use crate::auth::Caller;
 use crate::membership::group::{self, GroupKind};
@@ -50,6 +51,8 @@ pub(crate) struct Context<'a> {
     /// group may hold besides its parent's members (hidden-game-groups: A
     /// hidden game group mirrors its chat).
     pub referee: Option<&'a str>,
+    /// The open streams.
+    pub hub: &'a Hub,
 }
 
 /// The result for one client envelope.
@@ -427,12 +430,12 @@ pub(crate) fn submit(
     match kind {
         Kind::Application => {
             // message-delivery: Per-device queues. A full queue never fails
-            // the send; that device is marked undeliverable instead — its
-            // queue dropped, its leaf left in the tree (group-membership:
-            // Liveness never shrinks a group).
+            // the send; that device is marked undeliverable instead, and keeps
+            // its queue and its leaf (group-membership: Liveness never ends a
+            // membership).
             let mut full = Vec::new();
             for recipient in &recipients {
-                if log::application_queue_len(conn, recipient)? >= ctx.limits.queue_cap {
+                if queue_is_full(conn, ctx, recipient)? {
                     full.push(*recipient);
                 } else {
                     log::insert_delivery(conn, recipient, server_seq, false)?;
@@ -440,7 +443,7 @@ pub(crate) fn submit(
                 }
             }
             for device_id in &full {
-                notices.extend(mark_undeliverable(conn, ctx, device_id)?);
+                mark_undeliverable(conn, ctx, device_id)?;
             }
             // message-deletion: Deletion retracts undelivered copies. After
             // queuing the authorised Delete, drop the target's still-queued
@@ -565,6 +568,8 @@ pub(crate) fn submit(
     // server-federation (D3/D8): the ordered envelope the home forwards to peers
     // carries this server's assigned `server_seq`, `accepted_at` and the sender.
     let mut ordered = envelope.clone();
+    // self-rejoin: only the home serves a group's state (`Keys.GetRejoinInfo`).
+    ordered.group_info = Vec::new();
     ordered.server_seq = server_seq;
     ordered.accepted_at = Some(crate::runtime::clock::to_timestamp(accepted_at));
     ordered.sender = Some(pb::DeviceRef {
@@ -717,73 +722,49 @@ fn own_access_changes(
     Ok(wake)
 }
 
-/// group-membership: Inactive devices are kept out; Liveness never shrinks a
-/// group; Admin is told when a member goes inactive (change
-/// `membership-liveness-split`). Marks `device_id` undeliverable: deletes
-/// the application messages queued for it, in every group, keeps its commit-log
-/// entries, and leaves its leaf in every tree.
-/// It issues NO MLS Remove and writes NO `pi_removes` row — a device that is
-/// merely offline or backlogged stays a member. It tells the devices that could
-/// re-add it (the admin in the lobby and named groups, the peer in a DM) that the
-/// member is undeliverable, as an advisory re-add prompt that changes nothing
-/// until a person acts. Returns those admin/peer notices.
+/// While a device is connected its queue may hold this many times `queue_cap`.
+/// A device that comes back with a full queue is still reading it while new
+/// messages arrive; with the plain cap the first of them would mark it
+/// undeliverable again, and it would lose everything sent until its next connect.
+/// The bound stays, for a device that is connected but never acknowledges.
+const CONNECTED_QUEUE_FACTOR: usize = 2;
+
+/// Whether `device_id`'s queue takes no further application message
+/// (message-delivery: Per-device queues).
+pub(crate) fn queue_is_full(
+    conn: &Connection,
+    ctx: &Context<'_>,
+    device_id: &DeviceId,
+) -> Result<bool, StoreError> {
+    let queued = log::application_queue_len(conn, device_id)?;
+    let cap = ctx.limits.queue_cap;
+    Ok(queued >= cap
+        && (queued >= cap.saturating_mul(CONNECTED_QUEUE_FACTOR)
+            || !ctx.hub.is_connected(device_id)))
+}
+
+/// group-membership: Inactive devices are kept out; Liveness never ends a
+/// membership. Marks `device_id` undeliverable: from now on no application
+/// message is queued for it, in any group, until it connects again. What is
+/// already queued stays until it is acknowledged or expires, commits and
+/// proposals go on being queued, and its leaf stays in every tree. Nobody is
+/// prompted: the device returns by itself, and admins see quiet devices in their
+/// list (Admin is told when a member goes inactive).
 pub(crate) fn mark_undeliverable(
     conn: &Transaction<'_>,
     ctx: &Context<'_>,
     device_id: &DeviceId,
-) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
+) -> Result<(), StoreError> {
     if inactivity::is_inactive(conn, device_id)? {
-        return Ok(Vec::new());
+        return Ok(());
     }
-    let oldest = log::delete_application_deliveries(conn, device_id)?;
-    inactivity::mark(conn, device_id, ctx.now, oldest.unwrap_or(ctx.now))?;
+    inactivity::mark(conn, device_id, ctx.now)?;
     tracing::info!(
         device = %crate::runtime::redact(device_id),
+        queued = log::application_queue_len(conn, device_id)?,
         "marked a device undeliverable"
     );
-    readd_prompts(conn, ctx, device_id)
-}
-
-/// group-membership: Admin is told when a member goes inactive. The advisory
-/// re-add prompt for a device just marked undeliverable: one `RejoinNotice` to
-/// each admin device in the lobby and in each named group the device is in. The
-/// device is not removed (Liveness never shrinks a group); the prompt only lets
-/// the admin re-key it if they judge it gone. DMs are left out — a DM peer is
-/// prompted only when the device itself asks (Re-add into a DM or named group),
-/// not merely because it went quiet. The group is unchanged until a person
-/// confirms, and the server commits nothing itself.
-fn readd_prompts(
-    conn: &Transaction<'_>,
-    ctx: &Context<'_>,
-    device_id: &DeviceId,
-) -> Result<Vec<(DeviceId, pb::ServerFrame)>, StoreError> {
-    let Some(device) = crate::store::records::device(conn, device_id.as_slice())? else {
-        return Ok(Vec::new());
-    };
-    let me = super::stream::device_ref(device_id, &device.username, ctx.server_id);
-    let mut prompts = Vec::new();
-    for row in group::groups_of(conn, device_id)? {
-        if row.kind.is_closed() || row.kind.is_dm() {
-            continue;
-        }
-        let admins = group::admin_usernames(conn, &row.group_id, ctx.server_id)?;
-        for (helper, helper_user) in inactivity::active_members(conn, &row.group_id)? {
-            if super::stream::can_readd(
-                &helper,
-                &helper_user,
-                device_id,
-                &device.username,
-                &admins,
-                false,
-            ) {
-                prompts.push((
-                    helper,
-                    super::stream::rejoin_notice(&row.group_id, me.clone()),
-                ));
-            }
-        }
-    }
-    Ok(prompts)
+    Ok(())
 }
 
 /// group-roster: Reconciler surfaces drift (change `roster-of-record`). For each
@@ -792,7 +773,7 @@ fn readd_prompts(
 /// `RejoinNotice` for each active member missing from the tree (anti-collapse),
 /// a `RemovePrompt` for each non-revoked leaf that is not a roster member. The
 /// group is unchanged; the server commits nothing, a person decides. DMs are
-/// left out here, as in `readd_prompts`. Only `connected` devices are prompted,
+/// left out: a DM has no roster of record. Only `connected` devices are prompted,
 /// each once per group epoch (group-membership: Advisory prompts are not
 /// repeated), so a prompt is recorded only when it can be delivered.
 pub(crate) fn reconcile_prompts(

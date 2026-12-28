@@ -59,6 +59,10 @@ service Devices {
   // revocation).
   rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
 
+  // app-ui: Your devices (change `quiet-devices-self-rejoin`). Lists the
+  // non-revoked devices of the caller's own user, never anyone else's.
+  rpc ListMyDevices(ListMyDevicesRequest) returns (ListMyDevicesResponse);
+
   // Registers, replaces or clears the calling device's push token
   // (device-identity: Push token registration).
   rpc UpdatePushToken(UpdatePushTokenRequest) returns (UpdatePushTokenResponse);
@@ -289,6 +293,27 @@ message RevokeDeviceRequest {
 }
 
 message RevokeDeviceResponse {}
+
+message ListMyDevicesRequest {}
+
+message ListMyDevicesResponse {
+  repeated MyDevice devices = 1;
+}
+
+// app-ui: Your devices. One device of the caller's user. It carries no name: the
+// server never learns one (read-state-sync: Device names stay between a user's
+// own devices).
+message MyDevice {
+  DeviceRef device = 1;
+  // When the device was registered or linked.
+  google.protobuf.Timestamp created_at = 2;
+  // When the server last had an open `Connect` stream of it. Unset when it never
+  // connected.
+  google.protobuf.Timestamp last_seen_at = 3;
+  // Whether it is paused in at least one group (device-pause: A quiet device is
+  // paused).
+  bool paused = 4;
+}
 
 // device-identity: Push token registration. Setting `push_token` registers or
 // replaces the device's token; leaving it unset clears it.

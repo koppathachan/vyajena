@@ -155,3 +155,17 @@ fn the_minimum_is_fail_closed_for_the_app() {
     assert!(!meets_minimum(None, "1.15.0"));
     assert!(!meets_minimum(Some("newest"), "1.15.0"));
 }
+
+// spec: wire-transport/protocol-version-negotiation
+#[test]
+fn version_7_brings_pauses_and_self_rejoin() {
+    use protocol::wire_transport::{
+        MEMBERSHIP_UPKEEP_MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, negotiate_protocol_version,
+        server_knows_self_rejoin,
+    };
+    assert_eq!(PROTOCOL_VERSION, 7);
+    assert_eq!(MEMBERSHIP_UPKEEP_MIN_PROTOCOL_VERSION, 7);
+    assert!(server_knows_self_rejoin(&[1, 2, 3, 4, 5, 6, 7]));
+    assert!(!server_knows_self_rejoin(&[1, 2, 3, 4, 5, 6]));
+    assert_eq!(negotiate_protocol_version(&[1, 2, 3, 4, 5, 6]), Some(6));
+}

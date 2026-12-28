@@ -1571,6 +1571,17 @@ impl Engine {
             Some(In::HistoryBundle(bundle)) => self.on_history_bundle(bundle).await,
             Some(In::ReadStateRequest(req)) => self.on_read_state_request(req).await,
             Some(In::ReadStateUpdate(update)) => self.on_read_state_update(update).await,
+            Some(In::MembershipUpkeep(upkeep)) => {
+                // device-pause: this core does not list `0xF0AA` in its leaves,
+                // so it is in no group that can hold a pause.
+                tracing::debug!(
+                    quiet = upkeep.quiet.len(),
+                    revoked = upkeep.revoked.len(),
+                    needs_approval = upkeep.needs_approval.len(),
+                    "ignored a membership upkeep"
+                );
+                Ok(())
+            }
             Some(In::GapNotice(notice)) => {
                 if let Some(at) = notice.newest_expired_at.as_ref() {
                     let chat = crate::events::ChatId(self.store().chat_of(&notice.group_id)?);

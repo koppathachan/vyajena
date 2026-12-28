@@ -23,24 +23,30 @@ key_dir = ".server-local/keys"
 # so an absent [limits] table (or an absent field) keeps today's behaviour.
 # Durations are whole seconds; changes apply on restart. Uncomment to override.
 # [limits]
-# inactivity_timeout = 604800            # 7 days: idle before a device is removed.
-#                                        #   raise (e.g. 2592000 = 30 days) so a
-#                                        #   backgrounded phone is not dropped; the
-#                                        #   trade-off is inactive leaves linger in
-#                                        #   the MLS tree. Raise queue_entry_ttl too.
-# queue_entry_ttl = 604800               # 7 days: a returning device only gets
-#                                        #   messages newer than this; raise with
-#                                        #   inactivity_timeout, at the cost of storage.
-# commit_log_ttl = 2592000               # 30 days: how long a commit is kept for a
+# inactivity_timeout = 2592000           # 30 days: idle before a device is quiet. No
+#                                        #   new messages are kept for it then, and a
+#                                        #   member may pause it.
+# queue_entry_ttl = 2592000              # 30 days: a returning device only gets
+#                                        #   messages newer than this; more costs
+#                                        #   storage.
+# commit_log_ttl = 5184000               # 60 days: how long a commit is kept for a
 #                                        #   device that has not acked it. Must be
-#                                        #   >= queue_entry_ttl; past it a lagging
-#                                        #   device falls back to manual re-add.
-# queue_cap = 1000                       # per-device queue before marked inactive.
+#                                        #   >= queue_entry_ttl; keep it >=
+#                                        #   inactivity_timeout + queue_entry_ttl, or
+#                                        #   the server warns: a returning device may
+#                                        #   not be able to read messages still held.
+# queue_cap = 20000                      # messages kept per device before it is
+#                                        #   marked undeliverable; twice that while
+#                                        #   it is connected and reading them.
+# pause_enabled = true                   # false: no further quiet device is paused;
+#                                        #   paused ones still return by themselves.
+# pause_return_limit = 15552000          # 180 days: a device paused for longer
+#                                        #   returns only after a person agreed.
 # stream_idle_timeout = 90               # seconds idle before a stream is reaped.
 # invite_ttl = 604800                    # 7 days.
-# blob_ttl = 604800                      # 7 days.
+# blob_ttl = 2592000                     # 30 days.
 # challenge_ttl = 60                     # seconds an auth challenge is valid.
-# dedup_min_retention = 604800           # 7 days; keep >= queue_entry_ttl.
+# dedup_min_retention = 2592000          # 30 days; keep >= queue_entry_ttl.
 # wake_ping_min_interval = 60            # min seconds between wake pushes per device.
 # catch_up_max = 5                       # bounded catch-up push attempts per backlog.
 # sweep_interval = 60                    # seconds between periodic sweeps.

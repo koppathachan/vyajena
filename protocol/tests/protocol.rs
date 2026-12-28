@@ -4,6 +4,9 @@
 // crate-root file resolves `mod x` in its own dir, not a subdir. // spec: tags
 // stay on the test fns inside each module.
 
+#[path = "support/mod.rs"]
+mod support;
+
 #[path = "protocol/account_deletion.rs"]
 mod account_deletion;
 #[path = "protocol/activity_pet.rs"]
@@ -22,6 +25,8 @@ mod channels;
 mod device_history_sync;
 #[path = "protocol/device_identity.rs"]
 mod device_identity;
+#[path = "protocol/device_pause.rs"]
+mod device_pause;
 #[path = "protocol/dms.rs"]
 mod dms;
 #[path = "protocol/game_push.rs"]
@@ -54,6 +59,8 @@ mod presence;
 mod push_notifier;
 #[path = "protocol/read_state_sync.rs"]
 mod read_state_sync;
+#[path = "protocol/self_rejoin.rs"]
+mod self_rejoin;
 #[path = "protocol/server_federation.rs"]
 mod server_federation;
 #[path = "protocol/service_accounts.rs"]

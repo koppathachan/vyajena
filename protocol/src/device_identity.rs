@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use prost::Message as _;
 use sha2::{Digest, Sha256};
 
 use crate::DAY;
@@ -104,6 +105,130 @@ pub fn verify_device_certificate(
         Signature::from_slice(signature).map_err(|_| CertificateError::InvalidSignatureLength)?;
     key.verify_strict(&device_certificate_signing_input(certificate), &signature)
         .map_err(|_| CertificateError::BadSignature)
+}
+
+/// The wire form of `vyajena.v1.UserId`.
+#[derive(Clone, PartialEq, prost::Message)]
+struct UserIdWire {
+    #[prost(string, tag = "1")]
+    username: String,
+    #[prost(string, tag = "2")]
+    server_id: String,
+}
+
+/// The wire form of `vyajena.v1.DeviceRef`.
+#[derive(Clone, PartialEq, prost::Message)]
+struct DeviceRefWire {
+    #[prost(message, optional, tag = "1")]
+    user_id: Option<UserIdWire>,
+    #[prost(bytes = "vec", tag = "2")]
+    device_id: Vec<u8>,
+}
+
+/// The fields of `vyajena.v1.DeviceCertificate` the shared rules read. It is only
+/// decoded: the signed bytes are carried on as they are.
+#[derive(Clone, PartialEq, prost::Message)]
+struct DeviceCertificateWire {
+    #[prost(message, optional, tag = "1")]
+    device: Option<DeviceRefWire>,
+    #[prost(bytes = "vec", tag = "2")]
+    auth_public_key: Vec<u8>,
+    #[prost(bytes = "vec", tag = "3")]
+    mls_signature_public_key: Vec<u8>,
+}
+
+/// The wire form of `vyajena.v1.SignedDeviceCertificate`.
+#[derive(Clone, PartialEq, prost::Message)]
+pub(crate) struct SignedCertificateWire {
+    #[prost(bytes = "vec", tag = "1")]
+    certificate: Vec<u8>,
+    #[prost(bytes = "vec", tag = "2")]
+    signature: Vec<u8>,
+}
+
+/// Why bytes are not a usable device credential.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum CredentialError {
+    /// They do not decode as a signed device certificate.
+    #[error("the certificate does not decode")]
+    Malformed,
+    /// The certificate names no user.
+    #[error("the certificate names no user")]
+    NoUser,
+    /// A key or the signature has the wrong length.
+    #[error("a key or the signature has the wrong length")]
+    WrongLength,
+    /// The device id is not the hash of the auth key.
+    #[error("the device id is not derived from the auth key")]
+    WrongDeviceId,
+}
+
+/// The device certificate an MLS leaf carries as its basic credential, decoded
+/// (User identity key and device certificates). Two are equal only if the signed
+/// bytes and the signature are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceCredential {
+    /// The certified device.
+    pub device_id: DeviceId,
+    /// Its user id, in the textual form `<username>@<server_id>`.
+    pub user: String,
+    /// The key it signs MLS messages and its leaf with.
+    pub mls_public_key: [u8; ED25519_PUBLIC_KEY_LEN],
+    certificate: Vec<u8>,
+    signature: Vec<u8>,
+}
+
+impl DeviceCredential {
+    /// Reads the identity bytes of a leaf's basic credential, an encoded
+    /// `SignedDeviceCertificate`. The signature is not checked; [`Self::verify`]
+    /// does that.
+    pub fn parse(identity: &[u8]) -> Result<Self, CredentialError> {
+        let signed =
+            SignedCertificateWire::decode(identity).map_err(|_| CredentialError::Malformed)?;
+        Self::from_wire(signed)
+    }
+
+    pub(crate) fn from_wire(signed: SignedCertificateWire) -> Result<Self, CredentialError> {
+        let decoded = DeviceCertificateWire::decode(signed.certificate.as_slice())
+            .map_err(|_| CredentialError::Malformed)?;
+        let device = decoded.device.ok_or(CredentialError::Malformed)?;
+        let user = device
+            .user_id
+            .filter(|user| !user.username.is_empty() && !user.server_id.is_empty())
+            .ok_or(CredentialError::NoUser)?;
+        let mls_public_key = decoded
+            .mls_signature_public_key
+            .try_into()
+            .map_err(|_| CredentialError::WrongLength)?;
+        if decoded.auth_public_key.len() != ED25519_PUBLIC_KEY_LEN
+            || signed.signature.len() != ED25519_SIGNATURE_LEN
+        {
+            return Err(CredentialError::WrongLength);
+        }
+        if !device_id_matches(&decoded.auth_public_key, &device.device_id) {
+            return Err(CredentialError::WrongDeviceId);
+        }
+        Ok(Self {
+            device_id: device_id(&decoded.auth_public_key),
+            user: format!("{}@{}", user.username, user.server_id),
+            mls_public_key,
+            certificate: signed.certificate,
+            signature: signed.signature,
+        })
+    }
+
+    pub(crate) fn to_wire(&self) -> SignedCertificateWire {
+        SignedCertificateWire {
+            certificate: self.certificate.clone(),
+            signature: self.signature.clone(),
+        }
+    }
+
+    /// Verifies the certificate against its user's identity key
+    /// ([`verify_device_certificate`]).
+    pub fn verify(&self, identity_public_key: &[u8]) -> Result<(), CertificateError> {
+        verify_device_certificate(identity_public_key, &self.certificate, &self.signature)
+    }
 }
 
 /// The longest push token the server accepts, in bytes (Push token registration).

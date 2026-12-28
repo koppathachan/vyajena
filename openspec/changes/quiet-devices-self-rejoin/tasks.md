@@ -14,24 +14,24 @@ before this change is archived. No deploy step: the owner decides that.
 - [x] 1.4 S4: 20,000 queued messages on a Mac (not the Pi): count, deliver, expire
 
 ## 2. Proto and shared rules
-- [ ] 2.1 `.proto` changes named in the proposal; `buf lint`, `buf breaking`; `cargo run -p
+- [x] 2.1 `.proto` changes named in the proposal; `buf lint`, `buf breaking`; `cargo run -p
   pbgen`; `PROTOCOL_VERSION` 7, new frames sent only to version 7 streams
-- [ ] 2.2 `protocol/`: `0xF0AA`, `PausedSet` encoding and parsing, `MAX_PAUSED_DEVICES`,
+- [x] 2.2 `protocol/`: `0xF0AA`, `PausedSet` encoding and parsing, `MAX_PAUSED_DEVICES`,
   `MAX_REJOIN_ATTEMPTS`, `MAX_DEVICE_NAME_BYTES`; fast tests for malformed, unsorted,
   duplicate and oversized sets (`device-pause/paused-list-in-the-group-context`)
-- [ ] 2.3 `protocol/`: one rule for changes of the paused list and one for external
+- [x] 2.3 `protocol/`: one rule for changes of the paused list and one for external
   commits (design D3, D4), with a fast test per refusal (`self-rejoin/who-may-rejoin`,
   `self-rejoin/return-limit`, `group-membership/commit-authority`)
 
 ## 3. Server: no false prompts, longer limits
-- [ ] 3.1 `mark_undeliverable` raises no prompt and keeps the queued messages; a test that
+- [x] 3.1 `mark_undeliverable` raises no prompt and keeps the queued messages; a test that
   fails on today's code: the second device's queue fills while the admin and the first
   device are connected (`group-membership/inactive-devices-are-kept-out`)
-- [ ] 3.2 A stored queue length per device in place of counting on every send; defaults of
+- [x] 3.2 A stored queue length per device in place of counting on every send; defaults of
   design D10, the `commit_log_ttl` warning, `server/local.toml`
   comments (`server-runtime/effective-configuration-is-logged-at-startup`,
   `message-delivery/per-device-queues`, `message-delivery/expiry-and-gap-notice`)
-- [ ] 3.3 A backlog that spans a pause is delivered in order up to the pause
+- [x] 3.3 A backlog that spans a pause is delivered in order up to the pause
   (`message-delivery/commit-log`)
 
 ## 4. Server: pause, rejoin, quiet devices
@@ -93,5 +93,7 @@ before this change is archived. No deploy step: the owner decides that.
   rule, D4 of `membership-liveness-split`, the limits table
 - [ ] 8.2 Replace the two renamed requirement titles in code comments, `// spec:` tags and
   open changes; correct "7-day" in `activity-pet: The pet can die and be chosen again`
-- [ ] 8.3 `cargo nextest run --workspace`, clippy, fmt, `flutter analyze`, `flutter test`,
+- [ ] 8.3 `docs/privacy-policy.md`: undelivered messages and pictures are kept at most 30
+  days, not 7; the owner approves the text before the server release
+- [ ] 8.4 `cargo nextest run --workspace`, clippy, fmt, `flutter analyze`, `flutter test`,
   `openspec validate quiet-devices-self-rejoin --strict`

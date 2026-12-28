@@ -47,6 +47,8 @@ mod durable_storage;
 mod federation;
 #[path = "server/first_start.rs"]
 mod first_start;
+#[path = "server/full_queue.rs"]
+mod full_queue;
 #[path = "server/game_groups.rs"]
 mod game_groups;
 #[path = "server/graceful_stop.rs"]
@@ -87,6 +89,8 @@ mod notification_reliability;
 mod notifier_wakes;
 #[path = "server/own_access_wake.rs"]
 mod own_access_wake;
+#[path = "server/pause_wire.rs"]
+mod pause_wire;
 #[path = "server/peer_device_revocation.rs"]
 mod peer_device_revocation;
 #[path = "server/pinned_tls.rs"]

@@ -129,6 +129,7 @@ pub async fn on_peer_readd_request(
     let keys = state.keys.clone();
     let limits = state.config.limits;
     let referee = state.config.game.referee.clone();
+    let hub = state.hub.clone();
     let peer = peer_server_id.to_owned();
     let gid = group_id.clone();
     let issued = state
@@ -141,6 +142,7 @@ pub async fn on_peer_readd_request(
                 now,
                 limits,
                 referee: referee.as_deref(),
+                hub: &hub,
             };
             let issued = remove_stuck_leaf(&tx, &ctx, &peer, &username, &device_id, &gid)?;
             tx.commit()?;

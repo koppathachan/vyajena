@@ -185,6 +185,7 @@ pub async fn on_peer_device_revoked(
     let keys = state.keys.clone();
     let limits = state.config.limits;
     let referee = state.config.game.referee.clone();
+    let hub = state.hub.clone();
     let now = state.clock.now();
     let peer = peer_server_id.to_owned();
     let applied = state
@@ -197,6 +198,7 @@ pub async fn on_peer_device_revoked(
                 now,
                 limits,
                 referee: referee.as_deref(),
+                hub: &hub,
             };
             let applied = apply(&tx, &ctx, &device_id, &username, &peer)?;
             tx.commit()?;

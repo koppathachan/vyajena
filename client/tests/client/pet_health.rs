@@ -471,7 +471,7 @@ async fn sending_feeds_the_pet_and_it_is_happy_while_the_app_is_active() {
 
 // spec: activity-pet/the-pet-can-die-and-be-chosen-again
 #[tokio::test(flavor = "multi_thread")]
-async fn removed_for_inactivity_the_pet_starves_and_she_picks_again_after_the_re_add() {
+async fn undeliverable_for_inactivity_the_pet_starves_and_she_picks_again() {
     let server = TestServer::start().await;
     let mut admin = device::admin_with_group(&server).await;
     let mut bob = device::member_of_group(&admin, "bob").await;
@@ -487,7 +487,7 @@ async fn removed_for_inactivity_the_pet_starves_and_she_picks_again_after_the_re
     // relying on the server's idle timeout, which races the client heartbeat
     // and hangs under CI load once the clock is frozen (see
     // `inactivity::advance_server`).
-    server.clock.advance(Duration::from_secs(10 * 86_400));
+    server.clock.advance(Duration::from_secs(31 * 86_400));
     server.relay.cut();
     server.relay.restore();
     admin
@@ -497,24 +497,9 @@ async fn removed_for_inactivity_the_pet_starves_and_she_picks_again_after_the_re
         .await;
     admin.wait_connected().await;
     server.sweep().await;
-    // Liveness never shrinks a group: Bob stays a member. The admin is prompted
-    // and confirms the re-add (membership-liveness-split).
-    let prompt = admin
-        .wait_event("a re-add prompt", |e| {
-            matches!(e, Event::ReaddPrompt { .. })
-        })
-        .await;
-    let Event::ReaddPrompt { chat, device, .. } = prompt else {
-        unreachable!()
-    };
-    admin
-        .client
-        .confirm_readd(chat, device)
-        .check("confirm re-add");
-
-    // Bob's clock moves too; he reconnects, hears he was undeliverable (which
-    // starves the pet) and is re-added.
-    bob.clock.advance(Duration::from_secs(10 * 86_400));
+    // Bob's clock moves too; he reconnects, still a member, and hears he was
+    // undeliverable, which starves the pet.
+    bob.clock.advance(Duration::from_secs(31 * 86_400));
     bob.client.start().await.check("start bob");
     bob.wait_event("removed for inactivity", |e| {
         matches!(e, Event::RemovedForInactivity { .. })
@@ -526,8 +511,6 @@ async fn removed_for_inactivity_the_pet_starves_and_she_picks_again_after_the_re
         }
         other => panic!("{other:?}"),
     }
-    bob.wait_event("rejoined", |e| matches!(e, Event::Rejoined))
-        .await;
     bob.client
         .pick_pet(PetSpecies::Raccoon, "Pip")
         .check("pick again");

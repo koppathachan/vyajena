@@ -31,7 +31,7 @@ struct Registered {
     username: String,
     /// The `Hello.protocol_version` this stream negotiated, so presence frames
     /// reach only v4+ streams (manual-presence: Broadcasting a status change,
-    /// D7).
+    /// D7) and `MembershipUpkeep` only v7+ ones.
     protocol_version: u32,
     events: mpsc::UnboundedSender<Event>,
 }
@@ -144,9 +144,20 @@ impl Hub {
             .is_some_and(|r| r.events.send(event).is_ok())
     }
 
-    /// Hands `frame` to `device_id`'s stream; false if it has none.
-    pub(crate) fn send_frame(&self, device_id: &DeviceId, frame: pb::ServerFrame) -> bool {
-        self.send(device_id, Event::Frame(Box::new(frame)))
+    /// Hands `frame` to `device_id`'s stream; false if it has none, or if the
+    /// stream negotiated a protocol version that does not know the frame
+    /// (device-pause: `MembershipUpkeep` needs version 7).
+    pub fn send_frame(&self, device_id: &DeviceId, frame: pb::ServerFrame) -> bool {
+        let min_version = match frame.frame {
+            Some(pb::server_frame::Frame::MembershipUpkeep(_)) => {
+                protocol::wire_transport::MEMBERSHIP_UPKEEP_MIN_PROTOCOL_VERSION
+            }
+            _ => 0,
+        };
+        self.streams().get(device_id).is_some_and(|r| {
+            r.protocol_version >= min_version
+                && r.events.send(Event::Frame(Box::new(frame))).is_ok()
+        })
     }
 
     /// manual-presence: Broadcasting a status change (D1, D7). Hands `frame` to

@@ -17,6 +17,10 @@ pub const PUSH_DELAY: Duration = Duration::from_secs(1);
 /// One mark is under 64 bytes, so an update stays far below one gRPC frame.
 pub const MAX_MARKS_PER_UPDATE: usize = 1024;
 
+/// The longest `DeviceName.name`, in bytes (Device names stay between a user's own
+/// devices).
+pub const MAX_DEVICE_NAME_BYTES: usize = 64;
+
 /// The HPKE `info` string binding a sealed read state to this protocol and
 /// version, so a ciphertext sealed for another purpose cannot be opened here.
 pub const HPKE_INFO: &[u8] = b"vyajena.v1 read-state-sync";

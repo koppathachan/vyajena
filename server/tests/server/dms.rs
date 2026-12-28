@@ -653,17 +653,17 @@ async fn an_inactive_phone_leaves_every_group_and_hears_of_each() {
     open_dm(&mut w).await;
     add_bob_to_dm(&mut w).await;
 
-    // Bob's phone lies in a drawer for a week; the others keep connecting.
+    // Bob's phone lies in a drawer for 30 days; the others keep connecting.
     w.phone_stream = offline(&w.conn, &w.phone).await;
     wait_offline(&w.server, &w.phone).await;
     w.server.clock.advance(4 * DAY);
     w.admin_stream = reconnect(&w.conn, &mut w.admin).await;
     w.laptop_stream = reconnect(&w.conn, &mut w.laptop).await;
-    w.server.clock.advance(3 * DAY + Duration::from_secs(60));
+    w.server.clock.advance(26 * DAY + Duration::from_secs(60));
     w.server.sweep().await;
 
     // Liveness never shrinks a group: the phone is marked undeliverable in both
-    // groups (its queue dropped) but removed from neither, so there is no
+    // groups but removed from neither, so there is no
     // `pi_removes` row in either group (membership-liveness-split).
     let phone = w.phone.device_id.to_vec();
     let removes: i64 = w

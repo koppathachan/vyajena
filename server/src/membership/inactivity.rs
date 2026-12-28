@@ -26,7 +26,7 @@ pub struct Inactive {
     /// `RemovedNotice.missed_since`: the start of the period whose messages it
     /// will not receive.
     pub missed_since: SystemTime,
-    /// When it first reconnected after being marked inactive.
+    /// When it asked to be added to the lobby again (`Keys.RequestReadd`).
     pub returned_at: Option<SystemTime>,
 }
 
@@ -82,22 +82,13 @@ pub fn is_inactive(conn: &Connection, device_id: &DeviceId) -> Result<bool, Stor
     Ok(get(conn, device_id)?.is_some())
 }
 
-/// Marks `device_id` inactive at `now`, missing messages since
-/// `missed_since`. Does nothing if it already is.
-pub fn mark(
-    conn: &Connection,
-    device_id: &DeviceId,
-    now: SystemTime,
-    missed_since: SystemTime,
-) -> Result<(), StoreError> {
+/// Marks `device_id` inactive at `now`: it misses the messages sent from then
+/// on. Does nothing if it already is.
+pub fn mark(conn: &Connection, device_id: &DeviceId, now: SystemTime) -> Result<(), StoreError> {
     conn.execute(
-        "INSERT INTO inactive_devices (device_id, since, missed_since) VALUES (?1, ?2, ?3)
+        "INSERT INTO inactive_devices (device_id, since, missed_since) VALUES (?1, ?2, ?2)
          ON CONFLICT (device_id) DO NOTHING",
-        params![
-            device_id.as_slice(),
-            unix_millis(now),
-            unix_millis(missed_since)
-        ],
+        params![device_id.as_slice(), unix_millis(now)],
     )?;
     Ok(())
 }
@@ -147,8 +138,8 @@ pub fn clear_proposed(
     Ok(())
 }
 
-/// Records that inactive `device_id` reconnected at `now` (the first time
-/// counts).
+/// Records that inactive `device_id` asked at `now` to be added to the lobby
+/// again (the first time counts): [`asked_for_readd`] names it until it is.
 pub fn mark_returned(
     conn: &Connection,
     device_id: &DeviceId,
@@ -340,24 +331,23 @@ pub fn active_members(
     Ok(ids)
 }
 
-/// Members of `group_id` merely marked undeliverable (still a member, leaf
-/// intact, not revoked) that have NOT asked to be re-added: the admin learns of
-/// these and may re-add one it judges gone (group-membership: Admin is told when
-/// a member goes inactive). The prompt is durable — a device drops out the
-/// moment it reconnects (its mark is cleared) or is re-added, so a member that
-/// came back on its own is never offered for re-add. A device that explicitly
-/// asked (it has a pending `pi_removes` row) is surfaced through `awaiting_readd`
-/// instead, so the two sets are disjoint and the admin is never prompted twice.
-pub fn undeliverable(
+/// Members of the lobby `group_id` that asked with `Keys.RequestReadd` to be added
+/// to it again and were not yet: a device that may re-add them hears of them when
+/// it connects, so an ask whose helper was away is not lost (group-membership:
+/// Re-add into a DM or named group). A device that is only undeliverable never
+/// asked and is not named (Inactive devices are kept out). [`awaiting_readd`] is
+/// the same for the other groups.
+pub fn asked_for_readd(
     conn: &Connection,
     group_id: &[u8],
 ) -> Result<Vec<(DeviceId, String)>, StoreError> {
     let mut stmt = conn.prepare(
         "SELECT m.device_id, d.username FROM mls_members m
          JOIN devices d ON d.device_id = m.device_id
+         JOIN inactive_devices i ON i.device_id = m.device_id
          WHERE m.group_id = ?1
            AND d.revoked_at IS NULL
-           AND m.device_id IN (SELECT device_id FROM inactive_devices)
+           AND i.returned_at IS NOT NULL
            AND NOT EXISTS (
              SELECT 1 FROM pi_removes p
              WHERE p.device_id = m.device_id AND p.group_id = m.group_id
