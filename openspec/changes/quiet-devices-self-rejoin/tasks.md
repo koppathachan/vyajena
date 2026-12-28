@@ -1,7 +1,7 @@
 # Tasks: quiet-devices-self-rejoin
 
 Three deliveries: server release (1–4), app release (5–8), then each group switches over
-by itself. Needs `co-admins`, `undeliverable-handshakes`, `readd-prompt-once` and `cross-device-read-state` archived
+by itself. Needs `co-admins`, `undeliverable-handshakes`, `readd-prompt-once`, `cross-device-read-state` and `daily-use-fixes` archived
 before this change is archived. No deploy step: the owner decides that.
 
 ## 1. Spikes (`spikes/`, results into design.md, then deleted)
@@ -77,23 +77,24 @@ before this change is archived. No deploy step: the owner decides that.
 
 ## 7. Bridge and app
 - [x] 7.1 Bridge calls and events; `flutter_rust_bridge_codegen generate`
-- [ ] 7.2 Remove the re-add dialog; the remaining question is a notification and an entry
-- [ ] 7.3 Your devices: names, last seen, paused, rename (`app-ui/your-devices`)
-- [ ] 7.4 Quiet devices list with Nudge, Evict and offline dismiss
+- [x] 7.2 Remove the re-add dialog; the remaining question is a notification and an entry
+- [x] 7.3 Your devices: names, last seen, paused, rename (`app-ui/your-devices`)
+- [x] 7.4 Quiet devices list with Nudge, Evict and offline dismiss
   (`device-pause/quiet-devices-list`)
-- [ ] 7.5 Return setting in group info; coming-back banner; offline logout text
+- [x] 7.5 Return setting in group info; coming-back banner; offline logout text
   (`app-ui/return-setting-in-group-info`,
   `self-rejoin/a-waiting-return-never-blocks-the-user`)
-- [ ] 7.6 Nudge text built on the phone, iOS extension and Android
-- [ ] 7.7 Simulator run with two devices: pause, return, rename, evict
+- [x] 7.6 Nudge text built on the phone, iOS extension and Android
+- [x] 7.7 Simulator run with two devices: pause, return, rename, evict
 
 ## 8. Rules and docs
-- [ ] 8.1 `openspec/config.yaml`: state both new rules in the invariants;
+- [x] 8.1 `openspec/config.yaml`: state both new rules in the invariants;
   `docs/architecture-decisions.md`: "Membership, deliverability and validity", the commit
   rule, D4 of `membership-liveness-split`, the limits table
-- [ ] 8.2 Replace the two renamed requirement titles in code comments, `// spec:` tags and
+- [x] 8.2 Replace the two renamed requirement titles in code comments, `// spec:` tags and
   open changes; correct "7-day" in `activity-pet: The pet can die and be chosen again`
-- [ ] 8.3 `docs/privacy-policy.md`: undelivered messages and pictures are kept at most 30
+- [ ] 8.3 (text written, waits for the owner) `docs/privacy-policy.md` and
+  `app/store/privacy.md`: undelivered messages and pictures are kept at most 30
   days, not 7; the owner approves the text before the server release
-- [ ] 8.4 `cargo nextest run --workspace`, clippy, fmt, `flutter analyze`, `flutter test`,
+- [x] 8.4 `cargo nextest run --workspace`, clippy, fmt, `flutter analyze`, `flutter test`,
   `openspec validate quiet-devices-self-rejoin --strict`

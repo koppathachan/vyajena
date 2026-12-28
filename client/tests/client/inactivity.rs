@@ -1,5 +1,5 @@
-//! group-membership: Inactive devices are kept out; Liveness never shrinks a
-//! group; Manual re-add by explicit action — on the device, end to end against
+//! group-membership: Inactive devices are kept out; Liveness never ends a
+//! membership; Approved devices return without a person — on the device, end to end against
 //! the real server (change `membership-liveness-split`). Inactivity marks a
 //! device undeliverable but removes it from no group and prompts nobody, and a
 //! returning member keeps its intact leaf and goes on sending without a re-add.
@@ -52,7 +52,7 @@ async fn advance_server(server: &TestServer, by: Duration, online: &mut [&mut De
 }
 
 // spec: group-membership/inactive-devices-are-kept-out
-// spec: group-membership/liveness-never-shrinks-a-group
+// spec: group-membership/liveness-never-ends-a-membership
 // spec: group-membership/admin-is-told-when-a-member-goes-inactive
 #[tokio::test(flavor = "multi_thread")]
 async fn nobody_is_prompted_about_a_quiet_member() {
@@ -70,7 +70,7 @@ async fn nobody_is_prompted_about_a_quiet_member() {
     advance_server(&server, AWAY, &mut [&mut admin, &mut alice]).await;
     server.sweep().await;
 
-    // Liveness never shrinks a group: bob stays a member for everyone.
+    // Liveness never ends a membership: bob stays a member for everyone.
     admin.wait_members(&everyone).await;
     alice.wait_members(&everyone).await;
 
@@ -96,7 +96,7 @@ async fn nobody_is_prompted_about_a_quiet_member() {
     assert_eq!(bob.epoch(), Some(2));
 }
 
-// spec: group-membership/liveness-never-shrinks-a-group
+// spec: group-membership/liveness-never-ends-a-membership
 // spec: group-membership/inactive-devices-are-kept-out
 #[tokio::test(flavor = "multi_thread")]
 async fn a_returning_undeliverable_member_keeps_its_place_and_sends() {

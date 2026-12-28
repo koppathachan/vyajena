@@ -31,10 +31,17 @@ context: |
   - Commit authority: in the lobby and in a named group admin devices commit anything; other
     devices only their own leaf update, adding or removing their own user's
     devices, and server-issued Removes of revoked or re-keyed leaves. Liveness
-    never shrinks a group: an inactive (undeliverable) device is NOT a server
-    Remove — the server issues Removes only for revoked or re-keyed leaves,
+    never ends a membership: any member may commit the pause of a device the
+    server reports quiet, a Remove that records it in the `PausedSet` (extension
+    `0xF0AA`) in the same commit, and the device stays a member. A paused device,
+    or one behind the group, may return by its own external commit, checked by
+    one shared rule on the server and on every client; after 180 days paused a
+    person must agree (change `quiet-devices-self-rejoin`, owner 2026-12-28).
+    The server issues Removes only for revoked or re-keyed leaves,
     any member commits those, and a client refuses only a server Remove of its
-    own still-valid leaf (change `membership-liveness-split`, owner 2026-12-12). In a DM every member device
+    own still-valid leaf (change `membership-liveness-split`, owner 2026-12-12).
+    Device names stay between a user's own devices: no server, admin or other
+    member learns one (same change, owner 2026-12-28). In a DM every member device
     commits only its own leaf update, Adds of either user's devices, Removes of
     its own user's devices and server-issued Removes of revoked or re-keyed leaves;
     no admin, never a third user

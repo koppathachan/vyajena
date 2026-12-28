@@ -3,7 +3,7 @@
 //! the private keys of the KeyPackages it uploaded (what the iPhone in
 //! design D1 may have hit), refuses the Welcome that adds it, asks the server to
 //! be added again, and the admin's device re-adds it after the admin confirms
-//! the prompt (group-membership: Manual re-add by explicit action).
+//! the prompt (group-membership: Approved devices return without a person).
 
 use crate::support::Check;
 use crate::support::device::{self, member};

@@ -4,7 +4,7 @@
 //! via `Keys.PresentMemberRef`. Written only on an explicit add
 //! ([`present`]), an explicit remove ([`tombstone_device`], from the revoke /
 //! `Admin.RemoveUser` path) or a re-key — never by the inactivity path
-//! (group-membership: Liveness never shrinks a group).
+//! (group-membership: Liveness never ends a membership).
 
 use std::collections::HashSet;
 use std::time::SystemTime;

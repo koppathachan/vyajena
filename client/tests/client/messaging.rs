@@ -550,7 +550,7 @@ async fn back_from_holiday_the_ui_hears_of_the_removal_then_newer_messages() {
     go_offline(&server, &bob).await;
 
     // A month away: the server marks Bob's laptop undeliverable but removes it
-    // from no group (Liveness never shrinks a group). Cut the relay to drop the
+    // from no group (Liveness never ends a membership). Cut the relay to drop the
     // online stream deterministically rather than relying on the idle timeout
     // (see `inactivity::advance_server` for why that races the heartbeat under
     // load).

@@ -33,7 +33,7 @@
   the leaf refs in `mls_members`; emit a `MembershipDrift` prompt for each missing or
   extra member. Commit nothing. Idempotent.
 - [ ] 4.2 A missing member raises the re-add prompt on the devices that may re-add
-  (group-membership: Manual re-add by explicit action); an extra non-revoked leaf
+  (group-membership: Approved devices return without a person); an extra non-revoked leaf
   raises a remove prompt; a revoked leaf stays on the existing eviction path.
 
 ## 5. Client + app

@@ -1,5 +1,5 @@
 //! Membership decisions after MLS processing, given as data: notices and
-//! prompts (group-membership: Manual re-add by explicit action, Automatic add
+//! prompts (group-membership: Approved devices return without a person, Automatic add
 //! of new users; group-roster: Reconciler surfaces drift; direct-messages: DM
 //! members kept complete), what a merged commit tells the UI (client-runtime:
 //! Events in order; local-notifications: Admin-event notifications) and what
@@ -143,7 +143,7 @@ pub enum ServerRemoves {
     Commit,
 }
 
-/// group-membership: Liveness never shrinks a group. With inactivity issuing
+/// group-membership: Liveness never ends a membership. With inactivity issuing
 /// no proposal, every server Remove is of a revoked or re-keyed leaf and any
 /// member commits it (Revoked devices leave every group); the one it refuses
 /// is of its own leaf. `pending`: the server has pending Removes;

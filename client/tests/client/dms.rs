@@ -403,7 +403,7 @@ async fn a_stuck_dm_member_is_re_added_by_the_peer() {
 }
 
 // spec: direct-messages/inactivity-across-groups
-// spec: group-membership/liveness-never-shrinks-a-group
+// spec: group-membership/liveness-never-ends-a-membership
 #[tokio::test(flavor = "multi_thread")]
 async fn bob_back_from_holiday_is_still_in_the_dm_and_reads_on() {
     let server = TestServer::start().await;

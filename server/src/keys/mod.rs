@@ -503,7 +503,7 @@ impl Keys for KeysService {
                     }
                     None => false,
                 };
-                // group-membership: Manual re-add by explicit action. A stuck
+                // group-membership: Approved devices return without a person. A stuck
                 // device may ask; nothing is added until an admin or the DM peer
                 // confirms. The only guards are a re-add's own Welcome already
                 // being queued (process that first) and the per-group daily limit.
@@ -601,8 +601,8 @@ impl Keys for KeysService {
                 // admin that is offline now is prompted on its next connect. In a
                 // DM or named group the re-adding peer cannot remove the other
                 // user's stale leaf, so the server proposes its external Remove of
-                // it there, to be committed with the Add (group-membership: Manual
-                // re-add by explicit action; Re-add into a DM or named group).
+                // it there, to be committed with the Add (group-membership: Approved
+                // devices return without a person; Re-add into a DM or named group).
                 let notify = if lobby {
                     messaging::mark_undeliverable(&tx, &ctx, &caller.device_id)?;
                     inactivity::mark_returned(&tx, &caller.device_id, now)?;

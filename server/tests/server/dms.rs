@@ -662,7 +662,7 @@ async fn an_inactive_phone_leaves_every_group_and_hears_of_each() {
     w.server.clock.advance(26 * DAY + Duration::from_secs(60));
     w.server.sweep().await;
 
-    // Liveness never shrinks a group: the phone is marked undeliverable in both
+    // Liveness never ends a membership: the phone is marked undeliverable in both
     // groups but removed from neither, so there is no
     // `pi_removes` row in either group (membership-liveness-split).
     let phone = w.phone.device_id.to_vec();

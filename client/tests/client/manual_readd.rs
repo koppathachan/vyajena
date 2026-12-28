@@ -53,7 +53,7 @@ async fn a_member_that_asks_is_added_back_and_nobody_is_asked() {
     go_offline(&server, &bob).await;
 
     // A month in a drawer and the sweep: bob is undeliverable but NOT removed —
-    // liveness never shrinks a group, so the admin still sees both members, and
+    // liveness never ends a membership, so the admin still sees both members, and
     // is asked nothing, also not when bob is back.
     advance_server(&server, AWAY, &mut [&mut admin]).await;
     server.sweep().await;

@@ -1014,7 +1014,7 @@ pub enum CoreEvent {
     /// This device was re-added after a removal.
     Rejoined,
     /// A device may be re-added to a chat, pending an explicit human action
-    /// (group-membership: Manual re-add by explicit action). The app shows a
+    /// (group-membership: Approved devices return without a person). The app shows a
     /// prompt; nothing is added until `confirm_readd` is called.
     ReaddPrompt {
         /// The chat the device would be re-added to (0 is the lobby).

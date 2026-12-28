@@ -87,6 +87,6 @@ All additions; `buf breaking` stays clean. `PROTOCOL_VERSION` becomes 7.
   must also accept self-rejoins in game groups.
 - Docs: `docs/architecture-decisions.md` ("Membership, deliverability and validity") and
   the invariants in `openspec/config.yaml`.
-- Archive order: `co-admins`, `undeliverable-handshakes`, `readd-prompt-once` and `cross-device-read-state` first.
+- Archive order: `co-admins`, `undeliverable-handshakes`, `readd-prompt-once`, `cross-device-read-state` and `daily-use-fixes` first.
   This change edits requirement texts that those four add or change.
 - Needs a server release, then an app release, then all devices of a group on that app.

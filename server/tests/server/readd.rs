@@ -110,7 +110,7 @@ async fn fetch_one(
 /// Drains the admin's stream until the advisory `RejoinNotice` for the phone,
 /// failing if a server Remove PROPOSAL arrives — the lobby re-add is the admin's
 /// own commit (it removes the stale leaf by value), so the server proposes
-/// nothing there (group-membership: Manual re-add by explicit action).
+/// nothing there (group-membership: Approved devices return without a person).
 async fn admin_prompted(w: &mut World) -> pb::DeviceRef {
     loop {
         match w.admin_stream.next().await {
@@ -133,7 +133,7 @@ async fn phone_catches_up(w: &mut World) {
 }
 
 // spec: group-membership/re-add-after-an-unusable-welcome
-// spec: group-membership/manual-re-add-by-explicit-action
+// spec: group-membership/approved-devices-return-without-a-person
 #[tokio::test]
 async fn bobs_phone_asks_and_the_admin_is_prompted() {
     let mut w = world().await;
@@ -169,7 +169,7 @@ async fn bobs_phone_asks_and_the_admin_is_prompted() {
 }
 
 // spec: group-membership/re-add-after-an-unusable-welcome
-// spec: group-membership/manual-re-add-by-explicit-action
+// spec: group-membership/approved-devices-return-without-a-person
 #[tokio::test]
 async fn stuck_from_an_older_build_asks_with_seq_zero() {
     let mut w = world().await;

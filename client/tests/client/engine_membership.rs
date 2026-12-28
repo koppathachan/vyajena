@@ -112,7 +112,7 @@ fn any_other_device_is_a_question_for_who_may_add_it_and_commits_nothing() {
     assert!(asks(notice(true, false, BOB_PHONE), Standing::FollowsChat).is_empty());
 }
 
-// spec: group-membership/manual-re-add-by-explicit-action
+// spec: group-membership/approved-devices-return-without-a-person
 // spec: test-pyramid/engine-rules-are-tested-without-a-server
 #[test]
 fn a_remove_prompt_surfaces_an_extra_device_and_changes_nothing() {
@@ -204,7 +204,7 @@ fn server_proposals_are_committed_by_admins_and_dm_members_and_always_acked() {
     assert_eq!(state.step(stored(false, true, true)), vec![ack]);
 }
 
-// spec: group-membership/liveness-never-shrinks-a-group
+// spec: group-membership/liveness-never-ends-a-membership
 // spec: test-pyramid/engine-rules-are-tested-without-a-server
 #[test]
 fn a_server_remove_of_the_own_leaf_is_refused_and_others_are_committed() {
@@ -217,7 +217,7 @@ fn a_server_remove_of_the_own_leaf_is_refused_and_others_are_committed() {
 }
 
 // spec: activity-pet/the-pet-can-die-and-be-chosen-again
-// spec: group-membership/liveness-never-shrinks-a-group
+// spec: group-membership/liveness-never-ends-a-membership
 // spec: test-pyramid/engine-rules-are-tested-without-a-server
 #[test]
 fn being_unreachable_starves_the_pet_and_wedges_nothing() {

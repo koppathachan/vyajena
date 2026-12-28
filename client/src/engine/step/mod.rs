@@ -696,8 +696,8 @@ fn proposal_stored<J, E>(group_id: Vec<u8>, server_seq: u64, commit: bool) -> Ve
     out
 }
 
-/// group-membership: Inactive devices are kept out; Liveness never shrinks a
-/// group. Being marked undeliverable does not remove this device: nothing is
+/// group-membership: Inactive devices are kept out; Liveness never ends a
+/// membership. Being marked undeliverable does not remove this device: nothing is
 /// stalled or wedged. Outside a DM, and with a group, the pet starves and the
 /// UI is told since when.
 fn removed_notice<J, E>(notice: &RemovedNotice) -> Vec<Effect<J, E>> {

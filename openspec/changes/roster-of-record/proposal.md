@@ -35,7 +35,7 @@ a device, so it always knows a device is in a group).
   drift). A sweep diffs the tree against the roster per group and raises admin- or
   peer-facing prompts — a member in the roster but missing from the tree is a re-add
   prompt; a leaf in the tree but not the roster is a remove prompt — and it commits
-  nothing itself (Manual re-add by explicit action, change
+  nothing itself (Approved devices return without a person, change
   `membership-liveness-split`).
 - **Phased** (`group-roster`: Phased adoption). Phase 1 adds the roster table and
   moves DM identification off plaintext usernames onto `member_ref`s (build-ready, no
@@ -82,4 +82,4 @@ a device, so it always knows a device is in a group).
   add the roster to the list of what the server stores.
 - Needs a DB-schema migration, a server deploy and an app release. Proto-first.
 - Stacked on `membership-liveness-split` (the reconciler relies on "liveness never
-  shrinks a group" and on manual re-add).
+  ends a membership" and on manual re-add).

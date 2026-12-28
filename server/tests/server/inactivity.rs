@@ -90,7 +90,7 @@ async fn reads_m(w: &mut World) {
 }
 
 // spec: group-membership/inactive-devices-are-kept-out
-// spec: group-membership/liveness-never-shrinks-a-group
+// spec: group-membership/liveness-never-ends-a-membership
 #[tokio::test]
 async fn phone_left_in_a_drawer_is_undeliverable() {
     let mut w = world().await;
@@ -110,7 +110,7 @@ async fn phone_left_in_a_drawer_is_undeliverable() {
         .await;
     assert_eq!(missed, server::runtime::clock::unix_millis(marked_at));
 
-    // Liveness never shrinks a group: the server owes no Remove, so no
+    // Liveness never ends a membership: the server owes no Remove, so no
     // `pi_removes` row, and the phone stays a member. The members reconnect and
     // hear no proposal; a new message is simply not queued for the phone.
     assert_eq!(pi_removes(&w.server, &w.phone).await, 0);

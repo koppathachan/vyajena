@@ -1793,7 +1793,7 @@ impl Engine {
             .map(crate::events::ChatId))
     }
 
-    /// group-membership: Liveness never shrinks a group. Whether the server's
+    /// group-membership: Liveness never ends a membership. Whether the server's
     /// pending Removes in `group` (external sender `server`) target this device's
     /// own leaf: the one server Remove a device refuses to commit.
     pub(super) fn server_removes(

@@ -526,7 +526,7 @@ async fn fill_queue(server: &TestServer, device: DeviceId, n: i64) {
 
 // spec: message-delivery/per-device-queues
 // spec: group-membership/inactive-devices-are-kept-out
-// spec: group-membership/liveness-never-shrinks-a-group
+// spec: group-membership/liveness-never-ends-a-membership
 #[tokio::test]
 async fn full_queue_accepts_for_everyone_else_and_marks_the_device_undeliverable() {
     let mut w = world().await;
@@ -548,7 +548,7 @@ async fn full_queue_accepts_for_everyone_else_and_marks_the_device_undeliverable
         .await;
     assert_eq!(inactive, 1);
 
-    // Liveness never shrinks a group: undeliverability issues no Remove, writes
+    // Liveness never ends a membership: undeliverability issues no Remove, writes
     // no `pi_removes` row, and leaves the phone a member.
     let phone = w.phone.device_id.to_vec();
     let proposed: i64 = w

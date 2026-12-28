@@ -1,4 +1,4 @@
-//! group-membership: Liveness never shrinks a group; Inactive devices are kept
+//! group-membership: Liveness never ends a membership; Inactive devices are kept
 //! out (change `membership-liveness-split`). Inactivity marks a device
 //! undeliverable — nothing more is queued for it — but it stays a member: no MLS
 //! Remove, no `pi_removes` row, `mls_members` unchanged. Only a revoked or re-keyed leaf
@@ -106,7 +106,7 @@ async fn drawer_month(w: &mut World) {
 }
 
 // spec: group-membership/inactive-devices-are-kept-out
-// spec: group-membership/liveness-never-shrinks-a-group
+// spec: group-membership/liveness-never-ends-a-membership
 #[tokio::test]
 async fn inactivity_never_removes() {
     let mut w = world().await;
@@ -121,7 +121,7 @@ async fn inactivity_never_removes() {
 }
 
 // spec: group-membership/inactive-devices-are-kept-out
-// spec: group-membership/liveness-never-shrinks-a-group
+// spec: group-membership/liveness-never-ends-a-membership
 #[tokio::test]
 async fn full_queue_device_is_undeliverable_but_still_a_member() {
     let mut w = world().await;
@@ -137,7 +137,7 @@ async fn full_queue_device_is_undeliverable_but_still_a_member() {
     assert!(is_member(&w.server, &w.phone).await);
 }
 
-// spec: group-membership/liveness-never-shrinks-a-group
+// spec: group-membership/liveness-never-ends-a-membership
 #[tokio::test]
 async fn small_group_survives_offline_peer() {
     let mut w = world().await;

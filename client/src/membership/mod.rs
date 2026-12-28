@@ -238,7 +238,7 @@ pub fn pending_removals(group: &MlsGroup) -> Vec<LeafNodeIndex> {
         .collect()
 }
 
-/// group-membership: Liveness never shrinks a group. The leaves the server's
+/// group-membership: Liveness never ends a membership. The leaves the server's
 /// pending Remove proposals target in `group` (external sender `server`). With
 /// inactivity issuing no proposal, every such Remove is of a revoked or re-keyed
 /// leaf and any member commits it; the caller uses this only to spare its own

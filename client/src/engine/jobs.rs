@@ -63,7 +63,7 @@ pub(crate) enum Job {
     AddLinked { device: DeviceId },
     /// Commit the server's pending Removes in `group_id`: the admin in the
     /// lobby and named groups, any member in a DM (group-membership: Liveness
-    /// never shrinks a group; direct-messages: Inactivity across groups).
+    /// never ends a membership; direct-messages: Inactivity across groups).
     CommitServerRemoves { group_id: Vec<u8> },
     /// group-membership: Own leaf rotation, in `group_id`.
     Rotate { group_id: Vec<u8> },
@@ -1275,7 +1275,7 @@ impl Engine {
         Ok(Prepared::Commit(staged, recipients))
     }
 
-    /// group-membership: Liveness never shrinks a group. Every server Remove
+    /// group-membership: Liveness never ends a membership. Every server Remove
     /// is of a revoked / re-keyed leaf (inactivity issues none), so any member
     /// commits it; the one it refuses is of its own leaf, so a server cannot
     /// trick it into evicting itself. In the lobby only a usable group commits.

@@ -283,8 +283,8 @@ pub fn stale_members(
 /// Devices still in `group_id`'s tree that the server owes a Remove and whose
 /// latest server Remove there is not for `epoch` (or that have none): the server
 /// reissues for them in each new epoch. Owed one are the revoked devices only
-/// (group-membership: Revoked devices leave every group; Liveness never shrinks a
-/// group) — a revoked device never comes back, and after a re-invite re-key its
+/// (group-membership: Revoked devices leave every group; Liveness never ends a
+/// membership) — a revoked device never comes back, and after a re-invite re-key its
 /// leaf no longer verifies against its user's identity key, so every Welcome built
 /// on a tree that still holds it is refused. Inactivity (a deliverability fact)
 /// never owes a Remove: an offline or backlogged device keeps its leaf (change
@@ -317,9 +317,9 @@ pub fn needing_proposal(
 /// and still hold a leaf there: they asked to be re-added (`Keys.RequestReadd`)
 /// into that DM or named group and a peer or admin must commit their Add, so a
 /// confirming device that reconnects is prompted again (group-membership: Re-add
-/// into a DM or named group; Manual re-add by explicit action). Revoked devices
+/// into a DM or named group; Approved devices return without a person). Revoked devices
 /// are excluded — their Remove is committed on its own and they are never
-/// re-added (Liveness never shrinks a group). A device whose leaf is already gone
+/// re-added (Liveness never ends a membership). A device whose leaf is already gone
 /// (removed without a re-add, or re-added, which clears the row) is excluded too,
 /// so a stale ask cannot re-prompt forever.
 pub fn awaiting_readd(
