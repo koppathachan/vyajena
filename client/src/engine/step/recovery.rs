@@ -23,8 +23,9 @@ pub enum JobSpec {
     RemoveDevice {
         device: DeviceId,
     },
-    /// `seen`: the device's lobby leaf key when the prompt came.
+    /// `seen`: the device's leaf key in the group when it asked.
     Readd {
+        group_id: Vec<u8>,
         user: UserId,
         device: DeviceId,
         seen: Option<Vec<u8>>,
@@ -97,6 +98,9 @@ enum CommitPurpose {
         user: String,
         device: Vec<u8>,
         seen: Option<Vec<u8>>,
+        /// `None`: the lobby, as stored before every group shared this job.
+        #[serde(default)]
+        group_id: Option<Vec<u8>>,
     },
     AddNew {
         user: String,
@@ -172,7 +176,13 @@ impl JobSpec {
             JobSpec::RemoveDevice { device } => CommitPurpose::RemoveDevice {
                 device: device.to_vec(),
             },
-            JobSpec::Readd { user, device, seen } => CommitPurpose::Readd {
+            JobSpec::Readd {
+                group_id,
+                user,
+                device,
+                seen,
+            } => CommitPurpose::Readd {
+                group_id: Some(group_id.clone()),
                 user: user.to_string(),
                 device: device.to_vec(),
                 seen: seen.clone(),
@@ -240,7 +250,16 @@ impl CommitPurpose {
             CommitPurpose::RemoveDevice { device } => JobSpec::RemoveDevice {
                 device: to_device(&device)?,
             },
-            CommitPurpose::Readd { user, device, seen } => JobSpec::Readd {
+            CommitPurpose::Readd {
+                user,
+                device,
+                seen,
+                group_id,
+            } => JobSpec::Readd {
+                group_id: match group_id {
+                    Some(group_id) => group_id,
+                    None => main?.to_vec(),
+                },
                 user: parse_user(&user)?,
                 device: to_device(&device)?,
                 seen,

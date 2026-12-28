@@ -212,6 +212,32 @@ async fn bad_signature_for_a_revoked_device_is_unauthenticated() {
     assert_eq!(forged.err().map(|s| s.code()), Some(Code::Unauthenticated));
 }
 
+// spec: wire-transport/session-authentication
+// spec: client-runtime/logout-clears-local-state-and-returns-to-first-run
+#[tokio::test]
+async fn a_device_that_names_no_user_is_known_by_its_key() {
+    let server = TestServer::start().await;
+    let conn = server.connect().await;
+    let (_, admin) = bootstrap_admin(&server, &conn).await;
+    let (alice, tablet) = crate::support::invite_user(&conn, &admin, "alice").await;
+    let phone = crate::support::link_device(&conn, &alice, &tablet).await;
+    phone
+        .try_authenticate_nameless(&conn)
+        .await
+        .check("its own key");
+    let mut impostor = crate::support::clients::TestUser::new("alice").new_device();
+    impostor.device_id = phone.device_id;
+    let forged = impostor.try_authenticate_nameless(&conn).await;
+    assert_eq!(forged.err().map(|s| s.code()), Some(Code::Unauthenticated));
+
+    revoke(&conn, &tablet, &phone).await;
+    let revoked = phone.try_authenticate_nameless(&conn).await;
+    assert_eq!(
+        revoked.err().map(|s| s.code()),
+        Some(Code::PermissionDenied)
+    );
+}
+
 async fn revoke(
     conn: &crate::support::harness::Conn,
     by: &crate::support::clients::TestDevice,

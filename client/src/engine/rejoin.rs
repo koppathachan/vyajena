@@ -325,7 +325,9 @@ impl Engine {
             epoch = group.epoch().as_u64(),
             "returned to a group"
         );
+        let newcomers = self.people_joined_meanwhile(&group)?;
         self.put_group(group);
+        newcomers.into_iter().for_each(|event| self.emit(event));
         self.mark_game_push_dirty();
         let effects = self.step.step(Input::Returned {
             group_id,

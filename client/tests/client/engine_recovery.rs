@@ -25,6 +25,7 @@ fn staged(purpose: &str) -> StoredCommit<'_> {
 #[test]
 fn a_staged_re_add_resumes_after_a_restart_and_goes_out_on_the_next_link() {
     let readd = JobSpec::Readd {
+        group_id: b"trip".to_vec(),
         user: bob(),
         device: TABLET,
         seen: Some(vec![9, 9]),
@@ -53,6 +54,7 @@ fn every_commit_job_round_trips_its_record_and_a_group_removal_keeps_its_follow_
         JobSpec::RemoveUser { user: bob() },
         JobSpec::RemoveDevice { device: TABLET },
         JobSpec::Readd {
+            group_id: group.clone(),
             user: bob(),
             device: TABLET,
             seen: None,
@@ -121,6 +123,18 @@ fn records_stored_before_the_lobby_joined_the_group_map_resume_in_the_lobby() {
             group_id: vec![1, 2]
         })
     );
+    let device = serde_json::to_string(&TABLET).expect("a device id");
+    let readd = format!(r#"{{"Readd":{{"user":"bob@s","device":{device},"seen":null}}}}"#);
+    assert_eq!(
+        recover_job(&readd, Some(LOBBY)),
+        Some(JobSpec::Readd {
+            group_id: LOBBY.to_vec(),
+            user: bob(),
+            device: TABLET,
+            seen: None,
+        })
+    );
+    assert_eq!(recover_job(&readd, None), None);
     // A lobby record with no lobby is not resumed.
     assert_eq!(recover_job("\"Rotate\"", None), None);
 }

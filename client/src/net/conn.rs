@@ -4,6 +4,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use ed25519_dalek::SigningKey;
 use hyper_util::rt::TokioIo;
 use protocol::wire_transport::{
     AUTH_TLS_EXPORTER_LEN, AUTHORIZATION_BEARER_PREFIX, AUTHORIZATION_METADATA_KEY,
@@ -15,7 +16,6 @@ use tonic::transport::{Channel, Endpoint};
 
 use super::NetError;
 use super::tls;
-use crate::identity::DeviceKeys;
 use crate::identity::certificate::from_timestamp;
 use crate::pb;
 use crate::pb::admin_client::AdminClient;
@@ -166,7 +166,7 @@ impl Conn {
     /// the core renew on every tick.
     pub async fn authenticate(
         &self,
-        keys: &DeviceKeys,
+        auth: &SigningKey,
         device: pb::DeviceRef,
         now: SystemTime,
     ) -> Result<Session, NetError> {
@@ -176,7 +176,7 @@ impl Conn {
             .await?
             .into_inner()
             .nonce;
-        let signature = sign_auth_challenge(keys.auth(), &nonce, &self.exporter).to_vec();
+        let signature = sign_auth_challenge(auth, &nonce, &self.exporter).to_vec();
         let response = self
             .devices()
             .authenticate(pb::AuthenticateRequest {

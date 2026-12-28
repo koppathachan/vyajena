@@ -1,6 +1,6 @@
 //! The device media cache (change `media-blobs`; client-runtime: Image
 //! download and cache): decrypted pictures as files outside the database, an
-//! LRU cap, and the sender's own pictures kept for the blob's 7 days.
+//! LRU cap, and the sender's own pictures kept for the blob's 30 days.
 
 use std::time::{Duration, SystemTime};
 

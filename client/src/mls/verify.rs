@@ -207,6 +207,9 @@ pub struct CommitReview {
     /// Devices the commit pauses (a subset of `removed`): they stay members
     /// (device-pause: A paused device stays a member).
     pub paused: Vec<DeviceId>,
+    /// Devices whose paused entry the commit turns back into a leaf (a subset of
+    /// `added`): they were members all along.
+    pub returned: Vec<DeviceId>,
     /// Whether this device is removed.
     pub self_removed: bool,
 }
@@ -215,13 +218,27 @@ impl CommitReview {
     /// The users of the devices the commit takes out of the group: not those it
     /// pauses, nor one that replaced its own old leaf.
     pub fn evicted_users(&self) -> Vec<UserId> {
+        let stayed = self.stayed();
         self.removed
             .iter()
-            .filter(|(_, device)| {
-                !self.paused.contains(device)
-                    && !self.added.iter().any(|(_, added)| added == device)
-            })
+            .filter(|(_, device)| !stayed.contains(device))
             .map(|(user, _)| user.clone())
+            .collect()
+    }
+
+    /// The devices in `added` or `removed` that were members before and still
+    /// are: paused, returned, or with a fresh leaf in place of the old one.
+    pub fn stayed(&self) -> Vec<DeviceId> {
+        let replaced = self
+            .removed
+            .iter()
+            .filter(|removed| self.added.contains(removed))
+            .map(|(_, device)| *device);
+        self.paused
+            .iter()
+            .chain(&self.returned)
+            .copied()
+            .chain(replaced)
             .collect()
     }
 }
@@ -262,8 +279,21 @@ pub fn own_commit_changes(
         }
     }
     review.paused = newly_paused(group, staged, &review.removed);
+    review.returned = returning(group, &review.added);
     review.self_removed = staged.self_removed();
     review
+}
+
+/// The devices among `added` that are paused in `group`.
+pub(super) fn returning(group: &MlsGroup, added: &[(UserId, DeviceId)]) -> Vec<DeviceId> {
+    let Ok(paused) = super::group::paused_set(group.extensions()) else {
+        return Vec::new();
+    };
+    added
+        .iter()
+        .map(|(_, device)| *device)
+        .filter(|device| paused.get(device).is_some() && leaf_of(group, device).is_none())
+        .collect()
 }
 
 /// The devices among `removed` that `staged` records as paused.
@@ -512,6 +542,7 @@ pub fn review_commit(
     }
     .map_err(LeafProblem::Authority)?;
     review.paused = pause.paused;
+    review.returned = returning(group, &review.added);
     review.self_removed = staged.self_removed();
     Ok(review)
 }

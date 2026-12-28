@@ -84,7 +84,9 @@ impl Engine {
     /// paused in `group_id`: it has an entry there and no leaf, so it waits for
     /// its return.
     pub(super) fn paused_here(&self, group_id: &[u8]) -> bool {
-        self.group_ref(group_id)
-            .is_some_and(|group| pause::is_paused(group, &self.account.device_id))
+        self.group_ref(group_id).is_some_and(|group| {
+            self.step.unseen_pauses.contains(group_id)
+                || pause::is_paused(group, &self.account.device_id)
+        })
     }
 }

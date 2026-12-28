@@ -12,10 +12,10 @@ SHALL NOT call `Devices.DeleteAccount` and SHALL NOT delete the account on the
 server. The client performs the wipe locally; the self-revoke is enforced by the
 server. A failed or skipped self-revoke SHALL NOT prevent the local
 wipe. In that case the core SHALL keep one record outside the wiped store, holding only
-the server address and pin, the device id and the device's auth key, and SHALL use it for
+the server address and pin, the device id, the device's auth key and the logout time, and SHALL use it for
 nothing but `Devices.RevokeDevice` on that device id when the app next runs with a
 connection. It SHALL delete the record on success, when the server says the device is
-revoked or unknown, or after 30 days.
+revoked or unknown, or after 30 days. It SHALL keep at most 4 such records, the newest.
 
 #### Scenario: Linked device logs out while connected
 - **WHEN** Alice's tablet (a linked device) calls `logout()` while its stream is open

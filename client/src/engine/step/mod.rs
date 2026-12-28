@@ -47,7 +47,7 @@ use crate::events::{DeviceId, Event, MessageId, UserId};
 use crate::notification::AdminEventKind;
 
 pub use handshake::{
-    DeviceNotice, JoinNotice, Joined, JoinedKind, Merged, RemovedNotice, ServerRemoves,
+    DeviceNotice, JoinNotice, Joined, JoinedKind, Merged, RemovedNotice, ServerRemoves, Standing,
     server_removes,
 };
 pub use order::{GroupRow, OwnOutcome, Rejection};
@@ -190,6 +190,10 @@ pub struct State<J, E> {
     pub apps_in_flight: BTreeMap<[u8; 16], MessageId>,
     /// The epoch the server said each group is at (from `STALE_EPOCH`).
     pub server_epochs: BTreeMap<Vec<u8>, u64>,
+    /// Groups the server says this device was paused in by a commit it no longer
+    /// keeps, so the own copy still shows the old leaf (self-rejoin: A device
+    /// returns without help).
+    pub unseen_pauses: BTreeSet<Vec<u8>>,
     /// When the rotation and last-resort checks last ran.
     pub last_rotation_check: Option<SystemTime>,
     /// When the lobby's own leaf is rotated (jittered once due).
@@ -208,8 +212,6 @@ pub struct State<J, E> {
     pub wedged: BTreeMap<Vec<u8>, String>,
     /// Failed attempts to process an envelope, by group and `server_seq`.
     pub apply_failures: BTreeMap<(Vec<u8>, u64), u32>,
-    /// Re-add prompts awaiting the user's confirmation, by group and device.
-    pub readd_prompts: BTreeMap<(Vec<u8>, DeviceId), UserId>,
     /// The blob uploads of queued media messages.
     pub uploads: BTreeMap<MessageId, Upload>,
     /// Whether this link delivered all the server held for this device.
@@ -263,18 +265,15 @@ pub enum Input<E> {
     OwnRejected(Rejection),
     /// Merging the accepted own commit failed; the shell put the commit back.
     OwnMergeFailed { error: String },
-    /// The server's advisory rejoin notice.
-    RejoinNotice(DeviceNotice),
-    /// The server's advisory remove prompt (an extra non-roster device).
-    RemovePrompt(DeviceNotice),
-    /// The user confirmed a re-add prompt. `side`: the group is not the
-    /// lobby; `seen`: the device's current lobby leaf key.
-    ConfirmReadd {
-        group_id: Vec<u8>,
-        device: DeviceId,
-        side: bool,
+    /// The server says a device asks to be back in a group. `standing`: what
+    /// this device's own copy says of it; `seen`: its leaf key there.
+    RejoinNotice {
+        notice: DeviceNotice,
+        standing: Standing,
         seen: Option<Vec<u8>>,
     },
+    /// The server's advisory remove prompt (an extra non-roster device).
+    RemovePrompt(DeviceNotice),
     /// A device waits to be added.
     JoinNotice(JoinNotice),
     /// A proposal was stored (or skipped).
@@ -287,6 +286,8 @@ pub enum Input<E> {
     },
     /// The server's "you were unreachable" notice.
     RemovedNotice(RemovedNotice),
+    /// The server paused this device in `group_id` by a commit it no longer keeps.
+    PausedUnseen { group_id: Vec<u8> },
     /// A commit (another member's or the own one) was merged.
     CommitMerged(Merged),
     /// A Welcome cannot be used. `kind`: its group's kind, `None` if it could
@@ -380,6 +381,12 @@ pub enum Effect<J, E> {
     SetStalled { group_id: Vec<u8>, reason: String },
     /// Tell the UI.
     Emit(Event),
+    /// Ask the user whether a device may be back in a group.
+    AskReadd {
+        group_id: Vec<u8>,
+        user: UserId,
+        device: DeviceId,
+    },
     /// Store a local admin-event notification for the group.
     AdminEvent {
         kind: AdminEventKind,
@@ -411,6 +418,7 @@ impl<J, E: Sequenced> State<J, E> {
             draining: false,
             apps_in_flight: BTreeMap::new(),
             server_epochs: BTreeMap::new(),
+            unseen_pauses: BTreeSet::new(),
             last_rotation_check: None,
             rotation_at: None,
             last_link_poll: now,
@@ -419,7 +427,6 @@ impl<J, E: Sequenced> State<J, E> {
             wedged_readd_asked: BTreeSet::new(),
             wedged: BTreeMap::new(),
             apply_failures: BTreeMap::new(),
-            readd_prompts: BTreeMap::new(),
             uploads: BTreeMap::new(),
             backlog: rejoin::Backlog::default(),
             rejoin_refusals: BTreeMap::new(),
@@ -460,14 +467,12 @@ impl<J, E: Sequenced> State<J, E> {
             Input::OwnResult { msg_id, outcome } => self.own_result(msg_id, outcome),
             Input::OwnRejected(rejection) => self.own_rejected(rejection),
             Input::OwnMergeFailed { error } => self.own_merge_failed(&error),
-            Input::RejoinNotice(notice) => self.rejoin_notice(notice),
-            Input::RemovePrompt(notice) => self.remove_prompt(notice),
-            Input::ConfirmReadd {
-                group_id,
-                device,
-                side,
+            Input::RejoinNotice {
+                notice,
+                standing,
                 seen,
-            } => self.confirm_readd(group_id, device, side, seen),
+            } => handshake::rejoin_notice(notice, standing, seen),
+            Input::RemovePrompt(notice) => self.remove_prompt(notice),
             Input::JoinNotice(notice) => self.join_notice(notice),
             Input::ProposalStored {
                 group_id,
@@ -477,6 +482,10 @@ impl<J, E: Sequenced> State<J, E> {
                 is_admin,
             } => proposal_stored(group_id, server_seq, from_server && (is_dm || is_admin)),
             Input::RemovedNotice(notice) => removed_notice(&notice),
+            Input::PausedUnseen { group_id } => {
+                self.unseen_pauses.insert(group_id);
+                Vec::new()
+            }
             Input::CommitMerged(merged) => merged.effects(),
             Input::WelcomeUnusable {
                 group_id,
@@ -584,6 +593,7 @@ impl<J, E: Sequenced> State<J, E> {
     pub fn rejoined(&mut self, group_id: &[u8]) -> bool {
         self.wedged.remove(group_id);
         self.server_epochs.remove(group_id);
+        self.unseen_pauses.remove(group_id);
         self.wedged_readd_asked.remove(group_id);
         self.apply_failures.retain(|(g, _), _| g != group_id);
         let was = self.out_of_sync.remove(group_id);

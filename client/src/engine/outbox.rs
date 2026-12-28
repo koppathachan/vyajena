@@ -399,6 +399,22 @@ impl Engine {
         self.sendable_group(row.chat)
     }
 
+    /// Whether `group_id` has other people, and all of them are away: nobody
+    /// could ever read a message sent now, so it waits for one of them
+    /// (self-rejoin: A device returns without help). A game group is never held
+    /// back: its referee is there.
+    fn everyone_away(&self, group_id: &[u8]) -> bool {
+        let Some(group) = self.group_ref(group_id) else {
+            return false;
+        };
+        let own = self.user();
+        !crate::mls::group::is_game(group.extensions())
+            && !crate::membership::pause::away_users(group).is_empty()
+            && crate::mls::verify::members(group)
+                .iter()
+                .all(|(_, claim)| *claim.user() == own)
+    }
+
     /// The group an own message in `chat` can go out in now: the main group
     /// unless this device stalled; a DM once it is joined, open, not
     /// stalled, and one of the peer's devices is in it (app-ui: Open a DM,
@@ -412,7 +428,8 @@ impl Engine {
             // return (group-membership: Orphaned device self-recovery).
             return Ok((row.stalled.is_none()
                 && !self.step.wedged.contains_key(&row.group_id)
-                && !self.paused_here(&row.group_id))
+                && !self.paused_here(&row.group_id)
+                && !self.everyone_away(&row.group_id))
             .then_some(row.group_id));
         }
         let Some(dm) = self.store().dm_by_chat(chat)? else {
@@ -423,6 +440,7 @@ impl Engine {
             || dm.state.stalled.is_some()
             || self.step.wedged.contains_key(&dm.group_id)
             || self.paused_here(&dm.group_id)
+            || self.everyone_away(&dm.group_id)
         {
             return Ok(None);
         }

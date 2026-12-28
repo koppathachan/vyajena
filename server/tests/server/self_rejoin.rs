@@ -46,6 +46,19 @@ async fn upkeeps(stream: &mut Stream) -> Vec<pb::MembershipUpkeep> {
         .collect()
 }
 
+/// The groups `stream` says this device was paused in unseen.
+async fn pauses_told(stream: &mut Stream) -> Vec<Vec<u8>> {
+    stream.sync().await;
+    stream
+        .take_frames()
+        .into_iter()
+        .filter_map(|frame| match frame {
+            Out::RemovedNotice(notice) if notice.missed_since.is_none() => Some(notice.group_id),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The next `RejoinNotice`, past other frames.
 async fn rejoin_notice(stream: &mut Stream) -> pb::RejoinNotice {
     loop {
@@ -84,6 +97,24 @@ async fn open_dm(w: &mut World, others: &mut [(&mut TestDevice, &mut Stream)]) {
         device.join(&welcome.ciphertext);
         stream.ack_in(DM, welcome.server_seq).await;
         stream.sync().await;
+    }
+}
+
+// spec: self-rejoin/a-device-returns-without-help
+#[tokio::test]
+async fn a_phone_away_past_the_commit_log_hears_of_its_pause() {
+    let mut w = world_with_paused_phone().await;
+    // Within `commit_log_ttl` the commit itself tells it.
+    come_back(&w.conn, &mut w.phone, &mut w.phone_stream).await;
+    assert!(pauses_told(&mut w.phone_stream).await.is_empty());
+    go_offline(&w.server, &w.conn, &w.phone, &mut w.phone_stream).await;
+    w.server
+        .clock
+        .advance(protocol::message_delivery::COMMIT_LOG_TTL);
+    w.server.sweep().await;
+    for _ in 0..2 {
+        come_back(&w.conn, &mut w.phone, &mut w.phone_stream).await;
+        assert_eq!(pauses_told(&mut w.phone_stream).await, [GROUP_ID]);
     }
 }
 

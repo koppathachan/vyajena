@@ -25,7 +25,7 @@ use super::log;
 use super::write::{self, Context, Outcome};
 use crate::auth::Caller;
 use crate::dms;
-use crate::membership::{group, inactivity, joins, prompts, upkeep};
+use crate::membership::{group, inactivity, joins, paused, prompts, upkeep};
 use crate::pb;
 use crate::pb::client_frame::Frame as In;
 use crate::pb::envelope::Kind;
@@ -725,6 +725,18 @@ fn connect_info(
                 // self-rejoin: Return setting, Return limit. A paused device that
                 // asked while this helper was away.
                 frames.extend(write::asking_notices_for(conn, ctx, &row, &device_id)?);
+            }
+        }
+        // self-rejoin: A device returns without help. A device that stayed away past
+        // `commit_log_ttl` no longer gets the commit that paused it, so it hears of
+        // the pause here, on every connect until it is back. No `missed_since`: that
+        // is told once, above.
+        for group_id in paused::groups_of(conn, &device_id)? {
+            if !log::has_queued_commit(conn, &device_id, &group_id)? {
+                frames.push(frame(Out::RemovedNotice(pb::RemovedNotice {
+                    group_id,
+                    missed_since: None,
+                })));
             }
         }
         for (group_id, at) in log::gaps(conn, &device_id)? {

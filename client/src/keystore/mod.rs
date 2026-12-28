@@ -57,17 +57,21 @@ pub enum KeyName {
     /// The secret this device's Vyrds key pair is derived from (vyrds-games: A
     /// device announces its Vyrds key).
     VyrdsDeviceKey,
+    /// What is needed to revoke this device after it logged out without a
+    /// connection ([`crate::logout`]). It outlives the logout on purpose.
+    LogoutRecord,
 }
 
 impl KeyName {
     /// Every key name.
-    pub const ALL: [KeyName; 6] = [
+    pub const ALL: [KeyName; 7] = [
         KeyName::IdentityKey,
         KeyName::DeviceAuthKey,
         KeyName::MlsSignatureKey,
         KeyName::StorageKey,
         KeyName::SessionToken,
         KeyName::VyrdsDeviceKey,
+        KeyName::LogoutRecord,
     ];
 
     /// The stable name used as the keychain account and in the key file.
@@ -79,6 +83,7 @@ impl KeyName {
             KeyName::StorageKey => "storage-key",
             KeyName::SessionToken => "session-token",
             KeyName::VyrdsDeviceKey => "vyrds-device-key",
+            KeyName::LogoutRecord => "logout-record",
         }
     }
 

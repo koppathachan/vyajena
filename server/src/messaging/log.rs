@@ -660,6 +660,21 @@ pub(crate) fn expire_commit_log(conn: &Connection, cutoff: SystemTime) -> Result
     Ok(())
 }
 
+/// Whether a `COMMIT` of `group_id` is still queued for `device_id`.
+pub(crate) fn has_queued_commit(
+    conn: &Connection,
+    device_id: &DeviceId,
+    group_id: &[u8],
+) -> Result<bool, StoreError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM deliveries d
+                        JOIN envelopes e ON e.server_seq = d.server_seq
+                        WHERE d.device_id = ?1 AND e.group_id = ?2 AND e.kind = ?3)",
+        params![device_id.as_slice(), group_id, Kind::Commit as i32],
+        |row| row.get(0),
+    )?)
+}
+
 /// The unreported newest expired entry of `device_id` in each group, if any.
 pub(crate) fn gaps(
     conn: &Connection,

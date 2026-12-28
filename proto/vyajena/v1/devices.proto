@@ -215,6 +215,8 @@ message GetChallengeResponse {
 // A nonce that was already used or has expired is rejected with
 // `UNAUTHENTICATED`, as is a device that is not registered or is revoked.
 message AuthenticateRequest {
+  // `user_id` may be unset: the device id and the signature identify the device
+  // (client-runtime: Logout clears local state and returns to first-run).
   DeviceRef device = 1;
   // The nonce from `GetChallengeResponse`.
   bytes nonce = 2;

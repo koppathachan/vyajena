@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use crate::support::step::{DM, Env, LOBBY, Step, connected, wall};
 use client::engine::step::{
     DeviceNotice, Effect, Input, JobSpec, JoinNotice, Joined, JoinedKind, Merged, RemovedNotice,
-    ServerRemoves, server_removes,
+    ServerRemoves, Standing, server_removes,
 };
 use client::{AdminEventKind, ChatId, DeviceId, Event, Member, UserId};
 use protocol::group_membership::GroupKind;
@@ -28,6 +28,7 @@ fn notice(is_admin: bool, is_dm: bool, device: DeviceId) -> DeviceNotice {
         user: user("bob"),
         device,
         own_device: ADMIN_DEVICE,
+        own_user: user("akira"),
         is_dm,
         is_admin,
         chat: Some(ChatId(5)),
@@ -44,77 +45,71 @@ fn merged(side: bool, added: &[DeviceId], removed: &[DeviceId], by: &str) -> Mer
         removed: list(removed),
         by: Some(user(by)),
         automatic: Vec::new(),
+        stayed: Vec::new(),
         own_user: user("bob"),
         own_device: BOB_PHONE,
         is_admin: false,
     }
 }
 
-// spec: group-membership/manual-re-add-by-explicit-action
-// spec: test-pyramid/engine-rules-are-tested-without-a-server
-#[test]
-fn a_rejoin_notice_prompts_an_admin_or_a_dm_peer_and_commits_nothing() {
-    let mut state = connected(Instant::now());
-    let prompt = Effect::Emit(Event::ReaddPrompt {
-        chat: ChatId(5),
-        user: user("bob"),
-        device: BOB_PHONE,
-    });
-    assert!(
-        state
-            .step(Input::RejoinNotice(notice(false, false, BOB_PHONE)))
-            .is_empty()
-    );
-    assert!(
-        state
-            .step(Input::RejoinNotice(notice(true, false, ADMIN_DEVICE)))
-            .is_empty()
-    );
-    let mut no_chat = notice(true, false, BOB_PHONE);
-    no_chat.chat = None;
-    assert!(state.step(Input::RejoinNotice(no_chat)).is_empty());
-    assert_eq!(
-        state.step(Input::RejoinNotice(notice(false, true, BOB_PHONE))),
-        vec![prompt.clone()]
-    );
-    assert_eq!(
-        state.step(Input::RejoinNotice(notice(true, false, BOB_PHONE))),
-        vec![prompt]
-    );
-    assert_eq!(state.readd_prompts.len(), 2);
+fn asks(notice: DeviceNotice, standing: Standing) -> Effects {
+    connected(Instant::now()).step(Input::RejoinNotice {
+        notice,
+        standing,
+        seen: Some(vec![4]),
+    })
 }
 
-// spec: group-membership/manual-re-add-by-explicit-action
+// spec: group-membership/approved-devices-return-without-a-person
 // spec: test-pyramid/engine-rules-are-tested-without-a-server
 #[test]
-fn a_re_add_is_queued_only_for_a_pending_prompt_and_only_once() {
-    let mut state = connected(Instant::now());
-    let confirm = |group: &[u8], side: bool| Input::ConfirmReadd {
-        group_id: group.to_vec(),
-        device: BOB_PHONE,
-        side,
-        seen: Some(vec![4]),
-    };
-    assert!(state.step(confirm(LOBBY, false)).is_empty());
-    state.step(Input::RejoinNotice(notice(true, false, BOB_PHONE)));
-    assert_eq!(
-        state.step(confirm(LOBBY, false)),
+fn a_device_the_own_copy_vouches_for_is_added_without_a_question() {
+    let added = |group_id: &[u8]| {
         vec![Effect::Queue(JobSpec::Readd {
+            group_id: group_id.to_vec(),
             user: user("bob"),
             device: BOB_PHONE,
             seen: Some(vec![4]),
         })]
-    );
-    assert!(state.step(confirm(LOBBY, false)).is_empty());
-    state.step(Input::RejoinNotice(notice(false, true, BOB_PHONE)));
-    assert_eq!(
-        state.step(confirm(DM, true)),
-        vec![Effect::Queue(JobSpec::AddToDm {
-            group_id: DM.to_vec(),
+    };
+    let approved = |notice| asks(notice, Standing::Approved);
+    assert_eq!(approved(notice(true, false, BOB_PHONE)), added(LOBBY));
+    assert_eq!(approved(notice(false, true, BOB_PHONE)), added(DM));
+    let mut own = notice(false, false, BOB_PHONE);
+    own.own_user = user("bob");
+    assert_eq!(approved(own), added(LOBBY));
+    let mut hidden = notice(true, false, BOB_PHONE);
+    hidden.chat = None;
+    assert_eq!(approved(hidden), added(LOBBY));
+
+    assert!(approved(notice(false, false, BOB_PHONE)).is_empty());
+    assert!(approved(notice(true, false, ADMIN_DEVICE)).is_empty());
+}
+
+// spec: group-membership/approved-devices-return-without-a-person
+// spec: test-pyramid/engine-rules-are-tested-without-a-server
+#[test]
+fn any_other_device_is_a_question_for_who_may_add_it_and_commits_nothing() {
+    let question = |group_id: &[u8]| {
+        vec![Effect::AskReadd {
+            group_id: group_id.to_vec(),
             user: user("bob"),
             device: BOB_PHONE,
-        })]
-    );
+        }]
+    };
+    let unknown = |notice| asks(notice, Standing::Unknown);
+    assert_eq!(unknown(notice(true, false, BOB_PHONE)), question(LOBBY));
+    assert_eq!(unknown(notice(false, true, BOB_PHONE)), question(DM));
+    let mut own = notice(false, false, BOB_PHONE);
+    own.own_user = user("bob");
+    assert_eq!(unknown(own), question(LOBBY));
+
+    assert!(unknown(notice(false, false, BOB_PHONE)).is_empty());
+    assert!(unknown(notice(true, false, ADMIN_DEVICE)).is_empty());
+    let mut no_chat = notice(true, false, BOB_PHONE);
+    no_chat.chat = None;
+    assert!(unknown(no_chat).is_empty());
+    assert!(asks(notice(true, false, BOB_PHONE), Standing::FollowsChat).is_empty());
 }
 
 // spec: group-membership/manual-re-add-by-explicit-action
@@ -130,7 +125,6 @@ fn a_remove_prompt_surfaces_an_extra_device_and_changes_nothing() {
             device: BOB_TABLET,
         })]
     );
-    assert!(state.readd_prompts.is_empty());
     assert!(
         state
             .step(Input::RemovePrompt(notice(false, false, BOB_TABLET)))
@@ -288,6 +282,44 @@ fn a_lobby_commit_tells_the_ui_who_changed_what_and_re_sends_to_added_devices() 
         "bob",
     )));
     assert_eq!(effects.len(), 1);
+}
+
+// spec: device-pause/a-paused-device-stays-a-member
+// spec: test-pyramid/engine-rules-are-tested-without-a-server
+#[test]
+fn a_pause_and_a_return_are_nobody_leaving_or_joining() {
+    let mut state = connected(Instant::now());
+    let quiet = Event::MembersChanged {
+        added: Vec::new(),
+        removed: Vec::new(),
+        by: Some(user("alice")),
+        automatic: Vec::new(),
+    };
+    let automatic = vec![Member {
+        user: user("bob"),
+        device: BOB_TABLET,
+    }];
+    let mut pause = merged(false, &[], &[BOB_TABLET], "alice");
+    pause.stayed = vec![BOB_TABLET];
+    pause.automatic = automatic.clone();
+    assert_eq!(
+        state.step(Input::CommitMerged(pause)),
+        vec![Effect::Emit(quiet.clone())]
+    );
+    // A returned device still needs the state it missed.
+    let mut back = merged(false, &[BOB_TABLET], &[], "alice");
+    back.stayed = vec![BOB_TABLET];
+    back.automatic = automatic;
+    assert_eq!(
+        state.step(Input::CommitMerged(back)),
+        vec![Effect::Emit(quiet), Effect::ResendState]
+    );
+    let mut own_pause = merged(true, &[], &[BOB_PHONE], "alice");
+    own_pause.stayed = vec![BOB_PHONE];
+    assert_eq!(
+        state.step(Input::CommitMerged(own_pause)),
+        vec![Effect::Emit(Event::ChatsChanged)]
+    );
 }
 
 // spec: local-notifications/admin-event-notifications-are-fixed-content-free-phrases

@@ -360,6 +360,23 @@ pub fn check_paused_change(
     }
 
     let kept = |old: &PausedDevice, new: &PausedDevice| old.credential == new.credential;
+    let newly_paused =
+        |device: &DeviceId| after.get(device).is_some() && before.get(device).is_none();
+    // The Remove itself has to pass commit authority, so this lets nobody evict
+    // whom they could not evict before.
+    let evicted = |user: &str| {
+        let leaves = || {
+            change
+                .removed
+                .iter()
+                .filter(|leaf| leaf.credential.user == user)
+        };
+        !change.users_after.contains(&user)
+            && !leaves().any(|leaf| newly_paused(&leaf.credential.device_id))
+            && leaves().any(|leaf| {
+                !leaf.by_server && facts(&leaf.credential.device_id).revoked != Some(true)
+            })
+    };
     for old in before.devices() {
         let id = &old.credential.device_id;
         if after.get(id).is_some_and(|new| kept(old, new)) {
@@ -369,6 +386,7 @@ pub fn check_paused_change(
             || old.credential.user == change.committer.user
             || has_leaf(id)
             || change.added.contains(id)
+            || evicted(&old.credential.user)
             || facts(id).revoked != Some(false);
         if !may_drop {
             return Err(PausedChangeError::DropNotAllowed);

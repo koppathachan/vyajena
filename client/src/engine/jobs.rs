@@ -20,7 +20,7 @@ use super::{Engine, EngineError, Reply};
 use crate::client::ClientError;
 use crate::events::{DeviceId, ReaddOutcome, UserId};
 use crate::identity::certificate::credential_with_key;
-use crate::membership::pause::{PausePlan, has_paused_device, is_paused};
+use crate::membership::pause::{PausePlan, has_paused_device, is_paused, member_users};
 use crate::membership::{
     self, CommitPlan, StagedOwnCommit, check_fetched, device_ref, leaf_fingerprint, leaves_of_user,
     pending_removals, stale_leaves,
@@ -29,6 +29,7 @@ use crate::mls::group as mls_group;
 use crate::mls::verify::leaf_of;
 use crate::net::NetError;
 use crate::pb;
+use protocol::group_membership::GroupKind;
 use protocol::service_accounts::AccountClass;
 
 /// Something the engine does when it gets to it.
@@ -45,9 +46,11 @@ pub(crate) enum Job {
         device: DeviceId,
         reply: Option<Reply>,
     },
-    /// group-membership: Automatic re-add. `seen` is the encryption key of
-    /// the device's leaf when the notice came (`None`: it had none).
+    /// group-membership: Approved devices return without a person. Put another
+    /// device back into `group_id`. `seen` is the encryption key of its leaf when
+    /// it asked (`None`: it had none).
     Readd {
+        group_id: Vec<u8>,
         user: UserId,
         device: DeviceId,
         seen: Option<Vec<u8>>,
@@ -199,7 +202,17 @@ impl From<JobSpec> for Job {
                 device,
                 reply: None,
             },
-            JobSpec::Readd { user, device, seen } => Job::Readd { user, device, seen },
+            JobSpec::Readd {
+                group_id,
+                user,
+                device,
+                seen,
+            } => Job::Readd {
+                group_id,
+                user,
+                device,
+                seen,
+            },
             JobSpec::AddNew { user, device } => Job::AddNew { user, device },
             JobSpec::AddLinked { device } => Job::AddLinked { device },
             JobSpec::CommitServerRemoves { group_id } => Job::CommitServerRemoves { group_id },
@@ -252,7 +265,7 @@ impl From<JobSpec> for Job {
 }
 
 /// What preparing a job produced.
-enum Prepared {
+pub(super) enum Prepared {
     /// A staged commit and the devices its Welcome is for.
     Commit(StagedOwnCommit, Vec<pb::DeviceRef>),
     /// Nothing to send; the job is done.
@@ -281,7 +294,8 @@ impl Job {
     /// no commit).
     pub(crate) fn group_id(&self) -> Option<&[u8]> {
         match self {
-            Job::AddToDm { group_id, .. }
+            Job::Readd { group_id, .. }
+            | Job::AddToDm { group_id, .. }
             | Job::AddToGroup { group_id, .. }
             | Job::RemoveFromGroup { group_id, .. }
             | Job::SetGroupAdmins { group_id, .. }
@@ -295,8 +309,7 @@ impl Job {
 
     pub(crate) fn same_as(&self, other: &Job) -> bool {
         match (self, other) {
-            (Job::Readd { device: a, .. }, Job::Readd { device: b, .. })
-            | (Job::AddNew { device: a, .. }, Job::AddNew { device: b, .. }) => a == b,
+            (Job::AddNew { device: a, .. }, Job::AddNew { device: b, .. }) => a == b,
             (Job::AddLinked { device: a }, Job::AddLinked { device: b }) => a == b,
             (Job::UploadKeyPackages { .. }, Job::UploadKeyPackages { .. }) => true,
             (
@@ -308,6 +321,18 @@ impl Job {
                 },
             ) => a == b,
             (
+                Job::Readd {
+                    group_id: a,
+                    device: x,
+                    ..
+                },
+                Job::Readd {
+                    group_id: b,
+                    device: y,
+                    ..
+                },
+            )
+            | (
                 Job::AddToDm {
                     group_id: a,
                     device: x,
@@ -339,7 +364,13 @@ impl Job {
             Job::AddUser { user, .. } => JobSpec::AddUser { user: user.clone() },
             Job::RemoveUser { user, .. } => JobSpec::RemoveUser { user: user.clone() },
             Job::RemoveDevice { device, .. } => JobSpec::RemoveDevice { device: *device },
-            Job::Readd { user, device, seen } => JobSpec::Readd {
+            Job::Readd {
+                group_id,
+                user,
+                device,
+                seen,
+            } => JobSpec::Readd {
+                group_id: group_id.clone(),
                 user: user.clone(),
                 device: *device,
                 seen: seen.clone(),
@@ -882,7 +913,7 @@ impl Engine {
     }
 
     /// [`Engine::stage`] in the group `group_id` (change `dms`).
-    fn stage_in(
+    pub(super) fn stage_in(
         &mut self,
         group_id: &[u8],
         plan: CommitPlan,
@@ -921,7 +952,7 @@ impl Engine {
     /// [`Engine::fetch`] for the DM `group_id` (key-directory: KeyPackage
     /// fetch, change `dms`): only KeyPackages that list `0xF0A2`. Empty
     /// `group_id`: for the main group.
-    async fn fetch_in(
+    pub(super) async fn fetch_in(
         &self,
         user: &UserId,
         devices: &[DeviceId],
@@ -947,7 +978,7 @@ impl Engine {
     /// The KeyPackages in `response` whose certificates chain to the identity
     /// key the fetch returned, with their devices, kept where `keep` accepts
     /// the device. One entry failing the check fails them all.
-    fn verified_key_packages(
+    pub(super) fn verified_key_packages(
         &self,
         user: &UserId,
         response: &pb::FetchKeyPackagesResponse,
@@ -971,7 +1002,9 @@ impl Engine {
 
     /// Checks fetched KeyPackages of `user` against the identity key the
     /// fetch returned, after pinning it (key-directory: Clients verify the
-    /// identity chain). Devices already in `group` are left out.
+    /// identity chain). Devices already in `group` are left out, and so are
+    /// paused ones, which come back by themselves or after a person agreed
+    /// ([`Job::Readd`]).
     fn checked_key_packages(
         &self,
         group: &MlsGroup,
@@ -983,7 +1016,9 @@ impl Engine {
             &response.identity_public_key,
             AccountClass::from_wire(response.account_class),
         )?;
-        self.verified_key_packages(user, response, |device| leaf_of(group, device).is_none())
+        self.verified_key_packages(user, response, |device| {
+            leaf_of(group, device).is_none() && !is_paused(group, device)
+        })
     }
 
     /// [`Engine::checked_key_packages`] for the lobby.
@@ -1001,8 +1036,14 @@ impl Engine {
             Job::AddUser { user, .. } => self.prepare_add_user(user).await,
             Job::RemoveUser { user, .. } => self.prepare_remove_user(user),
             Job::RemoveDevice { device, .. } => self.prepare_remove_device(device),
-            Job::Readd { user, device, seen } => {
-                self.prepare_readd(user, device, seen.as_ref()).await
+            Job::Readd {
+                group_id,
+                user,
+                device,
+                seen,
+            } => {
+                self.prepare_readd(group_id, user, device, seen.as_ref())
+                    .await
             }
             Job::AddNew { user, device } => self.prepare_add_new(user, device).await,
             Job::AddLinked { device } => self.prepare_add_linked(device).await,
@@ -1119,49 +1160,6 @@ impl Engine {
         Ok(Prepared::Commit(staged, Vec::new()))
     }
 
-    async fn prepare_readd(
-        &mut self,
-        user: &UserId,
-        device: &DeviceId,
-        seen: Option<&Vec<u8>>,
-    ) -> Result<Prepared, ClientError> {
-        self.usable_group()?;
-        let group = self.main_group().ok_or(ClientError::NoGroup)?;
-        let current = leaf_fingerprint(group, device);
-        if let Some((_, key)) = &current
-            && Some(key) != seen
-        {
-            // Someone else re-added it already.
-            tracing::info!("the device is already back; nothing to re-add");
-            return Ok(Prepared::Nothing);
-        }
-        let Some(response) = self.fetch(user, &[*device]).await? else {
-            return Ok(Prepared::Nothing);
-        };
-        let mut checked = self.checked_for_lobby(user, &response)?;
-        // The old leaf is still in the tree, so `checked_for_lobby` left it
-        // out; check it against the identity key directly.
-        if checked.is_empty() && current.is_some() {
-            checked = self.verified_key_packages(user, &response, |id| id == device)?;
-        }
-        let Some((key_package, recipient)) = checked.into_iter().next() else {
-            return Ok(Prepared::Nothing);
-        };
-        let group = self.main_group().ok_or(ClientError::NoGroup)?;
-        let pending = pending_removals(group);
-        let removes = current
-            .map(|(leaf, _)| leaf)
-            .filter(|leaf| !pending.contains(leaf))
-            .into_iter()
-            .collect();
-        let staged = self.stage(CommitPlan {
-            adds: vec![key_package],
-            removes,
-            ..Default::default()
-        })?;
-        Ok(Prepared::Commit(staged, vec![recipient]))
-    }
-
     async fn prepare_add_new(
         &mut self,
         user: &UserId,
@@ -1248,6 +1246,12 @@ impl Engine {
         if self.is_main(group_id) {
             self.usable_group()?;
         }
+        if self.readd_takes_removes(group_id) {
+            self.push_job(Job::CommitServerRemoves {
+                group_id: group_id.to_vec(),
+            });
+            return Ok(Prepared::Nothing);
+        }
         let server = self.server_index_in(group_id);
         let Some(group) = self.group_ref(group_id) else {
             return Ok(Prepared::Nothing);
@@ -1328,6 +1332,17 @@ impl Engine {
             // Closed, or not joined (yet): nothing to add to.
             return Ok(Prepared::Nothing);
         };
+        // The server names a member's new device. A paused one comes back by
+        // itself or is asked about, and in a group whose admins choose its
+        // members, somebody with no device there is not added on its word.
+        let chosen = matches!(
+            mls_group::kind_of(group.extensions()),
+            GroupKind::Named | GroupKind::Game
+        );
+        if is_paused(group, device) || (chosen && !member_users(group).contains(user)) {
+            tracing::info!("the device does not join on the server's word");
+            return Ok(Prepared::Nothing);
+        }
         let current = leaf_fingerprint(group, device);
         let pending = pending_removals(group);
         if let Some((leaf, _)) = &current
@@ -1496,7 +1511,7 @@ impl Engine {
     /// into a game group, and there only the referee this device's server
     /// offers, on another server; into a linked hidden game group only a
     /// member of its chat or that referee.
-    fn check_add_class(
+    pub(super) fn check_add_class(
         &self,
         user: &UserId,
         response: &pb::FetchKeyPackagesResponse,

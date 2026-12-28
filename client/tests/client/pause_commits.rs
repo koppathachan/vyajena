@@ -8,9 +8,13 @@ use std::collections::BTreeMap;
 use crate::support::Check;
 use crate::support::members::{Member, Setup, User, setup, wire};
 use client::membership::CommitPlan;
-use client::membership::pause::{Owed, PausePlan, plan_upkeep};
+use client::membership::pause::{
+    Owed, PausePlan, away_users, member_devices, member_users, plan_upkeep,
+};
 use client::mls::group as mls_group;
-use client::mls::rejoin::{Known, RejoinProblem, RejoinState, review_external_commit};
+use client::mls::rejoin::{
+    Known, RejoinProblem, RejoinState, returns_without_a_person, review_external_commit,
+};
 use client::mls::verify::{self, LeafProblem};
 use client::{AccountClass, UserId};
 use openmls::prelude::tls_codec::Deserialize as _;
@@ -392,6 +396,101 @@ fn clients_refuse_a_return_that_needs_a_person() {
         review_external(&mut setup.carol, &commit, &users),
         Err(LeafProblem::Rejoin(RejoinError::NeedsApproval))
     );
+}
+
+/// Whether `by`, from its own copy alone, puts `device` back with nobody asked.
+fn helped(by: &Member, device: &Member, pinned: Option<&Vec<u8>>) -> bool {
+    returns_without_a_person(
+        by.group(),
+        &device.keys.device_id(),
+        pinned.map(Vec::as_slice),
+        false,
+    )
+}
+
+/// `by` turns the return setting off; `other` follows.
+fn setting_off(by: &mut Member, other: &mut Member) {
+    let mut set = mls_group::paused_set(by.group().extensions()).check("the list");
+    set.auto_return = false;
+    let context = mls_group::with_paused_set(by.group().extensions(), &set).check("a context");
+    let staged = by.commit(CommitPlan {
+        context: Some(context),
+        ..CommitPlan::default()
+    });
+    other.stage_and_merge(&staged.commit);
+}
+
+// spec: group-membership/approved-devices-return-without-a-person
+#[test]
+fn a_helper_needs_a_leaf_or_an_entry_that_may_return() {
+    let whole = setup();
+    let alice = whole.users.get(&whole.alice.user);
+    assert!(helped(&whole.admin, &whole.alice, alice), "it has a leaf");
+    let stranger = whole.alice_user.device();
+    assert!(!helped(&whole.admin, &stranger, alice), "never a member");
+
+    let Paused { mut setup, .. } = paused();
+    let alice = setup.users.get(&setup.alice.user).cloned();
+    assert!(helped(&setup.admin, &setup.alice, alice.as_ref()));
+    assert!(!helped(&setup.admin, &setup.alice, None), "no pinned key");
+    let mallory = User::new("mallory").public();
+    assert!(!helped(&setup.admin, &setup.alice, Some(&mallory)));
+
+    let staged = setup.admin.commit(CommitPlan {
+        paused: PausePlan {
+            needs_approval: vec![setup.alice.keys.device_id()],
+            ..PausePlan::default()
+        },
+        ..CommitPlan::default()
+    });
+    setup.carol.stage_and_merge(&staged.commit);
+    for helper in [&setup.admin, &setup.carol] {
+        assert!(!helped(helper, &setup.alice, alice.as_ref()), "marked");
+    }
+
+    // Evicted: its entry is gone.
+    let staged = setup.admin.commit(CommitPlan {
+        paused: PausePlan {
+            drop: vec![setup.alice.keys.device_id()],
+            ..PausePlan::default()
+        },
+        ..CommitPlan::default()
+    });
+    setup.carol.stage_and_merge(&staged.commit);
+    assert!(!helped(&setup.carol, &setup.alice, alice.as_ref()));
+}
+
+// spec: group-membership/approved-devices-return-without-a-person
+// spec: self-rejoin/return-setting
+#[test]
+fn with_the_return_setting_off_a_helper_asks_except_for_an_admin() {
+    let Paused { mut setup, .. } = paused();
+    setting_off(&mut setup.admin, &mut setup.carol);
+    let alice = setup.users.get(&setup.alice.user);
+    assert!(!helped(&setup.carol, &setup.alice, alice));
+    let leaf = setup.carol.leaf_of(&setup.admin);
+    setup.carol.commit(pause(leaf));
+    let akira = setup.users.get(&setup.admin.user);
+    assert!(helped(&setup.carol, &setup.admin, akira));
+}
+
+// spec: device-pause/a-paused-device-stays-a-member
+#[test]
+fn a_paused_person_is_a_member_who_is_away() {
+    let Paused { mut setup, .. } = paused();
+    let alice = setup.alice.user.clone();
+    let alice_id = setup.alice.keys.device_id();
+    let group = setup.admin.group();
+    assert_eq!(member_users(group).len(), 3);
+    assert!(member_devices(group).contains(&(alice.clone(), alice_id)));
+    assert_eq!(away_users(group).into_iter().collect::<Vec<_>>(), [alice]);
+
+    // Her tablet is there: she is not away.
+    let tablet = setup.alice_user.device();
+    setup.admin.add(vec![tablet.key_package()]);
+    let group = setup.admin.group();
+    assert!(away_users(group).is_empty());
+    assert_eq!(member_devices(group).len(), 4);
 }
 
 // spec: device-pause/paused-list-in-the-group-context

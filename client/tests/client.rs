@@ -10,6 +10,8 @@ mod support;
 mod account_deletion;
 #[path = "client/admin_roles.rs"]
 mod admin_roles;
+#[path = "client/approved_return.rs"]
+mod approved_return;
 #[path = "client/audio.rs"]
 mod audio;
 #[path = "client/audio_content.rs"]
@@ -40,6 +42,8 @@ mod connection;
 mod delete_media;
 #[path = "client/device_history_sync.rs"]
 mod device_history_sync;
+#[path = "client/device_names.rs"]
+mod device_names;
 #[path = "client/devices.rs"]
 mod devices;
 #[path = "client/dms.rs"]

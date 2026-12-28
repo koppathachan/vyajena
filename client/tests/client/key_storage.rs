@@ -74,7 +74,8 @@ fn key_names_are_stable() {
             "mls-signature-key",
             "storage-key",
             "session-token",
-            "vyrds-device-key"
+            "vyrds-device-key",
+            "logout-record"
         ]
     );
     for name in KeyName::ALL {

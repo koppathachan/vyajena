@@ -426,23 +426,11 @@ async fn a_second_device_behind_a_dm_recovers_and_its_other_chats_go_on() {
             .is_none()
     );
 
-    // Carol and the phone come back; one of them is prompted and, on
-    // confirming, re-adds the jelly to the DM (manual re-add, no auto-commit),
-    // and "on my way" goes out with its msg_id and is read.
+    // Carol and the phone come back; one of them has the jelly's leaf in its own
+    // copy of the DM and re-adds it with nobody asked, and "on my way" goes out
+    // with its msg_id and is read.
     start(&mut peer).await;
     start(&mut phone).await;
-    let prompt = phone
-        .wait_event("a re-add prompt for the DM", |e| {
-            matches!(e, Event::ReaddPrompt { .. })
-        })
-        .await;
-    let Event::ReaddPrompt { chat, device, .. } = prompt else {
-        unreachable!()
-    };
-    phone
-        .client
-        .confirm_readd(chat, device)
-        .check("confirm re-add");
     restored
         .wait_event("rejoined the DM", |e| matches!(e, Event::Rejoined))
         .await;

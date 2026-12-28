@@ -172,7 +172,7 @@ may return by itself, and only after verifying the device's certificate against 
 pinned identity key. If its own copy holds neither, or the paused device needs a person's
 agreement (self-rejoin: Return setting, Return limit), it SHALL commit nothing until its
 user agrees, and SHALL ask with a notification and an entry in the app, not a dialog over
-the screen in use. The server SHALL commit nothing itself. The re-adding client enforces
+the screen in use. A dismissed question SHALL NOT come back for 7 days. The server SHALL commit nothing itself. The re-adding client enforces
 the checks.
 
 #### Scenario: Wedged member is helped without a tap

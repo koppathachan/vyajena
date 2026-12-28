@@ -6,6 +6,11 @@
 
 use std::time::Duration;
 
+use crate::support::away::{
+    AWAY, asks, bob_paused, count, dm_with, go_offline, group_chat, has_text, leaves, lobby_epoch,
+    months_pass, pass, prompted, says, start, start_and_ask, three, wait_accepted,
+    wait_needs_approval, wait_paused, wait_text,
+};
 use crate::support::device::{self, Device, invited_while_admin_away, member, user};
 use crate::support::members::{Member as MlsMember, User, wire};
 use crate::support::server::{ADMIN, TestServer};
@@ -14,185 +19,12 @@ use client::identity::DeviceKeys;
 use client::mls::group as mls_group;
 use client::mls::rejoin::{Known, RejoinState};
 use client::store::Store;
-use client::{
-    ChatId, ChatKind, ConnectionState, DATABASE_FILE, Event, MessageBody, MessageId, SendStatus,
-};
+use client::{DATABASE_FILE, Event, SendStatus};
 use openmls::prelude::tls_codec::Serialize as _;
 use openmls_traits::OpenMlsProvider as _;
 
-const DAY: Duration = Duration::from_secs(24 * 60 * 60);
-/// Past `inactivity_timeout`.
-const AWAY: Duration = Duration::from_secs(31 * 24 * 60 * 60);
 /// Long enough for every member asked to have tried its upkeep.
 const SETTLED: Duration = Duration::from_secs(5);
-
-async fn go_offline(server: &TestServer, device: &Device) {
-    device.client.stop();
-    server.wait_offline_recorded(&device.device_id()).await;
-}
-
-async fn start(device: &mut Device) {
-    device.client.start().await.check("start");
-    device.wait_connected().await;
-}
-
-/// Moves the server's clock, waits until `online` reconnected (see
-/// `inactivity.rs`), and sweeps.
-async fn pass(server: &TestServer, by: Duration, online: &mut [&mut Device]) {
-    server.clock.advance(by);
-    server.relay.cut();
-    server.relay.restore();
-    for device in online.iter_mut() {
-        device
-            .wait_event("the stream to be closed", |e| {
-                matches!(e, Event::Connection(ConnectionState::Connecting))
-            })
-            .await;
-        device.wait_connected().await;
-        server.wait_connected(&device.device_id()).await;
-    }
-    server.sweep().await;
-}
-
-async fn count(server: &TestServer, sql: &'static str, id: [u8; 16]) -> i64 {
-    server
-        .query(move |db| db.query_row(sql, [id.as_slice()], |row| row.get(0)))
-        .await
-}
-
-/// Waits until the server lists `device` as paused in exactly `groups` groups.
-async fn wait_paused(server: &TestServer, device: &Device, groups: i64) {
-    let deadline = tokio::time::Instant::now() + device::WAIT;
-    let id = device.device_id();
-    loop {
-        let paused = count(
-            server,
-            "SELECT count(*) FROM paused_devices WHERE device_id = ?1",
-            id,
-        )
-        .await;
-        if paused == groups {
-            return;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "paused in {paused} groups, not {groups}"
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-}
-
-async fn leaves(server: &TestServer, device: &Device) -> i64 {
-    count(
-        server,
-        "SELECT count(*) FROM mls_members WHERE device_id = ?1",
-        device.device_id(),
-    )
-    .await
-}
-
-async fn lobby_epoch(server: &TestServer) -> i64 {
-    server
-        .query(|db| {
-            db.query_row(
-                "SELECT epoch FROM mls_groups WHERE kind = 'system'",
-                [],
-                |r| r.get(0),
-            )
-        })
-        .await
-}
-
-fn has_text(device: &Device, text: &str) -> bool {
-    let wanted = MessageBody::Text(text.to_owned());
-    device.client.chats().is_ok_and(|chats| {
-        chats.iter().any(|chat| {
-            device
-                .client
-                .history_in(chat.id, 500)
-                .is_ok_and(|h| h.iter().any(|m| m.body == wanted))
-        })
-    })
-}
-
-async fn wait_text(device: &Device, text: &str) {
-    device
-        .wait_until(&format!("the message {text:?}"), |_| has_text(device, text))
-        .await;
-}
-
-async fn wait_accepted(device: &Device, id: MessageId) {
-    device
-        .wait_until("the message accepted", |c| {
-            c.message(id)
-                .ok()
-                .flatten()
-                .is_some_and(|m| m.accepted_at.is_some())
-        })
-        .await;
-}
-
-/// `device` says `text` in the lobby, the server takes it and `others` read it.
-async fn says(device: &Device, text: &str, others: &[&Device]) {
-    let id = device.client.send_text(text).check("send");
-    wait_accepted(device, id).await;
-    for other in others {
-        wait_text(other, text).await;
-    }
-}
-
-/// How often `device` asked to be added: a new one does so once.
-fn asks(device: &Device) -> usize {
-    device
-        .events()
-        .iter()
-        .filter(|e| matches!(e, Event::ReaddRequested { .. }))
-        .count()
-}
-
-/// Starts `device` and waits until it asked to be added back.
-async fn start_and_ask(device: &mut Device) {
-    let before = asks(device);
-    start(device).await;
-    device
-        .wait_until("asked to be added back", |_| asks(device) > before)
-        .await;
-}
-
-fn dm_with(device: &Device, peer: &str) -> Option<ChatId> {
-    let wanted = user(peer);
-    device
-        .client
-        .chats()
-        .check("chats")
-        .into_iter()
-        .find(|c| {
-            matches!(&c.kind, ChatKind::Dm { peer, waiting: false, closed: false }
-                if *peer == wanted)
-        })
-        .map(|chat| chat.id)
-}
-
-/// The admin and Bob, plus Carol, in the lobby.
-async fn three(server: &TestServer) -> (Device, Device, Device) {
-    let admin = device::admin_with_group(server).await;
-    let bob = device::member_of_group(&admin, "bob").await;
-    let carol = device::member_of_group(&admin, "carol").await;
-    let everyone = [member(&admin), member(&bob), member(&carol)];
-    for device in [&admin, &bob, &carol] {
-        device.wait_members(&everyone).await;
-    }
-    (admin, bob, carol)
-}
-
-/// [`three`], Bob's phone then paused in the lobby while the others were online.
-async fn bob_paused(server: &TestServer) -> (Device, Device, Device) {
-    let (mut admin, bob, mut carol) = three(server).await;
-    go_offline(server, &bob).await;
-    pass(server, AWAY, &mut [&mut admin, &mut carol]).await;
-    wait_paused(server, &bob, 1).await;
-    (admin, bob, carol)
-}
 
 // spec: self-rejoin/a-device-returns-without-help
 // spec: self-rejoin/a-waiting-return-never-blocks-the-user
@@ -246,11 +78,7 @@ async fn a_quiet_phone_is_paused_and_returns_with_nobody_online() {
     says(&bob, "thanks", &[&admin, &carol]).await;
     assert!(!has_text(&bob, "while away"), "read what it was paused for");
     for device in [&admin, &carol] {
-        let prompted = device
-            .events()
-            .iter()
-            .any(|e| matches!(e, Event::ReaddPrompt { .. }));
-        assert!(!prompted, "somebody was asked");
+        assert!(!prompted(device), "somebody was asked");
     }
 }
 
@@ -351,6 +179,152 @@ async fn a_phone_killed_before_the_answer_is_back_after_the_restart() {
     );
     assert_eq!(leaves(&server, &bob).await, 1);
     assert!(!outgoing(&bob));
+}
+
+// spec: self-rejoin/a-device-returns-without-help
+// spec: client-runtime/resume-a-staged-own-commit-across-a-restart
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_killed_before_its_commit_went_out_is_back_after_the_restart() {
+    let server = TestServer::start().await;
+    let (admin, mut bob, carol) = bob_paused(&server).await;
+    go_offline(&server, &admin).await;
+    go_offline(&server, &carol).await;
+    let before = lobby_epoch(&server).await;
+
+    server.relay.delay(Duration::from_millis(400));
+    bob.client.start().await.check("start bob");
+    let deadline = tokio::time::Instant::now() + device::WAIT;
+    while !outgoing(&bob) {
+        assert!(tokio::time::Instant::now() < deadline, "no commit stored");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    server.relay.cut();
+    bob.client.stop();
+    server.relay.delay(Duration::ZERO);
+    server.wait_offline_recorded(&bob.device_id()).await;
+    assert_eq!(lobby_epoch(&server).await, before, "it went out");
+    server.relay.restore();
+    bob.restart().await;
+
+    let id = bob.client.send_text("made it").check("send");
+    wait_accepted(&bob, id).await;
+    assert_eq!(lobby_epoch(&server).await, before + 1);
+    assert_eq!(leaves(&server, &bob).await, 1);
+    assert!(!outgoing(&bob));
+}
+
+// spec: self-rejoin/a-device-returns-without-help
+// spec: device-pause/a-paused-device-stays-a-member
+#[tokio::test(flavor = "multi_thread")]
+async fn bob_returns_to_a_group_the_channels_and_a_running_game() {
+    let server = TestServer::start().await;
+    let (mut admin, mut bob, mut carol) = three(&server).await;
+    let trip = admin
+        .client
+        .create_named_group(Some("Trip"), &[user("bob"), user("carol")])
+        .await
+        .check("create Trip");
+    let (bob_trip, carol_trip) = (
+        group_chat(&bob, "Trip").await,
+        group_chat(&carol, "Trip").await,
+    );
+    let music = admin
+        .client
+        .create_channel("music")
+        .await
+        .check("create the channel");
+    let channel = |c: &client::Client| {
+        let channels = c.channels().ok()?;
+        channels.into_iter().find(|ch| ch.name == "music")
+    };
+    bob.wait_until("the channel", |c| channel(c).is_some())
+        .await;
+    let game = admin
+        .client
+        .start_game(trip, 2, 2, &[user("bob")], 0, 0)
+        .check("start a game");
+    let active = |c: &client::Client, chat| {
+        c.game_state(chat, game)
+            .ok()
+            .flatten()
+            .is_some_and(|view| view.active && view.outcome.is_none())
+    };
+    bob.wait_until("the game", |c| {
+        c.game_state(bob_trip, game).ok().flatten().is_some()
+    })
+    .await;
+    bob.client.join_game(bob_trip, game).check("join");
+    for (device, chat) in [(&admin, trip), (&bob, bob_trip), (&carol, carol_trip)] {
+        device
+            .wait_until("a running game", |c| active(c, chat))
+            .await;
+    }
+    assert_eq!(leaves(&server, &bob).await, 4);
+
+    go_offline(&server, &bob).await;
+    pass(&server, AWAY, &mut [&mut admin, &mut carol]).await;
+    wait_paused(&server, &bob, 4).await;
+    let dora = device::member_of_group(&admin, "dora").await;
+    admin
+        .client
+        .add_to_group(trip, &user("dora"))
+        .await
+        .check("add dora");
+    group_chat(&dora, "Trip").await;
+    assert!(active(&admin.client, trip), "the pause ended the game");
+    for device in [&admin, &carol, &dora] {
+        go_offline(&server, device).await;
+    }
+
+    start(&mut bob).await;
+    let shown = bob
+        .wait_event("who joined Trip", |e| {
+            matches!(e, Event::PeopleJoined { .. })
+        })
+        .await;
+    assert!(
+        matches!(&shown, Event::PeopleJoined { chat, users }
+            if *chat == bob_trip && *users == [user("dora")]),
+        "{shown:?}"
+    );
+    let deadline = tokio::time::Instant::now() + device::WAIT;
+    while leaves(&server, &bob).await < 4 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "not back everywhere"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    start(&mut admin).await;
+    start(&mut carol).await;
+    let song = channel(&bob.client).check("the channel").id;
+    for (chat, text) in [(bob_trip, "back in Trip"), (song, "back in music")] {
+        let id = bob
+            .client
+            .send_message_in(chat, text, &[], None)
+            .check("send");
+        wait_accepted(&bob, id).await;
+        wait_text(&admin, text).await;
+    }
+    let id = admin
+        .client
+        .send_message_in(music, "still my song", &[], None)
+        .check("send");
+    wait_accepted(&admin, id).await;
+    bob.wait_until("the post", |c| {
+        c.history_in(song, 50).is_ok_and(|h| h.len() == 2)
+    })
+    .await;
+    bob.client.resign_game(bob_trip, game).check("resign");
+    admin
+        .wait_until("bob's move in the game", |c| {
+            c.game_state(trip, game)
+                .ok()
+                .flatten()
+                .is_some_and(|view| view.outcome.is_some())
+        })
+        .await;
+    assert!(!prompted(&admin) && !prompted(&carol));
 }
 
 /// Whether `device` stores an own commit in flight.
@@ -511,8 +485,9 @@ fn lobby_of(member: &mut MlsMember) {
 }
 
 // spec: self-rejoin/who-may-rejoin
+// spec: group-membership/orphaned-device-self-recovery
 #[tokio::test(flavor = "multi_thread")]
-async fn a_strangers_external_commit_from_a_dishonest_server_is_refused() {
+async fn a_strangers_commit_is_refused_and_not_entered_by_the_back_door() {
     let server = TestServer::start().await;
     let (admin, bob, mut carol) = three(&server).await;
     // Registered, so its certificate verifies, but in no group.
@@ -583,8 +558,13 @@ async fn a_strangers_external_commit_from_a_dishonest_server_is_refused() {
     assert!(refused, "{:?}", carol.events());
     assert_eq!(carol.epoch(), epoch);
     carol.wait_members(&everyone).await;
-    // Nothing entered the state that holds the stranger.
+    // Nothing entered the state that holds the stranger, after a restart either.
     assert_eq!(accepted(&server).await, before);
+    carol.restart().await;
+    carol.wait_connected().await;
+    tokio::time::sleep(SETTLED).await;
+    assert_eq!(accepted(&server).await, before);
+    assert_eq!(carol.epoch(), epoch);
 }
 
 /// How many envelopes the server ever took.
@@ -716,27 +696,27 @@ async fn a_phone_away_for_seven_months_waits_for_a_person() {
     let server = TestServer::start().await;
     let (mut admin, mut bob, mut carol) = bob_paused(&server).await;
     // The others are seen every few weeks, so only Bob stays away.
-    for _ in 0..7 {
-        pass(&server, 27 * DAY, &mut [&mut admin, &mut carol]).await;
-    }
-    let deadline = tokio::time::Instant::now() + device::WAIT;
-    while count(
-        &server,
-        "SELECT count(*) FROM paused_devices WHERE device_id = ?1 AND needs_approval = 1",
-        bob.device_id(),
-    )
-    .await
-        == 0
-    {
-        assert!(tokio::time::Instant::now() < deadline, "never marked");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    months_pass(&server, 7, &mut [&mut admin, &mut carol]).await;
+    wait_needs_approval(&server, &bob, 1).await;
     let held = bob.client.send_text("remember me?").check("type offline");
     start_and_ask(&mut bob).await;
     assert_eq!(leaves(&server, &bob).await, 0);
     let message = bob.client.message(held).check("message").check("some");
     assert!(message.accepted_at.is_none());
     says(&admin, "who is that", &[&carol]).await;
+}
+
+// spec: self-rejoin/a-device-returns-without-help
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_that_never_gets_its_pause_returns_all_the_same() {
+    let server = TestServer::start().await;
+    let (mut admin, mut bob, mut carol) = bob_paused(&server).await;
+    // The server drops the commit that paused Bob after `commit_log_ttl`.
+    months_pass(&server, 4, &mut [&mut admin, &mut carol]).await;
+    start(&mut bob).await;
+    bob.wait_event("rejoined", |e| matches!(e, Event::Rejoined))
+        .await;
+    says(&bob, "what a summer", &[&admin, &carol]).await;
 }
 
 // spec: device-pause/paused-list-in-the-group-context
@@ -762,6 +742,46 @@ async fn a_removed_person_leaves_no_way_back_for_a_paused_phone() {
         inside.paused()
     };
     assert!(listed.is_empty());
+}
+
+// spec: self-rejoin/who-may-rejoin
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_evicted_while_paused_tries_and_stays_out() {
+    let server = TestServer::start().await;
+    let (mut admin, mut bob, mut carol) = three(&server).await;
+    let trip = admin
+        .client
+        .create_named_group(Some("Trip"), &[user("bob"), user("carol")])
+        .await
+        .check("create Trip");
+    let bob_trip = group_chat(&bob, "Trip").await;
+    group_chat(&carol, "Trip").await;
+    go_offline(&server, &bob).await;
+    pass(&server, AWAY, &mut [&mut admin, &mut carol]).await;
+    wait_paused(&server, &bob, 2).await;
+    admin
+        .client
+        .remove_from_group(trip, &user("bob"))
+        .await
+        .check("evict bob");
+    wait_paused(&server, &bob, 1).await;
+
+    let held = bob
+        .client
+        .send_message_in(bob_trip, "let me in", &[], None)
+        .check("type offline");
+    start_and_ask(&mut bob).await;
+    says(&bob, "back in the lobby", &[&admin, &carol]).await;
+    tokio::time::sleep(SETTLED).await;
+    assert_eq!(leaves(&server, &bob).await, 1, "only the lobby");
+    let message = bob.client.message(held).check("message").check("some");
+    assert!(message.accepted_at.is_none());
+    for device in [&admin, &carol] {
+        assert!(!has_text(device, "let me in"));
+        assert!(!prompted(device), "somebody was asked");
+    }
+    let listed = admin.client.group_members(trip).check("members");
+    assert!(listed.iter().all(|m| m.user != user("bob")));
 }
 
 // spec: client-runtime/send-status

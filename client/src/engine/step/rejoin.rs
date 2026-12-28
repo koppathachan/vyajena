@@ -15,7 +15,7 @@
 use protocol::self_rejoin::MAX_REJOIN_ATTEMPTS;
 
 use super::{Effect, JobSpec, Rejection, Sequenced, State};
-use crate::events::Event;
+use crate::events::{ChatId, Event, Member, UserId};
 
 /// Starts the stored reason of a group this device stopped following because it
 /// refused a commit's content.
@@ -62,6 +62,35 @@ pub enum RejoinFailure {
     NotAllowed(String),
     /// The state or the commit was refused; a fresh state may do.
     Refused(String),
+}
+
+/// What a device that is back in a group tells the UI of the people who are in it
+/// now and were not in its old copy, `newcomers` being their devices: the same as
+/// for any person joining. Nothing for a group whose chat (`chat`) shows nobody
+/// joining.
+pub fn people_joined(is_main: bool, chat: Option<ChatId>, newcomers: &[Member]) -> Vec<Event> {
+    let mut users: Vec<UserId> = newcomers.iter().map(|m| m.user.clone()).collect();
+    users.sort();
+    users.dedup();
+    if is_main {
+        return users
+            .into_iter()
+            .map(|user| Event::MembersChanged {
+                added: newcomers
+                    .iter()
+                    .filter(|member| member.user == user)
+                    .cloned()
+                    .collect(),
+                removed: Vec::new(),
+                by: Some(user),
+                automatic: Vec::new(),
+            })
+            .collect();
+    }
+    match chat {
+        Some(chat) if !users.is_empty() => vec![Event::PeopleJoined { chat, users }],
+        _ => Vec::new(),
+    }
 }
 
 impl<J, E: Sequenced> State<J, E> {

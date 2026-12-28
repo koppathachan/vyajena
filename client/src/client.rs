@@ -11,6 +11,7 @@
 //! message first and sends it whenever the engine can, so it works offline;
 //! its status arrives as [`Event::SendStatus`].
 
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -22,21 +23,23 @@ use protocol::wire_transport::{SUPPORTED_PROTOCOL_VERSIONS, negotiate_protocol_v
 use tokio::sync::{mpsc, oneshot};
 
 use crate::clock::{Clock, SystemClock};
+use crate::device_names::DeviceName;
 use crate::engine::step::switches::{GameSettings, GameSwitch};
 use crate::engine::{Command, Engine, Job, Shared};
 use crate::events::{
     self, Channel, Chat, ChatId, ChatKind, DeviceId, Event, EventStream, InviteInfo, Member,
     MemberPet, Message, MessageBody, MessageId, MutePrefs, MuteTarget, Presence, Profile,
-    PushPlatform, PushToken, Reaction, ReplyOriginalKind, ReportTarget, SendStatus, UserId,
+    PushPlatform, PushToken, Reaction, ReaddQuestion, ReplyOriginalKind, ReportTarget, SendStatus,
+    UserId,
 };
 use crate::identity::certificate::{self, from_timestamp};
 use crate::identity::keys::{create_identity_key, identity_key};
 use crate::identity::{DeviceKeys, Invite, LinkApproval, LinkRequest, PayloadError};
 use crate::keystore::{KeyName, KeyStore, KeyStoreError, KeyStoreKind};
+use crate::logout::LogoutRecord;
 use crate::media::{MediaCache, MediaError};
 use crate::messaging::ContentError;
 use crate::mls::MlsError;
-use crate::mls::verify;
 use crate::moderation::{Report, ReportKind};
 use crate::net::{Conn, NetError, ServerTrust, Session, account_trust};
 use crate::notification::{ConversationKind, NotificationSummary};
@@ -145,6 +148,11 @@ pub struct ClientConfig {
     /// Minimum app version is enforced); `None` states none, which a server
     /// with a minimum refuses unless the device is a service account's.
     pub app_version: Option<String>,
+    /// The device's model as the platform names it ("iPhone16,2", "MacBook
+    /// Air", "Pixel 9"), never the name in the system settings; `None` when the
+    /// app does not know. A device nobody named is called by its model's family
+    /// (read-state-sync: Device names stay between a user's own devices).
+    pub device_model: Option<String>,
 }
 
 impl ClientConfig {
@@ -159,6 +167,7 @@ impl ClientConfig {
             game_push_keys: crate::game_push::platform_keys(),
             push_app_id: crate::game_push::default_app_id(),
             app_version: None,
+            device_model: None,
         }
     }
 
@@ -166,6 +175,12 @@ impl ClientConfig {
     /// states none.
     pub fn with_app_version(mut self, version: impl Into<String>) -> Self {
         self.app_version = Some(version.into()).filter(|version| !version.is_empty());
+        self
+    }
+
+    /// The same config for a device of `model` ([`ClientConfig::device_model`]).
+    pub fn with_device_model(mut self, model: impl Into<String>) -> Self {
+        self.device_model = Some(model.into());
         self
     }
 
@@ -419,6 +434,18 @@ pub enum ClientError {
     #[error("the admin account cannot be deleted from the app")]
     AdminCannotDelete,
 
+    /// read-state-sync: Device names stay between a user's own devices. The name
+    /// is empty, too long or has control characters.
+    #[error(
+        "a device name has 1 to {} bytes",
+        protocol::read_state_sync::MAX_DEVICE_NAME_BYTES
+    )]
+    BadDeviceName,
+
+    /// The device is not one of this user's.
+    #[error("not one of your devices")]
+    NotOwnDevice,
+
     /// Another process runs the core on this data folder (client-runtime: One
     /// running core per database): this one did not start.
     #[error("another app instance is using this device's data")]
@@ -479,6 +506,8 @@ pub struct Client {
     data_dir: PathBuf,
     stream: Option<EventStream>,
     running: Mutex<Option<Running>>,
+    /// Revokes the devices that logged out offline ([`crate::logout`]).
+    revoking: Mutex<Option<tokio::task::AbortHandle>>,
 }
 
 impl std::fmt::Debug for Client {
@@ -494,17 +523,20 @@ impl Drop for Client {
         if let Some(running) = self.running.lock().take() {
             running.task.abort();
         }
+        if let Some(revoking) = self.revoking.lock().take() {
+            revoking.abort();
+        }
     }
 }
 
-/// Runs a key store call off the async runtime (it may wait on a prompt).
 /// The own identity key and account class a signup pins.
 struct OwnIdentity<'a> {
     public: &'a [u8],
     class: AccountClass,
 }
 
-async fn blocking<T: Send + 'static>(
+/// Runs a key store call off the async runtime (it may wait on a prompt).
+pub(crate) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, ClientError> + Send + 'static,
 ) -> Result<T, ClientError> {
     tokio::task::spawn_blocking(f)
@@ -580,6 +612,7 @@ impl Client {
             game_push_keys,
             push_app_id,
             app_version,
+            device_model,
         } = config;
         let media = MediaCache::new(
             media_dir.unwrap_or_else(|| data_dir.join("media")),
@@ -590,7 +623,7 @@ impl Client {
         let store = blocking(move || Ok(Store::open(&database, keys.as_ref())?)).await?;
         let (events, stream) = events::channel();
         tracing::info!(key_store = ?key_store.kind(), "client opened");
-        Ok(Self {
+        let client = Self {
             shared: Arc::new(Shared {
                 store: Arc::new(store),
                 key_store,
@@ -608,12 +641,28 @@ impl Client {
                 game_push_keys,
                 push_app_id,
                 app_version,
+                guessed_name: crate::device_names::guess(
+                    device_model.as_deref(),
+                    std::env::consts::OS,
+                ),
                 game_push_dirty: std::sync::atomic::AtomicBool::new(true),
             }),
             stream: Some(stream),
             data_dir,
             running: Mutex::new(None),
-        })
+            revoking: Mutex::new(None),
+        };
+        client.revoke_logged_out();
+        Ok(client)
+    }
+
+    /// Starts revoking the devices that logged out on this installation without
+    /// a connection, if any, beside whatever account is in use now.
+    fn revoke_logged_out(&self) {
+        let task = tokio::spawn(crate::logout::revoke_logged_out(Arc::clone(&self.shared)));
+        if let Some(earlier) = self.revoking.lock().replace(task.abort_handle()) {
+            earlier.abort();
+        }
     }
 
     /// The one ordered event stream (client-runtime: Events in order). There
@@ -985,7 +1034,7 @@ impl Client {
         let info = checked_server_info(&conn, &approval.user.server_id).await?;
         let session = conn
             .authenticate(
-                &keys,
+                keys.auth(),
                 crate::membership::device_ref(&approval.user, &keys.device_id()),
                 self.now(),
             )
@@ -1044,7 +1093,7 @@ impl Client {
         } = identity;
         let session = conn
             .authenticate(
-                keys,
+                keys.auth(),
                 crate::membership::device_ref(user, &keys.device_id()),
                 self.now(),
             )
@@ -1252,19 +1301,48 @@ impl Client {
         }
     }
 
-    /// group-membership: Manual re-add by explicit action. The user confirmed a
-    /// re-add prompt ([`crate::Event::ReaddPrompt`]): re-add `device` to `chat`.
-    /// The core verifies the device's certificate against its user's pinned
-    /// identity key before committing the Add (and the Remove of any stale old
-    /// leaf) with its Welcome. A no-op before [`Client::start`], and when no such
-    /// prompt is pending — the app cannot drive an arbitrary add.
+    /// group-membership: Approved devices return without a person. The devices
+    /// that wait for this user's agreement to be back in a chat, oldest first.
+    /// Reading and answering them needs no connection.
+    pub fn readd_questions(&self) -> Result<Vec<ReaddQuestion>, ClientError> {
+        let mut questions = Vec::new();
+        for row in self.shared.store.readd_questions()? {
+            if let Some(chat) = self.chat_of_group(&row.group_id)? {
+                questions.push(ReaddQuestion {
+                    chat,
+                    user: row.user,
+                    device: row.device,
+                    agreed: row.agreed,
+                    asked_at: row.asked_at,
+                });
+            }
+        }
+        Ok(questions)
+    }
+
+    /// The user agrees that `device` may be back in `chat`
+    /// ([`Client::readd_questions`]). It is added now, or on the next connection,
+    /// after its certificate is verified against its user's pinned identity key.
+    /// Does nothing without such a question, so the app cannot drive an arbitrary
+    /// add.
     pub fn confirm_readd(&self, chat: ChatId, device: DeviceId) -> Result<(), ClientError> {
         let group_id = self.chat_group_id(chat)?;
-        if let Some(running) = self.running.lock().as_ref() {
-            let _ = running
-                .commands
-                .try_send(Command::ConfirmReadd { group_id, device });
+        if self.shared.store.agree_readd(&group_id, &device)?
+            && let Some(running) = self.running.lock().as_ref()
+        {
+            let _ = running.commands.try_send(Command::ReaddsAgreed);
         }
+        Ok(())
+    }
+
+    /// The user does not want `device` back in `chat`, or takes back an agreement
+    /// that was not carried out yet. The question goes at once and stays away for
+    /// [`crate::store::DISMISSED_FOR`], however often the server repeats it.
+    pub fn dismiss_readd(&self, chat: ChatId, device: DeviceId) -> Result<(), ClientError> {
+        let group_id = self.chat_group_id(chat)?;
+        self.shared
+            .store
+            .dismiss_readd(&group_id, &device, self.now())?;
         Ok(())
     }
 
@@ -1659,6 +1737,55 @@ impl Client {
 
     // --- Own devices (device-identity) ---
 
+    /// read-state-sync: Device names stay between a user's own devices. The
+    /// names this device knows, its own always included; an own device without
+    /// an entry is shown by its short id. Read from the store, so it works
+    /// offline.
+    pub fn device_names(&self) -> Result<BTreeMap<DeviceId, String>, ClientError> {
+        let own = self.account()?.device_id;
+        let mut names: BTreeMap<DeviceId, String> = self
+            .shared
+            .store
+            .device_names()?
+            .into_iter()
+            .map(|(device, name)| (device, name.name))
+            .collect();
+        names
+            .entry(own)
+            .or_insert_with(|| self.shared.guessed_name.to_owned());
+        Ok(names)
+    }
+
+    /// Names `device`, this one or another of this user's. It shows at once,
+    /// offline as well, and reaches the user's other devices when they are next
+    /// online together, and nobody else.
+    pub fn rename_device(&self, device: &DeviceId, name: &str) -> Result<(), ClientError> {
+        let account = self.account()?;
+        let user = UserId::new(account.username, account.server_id);
+        let name = crate::device_names::valid(name).ok_or(ClientError::BadDeviceName)?;
+        let own = *device == account.device_id
+            || self
+                .members()?
+                .iter()
+                .any(|member| member.user == user && member.device == *device);
+        if !own {
+            return Err(ClientError::NotOwnDevice);
+        }
+        let store = &self.shared.store;
+        let now = crate::clock::unix_millis(self.now());
+        let set_at = crate::device_names::renamed_at(store.device_names()?.get(device), now);
+        let name = DeviceName {
+            name: name.to_owned(),
+            set_at,
+        };
+        store.set_device_name(device, &name)?;
+        self.shared.events.emit(Event::DeviceNamesChanged);
+        if let Some(running) = self.running.lock().as_ref() {
+            let _ = running.commands.try_send(Command::DeviceRenamed);
+        }
+        Ok(())
+    }
+
     /// Revokes another device of this user (device-identity: Device
     /// revocation) and removes it from the group.
     pub async fn revoke_device(&self, device: &DeviceId) -> Result<(), ClientError> {
@@ -1672,6 +1799,8 @@ impl Client {
             .await
             .map_err(NetError::from)?;
         self.shared.store.remove_pending_link(device)?;
+        self.shared.store.drop_device_name(device)?;
+        self.shared.events.emit(Event::DeviceNamesChanged);
         let device = *device;
         self.job(|reply| Job::RemoveDevice { device, reply }).await
     }
@@ -1702,35 +1831,74 @@ impl Client {
     /// Signs this device out locally. If the stream is live, best-effort
     /// self-revoke via `Devices.RevokeDevice` for this device's own id, so the
     /// group sheds this leaf at once and peers see a clean membership change
-    /// (device-identity: Device revocation, self-revoke); then, whatever that
-    /// call's outcome and whether or not it was connected, wipe this device with
-    /// [`Client::reset`] and return to onboarding. Offline, the self-revoke is
-    /// skipped and the device is wiped anyway (inactivity eviction sheds the
-    /// leaf later). A failed or skipped self-revoke never blocks the wipe.
-    /// Unlike [`Client::delete_account`], this sends no `Devices.DeleteAccount`:
-    /// the account and the user's other devices are untouched.
+    /// (device-identity: Device revocation, self-revoke), for at most
+    /// [`LOGOUT_WAIT`](crate::logout::LOGOUT_WAIT); then, whatever that call's
+    /// outcome and whether or not it was connected, wipe this device with
+    /// [`Client::reset`] and return to onboarding. After a failed or skipped
+    /// self-revoke a [`LogoutRecord`] stays in the key store, and the revoke
+    /// follows once there is a connection. Unlike [`Client::delete_account`],
+    /// this sends no `Devices.DeleteAccount`: the account and the user's other
+    /// devices are untouched.
     pub async fn logout(&self) -> Result<(), ClientError> {
         self.unregister_game_push().await;
-        // Best-effort self-revoke while connected. Any error (offline, timeout,
-        // already revoked) is swallowed so it cannot block the local wipe.
-        if let (Ok(session), Ok(Some(device))) = (self.session(), self.device_id()) {
-            let revoked = async {
-                session
-                    .conn()
-                    .devices()
-                    .revoke_device(session.request(pb::RevokeDeviceRequest {
-                        device_id: device.to_vec(),
-                    })?)
-                    .await
-                    .map_err(NetError::from)?;
-                Ok::<(), ClientError>(())
-            }
-            .await;
-            if let Err(error) = revoked {
+        let told = tokio::time::timeout(crate::logout::LOGOUT_WAIT, self.revoke_itself()).await;
+        let left = match told {
+            Ok(Ok(())) => false,
+            Ok(Err(error)) => {
                 tracing::warn!(%error, "logout self-revoke failed; wiping locally anyway");
+                !matches!(&error, ClientError::Net(error) if crate::logout::is_settled(error))
             }
+            Err(_) => {
+                tracing::warn!("logout self-revoke timed out; wiping locally anyway");
+                true
+            }
+        };
+        if left && let Err(error) = self.keep_logout_record().await {
+            tracing::warn!(%error, "cannot keep a record of this logout");
         }
-        self.reset().await
+        self.reset().await?;
+        if left {
+            self.revoke_logged_out();
+        }
+        Ok(())
+    }
+
+    /// Revokes this device at the server.
+    async fn revoke_itself(&self) -> Result<(), ClientError> {
+        let device = self.account()?.device_id;
+        let session = self.session()?;
+        session
+            .conn()
+            .devices()
+            .revoke_device(session.request(pb::RevokeDeviceRequest {
+                device_id: device.to_vec(),
+            })?)
+            .await
+            .map_err(NetError::from)?;
+        Ok(())
+    }
+
+    /// Keeps what is needed to revoke this device later.
+    async fn keep_logout_record(&self) -> Result<(), ClientError> {
+        let Some(account) = self.shared.store.account()? else {
+            return Ok(());
+        };
+        let now = self.now();
+        let store = Arc::clone(&self.shared.key_store);
+        blocking(move || {
+            let Some(keys) = DeviceKeys::load(store.as_ref())? else {
+                return Ok(());
+            };
+            let record = LogoutRecord {
+                address: account.relay_address,
+                pin: account.tls_pin,
+                device: account.device_id,
+                auth_key: zeroize::Zeroizing::new(keys.auth().to_bytes()),
+                at: now,
+            };
+            Ok(crate::logout::remember(store.as_ref(), record)?)
+        })
+        .await
     }
 
     /// client-runtime: Device reset. Returns this device to a clean no-account
@@ -2859,8 +3027,35 @@ impl Client {
         }
     }
 
+    /// The members of `chat` who are away: every device of theirs is paused
+    /// (device-pause: A paused device stays a member). They are in the member
+    /// lists as before, and messages to a chat with nobody else in it wait for
+    /// them. Empty for a closed chat; a channel answers for the channels group.
+    pub fn away_members(&self, chat: ChatId) -> Result<Vec<UserId>, ClientError> {
+        let store = &self.shared.store;
+        let own = self.own_user()?;
+        let group_id = if store.channel_by_chat(chat.0)?.is_some() {
+            store.channels_group()?.map(|row| row.group_id)
+        } else {
+            Some(self.chat_group_id(chat)?)
+        };
+        let Some(group_id) = group_id else {
+            return Ok(Vec::new());
+        };
+        let group = store.transaction(|| -> Result<_, ClientError> {
+            Ok(crate::mls::group::load(store.mls(), &group_id)?)
+        })?;
+        Ok(group
+            .map(|group| crate::membership::pause::away_users(&group))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|user| *user != own)
+            .collect())
+    }
+
     /// The member devices of the named group `chat`, as this device sees
-    /// them (the admin's member picker); empty once the group is closed.
+    /// them (the admin's member picker), paused ones included; empty once the
+    /// group is closed.
     pub fn group_members(&self, chat: ChatId) -> Result<Vec<Member>, ClientError> {
         let row = self.named_group(chat)?;
         let store = &self.shared.store;
@@ -2882,18 +3077,18 @@ impl Client {
         group: &openmls::prelude::MlsGroup,
     ) -> Result<Vec<Member>, ClientError> {
         let store = &self.shared.store;
+        let devices = crate::membership::pause::member_devices(group);
         let mut classes = std::collections::BTreeMap::new();
-        for (_, claim) in verify::members(group) {
-            let user = claim.claimed.user.to_string();
+        for (user, _) in &devices {
+            let user = user.to_string();
             if let std::collections::btree_map::Entry::Vacant(entry) = classes.entry(user) {
                 let class = store.pinned_class(entry.key())?;
                 entry.insert(class);
             }
         }
-        let all = verify::members(group).into_iter().map(|(_, claim)| Member {
-            user: claim.claimed.user,
-            device: claim.claimed.device_id,
-        });
+        let all = devices
+            .into_iter()
+            .map(|(user, device)| Member { user, device });
         Ok(crate::engine::step::hidden::listed(all, |member| {
             classes
                 .get(&member.user.to_string())
@@ -2902,8 +3097,8 @@ impl Client {
         }))
     }
 
-    /// Whether one of `peer`'s devices is in the DM `group_id` on this
-    /// device.
+    /// Whether a device of `peer` can read the DM `group_id` now, as this device
+    /// sees it.
     fn dm_has_peer(&self, group_id: &[u8], peer: &UserId) -> Result<bool, ClientError> {
         let store = &self.shared.store;
         let group = store.transaction(|| -> Result<_, ClientError> {
@@ -5566,7 +5761,10 @@ impl Client {
                     let _ = running.commands.try_send(Command::Outbox);
                 }
                 let deadline = tokio::time::Instant::now() + GAME_PUSH_UNREGISTER_WAIT;
-                while self.has_unsent().unwrap_or(false) && tokio::time::Instant::now() < deadline {
+                while self.shared.session.lock().is_some()
+                    && self.has_unsent().unwrap_or(false)
+                    && tokio::time::Instant::now() < deadline
+                {
                     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                 }
             }
@@ -5782,7 +5980,8 @@ impl Client {
 
     // --- Group state ---
 
-    /// The group's member devices, as this device sees them.
+    /// The group's member devices, as this device sees them, paused ones
+    /// included ([`Client::away_members`] says who is away).
     pub fn members(&self) -> Result<Vec<Member>, ClientError> {
         let store = &self.shared.store;
         let Some(row) = store.group()? else {

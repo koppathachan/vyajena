@@ -2206,6 +2206,8 @@ pub struct GetChallengeResponse {
 /// `UNAUTHENTICATED`, as is a device that is not registered or is revoked.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AuthenticateRequest {
+    /// `user_id` may be unset: the device id and the signature identify the device
+    /// (client-runtime: Logout clears local state and returns to first-run).
     #[prost(message, optional, tag = "1")]
     pub device: ::core::option::Option<DeviceRef>,
     /// The nonce from `GetChallengeResponse`.
@@ -4798,7 +4800,9 @@ pub struct RemovedNotice {
     #[prost(bytes = "vec", tag = "1")]
     pub group_id: ::prost::alloc::vec::Vec<u8>,
     /// The start of the period whose messages this device will not receive, so
-    /// the app can show that messages since then were not kept.
+    /// the app can show that messages since then were not kept. Unset when the
+    /// notice only says that the device is paused in the group (self-rejoin: A device
+    /// returns without help).
     #[prost(message, optional, tag = "2")]
     pub missed_since: ::core::option::Option<::prost_types::Timestamp>,
 }

@@ -410,9 +410,10 @@ impl Devices for DevicesService {
         let device = request
             .device
             .ok_or_else(|| Status::unauthenticated("device is required"))?;
-        let user = device
-            .user_id
-            .ok_or_else(|| Status::unauthenticated("device.user_id is required"))?;
+        // A device that logged out offline names no user: it kept only its id and
+        // auth key (client-runtime: Logout clears local state and returns to
+        // first-run). Its signature proves the device all the same.
+        let user = device.user_id;
         let server_id = self.state.config.server_id.clone();
         let now = self.state.clock.now();
         let issued = self
@@ -438,7 +439,9 @@ impl Devices for DevicesService {
                 let Some(row) = records::device(conn, &device.device_id)? else {
                     return Ok(Authenticated::Rejected);
                 };
-                if row.username != user.username || user.server_id != server_id {
+                if user.is_some_and(|user| {
+                    row.username != user.username || user.server_id != server_id
+                }) {
                     return Ok(Authenticated::Rejected);
                 }
                 if verify_auth_signature(

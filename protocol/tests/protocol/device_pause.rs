@@ -9,9 +9,11 @@ use protocol::device_pause::{
     PausedChangeError, PausedSet, PausedSetError, RemovedLeaf, check_paused_change,
 };
 use protocol::group_membership::{
-    ADMIN_EXTENSION_TYPE, Committer, NAMED_EXTENSION_TYPE, Proposal, ProposalKind, ProposalSender,
-    check_commit_authority, check_dm_commit_authority,
+    ADMIN_EXTENSION_TYPE, CommitAuthorityError, Committer, NAMED_EXTENSION_TYPE, Proposal,
+    ProposalKind, ProposalSender, Violation, check_commit_authority, check_dm_commit_authority,
+    check_named_commit_authority,
 };
+use protocol::hidden_game_groups::{Parent, check_game_group_commit_authority};
 
 use crate::support::{certificate, device, field, flag, identity_bytes, signed};
 
@@ -515,6 +517,76 @@ fn removing_a_person_drops_the_entries_of_all_their_devices() {
     let mut unknown = removed();
     unknown.facts = DeviceFacts::default();
     assert_eq!(unknown.check(), Ok(vec![]));
+}
+
+// spec: device-pause/paused-list-in-the-group-context
+#[test]
+fn a_member_who_removes_a_person_drops_that_persons_entries() {
+    let phone = || device("bob", 2);
+    // The hidden game group of Alice's DM with Bob, whose games went off.
+    let removed = || {
+        let mut case = Case::new(ALICE, paused(&[tablet()]), PausedSet::default());
+        case.is_dm = true;
+        case.removed = vec![(2, phone())];
+        case.users_after = vec!["alice@chat"];
+        case.facts = quiet(false);
+        case
+    };
+    let refused = Err(PausedChangeError::DropNotAllowed);
+    assert_eq!(removed().check(), Ok(vec![]));
+
+    let mut kept = removed();
+    kept.after = Some(paused(&[tablet()]));
+    assert_eq!(kept.check(), Err(PausedChangeError::PersonLeftBehind));
+
+    let mut nobody_removed = removed();
+    nobody_removed.removed.clear();
+    assert_eq!(nobody_removed.check(), refused);
+    let mut a_leaf_stays = removed();
+    a_leaf_stays.users_after.push("bob@chat");
+    assert_eq!(a_leaf_stays.check(), refused);
+    let mut pausing = removed();
+    pausing.after = Some(paused(&[phone()]));
+    pausing.facts = quiet(true);
+    assert_eq!(pausing.check(), refused);
+    let mut by_server = removed();
+    by_server.removed_by_server = true;
+    assert_eq!(by_server.check(), refused);
+
+    let mut others_entry = removed();
+    others_entry.before = Some(paused(&[device("akira", 4)]));
+    assert_eq!(others_entry.check(), refused);
+}
+
+// spec: device-pause/paused-list-in-the-group-context
+// spec: group-membership/commit-authority
+#[test]
+fn dropping_a_persons_entries_needs_the_right_to_remove_them() {
+    let evict_bob = [
+        Proposal {
+            sender: ProposalSender::Member { leaf_index: 1 },
+            kind: ProposalKind::Remove {
+                target_user: "bob@chat",
+            },
+        },
+        Proposal {
+            sender: ProposalSender::Member { leaf_index: 1 },
+            kind: ProposalKind::PausedList,
+        },
+    ];
+    let refused = Err(CommitAuthorityError {
+        index: 0,
+        violation: Violation::RemoveOfAnotherUser,
+    });
+    assert_eq!(check_named_commit_authority(&ALICE, &evict_bob), refused);
+    let in_game = |parent| {
+        check_game_group_commit_authority(&ALICE, parent, None, |_: &str| true, &evict_bob)
+    };
+    assert_eq!(in_game(Parent::Admin), refused);
+    let dm = Parent::Dm {
+        users: ("alice@chat", "bob@chat"),
+    };
+    assert_eq!(in_game(dm), Ok(()));
 }
 
 // spec: device-pause/paused-list-in-the-group-context

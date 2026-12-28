@@ -58,16 +58,16 @@ before this change is archived. No deploy step: the owner decides that.
 - [x] 5.3 Self-rejoin step: backlog first, checks on the GroupInfo and every certificate,
   retry, fallback, held messages, history request
   (`self-rejoin/a-device-returns-without-help`)
-- [ ] 5.4 Helper re-add without a tap, only for a device in the core's own copy
+- [x] 5.4 Helper re-add without a tap, only for a device in the core's own copy
   (`group-membership/approved-devices-return-without-a-person`)
-- [ ] 5.5 Paused devices in member lists, pickers and game group sync
-- [ ] 5.6 Device names: guess, share between own devices only, rename; a test that no
+- [x] 5.5 Paused devices in member lists, pickers and game group sync
+- [x] 5.6 Device names: guess, share between own devices only, rename; a test that no
   `Profile` carries one
   (`read-state-sync/device-names-stay-between-a-users-own-devices`)
-- [ ] 5.7 Logout record and the later revoke
+- [x] 5.7 Logout record and the later revoke
   (`client-runtime/logout-clears-local-state-and-returns-to-first-run`)
-- [ ] 5.8 `BLOB_TTL` 30 days, with the media cache and upload retry checked against it
-- [ ] 5.9 Full-path tests against the real server: return alone; resync after a missed
+- [x] 5.8 `BLOB_TTL` 30 days, with the media cache and upload retry checked against it
+- [x] 5.9 Full-path tests against the real server: return alone; resync after a missed
   commit; two returns racing; evicted device refused; return past
   the limit agreed by an own device; two-person group stays whole
 

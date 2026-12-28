@@ -229,9 +229,11 @@ name, only how many devices a user has and which are quiet since when.
 - An admin who evicts one of several quiet devices tells them apart by the day last seen.
 
 ### D13. Logout while offline
-The wipe stays immediate. One small record survives it: the server address and the
-device's auth key, for one purpose, `Devices.RevokeDevice` on itself. It is tried when
+The wipe stays immediate. One small record survives it: the server address and pin, the
+device id, its auth key and the logout time, for one purpose, `Devices.RevokeDevice` on itself. It is tried when
 the app next has a connection, and deleted on success or after 30 days. It opens no chat.
+It names no user, so the server must accept `Authenticate` without one: the server is
+released before the app.
 If the app is deleted first, the device goes quiet and is paused like any other.
 
 ### D14. Paused devices count as members

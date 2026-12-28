@@ -187,6 +187,17 @@ pub fn members(conn: &Connection, group_id: &[u8]) -> Result<Vec<(DeviceId, Stri
     Ok(members)
 }
 
+/// The groups `device` is paused in ([`PAUSED_MEMBERS`]).
+pub fn groups_of(conn: &Connection, device: &DeviceId) -> Result<Vec<Vec<u8>>, StoreError> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT group_id FROM ({PAUSED_MEMBERS}) WHERE device_id = ?1 ORDER BY group_id"
+    ))?;
+    let groups = stmt
+        .query_map(params![device.as_slice()], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    Ok(groups)
+}
+
 /// Whether `device` is paused in `group_id`: a member without a leaf.
 pub fn is_paused(
     conn: &Connection,

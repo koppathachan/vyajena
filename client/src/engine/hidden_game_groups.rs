@@ -16,6 +16,7 @@ use super::step::hidden::{self as rule, ParentRule, Setup, SetupFacts, SyncFacts
 use super::{Engine, EngineError, Job};
 use crate::client::ClientError;
 use crate::events::{Event, UserId};
+use crate::membership::pause;
 use crate::mls::group as mls_group;
 use crate::net::NetError;
 use crate::pb;
@@ -34,8 +35,10 @@ pub(crate) struct ParentFacts {
     pub dm_users: Option<(String, String)>,
     /// A named group's, the lobby's or the channels group's current admin set.
     pub admins: Vec<String>,
-    /// The users with a leaf in it.
+    /// The users in it, those who are away included.
     pub members: BTreeSet<String>,
+    /// The members whose every device is paused.
+    pub away: BTreeSet<String>,
     /// The referee this device's server offers, if it may be one.
     pub referee: Option<String>,
 }
@@ -116,17 +119,15 @@ impl Engine {
             }
             row.chat
         };
-        let members = crate::mls::verify::members(group)
-            .into_iter()
-            .map(|(_, claim)| claim.user().to_string())
-            .collect();
+        let away = pause::away_users(group);
         Some(ParentFacts {
             group_id: group_id.to_vec(),
             chat,
             rule,
             dm_users: mls_group::dm_users(group.extensions()),
             admins: mls_group::admin_set(group.extensions()).unwrap_or_default(),
-            members,
+            members: group_users(group),
+            away: away.iter().map(ToString::to_string).collect(),
             referee: self.offered_referee(),
         })
     }
@@ -438,7 +439,13 @@ impl Engine {
                 continue;
             }
             let actual = group_users(group);
-            let desired = self.desired_of(&facts);
+            // device-pause: A paused device stays a member. Nobody is added while
+            // away; the sync on their return adds them.
+            let desired = self
+                .desired_of(&facts)
+                .into_iter()
+                .filter(|user| actual.contains(user) || !facts.away.contains(user))
+                .collect();
             let group_pending: BTreeMap<SyncAction, std::time::Duration> = self
                 .game_sync_pending
                 .iter()
@@ -549,7 +556,13 @@ impl Engine {
         else {
             return true;
         };
-        let actual = group_users(group);
+        // A start reaches only who has a leaf now: it waits for a DM's peer, and
+        // for nobody else who is away.
+        let away: BTreeSet<String> = pause::away_users(group)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        let actual: BTreeSet<String> = group_users(group).difference(&away).cloned().collect();
         let referee_in = facts
             .referee
             .as_ref()
@@ -561,6 +574,7 @@ impl Engine {
             )
             .difference(&actual)
             .filter(|user| Some(*user) != facts.referee.as_ref())
+            .filter(|user| facts.rule == ParentRule::Dm || !facts.away.contains(*user))
             .count();
         let waited = self
             .now()
@@ -604,7 +618,7 @@ impl Engine {
 
     /// hidden-game-groups: Removal from a game group never decides a game.
     /// After a commit at `server_seq` merged in `group`: each of `removed` left
-    /// with no leaf there is recorded as removed at that point of the log of
+    /// with no member device there is recorded as removed at that point of the log of
     /// the chat its games are stored in, so the fold voids the games they
     /// still take part in. Nothing for a group without the game marker.
     pub(super) fn record_game_removals(
@@ -626,7 +640,7 @@ impl Engine {
         };
         let mut any = false;
         for user in removed {
-            if crate::membership::leaves_of_user(group, user).is_empty() {
+            if !pause::member_users(group).contains(user) {
                 self.store()
                     .mark_game_removal(chat, &user.to_string(), server_seq)?;
                 any = true;
@@ -699,10 +713,11 @@ impl Engine {
     }
 }
 
-/// The users with a leaf in `group`.
+/// The users in `group`, those who are away included (device-pause: A paused
+/// device stays a member).
 fn group_users(group: &openmls::prelude::MlsGroup) -> BTreeSet<String> {
-    crate::mls::verify::members(group)
-        .into_iter()
-        .map(|(_, claim)| claim.user().to_string())
+    pause::member_users(group)
+        .iter()
+        .map(ToString::to_string)
         .collect()
 }

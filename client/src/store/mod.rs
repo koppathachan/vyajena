@@ -35,6 +35,7 @@ use crate::mls::{EncryptedStorage, MlsProvider, MlsStorageError, STORAGE_KEY_LEN
 mod blocked;
 mod channels;
 mod content_state;
+mod device_names;
 mod device_state;
 mod dms;
 mod game_exits;
@@ -50,6 +51,7 @@ mod pet;
 mod prefs;
 mod presence;
 mod reactions;
+mod readd_questions;
 mod sticker_library;
 mod verified_identity;
 mod vyrds;
@@ -68,6 +70,7 @@ pub use media::MediaEntry;
 pub use messages::{IncomingMessage, InsertOutcome, OutgoingMessage, StoredMessage};
 pub use migrations::SCHEMA_VERSION;
 pub use reactions::{ReactionRow, ReactionTarget, counting};
+pub use readd_questions::{DISMISSED_FOR, ReaddQuestionRow};
 pub use sticker_library::{SavedSticker, SavedStickerBytes, StickerSaveOutcome};
 pub use verified_identity::CachedAttestation;
 

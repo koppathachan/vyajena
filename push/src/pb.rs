@@ -353,6 +353,8 @@ pub struct GetChallengeResponse {
 /// `UNAUTHENTICATED`, as is a device that is not registered or is revoked.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AuthenticateRequest {
+    /// `user_id` may be unset: the device id and the signature identify the device
+    /// (client-runtime: Logout clears local state and returns to first-run).
     #[prost(message, optional, tag = "1")]
     pub device: ::core::option::Option<DeviceRef>,
     /// The nonce from `GetChallengeResponse`.

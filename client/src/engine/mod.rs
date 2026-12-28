@@ -40,6 +40,7 @@ mod jobs;
 mod outbox;
 mod pause;
 mod read_state;
+mod readd;
 mod rejoin;
 mod run;
 pub mod step;
@@ -69,6 +70,7 @@ use crate::clock::Clock;
 use crate::events::{ConnectionState, DeviceId, Event, EventSender, Member, MessageId, UserId};
 use crate::identity::DeviceKeys;
 use crate::keystore::{KeyName, KeyStore};
+use crate::membership::pause as paused_list;
 use crate::mls::verify::{self, LeafProblem};
 use crate::mls::{MlsError, group as mls_group};
 use crate::net::{Backoff, Conn, NetError, Session};
@@ -119,16 +121,9 @@ pub(crate) enum Command {
     /// app-ui: Out-of-sync re-sync affordance. The user asked to re-sync: ask
     /// again to be re-added to every wedged group.
     Resync,
-    /// group-membership: Manual re-add by explicit action. The user confirmed a
-    /// re-add prompt: re-add `device` of its user to the group with id
-    /// `group_id`, after verifying its certificate. Honoured only when a prompt
-    /// for that device in that group is pending.
-    ConfirmReadd {
-        /// The group to re-add into (empty is never used; the lobby's real id).
-        group_id: Vec<u8>,
-        /// The device to re-add.
-        device: crate::events::DeviceId,
-    },
+    /// group-membership: Approved devices return without a person. The user
+    /// agreed that a device may be back in a group; the store says which.
+    ReaddsAgreed,
     /// manual-presence: Setting your status. The user set their own manual flag;
     /// persist it and send it to the server (now if connected, else on the next
     /// connect).
@@ -137,6 +132,9 @@ pub(crate) enum Command {
     /// user read chat `0` on this device: push its mark to this user's other
     /// connected devices once the push delay has passed.
     ReadAdvanced(i64),
+    /// read-state-sync: Device names stay between a user's own devices. The user
+    /// named a device: tell this user's other connected devices.
+    DeviceRenamed,
 }
 
 /// What every part of the client shares.
@@ -182,6 +180,9 @@ pub(crate) struct Shared {
     /// The app version every request states (wire-transport: Minimum app
     /// version is enforced).
     pub(crate) app_version: Option<String>,
+    /// What this device is called until its user names it
+    /// ([`crate::device_names::guess`]).
+    pub(crate) guessed_name: &'static str,
     /// game-push: set when this device's registrations may be due; the engine
     /// re-checks them after the frame or command (true at start).
     pub(crate) game_push_dirty: std::sync::atomic::AtomicBool,
@@ -300,6 +301,9 @@ pub(crate) struct Engine {
     /// actions this device queued per hidden game group, with when, so each is
     /// queued once at a time and again if it did not land.
     game_sync_pending: BTreeMap<(Vec<u8>, protocol::hidden_game_groups::SyncAction), SystemTime>,
+    /// Re-adds in a DM that wait for the server's Remove of the old leaf
+    /// (group-membership: Re-add into a DM or named group).
+    readds_waiting: Vec<Job>,
     /// hidden-game-groups: when this device last asked a chat's admins for its
     /// hidden game group, by the chat's group id.
     game_group_requested: BTreeMap<Vec<u8>, SystemTime>,
@@ -439,6 +443,7 @@ impl Engine {
             read_state: read_state::ReadState::default(),
             games_off_removing: BTreeMap::new(),
             game_sync_pending: BTreeMap::new(),
+            readds_waiting: Vec::new(),
             game_group_requested: BTreeMap::new(),
             connected_at: None,
             game_setup_checked: Instant::now(),
@@ -619,6 +624,43 @@ impl Engine {
         } else {
             self.set_main(group);
         }
+    }
+
+    /// self-rejoin: A device returns without help. What the UI is told of the
+    /// people in `group` who are not in the older copy this device still holds.
+    /// Somebody paused in either copy counts as a member there. Nothing for a
+    /// group this device joins for the first time.
+    fn people_joined_meanwhile(&self, group: &MlsGroup) -> Result<Vec<Event>, EngineError> {
+        use protocol::group_membership::GroupKind;
+
+        let group_id = group.group_id().as_slice();
+        let Some(old) = self.groups.get(group_id) else {
+            return Ok(Vec::new());
+        };
+        let chat = match mls_group::kind_of(group.extensions()) {
+            GroupKind::System => None,
+            GroupKind::Named => self.chat_of(group_id)?,
+            GroupKind::Game if self.store().game_group_parent(group_id)?.is_none() => {
+                self.chat_of(group_id)?
+            }
+            GroupKind::Game | GroupKind::Dm | GroupKind::Channels => return Ok(Vec::new()),
+        };
+        let known = paused_list::member_users(old);
+        let own = self.user();
+        let mut newcomers = Vec::new();
+        for (user, device) in paused_list::member_devices(group) {
+            if user != own
+                && !known.contains(&user)
+                && !self.store().pinned_class(&user.to_string())?.is_service()
+            {
+                newcomers.push(Member { user, device });
+            }
+        }
+        Ok(step::rejoin::people_joined(
+            chat.is_none(),
+            chat,
+            &newcomers,
+        ))
     }
 
     /// Makes `group` the lobby, replacing any earlier one.
@@ -848,8 +890,8 @@ impl Engine {
                             self.on_error(error);
                         }
                     }
-                    Some(Command::ConfirmReadd { group_id, device }) => {
-                        if let Err(error) = self.confirm_readd(group_id, device).await {
+                    Some(Command::ReaddsAgreed) => {
+                        if let Err(error) = self.queue_agreed_readds() {
                             self.on_error(error);
                         }
                     }
@@ -859,6 +901,11 @@ impl Engine {
                         }
                     }
                     Some(Command::ReadAdvanced(chat)) => self.read_state.read(chat, Instant::now()),
+                    Some(Command::DeviceRenamed) => {
+                        if let Err(error) = self.push_device_names().await {
+                            self.on_error(error);
+                        }
+                    }
                     None => break,
                 },
                 _ = tick.tick() => {
@@ -938,6 +985,9 @@ impl Engine {
                 self.emit(Event::Connection(ConnectionState::Connected));
                 self.save_resume().await;
                 if let Err(error) = self.run_effects(resend).await {
+                    self.on_error(error);
+                }
+                if let Err(error) = self.queue_agreed_readds() {
                     self.on_error(error);
                 }
                 // hidden-game-groups: The system keeps the game group in sync,
@@ -1183,7 +1233,7 @@ impl Engine {
             }
         }
         let session = conn
-            .authenticate(&self.keys, self.device_ref(), self.now())
+            .authenticate(self.keys.auth(), self.device_ref(), self.now())
             .await?;
         Self::open_stream(session, protocol_version).await
     }
@@ -1356,7 +1406,7 @@ impl Engine {
         };
         let conn = link.session.conn().clone();
         match conn
-            .authenticate(&self.keys, self.device_ref(), self.now())
+            .authenticate(self.keys.auth(), self.device_ref(), self.now())
             .await
         {
             Ok(session) => {
@@ -1614,6 +1664,12 @@ impl Engine {
                 });
                 Ok(())
             }
+            Some(In::RemovedNotice(notice)) if notice.missed_since.is_none() => {
+                let effects = self.step.step(Input::PausedUnseen {
+                    group_id: notice.group_id,
+                });
+                self.run_effects(effects).await
+            }
             Some(In::RemovedNotice(notice)) => {
                 let in_dm = self.store().dm_by_group(&notice.group_id)?.is_some();
                 let has_group = in_dm || self.store().group()?.is_some();
@@ -1628,15 +1684,7 @@ impl Engine {
                 }));
                 self.run_effects(effects).await
             }
-            Some(In::RejoinNotice(notice)) => {
-                match self.device_notice(notice.group_id, notice.device) {
-                    Some(notice) => {
-                        let effects = self.step.step(Input::RejoinNotice(notice));
-                        self.run_effects(effects).await
-                    }
-                    None => Ok(()),
-                }
-            }
+            Some(In::RejoinNotice(notice)) => self.on_rejoin_notice(notice).await,
             Some(In::RemovePrompt(prompt)) => {
                 match self.device_notice(prompt.group_id, prompt.device) {
                     Some(notice) => {
@@ -1706,6 +1754,7 @@ impl Engine {
             user,
             device: device_id,
             own_device: self.account.device_id,
+            own_user: self.user(),
             is_dm,
             is_admin,
             chat,
@@ -1723,30 +1772,6 @@ impl Engine {
             .chat_of(group_id)
             .ok()
             .map(crate::events::ChatId))
-    }
-
-    /// group-membership: Manual re-add by explicit action. The user confirmed a
-    /// re-add prompt; the step honours it only for a pending prompt.
-    async fn confirm_readd(
-        &mut self,
-        group_id: Vec<u8>,
-        device: DeviceId,
-    ) -> Result<(), EngineError> {
-        let side = self.side_group(&group_id).is_some();
-        let seen = if side {
-            None
-        } else {
-            self.main_group()
-                .and_then(|g| crate::membership::leaf_fingerprint(g, &device))
-                .map(|(_, key)| key)
-        };
-        let effects = self.step.step(Input::ConfirmReadd {
-            group_id,
-            device,
-            side,
-            seen,
-        });
-        self.run_effects(effects).await
     }
 
     /// group-membership: Liveness never shrinks a group. Whether the server's
@@ -1827,6 +1852,7 @@ impl Engine {
                 .map(crate::identity::certificate::from_timestamp)
                 .unwrap_or_else(|| self.now());
             self.store().close_dm(&notice.group_id, at)?;
+            self.settle_readds_in(&notice.group_id)?;
             if self.side_group(&notice.group_id).is_some()
                 && let Some(mut group) = self.groups.remove(&notice.group_id)
             {
@@ -2004,7 +2030,8 @@ impl Engine {
         if self.group_ref(&envelope.group_id).is_none() {
             self.put_group(group);
         }
-        result
+        result?;
+        self.drop_old_device_names()
     }
 
     async fn on_commit_in(
@@ -2172,6 +2199,11 @@ impl Engine {
             self.emit(Event::ChatsChanged);
         }
         self.record_game_removals(group, &review.evicted_users(), seq)?;
+        if review.self_removed && review.paused.is_empty() {
+            self.settle_readds_in(&envelope.group_id)?;
+        } else {
+            self.settle_readds(group)?;
+        }
         let mut merged = self.merged(
             &envelope.group_id,
             kind != protocol::group_membership::GroupKind::System,
@@ -2230,6 +2262,7 @@ impl Engine {
             store.set_processed_seq_in(&envelope.group_id, seq)?;
             Ok(from_server)
         });
+        self.resume_readds(&envelope.group_id);
         let from_server = match outcome {
             Ok(from_server) => from_server,
             Err(error) => {
@@ -2470,7 +2503,9 @@ impl Engine {
                     epoch = group.epoch().as_u64(),
                     "joined the group"
                 );
+                let newcomers = self.people_joined_meanwhile(&group)?;
                 self.set_main(group);
+                newcomers.into_iter().for_each(|event| self.emit(event));
             }
             Err(error) => {
                 self.reload_group()?;
@@ -2579,8 +2614,10 @@ impl Engine {
             "joined a named group"
         );
         let channels = mls_group::is_channels(group.extensions());
+        let newcomers = self.people_joined_meanwhile(&group)?;
         self.groups
             .insert(group.group_id().as_slice().to_vec(), group);
+        newcomers.into_iter().for_each(|event| self.emit(event));
         let effects = self.step.step(Input::Joined(step::Joined {
             group_id: envelope.group_id.clone(),
             server_seq: seq,
@@ -2617,6 +2654,7 @@ impl Engine {
         by: Option<UserId>,
         automatic: Vec<Member>,
     ) -> step::Merged {
+        let stayed = review.stayed();
         step::Merged {
             group_id: group_id.to_vec(),
             side,
@@ -2625,6 +2663,7 @@ impl Engine {
             removed: review.removed,
             by,
             automatic,
+            stayed,
             own_user: self.user(),
             own_device: self.account.device_id,
             is_admin: self.admin_in(group_id),
@@ -2943,6 +2982,10 @@ impl Engine {
         if let (Some(group), Some(seq)) = (self.group_ref(&group_id), own.accepted) {
             self.record_game_removals(group, &removed, seq)?;
         }
+        if let Some(group) = self.group_ref(&group_id) {
+            self.settle_readds(group)?;
+        }
+        self.drop_old_device_names()?;
         let effects = self.step.step(Input::CommitMerged(merged));
         self.run_effects(effects).await?;
         self.finish(own.job).await;

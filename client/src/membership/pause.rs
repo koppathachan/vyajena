@@ -3,6 +3,8 @@
 //! `quiet-devices-self-rejoin`). What another member's commit may do is checked
 //! in [`crate::mls::pause`].
 
+use std::collections::BTreeSet;
+
 use openmls::prelude::{KeyPackage, LeafNodeIndex, MlsGroup};
 use protocol::device_identity::DeviceCredential;
 use protocol::device_pause::{MAX_PAUSED_DEVICES, PausedSet};
@@ -89,6 +91,52 @@ pub fn plan_upkeep(
         }
     }
     Ok((plan != PausePlan::default()).then_some(plan))
+}
+
+/// The devices paused in `group`, with their users: those with an entry and no
+/// leaf.
+pub fn paused_devices(group: &MlsGroup) -> Vec<(UserId, DeviceId)> {
+    let Ok(set) = current(group) else {
+        return Vec::new();
+    };
+    set.devices()
+        .filter(|entry| verify::leaf_of(group, &entry.credential.device_id).is_none())
+        .filter_map(|entry| {
+            let user = UserId::parse(&entry.credential.user)?;
+            Some((user, entry.credential.device_id))
+        })
+        .collect()
+}
+
+/// Every member device of `group`, a paused one included (device-pause: A paused
+/// device stays a member).
+pub fn member_devices(group: &MlsGroup) -> Vec<(UserId, DeviceId)> {
+    verify::members(group)
+        .into_iter()
+        .map(|(_, claim)| (claim.claimed.user, claim.claimed.device_id))
+        .chain(paused_devices(group))
+        .collect()
+}
+
+/// Every user with a member device in `group`, a paused one included.
+pub fn member_users(group: &MlsGroup) -> BTreeSet<UserId> {
+    member_devices(group)
+        .into_iter()
+        .map(|(user, _)| user)
+        .collect()
+}
+
+/// The members of `group` whose every device is paused: they are away.
+pub fn away_users(group: &MlsGroup) -> BTreeSet<UserId> {
+    let here: BTreeSet<UserId> = verify::members(group)
+        .into_iter()
+        .map(|(_, claim)| claim.claimed.user)
+        .collect();
+    paused_devices(group)
+        .into_iter()
+        .map(|(user, _)| user)
+        .filter(|user| !here.contains(user))
+        .collect()
 }
 
 /// Whether any device of `user` is paused in `group`.

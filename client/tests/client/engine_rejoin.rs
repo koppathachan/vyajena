@@ -7,12 +7,12 @@ use std::time::{Duration, Instant};
 
 use crate::support::step::{DM, Env, LOBBY, Step, connected, own_commit, wall};
 use client::engine::step::pause::MAX_UPKEEP_DELAY;
-use client::engine::step::rejoin::{External, RejoinFailure, refusal};
+use client::engine::step::rejoin::{External, RejoinFailure, people_joined, refusal};
 use client::engine::step::{
     Effect, Input, JobSpec, OwnOutcome, Rejection, Surface, Timers, recover_job,
 };
 use client::membership::pause::Owed;
-use client::{ChatId, Event};
+use client::{ChatId, Event, Member, UserId};
 use protocol::self_rejoin::MAX_REJOIN_ATTEMPTS;
 
 type Effects = Vec<Effect<&'static str, Env>>;
@@ -222,6 +222,39 @@ fn a_return_asks_for_history_and_announces_no_add() {
     assert!(state.wedged_groups(Vec::new()).is_empty());
 }
 
+// spec: self-rejoin/a-device-returns-without-help
+// spec: test-pyramid/engine-rules-are-tested-without-a-server
+#[test]
+fn who_joined_meanwhile_is_shown_as_any_person_joining() {
+    let member = |name: &str, device: u8| Member {
+        user: UserId::new(name, "s"),
+        device: [device; 16],
+    };
+    let newcomers = [member("dora", 1), member("carol", 2), member("dora", 3)];
+    let joined = |added: Vec<Member>, name: &str| Event::MembersChanged {
+        added,
+        removed: Vec::new(),
+        by: Some(UserId::new(name, "s")),
+        automatic: Vec::new(),
+    };
+    assert_eq!(
+        people_joined(true, None, &newcomers),
+        vec![
+            joined(vec![member("carol", 2)], "carol"),
+            joined(vec![member("dora", 1), member("dora", 3)], "dora"),
+        ]
+    );
+    assert_eq!(
+        people_joined(false, Some(ChatId(12)), &newcomers),
+        vec![Event::PeopleJoined {
+            chat: ChatId(12),
+            users: vec![UserId::new("carol", "s"), UserId::new("dora", "s")],
+        }]
+    );
+    assert!(people_joined(true, None, &[]).is_empty());
+    assert!(people_joined(false, Some(ChatId(12)), &[]).is_empty());
+}
+
 fn timers(now: Instant) -> Input<Env> {
     Input::Timers(Timers {
         now,
@@ -281,4 +314,20 @@ fn an_upkeep_and_a_return_are_recovered_as_what_they_were() {
         let record = job.stored_purpose().expect("a commit job");
         assert_eq!(recover_job(&record, None), Some(job));
     }
+}
+
+// spec: self-rejoin/a-device-returns-without-help
+#[test]
+fn a_pause_the_server_only_tells_of_is_forgotten_once_back() {
+    let mut state = connected(Instant::now());
+    let told: Effects = state.step(Input::PausedUnseen {
+        group_id: LOBBY.to_vec(),
+    });
+    assert!(told.is_empty());
+    assert!(state.unseen_pauses.contains(LOBBY));
+    let _: Effects = state.step(Input::Returned {
+        group_id: LOBBY.to_vec(),
+        is_main: true,
+    });
+    assert!(state.unseen_pauses.is_empty());
 }

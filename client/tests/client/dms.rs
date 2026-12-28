@@ -365,7 +365,7 @@ fn asked(outcome: ReaddOutcome) -> impl Fn(&Event) -> bool {
 }
 
 // spec: group-membership/re-add-into-a-dm-or-named-group
-// spec: group-membership/manual-re-add-by-explicit-action
+// spec: group-membership/approved-devices-return-without-a-person
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stuck_dm_member_is_re_added_by_the_peer() {
     let server = TestServer::start().await;
@@ -386,25 +386,8 @@ async fn a_stuck_dm_member_is_re_added_by_the_peer() {
     bob.wait_event("the refusal ask", asked(ReaddOutcome::Asked))
         .await;
 
-    // Alice — the peer, not an admin — is prompted and confirms the DM re-add;
-    // only then does her device add Bob's phone back, and they chat there.
-    let prompt = alice
-        .wait_event("a re-add prompt for the DM", |e| {
-            matches!(e, Event::ReaddPrompt { .. })
-        })
-        .await;
-    let Event::ReaddPrompt {
-        chat: dm_chat,
-        device,
-        ..
-    } = prompt
-    else {
-        unreachable!()
-    };
-    alice
-        .client
-        .confirm_readd(dm_chat, device)
-        .check("confirm re-add");
+    // Alice — the peer, not an admin — has his phone's leaf in her own copy: her
+    // device adds the phone back with nobody asked, and they chat there.
     let bobs_dm = wait_dm_ready(&bob, "alice").await;
     let id = alice
         .client
@@ -412,6 +395,11 @@ async fn a_stuck_dm_member_is_re_added_by_the_peer() {
         .check("send");
     wait_accepted(&mut alice, id).await;
     assert_eq!(wait_text(&mut bob, "hi in the dm").await.chat, bobs_dm);
+    let asked_alice = alice
+        .events()
+        .iter()
+        .any(|e| matches!(e, Event::ReaddPrompt { .. }));
+    assert!(!asked_alice, "{:?}", alice.events());
 }
 
 // spec: direct-messages/inactivity-across-groups

@@ -181,6 +181,27 @@ async fn an_old_app_is_not_added_to_a_group_with_a_paused_list() {
         .await;
 }
 
+// spec: self-rejoin/fresh-group-state-for-a-returning-device
+// spec: device-pause/pause-needs-every-members-app
+#[tokio::test]
+async fn adding_an_old_app_to_a_fully_updated_group_owes_no_group_state() {
+    let mut w = world().await;
+    upgrade_all(&mut w).await;
+    assert!(w.laptop.rejoin_info(&w.conn, GROUP_ID).await.is_ok());
+    let tablet = link_device(&w.conn, &w.alice, &w.laptop).await;
+    let epoch = w.admin.epoch();
+    let (old, welcome) = w.admin.add(&[tablet.key_package()]);
+    let envelope = commit_envelope(epoch, old, Some((welcome, &[&tablet])));
+    assert!(envelope.group_info.is_empty());
+    w.admin_stream.accepted(envelope).await;
+    // The group no longer passes the gate, so nobody returns alone.
+    let info = w.laptop.rejoin_info(&w.conn, GROUP_ID).await;
+    assert_eq!(
+        info.err().check("no self-rejoin").code(),
+        tonic::Code::PermissionDenied
+    );
+}
+
 /// A group of the admin's.
 #[derive(Clone, Copy)]
 enum Group {

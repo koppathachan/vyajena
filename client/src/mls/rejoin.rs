@@ -123,6 +123,35 @@ fn check(
     check_external_commit(&commit, &RejoinFacts::default())
 }
 
+/// Whether `device` may be put back into `group` with nobody asked
+/// (group-membership: Approved devices return without a person): this copy of
+/// the group holds its leaf, or a paused entry it could return with by itself.
+/// `pinned` is the identity key pinned for its user.
+pub fn returns_without_a_person(
+    group: &MlsGroup,
+    device: &DeviceId,
+    pinned: Option<&[u8]>,
+    is_service: bool,
+) -> bool {
+    if verify::leaf_of(group, device).is_some() {
+        return true;
+    }
+    let Ok(paused) = mls_group::paused_set(group.extensions()) else {
+        return false;
+    };
+    let Some(entry) = paused.get(device) else {
+        return false;
+    };
+    let attempt = Attempt {
+        proposals: &[ExternalProposal::ExternalInit],
+        credential: &entry.credential,
+        signature_key: &entry.credential.mls_public_key,
+        lists_pause: true,
+        is_service,
+    };
+    check(group.public_group(), &attempt, pinned).is_ok()
+}
+
 /// The user and device an external commit brings, to look its identity key up.
 pub fn returning_device(staged: &StagedCommit) -> Option<(UserId, DeviceId)> {
     let credential = leaf_credential(staged.update_path_leaf_node()?)?;
@@ -174,6 +203,7 @@ pub fn review_external_commit(
     };
     check(group.public_group(), &attempt, pinned(&user).as_deref())?;
     review.added.push((user, credential.device_id));
+    review.returned = verify::returning(group, &review.added);
     Ok(review)
 }
 

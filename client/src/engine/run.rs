@@ -108,6 +108,11 @@ impl Engine {
                 self.store().set_stalled_in(&group_id, &reason)?;
             }
             Effect::Emit(event) => self.emit(event),
+            Effect::AskReadd {
+                group_id,
+                user,
+                device,
+            } => self.ask_readd(&group_id, user, device)?,
             Effect::AdminEvent { kind, group_id } => {
                 self.store().add_admin_event(kind, &group_id, self.now())?;
             }

@@ -362,7 +362,9 @@ message LowKeyPackages {
 message RemovedNotice {
   bytes group_id = 1;
   // The start of the period whose messages this device will not receive, so
-  // the app can show that messages since then were not kept.
+  // the app can show that messages since then were not kept. Unset when the
+  // notice only says that the device is paused in the group (self-rejoin: A device
+  // returns without help).
   google.protobuf.Timestamp missed_since = 2;
 }
 

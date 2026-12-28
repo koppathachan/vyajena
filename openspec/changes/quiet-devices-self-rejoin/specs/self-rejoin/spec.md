@@ -10,6 +10,10 @@ its held messages with the same `msg_id`, and MAY ask the user's other devices f
 messages it missed (device-history-sync). It SHALL show in the chat every person who is in
 the group now and was not in its own copy, the way it shows any other person joining.
 
+A device may be away so long that the commit that paused it is no longer kept. On every
+connect the server SHALL send it a `RemovedNotice` without `missed_since` for each group
+in which it is paused and has no commit queued, and the core SHALL take that as its pause.
+
 While every other member of a DM, or the only other people in a group, have no leaf, the
 sender's core SHALL hold its messages as waiting and send them once one of them is back.
 
@@ -18,6 +22,11 @@ sender's core SHALL hold its messages as waiting and send them once one of them 
   other device is offline
 - **THEN** it shows the messages from before the pause that have not expired, rejoins every
   group and DM, and can send, and nobody was asked anything
+
+#### Scenario: Away longer than commits are kept
+- **WHEN** Bob's phone was paused, the pausing commit has expired on the server, and the
+  phone connects on day 100
+- **THEN** the server tells it of the pause and it returns by itself
 
 #### Scenario: Missed commit
 - **WHEN** Alice's laptop still has its leaf in "Trip" but missed a commit
