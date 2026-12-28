@@ -35,7 +35,8 @@ commit whose `PausedSet` is malformed or breaks one of these rules:
 
 - an entry is added only together with the Remove of that device's leaf;
 - an entry is dropped only by an admin of the group, by a device of the same user, or by
-  any member when the device has a leaf again or is revoked;
+  any member when the device has a leaf again or is revoked, or when the same commit
+  Removes every leaf of that user, which commit authority must allow on its own;
 - a commit that Removes the leaf of a device with an entry drops the entry too, unless it
   is that device's own rejoin (self-rejoin: Who may rejoin);
 - a commit in which a member Removes, without pausing it, the last leaf of another user

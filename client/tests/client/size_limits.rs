@@ -17,6 +17,7 @@ fn staged(commit: usize, welcome: usize) -> StagedOwnCommit {
         epoch: 4,
         commit: vec![7; commit],
         welcome: Some(vec![9; welcome]),
+        group_info: None,
     }
 }
 
@@ -34,6 +35,7 @@ fn a_commit_with_a_large_welcome_is_refused_before_sending() {
     // Without the Welcome the same commit fits.
     let alone = StagedOwnCommit {
         welcome: None,
+        group_info: None,
         ..staged(200_000, 0)
     };
     let encoded = commit_envelope([1; 16], &[2; 16], alone, Vec::new()).check("commit alone");

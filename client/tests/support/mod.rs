@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod device;
+pub mod members;
 pub mod mls;
 pub mod referee;
 pub mod relay;

@@ -276,9 +276,9 @@ pub struct AcceptedCommit {
     /// Whether this is an external commit: `committer` put itself back
     /// (self-rejoin: Who may rejoin).
     pub rejoined: bool,
-    /// Whether every leaf listed `0xF0AA` when the commit was made, so it must
-    /// carry the GroupInfo of the epoch it creates (self-rejoin: Fresh group state
-    /// for a returning device).
+    /// Whether every leaf listed `0xF0AA` before the commit and does after it, so
+    /// it must carry the GroupInfo of the epoch it creates (self-rejoin: Fresh group
+    /// state for a returning device).
     pub owes_group_info: bool,
 }
 
@@ -1004,7 +1004,7 @@ impl GroupState {
         let CommitContext {
             server_id, referee, ..
         } = *ctx;
-        let owes_group_info = self.pause_ready();
+        let was_ready = self.pause_ready();
         let committer_leaf = match self.leaf_of(conn, &caller.device_id)? {
             Some(leaf) => leaf,
             None => return Ok(Err(policy("the sender is not a group member"))),
@@ -1113,7 +1113,7 @@ impl GroupState {
             paused: pauses.paused,
             marked: pauses.marked,
             rejoined: false,
-            owes_group_info,
+            owes_group_info: was_ready && self.pause_ready(),
         }))
     }
 

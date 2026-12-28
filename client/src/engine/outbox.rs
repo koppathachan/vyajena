@@ -408,12 +408,12 @@ impl Engine {
             let Some(row) = self.store().group()? else {
                 return Ok(None);
             };
-            // A wedged group waits for its re-add (group-membership: Orphaned
-            // device self-recovery).
-            return Ok(
-                (row.stalled.is_none() && !self.step.wedged.contains_key(&row.group_id))
-                    .then_some(row.group_id),
-            );
+            // A wedged group, or one this device was paused in, waits for its
+            // return (group-membership: Orphaned device self-recovery).
+            return Ok((row.stalled.is_none()
+                && !self.step.wedged.contains_key(&row.group_id)
+                && !self.paused_here(&row.group_id))
+            .then_some(row.group_id));
         }
         let Some(dm) = self.store().dm_by_chat(chat)? else {
             return Ok(None);
@@ -422,6 +422,7 @@ impl Engine {
             || dm.closed_at.is_some()
             || dm.state.stalled.is_some()
             || self.step.wedged.contains_key(&dm.group_id)
+            || self.paused_here(&dm.group_id)
         {
             return Ok(None);
         }

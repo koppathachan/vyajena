@@ -268,6 +268,13 @@ referee.
 - [A hacked server working with a revoked device] → the entry of a revoked device is
   dropped by the first member that connects. Until then only the server refuses it. The
   same trust exists today for revoked leaves.
+- [A hacked server together with a registered stranger] → it can hide the stranger's own
+  external commit from everyone, then hand that state to one returning device. That device
+  cannot tell, as with a Welcome today, but it shows the stranger as having joined, and
+  every other member refuses that commit, so the two sit in a fork without the others. In
+  a DM the check on its two users refuses it.
+- [A device of another server in a federated group] → it cannot rejoin by itself, since
+  only the home server serves group state. It asks as today.
 - [A bug in the shared rule forks a group] → one function in `protocol/`, used by both
   sides, with a fast test per refusal; D8 heals a stuck device.
 - [Every commit grows by a GroupInfo] → 246 bytes, or the size of the tree when it adds

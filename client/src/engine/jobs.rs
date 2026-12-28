@@ -20,6 +20,7 @@ use super::{Engine, EngineError, Reply};
 use crate::client::ClientError;
 use crate::events::{DeviceId, ReaddOutcome, UserId};
 use crate::identity::certificate::credential_with_key;
+use crate::membership::pause::{PausePlan, has_paused_device, is_paused};
 use crate::membership::{
     self, CommitPlan, StagedOwnCommit, check_fetched, device_ref, leaf_fingerprint, leaves_of_user,
     pending_removals, stale_leaves,
@@ -63,6 +64,12 @@ pub(crate) enum Job {
     CommitServerRemoves { group_id: Vec<u8> },
     /// group-membership: Own leaf rotation, in `group_id`.
     Rotate { group_id: Vec<u8> },
+    /// device-pause: A quiet device is paused. Commit what is left of the last
+    /// `MembershipUpkeep` for `group_id`.
+    MembershipUpkeep { group_id: Vec<u8> },
+    /// self-rejoin: A device returns without help. Put this device back into
+    /// `group_id` with an external commit.
+    Rejoin { group_id: Vec<u8> },
     /// key-directory: upload KeyPackages. `Some(n)`: top up one-time
     /// KeyPackages from `n` (signup, linking, a low notice); `None`: only
     /// replace the last-resort one (weekly refresh). Every upload carries a
@@ -197,6 +204,8 @@ impl From<JobSpec> for Job {
             JobSpec::AddLinked { device } => Job::AddLinked { device },
             JobSpec::CommitServerRemoves { group_id } => Job::CommitServerRemoves { group_id },
             JobSpec::Rotate { group_id } => Job::Rotate { group_id },
+            JobSpec::MembershipUpkeep { group_id } => Job::MembershipUpkeep { group_id },
+            JobSpec::Rejoin { group_id } => Job::Rejoin { group_id },
             JobSpec::AddToDm {
                 group_id,
                 user,
@@ -260,6 +269,8 @@ impl Job {
                 | Job::AddLinked { .. }
                 | Job::CommitServerRemoves { .. }
                 | Job::Rotate { .. }
+                | Job::MembershipUpkeep { .. }
+                | Job::Rejoin { .. }
                 | Job::UploadKeyPackages { .. }
                 | Job::AddToDm { .. }
                 | Job::CreateGameGroup { .. }
@@ -275,7 +286,9 @@ impl Job {
             | Job::RemoveFromGroup { group_id, .. }
             | Job::SetGroupAdmins { group_id, .. }
             | Job::CommitServerRemoves { group_id }
-            | Job::Rotate { group_id } => Some(group_id),
+            | Job::Rotate { group_id }
+            | Job::MembershipUpkeep { group_id }
+            | Job::Rejoin { group_id } => Some(group_id),
             _ => None,
         }
     }
@@ -310,7 +323,9 @@ impl Job {
                 Job::CommitServerRemoves { group_id: a },
                 Job::CommitServerRemoves { group_id: b },
             )
-            | (Job::Rotate { group_id: a }, Job::Rotate { group_id: b }) => a == b,
+            | (Job::Rotate { group_id: a }, Job::Rotate { group_id: b })
+            | (Job::MembershipUpkeep { group_id: a }, Job::MembershipUpkeep { group_id: b })
+            | (Job::Rejoin { group_id: a }, Job::Rejoin { group_id: b }) => a == b,
             _ => false,
         }
     }
@@ -338,6 +353,12 @@ impl Job {
                 group_id: group_id.clone(),
             },
             Job::Rotate { group_id } => JobSpec::Rotate {
+                group_id: group_id.clone(),
+            },
+            Job::MembershipUpkeep { group_id } => JobSpec::MembershipUpkeep {
+                group_id: group_id.clone(),
+            },
+            Job::Rejoin { group_id } => JobSpec::Rejoin {
                 group_id: group_id.clone(),
             },
             Job::AddToDm {
@@ -409,6 +430,8 @@ impl Job {
             Job::AddLinked { .. } => "add_linked",
             Job::CommitServerRemoves { .. } => "commit_server_removes",
             Job::Rotate { .. } => "rotate",
+            Job::MembershipUpkeep { .. } => "membership_upkeep",
+            Job::Rejoin { .. } => "rejoin",
             Job::UploadKeyPackages { .. } => "upload_key_packages",
             Job::RequestReadd { .. } => "request_readd",
             Job::OpenDm { .. } => "open_dm",
@@ -587,6 +610,7 @@ impl Engine {
                 }
                 Ok(())
             }
+            Job::Rejoin { group_id } => self.rejoin(group_id).await,
             Job::PurgeBlob { group_id, blob_id } => {
                 if let Err(error) = self.purge_blob(&group_id, &blob_id).await {
                     tracing::warn!(%error, "could not purge a deleted blob");
@@ -682,6 +706,14 @@ impl Engine {
                 match result {
                     Ok(()) => job.succeed(),
                     Err(error) => job.fail(error),
+                }
+            }
+            Job::MembershipUpkeep { ref group_id } => {
+                // A device that lost its old entry just now is paused next.
+                if self.step.owed_upkeep.contains_key(group_id) {
+                    self.push_job(Job::MembershipUpkeep {
+                        group_id: group_id.clone(),
+                    });
                 }
             }
             Job::AddLinked { device } => {
@@ -855,6 +887,11 @@ impl Engine {
         group_id: &[u8],
         plan: CommitPlan,
     ) -> Result<StagedOwnCommit, ClientError> {
+        if self.paused_here(group_id) {
+            return Err(ClientError::Stalled(
+                "this device was paused and is coming back".into(),
+            ));
+        }
         let store = std::sync::Arc::clone(&self.shared.store);
         let signer = self.keys.mls_signer();
         let Some(group) = self.groups.get_mut(group_id) else {
@@ -971,6 +1008,7 @@ impl Engine {
             Job::AddLinked { device } => self.prepare_add_linked(device).await,
             Job::CommitServerRemoves { group_id } => self.prepare_server_removes(group_id),
             Job::Rotate { group_id } => self.prepare_rotate(group_id),
+            Job::MembershipUpkeep { group_id } => self.prepare_upkeep(group_id),
             Job::AddToDm {
                 group_id,
                 user,
@@ -988,6 +1026,7 @@ impl Engine {
             Job::CreateGroup { .. }
             | Job::CreateNamedGroup { .. }
             | Job::CreateGameGroup { .. }
+            | Job::Rejoin { .. }
             | Job::CloseGroup { .. }
             | Job::RemoveClosedDm { .. }
             | Job::SetMutePref { .. }
@@ -1043,12 +1082,18 @@ impl Engine {
             .map(|(leaf, _)| leaf)
             .filter(|leaf| !pending.contains(leaf))
             .collect();
-        if removes.is_empty() && !membership::has_pending_server_removes(group, self.server_index())
+        if removes.is_empty()
+            && !has_paused_device(group, user)
+            && !membership::has_pending_server_removes(group, self.server_index())
         {
             return Ok(Prepared::Nothing);
         }
         let staged = self.stage(CommitPlan {
             removes,
+            paused: PausePlan {
+                drop_users: vec![user.clone()],
+                ..Default::default()
+            },
             ..Default::default()
         })?;
         Ok(Prepared::Commit(staged, Vec::new()))
@@ -1057,14 +1102,18 @@ impl Engine {
     fn prepare_remove_device(&mut self, device: &DeviceId) -> Result<Prepared, ClientError> {
         self.usable_group()?;
         let group = self.main_group().ok_or(ClientError::NoGroup)?;
-        let Some(leaf) = leaf_of(group, device) else {
-            return Ok(Prepared::Nothing);
-        };
-        if pending_removals(group).contains(&LeafNodeIndex::new(leaf)) {
+        let leaf = leaf_of(group, device).map(LeafNodeIndex::new);
+        if leaf.map_or(!is_paused(group, device), |leaf| {
+            pending_removals(group).contains(&leaf)
+        }) {
             return Ok(Prepared::Nothing);
         }
         let staged = self.stage(CommitPlan {
-            removes: vec![LeafNodeIndex::new(leaf)],
+            removes: leaf.into_iter().collect(),
+            paused: PausePlan {
+                drop: vec![*device],
+                ..Default::default()
+            },
             ..Default::default()
         })?;
         Ok(Prepared::Commit(staged, Vec::new()))
@@ -1252,6 +1301,23 @@ impl Engine {
         Ok(Prepared::Commit(staged, Vec::new()))
     }
 
+    /// device-pause: A quiet device is paused; self-rejoin: Return limit. What is
+    /// left of the server's last ask, against the group as it is now.
+    fn prepare_upkeep(&mut self, group_id: &[u8]) -> Result<Prepared, ClientError> {
+        let Some(paused) = self.owed_plan(group_id)? else {
+            self.step.owed_upkeep.remove(group_id);
+            return Ok(Prepared::Nothing);
+        };
+        let staged = self.stage_in(
+            group_id,
+            CommitPlan {
+                paused,
+                ..Default::default()
+            },
+        )?;
+        Ok(Prepared::Commit(staged, Vec::new()))
+    }
+
     async fn prepare_add_to_dm(
         &mut self,
         group_id: &[u8],
@@ -1369,13 +1435,17 @@ impl Engine {
             .map(|(leaf, _)| leaf)
             .filter(|leaf| !pending.contains(leaf))
             .collect();
-        if removes.is_empty() {
+        if removes.is_empty() && !has_paused_device(group, user) {
             return Ok(Prepared::Nothing);
         }
         let staged = self.stage_in(
             group_id,
             CommitPlan {
                 removes,
+                paused: PausePlan {
+                    drop_users: vec![user.clone()],
+                    ..Default::default()
+                },
                 ..Default::default()
             },
         )?;
@@ -1469,7 +1539,7 @@ impl Engine {
     fn named_group_with(&self, user: &UserId) -> Option<Vec<u8>> {
         self.side_groups().find_map(|(group_id, group)| {
             (mls_group::is_named_like(group.extensions())
-                && !leaves_of_user(group, user).is_empty())
+                && (!leaves_of_user(group, user).is_empty() || has_paused_device(group, user)))
             .then(|| group_id.clone())
         })
     }

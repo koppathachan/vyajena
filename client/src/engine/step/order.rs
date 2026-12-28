@@ -180,6 +180,11 @@ impl<J, E: Sequenced> State<J, E> {
         let Some(own) = self.own_commit.take() else {
             return Vec::new();
         };
+        if let Some(external) = own.external {
+            let mut out = self.external_rejected(own.group_id, external, rejection);
+            out.push(Effect::ProcessDeferred);
+            return out;
+        }
         let mut out = Vec::new();
         match rejection {
             Rejection::StaleEpoch { current_epoch } => {

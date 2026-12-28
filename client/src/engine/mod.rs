@@ -38,7 +38,9 @@ mod hidden_game_groups;
 mod history;
 mod jobs;
 mod outbox;
+mod pause;
 mod read_state;
+mod rejoin;
 mod run;
 pub mod step;
 mod uploads;
@@ -310,6 +312,17 @@ pub(crate) struct Engine {
     game_setup_checked: Instant,
 }
 
+/// Forgets the own commit in flight: its record, and the group an external one
+/// staged.
+fn discard_own(store: &Store) -> Result<(), EngineError> {
+    store
+        .mls()
+        .storage()
+        .discard_staged()
+        .map_err(|e| MlsError::new("clearing a staged return", e))?;
+    Ok(store.clear_outgoing_commit()?)
+}
+
 fn random_msg_id() -> Result<[u8; 16], MlsError> {
     let mut id = [0u8; 16];
     getrandom::fill(&mut id).map_err(|e| MlsError::new("randomness", e))?;
@@ -322,10 +335,10 @@ fn parse_user_id(text: &str) -> Option<UserId> {
     Some(UserId::new(username, server_id))
 }
 
-/// qa-fixes D5, inside the merge's transaction: devices the server's inactivity
-/// Removes took out are recorded; an added device recorded so (or removed and
-/// added in the same commit) is a re-add. Returns both kinds, for the UI to
-/// stay quiet about.
+/// qa-fixes D5, inside the merge's transaction: devices a pause or a server's
+/// Remove took out are recorded; an added device recorded so (or removed and
+/// added in the same commit) came back. Returns both kinds, for the UI to stay
+/// quiet about.
 fn automatic_changes(
     store: &Store,
     review: &verify::CommitReview,
@@ -333,7 +346,7 @@ fn automatic_changes(
 ) -> Result<Vec<Member>, StoreError> {
     let mut automatic = Vec::new();
     for (user, device) in &review.removed {
-        if review.server_removed.contains(device) {
+        if review.server_removed.contains(device) || review.paused.contains(device) {
             store.mark_inactive(device, now)?;
             automatic.push(Member {
                 user: user.clone(),
@@ -355,11 +368,10 @@ fn automatic_changes(
 }
 
 /// The [`Store::flag`] set once this core uploaded KeyPackages that list every
-/// extension it supports, the hidden game group marker `0xF0A9` included (an
-/// older core's "game_push_key_packages" flag does not count, so it uploads a
-/// fresh set on its first run with hidden game groups, as it did for game
-/// push).
-pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "hidden_game_group_key_packages";
+/// extension it supports, the pause extension `0xF0AA` included (an older core's
+/// "hidden_game_group_key_packages" flag does not count, so it uploads a fresh
+/// set on its first run with pause, as it did for hidden game groups).
+pub(crate) const DM_KEY_PACKAGES_FLAG: &str = "pause_key_packages";
 
 /// admin-roles: Server-admins. Set while `Devices.GetSelf` last said this user
 /// is a server-admin (the owner always is).
@@ -432,12 +444,20 @@ impl Engine {
             game_setup_checked: Instant::now(),
         };
         if let Some(row) = engine.shared.store.outgoing_commit()? {
-            let group_id = pb::Envelope::decode(row.envelope.as_slice())
-                .map(|e| e.group_id)
+            let (group_id, epoch) = pb::Envelope::decode(row.envelope.as_slice())
+                .map(|e| (e.group_id, e.epoch))
                 .unwrap_or_default();
-            let staged = engine
-                .group_ref(&group_id)
-                .is_some_and(|g| g.pending_commit().is_some());
+            let returning = matches!(
+                step::recover_job(&row.purpose, engine.main.as_deref()),
+                Some(step::JobSpec::Rejoin { .. })
+            );
+            let staged = if returning {
+                engine.has_staged_rejoin(&group_id)?
+            } else {
+                engine
+                    .group_ref(&group_id)
+                    .is_some_and(|g| g.pending_commit().is_some())
+            };
             let stored = step::StoredCommit {
                 purpose: &row.purpose,
                 staged,
@@ -446,13 +466,14 @@ impl Engine {
                 step::Resume::Resume(spec) => {
                     let job = Job::from(spec);
                     tracing::info!(job = job.label(), "resending the own commit left in flight");
-                    engine.step.own_commit = Some(OwnCommit::new(
-                        row.msg_id,
-                        row.envelope,
-                        row.purpose,
-                        group_id,
-                        job,
-                    ));
+                    let external = returning.then(|| step::rejoin::External {
+                        epoch,
+                        is_main: engine.is_main(&group_id),
+                    });
+                    let mut own =
+                        OwnCommit::new(row.msg_id, row.envelope, row.purpose, group_id, job);
+                    own.external = external;
+                    engine.step.own_commit = Some(own);
                 }
                 step::Resume::ClearStaged => {
                     tracing::warn!(
@@ -460,7 +481,7 @@ impl Engine {
                     );
                     engine.clear_pending_in(&group_id)?;
                 }
-                step::Resume::ClearRow => engine.shared.store.clear_outgoing_commit()?,
+                step::Resume::ClearRow => discard_own(&engine.shared.store)?,
             }
         }
         // direct-messages: Old apps never join a DM; admin-roles: Admin sets
@@ -1451,10 +1472,11 @@ impl Engine {
         })
     }
 
-    /// The stored groups this device stopped following, with why: the lobby
-    /// and the joined, open DMs and named groups.
+    /// The stored groups this device waits to be back in, with why: those it was
+    /// paused in, and those it stopped following (the lobby and the joined, open
+    /// DMs and named groups).
     fn stored_stalled(&self) -> Result<Vec<(Vec<u8>, String)>, EngineError> {
-        let mut stalled = Vec::new();
+        let mut stalled = self.paused_groups()?;
         if let Some(row) = self.store().group()?
             && let Some(why) = row.stalled
         {
@@ -1572,14 +1594,7 @@ impl Engine {
             Some(In::ReadStateRequest(req)) => self.on_read_state_request(req).await,
             Some(In::ReadStateUpdate(update)) => self.on_read_state_update(update).await,
             Some(In::MembershipUpkeep(upkeep)) => {
-                // device-pause: this core does not list `0xF0AA` in its leaves,
-                // so it is in no group that can hold a pause.
-                tracing::debug!(
-                    quiet = upkeep.quiet.len(),
-                    revoked = upkeep.revoked.len(),
-                    needs_approval = upkeep.needs_approval.len(),
-                    "ignored a membership upkeep"
-                );
+                self.on_membership_upkeep(&upkeep);
                 Ok(())
             }
             Some(In::GapNotice(notice)) => {
@@ -1665,7 +1680,10 @@ impl Engine {
                 }
                 Ok(())
             }
-            Some(In::Heartbeat(_)) => self.settle_absence(),
+            Some(In::Heartbeat(_)) => {
+                self.step.step(Input::BacklogRead);
+                self.settle_absence()
+            }
             None => Ok(()),
         }
     }
@@ -1943,9 +1961,31 @@ impl Engine {
     /// This device stops following the group: it refused something the server
     /// sequenced.
     async fn stall(&mut self, envelope: &pb::Envelope, why: String) -> Result<(), EngineError> {
+        let stored = why.clone();
+        self.stall_as(envelope, why, &stored).await
+    }
+
+    /// [`Engine::stall`] on a commit a rule forbids. The server let it in, so the
+    /// group's state holds it: this device does not return into that state by
+    /// itself, only when a member adds it back.
+    async fn refuse_commit(
+        &mut self,
+        envelope: &pb::Envelope,
+        why: String,
+    ) -> Result<(), EngineError> {
+        let stored = step::rejoin::refusal(&why);
+        self.stall_as(envelope, why, &stored).await
+    }
+
+    async fn stall_as(
+        &mut self,
+        envelope: &pb::Envelope,
+        why: String,
+        stored: &str,
+    ) -> Result<(), EngineError> {
         tracing::warn!(server_seq = envelope.server_seq, why = %why, "refused a commit");
         self.store().transaction(|| {
-            self.store().set_stalled_in(&envelope.group_id, &why)?;
+            self.store().set_stalled_in(&envelope.group_id, stored)?;
             self.store()
                 .set_processed_seq_in(&envelope.group_id, envelope.server_seq)
         })?;
@@ -1991,25 +2031,41 @@ impl Engine {
                     .await;
             }
         };
-        let Sender::Member(committer) = *processed.sender() else {
-            return self
-                .stall(envelope, "a commit from a non-member".into())
-                .await;
+        let committer = match *processed.sender() {
+            Sender::Member(committer) => Some(committer),
+            Sender::NewMemberCommit => None,
+            _ => {
+                return self
+                    .stall(envelope, "a commit from a non-member".into())
+                    .await;
+            }
         };
         let ProcessedMessageContent::StagedCommitMessage(staged) = processed.into_content() else {
             return self
                 .stall(envelope, "a COMMIT envelope without a commit".into())
                 .await;
         };
-        let needed = verify::users_in_commit(&staged);
-        let mut pinned = self.resolve_users(needed.into_keys()).await?;
+        // self-rejoin: Who may rejoin. An external commit brings its own device.
+        let returning = match committer {
+            Some(_) => None,
+            None => crate::mls::rejoin::returning_device(&staged),
+        };
+        let needed = verify::users_in_commit(&staged)
+            .into_keys()
+            .chain(returning.iter().map(|(user, _)| user.clone()));
+        let mut pinned = self.resolve_users(needed).await?;
         let server_index = mls_group::home_sender_index(group.extensions(), &self.server);
         // key-directory: Clients verify the identity chain. An admin commit
         // that adds a device certified by a user's new identity key (a reset
         // user) is accepted once the server confirms the new key; the key is
         // re-pinned and the UI warned. From anyone else it is refused.
         let mut repinned: Vec<(UserId, Vec<u8>)> = Vec::new();
-        let classes = self.classes_of(pinned.keys());
+        let member_users: Vec<UserId> = verify::members(group)
+            .into_iter()
+            .map(|(_, claim)| claim.claimed.user)
+            .collect();
+        let classes = self.classes_of(pinned.keys().chain(&member_users));
+        let class = |user: &UserId| classes.get(user).copied().unwrap_or(AccountClass::User);
         let parent = self.parent_facts(&envelope.group_id);
         let is_parent_member =
             |user: &str| parent.as_ref().is_some_and(|p| p.members.contains(user));
@@ -2032,20 +2088,25 @@ impl Engine {
             games_off: &games_off,
         });
         let review = loop {
-            let review = verify::review_commit(
-                group,
-                &staged,
-                committer,
-                server_index,
-                &|user| pinned.get(user).cloned(),
-                &|user| classes.get(user).copied().unwrap_or(AccountClass::User),
-                hidden.as_ref(),
-            );
+            let key_of = |user: &UserId| pinned.get(user).cloned();
+            let review = match committer {
+                Some(committer) => verify::review_commit(
+                    group,
+                    &staged,
+                    committer,
+                    server_index,
+                    &key_of,
+                    &class,
+                    hidden.as_ref(),
+                ),
+                None => crate::mls::rejoin::review_external_commit(group, &staged, &key_of, &class),
+            };
             let problem = match review {
                 Ok(review) => break review,
                 Err(problem) => problem,
             };
-            let user = verify::key_lookup_allowed(group, committer, &problem)
+            let user = committer
+                .and_then(|committer| verify::key_lookup_allowed(group, committer, &problem))
                 .filter(|user| !repinned.iter().any(|(done, _)| done == user));
             let new_key = match user {
                 Some(user) => self
@@ -2056,7 +2117,7 @@ impl Engine {
             };
             let Some((user, key)) = new_key else {
                 self.note_key_change(&problem).await;
-                return self.stall(envelope, problem.to_string()).await;
+                return self.refuse_commit(envelope, problem.to_string()).await;
             };
             tracing::info!(user = %user, "an admin commit uses a new identity key; checking it");
             pinned.insert(user.clone(), key.clone());
@@ -2064,9 +2125,12 @@ impl Engine {
         };
         let seq = envelope.server_seq;
         let now = self.now();
-        let by = verify::member_claim(group, committer)
-            .ok()
-            .map(|claim| claim.claimed.user);
+        let by = match committer {
+            Some(committer) => verify::member_claim(group, committer)
+                .ok()
+                .map(|claim| claim.claimed.user),
+            None => returning.map(|(user, _)| user),
+        };
         let admins_before = mls_group::admin_set(group.extensions());
         let merged = self
             .store()
@@ -2098,6 +2162,8 @@ impl Engine {
             epoch = group.epoch().as_u64(),
             added = review.added.len(),
             removed = review.removed.len(),
+            paused = review.paused.len(),
+            external = committer.is_none(),
             "merged a commit"
         );
         let kind = mls_group::kind_of(group.extensions());
@@ -2105,12 +2171,7 @@ impl Engine {
         if mls_group::admin_set(group.extensions()) != admins_before {
             self.emit(Event::ChatsChanged);
         }
-        let removed_users: Vec<UserId> = review
-            .removed
-            .iter()
-            .map(|(user, _)| user.clone())
-            .collect();
-        self.record_game_removals(group, &removed_users, seq)?;
+        self.record_game_removals(group, &review.evicted_users(), seq)?;
         let mut merged = self.merged(
             &envelope.group_id,
             kind != protocol::group_membership::GroupKind::System,
@@ -2773,11 +2834,10 @@ impl Engine {
                 group
                     .clear_pending_commit(store.mls().storage())
                     .map_err(|e| MlsError::new("clearing a pending commit", e))?;
-                store.clear_outgoing_commit()?;
-                Ok(())
+                discard_own(&store)
             })?;
         } else {
-            store.clear_outgoing_commit()?;
+            store.transaction(|| discard_own(&store))?;
         }
         Ok(())
     }
@@ -2817,6 +2877,9 @@ impl Engine {
         let Some(own) = self.step.own_commit.take() else {
             return Ok(());
         };
+        if let (Some(external), Some(server_seq)) = (own.external, own.accepted) {
+            return self.finish_rejoin(own, external, server_seq).await;
+        }
         let now = self.now();
         let store = Arc::clone(&self.shared.store);
         let server = self.server.clone();
@@ -2867,11 +2930,7 @@ impl Engine {
                 self.emit(Event::ChatsChanged);
             }
         }
-        let removed: Vec<UserId> = review
-            .removed
-            .iter()
-            .map(|(user, _)| user.clone())
-            .collect();
+        let removed = review.evicted_users();
         let merged = self.merged(
             &group_id,
             side,

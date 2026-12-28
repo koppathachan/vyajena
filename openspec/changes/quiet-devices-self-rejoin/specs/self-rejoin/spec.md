@@ -7,7 +7,11 @@ other device online. The core SHALL first process everything the server still ho
 it, then call `Keys.GetRejoinInfo` with the `group_id`, then send the external commit as
 a `COMMIT`. On `STALE_EPOCH` it SHALL fetch again and retry. Once it is back it SHALL send
 its held messages with the same `msg_id`, and MAY ask the user's other devices for the
-messages it missed (device-history-sync).
+messages it missed (device-history-sync). It SHALL show in the chat every person who is in
+the group now and was not in its own copy, the way it shows any other person joining.
+
+While every other member of a DM, or the only other people in a group, have no leaf, the
+sender's core SHALL hold its messages as waiting and send them once one of them is back.
 
 #### Scenario: Bob back after five weeks
 - **WHEN** Bob's only phone was paused after 30 days and connects on day 35 while every
@@ -19,6 +23,15 @@ messages it missed (device-history-sync).
 - **WHEN** Alice's laptop still has its leaf in "Trip" but missed a commit
 - **THEN** it rejoins with an external commit that Removes its own old leaf, and "Trip"
   shows Alice's laptop once
+
+#### Scenario: Somebody joined meanwhile
+- **WHEN** Carol joined "Trip" while Bob's phone was paused and the phone returns
+- **THEN** the phone shows in "Trip" that Carol joined
+
+#### Scenario: Both sides miss nothing
+- **WHEN** Bob's only phone is paused and Alice types "call me" in their DM
+- **THEN** Alice sees it as waiting, and Bob reads it once his phone is back and Alice's
+  phone is connected
 
 #### Scenario: Two devices return at once
 - **WHEN** Bob's phone and Carol's phone send external commits for the same epoch

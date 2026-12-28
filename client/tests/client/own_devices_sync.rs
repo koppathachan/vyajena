@@ -373,6 +373,11 @@ async fn a_second_device_behind_a_dm_recovers_and_its_other_chats_go_on() {
     wait_accepted(&phone, late).await;
     phone.client.stop();
     server.wait_offline_recorded(&phone.device_id()).await;
+    // The server holds no state of the DM, so the jelly cannot put itself back
+    // (self-rejoin is in `self_rejoin.rs`) and has to ask.
+    server
+        .query(|db| db.execute("DELETE FROM group_infos", []))
+        .await;
 
     start(&mut restored).await;
     restored

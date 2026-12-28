@@ -15,6 +15,9 @@ use client::{ConnectionState, Event, MessageBody, SendStatus};
 /// Past `inactivity_timeout`.
 const AWAY: Duration = Duration::from_secs(31 * 24 * 60 * 60);
 
+/// Pausing is off, so the quiet device keeps its leaf; `self_rejoin.rs` has it on.
+const NO_PAUSE: &str = "[limits]\npause_enabled = false";
+
 /// Stops `device` and waits until the server has seen its stream close, so its
 /// last-seen time is now and not after a clock jump.
 async fn go_offline(server: &TestServer, device: &Device) {
@@ -53,7 +56,7 @@ async fn advance_server(server: &TestServer, by: Duration, online: &mut [&mut De
 // spec: group-membership/admin-is-told-when-a-member-goes-inactive
 #[tokio::test(flavor = "multi_thread")]
 async fn nobody_is_prompted_about_a_quiet_member() {
-    let server = TestServer::start().await;
+    let server = TestServer::start_with(NO_PAUSE).await;
     let mut admin = device::admin_with_group(&server).await;
     let mut alice = device::member_of_group(&admin, "alice").await;
     let mut bob = device::member_of_group(&admin, "bob").await;
@@ -97,7 +100,7 @@ async fn nobody_is_prompted_about_a_quiet_member() {
 // spec: group-membership/inactive-devices-are-kept-out
 #[tokio::test(flavor = "multi_thread")]
 async fn a_returning_undeliverable_member_keeps_its_place_and_sends() {
-    let server = TestServer::start().await;
+    let server = TestServer::start_with(NO_PAUSE).await;
     let mut admin = device::admin_with_group(&server).await;
     let mut bob = device::member_of_group(&admin, "bob").await;
     bob.wait_epoch(1).await;

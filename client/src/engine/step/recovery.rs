@@ -42,6 +42,14 @@ pub enum JobSpec {
     Rotate {
         group_id: Vec<u8>,
     },
+    /// What the server asked the group's members to do, as last told.
+    MembershipUpkeep {
+        group_id: Vec<u8>,
+    },
+    /// Put this device back with an external commit.
+    Rejoin {
+        group_id: Vec<u8>,
+    },
     AddToDm {
         group_id: Vec<u8>,
         user: UserId,
@@ -116,6 +124,12 @@ enum CommitPurpose {
     Rotate {
         group_id: Vec<u8>,
     },
+    MembershipUpkeep {
+        group_id: Vec<u8>,
+    },
+    Rejoin {
+        group_id: Vec<u8>,
+    },
     AddToGroup {
         group_id: Vec<u8>,
         user: String,
@@ -174,6 +188,12 @@ impl JobSpec {
                 group_id: group_id.clone(),
             },
             JobSpec::Rotate { group_id } => CommitPurpose::Rotate {
+                group_id: group_id.clone(),
+            },
+            JobSpec::MembershipUpkeep { group_id } => CommitPurpose::MembershipUpkeep {
+                group_id: group_id.clone(),
+            },
+            JobSpec::Rejoin { group_id } => CommitPurpose::Rejoin {
                 group_id: group_id.clone(),
             },
             JobSpec::AddToDm {
@@ -251,6 +271,8 @@ impl CommitPurpose {
                 JobSpec::CommitServerRemoves { group_id }
             }
             CommitPurpose::Rotate { group_id } => JobSpec::Rotate { group_id },
+            CommitPurpose::MembershipUpkeep { group_id } => JobSpec::MembershipUpkeep { group_id },
+            CommitPurpose::Rejoin { group_id } => JobSpec::Rejoin { group_id },
             CommitPurpose::AddToGroup { group_id, user } => JobSpec::AddToGroup {
                 group_id,
                 user: parse_user(&user)?,

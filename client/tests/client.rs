@@ -50,6 +50,8 @@ mod engine_membership;
 mod engine_order;
 #[path = "client/engine_recovery.rs"]
 mod engine_recovery;
+#[path = "client/engine_rejoin.rs"]
+mod engine_rejoin;
 #[path = "client/engine_tick.rs"]
 mod engine_tick;
 #[path = "client/federation.rs"]
@@ -118,6 +120,8 @@ mod no_games;
 mod operator_agnostic;
 #[path = "client/own_devices_sync.rs"]
 mod own_devices_sync;
+#[path = "client/pause_commits.rs"]
+mod pause_commits;
 #[path = "client/pet_health.rs"]
 mod pet_health;
 #[path = "client/pet_sprites.rs"]
@@ -148,6 +152,8 @@ mod relay;
 mod resume_across_restart;
 #[path = "client/rotation_and_key_packages.rs"]
 mod rotation_and_key_packages;
+#[path = "client/self_rejoin.rs"]
+mod self_rejoin;
 #[path = "client/service_accounts.rs"]
 mod service_accounts;
 #[path = "client/size_limits.rs"]

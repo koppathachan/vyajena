@@ -51,11 +51,11 @@ before this change is archived. No deploy step: the owner decides that.
 - [x] 4.7 One full-path test: pause, return while everyone else is offline, send
 
 ## 5. Core
-- [ ] 5.1 List `0xF0AA` in every KeyPackage and leaf; send the GroupInfo with each commit
+- [x] 5.1 List `0xF0AA` in every KeyPackage and leaf; send the GroupInfo with each commit
   after which every leaf lists it, the last upgrade included
-- [ ] 5.2 Commit pauses, approval marks and entry drops on `MembershipUpkeep`; add the
+- [x] 5.2 Commit pauses, approval marks and entry drops on `MembershipUpkeep`; add the
   entry drop to every eviction, for a removed person all their entries; a lost race commits nothing twice
-- [ ] 5.3 Self-rejoin step: backlog first, checks on the GroupInfo and every certificate,
+- [x] 5.3 Self-rejoin step: backlog first, checks on the GroupInfo and every certificate,
   retry, fallback, held messages, history request
   (`self-rejoin/a-device-returns-without-help`)
 - [ ] 5.4 Helper re-add without a tap, only for a device in the core's own copy

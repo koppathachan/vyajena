@@ -16,6 +16,9 @@ use client::{ConnectionState, Event};
 /// Past `inactivity_timeout`.
 const AWAY: Duration = Duration::from_secs(31 * 24 * 60 * 60);
 
+/// Pausing is off, so the quiet device keeps its leaf; `self_rejoin.rs` has it on.
+const NO_PAUSE: &str = "[limits]\npause_enabled = false";
+
 /// Stops `device` and waits until the server has seen its stream close.
 async fn go_offline(server: &TestServer, device: &Device) {
     device.client.stop();
@@ -42,7 +45,7 @@ async fn advance_server(server: &TestServer, by: Duration, online: &mut [&mut De
 // spec: group-membership/liveness-never-shrinks-a-group
 #[tokio::test(flavor = "multi_thread")]
 async fn nothing_rejoins_the_lobby_until_the_admin_confirms() {
-    let server = TestServer::start().await;
+    let server = TestServer::start_with(NO_PAUSE).await;
     let mut admin = device::admin_with_group(&server).await;
     let mut bob = device::member_of_group(&admin, "bob").await;
     bob.wait_epoch(1).await;

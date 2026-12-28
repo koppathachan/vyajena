@@ -282,6 +282,9 @@ On detecting a wedged group, the core SHALL take these steps:
   group's `group_id`; empty for the lobby) once per connection, bounded by the server's
   daily limit (Re-add request limit per group), even though it still holds group state.
 
+A device that stalled on a commit it refused as not allowed SHALL NOT rejoin by itself,
+because the state it would enter contains what it refused. It SHALL request re-add.
+
 A wedged group SHALL NOT hold the core's other jobs or other chats. The app's re-sync
 action SHALL request re-add for every wedged group. The wedge SHALL clear when the
 device joins the group again, by its own external commit or from a Welcome. The client
@@ -295,6 +298,11 @@ Re-add into a DM or named group).
 - **THEN** the core requests re-add instead of silently holding "hi", and when a device
   able to re-add him is online he is re-added and "hi" goes to accepted with the same
   `msg_id`
+
+#### Scenario: A refused commit is not entered by the back door
+- **WHEN** a dishonest server delivers a stranger's external commit in "Trip" and Bob's
+  phone refuses it
+- **THEN** Bob's phone sends no external commit for "Trip" and requests re-add
 
 #### Scenario: Restart does not dead-end a stale group
 - **WHEN** Bob force-quits and reopens the app while wedged (still holding the stale
