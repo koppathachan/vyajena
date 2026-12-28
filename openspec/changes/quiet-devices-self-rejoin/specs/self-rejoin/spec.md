@@ -1,0 +1,120 @@
+## ADDED Requirements
+
+### Requirement: A device returns without help
+A device that finds itself paused, or that holds a group it can no longer follow, SHALL
+put itself back with one MLS external commit, with no user action on any device and no
+other device online. The core SHALL first process everything the server still holds for
+it, then call `Keys.GetRejoinInfo` with the `group_id`, then send the external commit as
+a `COMMIT`. On `STALE_EPOCH` it SHALL fetch again and retry. Once it is back it SHALL send
+its held messages with the same `msg_id`, and MAY ask the user's other devices for the
+messages it missed (device-history-sync).
+
+#### Scenario: Bob back after five weeks
+- **WHEN** Bob's only phone was paused after 30 days and connects on day 35 while every
+  other device is offline
+- **THEN** it shows the messages from before the pause that have not expired, rejoins every
+  group and DM, and can send, and nobody was asked anything
+
+#### Scenario: Missed commit
+- **WHEN** Alice's laptop still has its leaf in "Trip" but missed a commit
+- **THEN** it rejoins with an external commit that Removes its own old leaf, and "Trip"
+  shows Alice's laptop once
+
+#### Scenario: Two devices return at once
+- **WHEN** Bob's phone and Carol's phone send external commits for the same epoch
+- **THEN** the server accepts the first and answers `STALE_EPOCH` to the second, which
+  fetches the new state and returns in the next epoch
+
+### Requirement: Who may rejoin
+The server and every client SHALL accept an external commit only if all of these hold:
+
+- the group passes device-pause: Pause needs every member's app;
+- it holds exactly one ExternalInit, at most one Remove, and nothing else;
+- the new leaf's certificate verifies against its user's pinned identity key and matches
+  the leaf's MLS key;
+- the device either has an entry in the `PausedSet` with the same certificate, has no leaf,
+  and may return by itself (Return setting); or has a leaf with the same MLS key, which
+  the Remove names.
+
+The server SHALL also check that the new leaf's device is the one that authenticated the
+stream and that it is not revoked. It SHALL answer a broken rule with `POLICY_VIOLATION`.
+A client SHALL refuse such a commit even when the server accepted it.
+
+#### Scenario: Stranger
+- **WHEN** a dishonest server delivers an external commit for a device that has neither an
+  entry nor a leaf in "Weekend"
+- **THEN** every client refuses it
+
+#### Scenario: Evicted device
+- **WHEN** the admin removed Bob from "Weekend" and Bob's phone sends an external commit
+- **THEN** the server rejects it with `POLICY_VIOLATION`
+
+#### Scenario: Revoked device
+- **WHEN** Bob revoked his paused tablet and the tablet tries to return
+- **THEN** its authentication fails and it reaches no group
+
+#### Scenario: Another device's entry
+- **WHEN** Bob's laptop, which was never in "Weekend", sends an external commit while Bob's
+  tablet is paused there
+- **THEN** the server rejects it with `POLICY_VIOLATION`
+
+### Requirement: Return setting
+An admin of the lobby, a named group or the channels group SHALL be able to turn "Let
+paused devices return by themselves" off and on for that group (`PausedSet.auto_return`,
+on by default). While it is off, a paused device SHALL ask with `Keys.RequestReadd`, and
+SHALL be added when an admin agrees; the server SHALL take a paused device for a member
+that may ask, never answering `READD_OUTCOME_NOT_A_MEMBER`. A device of an admin of the
+group, and every device in a DM, SHALL always be able to return by itself. A hidden game
+group SHALL follow its parent: the server SHALL refuse a rejoin there while the device
+has no leaf in the parent. The setting SHALL NOT affect a device that still has a leaf.
+
+#### Scenario: Setting off
+- **WHEN** `auto_return` is off in "Weekend" and Bob's paused phone connects
+- **THEN** its external commit is refused, it asks with `Keys.RequestReadd`, and the
+  admin's app shows one notification to agree to
+
+#### Scenario: The only admin was away
+- **WHEN** `auto_return` is off in "Weekend" and its only admin's paused phone connects
+- **THEN** the phone returns by itself
+
+#### Scenario: Old app holds the setting back
+- **WHEN** a member of "Weekend" runs an app without `0xF0AA`
+- **THEN** the setting is shown as not available yet, with the reason
+
+### Requirement: Fresh group state for a returning device
+In a group where every leaf lists `0xF0AA`, a client SHALL send with every `COMMIT` the
+GroupInfo of the epoch it creates, with its `external_pub`, in `Envelope.group_info`. The
+server SHALL check its group id, epoch, group context, confirmation tag and signature,
+SHALL reject a `COMMIT` without a valid one as `MALFORMED`, and SHALL keep only the newest
+per group. `Keys.GetRejoinInfo` SHALL return it with the ratchet tree only to an
+authenticated device that has a leaf or a paused entry in that group, and SHALL answer
+everyone else with `PERMISSION_DENIED`. The returning client SHALL refuse a state with
+another group id, an epoch older than its own, a signer that is not a verified member, or
+any leaf whose certificate does not verify.
+
+#### Scenario: State is current
+- **WHEN** Alice's phone commits the change from epoch 7 to 8 and Bob's phone returns
+- **THEN** `Keys.GetRejoinInfo` returns the GroupInfo of epoch 8
+
+#### Scenario: Not a member
+- **WHEN** Carol's phone, never in the Alice–Bob DM, asks for its state
+- **THEN** the server answers `PERMISSION_DENIED`
+
+#### Scenario: Old state served again
+- **WHEN** a dishonest server returns an epoch older than the one Bob's phone already had
+- **THEN** Bob's phone refuses it and sends no commit
+
+### Requirement: A waiting return never blocks the user
+While a device cannot return, its app SHALL keep the chat's old messages readable and
+SHALL show a banner, never a dialog, saying it is coming back. The user SHALL be able to
+dismiss the banner and delete held messages, offline and with nobody answering. The core
+SHALL retry on every connect. After `MAX_REJOIN_ATTEMPTS` refusals on one connection it
+SHALL fall back to `Keys.RequestReadd`. Other chats SHALL go on as normal.
+
+#### Scenario: Cleared offline
+- **WHEN** Bob, offline, dismisses the banner of "Trip" and deletes his held "see you"
+- **THEN** both leave his screen at once, and "see you" is never sent
+
+#### Scenario: Unusable state
+- **WHEN** the stored GroupInfo has a wrong `external_pub` and Bob's rejoins of "Trip" fail
+- **THEN** his phone asks with `Keys.RequestReadd` and his other chats send as normal

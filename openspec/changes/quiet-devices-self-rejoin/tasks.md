@@ -1,0 +1,90 @@
+# Tasks: quiet-devices-self-rejoin
+
+Three deliveries: server release (1–4), app release (5–8), then each group switches over
+by itself. Needs `co-admins`, `undeliverable-handshakes` and `readd-prompt-once` archived
+before this change is archived. No deploy step: the owner decides that.
+
+## 1. Spikes (`spikes/`, results into design.md, then deleted)
+- [ ] 1.1 S1: OpenMLS 0.9.2 external commit: return after a pause, resync with an old leaf,
+  two in a row, GroupInfo with `external_pub` from normal and external commits; measure
+  the size a GroupInfo adds to a commit
+- [ ] 1.2 S2: Remove + GroupContextExtensions in one commit by a non-admin, through
+  `PublicGroup` and a member; an extension carried through an admin-set change
+- [ ] 1.3 S3: what an app without `0xF0AA` does with an external commit
+- [ ] 1.4 S4: 20,000 queued messages on arm64: count, deliver, expire
+
+## 2. Proto and shared rules
+- [ ] 2.1 `.proto` changes named in the proposal; `buf lint`, `buf breaking`; `cargo run -p
+  pbgen`; `PROTOCOL_VERSION` 7, new frames sent only to version 7 streams
+- [ ] 2.2 `protocol/`: `0xF0AA`, `PausedSet` encoding and parsing, `MAX_PAUSED_DEVICES`,
+  `MAX_REJOIN_ATTEMPTS`, `MAX_DEVICE_NAME_BYTES`; fast tests for malformed, unsorted,
+  duplicate and oversized sets (`device-pause/paused-list-in-the-group-context`)
+- [ ] 2.3 `protocol/`: one rule for changes of the paused list and one for external commits
+  (design D3, D4), with a fast test per refusal (`self-rejoin/who-may-rejoin`,
+  `group-membership/commit-authority`)
+
+## 3. Server: no false prompts, longer limits
+- [ ] 3.1 `mark_undeliverable` raises no prompt and keeps the queued messages; a test that
+  fails on today's code: the second device's queue fills while the admin and the first
+  device are connected (`group-membership/inactive-devices-are-kept-out`)
+- [ ] 3.2 Defaults of design D10, the `commit_log_ttl` warning, `server/local.toml`
+  comments (`server-runtime/effective-configuration-is-logged-at-startup`,
+  `message-delivery/per-device-queues`, `message-delivery/expiry-and-gap-notice`)
+- [ ] 3.3 A backlog that spans a pause is delivered in order up to the pause
+  (`message-delivery/commit-log`)
+
+## 4. Server: pause, rejoin, quiet devices
+- [ ] 4.1 `MembershipUpkeep` from the sweep and on connect: quiet devices and revoked
+  entries, only in groups past the gate; `pause_enabled`; never the referee
+- [ ] 4.2 Accept or refuse pause commits; keep paused devices in the stored membership,
+  presence, DM lookup and roster drift (`device-pause/a-paused-device-stays-a-member`)
+- [ ] 4.3 Accept external commits by the shared rule, with the authenticated device and
+  revocation checks; Welcome, queue and cursor handling for a returned device
+- [ ] 4.4 Check and store `Envelope.group_info`; `Keys.GetRejoinInfo`
+  (`self-rejoin/fresh-group-state-for-a-returning-device`)
+- [ ] 4.5 `RequestReadd` accepts a paused device; hidden game group follows its parent
+- [ ] 4.6 `Devices.ListMyDevices`, `Admin.ListQuietDevices`, `Admin.NudgeDevice`,
+  `Admin.EvictDevice`, each with its permission and limit tests
+- [ ] 4.7 One full-path test: pause, return while everyone else is offline, send
+
+## 5. Core
+- [ ] 5.1 List `0xF0AA` in every KeyPackage and leaf; send the GroupInfo with each commit
+  past the gate
+- [ ] 5.2 Commit pauses and entry drops on `MembershipUpkeep`; add the entry drop to every
+  eviction; a lost race commits nothing twice
+- [ ] 5.3 Self-rejoin step: backlog first, checks on the GroupInfo and every certificate,
+  retry, fallback, held messages, history request
+  (`self-rejoin/a-device-returns-without-help`)
+- [ ] 5.4 Helper re-add without a tap, only for a device in the core's own copy
+  (`group-membership/approved-devices-return-without-a-person`)
+- [ ] 5.5 Paused devices in member lists, pickers and game group sync
+- [ ] 5.6 Device name: guess, send, store, rename (`message-content/device-name-travels-in-the-profile`)
+- [ ] 5.7 Logout record and the later revoke
+  (`client-runtime/logout-clears-local-state-and-returns-to-first-run`)
+- [ ] 5.8 `BLOB_TTL` 30 days, with the media cache and upload retry checked against it
+- [ ] 5.9 Full-path tests against the real server: return alone; resync after a missed
+  commit; two returns racing; evicted device refused; two-person group stays whole
+
+## 6. Referee
+- [ ] 6.1 `refereed` lists `0xF0AA`, follows pauses and self-rejoins in a game group, and
+  keeps the game's players (Pipopipette and Vyrds)
+
+## 7. Bridge and app
+- [ ] 7.1 Bridge calls and events; `flutter_rust_bridge_codegen generate`
+- [ ] 7.2 Remove the re-add dialog; the remaining question is a notification and an entry
+- [ ] 7.3 Your devices: names, last seen, paused, rename (`app-ui/your-devices`)
+- [ ] 7.4 Quiet devices list with Nudge, Evict and offline dismiss
+  (`device-pause/quiet-devices-list`)
+- [ ] 7.5 Return setting in group info; coming-back banner; offline logout text
+  (`app-ui/return-setting-in-group-info`, `self-rejoin/a-waiting-return-never-blocks-the-user`)
+- [ ] 7.6 Nudge text built on the phone, iOS extension and Android
+- [ ] 7.7 Simulator run with two devices: pause, return, rename, evict
+
+## 8. Rules and docs
+- [ ] 8.1 `openspec/config.yaml`: state both new rules in the invariants;
+  `docs/architecture-decisions.md`: "Membership, deliverability and validity", the commit
+  rule, D4 of `membership-liveness-split`, the limits table
+- [ ] 8.2 Replace the two renamed requirement titles in code comments, `// spec:` tags and
+  open changes; correct "7-day" in `activity-pet: The pet can die and be chosen again`
+- [ ] 8.3 `cargo nextest run --workspace`, clippy, fmt, `flutter analyze`, `flutter test`,
+  `openspec validate quiet-devices-self-rejoin --strict`
