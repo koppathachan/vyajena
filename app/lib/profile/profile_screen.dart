@@ -688,7 +688,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) =>
-          _LogOutDialog(identityDevice: holdsIdentity, owner: owner),
+          _LogOutDialog(
+            core: widget.core,
+            identityDevice: holdsIdentity,
+            owner: owner,
+          ),
     );
     if (confirmed != true || !mounted) return;
     try {
@@ -844,6 +848,11 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
   }
 }
 
+/// What logging out without a connection leaves behind.
+const logOutOfflineText =
+    'You are offline. This device stays in Your devices until it has a '
+    'connection once more, or until you revoke it from another device.';
+
 /// app-ui: Log out this device. The logout confirmation. On a linked
 /// (non-identity) device it is a simple confirm; on a member's identity device
 /// it carries a blocking warning that logging out loses the key that proves the
@@ -851,7 +860,13 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
 /// invite (`reinvite-user`). The admin's identity device never reaches this
 /// dialog — it is blocked and steered to operator recovery.
 class _LogOutDialog extends StatelessWidget {
-  const _LogOutDialog({required this.identityDevice, this.owner = false});
+  const _LogOutDialog({
+    required this.core,
+    required this.identityDevice,
+    this.owner = false,
+  });
+
+  final CoreService core;
 
   /// Whether this device holds the user identity key (a member's first device).
   final bool identityDevice;
@@ -875,6 +890,20 @@ class _LogOutDialog extends StatelessWidget {
             'This signs this device out and returns it to onboarding. Your '
             'account is kept — you can link this device again later from '
             'another of your devices.',
+          ),
+          // app-ui: Offline logout says what is left.
+          ValueListenableBuilder<ConnectionStatus>(
+            valueListenable: core.connection,
+            builder: (context, status, _) =>
+                status == ConnectionStatus.connected
+                ? const SizedBox.shrink()
+                : const Padding(
+                    padding: EdgeInsets.only(top: 16),
+                    child: Text(
+                      logOutOfflineText,
+                      key: Key('log-out-offline'),
+                    ),
+                  ),
           ),
           if (owner) ...[
             const SizedBox(height: 16),

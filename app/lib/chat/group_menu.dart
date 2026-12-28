@@ -10,10 +10,12 @@ import '../app/errors.dart';
 import '../app/names.dart';
 import '../app/theme.dart';
 import '../core/core_service.dart';
+import 'group_info_screen.dart';
 
 /// The entries of a named group's menu.
 enum GroupMenuEntry {
   mute('Mute notifications', false),
+  info('Group info', false),
   members('Members', false),
   addMember('Add member', true),
   removeMember('Remove member', true),
@@ -37,6 +39,7 @@ class GroupMenu extends StatelessWidget {
     required this.chatId,
     required this.admin,
     required this.names,
+    required this.title,
     this.muted = false,
     this.closed = false,
     this.onToggleMute,
@@ -46,6 +49,9 @@ class GroupMenu extends StatelessWidget {
   final int chatId;
   final bool admin;
   final UserNames names;
+
+  /// The group's name, for its info screen.
+  final String title;
 
   /// Whether this group is muted (notification-prefs: Mute a conversation).
   final bool muted;
@@ -75,6 +81,10 @@ class GroupMenu extends StatelessWidget {
   Future<void> _show(BuildContext context) async {
     try {
       final users = await _members();
+      final away = {
+        for (final u in await core.awayMembers(chatId))
+          '${u.username}@${u.serverId}',
+      };
       if (!context.mounted) return;
       await showDialog<void>(
         context: context,
@@ -88,6 +98,9 @@ class GroupMenu extends StatelessWidget {
                 ListTile(
                   key: ValueKey('group-member-${user.username}'),
                   title: Text(names.of(user), style: asTyped(context)),
+                  subtitle: away.contains('${user.username}@${user.serverId}')
+                      ? const Text(awayText)
+                      : null,
                 ),
             ],
           ),
@@ -261,6 +274,12 @@ class GroupMenu extends StatelessWidget {
     tooltip: 'Menu',
     onSelected: (entry) => switch (entry) {
       GroupMenuEntry.mute => onToggleMute?.call(),
+      GroupMenuEntry.info => showGroupInfo(
+        context,
+        core,
+        chatId,
+        title: title,
+      ),
       GroupMenuEntry.members => _show(context),
       GroupMenuEntry.addMember => _add(context),
       GroupMenuEntry.removeMember => _remove(context),
@@ -275,6 +294,8 @@ class GroupMenu extends StatelessWidget {
           PopupMenuItem(
             key: entry == GroupMenuEntry.mute
                 ? const Key('conversation-mute-toggle')
+                : entry == GroupMenuEntry.info
+                ? const Key('group-info')
                 : null,
             value: entry,
             child: Text(

@@ -14,7 +14,9 @@ import UserNotifications
 ///   follow the Arcade theme);
 /// - the app icon's number: the unread count the app last saved plus `queued`
 ///   (local-notifications: The app icon counts messages that arrive while the
-///   app is closed).
+///   app is closed);
+/// - after a week without a connection, a fixed reminder to open the app
+///   (device-pause: Nudge a quiet device).
 ///
 /// It decrypts nothing, opens no connection, touches no MLS state and reads
 /// nothing else the app saved about unread chats. If it cannot finish in time,
@@ -65,6 +67,9 @@ class NotificationService: UNNotificationServiceExtension {
       let queued = (info[Self.queuedKey] as? NSNumber)?.intValue ?? 0
       if queued > 1 {
         content.body = "\(queued) new messages"
+      }
+      if let reminder = LastConnected.reminder(in: defaults) {
+        content.body = content.body.isEmpty ? reminder : "\(content.body)\n\(reminder)"
       }
       content.badge = NSNumber(value: UnreadBadge.badge(queued: queued, in: defaults))
     }

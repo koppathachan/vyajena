@@ -2,7 +2,7 @@
 # Runs the app's integration test (flutter-app task 6.2, design D6/D7) on one
 # iOS Simulator or Android emulator:
 #
-#   app/integration_test/run.sh <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck]   # flutter devices lists them
+#   app/integration_test/run.sh <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck|quiet]   # flutter devices lists them
 #
 # chat (the default) is chat_test.dart with bridge/tests/app_peer.rs; images is
 # images_test.dart with bridge/tests/app_peer_images.rs (the server gets a picture
@@ -25,6 +25,10 @@
 # (change `clear-stuck-games`) on the same servers: the script freezes the
 # referee while a game starts and lets it go on once the app cancelled the game.
 #
+# quiet is quiet_test.dart with bridge/tests/app_peer_quiet.rs (change
+# `quiet-devices-self-rejoin`): the server calls a device quiet after seconds, so
+# the app is paused while it is away, comes back alone, and evicts a quiet phone.
+#
 # 1. starts a temp server (cargo's debug/server) on a free port with its data in
 #    a temp folder: never server/local.toml, so the owner's invite is safe;
 # 2. starts the admin's device on the host (bridge/tests/app_peer.rs,
@@ -40,7 +44,7 @@
 # architecture and works.
 set -euo pipefail
 
-device="${1:?usage: $0 <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck]}"
+device="${1:?usage: $0 <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck|quiet]}"
 scenario="${2:-chat}"
 case "$scenario" in
   chat) peer_test=app_peer app_test=chat_test.dart ;;
@@ -49,7 +53,8 @@ case "$scenario" in
   game) peer_test=app_peer_game app_test=game_test.dart ;;
   vyrds) peer_test=app_peer_vyrds app_test=vyrds_test.dart ;;
   vyrdsstuck) peer_test=app_peer_vyrds_stuck app_test=vyrds_stuck_test.dart ;;
-  *) echo "usage: $0 <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck]" >&2; exit 1 ;;
+  quiet) peer_test=app_peer_quiet app_test=quiet_test.dart ;;
+  *) echo "usage: $0 <device id> [chat|images|closeddm|game|vyrds|vyrdsstuck|quiet]" >&2; exit 1 ;;
 esac
 app_dir="$(cd "$(dirname "$0")/.." && pwd)"
 repo="$(cd "$app_dir/.." && pwd)"
@@ -120,6 +125,13 @@ if [[ $scenario == game ]]; then
 [limits]
 max_game_box_rows = 3
 max_game_box_cols = 2
+EOF
+elif [[ $scenario == quiet ]]; then
+  cat >> "$work/server.toml" <<EOF
+
+[limits]
+inactivity_timeout = 20
+sweep_interval = 2
 EOF
 fi
 

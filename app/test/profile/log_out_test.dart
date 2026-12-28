@@ -130,4 +130,39 @@ void main() {
     expect(core.calls, contains('logout'));
     expect(core.state.value, CoreState.unregistered);
   });
+
+  // spec: app-ui/offline-logout-says-what-is-left
+  testWidgets('Logging out on a plane: the confirmation says what stays '
+      'listed, and the logout does not wait', (tester) async {
+    final core = FakeCoreService(storedUser: alice)..holdsIdentity = false;
+    await openProfile(tester, core);
+    core.emit(
+      const CoreEvent.connection(status: ConnectionStatus.disconnected),
+    );
+    await settle(tester);
+    await tap(tester, logOutEntry);
+    expect(
+      find.descendant(
+        of: logOutDialog,
+        matching: find.text(
+          'You are offline. This device stays in Your devices until it has a '
+          'connection once more, or until you revoke it from another device.',
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tap(tester, logOutConfirm);
+    expect(core.state.value, CoreState.unregistered);
+  });
+
+  // spec: app-ui/offline-logout-says-what-is-left
+  testWidgets('connected, the confirmation says nothing of it', (tester) async {
+    final core = FakeCoreService(storedUser: alice)..holdsIdentity = false;
+    await openProfile(tester, core);
+    core.emit(const CoreEvent.connection(status: ConnectionStatus.connected));
+    await settle(tester);
+    await tap(tester, logOutEntry);
+    expect(logOutDialog, findsOneWidget);
+    expect(find.byKey(const Key('log-out-offline')), findsNothing);
+  });
 }

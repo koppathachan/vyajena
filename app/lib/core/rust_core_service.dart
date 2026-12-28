@@ -35,7 +35,11 @@ class RustCoreService extends CoreService {
     // wire-transport: Minimum app version is enforced. The core states this
     // store version on every request; the server refuses one below its minimum.
     final appVersion = (await PackageInfo.fromPlatform()).version;
-    final core = await rust.Core.open(dataDir: dataDir, appVersion: appVersion);
+    final core = await rust.Core.open(
+      dataDir: dataDir,
+      appVersion: appVersion,
+      deviceModel: await _deviceModel(),
+    );
     // lock-safe-db-reads: the Rust core opened its SQLite database in WAL mode,
     // creating the `-shm` wal-index. Relax ONLY that content-free file to
     // NSFileProtectionCompleteUntilFirstUserAuthentication so the core's
@@ -62,6 +66,17 @@ class RustCoreService extends CoreService {
     }
     _core = core;
     _subscription = core.events().listen(handleEvent);
+  }
+
+  /// What the platform says this device is (`iPad13,4`, `Pixel 9`), for the name
+  /// it has until its user names it; never the system's own device name, which
+  /// often holds the owner's. Without it the core names the device by its system.
+  Future<String?> _deviceModel() async {
+    try {
+      return await platformChannel.invokeMethod<String>('deviceModel');
+    } on Object {
+      return null;
+    }
   }
 
   @override

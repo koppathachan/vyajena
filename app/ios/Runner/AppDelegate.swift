@@ -226,6 +226,9 @@ enum BackgroundTask {
       || notification.request.identifier == Push.petNowIdentifier
     {
       completionHandler([.banner, .list, .sound, .badge])
+    } else if notification.request.identifier.hasPrefix(Push.devicePrefix) {
+      // Listed for later, never over the screen in use.
+      completionHandler([.list])
     } else {
       completionHandler([])
     }
@@ -271,6 +274,8 @@ enum BackgroundTask {
         } catch {
           result(FlutterError(code: "dataDir", message: error.localizedDescription, details: nil))
         }
+      case "deviceModel":
+        result(DeviceModel.identifier)
       case "relaxDbShm":
         do {
           try CoreDataDir.relaxShmProtection()
@@ -386,6 +391,19 @@ enum Push {
       result(nil)
     // The opt-in pet nudge (change `activity-pet-health`): a local notification,
     // now or at the day the pet turns hungry from inactivity. No server push.
+    case "showDeviceNotice":
+      showDeviceNotice(call.arguments as? [String: Any])
+      result(nil)
+    case "clearDeviceNotice":
+      if let notice = call.arguments as? String {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(
+          withIdentifiers: [devicePrefix + notice])
+      }
+      result(nil)
+    case "saveLastConnected":
+      LastConnected.save(
+        ms: (call.arguments as? NSNumber)?.doubleValue, in: UserDefaults(suiteName: group))
+      result(nil)
     case "showPetNudge":
       petNudge(call.arguments as? String, at: nil)
       result(nil)
@@ -459,8 +477,11 @@ enum Push {
   static func tapped(_ userInfo: [AnyHashable: Any]) {
     let chat = (userInfo["chatId"] as? NSNumber)?.intValue
     let group = userInfo["groupId"] as? String
+    let notice = userInfo["notice"] as? String
     if dartListening {
-      if let group {
+      if let notice {
+        channel?.invokeMethod("notificationTapped", arguments: ["notice": notice])
+      } else if let group {
         channel?.invokeMethod("notificationTapped", arguments: ["groupId": group])
       } else {
         channel?.invokeMethod("notificationTapped", arguments: chat)
@@ -469,6 +490,7 @@ enum Push {
       pendingTap = [
         "chatId": chat as Any? ?? NSNull(),
         "groupId": group as Any? ?? NSNull(),
+        "notice": notice as Any? ?? NSNull(),
       ]
     }
   }
@@ -484,6 +506,25 @@ enum Push {
         .map { $0.request.identifier }
       center.removeDeliveredNotifications(withIdentifiers: ids)
     }
+  }
+
+  /// What the id of a device notice starts with (change
+  /// `quiet-devices-self-rejoin`).
+  static let devicePrefix = "devices-"
+
+  /// Posts one device notice, replacing the one for the same subject. A tap opens
+  /// the screen that answers it.
+  private static func showDeviceNotice(_ arguments: [String: Any]?) {
+    guard let notice = arguments?["notice"] as? String,
+      let text = arguments?["text"] as? String, !text.isEmpty
+    else { return }
+    let content = UNMutableNotificationContent()
+    content.body = text
+    content.sound = .default
+    content.userInfo["notice"] = notice
+    UNUserNotificationCenter.current().add(
+      UNNotificationRequest(
+        identifier: devicePrefix + notice, content: content, trigger: nil))
   }
 
   static let petNowIdentifier = "pet-nudge"
@@ -622,6 +663,22 @@ enum ShareSheet {
     sheet.popoverPresentationController?.sourceRect = CGRect(
       x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
     top.present(sheet, animated: true)
+  }
+}
+
+/// app-ui: Your devices. What Apple calls this device ("iPad13,4"), which the core
+/// turns into the name it has until its user names it. Never the device's own
+/// name, which often holds its owner's.
+enum DeviceModel {
+  static var identifier: String {
+    if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] {
+      return simulated
+    }
+    var system = utsname()
+    uname(&system)
+    return withUnsafeBytes(of: system.machine) { raw in
+      String(decoding: raw.prefix(while: { $0 != 0 }), as: UTF8.self)
+    }
   }
 }
 

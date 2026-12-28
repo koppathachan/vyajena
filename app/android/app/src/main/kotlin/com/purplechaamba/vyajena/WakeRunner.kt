@@ -19,7 +19,9 @@ import java.util.concurrent.TimeUnit
  * `android-wake-fallback`). The server's push is only "wake up".
  *
  * 1. While the app is not in front, the fixed "New message" notification is
- *    posted at once, so a wake is never silent (as on iOS).
+ *    posted at once, so a wake is never silent (as on iOS). After a week without a
+ *    connection it is the reminder to open the app instead (device-pause: Nudge a
+ *    quiet device).
  * 2. The catch-up runs in [WakeJob], an expedited job (Android 12+), or else
  *    inside the FCM callback for the few seconds FCM allows. Out of time, Dart
  *    is asked to stop its core before the engine is destroyed; the app's own
@@ -42,7 +44,13 @@ object WakeRunner {
     /** FCM delivered a wake (on FCM's worker thread). */
     fun onWake(context: Context) {
         val app = context.applicationContext
-        if (!inFront) LocalNotifications.showPending(app)
+        if (!inFront) {
+            if (LastConnected.isLongAgo(app)) {
+                LocalNotifications.showReminder(app)
+            } else {
+                LocalNotifications.showPending(app)
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && WakeJob.request(app)) return
         runInCallback(app)
     }
@@ -277,6 +285,7 @@ object WakeRunner {
             MethodChannel(messenger, "vyajena/platform").setMethodCallHandler { call, result ->
                 when (call.method) {
                     "dataDir" -> result.success(coreDataDir(app).path)
+                    "deviceModel" -> result.success(Build.MODEL)
                     else -> result.notImplemented()
                 }
             }
@@ -286,6 +295,20 @@ object WakeRunner {
                 when (call.method) {
                     "showNotifications" -> {
                         showNotifications(app, call.arguments as? Map<*, *>)
+                        result.success(null)
+                    }
+                    "showDeviceNotice" -> {
+                        LocalNotifications.showDeviceNotice(app, call.arguments as? Map<*, *>)
+                        result.success(null)
+                    }
+                    "clearDeviceNotice" -> {
+                        (call.arguments as? String)?.let {
+                            LocalNotifications.clearDeviceNotice(app, it)
+                        }
+                        result.success(null)
+                    }
+                    "saveLastConnected" -> {
+                        LastConnected.save(app, (call.arguments as? Number)?.toLong())
                         result.success(null)
                     }
                     "saveSnapshot" -> result.success(null)

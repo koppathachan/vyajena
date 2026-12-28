@@ -221,7 +221,7 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Confirm an advisory re-add prompt (`CoreEvent::ReaddPrompt`): verify the
   /// device's certificate and commit its re-add to the chat (group-membership:
-  /// Manual re-add by explicit action). A no-op if no matching prompt is
+  /// Approved devices return without a person). A no-op if no matching prompt is
   /// pending.
   Future<void> confirmReadd({
     required PlatformInt64 chatId,

@@ -10,8 +10,11 @@ import '../chat/chat_model.dart';
 import '../chat/chat_screen.dart';
 import '../chat/dm_screen.dart';
 import '../chat/group_screen.dart';
+import '../admin/quiet_devices_screen.dart';
 import '../core/core_service.dart';
+import '../members/readd_questions.dart';
 import '../shell/desktop_pane.dart';
+import 'device_notice.dart';
 import 'game_push.dart';
 import 'push_platform.dart';
 
@@ -24,6 +27,12 @@ Future<void> openTappedConversation({
 }) async {
   // The chat list is the first screen; a conversation sits on top of it.
   navigator.popUntil((route) => route.isFirst);
+  if (tap.notice case final notice?) {
+    return switch (notice) {
+      DeviceNotice.readd => showReaddQuestions(navigator.context, core),
+      DeviceNotice.quiet => showQuietDevices(navigator.context, core),
+    };
+  }
   final group = tap.groupId == null ? null : groupIdBytes(tap.groupId!);
   final found =
       tap.chatId ?? (group == null ? null : await core.chatForGroupId(group));

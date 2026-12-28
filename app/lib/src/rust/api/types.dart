@@ -700,7 +700,7 @@ sealed class CoreEvent with _$CoreEvent {
   const factory CoreEvent.rejoined() = CoreEvent_Rejoined;
 
   /// A device may be re-added to a chat, pending an explicit human action
-  /// (group-membership: Manual re-add by explicit action). The app shows a
+  /// (group-membership: Approved devices return without a person). The app shows a
   /// prompt; nothing is added until `confirm_readd` is called.
   const factory CoreEvent.readdPrompt({
     /// The chat the device would be re-added to (0 is the lobby).

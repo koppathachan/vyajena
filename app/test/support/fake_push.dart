@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:vyajena/app/arcade/app_theme.dart';
 import 'package:vyajena/core/core_service.dart';
+import 'package:vyajena/push/device_notice.dart';
 import 'package:vyajena/push/notification_text.dart';
 import 'package:vyajena/push/push_platform.dart';
 
@@ -34,6 +35,24 @@ class FakePush implements PushPlatformApi {
   final List<String> petNudges = [];
   (DateTime, String)? scheduledPetNudge;
   int petNudgeCancels = 0;
+
+  /// The device notices posted, newest last, and those the app removed.
+  final List<(DeviceNotice, String)> deviceNotices = [];
+  final List<DeviceNotice> clearedDeviceNotices = [];
+
+  /// What the app saved as its last connection, newest last.
+  final List<DateTime?> lastConnected = [];
+
+  @override
+  Future<void> showDeviceNotice(DeviceNotice notice, String text) async =>
+      deviceNotices.add((notice, text));
+
+  @override
+  Future<void> clearDeviceNotice(DeviceNotice notice) async =>
+      clearedDeviceNotices.add(notice);
+
+  @override
+  Future<void> saveLastConnected(DateTime? at) async => lastConnected.add(at);
 
   @override
   Future<void> showPetNudge(String text) async => petNudges.add(text);
@@ -75,6 +94,10 @@ class FakePush implements PushPlatformApi {
 
   /// The user taps a notification while the app runs.
   void tap(int? chatId) => _taps.add(NotificationTap(chatId: chatId));
+
+  /// The user taps the notification for [notice].
+  void tapNotice(DeviceNotice notice) =>
+      _taps.add(NotificationTap(notice: notice));
 
   /// The user taps a game push naming the game group [groupId] (hex).
   void tapGame(String groupId) => _taps.add(NotificationTap(groupId: groupId));

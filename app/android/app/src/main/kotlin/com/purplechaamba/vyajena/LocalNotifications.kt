@@ -43,6 +43,10 @@ object LocalNotifications {
     /** game-push: the referee's game pushes ("Your turn in Room"). */
     const val CHANNEL_GAMES = "games"
 
+    /** Devices that ask to be back and quiet devices (change
+     *  `quiet-devices-self-rejoin`): never over the screen in use. */
+    private const val CHANNEL_DEVICES = "devices"
+
     /** The text of a game push that could not be opened on this device. */
     const val GAME_UPDATE_TEXT = "Game update"
     private const val GROUP = "vyajena-messages"
@@ -63,6 +67,9 @@ object LocalNotifications {
     /** A game push's group id (hex): the tap opens that game group. */
     const val EXTRA_GROUP = "vyajena.notificationGroup"
 
+    /** A device notice's subject: the tap opens the screen that answers it. */
+    const val EXTRA_NOTICE = "vyajena.notificationNotice"
+
     /** One line to show; [chatId] is the conversation a tap opens, if any. */
     class Line(val key: String, val text: String, val chatId: Int?)
 
@@ -80,6 +87,13 @@ object LocalNotifications {
         )
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_GAMES, "Games", NotificationManager.IMPORTANCE_HIGH),
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_DEVICES,
+                "Devices",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ),
         )
     }
 
@@ -140,12 +154,14 @@ object LocalNotifications {
         chatId: Int?,
         requestCode: Int,
         groupId: String? = null,
+        notice: String? = null,
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             action = "com.purplechaamba.vyajena.OPEN"
             putExtra(EXTRA_TAPPED, true)
             if (chatId != null) putExtra(EXTRA_CHAT, chatId)
             if (groupId != null) putExtra(EXTRA_GROUP, groupId)
+            if (notice != null) putExtra(EXTRA_NOTICE, notice)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -215,6 +231,66 @@ object LocalNotifications {
     }
 
     private const val PET_ID = 3
+    private const val REMINDER_ID = 4
+
+    /**
+     * device-pause: Nudge a quiet device. Shows [LastConnected.TEXT] for a wake after
+     * a week without a connection, in place of [PENDING_TEXT]; it stays when the wake
+     * finds no message. Does nothing without notification permission.
+     */
+    fun showReminder(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (!manager.areNotificationsEnabled()) return
+        ensureChannel(context)
+        manager.notify(
+            REMINDER_ID,
+            styled(
+                context,
+                LastConnected.TEXT,
+                opening(context, null, REMINDER_ID),
+                savedChannel(context),
+            ).build(),
+        )
+    }
+
+    /** Removes the reminder: the app is open. */
+    fun clearReminder(context: Context) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(REMINDER_ID)
+    }
+
+    /**
+     * The id of the device notice about [notice]: negative, apart from the fixed ones
+     * and those of [idOf].
+     */
+    private fun deviceNoticeId(notice: String): Int = -1 - (notice.hashCode() and 0x3fffffff)
+
+    /**
+     * Shows one device notice ([notice]: what it is about, [text]: no person's name),
+     * replacing the one for the same subject. Does nothing without notification
+     * permission.
+     */
+    fun showDeviceNotice(context: Context, arguments: Map<*, *>?) {
+        val notice = arguments?.get("notice") as? String ?: return
+        val text = arguments["text"] as? String ?: return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (!manager.areNotificationsEnabled()) return
+        ensureChannel(context)
+        val id = deviceNoticeId(notice)
+        manager.notify(
+            id,
+            styled(
+                context,
+                text,
+                opening(context, null, id, notice = notice),
+                CHANNEL_DEVICES,
+            ).setPriority(NotificationCompat.PRIORITY_DEFAULT).build(),
+        )
+    }
+
+    /** Removes the device notice about [notice]: it was answered in the app. */
+    fun clearDeviceNotice(context: Context, notice: String) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(deviceNoticeId(notice))
+    }
 
     /**
      * Shows one pet nudge ([text], no sender, no message content) at once, replacing
@@ -273,8 +349,9 @@ object LocalNotifications {
         val quiet = ours.any { it.id == PENDING_ID && it.tag == null }
         val keep = lines.map { idOf(it.key) }.toSet() + SUMMARY_ID
         // What an earlier wake showed and this one no longer does, and the
-        // pending notification this one replaces.
-        ours.filter { it.id !in keep }.forEach { manager.cancel(it.tag, it.id) }
+        // pending notification this one replaces. Device notices and the reminder
+        // are about something else and stay.
+        ours.filter { it.id >= 0 && it.id != REMINDER_ID && it.id !in keep }.forEach { manager.cancel(it.tag, it.id) }
         for (line in lines) {
             val id = idOf(line.key)
             manager.notify(
@@ -298,7 +375,8 @@ object LocalNotifications {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.cancel(idOf("chat-$chatId"))
         val rest = manager.activeNotifications.count {
-            it.packageName == context.packageName && it.id != SUMMARY_ID
+            it.packageName == context.packageName && it.id >= 0 &&
+                it.id != SUMMARY_ID && it.id != REMINDER_ID
         }
         if (rest == 0) manager.cancel(SUMMARY_ID)
     }

@@ -132,8 +132,22 @@ class FakeCoreService extends CoreService {
     return _nextId++;
   }
 
-  /// Pushes [event] as if the core emitted it.
-  void emit(CoreEvent event) => handleEvent(event);
+  /// Pushes [event] as if the core emitted it. As in the core, a chat out of
+  /// sync waits to be back until it is.
+  void emit(CoreEvent event) {
+    if (event case CoreEvent_OutOfSync(:final chatId)
+        when !_dismissedReturns.contains(chatId)) {
+      waitingReturns.putIfAbsent(
+        chatId,
+        () => const WaitingReturnView(needsApproval: false),
+      );
+    }
+    if (event is CoreEvent_Rejoined) {
+      waitingReturns.clear();
+      _dismissedReturns.clear();
+    }
+    handleEvent(event);
+  }
 
   void _call(String name, [Object? arg]) {
     calls.add(name);
@@ -423,9 +437,13 @@ class FakeCoreService extends CoreService {
   Future<WaitingReturnView?> waitingReturn(int chatId) async =>
       waitingReturns[chatId];
 
+  /// The chats whose banner the user put away until this device is back.
+  final Set<int> _dismissedReturns = {};
+
   @override
   Future<void> dismissWaitingReturn(int chatId) async {
     _call('dismissWaitingReturn', chatId);
+    _dismissedReturns.add(chatId);
     waitingReturns.remove(chatId);
   }
 
@@ -457,6 +475,19 @@ class FakeCoreService extends CoreService {
     calls.add('confirmReadd chat=$chatId device=$device');
     final error = confirmReaddError;
     if (error != null) throw error;
+    readdQuestionList = [
+      for (final q in readdQuestionList)
+        if (q.chatId != chatId || q.device != device)
+          q
+        else
+          ReaddQuestionView(
+            chatId: q.chatId,
+            user: q.user,
+            device: q.device,
+            agreed: true,
+            askedAtMs: q.askedAtMs,
+          ),
+    ];
   }
 
   @override

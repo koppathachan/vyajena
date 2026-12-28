@@ -25,6 +25,7 @@ import '../shell/avatars.dart';
 import '../shell/inline_title.dart';
 import '../core/core_service.dart';
 import '../members/member.dart';
+import '../members/readd_questions.dart';
 import '../pet/member_pet_indicator.dart';
 import '../app/arcade/balls.dart';
 import '../app/arcade/motion.dart';
@@ -880,6 +881,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
             // notification-prefs: Mute the whole app. While it is on, a leading
             // banner conveys that notifications are globally off (not per row).
             final hasBanner = _appMuted;
+            // The devices asking to come back lead the list, taking no room
+            // while there are none.
+            final leading = hasBanner ? 2 : 1;
             if (_firstScreen == null && _chats.isNotEmpty) {
               _firstScreen = true;
               WidgetsBinding.instance.addPostFrameCallback(
@@ -888,9 +892,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
             }
             return ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
-              itemCount: (hasBanner ? 1 : 0) + _chats.length,
+              itemCount: leading + _chats.length,
               itemBuilder: (context, index) {
-                if (hasBanner && index == 0) {
+                if (index == 0) return ReaddQuestionsEntry(core: widget.core);
+                if (index < leading) {
                   return MaterialBanner(
                     key: const Key('app-muted-banner'),
                     leading: const Icon(Icons.notifications_off_outlined),
@@ -900,7 +905,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                     actions: const [SizedBox.shrink()],
                   );
                 }
-                final i = hasBanner ? index - 1 : index;
+                final i = index - leading;
                 final chat = _chats[i];
                 // Arcade motion: the first screen's rows slide in once, evenly
                 // 60ms apart down to the last one (no cap, so the end does not

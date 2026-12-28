@@ -23,6 +23,8 @@ String errorText(Object error) {
     CoreErrorKind.memberAppTooOld =>
       'A member must update the app before this group can have another '
           'admin.',
+    CoreErrorKind.invalidDeviceName =>
+      'That name cannot be used. Try a shorter one.',
     CoreErrorKind.lastAdmin => 'A group needs at least one admin.',
     CoreErrorKind.notIdentityDevice =>
       'Only the phone you joined with can link devices.',

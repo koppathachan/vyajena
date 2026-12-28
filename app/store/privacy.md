@@ -15,7 +15,7 @@ keys and hands pushes to Apple and Google). Nothing goes to anyone else.
 
 | Data | Leaves the phone as | Goes to | Kept |
 |---|---|---|---|
-| Message text, group name, display names, "about" text | End-to-end encrypted (MLS, RFC 9420) ciphertext; the server cannot read it | The owner's server | Until every recipient device has it, at most 7 days |
+| Message text, group name, display names, "about" text | End-to-end encrypted (MLS, RFC 9420) ciphertext; the server cannot read it | The owner's server | Until every recipient device has it, at most 30 days |
 | Username (chosen by the group's admin) | Readable | The owner's server | While the user is in the group |
 | Identity and device public keys, device certificates, KeyPackages | Readable (public keys) | The owner's server | While the user or device is in the group |
 | IP address | The network connection itself | The owner's server | Not stored (only in a debug log when a TLS handshake fails, off by default) |
@@ -25,6 +25,7 @@ keys and hands pushes to Apple and Google). Nothing goes to anyone else.
 | Game push registration: the same push token, the app id, a per-device game push key and its id, the "every move" / "my turn" setting and the mute bit for that game's chat | HPKE-sealed to the referee's key inside the end-to-end encrypted game group; only the referee can open it, not the chat server or other members | The referee, which pushes through the notifier | Until the device leaves the game group (games off, removed, account deleted), logs out, its token is reported invalid, or the referee stops being that group's referee; the group's mute bit stays until the referee forgets the group, and the setting (one value per username) with no set limit |
 | Game push (your turn, a move, game over) | Sealed per device (ChaCha20-Poly1305 under that device's game push key), fixed size; Apple and Google see only the timing, an opaque key id and, on iPhone, the fixed text "Game update" | Sent by the referee, through the notifier, to Google (FCM) or Apple (APNs); only the device can open it | Not kept by the referee or the notifier; the notifier stores no token and logs only a short per-start fingerprint |
 | A link the user puts in a new card | The author's device requests that page and its picture once, over HTTPS, with no cookie, account or identifier; the site sees the device's IP address | The website the user chose, never the developer | Nothing kept by the developer; the card itself is an end-to-end encrypted message. Readers' devices contact the site only if they tap to open the link |
+| When each device last connected, and how many devices a user has | Plain; shown to the server's admins once a device has been away for a long time, never with the device's name | The owner's server | While the device is in the group |
 
 The sealed game push holds only what happened, the game group and game ids, an
 optional room name and the send time: never who moved, the board or the score.

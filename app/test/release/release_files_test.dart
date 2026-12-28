@@ -159,7 +159,8 @@ void main() {
       expect(text, contains('end-to-end encrypted'));
       expect(text.toLowerCase(), contains('username'));
       expect(text, contains('IP address'));
-      expect(text, contains('7 days'));
+      expect(text, contains('at most 30 days'));
+      expect(text, contains('last connected'));
       expect(text, contains('New message'), reason: 'push wake-ups (push D12)');
       expect(
         text,
