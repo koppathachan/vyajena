@@ -125,4 +125,4 @@ jobs:
           NOTES
           gh release create "$TAG" dist/vyajena-server dist/vyajena-notify dist/refereed \
             dist/rathole dist/SHA256SUMS \
-            --repo "$REPO" --verify-tag --title "$TAG" --notes-file notes.md
+            --repo "$REPO" --verify-tag --latest=false --title "$TAG" --notes-file notes.md
