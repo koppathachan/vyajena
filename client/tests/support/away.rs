@@ -231,6 +231,15 @@ pub fn prompted(device: &Device) -> bool {
 /// Months go by: `online` are seen every few weeks, the rest are not.
 pub async fn months_pass(server: &TestServer, months: u32, online: &mut [&mut Device]) {
     for _ in 0..months {
+        // `commit_log_ttl` must not drop a commit a slow device still has to read.
+        let epoch = u64::try_from(lobby_epoch(server).await).check("epoch");
+        for device in online.iter() {
+            device
+                .wait_until("the lobby's epoch", |c| {
+                    c.epoch().ok().flatten() >= Some(epoch)
+                })
+                .await;
+        }
         pass(server, 27 * DAY, online).await;
     }
 }
